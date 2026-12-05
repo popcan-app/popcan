@@ -10,6 +10,7 @@ import (
 	"errors"
 	"math/big"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -43,6 +44,30 @@ func TestNetAgainstFake(t *testing.T) {
 	if err != nil || o.UID != 10123 || !o.Decrypting {
 		t.Fatal(o, err)
 	}
+	ns, err = c.NetDNSSet(ctx, 7402, true)
+	if err != nil || ns.DNS == nil || ns.DNS.Port != 7402 || !ns.DNS.All {
+		t.Fatal(ns, err)
+	}
+	if ns, err = c.NetDNSSet(ctx, 0, false); err != nil || ns.DNS != nil {
+		t.Fatal(ns, err)
+	}
+	dns := true
+	if ns, err = c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "org.chromium.chrome", DNS: &dns}}); err != nil || !slices.ContainsFunc(ns.Apps, func(a deviceapi.NetApp) bool { return a.Package == "org.chromium.chrome" && a.DNS }) {
+		t.Fatal(ns, err)
+	}
+	v, err := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.example.chat", Mode: "some", Groups: []string{"Family"}})
+	if err != nil || v.Mode != "some" {
+		t.Fatal(v, err)
+	}
+	if l, err := c.ContactsVisibilityList(ctx); err != nil || !l.Ready || len(l.Apps) != 1 || l.Apps[0].Groups[0] != "Family" {
+		t.Fatal(l, err)
+	}
+	if _, err := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.example.chat", Mode: "all"}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := c.ContactsVisibilityList(ctx); len(l.Apps) != 0 {
+		t.Fatal(l)
+	}
 	cert, err := c.CAAdd(ctx, testCA(t))
 	if err != nil || len(cert.SHA256) != 64 {
 		t.Fatal(cert, err)
@@ -71,10 +96,23 @@ func TestNetValidation(t *testing.T) {
 			_, e := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.a.b", Decrypt: &bad}})
 			return e
 		}(),
-		"window": c.NetMitmWindow(ctx, []string{"com.a.b"}, 31*60*1000),
-		"empty":  c.NetMitmWindow(ctx, nil, 1000),
-		"owner":  func() error { _, e := c.NetOwner(ctx, netip.AddrPort{}, netip.AddrPort{}); return e }(),
-		"ca":     func() error { _, e := c.CAAdd(ctx, nil); return e }(),
+		"window":   c.NetMitmWindow(ctx, []string{"com.a.b"}, 31*60*1000),
+		"empty":    c.NetMitmWindow(ctx, nil, 1000),
+		"owner":    func() error { _, e := c.NetOwner(ctx, netip.AddrPort{}, netip.AddrPort{}); return e }(),
+		"ca":       func() error { _, e := c.CAAdd(ctx, nil); return e }(),
+		"dns port": func() error { _, e := c.NetDNSSet(ctx, 70000, true); return e }(),
+		"vis mode": func() error {
+			_, e := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.a.b", Mode: "few"})
+			return e
+		}(),
+		"vis extra": func() error {
+			_, e := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.a.b", Mode: "none", Groups: []string{"x"}})
+			return e
+		}(),
+		"vis label": func() error {
+			_, e := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.a.b", Mode: "some", Groups: []string{""}})
+			return e
+		}(),
 	} {
 		if !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)

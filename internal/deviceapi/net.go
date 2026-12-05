@@ -20,6 +20,11 @@ type Mitm struct {
 	QUIC  string `json:"quic,omitempty"`
 }
 
+type NetDNS struct {
+	Port int  `json:"port"`
+	All  bool `json:"all"`
+}
+
 type NetApp struct {
 	Package    string   `json:"package,omitempty"`
 	UID        int      `json:"uid,omitempty"`
@@ -28,11 +33,13 @@ type NetApp struct {
 	Mitm       bool     `json:"mitm"`
 	Decrypt    string   `json:"decrypt,omitempty"`
 	Decrypting bool     `json:"decrypting"`
+	DNS        bool     `json:"dns"`
 }
 
 type NetState struct {
 	Routes []Route  `json:"routes"`
 	Mitm   *Mitm    `json:"mitm"`
+	DNS    *NetDNS  `json:"dns"`
 	Apps   []NetApp `json:"apps"`
 }
 
@@ -40,6 +47,7 @@ type NetAppChoice struct {
 	Package string  `json:"package"`
 	Mitm    *bool   `json:"mitm"`
 	Decrypt *string `json:"decrypt,omitempty"`
+	DNS     *bool   `json:"dns,omitempty"`
 }
 
 type NetOwner struct {
@@ -47,6 +55,7 @@ type NetOwner struct {
 	Packages   []string `json:"packages"`
 	Mitm       bool     `json:"mitm"`
 	Decrypting bool     `json:"decrypting"`
+	DNS        bool     `json:"dns"`
 }
 
 type CACert struct {
@@ -87,6 +96,19 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 	}
 	var out NetState
 	err := c.Call(ctx, "net.apps.set", map[string]any{"apps": apps}, &out)
+	return out, err
+}
+
+func (c *Client) NetDNSSet(ctx context.Context, port int, all bool) (NetState, error) {
+	if port < 0 || port > 65535 {
+		return NetState{}, ErrInvalid
+	}
+	var p any
+	if port > 0 {
+		p = port
+	}
+	var out NetState
+	err := c.Call(ctx, "net.dns.set", map[string]any{"port": p, "all": all}, &out)
 	return out, err
 }
 
