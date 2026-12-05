@@ -26,6 +26,10 @@ func mapDeviceErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid):
+		return err
+	case errors.Is(err, deviceapi.ErrInvalid):
+		return agenttools.ErrInvalid
 	case errors.Is(err, devices.ErrNotFound):
 		return agenttools.ErrNotFound
 	case deviceapi.Code(err) == "not_found":

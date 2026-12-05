@@ -44,6 +44,8 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 - **Two widget layouts.** Agent widgets keep their own size, tone and order (`widgets-layout`), while the Overview orders them with the home layout. Recommended: drop `widgets-layout` once the Overview page edits agent widgets through `home-layout-put`.
 - **Migration order on existing databases.** The agent tables are migrations 00020–00026, below main's 00040+; goose's provider refuses to apply lower versions to a database that already has higher ones. Recommended: before the first real install, either renumber into one sequence or open the provider with `goose.WithAllowOutofOrder(true)`.
 
+- **Device logs and web content scopes.** `device_logs`, `web_pages` and `web_page` need only `devices.read`, like screenshots; Android logs and form values can hold what apps leak (tokens in URLs, user names). Recommended: keep `devices.read` for now, and add a separate `devices.logs` scope if the owner hands `devices.read` to clients they trust less than the agent.
+
 ## 10. Device API client and the host network
 
 - **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is private, and REL-3 says the first private Go module shared between repositories needs a decision. Recommended: make `proto` reachable from CI with a GitHub App token (`GOPRIVATE=github.com/popcan-app/*`), then replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
