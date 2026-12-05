@@ -35,13 +35,45 @@ export type CeremonyOutBody = {
   options: unknown
 }
 
+export type Condition = {
+  kind: "app" | "device" | "domain" | "net" | "time"
+  value: string
+}
+
 export type CookieOutBody = {
   ok: boolean
+}
+
+export type DNS = {
+  allow: string[]
+  blocks: DNSBlocks
+  custom: string[]
+  devices: Record<string, string>
+  fallback: boolean
+  protocol: "plain" | "doh" | "dot"
+  resolver: string
+}
+
+export type DNSBlocks = {
+  ads: boolean
+  adult: boolean
+  malware: boolean
 }
 
 export type Emoji = {
   char: string
   name: string
+}
+
+export type Exit = {
+  addresses: string[]
+  dns: string[]
+  enabled: boolean
+  endpoint: string
+  id: string
+  kind: string
+  name: string
+  status: string
 }
 
 export type Flow = {
@@ -100,6 +132,26 @@ export type JoinStartRequest = {
   token: string
 }
 
+export type NetExitConfigResponse = {
+  config: string
+}
+
+export type NetExitImportRequest = {
+  config: string
+  name: string
+}
+
+export type NetExitUpdateRequest = {
+  enabled?: boolean
+  name?: string
+}
+
+export type NetRulesTestRequest = {
+  app: string
+  device: string
+  host: string
+}
+
 export type PasskeyAddBeginRequest = {
   name: string
 }
@@ -147,6 +199,34 @@ export type RecoverRequest = {
   token: string
 }
 
+export type Resolver = {
+  doh?: string
+  dot?: string
+  id: string
+  name: string
+  servers: string[]
+  tags: string[]
+}
+
+export type Rule = {
+  conditions: Condition[]
+  enabled: boolean
+  exit: string
+  id: string
+  note?: string
+}
+
+export type Rules = {
+  default: string
+  rules: Rule[]
+}
+
+export type RulesView = {
+  default: string
+  problems: Record<string, string>
+  rules: Rule[]
+}
+
 export type Run = {
   agent: string
   app?: string
@@ -161,6 +241,12 @@ export type Run = {
   tags?: string[]
   time?: string
   total?: number
+}
+
+export type Safety = {
+  killSwitch: boolean
+  reconnect: number
+  vpnDns: boolean
 }
 
 export type Self = {
@@ -240,6 +326,12 @@ export type Step = {
   label: string
 }
 
+export type TestResult = {
+  exit: string
+  rule: number
+  ruleId?: string
+}
+
 export type Token = {
   expires: string
   id: string
@@ -303,6 +395,71 @@ export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
 /** Revoke a sync token */
 export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** DNS settings */
+export function netDnsGet(options?: RequestOptions): Promise<DNS> {
+  return request<DNS>("GET", `/api/v1/network/dns`, undefined, undefined, options)
+}
+
+/** Change DNS settings */
+export function netDnsPut(body: DNS, options?: RequestOptions): Promise<DNS> {
+  return request<DNS>("PUT", `/api/v1/network/dns`, undefined, body, options)
+}
+
+/** A VPN connection's config without its keys */
+export function netExitConfig(params: { id: string }, options?: RequestOptions): Promise<NetExitConfigResponse> {
+  return request<NetExitConfigResponse>("GET", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}/config`, undefined, undefined, options)
+}
+
+/** Import a WireGuard config */
+export function netExitImport(body: NetExitImportRequest, options?: RequestOptions): Promise<Exit> {
+  return request<Exit>("POST", `/api/v1/network/exits`, undefined, body, options)
+}
+
+/** Remove a VPN connection */
+export function netExitRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Rename, connect or disconnect a VPN connection */
+export function netExitUpdate(params: { id: string }, body: NetExitUpdateRequest, options?: RequestOptions): Promise<Exit> {
+  return request<Exit>("PATCH", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** VPN connections */
+export function netExits(options?: RequestOptions): Promise<Exit[]> {
+  return request<Exit[]>("GET", `/api/v1/network/exits`, undefined, undefined, options)
+}
+
+/** DNS resolver presets */
+export function netResolvers(options?: RequestOptions): Promise<Resolver[]> {
+  return request<Resolver[]>("GET", `/api/v1/network/resolvers`, undefined, undefined, options)
+}
+
+/** Routing rules */
+export function netRulesGet(options?: RequestOptions): Promise<RulesView> {
+  return request<RulesView>("GET", `/api/v1/network/rules`, undefined, undefined, options)
+}
+
+/** Replace the routing rules */
+export function netRulesPut(body: Rules, options?: RequestOptions): Promise<RulesView> {
+  return request<RulesView>("PUT", `/api/v1/network/rules`, undefined, body, options)
+}
+
+/** Which exit a request would take */
+export function netRulesTest(body: NetRulesTestRequest, options?: RequestOptions): Promise<TestResult> {
+  return request<TestResult>("POST", `/api/v1/network/rules/test`, undefined, body, options)
+}
+
+/** VPN safety settings */
+export function netSafetyGet(options?: RequestOptions): Promise<Safety> {
+  return request<Safety>("GET", `/api/v1/network/safety`, undefined, undefined, options)
+}
+
+/** Change VPN safety settings */
+export function netSafetyPut(body: Safety, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/network/safety`, undefined, body, options)
 }
 
 /** Start adding a passkey */

@@ -40,6 +40,12 @@ type Endpoint struct {
 	CreatedAt int64
 }
 
+type NetworkConfig struct {
+	Key       string
+	Value     string
+	UpdatedAt int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string
@@ -90,4 +96,13 @@ type TrafficPolicy struct {
 	Mode      string
 	Consent   int64
 	UpdatedAt int64
+}
+
+type VpnExit struct {
+	ID        string
+	Name      string
+	Kind      string
+	Config    string
+	Enabled   int64
+	CreatedAt int64
 }
