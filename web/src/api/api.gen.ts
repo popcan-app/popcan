@@ -60,6 +60,333 @@ export type DNSBlocks = {
   malware: boolean
 }
 
+export type Device = {
+  connected: boolean
+  created: string
+  desired: "running" | "stopped"
+  features: string[]
+  id: string
+  identity: Record<string, string>
+  image?: string
+  kind: "phone" | "tablet"
+  name: string
+  resources: Resources
+  state: "stopped" | "starting" | "running" | "failed" | "missing"
+}
+
+export type DeviceActRequest = {
+  above?: DeviceSelector
+  action?: "click" | "longClick" | "tap" | "setText" | "clear" | "focus" | "showOnScreen" | "scrollForward" | "scrollBackward"
+  below?: DeviceSelector
+  checked?: boolean
+  class?: string
+  clickable?: boolean
+  desc?: string
+  display?: number
+  editable?: boolean
+  exact?: boolean
+  has?: DeviceSelector
+  id?: string
+  index?: number
+  inside?: DeviceSelector
+  leftOf?: DeviceSelector
+  maxDistance?: number
+  name?: string
+  near?: DeviceSelector
+  package?: string
+  ref?: string
+  rightOf?: DeviceSelector
+  role?: string
+  text?: string
+  timeoutMs?: number
+  value?: string
+  visibleOnly?: boolean
+}
+
+export type DeviceActResult = {
+  ref: string
+  via: string
+}
+
+export type DeviceApp = {
+  activity?: string
+  hidden?: boolean
+  label: string
+  package: string
+  system: boolean
+}
+
+export type DeviceBattery = {
+  charging?: boolean
+  level?: number
+  plugged?: "none" | "ac" | "usb" | "wireless"
+  powerSave?: boolean
+}
+
+export type DeviceBatteryState = {
+  level: number
+  plugged?: string
+}
+
+export type DeviceDeviceState = {
+  accent?: string
+  airplane: boolean
+  battery?: DeviceBatteryState
+  dark: boolean
+  hour24: boolean
+  locales?: string
+  location?: DeviceLocation
+  rotation?: string
+  style?: string
+  timezone?: string
+  wifi: boolean
+}
+
+export type DeviceDisplay = {
+  dpi: number
+  height: number
+  id: number
+  name?: string
+  popcan: boolean
+  state?: number
+  width: number
+}
+
+export type DeviceHealth = {
+  connected: boolean
+  features: string[]
+}
+
+export type DeviceInstallResult = {
+  /** Failure code from the device when not installed */
+  code?: string
+  id: string
+  installed: boolean
+  package?: string
+  versionCode?: number
+  versionName?: string
+}
+
+export type DeviceLocation = {
+  accuracy?: number
+  altitude?: number
+  bearing?: number
+  latitude: number
+  longitude: number
+  speed?: number
+}
+
+export type DeviceNode = {
+  bounds?: number[]
+  checked?: boolean
+  children?: DeviceNode[]
+  class?: string
+  clickable?: boolean
+  desc?: string
+  editable?: boolean
+  enabled?: boolean
+  focused?: boolean
+  hint?: string
+  id?: string
+  longClickable?: boolean
+  name?: string
+  package?: string
+  password?: boolean
+  ref: string
+  role?: string
+  scrollable?: boolean
+  selected?: boolean
+  text?: string
+  visible?: boolean
+}
+
+export type DeviceNotification = {
+  actions?: DeviceNotificationAction[]
+  appLabel?: string
+  bigText?: string
+  category?: string
+  clearable?: boolean
+  color?: string
+  hasContentIntent?: boolean
+  id: number
+  key: string
+  ongoing?: boolean
+  package: string
+  postTime: number
+  subText?: string
+  text?: string
+  title?: string
+}
+
+export type DeviceNotificationAction = {
+  index: number
+  inputs?: DeviceNotificationInput[]
+  title: string
+}
+
+export type DeviceNotificationInput = {
+  freeForm?: boolean
+  key: string
+  label?: string
+}
+
+export type DevicePackage = {
+  enabled: boolean
+  firstInstall: number
+  installer?: string
+  lastUpdate: number
+  package: string
+  splits?: string[]
+  system: boolean
+  versionCode: number
+  versionName?: string
+}
+
+export type DeviceSelector = {
+  above?: DeviceSelector
+  below?: DeviceSelector
+  checked?: boolean
+  class?: string
+  clickable?: boolean
+  desc?: string
+  display?: number
+  editable?: boolean
+  exact?: boolean
+  has?: DeviceSelector
+  id?: string
+  index?: number
+  inside?: DeviceSelector
+  leftOf?: DeviceSelector
+  maxDistance?: number
+  name?: string
+  near?: DeviceSelector
+  package?: string
+  rightOf?: DeviceSelector
+  role?: string
+  text?: string
+  visibleOnly?: boolean
+}
+
+export type DeviceSettings = {
+  airplane?: boolean
+  battery?: DeviceBattery
+  hour24?: boolean
+  locales?: string
+  location?: DeviceLocation
+  reset?: ("battery" | "location")[]
+  rotation?: "auto" | "0" | "1" | "2" | "3"
+  theme?: DeviceTheme
+  timezone?: string
+  wifi?: boolean
+}
+
+export type DeviceSnapshot = {
+  created: string
+  id: string
+  name: string
+}
+
+export type DeviceTheme = {
+  accent?: string
+  dark?: boolean
+  style?: "TONAL_SPOT" | "VIBRANT" | "EXPRESSIVE" | "SPRITZ" | "RAINBOW" | "FRUIT_SALAD" | "CONTENT" | "MONOCHROMATIC" | "NEUTRAL"
+}
+
+export type DeviceTree = {
+  truncated: boolean
+  windows: DeviceWindow[]
+}
+
+export type DeviceWindow = {
+  active?: boolean
+  bounds?: number[]
+  display: number
+  focused?: boolean
+  layer: number
+  nodes: DeviceNode[]
+  package?: string
+  title?: string
+  type?: string
+  windowId: number
+}
+
+export type DevicesAppsLaunchRequest = {
+  activity?: string
+  display: number
+  newTask?: boolean
+}
+
+export type DevicesAppsLaunchResponse = {
+  component: string
+}
+
+export type DevicesCreateRequest = {
+  identity?: Record<string, string>
+  kind: "phone" | "tablet"
+  name: string
+  resources?: Resources
+  start?: boolean
+}
+
+export type DevicesDisplaysCreateRequest = {
+  decorations?: boolean
+  dpi?: number
+  height?: number
+  name?: string
+  width?: number
+}
+
+export type DevicesInputKeyRequest = {
+  /** Android KEYCODE_* value */
+  code: number
+  meta?: number
+  wait?: boolean
+}
+
+export type DevicesInputSwipeRequest = {
+  ms?: number
+  wait?: boolean
+  x1: number
+  x2: number
+  y1: number
+  y2: number
+}
+
+export type DevicesInputTapRequest = {
+  wait?: boolean
+  x: number
+  y: number
+}
+
+export type DevicesInputTextRequest = {
+  text: string
+}
+
+export type DevicesNotificationsActionRequest = {
+  index: number
+  inputs?: Record<string, string>
+}
+
+export type DevicesPackagesInstallRequest = {
+  downgrade?: boolean
+  splits?: "device" | "all"
+  uploads: string[]
+}
+
+export type DevicesSnapshotsCreateRequest = {
+  name: string
+}
+
+export type DevicesUiFindRequest = {
+  limit?: number
+  selector: DeviceSelector
+}
+
+export type DevicesUpdateRequest = {
+  name?: string
+  resources?: Resources
+}
+
 export type Emoji = {
   char: string
   name: string
@@ -282,6 +609,11 @@ export type Resolver = {
   name: string
   servers: string[]
   tags: string[]
+}
+
+export type Resources = {
+  cpuMillis: number
+  memoryMiB: number
 }
 
 export type Rule = {
@@ -654,6 +986,191 @@ export type Window = {
   lease: string
   package: string
   until: string
+}
+
+/** Get an app icon */
+export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
+}
+
+/** Launch an app on a display */
+export function devicesAppsLaunch(params: { id: string; package: string }, body: DevicesAppsLaunchRequest, options?: RequestOptions): Promise<DevicesAppsLaunchResponse> {
+  return request<DevicesAppsLaunchResponse>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/launch`, undefined, body, options)
+}
+
+/** List launchable apps */
+export function devicesAppsList(params: { id: string; hidden?: boolean }, options?: RequestOptions): Promise<DeviceApp[]> {
+  return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
+}
+
+/** Create a device */
+export function devicesCreate(body: DevicesCreateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices`, undefined, body, options)
+}
+
+/** Delete a device and its data */
+export function devicesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Create a Popcan display */
+export function devicesDisplaysCreate(params: { id: string }, body: DevicesDisplaysCreateRequest, options?: RequestOptions): Promise<DeviceDisplay> {
+  return request<DeviceDisplay>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, body, options)
+}
+
+/** List displays */
+export function devicesDisplaysList(params: { id: string }, options?: RequestOptions): Promise<DeviceDisplay[]> {
+  return request<DeviceDisplay[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, undefined, options)
+}
+
+/** Remove a Popcan display */
+export function devicesDisplaysRemove(params: { id: string; display: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
+}
+
+/** Get a device */
+export function devicesGet(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Whether the server holds a live connection to the device */
+export function devicesHealth(params: { id: string }, options?: RequestOptions): Promise<DeviceHealth> {
+  return request<DeviceHealth>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/health`, undefined, undefined, options)
+}
+
+/** Press a key */
+export function devicesInputKey(params: { id: string; display: number }, body: DevicesInputKeyRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/key`, undefined, body, options)
+}
+
+/** Swipe between two points */
+export function devicesInputSwipe(params: { id: string; display: number }, body: DevicesInputSwipeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/swipe`, undefined, body, options)
+}
+
+/** Tap a point */
+export function devicesInputTap(params: { id: string; display: number }, body: DevicesInputTapRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/tap`, undefined, body, options)
+}
+
+/** Type text into the focused field */
+export function devicesInputText(params: { id: string }, body: DevicesInputTextRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/text`, undefined, body, options)
+}
+
+/** List devices */
+export function devicesList(options?: RequestOptions): Promise<Device[]> {
+  return request<Device[]>("GET", `/api/v1/devices`, undefined, undefined, options)
+}
+
+/** Run a notification action */
+export function devicesNotificationsAction(params: { id: string; key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
+}
+
+/** Dismiss every clearable notification */
+export function devicesNotificationsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+}
+
+/** Dismiss a notification */
+export function devicesNotificationsDismiss(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** List notifications */
+export function devicesNotificationsList(params: { id: string }, options?: RequestOptions): Promise<DeviceNotification[]> {
+  return request<DeviceNotification[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+}
+
+/** Open a notification */
+export function devicesNotificationsOpen(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
+}
+
+/** Install uploaded files and wait for the outcome */
+export function devicesPackagesInstall(params: { id: string }, body: DevicesPackagesInstallRequest, options?: RequestOptions): Promise<DeviceInstallResult> {
+  return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, undefined, body, options)
+}
+
+/** List installed packages */
+export function devicesPackagesList(params: { id: string; thirdParty?: boolean }, options?: RequestOptions): Promise<DevicePackage[]> {
+  return request<DevicePackage[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, { "thirdParty": params.thirdParty }, undefined, options)
+}
+
+/** Uninstall a package */
+export function devicesPackagesUninstall(params: { id: string; package: string; keepData?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
+}
+
+/** Restart a device */
+export function devicesRestart(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/restart`, undefined, undefined, options)
+}
+
+/** Take a screenshot of a display */
+export function devicesScreenshot(params: { id: string; display: number; format?: "png" | "jpeg"; maxSize?: number; quality?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/screenshot`, { "format": params.format, "maxSize": params.maxSize, "quality": params.quality }, undefined, options)
+}
+
+/** Change device settings */
+export function devicesSettings(params: { id: string }, body: DeviceSettings, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/settings`, undefined, body, options)
+}
+
+/** Snapshot a stopped device */
+export function devicesSnapshotsCreate(params: { id: string }, body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<DeviceSnapshot> {
+  return request<DeviceSnapshot>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, body, options)
+}
+
+/** Delete a snapshot */
+export function devicesSnapshotsDelete(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
+}
+
+/** List snapshots of a device */
+export function devicesSnapshotsList(params: { id: string }, options?: RequestOptions): Promise<DeviceSnapshot[]> {
+  return request<DeviceSnapshot[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, undefined, options)
+}
+
+/** Restore a stopped device from a snapshot */
+export function devicesSnapshotsRestore(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
+}
+
+/** Start a device */
+export function devicesStart(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/start`, undefined, undefined, options)
+}
+
+/** Read the device state */
+export function devicesState(params: { id: string }, options?: RequestOptions): Promise<DeviceDeviceState> {
+  return request<DeviceDeviceState>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/state`, undefined, undefined, options)
+}
+
+/** Stop a device */
+export function devicesStop(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** Act on an element */
+export function devicesUiAct(params: { id: string }, body: DeviceActRequest, options?: RequestOptions): Promise<DeviceActResult> {
+  return request<DeviceActResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/act`, undefined, body, options)
+}
+
+/** Find elements by selector */
+export function devicesUiFind(params: { id: string }, body: DevicesUiFindRequest, options?: RequestOptions): Promise<DeviceNode[]> {
+  return request<DeviceNode[]>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/find`, undefined, body, options)
+}
+
+/** Read the accessibility tree */
+export function devicesUiTree(params: { id: string; display?: number; compact?: boolean }, options?: RequestOptions): Promise<DeviceTree> {
+  return request<DeviceTree>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
+}
+
+/** Rename a device or change its resources */
+export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Run one of the notification's actions (owner session only) */

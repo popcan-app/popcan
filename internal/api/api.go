@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -65,6 +67,28 @@ type Server struct {
 	Mux  *http.ServeMux
 	API  huma.API
 	auth Authenticator
+
+	prefixMu sync.Mutex
+	prefixes map[string]string
+}
+
+func (s *Server) PrefixSchemas(pkgPath, prefix string) {
+	s.prefixMu.Lock()
+	s.prefixes[pkgPath] = prefix
+	s.prefixMu.Unlock()
+}
+
+func (s *Server) schemaName(t reflect.Type, hint string) string {
+	name := huma.DefaultSchemaNamer(t, hint)
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+		t = t.Elem()
+	}
+	s.prefixMu.Lock()
+	defer s.prefixMu.Unlock()
+	if p, ok := s.prefixes[t.PkgPath()]; ok && t.Name() != "" {
+		return p + name
+	}
+	return name
 }
 
 func New(a Authenticator) *Server {
@@ -80,8 +104,10 @@ func New(a Authenticator) *Server {
 		"bearer":  {Type: "http", Scheme: "bearer"},
 	}
 	cfg.CreateHooks = nil
+	s := &Server{Mux: mux, auth: a, prefixes: map[string]string{}}
+	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", s.schemaName)
 	h := humago.New(mux, cfg)
-	s := &Server{Mux: mux, API: h, auth: a}
+	s.API = h
 	h.UseMiddleware(s.middleware)
 	return s
 }
