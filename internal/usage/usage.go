@@ -123,7 +123,7 @@ func (s *Service) Prune(ctx context.Context) error {
 	return nil
 }
 
-type Row struct {
+type UsageRow struct {
 	Kind     string `json:"kind" enum:"model,task,chat,skill,client,device"`
 	Subject  string `json:"subject"`
 	Model    string `json:"model,omitempty"`
@@ -136,7 +136,7 @@ type Row struct {
 	Seconds  int64  `json:"seconds"`
 }
 
-type Day struct {
+type UsageDay struct {
 	Day      string `json:"day"`
 	Model    string `json:"model"`
 	Requests int64  `json:"requests"`
@@ -145,37 +145,37 @@ type Day struct {
 	Cached   int64  `json:"cached"`
 }
 
-type Report struct {
-	From        string `json:"from"`
-	Today       string `json:"today"`
-	Rows        []Row  `json:"rows"`
-	Daily       []Day  `json:"daily"`
-	TokensToday int64  `json:"tokensToday"`
-	DailyBudget int64  `json:"dailyBudget"`
+type UsageReport struct {
+	From        string     `json:"from"`
+	Today       string     `json:"today"`
+	Rows        []UsageRow `json:"rows"`
+	Daily       []UsageDay `json:"daily"`
+	TokensToday int64      `json:"tokensToday"`
+	DailyBudget int64      `json:"dailyBudget"`
 }
 
-func (s *Service) Report(ctx context.Context, days int, budget int64) (Report, error) {
+func (s *Service) Report(ctx context.Context, days int, budget int64) (UsageReport, error) {
 	days = min(max(days, 1), MaxDays)
 	now := s.now()
 	from := s.day(now.AddDate(0, 0, -(days - 1)))
 	sums, err := s.q.SumUsage(ctx, from)
 	if err != nil {
-		return Report{}, ErrStorage
+		return UsageReport{}, ErrStorage
 	}
 	daily, err := s.q.DailyUsage(ctx, from)
 	if err != nil {
-		return Report{}, ErrStorage
+		return UsageReport{}, ErrStorage
 	}
 	today, err := s.TokensToday(ctx)
 	if err != nil {
-		return Report{}, err
+		return UsageReport{}, err
 	}
-	r := Report{From: from, Today: s.day(now), Rows: make([]Row, 0, len(sums)), Daily: make([]Day, 0, len(daily)), TokensToday: today, DailyBudget: budget}
+	r := UsageReport{From: from, Today: s.day(now), Rows: make([]UsageRow, 0, len(sums)), Daily: make([]UsageDay, 0, len(daily)), TokensToday: today, DailyBudget: budget}
 	for _, v := range sums {
-		r.Rows = append(r.Rows, Row{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Seconds: v.Seconds})
+		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Seconds: v.Seconds})
 	}
 	for _, v := range daily {
-		r.Daily = append(r.Daily, Day{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached})
+		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached})
 	}
 	return r, nil
 }

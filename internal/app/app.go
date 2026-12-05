@@ -37,6 +37,7 @@ type App struct {
 	Peers    *peers.Service
 	Network  *network.Service
 	Surfaces Surfaces
+	Agents   Agents
 	closers  []func() error
 }
 

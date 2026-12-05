@@ -15,7 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
-func ShellRun(r Run, position int) shell.Run {
+func ShellRun(r SkillRun, position int) shell.Run {
 	steps := make([]shell.Step, 0, len(r.Steps))
 	for i, st := range r.Steps {
 		steps = append(steps, shell.Step{ID: strconv.Itoa(i), Label: st.Label})
@@ -67,39 +67,39 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 			Task  string `query:"task" maxLength:"40"`
 			Limit int    `query:"limit" minimum:"0" maximum:"500"`
 		},
-		) (*struct{ Body []Run }, error) {
+		) (*struct{ Body []SkillRun }, error) {
 			l, err := svc.List(ctx, in.Skill, in.Task, in.Limit)
-			return &struct{ Body []Run }{Body: l}, errHTTP(err)
+			return &struct{ Body []SkillRun }{Body: l}, errHTTP(err)
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-get", Method: http.MethodGet, Path: "/api/v1/runs/{id}", Summary: "One run with its steps and log", Tags: tags}, "skills.read"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"40"`
 		},
-		) (*struct{ Body Run }, error) {
+		) (*struct{ Body SkillRun }, error) {
 			r, err := svc.Get(ctx, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
-			return &struct{ Body Run }{Body: r}, nil
+			return &struct{ Body SkillRun }{Body: r}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-cancel", Method: http.MethodPost, Path: "/api/v1/runs/{id}/cancel", Summary: "Cancel a queued or running run", Tags: tags}, "skills.run"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"40"`
 		},
-		) (*struct{ Body Run }, error) {
+		) (*struct{ Body SkillRun }, error) {
 			r, err := svc.Cancel(ctx, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
-			return &struct{ Body Run }{Body: r}, nil
+			return &struct{ Body SkillRun }{Body: r}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-start", Method: http.MethodPost, Path: "/api/v1/skills/{slug}/functions/{fn}/run", Summary: "Run a skill function", Tags: tags}, "skills.run"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-start", Method: http.MethodPost, Path: "/api/v1/skills/{slug}/functions/{fn}/run", Summary: "SkillRun a skill function", Tags: tags}, "skills.run"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
 			Fn   string `path:"fn" maxLength:"64"`
 			Body StartBody
 		},
-		) (*struct{ Body Run }, error) {
+		) (*struct{ Body SkillRun }, error) {
 			p, _ := api.PrincipalFrom(ctx)
 			caller := skills.CallerFor(p)
 			ref := in.Slug + "#" + in.Fn
@@ -120,6 +120,6 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 					return nil, errHTTP(err)
 				}
 			}
-			return &struct{ Body Run }{Body: r}, nil
+			return &struct{ Body SkillRun }{Body: r}, nil
 		})
 }

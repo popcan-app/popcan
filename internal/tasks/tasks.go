@@ -75,8 +75,8 @@ type Input struct {
 }
 
 type Runs interface {
-	Submit(ctx context.Context, req runs.Request) (runs.Run, error)
-	Active() (running, queued []runs.Run)
+	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
+	Active() (running, queued []runs.SkillRun)
 }
 
 type Agent interface {
@@ -296,7 +296,7 @@ func (s *Service) launch(ctx context.Context, t Task) error {
 	var err error
 	switch t.Kind {
 	case KindScript:
-		var r runs.Run
+		var r runs.SkillRun
 		r, err = s.runs.Submit(ctx, runs.Request{
 			Ref: t.Ref, Params: t.Params, Caller: skills.Caller{Kind: "task", ID: t.ID}, CallerLabel: t.Name,
 			TaskID: t.ID, Device: t.Device, Display: t.Display,

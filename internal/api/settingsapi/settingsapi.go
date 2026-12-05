@@ -11,6 +11,17 @@ import (
 	"github.com/popcan-app/popcan/internal/settings"
 )
 
+func ownerOnly(ctx context.Context, st *settings.Store, key string) error {
+	for _, d := range st.Defs() {
+		if d.Key == key && d.Owner {
+			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+				return huma.Error403Forbidden("only the owner can change this setting")
+			}
+		}
+	}
+	return nil
+}
+
 type Setting struct {
 	settings.Def
 	Value string `json:"value"`
@@ -40,6 +51,9 @@ func Register(s *api.Server, st *settings.Store) {
 			}
 		},
 		) (*struct{}, error) {
+			if err := ownerOnly(ctx, st, in.Key); err != nil {
+				return nil, err
+			}
 			err := st.Set(ctx, in.Key, in.Body.Value)
 			switch {
 			case errors.Is(err, settings.ErrUnknown):
@@ -54,6 +68,9 @@ func Register(s *api.Server, st *settings.Store) {
 			Key string `path:"key" maxLength:"100"`
 		},
 		) (*struct{}, error) {
+			if err := ownerOnly(ctx, st, in.Key); err != nil {
+				return nil, err
+			}
 			if err := st.Reset(ctx, in.Key); errors.Is(err, settings.ErrUnknown) {
 				return nil, huma.Error404NotFound("unknown setting")
 			} else if err != nil {

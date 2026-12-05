@@ -133,7 +133,7 @@ func kvPlace(o Owner) (file, table string) {
 
 func (s *Store) ensureKV(ctx context.Context, o Owner) (string, string, error) {
 	file, table := kvPlace(o)
-	_, err := s.Exec(ctx, o, file, "CREATE TABLE IF NOT EXISTS "+table+" (key TEXT PRIMARY KEY, value TEXT NOT NULL, written_by TEXT NOT NULL, updated_at INTEGER NOT NULL)", nil, ModeWrite)
+	_, err := s.exec(ctx, o, file, "CREATE TABLE IF NOT EXISTS "+table+" (key TEXT PRIMARY KEY, value TEXT NOT NULL, written_by TEXT NOT NULL, updated_at INTEGER NOT NULL)", nil, ModeWrite)
 	return file, table, err
 }
 

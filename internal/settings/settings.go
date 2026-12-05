@@ -37,6 +37,7 @@ type Def struct {
 	Min     int      `json:"min,omitempty"`
 	Max     int      `json:"max,omitempty"`
 	Secret  bool     `json:"secret,omitempty"`
+	Owner   bool     `json:"owner,omitempty"`
 }
 
 func (d Def) Validate(v string) error {

@@ -1,6 +1,6 @@
 # toolbox
 
-The tools agents use, defined once for MCP (`internal/mcp`) and the built-in agent (`internal/agent`): skills (`skills_list`, `skills_call`), devices (`devices_list`, `device_screenshot`, `device_ui_tree`, `device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_apps`, `device_launch_app`, `device_stop_app`), `web_page`, the closed device terminal (`terminal_catalog`, `terminal_run`), `http_fetch`, images (`image_transform`, `image_compare`), widgets (`widgets_list`, `widget_define`, `widget_update`, `widget_remove`), memory (`memory_get`, `memory_list`, `memory_set`, `memory_delete`) and `sandbox_exec`.
+The tools agents use, defined once for MCP (`internal/mcp`) and the built-in agent (`internal/agent`): skills (`skills_list`, `skills_call`), devices (`devices_list`, `device_screenshot`, `device_ui_tree`, `device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_apps`, `device_launch_app`, `device_stop_app`), `web_page`, the closed device terminal (`terminal_catalog`, `terminal_run`), `http_fetch`, images (`image_transform`, `image_compare`), widgets (`widgets_list`, `widget_define`, `widget_update`, `widget_remove`), memory (`memory_get`, `memory_list`, `memory_set`, `memory_delete`), `inbox_post` and `sandbox_exec`.
 
 ## Guarantees
 

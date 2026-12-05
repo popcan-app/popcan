@@ -90,7 +90,7 @@ func setup(t *testing.T) env {
 	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q}
 }
 
-func run(t *testing.T, e env, text string) (agent.Chat, agent.View) {
+func run(t *testing.T, e env, text string) (agent.Chat, agent.ChatView) {
 	t.Helper()
 	ctx := t.Context()
 	c, err := e.svc.Create(ctx, "", agent.SourceChat, "", "")

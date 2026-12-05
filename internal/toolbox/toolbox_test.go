@@ -48,7 +48,15 @@ func setup(t *testing.T, withDevices bool) env {
 	t.Cleanup(func() { _ = rs.Close() })
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
-	d := toolbox.Deps{Skills: sk, Runs: rs, Widgets: widgets.New(st.Q, clock), Data: data, Wait: 5 * time.Second}
+	d := toolbox.Deps{
+		Skills: sk, Runs: rs, Widgets: widgets.New(st.Q, clock), Data: data, Wait: 5 * time.Second,
+		Notify: func(_ context.Context, c toolbox.Caller, title, _ string) error {
+			if c.Kind == "" || title == "" {
+				return agenttools.ErrInvalid
+			}
+			return nil
+		},
+	}
 	var dev *fake.Devices
 	if withDevices {
 		dev = fake.New()
@@ -73,6 +81,12 @@ func TestScopes(t *testing.T) {
 	}
 	if !names["devices_list"] || names["device_tap"] || names["skills_call"] || names["http_fetch"] || !names["image_compare"] {
 		t.Fatal(names)
+	}
+	if names["inbox_post"] {
+		t.Fatal("inbox_post listed without inbox.write")
+	}
+	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "n", Can: scopes("inbox.write")}, "inbox_post", json.RawMessage(`{"title":"Parcel arrives at 16:00"}`)); err != nil {
+		t.Fatal(err)
 	}
 	if len(e.box.List(owner)) <= len(names) {
 		t.Fatal("owner sees no more than a reader")

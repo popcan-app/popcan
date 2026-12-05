@@ -28,13 +28,13 @@ func setup(t *testing.T) (*usage.Service, *clock) {
 	return usage.New(st.Q, c.now, time.UTC), c
 }
 
-func find(rows []usage.Row, kind, subject string) (usage.Row, bool) {
+func find(rows []usage.UsageRow, kind, subject string) (usage.UsageRow, bool) {
 	for _, r := range rows {
 		if r.Kind == kind && r.Subject == subject {
 			return r, true
 		}
 	}
-	return usage.Row{}, false
+	return usage.UsageRow{}, false
 }
 
 func TestRecordAndReport(t *testing.T) {
@@ -120,7 +120,7 @@ func TestAPI(t *testing.T) {
 	e.Owner()
 	_ = svc.RecordRun(t.Context(), "demo", false, 1)
 	code, body := e.Do(http.MethodGet, "/api/v1/usage?days=30", "")
-	var r usage.Report
+	var r usage.UsageReport
 	if code != 200 || json.Unmarshal([]byte(body), &r) != nil || r.From != "2026-11-05" || r.DailyBudget != 5 || len(r.Rows) != 1 {
 		t.Fatal(code, body)
 	}

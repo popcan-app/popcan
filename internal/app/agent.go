@@ -1,0 +1,184 @@
+package app
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/tasks"
+	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/usage"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+type Agents struct {
+	Devices        agenttools.Devices
+	WebContent     agenttools.WebContent
+	SandboxBackend sandbox.Backend
+
+	Skills  *skills.Service
+	Runs    *runs.Service
+	Tasks   *tasks.Service
+	Usage   *usage.Service
+	Agent   *agent.Service
+	Widgets *widgets.Service
+	Data    *agentdata.Store
+	Box     *toolbox.Box
+}
+
+var agentBaseScopes = []string{"skills.read", "skills.run", "devices.read", "widgets.read", "widgets.write", "data.read", "data.write", "inbox.write"}
+
+func splitList(s string) []string {
+	var out []string
+	for f := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
+		out = append(out, f)
+	}
+	return out
+}
+
+func (a *App) agentSettings(ctx context.Context) agent.Settings {
+	s := a.Settings
+	scopes := append([]string{}, agentBaseScopes...)
+	if s.Bool(ctx, "agent.deviceControl") {
+		scopes = append(scopes, "devices.control")
+	}
+	if s.Bool(ctx, "agent.httpFetch") {
+		scopes = append(scopes, "net.fetch")
+	}
+	if s.Bool(ctx, "sandbox.enabled") {
+		scopes = append(scopes, "sandbox.exec")
+	}
+	return agent.Settings{
+		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
+		Provider: s.Get(ctx, "agent.provider"), Model: s.Get(ctx, "agent.model"), APIKey: s.Get(ctx, "agent.apiKey"), BaseURL: s.Get(ctx, "agent.baseUrl"),
+		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), Scopes: scopes,
+	}
+}
+
+func (a *App) wireAgent(ctx context.Context) error {
+	now := time.Now
+	q := a.Store.Q
+	ag := &a.Agents
+
+	repo, err := skills.OpenRepo(filepath.Join(a.Config.DataDir, "skills"), now)
+	if err != nil {
+		return err
+	}
+	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
+	a.closers = append(a.closers, ag.Data.Close)
+	agentdata.Register(a.API, ag.Data)
+
+	ag.Widgets = widgets.New(q, now)
+	widgets.Register(a.API, ag.Widgets)
+
+	post := func(ctx context.Context, sender, title, body string) error {
+		if a.Surfaces.Inbox == nil {
+			return agenttools.ErrUnavailable
+		}
+		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body})
+		return err
+	}
+	host := scripthost.New(scripthost.NewCompiler(256), scripthost.NewHeapGuard(1<<30, nil))
+	ag.Skills = skills.New(repo, q, host, skills.Deps{
+		Devices: ag.Devices, WebContent: ag.WebContent, Data: ag.Data, Widgets: ag.Widgets, Notify: post,
+		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+	}, now)
+	if err := ag.Skills.Seed(ctx); err != nil {
+		a.Log.Warn("skills seed failed")
+	}
+	if err := ag.Skills.Sync(ctx); err != nil {
+		a.Log.Warn("skills sync failed")
+	}
+	skills.Register(a.API, ag.Skills)
+
+	ag.Usage = usage.New(q, now, time.Local)
+	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
+	a.background(ctx, func(ctx context.Context) {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			_ = ag.Usage.Prune(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	})
+
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{})
+	ag.Runs.Start(ctx)
+	a.closers = append(a.closers, ag.Runs.Close)
+	runs.Register(a.API, ag.Runs, ag.Skills)
+	a.Shell.Add(ag.Runs)
+
+	ag.Tasks = tasks.New(q, ag.Runs, now, time.Local)
+	tasks.Register(a.API, ag.Tasks)
+	a.Shell.Add(ag.Tasks)
+	ag.Runs.OnFinish(func(r runs.SkillRun) {
+		bg := context.WithoutCancel(ctx)
+		secs := int64(0)
+		if r.StartedAt > 0 && r.FinishedAt >= r.StartedAt {
+			secs = r.FinishedAt - r.StartedAt
+		}
+		_ = ag.Usage.RecordRun(bg, r.Skill, r.Status == runs.StatusFailed, secs)
+		ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
+	})
+
+	agentFetch := fetch.New(func(ctx context.Context) fetch.Policy {
+		return fetch.Policy{Allow: splitList(a.Settings.Get(ctx, "agent.httpAllow")), Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), HTTPSOnly: true}
+	})
+	var sb agenttools.Sandbox
+	if ag.SandboxBackend != nil {
+		sb = sandbox.New(ag.SandboxBackend, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "sandbox.enabled") }, now)
+	}
+	ag.Box, err = toolbox.Default(toolbox.Deps{
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb,
+		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
+			return post(ctx, c.Label, title, body)
+		},
+	})
+	if err != nil {
+		return err
+	}
+	a.API.Mux.Handle(mcp.Path, mcp.Handler(mcp.Config{
+		Auth: a.Auth, Box: ag.Box, Version: Version,
+		Enabled: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "mcp.enabled") },
+		OnCall: func(ctx context.Context, c toolbox.Caller, _ string, _ bool) {
+			_ = ag.Usage.RecordClient(ctx, c.ID, c.Label)
+		},
+	}))
+
+	ag.Agent = agent.New(agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now})
+	ag.Agent.Start(ctx)
+	a.closers = append(a.closers, ag.Agent.Close)
+	agent.Register(a.API, ag.Agent)
+	a.Shell.Add(ag.Agent)
+	ag.Tasks.SetAgent(ag.Agent)
+	ag.Agent.OnFinish(func(c agent.Chat) {
+		if c.Source != agent.SourceTask {
+			return
+		}
+		status := runs.StatusDone
+		if c.Status == agent.StatusFailed {
+			status = runs.StatusFailed
+		}
+		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
+	})
+
+	ag.Tasks.Start(ctx, 20*time.Second)
+	a.closers = append(a.closers, ag.Tasks.Close)
+	ag.Tasks.Fire(ctx, "server-started")
+	return nil
+}

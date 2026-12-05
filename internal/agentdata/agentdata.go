@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/store/db"
+
 	"modernc.org/sqlite"
 )
 
@@ -91,6 +93,8 @@ type Store struct {
 	now  func() time.Time
 	mu   sync.Mutex
 	open map[string]*conn
+
+	policies *db.Queries
 }
 
 func New(dir string, now func() time.Time) *Store {
@@ -270,6 +274,14 @@ func (s *Store) Exec(ctx context.Context, o Owner, file, q string, args []any, m
 	if err := checkSQL(q, args); err != nil {
 		return ExecResult{}, err
 	}
+	mode, err := s.allowed(ctx, o, mode)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	return s.exec(ctx, o, file, q, args, mode)
+}
+
+func (s *Store) exec(ctx context.Context, o Owner, file, q string, args []any, mode Mode) (ExecResult, error) {
 	if mode != ModeRead {
 		if used, _ := s.Size(o); used > MaxOwnerBytes {
 			return ExecResult{}, fmt.Errorf("%w: storage", ErrTooLarge)
@@ -308,6 +320,10 @@ func mapErr(err error) error {
 
 func (s *Store) Query(ctx context.Context, o Owner, file, q string, args []any, mode Mode) (Result, error) {
 	if err := checkSQL(q, args); err != nil {
+		return Result{}, err
+	}
+	mode, err := s.allowed(ctx, o, mode)
+	if err != nil {
 		return Result{}, err
 	}
 	c, err := s.conn(ctx, o, file, mode != ModeRead)
