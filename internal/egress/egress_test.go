@@ -419,3 +419,106 @@ func FuzzParseConnect(f *testing.F) {
 		}
 	})
 }
+
+type revocable struct {
+	tokens
+	mu      sync.Mutex
+	revoked bool
+}
+
+func (r *revocable) Allowed(device, exit string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.revoked && exit == "wg" {
+		return false
+	}
+	return r.tokens.Allowed(device, exit)
+}
+
+func TestRecheckCutsRevokedConnections(t *testing.T) {
+	tok := &revocable{}
+	e := start(t, func(o *Options) { o.Tokens = tok })
+	c, resp := e.send(t, head(target, tokenA, "wg"))
+	expect(t, resp, 200, "")
+	other, resp := e.send(t, head(target, tokenB, "other"))
+	expect(t, resp, 200, "")
+	exitstest.Echo(t, c)
+	if n := e.srv.Recheck(); n != 0 {
+		t.Fatal(n)
+	}
+	tok.mu.Lock()
+	tok.revoked = true
+	tok.mu.Unlock()
+	if n := e.srv.Recheck(); n != 1 {
+		t.Fatal(n)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("revoked connection still open")
+	}
+	exitstest.Echo(t, other)
+	_, resp = e.send(t, head(target, tokenA, "wg"))
+	expect(t, resp, 403, netplan.ReasonExit)
+}
+
+type panicMeter struct{}
+
+func (panicMeter) Add(string, string, uint64) { panic("meter") }
+
+func TestSplicePanicDoesNotKillTheServer(t *testing.T) {
+	e := start(t, func(o *Options) { o.Meter = panicMeter{} })
+	for range 2 {
+		c, resp := e.send(t, head(target, tokenA, "wg"))
+		expect(t, resp, 200, "")
+		exitstest.Echo(t, c)
+		_ = c.(*net.TCPConn).CloseWrite()
+		_, _ = io.ReadAll(c)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(e.log.String(), "panicked") {
+		if time.Now().After(deadline) {
+			t.Fatal("no panic recovered")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+type flakyListener struct {
+	net.Listener
+	mu    sync.Mutex
+	fails int
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	l.mu.Lock()
+	if l.fails > 0 {
+		l.fails--
+		l.mu.Unlock()
+		return nil, errors.New("too many open files")
+	}
+	l.mu.Unlock()
+	return l.Listener.Accept()
+}
+
+func TestServeSurvivesTemporaryAcceptErrors(t *testing.T) {
+	e := start(t, nil)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- e.srv.Serve(&flakyListener{Listener: ln, fails: 5}) }()
+	e.addr = ln.Addr().String()
+	c, resp := e.send(t, head(target, tokenA, "wg"))
+	expect(t, resp, 200, "")
+	exitstest.Echo(t, c)
+	_ = ln.Close()
+	select {
+	case err := <-served:
+		if !errors.Is(err, net.ErrClosed) {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after the listener closed")
+	}
+}

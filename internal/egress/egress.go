@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"sync"
@@ -54,6 +55,7 @@ type Server struct {
 	pending   int
 	perDevice map[string]int
 	conns     map[net.Conn]struct{}
+	routes    map[net.Conn]route
 	listeners map[net.Listener]struct{}
 	addr      net.Addr
 	closed    bool
@@ -76,7 +78,7 @@ func New(o Options) *Server {
 	o.HeadTimeout = positive(o.HeadTimeout, HeadTimeout)
 	o.IdleTimeout = positive(o.IdleTimeout, IdleTimeout)
 	o.DialTimeout = positive(o.DialTimeout, DialTimeout)
-	return &Server{o: o, perDevice: map[string]int{}, conns: map[net.Conn]struct{}{}, listeners: map[net.Listener]struct{}{}}
+	return &Server{o: o, perDevice: map[string]int{}, conns: map[net.Conn]struct{}{}, routes: map[net.Conn]route{}, listeners: map[net.Listener]struct{}{}}
 }
 
 func positive[T int | time.Duration](v, def T) T {
@@ -87,6 +89,16 @@ func positive[T int | time.Duration](v, def T) T {
 }
 
 var ErrClosed = errors.New("egress: server closed")
+
+type route struct {
+	device, exit string
+	up           net.Conn
+}
+
+const (
+	acceptBackoffMin = 5 * time.Millisecond
+	acceptBackoffMax = time.Second
+)
 
 func (s *Server) Serve(ln net.Listener) error {
 	s.mu.Lock()
@@ -103,21 +115,47 @@ func (s *Server) Serve(ln net.Listener) error {
 		delete(s.listeners, ln)
 		s.mu.Unlock()
 	}()
+	var backoff time.Duration
 	for {
 		c, err := ln.Accept()
 		if err != nil {
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				continue
+			if errors.Is(err, net.ErrClosed) || s.isClosed() {
+				return err
 			}
-			return err
+			backoff = min(max(2*backoff, acceptBackoffMin), acceptBackoffMax)
+			s.o.Log.Debug("egress accept failed", "backoff", backoff)
+			time.Sleep(backoff)
+			continue
 		}
+		backoff = 0
 		if !s.track(c) {
 			_ = c.Close()
 			return ErrClosed
 		}
 		s.wg.Go(func() { s.handle(c) })
 	}
+}
+
+func (s *Server) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
+func (s *Server) Recheck() int {
+	s.mu.Lock()
+	open := make(map[net.Conn]route, len(s.routes))
+	maps.Copy(open, s.routes)
+	s.mu.Unlock()
+	cut := 0
+	for c, r := range open {
+		if !s.o.Tokens.Allowed(r.device, r.exit) {
+			_ = c.Close()
+			_ = r.up.Close()
+			cut++
+		}
+	}
+	return cut
 }
 
 func (s *Server) Addr() net.Addr {
@@ -199,8 +237,20 @@ func (s *Server) track(c net.Conn) bool {
 func (s *Server) untrack(c net.Conn) {
 	s.mu.Lock()
 	delete(s.conns, c)
+	delete(s.routes, c)
 	s.mu.Unlock()
 	_ = c.Close()
+}
+
+func (s *Server) bind(c, up net.Conn, device, exit string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
+	s.conns[up] = struct{}{}
+	s.routes[c] = route{device: device, exit: exit, up: up}
+	return true
 }
 
 func (s *Server) admit() bool {
@@ -282,12 +332,12 @@ func (s *Server) handle(c net.Conn) {
 	}
 	device, ok := s.o.Tokens.Device(req.Token)
 	if !ok {
-		s.o.Log.Info("egress refused", "reason", netplan.ReasonToken)
+		s.o.Log.Debug("egress refused", "reason", netplan.ReasonToken)
 		refuse(c, 403, netplan.ReasonToken)
 		return
 	}
 	if !s.o.Tokens.Allowed(device, req.Exit) {
-		s.o.Log.Info("egress refused", "device", device, "exit", req.Exit, "reason", netplan.ReasonExit)
+		s.o.Log.Debug("egress refused", "device", device, "exit", req.Exit, "reason", netplan.ReasonExit)
 		refuse(c, 403, netplan.ReasonExit)
 		return
 	}
@@ -307,15 +357,19 @@ func (s *Server) handle(c net.Conn) {
 		case errors.Is(err, exits.ErrDown), errors.Is(err, exits.ErrClosed):
 			code, reason = 503, netplan.ReasonDown
 		}
-		s.o.Log.Info("egress refused", "device", device, "exit", req.Exit, "reason", reason)
+		s.o.Log.Debug("egress refused", "device", device, "exit", req.Exit, "reason", reason)
 		refuse(c, code, reason)
 		return
 	}
-	if !s.track(up) {
+	if !s.bind(c, up, device, req.Exit) {
 		_ = up.Close()
 		return
 	}
 	defer s.untrack(up)
+	if !s.o.Tokens.Allowed(device, req.Exit) {
+		refuse(c, 403, netplan.ReasonExit)
+		return
+	}
 	_ = c.SetReadDeadline(time.Time{})
 	_ = c.SetWriteDeadline(time.Now().Add(writeTimeout))
 	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
@@ -389,6 +443,13 @@ func (s *Server) splice(client, up net.Conn, device, exit string) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		defer func() {
+			if r := recover(); r != nil {
+				s.o.Log.Error("egress splice panicked")
+				_ = client.Close()
+				_ = up.Close()
+			}
+		}()
 		if pipe(client, up) {
 			closeWrite(client)
 		} else {
