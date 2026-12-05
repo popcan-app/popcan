@@ -11,7 +11,18 @@ type Socket string
 const (
 	SocketDevice   Socket = "popcan.device"
 	SocketPackages Socket = "popcan.packages"
+	SocketScreen   Socket = "popcan.screen"
+	SocketFiles    Socket = "popcan.files"
+	SocketLogs     Socket = "popcan.logs"
+	SocketAppData  Socket = "popcan.appdata"
 )
+
+var sideSockets = map[string]Socket{"screen": SocketScreen, "files": SocketFiles, "logs": SocketLogs, "appdata": SocketAppData}
+
+func SideSocket(name string) (Socket, bool) {
+	s, ok := sideSockets[name]
+	return s, ok
+}
 
 var (
 	ErrUnsupported = errors.New("sidecar: abstract unix sockets need linux")

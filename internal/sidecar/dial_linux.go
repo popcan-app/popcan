@@ -46,4 +46,10 @@ type peerConn struct {
 
 func (p *peerConn) PeerUID() (uint32, bool) { return p.uid, true }
 
-func knownSocket(s Socket) bool { return s == SocketDevice || s == SocketPackages }
+func knownSocket(s Socket) bool {
+	switch s {
+	case SocketDevice, SocketPackages, SocketScreen, SocketFiles, SocketLogs, SocketAppData:
+		return true
+	}
+	return false
+}

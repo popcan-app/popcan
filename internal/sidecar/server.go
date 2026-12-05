@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/health", s.health)
 	mux.HandleFunc("GET /v1/hello", s.hello)
 	mux.HandleFunc("GET /v1/proto", s.proto)
+	mux.HandleFunc("GET /v1/sockets/{name}", s.side)
 	mux.HandleFunc("PUT /v1/packages/uploads", s.upload)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.authorized(r) {
@@ -183,6 +184,19 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) proto(w http.ResponseWriter, r *http.Request) {
+	s.tunnel(w, r, SocketDevice)
+}
+
+func (s *Server) side(w http.ResponseWriter, r *http.Request) {
+	sock, ok := SideSocket(r.PathValue("name"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "not_found")
+		return
+	}
+	s.tunnel(w, r, sock)
+}
+
+func (s *Server) tunnel(w http.ResponseWriter, r *http.Request, sock Socket) {
 	select {
 	case s.tunnels <- struct{}{}:
 	default:
@@ -191,7 +205,7 @@ func (s *Server) proto(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { <-s.tunnels }()
 	dctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	dev, err := s.dial(dctx, r, SocketDevice)
+	dev, err := s.dial(dctx, r, sock)
 	cancel()
 	if err != nil {
 		s.dialFailed(w, err)
