@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -156,16 +157,123 @@ func TestApplyPulledHostile(t *testing.T) {
 		{LocalID: "3", LocalVersion: "1", Contact: ContactInput{Name: "\u202eevil\u202c " + strings.Repeat("a", 5000), Labels: []string{strings.Repeat("l", 500), "", "\u2066x"}}},
 		{LocalID: "4", LocalVersion: "1", Deleted: true},
 	})
-	if err != nil || len(acks) != 4 || res.Added != 1 || res.Kept != 1 {
+	if err != nil || len(acks) != 4 || res.Added != 1 || res.Kept != 1 || !acks[1].Delete || acks[1].ID != "ct_forged" {
 		t.Fatalf("%+v %+v %v", acks, res, err)
 	}
 	l, _ := s.List(ctx, "", false, "", 10)
 	if l.Total != 1 || strings.ContainsRune(l.Items[0].Name, '\u202e') || len([]rune(l.Items[0].Name)) > 1000 || len(l.Items[0].Labels) != 2 {
 		t.Fatalf("%+v", l.Items)
 	}
-	if _, gone, _ := s.Outgoing(ctx, "d1", 10); len(gone) != 1 || gone[0] != "ct_forged" {
-		t.Fatalf("forged id is deleted on the device: %v", gone)
+	if _, gone, _ := s.Outgoing(ctx, "d1", 10); len(gone) != 0 {
+		t.Fatalf("forged id left sync state behind: %v", gone)
 	}
+}
+
+func TestUnknownDeviceIDsLeaveNoState(t *testing.T) {
+	s, _, _ := timed(t)
+	ctx := context.Background()
+	for round := range 5 {
+		changes := make([]DeviceChange, 500)
+		for i := range changes {
+			changes[i] = DeviceChange{LocalID: strconv.Itoa(round*1000 + i), LocalVersion: "1", ID: "ct_x" + strconv.Itoa(round*1000+i), Version: "1", Contact: ContactInput{Name: "x"}}
+		}
+		acks, _, err := s.ApplyPulled(ctx, "d1", changes)
+		if err != nil || len(acks) != 500 || !acks[499].Delete {
+			t.Fatal(len(acks), err)
+		}
+	}
+	if _, gone, _ := s.Outgoing(ctx, "d1", 100000); len(gone) != 0 {
+		t.Fatalf("hostile ids grew sync state: %d rows", len(gone))
+	}
+	if s.Count(ctx) != 0 {
+		t.Fatal("hostile ids made contacts")
+	}
+}
+
+func TestDeviceCannotWidenTokenAccess(t *testing.T) {
+	s, _, set := timed(t)
+	ctx := context.Background()
+	set["contacts.access.token"], set[SettingLabels] = LevelSome, "Family"
+	acks, _, err := s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "1", LocalVersion: "1", HasGroups: true, Contact: ContactInput{Name: "New", Favorite: true, Labels: []string{"Family", "Work"}}}})
+	if err != nil || len(acks) != 1 {
+		t.Fatal(acks, err)
+	}
+	got, _ := s.Get(ctx, acks[0].ID)
+	if got.Favorite || slices.Contains(got.Labels, "Family") || !slices.Contains(got.Labels, "Work") {
+		t.Fatalf("new device contact widened access: %+v", got)
+	}
+	plain, _ := s.Create(ctx, ContactInput{Name: "Plain"})
+	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: plain.ID, LocalID: "2", Version: plain.Version}})
+	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "2", LocalVersion: "2", ID: plain.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Plain", Favorite: true, Labels: []string{"Family"}}}})
+	if got, _ = s.Get(ctx, plain.ID); got.Favorite || len(got.Labels) != 0 {
+		t.Fatalf("device edit widened access: %+v", got)
+	}
+	if l, _ := s.ListIn(ctx, s.ScopeFor(ctx, KindToken), "", false, "", 50); l.Total != 0 {
+		t.Fatalf("tokens see %d device contacts", l.Total)
+	}
+	shared, _ := s.Create(ctx, ContactInput{Name: "Shared", Favorite: true, Labels: []string{"Family"}})
+	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: shared.ID, LocalID: "3", Version: shared.Version}})
+	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "2", ID: shared.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Shared 2", Favorite: true, Labels: []string{"Family"}}}})
+	if got, _ = s.Get(ctx, shared.ID); !got.Favorite || !slices.Contains(got.Labels, "Family") || got.Name != "Shared 2" {
+		t.Fatalf("device edit dropped what the owner set: %+v", got)
+	}
+	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "3", ID: shared.ID, Version: strconv.FormatInt(got.Version, 10), HasGroups: true, Contact: ContactInput{Name: "Shared 2"}}})
+	if got, _ = s.Get(ctx, shared.ID); got.Favorite || len(got.Labels) != 0 {
+		t.Fatalf("device could not narrow access: %+v", got)
+	}
+}
+
+func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
+	prep := func(t *testing.T) (*Service, *clock, ContactItem) {
+		s, clk, set := timed(t)
+		set[SettingConflict] = RuleNewest
+		c, _ := s.Create(context.Background(), ContactInput{Name: "Base"})
+		_ = s.RecordPushed(context.Background(), "d1", []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}})
+		return s, clk, c
+	}
+	pull := func(s *Service, c ContactItem) string {
+		_, _, _ = s.ApplyPulled(context.Background(), "d1", []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
+		got, _ := s.Get(context.Background(), c.ID)
+		return got.Name
+	}
+	ctx := context.Background()
+	t.Run("no event seen", func(t *testing.T) {
+		s, clk, c := prep(t)
+		clk.t = clk.t.Add(time.Minute)
+		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		clk.t = clk.t.Add(time.Minute)
+		if got := pull(s, c); got != "Popcan" {
+			t.Fatalf("%s won without a device event", got)
+		}
+	})
+	t.Run("failed sync keeps the latest event", func(t *testing.T) {
+		s, clk, c := prep(t)
+		clk.t = clk.t.Add(time.Minute)
+		s.MarkDirty(ctx, "d1")
+		st, _ := s.DeviceState(ctx, "d1")
+		s.FinishSync(ctx, "d1", "failed", st.DirtyAt)
+		clk.t = clk.t.Add(time.Minute)
+		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		clk.t = clk.t.Add(time.Minute)
+		s.MarkDirty(ctx, "d1")
+		if got := pull(s, c); got != "Device" {
+			t.Fatalf("%s won over a later device edit", got)
+		}
+	})
+	t.Run("event during a sync survives it", func(t *testing.T) {
+		s, clk, c := prep(t)
+		clk.t = clk.t.Add(time.Minute)
+		s.MarkDirty(ctx, "d1")
+		st, _ := s.DeviceState(ctx, "d1")
+		clk.t = clk.t.Add(time.Minute)
+		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		clk.t = clk.t.Add(time.Minute)
+		s.MarkDirty(ctx, "d1")
+		s.FinishSync(ctx, "d1", "", st.DirtyAt)
+		if got := pull(s, c); got != "Device" {
+			t.Fatalf("%s won: the event that came during the sync was dropped", got)
+		}
+	})
 }
 
 func TestReconcile(t *testing.T) {
@@ -374,6 +482,15 @@ func TestAccessAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-merge", string(body)); c != 403 {
 		t.Fatalf("merge through a hidden contact %d", c)
 	}
+	vcf, _ := json.Marshal(map[string]string{"vcf": "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Hidden\r\nNOTE:taken over\r\nEND:VCARD\r\n"})
+	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-import", string(vcf)); c != 403 {
+		t.Fatalf("import below level all %d", c)
+	}
+	set["contacts.access.token"] = LevelNone
+	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-import", string(vcf)); c != 403 {
+		t.Fatalf("import at level none %d", c)
+	}
+	set["contacts.access.token"] = LevelSome
 	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts/"+hidden.ID, `{"name":"Taken over"}`); c != 404 {
 		t.Fatalf("token changed a hidden contact %d", c)
 	}

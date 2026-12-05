@@ -459,6 +459,17 @@ func (q *Queries) ContactSyncClear(ctx context.Context, device string) error {
 	return err
 }
 
+const contactSyncCount = `-- name: ContactSyncCount :one
+SELECT COUNT(*) FROM contact_sync WHERE device = ? AND local_id != ''
+`
+
+func (q *Queries) ContactSyncCount(ctx context.Context, device string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, contactSyncCount, device)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const contactSyncCounts = `-- name: ContactSyncCounts :many
 SELECT device, COUNT(*) AS n FROM contact_sync WHERE local_id != '' GROUP BY device ORDER BY device
 `
@@ -506,11 +517,11 @@ func (q *Queries) ContactSyncDelete(ctx context.Context, arg ContactSyncDeletePa
 }
 
 const contactSyncDeviceDirty = `-- name: ContactSyncDeviceDirty :exec
-UPDATE contact_sync_devices SET dirty_at = ? WHERE device = ? AND dirty_at = 0
+UPDATE contact_sync_devices SET dirty_at = MAX(dirty_at, ?1) WHERE device = ?2
 `
 
 type ContactSyncDeviceDirtyParams struct {
-	DirtyAt int64
+	DirtyAt interface{}
 	Device  string
 }
 
@@ -520,17 +531,23 @@ func (q *Queries) ContactSyncDeviceDirty(ctx context.Context, arg ContactSyncDev
 }
 
 const contactSyncDeviceDone = `-- name: ContactSyncDeviceDone :exec
-UPDATE contact_sync_devices SET synced_at = ?1, error = ?2, dirty_at = CASE WHEN ?2 = '' THEN 0 ELSE dirty_at END WHERE device = ?3
+UPDATE contact_sync_devices SET synced_at = ?1, error = ?2, dirty_at = CASE WHEN ?2 = '' AND dirty_at = ?3 THEN 0 ELSE dirty_at END WHERE device = ?4
 `
 
 type ContactSyncDeviceDoneParams struct {
 	SyncedAt int64
 	Error    string
+	Seen     int64
 	Device   string
 }
 
 func (q *Queries) ContactSyncDeviceDone(ctx context.Context, arg ContactSyncDeviceDoneParams) error {
-	_, err := q.db.ExecContext(ctx, contactSyncDeviceDone, arg.SyncedAt, arg.Error, arg.Device)
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceDone,
+		arg.SyncedAt,
+		arg.Error,
+		arg.Seen,
+		arg.Device,
+	)
 	return err
 }
 

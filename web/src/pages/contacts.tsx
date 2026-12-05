@@ -66,8 +66,10 @@ import {
   accessSetting,
   appRows,
   auditAction,
+  callsBlocked,
   cardDevices,
   clientKinds,
+  clientSettable,
   conflictRule,
   conflictSetting,
   deviceName,
@@ -77,6 +79,7 @@ import {
   labelsSetting,
   notReady,
   parseLabels,
+  phoneLabelKey,
   readLevel,
   splitRowId,
   syncedDevices,
@@ -256,6 +259,10 @@ function PeopleTab({ devices }: { devices: ContactSyncDevice[] }) {
         detail.reload()
       })
       .catch(() => setNote(t("contacts.push.failed", { device: deviceName(devices, device) })))
+  const phones = (person?.phones ?? []).map((p) => {
+    const key = phoneLabelKey(p.label ?? "")
+    return { label: key ? t(key) : (p.label ?? ""), value: p.value }
+  })
   return (
     <div className="grid h-full min-h-0 grid-cols-[19rem_minmax(0,1fr)]">
       <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-e border-border bg-background">
@@ -304,10 +311,7 @@ function PeopleTab({ devices }: { devices: ContactSyncDevice[] }) {
               name={person.name}
               seed={person.id}
               organization={[person.title, person.org].filter(Boolean).join(" · ") || undefined}
-              phones={person.phones.map((p) => ({
-                label: p.label ? t(`contacts.label.${p.label}`) : "",
-                value: p.value,
-              }))}
+              phones={phones}
               emails={person.emails.map((e) => ({ value: e.value }))}
               devices={cardDevices(devices, person)}
               note={person.note || undefined}
@@ -321,6 +325,11 @@ function PeopleTab({ devices }: { devices: ContactSyncDevice[] }) {
               onCopyValue={(v) => void navigator.clipboard.writeText(v)}
               onAddToDevice={(device) => addToDevice(person.id, device)}
             />
+            {callsBlocked(phones) ? (
+              <p className="px-5.5 pt-2 text-center text-xs text-muted-foreground">
+                {t("contacts.card.callsUnavailable")}
+              </p>
+            ) : null}
             {person.labels.length > 0 ? (
               <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 px-5.5">
                 {person.labels.map((l) => (
@@ -655,10 +664,14 @@ function AccessTab({
   const clientRows: AccessRow<Level>[] = clientKinds.map((k) => ({
     id: k,
     name: t(clientNames[k]),
-    description: t(`contacts.access.client.${k}.description`),
+    description: clientSettable(k) ? t("contacts.access.client.token.description") : t("contacts.access.client.notYet"),
     icon: clientIcons[k],
-    levels: { contacts: readLevel(settings.get(accessSetting(k))), calls: "none", place: "none" },
-    disabled: !settings.ready,
+    levels: {
+      contacts: clientSettable(k) ? readLevel(settings.get(accessSetting(k))) : "none",
+      calls: "none",
+      place: "none",
+    },
+    disabled: !settings.ready || !clientSettable(k),
   }))
   const appMatrixRows: AccessRow<Level>[] = rows.map((r) => ({
     id: r.id,
@@ -711,8 +724,8 @@ function AccessTab({
           capabilities={capabilities(opts.client, opts.notYet)}
           rows={clientRows}
           onLevelChange={(rowId, capId, level) => {
-            if (capId !== "contacts" || !clientKinds.includes(rowId as ClientKind)) return
-            void settings.put(accessSetting(rowId as ClientKind), level)
+            if (capId !== "contacts" || !clientSettable(rowId)) return
+            void settings.put(accessSetting(rowId), level)
           }}
         />
         <SettingsGroup>
