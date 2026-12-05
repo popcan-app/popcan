@@ -10,7 +10,7 @@ import (
 )
 
 const contactAll = `-- name: ContactAll :many
-SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at FROM contacts ORDER BY sort_key, id LIMIT ?
+SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at, labels, version FROM contacts ORDER BY sort_key, id LIMIT ?
 `
 
 func (q *Queries) ContactAll(ctx context.Context, limit int64) ([]Contact, error) {
@@ -42,6 +42,8 @@ func (q *Queries) ContactAll(ctx context.Context, limit int64) ([]Contact, error
 			&i.Device,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Labels,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -56,8 +58,82 @@ func (q *Queries) ContactAll(ctx context.Context, limit int64) ([]Contact, error
 	return items, nil
 }
 
+const contactAuditAdd = `-- name: ContactAuditAdd :exec
+INSERT INTO contact_audit (at, actor_kind, actor_id, action, target, count) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type ContactAuditAddParams struct {
+	At        int64
+	ActorKind string
+	ActorID   string
+	Action    string
+	Target    string
+	Count     int64
+}
+
+func (q *Queries) ContactAuditAdd(ctx context.Context, arg ContactAuditAddParams) error {
+	_, err := q.db.ExecContext(ctx, contactAuditAdd,
+		arg.At,
+		arg.ActorKind,
+		arg.ActorID,
+		arg.Action,
+		arg.Target,
+		arg.Count,
+	)
+	return err
+}
+
+const contactAuditList = `-- name: ContactAuditList :many
+SELECT id, at, actor_kind, actor_id, "action", target, count FROM contact_audit WHERE id < ?1 ORDER BY id DESC LIMIT ?2
+`
+
+type ContactAuditListParams struct {
+	Before int64
+	Lim    int64
+}
+
+func (q *Queries) ContactAuditList(ctx context.Context, arg ContactAuditListParams) ([]ContactAudit, error) {
+	rows, err := q.db.QueryContext(ctx, contactAuditList, arg.Before, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ContactAudit{}
+	for rows.Next() {
+		var i ContactAudit
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.Action,
+			&i.Target,
+			&i.Count,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactAuditTrim = `-- name: ContactAuditTrim :exec
+DELETE FROM contact_audit WHERE id <= (SELECT MAX(id) FROM contact_audit) - CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) ContactAuditTrim(ctx context.Context, keep int64) error {
+	_, err := q.db.ExecContext(ctx, contactAuditTrim, keep)
+	return err
+}
+
 const contactByUID = `-- name: ContactByUID :one
-SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at FROM contacts WHERE source = ? AND device = ? AND uid = ?
+SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at, labels, version FROM contacts WHERE source = ? AND device = ? AND uid = ?
 `
 
 type ContactByUIDParams struct {
@@ -89,6 +165,8 @@ func (q *Queries) ContactByUID(ctx context.Context, arg ContactByUIDParams) (Con
 		&i.Device,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Labels,
+		&i.Version,
 	)
 	return i, err
 }
@@ -99,6 +177,19 @@ SELECT COUNT(*) FROM contacts
 
 func (q *Queries) ContactCount(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, contactCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const contactCountScoped = `-- name: ContactCountScoped :one
+SELECT COUNT(*) FROM contacts
+WHERE favorite = 1
+  OR EXISTS (SELECT 1 FROM json_each(contacts.labels) l WHERE instr(CAST(?1 AS TEXT), char(10) || l.value || char(10)) > 0)
+`
+
+func (q *Queries) ContactCountScoped(ctx context.Context, shared string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, contactCountScoped, shared)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -178,7 +269,7 @@ func (q *Queries) ContactDevices(ctx context.Context) ([]ContactDevicesRow, erro
 }
 
 const contactGet = `-- name: ContactGet :one
-SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at FROM contacts WHERE id = ?
+SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at, labels, version FROM contacts WHERE id = ?
 `
 
 func (q *Queries) ContactGet(ctx context.Context, id string) (Contact, error) {
@@ -204,13 +295,15 @@ func (q *Queries) ContactGet(ctx context.Context, id string) (Contact, error) {
 		&i.Device,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Labels,
+		&i.Version,
 	)
 	return i, err
 }
 
 const contactInsert = `-- name: ContactInsert :exec
-INSERT INTO contacts (id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO contacts (id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, labels, favorite, uid, source, device, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ContactInsertParams struct {
@@ -227,6 +320,7 @@ type ContactInsertParams struct {
 	Phones    string
 	Emails    string
 	Addresses string
+	Labels    string
 	Favorite  int64
 	Uid       string
 	Source    string
@@ -250,6 +344,7 @@ func (q *Queries) ContactInsert(ctx context.Context, arg ContactInsertParams) er
 		arg.Phones,
 		arg.Emails,
 		arg.Addresses,
+		arg.Labels,
 		arg.Favorite,
 		arg.Uid,
 		arg.Source,
@@ -261,17 +356,21 @@ func (q *Queries) ContactInsert(ctx context.Context, arg ContactInsertParams) er
 }
 
 const contactList = `-- name: ContactList :many
-SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at FROM contacts
+SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at, labels, version FROM contacts
 WHERE (CAST(?1 AS TEXT) = '' OR instr(search, ?1) > 0)
   AND (CAST(?2 AS INTEGER) = 0 OR favorite = 1)
-  AND (sort_key > ?3 OR (sort_key = ?3 AND id > ?4))
+  AND (CAST(?3 AS INTEGER) = 0 OR favorite = 1
+    OR EXISTS (SELECT 1 FROM json_each(contacts.labels) l WHERE instr(CAST(?4 AS TEXT), char(10) || l.value || char(10)) > 0))
+  AND (sort_key > ?5 OR (sort_key = ?5 AND id > ?6))
 ORDER BY sort_key, id
-LIMIT ?5
+LIMIT ?7
 `
 
 type ContactListParams struct {
 	Q         string
 	Favorites int64
+	Scoped    int64
+	Shared    string
 	AfterKey  string
 	AfterID   string
 	Lim       int64
@@ -281,6 +380,8 @@ func (q *Queries) ContactList(ctx context.Context, arg ContactListParams) ([]Con
 	rows, err := q.db.QueryContext(ctx, contactList,
 		arg.Q,
 		arg.Favorites,
+		arg.Scoped,
+		arg.Shared,
 		arg.AfterKey,
 		arg.AfterID,
 		arg.Lim,
@@ -312,6 +413,8 @@ func (q *Queries) ContactList(ctx context.Context, arg ContactListParams) ([]Con
 			&i.Device,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Labels,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -326,8 +429,366 @@ func (q *Queries) ContactList(ctx context.Context, arg ContactListParams) ([]Con
 	return items, nil
 }
 
+const contactSyncByLocal = `-- name: ContactSyncByLocal :one
+SELECT device, contact_id, local_id, version FROM contact_sync WHERE device = ? AND local_id = ? AND local_id != '' LIMIT 1
+`
+
+type ContactSyncByLocalParams struct {
+	Device  string
+	LocalID string
+}
+
+func (q *Queries) ContactSyncByLocal(ctx context.Context, arg ContactSyncByLocalParams) (ContactSync, error) {
+	row := q.db.QueryRowContext(ctx, contactSyncByLocal, arg.Device, arg.LocalID)
+	var i ContactSync
+	err := row.Scan(
+		&i.Device,
+		&i.ContactID,
+		&i.LocalID,
+		&i.Version,
+	)
+	return i, err
+}
+
+const contactSyncClear = `-- name: ContactSyncClear :exec
+DELETE FROM contact_sync WHERE device = ?
+`
+
+func (q *Queries) ContactSyncClear(ctx context.Context, device string) error {
+	_, err := q.db.ExecContext(ctx, contactSyncClear, device)
+	return err
+}
+
+const contactSyncCounts = `-- name: ContactSyncCounts :many
+SELECT device, COUNT(*) AS n FROM contact_sync WHERE local_id != '' GROUP BY device ORDER BY device
+`
+
+type ContactSyncCountsRow struct {
+	Device string
+	N      int64
+}
+
+func (q *Queries) ContactSyncCounts(ctx context.Context) ([]ContactSyncCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, contactSyncCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ContactSyncCountsRow{}
+	for rows.Next() {
+		var i ContactSyncCountsRow
+		if err := rows.Scan(&i.Device, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactSyncDelete = `-- name: ContactSyncDelete :exec
+DELETE FROM contact_sync WHERE device = ? AND contact_id = ?
+`
+
+type ContactSyncDeleteParams struct {
+	Device    string
+	ContactID string
+}
+
+func (q *Queries) ContactSyncDelete(ctx context.Context, arg ContactSyncDeleteParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDelete, arg.Device, arg.ContactID)
+	return err
+}
+
+const contactSyncDeviceDirty = `-- name: ContactSyncDeviceDirty :exec
+UPDATE contact_sync_devices SET dirty_at = ? WHERE device = ? AND dirty_at = 0
+`
+
+type ContactSyncDeviceDirtyParams struct {
+	DirtyAt int64
+	Device  string
+}
+
+func (q *Queries) ContactSyncDeviceDirty(ctx context.Context, arg ContactSyncDeviceDirtyParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceDirty, arg.DirtyAt, arg.Device)
+	return err
+}
+
+const contactSyncDeviceDone = `-- name: ContactSyncDeviceDone :exec
+UPDATE contact_sync_devices SET synced_at = ?1, error = ?2, dirty_at = CASE WHEN ?2 = '' THEN 0 ELSE dirty_at END WHERE device = ?3
+`
+
+type ContactSyncDeviceDoneParams struct {
+	SyncedAt int64
+	Error    string
+	Device   string
+}
+
+func (q *Queries) ContactSyncDeviceDone(ctx context.Context, arg ContactSyncDeviceDoneParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceDone, arg.SyncedAt, arg.Error, arg.Device)
+	return err
+}
+
+const contactSyncDeviceEnable = `-- name: ContactSyncDeviceEnable :exec
+UPDATE contact_sync_devices SET enabled = ? WHERE device = ?
+`
+
+type ContactSyncDeviceEnableParams struct {
+	Enabled int64
+	Device  string
+}
+
+func (q *Queries) ContactSyncDeviceEnable(ctx context.Context, arg ContactSyncDeviceEnableParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceEnable, arg.Enabled, arg.Device)
+	return err
+}
+
+const contactSyncDeviceEnsure = `-- name: ContactSyncDeviceEnsure :exec
+INSERT INTO contact_sync_devices (device) VALUES (?) ON CONFLICT (device) DO NOTHING
+`
+
+func (q *Queries) ContactSyncDeviceEnsure(ctx context.Context, device string) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceEnsure, device)
+	return err
+}
+
+const contactSyncDeviceGet = `-- name: ContactSyncDeviceGet :one
+SELECT device, enabled, listed, dirty_at, synced_at, error FROM contact_sync_devices WHERE device = ?
+`
+
+func (q *Queries) ContactSyncDeviceGet(ctx context.Context, device string) (ContactSyncDevice, error) {
+	row := q.db.QueryRowContext(ctx, contactSyncDeviceGet, device)
+	var i ContactSyncDevice
+	err := row.Scan(
+		&i.Device,
+		&i.Enabled,
+		&i.Listed,
+		&i.DirtyAt,
+		&i.SyncedAt,
+		&i.Error,
+	)
+	return i, err
+}
+
+const contactSyncDeviceList = `-- name: ContactSyncDeviceList :many
+SELECT device, enabled, listed, dirty_at, synced_at, error FROM contact_sync_devices ORDER BY device
+`
+
+func (q *Queries) ContactSyncDeviceList(ctx context.Context) ([]ContactSyncDevice, error) {
+	rows, err := q.db.QueryContext(ctx, contactSyncDeviceList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ContactSyncDevice{}
+	for rows.Next() {
+		var i ContactSyncDevice
+		if err := rows.Scan(
+			&i.Device,
+			&i.Enabled,
+			&i.Listed,
+			&i.DirtyAt,
+			&i.SyncedAt,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactSyncDeviceListed = `-- name: ContactSyncDeviceListed :exec
+UPDATE contact_sync_devices SET listed = ? WHERE device = ?
+`
+
+type ContactSyncDeviceListedParams struct {
+	Listed int64
+	Device string
+}
+
+func (q *Queries) ContactSyncDeviceListed(ctx context.Context, arg ContactSyncDeviceListedParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncDeviceListed, arg.Listed, arg.Device)
+	return err
+}
+
+const contactSyncDevicesOf = `-- name: ContactSyncDevicesOf :many
+SELECT device FROM contact_sync WHERE contact_id = ? AND local_id != '' ORDER BY device
+`
+
+func (q *Queries) ContactSyncDevicesOf(ctx context.Context, contactID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, contactSyncDevicesOf, contactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var device string
+		if err := rows.Scan(&device); err != nil {
+			return nil, err
+		}
+		items = append(items, device)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactSyncGet = `-- name: ContactSyncGet :one
+SELECT device, contact_id, local_id, version FROM contact_sync WHERE device = ? AND contact_id = ?
+`
+
+type ContactSyncGetParams struct {
+	Device    string
+	ContactID string
+}
+
+func (q *Queries) ContactSyncGet(ctx context.Context, arg ContactSyncGetParams) (ContactSync, error) {
+	row := q.db.QueryRowContext(ctx, contactSyncGet, arg.Device, arg.ContactID)
+	var i ContactSync
+	err := row.Scan(
+		&i.Device,
+		&i.ContactID,
+		&i.LocalID,
+		&i.Version,
+	)
+	return i, err
+}
+
+const contactSyncGone = `-- name: ContactSyncGone :many
+SELECT s.contact_id FROM contact_sync s
+LEFT JOIN contacts c ON c.id = s.contact_id
+WHERE s.device = ? AND c.id IS NULL
+ORDER BY s.contact_id
+LIMIT ?
+`
+
+type ContactSyncGoneParams struct {
+	Device string
+	Limit  int64
+}
+
+func (q *Queries) ContactSyncGone(ctx context.Context, arg ContactSyncGoneParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, contactSyncGone, arg.Device, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var contact_id string
+		if err := rows.Scan(&contact_id); err != nil {
+			return nil, err
+		}
+		items = append(items, contact_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactSyncOutgoing = `-- name: ContactSyncOutgoing :many
+SELECT c.id, c.name, c.sort_key, c.search, c.given, c.family, c.org, c.title, c.note, c.birthday, c.phones, c.emails, c.addresses, c.favorite, c.uid, c.source, c.device, c.created_at, c.updated_at, c.labels, c.version FROM contacts c
+LEFT JOIN contact_sync s ON s.device = ?1 AND s.contact_id = c.id
+WHERE s.contact_id IS NULL OR s.version != c.version
+ORDER BY c.id
+LIMIT ?2
+`
+
+type ContactSyncOutgoingParams struct {
+	Device string
+	Lim    int64
+}
+
+func (q *Queries) ContactSyncOutgoing(ctx context.Context, arg ContactSyncOutgoingParams) ([]Contact, error) {
+	rows, err := q.db.QueryContext(ctx, contactSyncOutgoing, arg.Device, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Contact{}
+	for rows.Next() {
+		var i Contact
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.SortKey,
+			&i.Search,
+			&i.Given,
+			&i.Family,
+			&i.Org,
+			&i.Title,
+			&i.Note,
+			&i.Birthday,
+			&i.Phones,
+			&i.Emails,
+			&i.Addresses,
+			&i.Favorite,
+			&i.Uid,
+			&i.Source,
+			&i.Device,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Labels,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contactSyncPut = `-- name: ContactSyncPut :exec
+INSERT INTO contact_sync (device, contact_id, local_id, version) VALUES (?, ?, ?, ?)
+ON CONFLICT (device, contact_id) DO UPDATE SET local_id = CASE WHEN excluded.local_id != '' THEN excluded.local_id ELSE contact_sync.local_id END, version = excluded.version
+`
+
+type ContactSyncPutParams struct {
+	Device    string
+	ContactID string
+	LocalID   string
+	Version   int64
+}
+
+func (q *Queries) ContactSyncPut(ctx context.Context, arg ContactSyncPutParams) error {
+	_, err := q.db.ExecContext(ctx, contactSyncPut,
+		arg.Device,
+		arg.ContactID,
+		arg.LocalID,
+		arg.Version,
+	)
+	return err
+}
+
 const contactUpdate = `-- name: ContactUpdate :exec
-UPDATE contacts SET name = ?, sort_key = ?, search = ?, given = ?, family = ?, org = ?, title = ?, note = ?, birthday = ?, phones = ?, emails = ?, addresses = ?, favorite = ?, updated_at = ?
+UPDATE contacts SET name = ?, sort_key = ?, search = ?, given = ?, family = ?, org = ?, title = ?, note = ?, birthday = ?, phones = ?, emails = ?, addresses = ?, labels = ?, favorite = ?, updated_at = ?, version = version + 1
 WHERE id = ?
 `
 
@@ -344,6 +805,7 @@ type ContactUpdateParams struct {
 	Phones    string
 	Emails    string
 	Addresses string
+	Labels    string
 	Favorite  int64
 	UpdatedAt int64
 	ID        string
@@ -363,6 +825,7 @@ func (q *Queries) ContactUpdate(ctx context.Context, arg ContactUpdateParams) er
 		arg.Phones,
 		arg.Emails,
 		arg.Addresses,
+		arg.Labels,
 		arg.Favorite,
 		arg.UpdatedAt,
 		arg.ID,

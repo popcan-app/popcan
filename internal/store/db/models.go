@@ -137,6 +137,34 @@ type Contact struct {
 	Device    string
 	CreatedAt int64
 	UpdatedAt int64
+	Labels    string
+	Version   int64
+}
+
+type ContactAudit struct {
+	ID        int64
+	At        int64
+	ActorKind string
+	ActorID   string
+	Action    string
+	Target    string
+	Count     int64
+}
+
+type ContactSync struct {
+	Device    string
+	ContactID string
+	LocalID   string
+	Version   int64
+}
+
+type ContactSyncDevice struct {
+	Device   string
+	Enabled  int64
+	Listed   int64
+	DirtyAt  int64
+	SyncedAt int64
+	Error    string
 }
 
 type Device struct {
