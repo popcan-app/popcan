@@ -29,6 +29,7 @@ import { navigate } from "../lib/router"
 import { openCommandPalette } from "./commands"
 import { SECTION_GROUPS, sectionOf, type Section, type SectionId } from "./sections"
 import { useShellStatus } from "./status"
+import { kitProps } from "../i18n/kit.gen"
 
 export interface PageShellProps {
   section: SectionId
@@ -82,15 +83,20 @@ function runIcon(run: Run) {
 
 function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; scheduled: Run[] }) {
   return (
-    <ActivityPanel counts={{ live: live.length, queued: queued.length, scheduled: scheduled.length }}>
+    <ActivityPanel
+      {...kitProps.activityPanel}
+      counts={{ live: live.length, queued: queued.length, scheduled: scheduled.length }}
+    >
       {live.length > 0 ? (
         <LiveRunStack
+          {...kitProps.liveRunStack}
           preview={live.slice(1, 4).map((r) => (
             <span key={r.id}>{runIcon(r)}</span>
           ))}
         >
           {live.map((r) => (
             <LiveRunCard
+              {...kitProps.liveRunCard}
               key={r.id}
               skill={r.skill}
               agent={r.agent}
@@ -104,12 +110,12 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
         </LiveRunStack>
       ) : null}
       {queued.length + scheduled.length > 0 ? (
-        <ActivitySection label={t("shell.activity.upNext")}>
+        <ActivitySection {...kitProps.activitySection} label={t("shell.activity.upNext")}>
           {queued.map((r) => (
             <QueueRow key={r.id} icon={runIcon(r)} label={r.skill} description={r.device} position={r.position} />
           ))}
           {scheduled.map((r) => (
-            <ScheduleRow key={r.id} label={r.skill} description={r.device} time={r.time} />
+            <ScheduleRow {...kitProps.scheduleRow} key={r.id} label={r.skill} description={r.device} time={r.time} />
           ))}
         </ActivitySection>
       ) : null}
@@ -164,7 +170,7 @@ export function PageShell({
         tabs={tabs}
         actions={
           <>
-            <SearchTrigger shortcut="⌘K" onClick={openCommandPalette} />
+            <SearchTrigger {...kitProps.searchTrigger} shortcut="⌘K" onClick={openCommandPalette} />
             {actions}
           </>
         }
@@ -173,7 +179,7 @@ export function PageShell({
     [title, info.id, subtitle, leading, tabs, actions],
   )
   const statusBar = (
-    <StatusBar>
+    <StatusBar {...kitProps.statusBar}>
       <StatusBarItem icon={<StatusDot status={st ? "ok" : "off"} label={null} />}>
         {t("shell.status.connected", { host: st?.serverName || st?.host || "…" })}
       </StatusBarItem>
@@ -197,6 +203,7 @@ export function PageShell({
   return (
     <div className="h-dvh min-h-0">
       <AppWindow
+        {...kitProps.appWindow}
         sidebar={sidebar}
         sidebarSize={{ width: sidebarWidth, onWidthChange: setSidebarWidth, min: 220, max: 380, defaultWidth: 276 }}
         toolbar={toolbar}

@@ -57,6 +57,7 @@ import { formText } from "../lib/form"
 import { dateTime, shortDate } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 type Kind = WalletItem["kind"]
 
@@ -124,7 +125,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
   )
   const [error, setError] = useState<string>()
   const it = item.data
-  if (item.error && !it) return <LoadError onRetry={item.reload} />
+  if (item.error && !it) return <LoadError {...kitProps.loadError} onRetry={item.reload} />
   if (!it) return null
   const setStatus = (status: WalletItem["status"]) =>
     void walletStatus({ id }, { status }).then(() => {
@@ -165,6 +166,7 @@ function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
       </div>
       {it.kind === "card" || it.kind === "giftcard" || it.kind === "pass" ? (
         <WalletFace
+          {...kitProps.walletFace}
           name={it.app || it.title}
           subtitle={it.subtitle || undefined}
           color={colorOf(it.color)}
@@ -306,7 +308,7 @@ function NewDialog({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("wallet.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("wallet.new.title")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -474,7 +476,7 @@ export default function WalletPage() {
               </SourceListGroup>
             </SourceList>
             {list.error && !list.data ? (
-              <LoadError onRetry={list.reload} />
+              <LoadError {...kitProps.loadError} onRetry={list.reload} />
             ) : items.length === 0 ? (
               list.loading ? null : (
                 <Empty

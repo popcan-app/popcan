@@ -61,6 +61,7 @@ import {
   settingMap,
   toMessages,
 } from "./agent-model"
+import { kitProps } from "../i18n/kit.gen"
 
 type AgentTab = "chats" | "conn" | "set"
 
@@ -159,7 +160,7 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
         <ScrollArea label={t("agent.chats.title")} className="min-h-0 flex-1">
           <div className="p-1.5">
             {list.error && !list.data ? (
-              <LoadError onRetry={list.reload} />
+              <LoadError {...kitProps.loadError} onRetry={list.reload} />
             ) : (
               <SourceList label={t("agent.chats.title")}>
                 {(list.data ?? []).map((c) => (
@@ -184,9 +185,10 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
       </div>
       <div className="flex min-h-0 min-w-0 flex-col">
         {id && view.error && !view.data ? (
-          <LoadError onRetry={view.reload} />
+          <LoadError {...kitProps.loadError} onRetry={view.reload} />
         ) : (
           <ChatThread
+            {...kitProps.chatThread}
             className="min-h-0 flex-1"
             messages={view.data && id ? toMessages(view.data.items, clock) : []}
             typing={live}
@@ -201,6 +203,7 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
             </p>
           )}
           <ChatComposer
+            {...kitProps.chatComposer}
             placeholder={t("agent.chats.placeholder")}
             onSend={chats.send}
             running={live}
@@ -218,6 +221,7 @@ function Copy({ value }: { value: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <CopyButton
+      {...kitProps.copyButton}
       copied={copied}
       copyLabel={t("common.action.copy")}
       onClick={() => {
@@ -239,6 +243,7 @@ function McpClients() {
   return (
     <SettingsGroup title={t("agent.data.access.mcp")}>
       <TokenList
+        {...kitProps.tokenList}
         tokens={(tokens.data ?? [])
           .filter((x) => !x.revoked && x.scopes.includes(MCP_SCOPE))
           .map((x) => ({
@@ -337,6 +342,7 @@ function ConnectionsView({ status, onSetUp }: { status: AgentStatus | undefined;
         <p className="max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("agentp.connections.intro")}</p>
         <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,16.25rem),1fr))] gap-2.5">
           <BackendCard
+            {...kitProps.backendCard}
             name={
               status?.provider === "openai-compatible" ? t("agentp.provider.openai") : t("agentp.provider.anthropic")
             }
@@ -451,7 +457,7 @@ const GROUPS: readonly { title: string; keys: readonly string[] }[] = [
 function SettingsView() {
   const q = useQuery("agent-settings", () => settingsList())
   const map = settingMap(q.data)
-  if (q.error && !q.data) return <LoadError onRetry={q.reload} />
+  if (q.error && !q.data) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
   return (
     <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
       <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">

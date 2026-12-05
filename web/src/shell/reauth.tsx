@@ -5,6 +5,7 @@ import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { formText } from "../lib/form"
 import { getPasskey, passkeysAvailable } from "../lib/webauthn"
+import { kitProps } from "../i18n/kit.gen"
 
 export function needsReauth(e: unknown): boolean {
   return e instanceof ApiError && e.status === 428
@@ -33,6 +34,7 @@ export function Reauth({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        {...kitProps.dialogContent}
         title={t("app.reauth.title")}
         description={t("app.reauth.description")}
         footer={

@@ -14,6 +14,7 @@ import { has, locale, t } from "../i18n"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 const ALL = "all"
 
@@ -33,6 +34,7 @@ function TabIcon({ d }: { d: string }) {
 function Card({ a }: { a: LinkAchievement }) {
   const labels = useMemo(
     () => ({
+      ...kitProps.achievementCard.labels,
       tiers: {
         bronze: t("achievements.tier.bronze"),
         silver: t("achievements.tier.silver"),
@@ -49,6 +51,7 @@ function Card({ a }: { a: LinkAchievement }) {
   )
   return (
     <AchievementCard
+      {...kitProps.achievementCard}
       name={a.hidden ? t("achievements.hiddenName") : a.title}
       description={a.hidden ? undefined : a.description}
       tier={a.tier}
@@ -107,7 +110,7 @@ export default function Page() {
 
   let body
   if (list.error && !data) {
-    body = <LoadError title={t("app.error")} onRetry={list.reload} />
+    body = <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={list.reload} />
   } else if (data?.off) {
     body = (
       <Empty

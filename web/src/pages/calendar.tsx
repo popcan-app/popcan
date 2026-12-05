@@ -49,6 +49,7 @@ import { dateTime } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
@@ -90,7 +91,7 @@ function NewEvent({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("calendar.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("calendar.new.title")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -245,12 +246,14 @@ export default function Page() {
               </p>
             ) : null}
             <PastDeck
+              {...kitProps.pastDeck}
               events={upcoming.filter((e) => dayOf(e.start, zone) === today)}
               now={now}
               timeZone={zone}
               onSelect={select}
             />
             <CalendarList
+              {...kitProps.calendarList}
               events={upcoming.filter((e) => e.end > now).slice(0, 7)}
               now={now}
               timeZone={zone}
@@ -323,6 +326,7 @@ export default function Page() {
           >
             {mode === "week" && (
               <WeekGrid
+                {...kitProps.weekGrid}
                 events={events}
                 anchor={dayStart(anchor, zone)}
                 now={now}
@@ -336,6 +340,7 @@ export default function Page() {
             )}
             {mode === "month" && (
               <MonthGrid
+                {...kitProps.monthGrid}
                 events={events}
                 year={d.year}
                 month={d.month}
@@ -351,6 +356,7 @@ export default function Page() {
             )}
             {mode === "year" && (
               <YearGrid
+                {...kitProps.yearGrid}
                 events={events}
                 year={d.year}
                 now={now}
@@ -366,7 +372,7 @@ export default function Page() {
         </section>
       </div>
       <Dialog open={selected !== null} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent title={selected?.title ?? ""}>
+        <DialogContent {...kitProps.dialogContent} title={selected?.title ?? ""}>
           {selected ? (
             <div className="grid gap-2 text-sm">
               <p className="tabular-nums">

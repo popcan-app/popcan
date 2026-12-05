@@ -23,7 +23,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 ## Commands
 
 - `make check`: the gate (generated code fresh, Go lint/vet/tests/cross/build, TS fmt/lint/types/tests, vendored copies intact, `formula check`)
-- `make gen`: sqlc, the OpenAPI document and the TypeScript client
+- `make gen`: sqlc, the OpenAPI document, the TypeScript client and `web/src/i18n/kit.gen.ts`
 - `make web`: build the panel into `internal/webui/static`; `make release` builds the panel and the binary
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make it`: integration tests against Docker and the device image (Lima VM)
@@ -33,4 +33,4 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML), `internal/scripthost` (script and model output), `internal/agent` (model responses), `internal/mcp` (MCP client requests), `internal/agenttools/*` (HTTP responses, images), `internal/vcard`, `internal/ical` and `internal/contentline` (contact and calendar imports and device sync), `internal/vault/csvimport` (password manager CSV), `internal/backup` (`Extract`, backup archives before a restore) and `internal/link` (popcan.app documents, opened only through `contracts/bundle` against the pinned root), with caps. Widgets from any source are cleaned in `internal/home` before they are shown; Inbox, Wallet, Contacts and Calendar store text through `internal/textcap`.
 - Devices are reached only through the device API over the sidecar; no package runs adb, Frida or a shell string on a device.
 - Environment variables: only `POPCAN_DATA` and `POPCAN_LISTEN`. Every other setting is a definition in `internal/settings` edited in the panel.
-- Every UI string comes from `web/vendor/translations`; strings not there yet live in `web/src/i18n/pending/*.json` until they move to translations.
+- Every UI string comes from `web/vendor/translations`; strings not there yet live in `web/src/i18n/pending/*.json` until they move to translations. Every kit element gets `{...kitProps.<component>}` first so no English kit default reaches a translated panel.

@@ -1,6 +1,6 @@
 import { IntlMessageFormat, type PrimitiveType } from "intl-messageformat"
-import vendored from "../../vendor/translations/messages.json"
-import meta from "../../vendor/translations/locales/meta.json"
+import en from "../../vendor/translations/locales/en"
+import { localeInfo, sourceLocale } from "../../vendor/translations/messages"
 import achievements from "./pending/achievements.json"
 import agentdata from "./pending/agentdata.json"
 import agentp from "./pending/agentp.json"
@@ -24,7 +24,8 @@ import wallet from "./pending/wallet.json"
 
 type Messages = Record<string, string>
 
-export const locale: string = meta.source
+export const locale: string = sourceLocale
+export const dir = localeInfo[sourceLocale].dir
 
 const pending: Record<string, Messages> = {
   achievements,
@@ -53,7 +54,7 @@ const messages: Messages = {}
 for (const [ns, file] of Object.entries(pending)) {
   for (const [key, value] of Object.entries(file)) messages[`${ns}.${key}`] = value
 }
-Object.assign(messages, (vendored as Record<string, Messages>)[locale] ?? {})
+Object.assign(messages, en)
 
 const cache = new Map<string, IntlMessageFormat>()
 
@@ -66,7 +67,7 @@ export function has(key: string): boolean {
 export function t(key: string, values?: Values): string {
   const source = messages[key]
   if (source === undefined) return key
-  if (!values && !source.includes("{")) return source
+  if (!values && !/[{}'<#]/.test(source)) return source
   let fmt = cache.get(key)
   if (!fmt) {
     fmt = new IntlMessageFormat(source, locale)

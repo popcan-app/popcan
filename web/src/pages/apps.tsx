@@ -31,6 +31,7 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 function iconUrl(e: Entry): string | undefined {
   return e.launchable
@@ -65,7 +66,7 @@ function DeviceGroup({
     onLoaded(device.id, list)
     return list
   })
-  if (q.error && !q.data) return <LoadError onRetry={q.reload} />
+  if (q.error && !q.data) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
   const visible = (q.data ?? []).filter((e) => matches(e, kind, query))
   if (visible.length === 0) return null
   const Icon = device.kind === "tablet" ? Tablet : Smartphone
@@ -73,6 +74,7 @@ function DeviceGroup({
     <AppListGroup label={device.name} icon={<Icon />} count={visible.length}>
       {visible.map((e) => (
         <AppListItem
+          {...kitProps.appListItem}
           key={e.id}
           name={e.name}
           packageName={e.pkg}
@@ -229,7 +231,7 @@ export default function AppsPage({ match }: RouteProps) {
   if (list.error && !list.data) {
     return (
       <PageShell section="apps" title={t("apps.page.title")}>
-        <LoadError onRetry={list.reload} />
+        <LoadError {...kitProps.loadError} onRetry={list.reload} />
       </PageShell>
     )
   }

@@ -74,6 +74,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { kitProps } from "../i18n/kit.gen"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
@@ -119,12 +120,13 @@ function WidgetBody({ w }: { w: HomeWidget }) {
             delta={b.delta}
             caption={caption}
           />
-          {b.values && b.values.length > 1 && <WidgetChart values={b.values} label={title} />}
+          {b.values && b.values.length > 1 && <WidgetChart {...kitProps.widgetChart} values={b.values} label={title} />}
         </>
       )
     case "list":
       return (
         <WidgetList
+          {...kitProps.widgetList}
           items={(b.items ?? []).map((i) => ({
             id: i.id,
             title: i.title,
@@ -143,7 +145,12 @@ function WidgetBody({ w }: { w: HomeWidget }) {
       return (
         <>
           {b.value && <WidgetStat value={b.value} unit={b.unit} caption={caption} />}
-          <WidgetChart values={b.values ?? []} label={title} empty={t("home.widget.noData")} />
+          <WidgetChart
+            {...kitProps.widgetChart}
+            values={b.values ?? []}
+            label={title}
+            empty={t("home.widget.noData")}
+          />
         </>
       )
     default:
@@ -248,6 +255,7 @@ function Widget({
   )
   return (
     <WidgetCard
+      {...kitProps.widgetCard}
       title={title}
       icon={<Icon />}
       accent={w.accent as WidgetAccent}
@@ -330,6 +338,7 @@ function NeedsYou() {
   const count = q.data?.counts.needs ?? 0
   return (
     <WidgetCard
+      {...kitProps.widgetCard}
       title={t("home.needs.title")}
       icon={<Bell />}
       accent="agent"
@@ -512,7 +521,7 @@ export default function Page() {
               </p>
             )}
             {q.error && !data ? (
-              <LoadError title={t("app.error")} onRetry={q.reload} />
+              <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
             ) : items.length === 0 && !arrange && data ? (
               <Empty
                 icon={<LayoutGrid />}

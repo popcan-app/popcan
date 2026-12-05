@@ -56,6 +56,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { commitsOf, outputOf, problemsOf, runSummary, splitId, template, treeOf, validSlug } from "./skills-model"
 import { parseParams } from "./tasks-model"
+import { kitProps } from "../i18n/kit.gen"
 
 type Side = "info" | "git"
 
@@ -275,6 +276,7 @@ function GitSide({
     <>
       <InspectorGroup>
         <GitPanel
+          {...kitProps.gitPanel}
           branch="main"
           changes={changes}
           message={message}
@@ -287,6 +289,7 @@ function GitSide({
       </InspectorGroup>
       <InspectorGroup title={t("skillsp.history")}>
         <CommitList
+          {...kitProps.commitList}
           label={t("skillsp.history")}
           commits={commitsOf(history.data ?? [], (at) => when(at, now))}
           onSelect={setRev}
@@ -348,7 +351,7 @@ function NewSkillDialog({
   const ok = validSlug(slug, taken)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("skillsp.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("skillsp.new.title")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -543,9 +546,10 @@ export default function SkillsPage() {
             </IconButton>
           </div>
           {list.error && !list.data ? (
-            <LoadError onRetry={list.reload} />
+            <LoadError {...kitProps.loadError} onRetry={list.reload} />
           ) : (
             <FileTree
+              {...kitProps.fileTree}
               label={t("skillsp.files")}
               nodes={tree}
               expanded={skill ? [...new Set([...expanded, skill.slug])] : expanded}
@@ -563,6 +567,7 @@ export default function SkillsPage() {
           {skill && file ? (
             <>
               <EditorTabs
+                {...kitProps.editorTabs}
                 label={t("skillsp.openFiles")}
                 tabs={(openTabs.length ? openTabs : [file]).map((id) => ({
                   id,
@@ -598,6 +603,7 @@ export default function SkillsPage() {
                 </p>
               )}
               <CodeView
+                {...kitProps.codeView}
                 key={file}
                 className="min-h-0 flex-1"
                 label={t("skillsp.source", { file })}
@@ -616,12 +622,14 @@ export default function SkillsPage() {
             </div>
           )}
           <BottomPanel
+            {...kitProps.bottomPanel}
             label={t("skillsp.bottom")}
             value={bottom}
             onValueChange={setBottom}
             className="h-47.5 shrink-0"
             runs={
               <RunList
+                {...kitProps.runList}
                 label={t("tasks.runs.title")}
                 runs={(runs.data ?? []).map((r) => runSummary(r, (at) => when(at, now)))}
                 onOpen={(id) => {
@@ -633,13 +641,21 @@ export default function SkillsPage() {
             }
             output={
               <OutputLog
+                {...kitProps.outputLog}
                 label={t("skillsp.output")}
                 lines={outputOf(run)}
                 live={run?.status === "running"}
                 empty={t("skillsp.noOutput")}
               />
             }
-            problems={<ProblemList label={t("skillsp.problems")} problems={problems} empty={t("skillsp.noProblems")} />}
+            problems={
+              <ProblemList
+                {...kitProps.problemList}
+                label={t("skillsp.problems")}
+                problems={problems}
+                empty={t("skillsp.noProblems")}
+              />
+            }
             problemCount={problems.length}
           />
         </div>

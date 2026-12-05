@@ -58,13 +58,14 @@ it:
 work:
 	test -f go.work || $(GO) work init . $(SIBLINGS)
 
-gen:
+gen: node_modules
 	sqlc generate
 	$(GO) run ./cmd/popcan openapi > web/src/api/openapi.json
 	$(GO) run ./cmd/popcan openapi-ts > web/src/api/api.gen.ts
+	$(BUN) scripts/kit-labels.ts
 
 gen-check: gen
-	git diff --exit-code -- internal/store/db web/src/api
+	git diff --exit-code -- internal/store/db web/src/api web/src/i18n/kit.gen.ts
 
 node_modules: package.json bun.lock $(wildcard web/package.json web/vendor/*/*/package.json)
 	$(BUN) install --frozen-lockfile
