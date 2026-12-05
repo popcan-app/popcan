@@ -54,6 +54,8 @@ import { formText } from "../lib/form"
 import { dateTime } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { navigate } from "../lib/router"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
@@ -609,14 +611,17 @@ function ImportDialog({
 
 const searchIcon = <Search aria-hidden />
 
-export default function VaultPage() {
+export default function VaultPage({ match }: RouteProps) {
+  const app = match.query.get("app") ?? ""
   const [filter, setFilter] = useState<Filter>("all")
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const kind = filter === "all" ? "" : filter
-  const list = useQuery(`stash:${kind}:${query}`, () => stashList({ kind, q: query.trim(), limit: 200 }))
+  const list = useQuery(`stash:${kind}:${query}:${app}`, () =>
+    stashList({ kind, q: query.trim(), app, limit: 200 }),
+  )
   const items = list.data?.items ?? []
   const currentId = selected ?? items[0]?.id
   const entry = useQuery(`stash-entry:${currentId ?? ""}`, () =>
@@ -674,6 +679,11 @@ export default function VaultPage() {
                   {t(label)}
                 </Chip>
               ))}
+              {app ? (
+                <Chip pressed onClick={() => navigate("/stash", true)}>
+                  <bdi className="min-w-0 truncate">{t("stash.filter.app", { app })}</bdi>
+                </Chip>
+              ) : null}
             </div>
           </div>
           <div

@@ -1653,6 +1653,103 @@
         ],
         "type": "object"
       },
+      "DeviceAppContacts": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "description": "Popcan contact ids when mode is pick",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "Which contacts the app can read",
+            "enum": [
+              "everyone",
+              "none",
+              "favorites",
+              "pick"
+            ],
+            "type": "string"
+          },
+          "visible": {
+            "description": "Contacts the app can read now, as the device counts them",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "contacts",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "DeviceAppContactsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "description": "Popcan contact ids, for pick",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "everyone",
+              "none",
+              "favorites",
+              "pick"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "DeviceAppPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "description": "Agents may open the app, tap it and read its screen",
+            "type": "boolean"
+          },
+          "forward": {
+            "description": "Its notifications go to Inbox (for this package on every device)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agents",
+          "forward"
+        ],
+        "type": "object"
+      },
+      "DeviceAppPolicyPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "type": "boolean"
+          },
+          "forward": {
+            "type": "boolean"
+          },
+          "label": {
+            "description": "The app's label, shown in Inbox's mute list",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DeviceBattery": {
         "additionalProperties": false,
         "properties": {
@@ -11223,6 +11320,142 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/apps/{package}/contacts": {
+      "get": {
+        "operationId": "devices-apps-contacts",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppContacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Which contacts an app can see",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "put": {
+        "operationId": "devices-apps-contacts-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAppContactsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppContacts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Choose which contacts an app can see",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/apps/{package}/icon": {
       "get": {
         "operationId": "devices-apps-icon",
@@ -11364,6 +11597,142 @@
           }
         ],
         "summary": "Launch an app on a display",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/policy": {
+      "get": {
+        "operationId": "devices-apps-policy",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "An app's Popcan rules",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "patch": {
+        "operationId": "devices-apps-policy-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAppPolicyPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Change an app's Popcan rules",
         "tags": [
           "Devices"
         ]
@@ -19863,6 +20232,17 @@
             "name": "q",
             "schema": {
               "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries bound to this app package",
+            "explode": false,
+            "in": "query",
+            "name": "app",
+            "schema": {
+              "description": "Only entries bound to this app package",
+              "maxLength": 255,
               "type": "string"
             }
           },

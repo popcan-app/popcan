@@ -650,6 +650,28 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 	return s.q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: now, SenderKey: it.SenderKey})
 }
 
+func AppSenderKey(pkg string) string { return senderKey("", "app", textcap.Line(pkg, maxRef)) }
+
+func (s *Service) AppForwarding(ctx context.Context, pkg string) (bool, error) {
+	n, err := s.q.InboxMuted(ctx, AppSenderKey(pkg))
+	return n == 0, err
+}
+
+func (s *Service) SetAppForwarding(ctx context.Context, pkg, label string, on bool) error {
+	if textcap.Line(pkg, maxRef) == "" {
+		return ErrInvalid
+	}
+	key := AppSenderKey(pkg)
+	if on {
+		return s.q.InboxUnmute(ctx, key)
+	}
+	sender := textcap.Line(label, maxTitle)
+	if sender == "" {
+		sender = textcap.Line(pkg, maxTitle)
+	}
+	return s.q.InboxMuteSender(ctx, db.InboxMuteSenderParams{SenderKey: key, Sender: sender, CreatedAt: s.now().Unix()})
+}
+
 func (s *Service) Unmute(ctx context.Context, key string) error { return s.q.InboxUnmute(ctx, key) }
 
 func (s *Service) Mutes(ctx context.Context) ([]InboxMute, error) {

@@ -179,6 +179,24 @@ func TestNotificationsMuteAndCaps(t *testing.T) {
 	if len(items) != 0 {
 		t.Fatalf("muted items still listed: %d", len(items))
 	}
+	if on, err := s.AppForwarding(ctx, "net.example.chat"); err != nil || on {
+		t.Fatal("muted app reported as forwarded")
+	}
+	if err := s.SetAppForwarding(ctx, "net.example.chat", "", true); err != nil {
+		t.Fatal(err)
+	}
+	if id3, _ := s.Notify(ctx, Notification{App: "net.example.chat", Title: "Back"}); id3 == "" {
+		t.Fatal("forwarding on, still dropped")
+	}
+	if err := s.SetAppForwarding(ctx, "org.example.quiet", "Quiet", false); err != nil {
+		t.Fatal(err)
+	}
+	if id4, _ := s.Notify(ctx, Notification{App: "org.example.quiet", Title: "Hi"}); id4 != "" {
+		t.Fatal("forwarding off, still delivered")
+	}
+	if err := s.SetAppForwarding(ctx, "", "", false); !errors.Is(err, ErrInvalid) {
+		t.Fatal("empty package accepted")
+	}
 	tk, _ := s.RequestApproval(ctx, ApprovalRequest{Asker: "a", Title: "x"})
 	if err := s.Mute(ctx, tk.ID); !errors.Is(err, ErrInvalid) {
 		t.Fatal("approvals must not be mutable")

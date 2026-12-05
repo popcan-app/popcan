@@ -472,6 +472,21 @@ func (q *Queries) InboxMute(ctx context.Context, arg InboxMuteParams) error {
 	return err
 }
 
+const inboxMuteSender = `-- name: InboxMuteSender :exec
+INSERT INTO inbox_mutes (sender_key, sender, created_at) VALUES (?, ?, ?) ON CONFLICT (sender_key) DO UPDATE SET sender = excluded.sender
+`
+
+type InboxMuteSenderParams struct {
+	SenderKey string
+	Sender    string
+	CreatedAt int64
+}
+
+func (q *Queries) InboxMuteSender(ctx context.Context, arg InboxMuteSenderParams) error {
+	_, err := q.db.ExecContext(ctx, inboxMuteSender, arg.SenderKey, arg.Sender, arg.CreatedAt)
+	return err
+}
+
 const inboxMuted = `-- name: InboxMuted :one
 SELECT COUNT(*) FROM inbox_mutes WHERE sender_key = ?
 `

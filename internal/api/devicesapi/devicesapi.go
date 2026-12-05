@@ -29,12 +29,16 @@ type Handler struct {
 	log     *slog.Logger
 	streams *limiter
 	uploads *limiter
+	policy     Policy
+	forwarding Forwarding
 }
 
 type Options struct {
 	MaxStreams int
 	MaxUploads int
 	Log        *slog.Logger
+	Policy     Policy
+	Forwarding Forwarding
 }
 
 func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
@@ -49,10 +53,12 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads)}
+	h := &Handler{m: m, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.Forwarding}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
+	h.registerContacts(s)
+	h.registerPolicy(s)
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/video", s.Raw(scopeWrite, h.video))
 	s.Mux.Handle("PUT /api/v1/devices/{id}/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))

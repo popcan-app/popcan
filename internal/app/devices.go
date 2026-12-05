@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/popcan-app/popcan/internal/apppolicy"
 	"context"
 	"os"
 	"time"
@@ -45,7 +46,8 @@ func (a *App) wireDevices(ctx context.Context) error {
 	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log})
 	a.closers = append(a.closers, m.Close)
 	a.Fleet = m
-	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log})
+	a.Apps = apppolicy.New(a.Store.Q, now)
+	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log, Policy: a.Apps, Forwarding: a.Surfaces.Inbox})
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		total, running := m.Counts(ctx)

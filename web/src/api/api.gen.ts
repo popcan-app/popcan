@@ -422,6 +422,36 @@ export type DeviceApp = {
   system: boolean
 }
 
+export type DeviceAppContacts = {
+  /** Popcan contact ids when mode is pick */
+  contacts: string[]
+  installed: boolean
+  /** Which contacts the app can read */
+  mode: "everyone" | "none" | "favorites" | "pick"
+  /** Contacts the app can read now, as the device counts them */
+  visible?: number
+}
+
+export type DeviceAppContactsInput = {
+  /** Popcan contact ids, for pick */
+  contacts?: string[]
+  mode: "everyone" | "none" | "favorites" | "pick"
+}
+
+export type DeviceAppPolicy = {
+  /** Agents may open the app, tap it and read its screen */
+  agents: boolean
+  /** Its notifications go to Inbox (for this package on every device) */
+  forward: boolean
+}
+
+export type DeviceAppPolicyPatch = {
+  agents?: boolean
+  forward?: boolean
+  /** The app's label, shown in Inbox's mute list */
+  label?: string
+}
+
 export type DeviceBattery = {
   charging?: boolean
   level?: number
@@ -2335,6 +2365,16 @@ export function devicesAppsClearData(params: { id: string; package: string }, op
   return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-data`, undefined, undefined, options)
 }
 
+/** Which contacts an app can see */
+export function devicesAppsContacts(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppContacts> {
+  return request<DeviceAppContacts>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, undefined, options)
+}
+
+/** Choose which contacts an app can see */
+export function devicesAppsContactsSet(params: { id: string; package: string }, body: DeviceAppContactsInput, options?: RequestOptions): Promise<DeviceAppContacts> {
+  return request<DeviceAppContacts>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, body, options)
+}
+
 /** Get an app icon */
 export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
@@ -2348,6 +2388,16 @@ export function devicesAppsLaunch(params: { id: string; package: string }, body:
 /** List launchable apps */
 export function devicesAppsList(params: { id: string; hidden?: boolean }, options?: RequestOptions): Promise<DeviceApp[]> {
   return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
+}
+
+/** An app's Popcan rules */
+export function devicesAppsPolicy(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppPolicy> {
+  return request<DeviceAppPolicy>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, undefined, options)
+}
+
+/** Change an app's Popcan rules */
+export function devicesAppsPolicySet(params: { id: string; package: string }, body: DeviceAppPolicyPatch, options?: RequestOptions): Promise<DeviceAppPolicy> {
+  return request<DeviceAppPolicy>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, body, options)
 }
 
 /** List running app processes */
@@ -3136,8 +3186,8 @@ export function stashImport(body: StashImportRequest, options?: RequestOptions):
 }
 
 /** List Stash entries (never values) */
-export function stashList(params: { kind?: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card" | ""; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
-  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function stashList(params: { kind?: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card" | ""; q?: string; app?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "q": params.q, "app": params.app, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
 /** The current one-time code (owner session signed in recently) */

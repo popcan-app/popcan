@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -40,7 +41,7 @@ func newEnv(t *testing.T) *env {
 		_ = m.Close()
 		_ = p.Close()
 	})
-	Register(e.API, m, Options{MaxStreams: 1})
+	Register(e.API, m, Options{MaxStreams: 1, Policy: apppolicy.New(e.Store.Q, time.Now), Forwarding: &fakeForwarding{off: map[string]bool{}}})
 	e.Start()
 	e.Owner()
 	return &env{Env: e, p: p, m: m}

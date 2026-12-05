@@ -246,14 +246,16 @@ const stashList = `-- name: StashList :many
 SELECT id, kind, name, slug, username, ref, by_kind, by_name, created_at, updated_at FROM stash_entries
 WHERE (CAST(?1 AS TEXT) = '' OR kind = ?1)
   AND (CAST(?2 AS TEXT) = '' OR instr(lower(name || ' ' || slug), lower(?2)) > 0)
-  AND (lower(name) > lower(?3) OR (lower(name) = lower(?3) AND id > ?4))
+  AND (CAST(?3 AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = ?3))
+  AND (lower(name) > lower(?4) OR (lower(name) = lower(?4) AND id > ?5))
 ORDER BY lower(name), id
-LIMIT ?5
+LIMIT ?6
 `
 
 type StashListParams struct {
 	Kind      string
 	Q         string
+	App       string
 	AfterName string
 	AfterID   string
 	Lim       int64
@@ -276,6 +278,7 @@ func (q *Queries) StashList(ctx context.Context, arg StashListParams) ([]StashLi
 	rows, err := q.db.QueryContext(ctx, stashList,
 		arg.Kind,
 		arg.Q,
+		arg.App,
 		arg.AfterName,
 		arg.AfterID,
 		arg.Lim,

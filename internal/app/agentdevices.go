@@ -17,16 +17,46 @@ var agentKeys = map[string]int{
 	"up": 19, "down": 20, "left": 21, "right": 22, "menu": 82, "search": 84,
 }
 
+type appGate interface {
+	AgentsAllowed(ctx context.Context, device, pkg string) (bool, error)
+	Blocked(ctx context.Context, device string) (map[string]bool, error)
+}
+
 type agentDevices struct {
-	m     *fleet.Manager
-	slots *slots.Manager
+	m      *fleet.Manager
+	slots  *slots.Manager
+	policy appGate
+}
+
+func (d agentDevices) guarded(ctx context.Context, id string, display *int, f func(*deviceapi.Client) error) error {
+	if d.policy == nil {
+		return d.do(ctx, id, f)
+	}
+	blocked, err := d.policy.Blocked(ctx, id)
+	if err != nil {
+		return agenttools.ErrDenied
+	}
+	return d.do(ctx, id, func(c *deviceapi.Client) error {
+		if len(blocked) > 0 {
+			tasks, err := c.Tasks(ctx, display)
+			if err != nil {
+				return agenttools.ErrDenied
+			}
+			for _, t := range tasks {
+				if t.Top && blocked[t.Package] {
+					return agenttools.ErrDenied
+				}
+			}
+		}
+		return f(c)
+	})
 }
 
 func mapDeviceErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid):
+	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied):
 		return err
 	case errors.Is(err, deviceapi.ErrInvalid):
 		return agenttools.ErrInvalid
@@ -74,7 +104,7 @@ func (d agentDevices) List(ctx context.Context) ([]agenttools.Device, error) {
 
 func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (agenttools.Image, error) {
 	var img agenttools.Image
-	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+	err := d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
 		f, err := c.Screenshot(ctx, display, 1280)
 		if err != nil {
 			return err
@@ -86,11 +116,11 @@ func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (a
 }
 
 func (d agentDevices) Tap(ctx context.Context, id string, display, x, y int) error {
-	return d.do(ctx, id, func(c *deviceapi.Client) error { return c.Tap(ctx, display, x, y, true) })
+	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error { return c.Tap(ctx, display, x, y, true) })
 }
 
 func (d agentDevices) Swipe(ctx context.Context, id string, display, x1, y1, x2, y2, ms int) error {
-	return d.do(ctx, id, func(c *deviceapi.Client) error {
+	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
 		return c.Swipe(ctx, deviceapi.Swipe{Display: display, X1: x1, Y1: y1, X2: x2, Y2: y2, MS: ms, Wait: true})
 	})
 }
@@ -100,11 +130,11 @@ func (d agentDevices) Key(ctx context.Context, id string, display int, key strin
 	if !ok {
 		return agenttools.ErrInvalid
 	}
-	return d.do(ctx, id, func(c *deviceapi.Client) error { return c.Key(ctx, display, code, 0, true) })
+	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error { return c.Key(ctx, display, code, 0, true) })
 }
 
 func (d agentDevices) Text(ctx context.Context, id string, _ int, text string) error {
-	return d.do(ctx, id, func(c *deviceapi.Client) error { return c.Commit(ctx, text) })
+	return d.guarded(ctx, id, nil, func(c *deviceapi.Client) error { return c.Commit(ctx, text) })
 }
 
 func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
@@ -122,7 +152,7 @@ func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
 
 func (d agentDevices) UITree(ctx context.Context, id string, display int) (agenttools.UINode, error) {
 	root := agenttools.UINode{Class: "display"}
-	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+	err := d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
 		t, err := c.Tree(ctx, &display, true)
 		if err != nil {
 			return err
@@ -157,13 +187,18 @@ func (d agentDevices) Act(ctx context.Context, id string, display int, sel agent
 	} else {
 		return agenttools.ErrInvalid
 	}
-	return d.do(ctx, id, func(c *deviceapi.Client) error {
+	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
 		_, err := c.Act(ctx, req)
 		return err
 	})
 }
 
 func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg string) error {
+	if d.policy != nil {
+		if ok, err := d.policy.AgentsAllowed(ctx, id, pkg); err != nil || !ok {
+			return agenttools.ErrDenied
+		}
+	}
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg})
 		return err

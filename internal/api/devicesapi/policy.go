@@ -1,0 +1,86 @@
+package devicesapi
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+type Policy interface {
+	AgentsAllowed(ctx context.Context, device, pkg string) (bool, error)
+	SetAgentsAllowed(ctx context.Context, device, pkg string, allowed bool) error
+}
+
+type Forwarding interface {
+	AppForwarding(ctx context.Context, pkg string) (bool, error)
+	SetAppForwarding(ctx context.Context, pkg, label string, on bool) error
+}
+
+type AppPolicy struct {
+	Agents  bool `json:"agents" doc:"Agents may open the app, tap it and read its screen"`
+	Forward bool `json:"forward" doc:"Its notifications go to Inbox (for this package on every device)"`
+}
+
+type AppPolicyPatch struct {
+	Agents  *bool  `json:"agents,omitempty"`
+	Forward *bool  `json:"forward,omitempty"`
+	Label   string `json:"label,omitempty" maxLength:"200" doc:"The app's label, shown in Inbox's mute list"`
+}
+
+func (h *Handler) appPolicy(ctx context.Context, id, pkg string) (AppPolicy, error) {
+	if _, err := h.m.Get(ctx, id); err != nil {
+		return AppPolicy{}, Err(err)
+	}
+	if h.policy == nil || h.forwarding == nil {
+		return AppPolicy{}, huma.Error501NotImplemented("app rules are not available")
+	}
+	agents, err := h.policy.AgentsAllowed(ctx, id, pkg)
+	if err != nil {
+		return AppPolicy{}, Err(devices.ErrInvalid)
+	}
+	fwd, err := h.forwarding.AppForwarding(ctx, pkg)
+	if err != nil {
+		return AppPolicy{}, Err(err)
+	}
+	return AppPolicy{Agents: agents, Forward: fwd}, nil
+}
+
+func (h *Handler) registerPolicy(s *api.Server) {
+	api.Register(s, op("devices-apps-policy", http.MethodGet, "/api/v1/devices/{id}/apps/{package}/policy", "An app's Popcan rules", scopeRead),
+		func(ctx context.Context, in *PackagePath) (*struct{ Body AppPolicy }, error) {
+			p, err := h.appPolicy(ctx, in.ID, in.Package)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body AppPolicy }{Body: p}, nil
+		})
+	api.Register(s, op("devices-apps-policy-set", http.MethodPatch, "/api/v1/devices/{id}/apps/{package}/policy", "Change an app's Popcan rules", scopeWrite),
+		func(ctx context.Context, in *struct {
+			PackagePath
+			Body AppPolicyPatch
+		},
+		) (*struct{ Body AppPolicy }, error) {
+			if _, err := h.appPolicy(ctx, in.ID, in.Package); err != nil {
+				return nil, err
+			}
+			if in.Body.Agents != nil {
+				if err := h.policy.SetAgentsAllowed(ctx, in.ID, in.Package, *in.Body.Agents); err != nil {
+					return nil, Err(devices.ErrInvalid)
+				}
+			}
+			if in.Body.Forward != nil {
+				if err := h.forwarding.SetAppForwarding(ctx, in.Package, in.Body.Label, *in.Body.Forward); err != nil {
+					return nil, Err(err)
+				}
+			}
+			p, err := h.appPolicy(ctx, in.ID, in.Package)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body AppPolicy }{Body: p}, nil
+		})
+}
