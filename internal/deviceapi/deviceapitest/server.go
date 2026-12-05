@@ -58,6 +58,7 @@ type Server struct {
 	mu       sync.Mutex
 	st       State
 	handlers map[string]Handler
+	sockets  map[string]func(net.Conn)
 	conns    map[*conn]struct{}
 	calls    []string
 	uploads  map[string]deviceapi.UploadEntry
@@ -171,6 +172,30 @@ func (s *Server) Emit(name string, data any) {
 	for _, c := range conns {
 		_ = c.send(map[string]any{"event": name, "data": data})
 	}
+}
+
+func (s *Server) HandleSocket(name string, h func(net.Conn)) {
+	s.mu.Lock()
+	if s.sockets == nil {
+		s.sockets = map[string]func(net.Conn){}
+	}
+	s.sockets[name] = h
+	s.mu.Unlock()
+}
+
+func (s *Server) SidePipe(name string) (net.Conn, bool) {
+	s.mu.Lock()
+	h := s.sockets[name]
+	s.mu.Unlock()
+	if h == nil {
+		return nil, false
+	}
+	a, b := net.Pipe()
+	go func() {
+		defer b.Close()
+		h(b)
+	}()
+	return &PeerPipe{Conn: a, UID: s.socketUID()}, true
 }
 
 func (s *Server) socketUID() *uint32 {

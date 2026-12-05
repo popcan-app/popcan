@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -482,7 +483,37 @@ func (m *Manager) Upload(ctx context.Context, id string, h deviceapi.UploadHeade
 	if err != nil {
 		return deviceapi.UploadResult{}, err
 	}
-	return c.client.Upload(ctx, h, body)
+	return c.sidecar().Upload(ctx, h, body)
+}
+
+func (m *Manager) Socket(ctx context.Context, id, name string) (net.Conn, error) {
+	c, err := m.conn(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case c.side <- struct{}{}:
+	default:
+		return nil, sidecar.ErrBusy
+	}
+	conn, err := c.sidecar().Socket(ctx, name)
+	if err != nil {
+		<-c.side
+		return nil, err
+	}
+	return &sideConn{Conn: conn, release: func() { <-c.side }}, nil
+}
+
+type sideConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (s *sideConn) Close() error {
+	err := s.Conn.Close()
+	s.once.Do(s.release)
+	return err
 }
 
 func (m *Manager) Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error) {
