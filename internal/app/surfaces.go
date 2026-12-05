@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/numbers"
+	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -88,9 +89,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return err
 	}
 	a.Surfaces.Link = link.New(link.Options{
-		Q:      a.Store.Q,
-		Fetch:  portal.New(now),
-		Assets: linkAssets,
+		Q:        a.Store.Q,
+		Root:     link.RootKey(),
+		Fetch:    portal.New(now),
+		Identity: link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now),
+		Assets:   linkAssets,
 		Switches: func(ctx context.Context) link.Switches {
 			return link.Switches{
 				Enabled:      a.Settings.Bool(ctx, "link.enabled"),
@@ -104,7 +107,6 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Log: a.Log,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
-	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))

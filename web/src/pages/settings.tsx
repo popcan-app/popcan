@@ -538,7 +538,7 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
     case "notify":
       return <Notify s={s} />
     case "link":
-      return <PopcanLink s={s} />
+      return <PopcanLink s={s} guarded={guarded} />
     case "storage":
       return <Storage s={s} />
     case "privacy":

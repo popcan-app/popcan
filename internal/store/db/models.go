@@ -273,6 +273,13 @@ type LinkExport struct {
 	CreatedAt int64
 }
 
+type LinkIdentity struct {
+	Slot      int64
+	SecretID  string
+	PopID     string
+	CreatedAt int64
+}
+
 type LinkNewsRead struct {
 	ID     string
 	ReadAt int64

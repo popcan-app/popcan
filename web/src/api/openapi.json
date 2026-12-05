@@ -5579,6 +5579,23 @@
         ],
         "type": "object"
       },
+      "Link-id-restoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phrase"
+        ],
+        "type": "object"
+      },
       "Link-support-payRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5784,6 +5801,26 @@
         ],
         "type": "object"
       },
+      "LinkCreatedID": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "shortId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortId",
+          "phrase"
+        ],
+        "type": "object"
+      },
       "LinkExportRequested": {
         "additionalProperties": false,
         "properties": {
@@ -5956,6 +5993,31 @@
         ],
         "type": "object"
       },
+      "LinkID": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shortId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortId"
+        ],
+        "type": "object"
+      },
+      "LinkIDReplace": {
+        "additionalProperties": false,
+        "properties": {
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "LinkNews": {
         "additionalProperties": false,
         "properties": {
@@ -6093,6 +6155,9 @@
           },
           "hosting": {
             "type": "boolean"
+          },
+          "id": {
+            "type": "string"
           },
           "identity": {
             "type": "boolean"
@@ -20467,6 +20532,63 @@
         ]
       }
     },
+    "/api/v1/link/id/create": {
+      "post": {
+        "operationId": "link-id-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIDReplace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCreatedID"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Create this server's popcan.app ID; the recovery phrase is in this response only",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/id/delete": {
       "post": {
         "operationId": "link-id-delete",
@@ -20574,6 +20696,40 @@
         ]
       }
     },
+    "/api/v1/link/id/forget": {
+      "post": {
+        "operationId": "link-id-forget",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Forget this server's popcan.app ID here; popcan.app keeps it",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/id/merge": {
       "post": {
         "operationId": "link-id-merge",
@@ -20613,6 +20769,57 @@
           }
         ],
         "summary": "Merge another popcan.app ID, given by its phrase, into this server's ID",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/restore": {
+      "post": {
+        "operationId": "link-id-restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-id-restoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkID"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Restore this server's popcan.app ID from its recovery phrase",
         "tags": [
           "popcan.app"
         ]

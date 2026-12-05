@@ -24,6 +24,7 @@ type Secret struct {
 	Username string
 	Value    string
 	Note     string
+	Private  bool
 }
 
 type Store interface {

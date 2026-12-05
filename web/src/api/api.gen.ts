@@ -1409,6 +1409,11 @@ export type LinkIdMergeRequest = {
   phrase: string
 }
 
+export type LinkIdRestoreRequest = {
+  phrase: string
+  replace?: boolean
+}
+
 export type LinkSupportPayRequest = {
   scope?: ("checkout" | "history" | "cancel")[]
 }
@@ -1460,6 +1465,12 @@ export type LinkCanColors = {
   tab: string
 }
 
+export type LinkCreatedID = {
+  id: string
+  phrase: string
+  shortId: string
+}
+
 export type LinkExportRequested = {
   requestedAt: number
 }
@@ -1502,6 +1513,15 @@ export type LinkHostingProvider = {
   slug: string
 }
 
+export type LinkID = {
+  id: string
+  shortId: string
+}
+
+export type LinkIDReplace = {
+  replace?: boolean
+}
+
 export type LinkNews = {
   banner?: LinkBanner
   items: LinkNewsItem[]
@@ -1536,6 +1556,7 @@ export type LinkStatus = {
   exportRequestedAt?: number
   fetchedAt?: number
   hosting: boolean
+  id?: string
   identity: boolean
   lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "unreachable" | "failed"
   lastTry?: number
@@ -3545,6 +3566,11 @@ export function linkHosting(params: { locale?: string; sort?: "popular" | "price
   return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "locale": params.locale, "sort": params.sort }, undefined, options)
 }
 
+/** Create this server's popcan.app ID; the recovery phrase is in this response only */
+export function linkIdCreate(body: LinkIDReplace, options?: RequestOptions): Promise<LinkCreatedID> {
+  return request<LinkCreatedID>("POST", `/api/v1/link/id/create`, undefined, body, options)
+}
+
 /** Ask popcan.app to delete this server's ID and its data */
 export function linkIdDelete(options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/link/id/delete`, undefined, undefined, options)
@@ -3560,9 +3586,19 @@ export function linkIdExportRequest(options?: RequestOptions): Promise<LinkExpor
   return request<LinkExportRequested>("POST", `/api/v1/link/id/export`, undefined, undefined, options)
 }
 
+/** Forget this server's popcan.app ID here; popcan.app keeps it */
+export function linkIdForget(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/forget`, undefined, undefined, options)
+}
+
 /** Merge another popcan.app ID, given by its phrase, into this server's ID */
 export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/link/id/merge`, undefined, body, options)
+}
+
+/** Restore this server's popcan.app ID from its recovery phrase */
+export function linkIdRestore(body: LinkIdRestoreRequest, options?: RequestOptions): Promise<LinkID> {
+  return request<LinkID>("POST", `/api/v1/link/id/restore`, undefined, body, options)
 }
 
 /** News from popcan.app, pinned first, newest first */
