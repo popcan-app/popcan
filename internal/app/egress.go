@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -18,8 +19,12 @@ import (
 const (
 	egressRebind   = 30 * time.Second
 	blocklistEvery = 24 * time.Hour
+	blocklistRetry = time.Hour
+	blocklistPoll  = time.Minute
 	blocklistFetch = 2 * time.Minute
 )
+
+var fakeEgressAddr = netip.MustParseAddr("192.0.2.1")
 
 var blocklistSources = []blocklist.Source{
 	{ID: "ads", URL: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"},
@@ -33,10 +38,15 @@ type EgressDeps struct {
 	OnList func(id string, l blocklist.List, err error)
 
 	sources []blocklist.Source
+	enabled func(ctx context.Context) []string
 	client  *http.Client
 	addr    egress.AddrSource
 	port    int
 }
+
+type fixedAddr netip.Addr
+
+func (f fixedAddr) EgressAddr(context.Context) (netip.Addr, error) { return netip.Addr(f), nil }
 
 type Egress struct {
 	Pool       exits.Pool
@@ -50,11 +60,30 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 	a.closers = append(a.closers, pool.Close)
 	srv := egress.New(egress.Options{Pool: pool, Tokens: d.Tokens, Meter: d.Meter, Log: a.Log, Port: d.port})
 	a.closers = append(a.closers, srv.Close)
-	src := d.addr
-	if src == nil {
-		src = a.egressAddrSource(ctx)
+	bind, advertise := d.addr, d.addr
+	if bind == nil {
+		bind, advertise = a.egressAddrSource(ctx)
 	}
-	a.background(ctx, func(ctx context.Context) { srv.Run(ctx, src, egressRebind) })
+	a.background(ctx, func(ctx context.Context) { srv.Run(ctx, bind, egressRebind) })
+	if a.Network != nil {
+		recheck := make(chan struct{}, 1)
+		a.Network.Watch(func(string) {
+			select {
+			case recheck <- struct{}{}:
+			default:
+			}
+		})
+		a.background(ctx, func(ctx context.Context) {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-recheck:
+					srv.Recheck()
+				}
+			}
+		})
+	}
 
 	dir := blocklist.Dir{Path: filepath.Join(a.Config.DataDir, "blocklists")}
 	sources, client := d.sources, d.client
@@ -64,9 +93,14 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 	if client == nil {
 		client = &http.Client{Timeout: blocklistFetch}
 	}
-	f := &blocklist.Fetcher{Client: client, Sources: sources}
+	enabled := d.enabled
+	if enabled == nil {
+		enabled = a.enabledBlocklists
+	}
+	f := &blocklist.Fetcher{Client: client, Sources: sources, Previous: dir.Count}
+	sched := blocklist.Schedule{Every: blocklistEvery, Retry: blocklistRetry, Poll: blocklistPoll, Enabled: enabled, Fetched: dir.Fetched}
 	a.background(ctx, func(ctx context.Context) {
-		f.Run(ctx, blocklistEvery, func(id string, l blocklist.List, err error) {
+		f.Run(ctx, sched, func(id string, l blocklist.List, err error) {
 			if err == nil {
 				err = dir.Save(id, l)
 			}
@@ -78,18 +112,35 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 			}
 		})
 	})
-	return &Egress{Pool: pool, Server: srv, Addr: src, Blocklists: dir}
+	return &Egress{Pool: pool, Server: srv, Addr: advertise, Blocklists: dir}
 }
 
-func (a *App) egressAddrSource(ctx context.Context) egress.AddrSource {
+func (a *App) enabledBlocklists(ctx context.Context) []string {
+	if a.Network == nil {
+		return nil
+	}
+	lists, err := a.Network.Blocklists(ctx)
+	if err != nil {
+		return nil
+	}
+	var on []string
+	for _, l := range lists {
+		if l.Enabled {
+			on = append(on, l.ID)
+		}
+	}
+	return on
+}
+
+func (a *App) egressAddrSource(ctx context.Context) (bind, advertise egress.AddrSource) {
 	if a.Settings.Get(ctx, "devices.provider") == "fake" {
-		return fake.New(time.Now)
+		return fake.New(time.Now), fixedAddr(fakeEgressAddr)
 	}
 	self := ""
 	if _, err := os.Stat("/.dockerenv"); err == nil {
 		self, _ = os.Hostname()
 	}
-	return docker.New(func(ctx context.Context) docker.Config {
+	src := docker.New(func(ctx context.Context) docker.Config {
 		return docker.Config{
 			Socket:  a.Settings.Get(ctx, "docker.socket"),
 			Network: a.Settings.Get(ctx, "devices.network"),
@@ -98,4 +149,5 @@ func (a *App) egressAddrSource(ctx context.Context) egress.AddrSource {
 			Log:     a.Log,
 		}
 	}, time.Now)
+	return src, src
 }
