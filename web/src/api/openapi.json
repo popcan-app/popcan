@@ -119,6 +119,30 @@
         ],
         "type": "object"
       },
+      "Condition": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "app",
+              "device",
+              "domain",
+              "net",
+              "time"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "type": "object"
+      },
       "CookieOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -128,6 +152,79 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "DNS": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/DNSBlocks"
+          },
+          "custom": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "devices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "fallback": {
+            "type": "boolean"
+          },
+          "protocol": {
+            "enum": [
+              "plain",
+              "doh",
+              "dot"
+            ],
+            "type": "string"
+          },
+          "resolver": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolver",
+          "custom",
+          "protocol",
+          "fallback",
+          "blocks",
+          "allow",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "DNSBlocks": {
+        "additionalProperties": false,
+        "properties": {
+          "ads": {
+            "type": "boolean"
+          },
+          "adult": {
+            "type": "boolean"
+          },
+          "malware": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ads",
+          "malware",
+          "adult"
         ],
         "type": "object"
       },
@@ -214,6 +311,52 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Exit": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "endpoint",
+          "addresses",
+          "dns",
+          "enabled",
+          "status"
+        ],
         "type": "object"
       },
       "Flow": {
@@ -439,6 +582,72 @@
         ],
         "type": "object"
       },
+      "Net-exit-configResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "type": "object"
+      },
+      "Net-exit-importRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "config"
+        ],
+        "type": "object"
+      },
+      "Net-exit-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Net-rules-testRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "device": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "app",
+          "host"
+        ],
+        "type": "object"
+      },
       "Passkey-add-beginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -604,6 +813,125 @@
         ],
         "type": "object"
       },
+      "Resolver": {
+        "additionalProperties": false,
+        "properties": {
+          "doh": {
+            "type": "string"
+          },
+          "dot": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "servers",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "Rule": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "exit": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "conditions",
+          "exit"
+        ],
+        "type": "object"
+      },
+      "Rules": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "default",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "RulesView": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "problems": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems",
+          "default",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Run": {
         "additionalProperties": false,
         "properties": {
@@ -669,6 +997,29 @@
           "display",
           "steps",
           "status"
+        ],
+        "type": "object"
+      },
+      "Safety": {
+        "additionalProperties": false,
+        "properties": {
+          "killSwitch": {
+            "type": "boolean"
+          },
+          "reconnect": {
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vpnDns": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "killSwitch",
+          "vpnDns",
+          "reconnect"
         ],
         "type": "object"
       },
@@ -956,6 +1307,26 @@
         "required": [
           "id",
           "label"
+        ],
+        "type": "object"
+      },
+      "TestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "exit": {
+            "type": "string"
+          },
+          "rule": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "exit"
         ],
         "type": "object"
       },
@@ -1815,6 +2186,614 @@
         "summary": "Close a decrypt window",
         "tags": [
           "Traffic"
+        ]
+      }
+    },
+    "/api/v1/network/dns": {
+      "get": {
+        "operationId": "net-dns-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNS"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "DNS settings",
+        "tags": [
+          "Network"
+        ]
+      },
+      "put": {
+        "operationId": "net-dns-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNS"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DNS"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Change DNS settings",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/exits": {
+      "get": {
+        "operationId": "net-exits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Exit"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "VPN connections",
+        "tags": [
+          "Network"
+        ]
+      },
+      "post": {
+        "operationId": "net-exit-import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Net-exit-importRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Import a WireGuard config",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/exits/{id}": {
+      "delete": {
+        "operationId": "net-exit-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Remove a VPN connection",
+        "tags": [
+          "Network"
+        ]
+      },
+      "patch": {
+        "operationId": "net-exit-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Net-exit-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Rename, connect or disconnect a VPN connection",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/exits/{id}/config": {
+      "get": {
+        "operationId": "net-exit-config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Net-exit-configResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "A VPN connection's config without its keys",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/resolvers": {
+      "get": {
+        "operationId": "net-resolvers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Resolver"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "DNS resolver presets",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/rules": {
+      "get": {
+        "operationId": "net-rules-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "Routing rules",
+        "tags": [
+          "Network"
+        ]
+      },
+      "put": {
+        "operationId": "net-rules-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Replace the routing rules",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/rules/test": {
+      "post": {
+        "operationId": "net-rules-test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Net-rules-testRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "Which exit a request would take",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/safety": {
+      "get": {
+        "operationId": "net-safety-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Safety"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "VPN safety settings",
+        "tags": [
+          "Network"
+        ]
+      },
+      "put": {
+        "operationId": "net-safety-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Safety"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Change VPN safety settings",
+        "tags": [
+          "Network"
         ]
       }
     },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api/netapi"
 	"github.com/popcan-app/popcan/internal/api/trafficapi"
 	"github.com/popcan-app/popcan/internal/network"
 )
@@ -15,5 +16,6 @@ func (a *App) wireNetwork(ctx context.Context) error {
 	}
 	a.Network = n
 	trafficapi.Register(a.API, n)
+	netapi.Register(a.API, n)
 	return nil
 }
