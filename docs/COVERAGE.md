@@ -495,25 +495,25 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Persona |  |  | planned |
-| story: Card |  |  | planned |
-| story: OneTimeCode |  |  | planned |
-| story: NothingFound |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Chip.onClick |  |  | planned |
-| control: CodeBlock.onCopy: Script snippet |  |  | planned |
-| control: CopyButton.onClick |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: EntryRow.onSelect |  |  | planned |
-| control: FilterChips.onChange |  |  | planned |
-| control: Input.onChange: Find |  |  | planned |
-| control: OtpCode.onCopy |  |  | planned |
+| story: Default | /stash | stash-list, stash-get | done |
+| story: Persona | /stash | stash-get, stash-reveal | partial |
+| story: Card | /stash | stash-get, stash-reveal, stash-update | done |
+| story: OneTimeCode | /stash | stash-otp | done |
+| story: NothingFound | /stash | stash-list, stash-get | done |
+| control: Button.onClick | /stash | stash-create, stash-import, stash-update | done |
+| control: Chip.onClick | /stash | stash-list, stash-get | done |
+| control: CodeBlock.onCopy: Script snippet | /stash | client | done |
+| control: CopyButton.onClick | /stash | client | done |
+| control: DropdownMenuItem.onSelect | /stash | stash-update, stash-delete | partial |
+| control: EntryRow.onSelect | /stash | stash-list, stash-get | done |
+| control: FilterChips.onChange | /stash | stash-list, stash-get | done |
+| control: Input.onChange: Find | /stash | stash-list, stash-get | done |
+| control: OtpCode.onCopy | /stash | stash-otp | done |
 | control: RadioGroup.onValueChange: Preferred pickup point |  |  | planned |
-| control: SecretValue.onCopy |  |  | planned |
-| control: SecretValue.onCopy: Number |  |  | planned |
-| control: SecretValue.onRevealedChange: Number |  |  | planned |
-| control: VaultRow.onClick |  |  | planned |
+| control: SecretValue.onCopy | /stash | stash-reveal | done |
+| control: SecretValue.onCopy: Number | /stash | stash-reveal | done |
+| control: SecretValue.onRevealedChange: Number | /stash | stash-reveal | done |
+| control: VaultRow.onClick | /stash | stash-list, stash-get | done |
 
 ## Pages/Wallet
 

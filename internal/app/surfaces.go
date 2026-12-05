@@ -2,14 +2,17 @@ package app
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/vault"
 )
 
 type Surfaces struct {
 	Inbox *inbox.Service
+	Stash *vault.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -21,6 +24,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		s.Counts["inbox"] = c.Unread
 	}))
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Inbox.Run(ctx, 30*time.Second) })
+
+	a.Surfaces.Stash = vault.New(a.Store, vault.NewKeyring(vault.KeyPath(a.Config.DataDir)), now, os.Getenv)
+	vault.Register(a.API, a.Surfaces.Stash, a.Auth, func(ctx context.Context) time.Duration {
+		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
+	}, now)
+	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 	return nil
 }
 

@@ -28,4 +28,5 @@ var Builtin = []Def{
 	{Key: "sandbox.image", Kind: String, Default: "", Group: "agent"},
 	{Key: "backups.schedule", Kind: String, Default: "0 18 * * *", Group: "backups"},
 	{Key: "backups.keep", Kind: Int, Default: "7", Min: 1, Max: 365, Group: "backups"},
+	{Key: "stash.revealMinutes", Kind: Int, Default: "10", Min: 1, Max: 120, Group: "security"},
 }
