@@ -4,7 +4,7 @@ Numbered and dated; a later decision supersedes an earlier one by number, never 
 
 ## 1. A fresh repository, PLAN.md with its overrides (2026-12-05)
 
-Popcan is written fresh in `popcan-app/popcan` (private). The workspace `PLAN.md` "Overrides 2026-12-05" beat the rest of that plan; this repository's `docs/PLAN.md` is the living plan for it. Nothing is migrated from earlier projects.
+Popcan is written fresh in `popcan-app/popcan` (public since 2026-12-05, decision 38). The workspace `PLAN.md` "Overrides 2026-12-05" beat the rest of that plan; this repository's `docs/PLAN.md` is the living plan for it. Nothing is migrated from earlier projects.
 
 ## 2. The device is reached through a sidecar in its network namespace, never adb (2026-12-05)
 
@@ -155,3 +155,7 @@ The Files page reaches each device's `/sdcard` through `files.*` and `@popcan.fi
 The maintainer's rule is structured APIs instead of custom JavaScript in pages. The device's `web.*` methods already render one `DOMSnapshot.captureSnapshot` into Markdown, text, cleaned HTML, links, images and forms without injecting anything, so `internal/webcontent` implements `agenttools.WebContent` on top of them through `fleet.Manager.Do` and `popcan server` wires it, and the device logs (`logs.read`) behind a new `agenttools.Logs`, instead of the unwired stubs. `web.eval`, `web.eval.enable`, `web.dom` and the raw `web.html` are never called: nothing in the server can turn evaluation on, and the client has no method for it. Typed methods and their decoders (with caps and fuzz targets) live in `internal/deviceapi`; page text is cleaned in `internal/webcontent` with `textcap` and treated as untrusted display text: it never reaches a scope check or approval (SEC-12).
 
 Scopes follow the device tools: `web_pages`, `web_page` and `device_logs` need `devices.read` (as screenshots and the UI tree do), `web_navigate` needs `devices.control` and counts as a mutating call. Navigation accepts only `http`/`https` URLs with a host and without user info, or `about:blank`, in printable ASCII up to 2048 characters (`agenttools.ValidNavigateURL`), checked in the tool and again in `webcontent` before the device is reached; the device enforces its own scheme list as well. Without a page id the visible page of the display is used, because agents work per display. Text formats come back as a JSON header line followed by the content rather than as one JSON string, so Markdown is not escaped and fits the toolbox's 96 KiB text cap (64 KiB of content at most per call). Device log following over `@popcan.logs` is not exposed to agents: a tool call is bounded, and `logs.read` with `since` covers polling.
+
+## 38. Public under Apache-2.0 (2026-12-05)
+
+The maintainer made every popcan-app repository except cannery public (formula DECISIONS.md 28). Popcan carries the official Apache-2.0 `LICENSE`; its own and the vendored `package.json` files say `"license": "Apache-2.0"` and stay `"private": true`, since nothing is published (RULES LIC-3). `NOTICE` credits shadcn/ui (MIT), whose generated primitives the vendored kit components started from, and names the bundled fonts' licence. The vendored label copy is re-vendored at label's licensed commit, so its manifests come from upstream unchanged.
