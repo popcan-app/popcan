@@ -1,16 +1,17 @@
 import {
-  ActorTag,
   AppIcon,
   Button,
+  Callout,
   Dialog,
   DialogContent,
   Empty,
   Field,
   IconButton,
   Input,
-  KeyValueGrid,
   LoadError,
-  Meter,
+  LoyaltyCardStack,
+  NeedsYouCard,
+  SectionHeading,
   Select,
   SelectContent,
   SelectItem,
@@ -19,11 +20,6 @@ import {
   SourceListGroup,
   SourceListItem,
   Tag,
-  WalletFace,
-  WalletStamps,
-  WidgetCode,
-  type ActorKind,
-  type AppIconProps,
 } from "@popcan/ui"
 import {
   Box,
@@ -36,6 +32,7 @@ import {
   Repeat,
   Sparkles,
   Ticket,
+  TriangleExclamationPoint,
   Wallet as WalletIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -45,21 +42,46 @@ import {
   walletCreate,
   walletGet,
   walletList,
+  walletOpen,
+  walletSecretReveal,
   walletStatus,
   walletSummary,
   walletTxList,
+  type WalletActInput,
   type WalletInput,
   type WalletItem,
 } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
-import { code128, qr } from "../lib/codes"
-import { formText } from "../lib/form"
-import { dateTime, shortDate } from "../lib/format"
-import { useQuery } from "../lib/use-query"
-import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
-
-type Kind = WalletItem["kind"]
+import { formText } from "../lib/form"
+import { useLocation } from "../lib/router"
+import { useNow } from "../lib/use-now"
+import { useQuery } from "../lib/use-query"
+import { needsReauth, Reauth } from "../shell/reauth"
+import { PageShell } from "../shell/page-shell"
+import {
+  colorOf,
+  monthlyTotal,
+  needTone,
+  needValue,
+  rowBadge,
+  rowDescription,
+  selectedFromQuery,
+  toLoyaltyCard,
+  type Kind,
+} from "./wallet-model"
+import {
+  CardMain,
+  GiftPane,
+  OrderPane,
+  PassPane,
+  PromoPane,
+  ReceiptPane,
+  SubPane,
+  TicketPane,
+  type Ops,
+} from "./wallet-views"
 
 const SECTIONS: readonly { id: Kind; label: string; icon: LucideIcon }[] = [
   { id: "card", label: "wallet.nav.cards", icon: CreditCard },
@@ -72,223 +94,181 @@ const SECTIONS: readonly { id: Kind; label: string; icon: LucideIcon }[] = [
   { id: "promo", label: "wallet.nav.codes", icon: Percent },
 ]
 
-const colors = new Set(["blue", "amber", "teal", "pink", "green", "red", "violet", "orange", "gray"])
-
-function colorOf(c?: string): AppIconProps["color"] {
-  return c && colors.has(c) ? (c as AppIconProps["color"]) : undefined
-}
-
-function actorKind(k: string): ActorKind {
-  return (["you", "agent", "mcp", "skill", "task"] as const).find((a) => a === k) ?? "agent"
-}
-
-function Code({ item }: { item: WalletItem }) {
-  const modules = useMemo(
-    () => (item.codeFormat === "qr" && item.number ? qr(item.number) : []),
-    [item.codeFormat, item.number],
-  )
-  const bars = useMemo(
-    () => (item.codeFormat === "barcode" && item.number ? code128(item.number) : []),
-    [item.codeFormat, item.number],
-  )
-  if (item.codeFormat === "qr" && modules.length > 0)
-    return <WidgetCode kind="qr" modules={modules} label={t("wallet.offers.dialog.codeQr")} caption={item.number} />
-  if (item.codeFormat === "barcode" && bars.length > 0)
-    return <WidgetCode kind="barcode" bars={bars} label={t("wallet.cards.face.barcode")} caption={item.number} />
-  return null
-}
+const warnIcon = <TriangleExclamationPoint />
 
 function sectionIcon(kind: Kind): ReactNode {
   const Icon = SECTIONS.find((s) => s.id === kind)?.icon ?? WalletIcon
   return <Icon aria-hidden />
 }
 
-function statusTag(item: WalletItem): ReactNode {
-  switch (item.status) {
-    case "done":
-      return <Tag tone="ok">{t("wallet.status.isDone")}</Tag>
-    case "later":
-      return <Tag>{t("wallet.status.isLater")}</Tag>
-    case "expired":
-      return <Tag tone="danger">{t("wallet.status.isExpired")}</Tag>
-    case "archived":
-      return <Tag>{t("wallet.status.isArchived")}</Tag>
-  }
-  return item.deadline ? <Tag tone="warn">{shortDate(item.deadline)}</Tag> : null
+function errorText(e: unknown, unavailable: string): string {
+  if (e instanceof ApiError && e.status === 503) return unavailable
+  if (e instanceof ApiError && e.status === 422) return t("wallet.action.missing")
+  return e instanceof Error && e.message ? e.message : t("app.error")
 }
 
-function Detail({ id, onChanged }: { id: string; onChanged: () => void }) {
+function StatusRow({ it, onChanged }: { it: WalletItem; onChanged: () => void }) {
+  const set = (status: WalletItem["status"]) => void walletStatus({ id: it.id }, { status }).then(onChanged)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 px-5 pb-5">
+      {it.status === "active" ? (
+        <>
+          <Button size="sm" onClick={() => set("done")}>
+            {t("wallet.status.done")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => set("later")}>
+            {t("wallet.status.later")}
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" variant="ghost" onClick={() => set("active")}>
+          {t("wallet.status.reopen")}
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" onClick={() => set("archived")}>
+        {t("wallet.status.archive")}
+      </Button>
+    </div>
+  )
+}
+
+function Detail({
+  id,
+  promos,
+  onSelect,
+  onAdd,
+  onChanged,
+}: {
+  id: string
+  promos: readonly WalletItem[]
+  onSelect: (id: string) => void
+  onAdd: () => void
+  onChanged: () => void
+}) {
+  const now = useNow(30_000)
   const item = useQuery(`wallet-item:${id}`, () => walletGet({ id }))
-  const tx = useQuery(`wallet-tx:${id}`, () => walletTxList({ id, limit: 50 }))
-  const offers = useQuery(`wallet-offers:${id}`, () =>
-    item.data?.kind === "card" ? walletList({ kind: "offer", parent: id, limit: 50 }) : Promise.resolve(undefined),
+  const it = item.data
+  const kind = it?.kind
+  const tx = useQuery(`wallet-tx:${id}:${kind ?? ""}`, () =>
+    kind === "card" || kind === "subscription" ? walletTxList({ id, limit: 100 }) : Promise.resolve([]),
+  )
+  const offers = useQuery(`wallet-offers:${id}:${kind ?? ""}`, () =>
+    kind === "card" ? walletList({ kind: "offer", parent: id, limit: 200 }) : Promise.resolve(undefined),
   )
   const [error, setError] = useState<string>()
-  const it = item.data
+  const [notice, setNotice] = useState<string>()
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
+  const [revealed, setRevealed] = useState<Record<string, string>>({})
+  const [reauth, setReauth] = useState<null | (() => void)>(null)
+  const changed = () => {
+    item.reload()
+    offers.reload()
+    onChanged()
+  }
+  const act = (target: string, action?: WalletActInput["action"]) => {
+    setError(undefined)
+    setNotice(undefined)
+    return walletAct({ id: target }, action ? { action } : {}).then(
+      () => {
+        setNotice(action === "keepTrial" ? undefined : t("wallet.action.started"))
+        changed()
+      },
+      (e: unknown) => {
+        setError(errorText(e, t("wallet.action.unavailable")))
+        throw e
+      },
+    )
+  }
+  const reveal = (target: string) => {
+    setError(undefined)
+    walletSecretReveal({ id: target }).then(
+      (s) => setRevealed((r) => ({ ...r, [target]: s.value })),
+      (e: unknown) => {
+        if (needsReauth(e)) setReauth(() => () => reveal(target))
+        else setError(errorText(e, t("wallet.secret.unavailable")))
+      },
+    )
+  }
+  const ops: Ops = {
+    now,
+    act: (target, action) => void act(target, action).catch(() => undefined),
+    open: (target) => {
+      setError(undefined)
+      walletOpen({ id: target }).then(
+        () => setNotice(t("wallet.open.started")),
+        (e: unknown) => setError(errorText(e, t("wallet.open.unavailable"))),
+      )
+    },
+    reveal,
+    revealed,
+    copy: (text) => void navigator.clipboard.writeText(text),
+  }
+  const activate = (ids: string[]) => {
+    setRunning((r) => new Set([...r, ...ids]))
+    for (const o of ids)
+      act(o, "activate").catch(() =>
+        setRunning((r) => {
+          const next = new Set(r)
+          next.delete(o)
+          return next
+        }),
+      )
+  }
   if (item.error && !it) return <LoadError {...kitProps.loadError} onRetry={item.reload} />
   if (!it) return null
-  const setStatus = (status: WalletItem["status"]) =>
-    void walletStatus({ id }, { status }).then(() => {
-      item.reload()
-      onChanged()
-    })
-  const act = () =>
-    walletAct({ id })
-      .then(onChanged)
-      .catch(() => setError(t("wallet.action.unavailable")))
-  const d = it.data
-  const fields = [
-    ...(d.fields ?? []).map((f) => ({ label: f.label, value: f.value })),
-    ...(d.tier ? [{ label: t("wallet.cards.tier.label"), value: d.tier }] : []),
-    ...(d.price
-      ? [
-          {
-            label: t("wallet.subs.price.label"),
-            value: d.period ? `${d.price} ${t(`wallet.subs.price.${d.period}`)}` : d.price,
-          },
-        ]
-      : []),
-    ...(it.deadline ? [{ label: t("wallet.subs.next.label"), value: dateTime(it.deadline) }] : []),
-  ]
+  const pane = (() => {
+    switch (it.kind) {
+      case "card":
+        return (
+          <CardMain
+            it={it}
+            offers={offers.data?.items ?? []}
+            tx={tx.data ?? []}
+            running={running}
+            onActivate={activate}
+            ops={ops}
+          />
+        )
+      case "order":
+        return <OrderPane it={it} ops={ops} />
+      case "ticket":
+        return <TicketPane it={it} ops={ops} />
+      case "subscription":
+        return <SubPane it={it} tx={tx.data ?? []} ops={ops} />
+      case "receipt":
+        return <ReceiptPane it={it} ops={ops} />
+      case "giftcard":
+        return <GiftPane it={it} ops={ops} />
+      case "pass":
+        return <PassPane it={it} ops={ops} />
+      case "promo":
+        return <PromoPane items={promos} selected={it.id} onSelect={onSelect} onAdd={onAdd} ops={ops} />
+    }
+    return null
+  })()
   return (
-    <div className="grid max-w-190 min-w-0 content-start gap-4 p-5">
-      <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <AppIcon name={it.app || it.title} color={colorOf(it.color)} size="lg" />
-        <div className="grid min-w-0 flex-1">
-          <h2 className="truncate text-xl font-semibold" title={it.title} dir="auto">
-            {it.title}
-          </h2>
-          <div className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
-            {[it.subtitle, it.app].filter(Boolean).join(" · ")}
-          </div>
-        </div>
-        {statusTag(it)}
-      </div>
-      {it.kind === "card" || it.kind === "giftcard" || it.kind === "pass" ? (
-        <WalletFace
-          {...kitProps.walletFace}
-          name={it.app || it.title}
-          subtitle={it.subtitle || undefined}
-          color={colorOf(it.color)}
-          balance={it.balance || undefined}
-          unit={it.unit || undefined}
-          className="max-w-90"
-          code={<Code item={it} />}
-        >
-          {d.stamps?.length === 2 ? (
-            <WalletStamps
-              have={d.stamps[0] ?? 0}
-              of={d.stamps[1] ?? 0}
-              label={t("wallet.cards.face.stamps", { have: d.stamps[0] ?? 0, total: d.stamps[1] ?? 0 })}
-            />
-          ) : null}
-        </WalletFace>
-      ) : (
-        <div className="max-w-80">
-          <Code item={it} />
-        </div>
-      )}
-      {d.steps && d.steps.length > 0 ? (
-        <div className="grid gap-1.5">
-          <Meter label={t("wallet.orders.progress.label")} value={((d.step ?? 0) + 1) * (100 / d.steps.length)} />
-          <p className="text-sm">{d.steps[d.step ?? 0]}</p>
-        </div>
-      ) : null}
-      {d.progress ? <Meter label={t("wallet.cards.tier.progress")} value={d.progress} /> : null}
-      {fields.length > 0 ? <KeyValueGrid items={fields} /> : null}
-      {d.lines && d.lines.length > 0 ? (
-        <KeyValueGrid
-          items={[...d.lines, ...(d.total ? [{ label: t("wallet.receipts.total"), value: d.total }] : [])]}
-          size="sm"
-        />
-      ) : null}
-      {d.terms && d.terms.length > 0 ? (
-        <ul className="grid list-disc gap-1 ps-5 text-sm text-muted-foreground">
-          {d.terms.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      ) : null}
-      {d.note ? (
-        <p dir="auto" className="text-sm [overflow-wrap:anywhere]">
-          {d.note}
-        </p>
-      ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {it.action ? (
-          <Button variant="primary" onClick={() => void act()} disabled={!it.hasAction}>
-            {it.action}
-          </Button>
-        ) : null}
-        {it.status === "active" ? (
-          <>
-            <Button onClick={() => setStatus("done")}>{t("wallet.status.done")}</Button>
-            <Button variant="ghost" onClick={() => setStatus("later")}>
-              {t("wallet.status.later")}
-            </Button>
-          </>
-        ) : (
-          <Button variant="ghost" onClick={() => setStatus("active")}>
-            {t("wallet.status.reopen")}
-          </Button>
-        )}
-        <Button variant="ghost" onClick={() => setStatus("archived")}>
-          {t("wallet.status.archive")}
-        </Button>
-      </div>
+    <>
       {error ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {error}
+        <div className="px-5 pt-5">
+          <Callout tone="danger" icon={warnIcon} title={error} />
+        </div>
+      ) : notice ? (
+        <p role="status" className="px-5 pt-5 text-sm text-muted-foreground">
+          {notice}
         </p>
       ) : null}
-      <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <span>{t("wallet.source.foundBy")}</span>
-        <ActorTag actor={actorKind(it.by.kind)} detail={it.by.name || undefined} size="sm" />
-        {it.device ? <span>{t("wallet.cards.readBy.device", { device: it.device })}</span> : null}
-      </p>
-      {offers.data && offers.data.items.length > 0 ? (
-        <section className="grid gap-2">
-          <h3 className="text-sm font-semibold">{t("wallet.offers.title")}</h3>
-          <ul className="grid gap-1.5">
-            {offers.data.items.map((o) => (
-              <li key={o.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-border p-2.5">
-                <span dir="auto" className="min-w-0 flex-1 truncate text-sm">
-                  {o.title}
-                </span>
-                {o.status === "done" ? <Tag tone="ok">{t("wallet.offers.state.activated")}</Tag> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section className="grid gap-2">
-        <h3 className="text-sm font-semibold">{t("wallet.history.title")}</h3>
-        {tx.data && tx.data.length > 0 ? (
-          <table aria-label={t("wallet.history.label", { name: it.title })} className="w-full text-sm">
-            <thead className="text-start text-xs text-muted-foreground">
-              <tr>
-                <th className="py-1 text-start font-medium">{t("wallet.history.column.when")}</th>
-                <th className="py-1 text-start font-medium">{t("wallet.history.column.what")}</th>
-                <th className="py-1 text-end font-medium">{t("wallet.history.column.amount")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tx.data.map((r) => (
-                <tr key={r.id} className="border-t border-border">
-                  <td className="py-1.5 tabular-nums">{shortDate(r.at)}</td>
-                  <td dir="auto" className="py-1.5">
-                    {r.what}
-                  </td>
-                  <td className="py-1.5 text-end tabular-nums">{r.amount}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("wallet.history.empty")}</p>
-        )}
-      </section>
-    </div>
+      {pane}
+      <StatusRow it={it} onChanged={changed} />
+      <Reauth
+        open={reauth !== null}
+        onOpenChange={(o) => !o && setReauth(null)}
+        onDone={() => {
+          const retry = reauth
+          setReauth(null)
+          retry?.()
+        }}
+      />
+    </>
   )
 }
 
@@ -314,6 +294,7 @@ function NewDialog({
           onSubmit={(e) => {
             e.preventDefault()
             const f = new FormData(e.currentTarget)
+            const secret = formText(f, "secret")
             const body: WalletInput = {
               kind: k,
               title: formText(f, "title"),
@@ -322,6 +303,7 @@ function NewDialog({
               codeFormat: format,
               balance: formText(f, "balance"),
               data: {},
+              ...(secret ? { secret } : {}),
             }
             walletCreate(body)
               .then((it) => {
@@ -362,6 +344,9 @@ function NewDialog({
               </SelectContent>
             </Select>
           </Field>
+          <Field label={t("wallet.new.secret")} description={t("wallet.new.secret.hint")}>
+            <Input name="secret" type="password" maxLength={256} autoComplete="off" />
+          </Field>
           <Field label={t("wallet.new.balance")} error={error}>
             <Input name="balance" maxLength={40} />
           </Field>
@@ -375,40 +360,47 @@ function NewDialog({
 }
 
 export default function WalletPage() {
-  const [kind, setKind] = useState<Kind>("card")
-  const [selected, setSelected] = useState<string>()
+  const location = useLocation()
+  const linked = selectedFromQuery(location)
+  const now = useNow(30_000)
+  const [pickedKind, setKind] = useState<Kind>()
+  const [selected, setSelected] = useState<string | undefined>(linked)
   const [adding, setAdding] = useState(false)
+  const linkedItem = useQuery(`wallet-linked:${linked ?? ""}`, () =>
+    linked ? walletGet({ id: linked }) : Promise.resolve(undefined),
+  )
+  const kind: Kind = pickedKind ?? linkedItem.data?.kind ?? "card"
   const summary = useQuery("wallet-summary", () => walletSummary(), 30_000)
   const list = useQuery(`wallet-list:${kind}`, () => walletList({ kind, limit: 200 }))
-  const items = list.data?.items ?? []
+  const subs = useQuery("wallet-list:subscription:all", () => walletList({ kind: "subscription", limit: 200 }))
+  const items = useMemo(() => list.data?.items ?? [], [list.data])
+  const needs = summary.data?.needs ?? []
   const current =
-    selected && (items.some((i) => i.id === selected) || summary.data?.needs.some((n) => n.id === selected))
-      ? selected
-      : items[0]?.id
+    selected && (items.some((i) => i.id === selected) || needs.some((n) => n.id === selected)) ? selected : items[0]?.id
   const reload = () => {
     summary.reload()
     list.reload()
+    subs.reload()
   }
   const counts = summary.data?.counts ?? {}
-  const needs = summary.data?.needs ?? []
+  const monthly = monthlyTotal(subs.data?.items ?? [])
+  const cards = useMemo(() => (kind === "card" ? items.map(toLoyaltyCard) : []), [kind, items])
+  const label = t(SECTIONS.find((s) => s.id === kind)?.label ?? "")
+  const pick = (k: Kind, id?: string) => {
+    setKind(k)
+    setSelected(id)
+  }
   const actions = (
-    <>
-      <Button variant="agent" disabled>
-        <Sparkles aria-hidden />
-        {t("wallet.page.findOffers")}
-      </Button>
-      <IconButton label={t("wallet.new.title")} onClick={() => setAdding(true)}>
-        <Plus aria-hidden />
-      </IconButton>
-    </>
+    <Button variant="agent" disabled title={t("wallet.page.findOffers.later")}>
+      <Sparkles aria-hidden />
+      {t("wallet.page.findOffers")}
+    </Button>
   )
+  const status = monthly
+    ? t("wallet.page.status", { items: summary.data?.total ?? 0, needs: needs.length, amount: monthly })
+    : t("wallet.page.statusShort", { items: summary.data?.total ?? 0, needs: needs.length })
   return (
-    <PageShell
-      section="wallet"
-      subtitle={t("wallet.page.subtitle")}
-      actions={actions}
-      status={t("wallet.page.status", { items: summary.data?.total ?? 0, needs: needs.length })}
-    >
+    <PageShell section="wallet" subtitle={t("wallet.page.subtitle")} actions={actions} status={status}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
         {needs.length > 0 ? (
           <section
@@ -426,26 +418,17 @@ export default function WalletPage() {
                 {t("wallet.needs.sorted")}
               </span>
             </div>
-            <ul className="grid min-w-0 auto-cols-[minmax(10.5rem,1fr)] grid-flow-col gap-2.5 overflow-x-auto pb-1">
+            <ul className="grid min-w-0 auto-cols-[minmax(10.5rem,1fr)] grid-flow-col gap-2.5 overflow-x-auto px-0.5 pt-0.5 pb-1 [scrollbar-width:none]">
               {needs.map((n) => (
                 <li key={n.id} className="grid min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKind(n.kind)
-                      setSelected(n.id)
-                    }}
-                    className="grid min-w-0 gap-1 rounded-2xl bg-card p-3 text-start shadow-tile outline-none focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <span className="flex items-center gap-2 text-muted-foreground [&_svg]:size-4">
-                      {sectionIcon(n.kind)}
-                    </span>
-                    <b className="text-title tabular-nums">{n.deadline ? shortDate(n.deadline) : ""}</b>
-                    <span dir="auto" className="min-w-0 truncate text-sm">
-                      {n.title}
-                    </span>
-                    <span className="text-xs font-semibold text-primary">{n.action}</span>
-                  </button>
+                  <NeedsYouCard
+                    tone={needTone(n, now)}
+                    icon={sectionIcon(n.kind)}
+                    value={needValue(n.deadline, now)}
+                    title={n.title}
+                    action={n.action || undefined}
+                    onClick={() => pick(n.kind, n.id)}
+                  />
                 </li>
               ))}
             </ul>
@@ -466,10 +449,7 @@ export default function WalletPage() {
                       selected={s.id === kind}
                       count={count}
                       countLabel={t("wallet.nav.countLabel", { count, section: t(s.label) })}
-                      onClick={() => {
-                        setKind(s.id)
-                        setSelected(undefined)
-                      }}
+                      onClick={() => pick(s.id)}
                     />
                   )
                 })}
@@ -485,30 +465,69 @@ export default function WalletPage() {
                   description={t("wallet.empty.description")}
                 />
               )
+            ) : kind === "card" ? (
+              <div className="grid min-w-0 gap-3">
+                <SectionHeading
+                  title={t("wallet.cards.title")}
+                  as="h2"
+                  variant="title"
+                  className="px-0"
+                  action={
+                    <IconButton label={t("wallet.cards.add")} size="sm" onClick={() => setAdding(true)}>
+                      <Plus aria-hidden />
+                    </IconButton>
+                  }
+                />
+                <LoyaltyCardStack
+                  {...kitProps.loyaltyCardStack}
+                  cards={cards}
+                  selectedId={current}
+                  onSelect={setSelected}
+                  label={t("wallet.cards.title")}
+                />
+              </div>
             ) : (
-              <SourceList label={t(SECTIONS.find((s) => s.id === kind)?.label ?? "")}>
-                <SourceListGroup label={t(SECTIONS.find((s) => s.id === kind)?.label ?? "")}>
-                  {items.map((it) => (
-                    <SourceListItem
-                      key={it.id}
-                      icon={sectionIcon(it.kind)}
-                      label={it.title}
-                      description={
-                        [it.app, it.balance && `${it.balance} ${it.unit}`.trim()].filter(Boolean).join(" · ") ||
-                        undefined
-                      }
-                      badge={statusTag(it)}
-                      selected={it.id === current}
-                      onClick={() => setSelected(it.id)}
-                    />
-                  ))}
+              <SourceList label={label}>
+                <SourceListGroup
+                  label={label}
+                  action={
+                    kind === "subscription" && monthly ? (
+                      <span className="text-label text-muted-foreground tabular-nums">
+                        {t("wallet.nav.monthly", { amount: monthly })}
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  {items.map((it) => {
+                    const badge = rowBadge(it, now)
+                    return (
+                      <SourceListItem
+                        key={it.id}
+                        icon={
+                          it.app ? <AppIcon name={it.app} color={colorOf(it.color)} size="sm" /> : sectionIcon(it.kind)
+                        }
+                        label={it.kind === "promo" ? it.number || it.title : it.title}
+                        description={rowDescription(it) || undefined}
+                        badge={badge ? <Tag tone={badge.tone}>{badge.label}</Tag> : undefined}
+                        selected={it.id === current}
+                        onClick={() => setSelected(it.id)}
+                      />
+                    )
+                  })}
                 </SourceListGroup>
               </SourceList>
             )}
           </div>
           <div className="min-h-0 min-w-0 overflow-y-auto">
             {current ? (
-              <Detail key={current} id={current} onChanged={reload} />
+              <Detail
+                key={current}
+                id={current}
+                promos={kind === "promo" ? items : []}
+                onSelect={setSelected}
+                onAdd={() => setAdding(true)}
+                onChanged={reload}
+              />
             ) : (
               <Empty icon={<WalletIcon />} title={t("wallet.empty.title")} description={t("wallet.detail.empty")} />
             )}
@@ -521,8 +540,7 @@ export default function WalletPage() {
         onOpenChange={setAdding}
         kind={kind}
         onCreated={(it) => {
-          setKind(it.kind)
-          setSelected(it.id)
+          pick(it.kind, it.id)
           reload()
         }}
       />
