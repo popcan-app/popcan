@@ -5861,6 +5861,9 @@
           "location": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "period": {
             "type": "string"
           },
@@ -5879,6 +5882,7 @@
         },
         "required": [
           "id",
+          "name",
           "cpu",
           "ramMb",
           "diskGb",
@@ -5916,6 +5920,9 @@
           "logo": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/LinkHostingPlan"
@@ -5923,6 +5930,12 @@
             "type": "array"
           },
           "promoCode": {
+            "type": "string"
+          },
+          "promoText": {
+            "type": "string"
+          },
+          "promoTitle": {
             "type": "string"
           },
           "region": {
@@ -5934,6 +5947,7 @@
         },
         "required": [
           "slug",
+          "name",
           "region",
           "description",
           "badges",
@@ -6005,6 +6019,15 @@
               "info",
               "warning",
               "critical"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "enum": [
+              "release",
+              "image",
+              "tip",
+              "product"
             ],
             "type": "string"
           },
@@ -20348,7 +20371,11 @@
                 "unread",
                 "info",
                 "warning",
-                "critical"
+                "critical",
+                "release",
+                "image",
+                "tip",
+                "product"
               ],
               "type": "string"
             }

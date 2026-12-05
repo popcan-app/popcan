@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test"
 import type { LinkNewsItem } from "../api/api.gen"
-import { firstParagraph, isNewsFilter, newsBlocks, newsView, pickSelected } from "./news-model"
+import {
+  firstParagraph,
+  isNewsFilter,
+  NEWS_FILTER_LABELS,
+  NEWS_FILTERS,
+  newsBlocks,
+  newsView,
+  pickSelected,
+  type NewsLabels,
+} from "./news-model"
 
 const now = Date.UTC(2026, 11, 5, 12)
 const item = (over: Partial<LinkNewsItem>): LinkNewsItem => ({
@@ -13,7 +22,7 @@ const item = (over: Partial<LinkNewsItem>): LinkNewsItem => ({
   severity: "info",
   ...over,
 })
-const label = (s: string) => `sev:${s}`
+const label: NewsLabels = { severity: (s) => `sev:${s}`, tag: (k) => `tag:${k}` }
 
 test("newsView maps read state, freshness, severity and the summary", () => {
   for (const [over, want] of [
@@ -81,7 +90,30 @@ test("pickSelected falls back to the first item", () => {
   expect(pickSelected([], "a")).toBeUndefined()
 })
 
-test("isNewsFilter", () => {
-  expect(["all", "unread", "info", "warning", "critical"].every(isNewsFilter)).toBe(true)
-  expect(isNewsFilter("Release notes")).toBe(false)
+test("isNewsFilter follows the design's tag filter and keeps unread", () => {
+  expect(["all", "unread", "release", "image", "tip", "product"].every(isNewsFilter)).toBe(true)
+  for (const v of ["Release notes", "info", "warning", "critical", "security", "Release", "", "release\u202e"])
+    expect(isNewsFilter(v)).toBe(false)
+  for (const f of NEWS_FILTERS) expect(NEWS_FILTER_LABELS[f]).toBeTruthy()
+})
+
+test("newsView shows the tag with the design's tones unless the severity matters more", () => {
+  for (const [over, want] of [
+    [{ tag: "release" as const }, { label: "tag:release", tone: "primary" }],
+    [{ tag: "image" as const }, { label: "tag:image", tone: "ok" }],
+    [{ tag: "tip" as const }, { label: "tag:tip", tone: "agent" }],
+    [{ tag: "product" as const }, { label: "tag:product", tone: "neutral" }],
+    [
+      { tag: "release" as const, severity: "warning" as const },
+      { label: "sev:warning", tone: "warn" },
+    ],
+    [
+      { tag: "tip" as const, severity: "critical" as const },
+      { label: "sev:critical", tone: "danger" },
+    ],
+    [{ tag: "security" as unknown as "tip" }, { label: "sev:info", tone: "primary" }],
+    [{ tag: "constructor" as unknown as "tip" }, { label: "sev:info", tone: "primary" }],
+  ] as const) {
+    expect(newsView(item(over), now, "en", label).tag).toEqual(want)
+  }
 })

@@ -21,9 +21,24 @@ func pick[T any](m map[string]T, locale string) T {
 	return m[fallbackLocale]
 }
 
+func field[T any](m map[string]T, locale, last string, get func(T) string) string {
+	if v, ok := m[locale]; ok {
+		if s := get(v); s != "" {
+			return s
+		}
+	}
+	if v, ok := m[fallbackLocale]; ok {
+		if s := get(v); s != "" {
+			return s
+		}
+	}
+	return last
+}
+
 type LinkNewsItem struct {
 	ID        string `json:"id"`
 	Severity  string `json:"severity" enum:"info,warning,critical"`
+	Tag       string `json:"tag,omitempty" enum:"release,image,tip,product"`
 	Title     string `json:"title"`
 	Body      string `json:"body"`
 	PublishAt int64  `json:"publishAt"`
@@ -60,6 +75,10 @@ const (
 	FilterInfo     = bundle.SeverityInfo
 	FilterWarning  = bundle.SeverityWarning
 	FilterCritical = bundle.SeverityCritical
+	FilterRelease  = bundle.TagRelease
+	FilterImage    = bundle.TagImage
+	FilterTip      = bundle.TagTip
+	FilterProduct  = bundle.TagProduct
 )
 
 func keep(filter string, it LinkNewsItem) bool {
@@ -68,6 +87,8 @@ func keep(filter string, it LinkNewsItem) bool {
 		return true
 	case FilterUnread:
 		return !it.Read
+	case FilterRelease, FilterImage, FilterTip, FilterProduct:
+		return it.Tag == filter
 	}
 	return it.Severity == filter
 }
@@ -94,7 +115,7 @@ func (s *Service) News(ctx context.Context, locale, filter string) LinkNews {
 			continue
 		}
 		txt := pick(n.Texts, locale)
-		it := LinkNewsItem{ID: n.ID, Severity: n.Severity, Title: txt.Title, Body: txt.Body, PublishAt: n.PublishAt.Unix(), Pinned: n.Pinned, Read: read[n.ID]}
+		it := LinkNewsItem{ID: n.ID, Severity: n.Severity, Tag: n.Tag, Title: txt.Title, Body: txt.Body, PublishAt: n.PublishAt.Unix(), Pinned: n.Pinned, Read: read[n.ID]}
 		if !n.ExpiresAt.IsZero() {
 			it.ExpiresAt = n.ExpiresAt.Unix()
 		}

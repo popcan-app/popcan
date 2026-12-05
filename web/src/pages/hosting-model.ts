@@ -32,6 +32,29 @@ export interface ProviderView {
   plans: HostingPlan[]
 }
 
+const MAX_NAME = 120
+const MAX_PROMO_TITLE = 160
+const MAX_PROMO_TEXT = 1000
+
+function clip(s: string | undefined, max: number): string {
+  return Array.from((s ?? "").trim())
+    .slice(0, max)
+    .join("")
+}
+
+function label(name: string | undefined, fallback: string): string {
+  const n = clip(name, MAX_NAME)
+  return n && n !== fallback ? n : humanize(fallback)
+}
+
+export function promoView(p: LinkHostingProvider, text: HostingText): ProviderPromo | undefined {
+  const title = clip(p.promoTitle, MAX_PROMO_TITLE)
+  const body = clip(p.promoText, MAX_PROMO_TEXT)
+  const code = p.promoCode || undefined
+  if (!title && !body && !code) return undefined
+  return { title: title || text.promo, text: body || undefined, code }
+}
+
 function gb(mb: number): number {
   return Math.round((mb / 1024) * 10) / 10
 }
@@ -40,7 +63,7 @@ export function planView(p: LinkHostingPlan, locale: string, text: HostingText):
   const price = money(p.priceMinor, p.currency, locale)
   return {
     id: p.id,
-    name: humanize(p.id),
+    name: label(p.name, p.id),
     cpu: text.cpu(p.cpu),
     memory: text.size(gb(p.ramMb)),
     disk: text.disk(p.diskGb, p.diskKind),
@@ -56,12 +79,12 @@ export function providerView(p: LinkHostingProvider, locale: string, text: Hosti
   const badge = p.badges[0]
   return {
     id: p.slug,
-    name: humanize(p.slug),
+    name: label(p.name, p.slug),
     description: p.description,
     logo: assetSrc(p.logo),
     regions,
     badge: badge ? text.badge(badge) : undefined,
-    promo: p.promoCode ? { title: text.promo, code: p.promoCode } : undefined,
+    promo: promoView(p, text),
     href: p.href,
     plans: p.plans.map((pl) => planView(pl, locale, text)),
   }

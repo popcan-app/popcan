@@ -80,7 +80,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 	api.Register(s, op("link-news", http.MethodGet, "/api/v1/link/news", "News from popcan.app, pinned first, newest first", "link.read"),
 		func(ctx context.Context, in *struct {
 			localeIn
-			Filter string `query:"filter" enum:"all,unread,info,warning,critical" default:"all"`
+			Filter string `query:"filter" enum:"all,unread,info,warning,critical,release,image,tip,product" default:"all"`
 		},
 		) (*struct{ Body LinkNews }, error) {
 			return &struct{ Body LinkNews }{Body: svc.News(ctx, in.Locale, in.Filter)}, nil

@@ -21,11 +21,25 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { ago, emptyReason } from "./link-model"
-import { isNewsFilter, NEWS_FILTERS, newsBlocks, newsView, pickSelected, type NewsFilter } from "./news-model"
+import {
+  isNewsFilter,
+  NEWS_FILTER_LABELS,
+  NEWS_FILTERS,
+  newsBlocks,
+  newsView,
+  pickSelected,
+  type NewsFilter,
+  type NewsLabels,
+} from "./news-model"
 
 const newsIcon = <Newspaper />
 const trophyIcon = <Trophy />
 const relayIcon = <Globe />
+
+const labels: NewsLabels = {
+  severity: (s) => t(`newsp.severity.${s}`),
+  tag: (k) => t(`newsp.tag.${k}`),
+}
 
 export default function Page() {
   const [filter, setFilter] = useState<NewsFilter>("all")
@@ -41,10 +55,7 @@ export default function Page() {
   const linkOn = st ? st.enabled : !data?.off
   const off = data?.off ?? false
 
-  const items = useMemo(
-    () => (data?.items ?? []).map((n) => newsView(n, now, locale, (s) => t(`newsp.severity.${s}`))),
-    [data, now],
-  )
+  const items = useMemo(() => (data?.items ?? []).map((n) => newsView(n, now, locale, labels)), [data, now])
   const currentId = pickSelected(items, selected)
   const current = items.find((n) => n.id === currentId)
 
@@ -94,7 +105,7 @@ export default function Page() {
       >
         {NEWS_FILTERS.map((f) => (
           <SegmentedControlItem key={f} value={f}>
-            {t(`newsp.filter.${f}`)}
+            {t(NEWS_FILTER_LABELS[f])}
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
