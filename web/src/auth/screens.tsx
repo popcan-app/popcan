@@ -5,6 +5,7 @@ import { passkeySignInBegin, passkeySignInFinish, recover, setup, signIn } from 
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { getPasskey, passkeysAvailable } from "../lib/webauthn"
+import { kitProps } from "../i18n/kit.gen"
 
 const brand = <SidebarBrand logo={<Cylinder />} name="popcan" />
 
@@ -22,15 +23,26 @@ export function SignIn({ hasOwner, passkeys, onDone }: { hasOwner: boolean; pass
   const [error, setError] = useState<string>()
   if (!hasOwner) {
     return (
-      <AuthLayout brand={brand} title={t("auth.signIn.title")} description={t("auth.signIn.noOwner")}>
+      <AuthLayout
+        {...kitProps.authLayout}
+        brand={brand}
+        title={t("auth.signIn.title")}
+        description={t("auth.signIn.noOwner")}
+      >
         {null}
       </AuthLayout>
     )
   }
   const canPasskey = passkeys > 0 && passkeysAvailable()
   return (
-    <AuthLayout brand={brand} title={t("auth.signIn.title")} description={t("auth.signIn.description")}>
+    <AuthLayout
+      {...kitProps.authLayout}
+      brand={brand}
+      title={t("auth.signIn.title")}
+      description={t("auth.signIn.description")}
+    >
       <SignInForm
+        {...kitProps.signInForm}
         defaultMethod={canPasskey ? "passkey" : "password"}
         pending={pending}
         error={error}
@@ -98,6 +110,7 @@ export function SetupOrRecover({ purpose, onDone }: { purpose: "setup" | "recove
   }
   return (
     <AuthLayout
+      {...kitProps.authLayout}
       brand={brand}
       title={t(purpose === "setup" ? "auth.setup.title" : "auth.recover.title")}
       description={t(purpose === "setup" ? "auth.setup.description" : "auth.recover.description")}

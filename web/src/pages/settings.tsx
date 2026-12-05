@@ -75,6 +75,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { useShellStatus } from "../shell/status"
+import { kitProps } from "../i18n/kit.gen"
 
 type CategoryId = "general" | "appearance" | "security" | "access" | "link" | "storage" | "danger" | "about"
 
@@ -298,6 +299,7 @@ function Appearance({ s }: { s: Settings }) {
   return (
     <SettingsGroup title={t("settings.appearance.look.title")}>
       <AppearancePanel
+        {...kitProps.appearancePanel}
         className="p-3"
         look={resolveLook(setting, dark)}
         onLookChange={(next: LookId) => set(next)}
@@ -336,6 +338,7 @@ function Security({ s, now }: { s: Settings; now: number }) {
     <>
       <SettingsGroup title={t("settings.security.passkeys.title")}>
         <PasskeyList
+          {...kitProps.passkeyList}
           passkeys={(passkeys.data ?? []).map((p) => ({
             id: p.id,
             name: p.name,
@@ -350,6 +353,7 @@ function Security({ s, now }: { s: Settings; now: number }) {
           adding={adding}
           onRemove={(id) => void passkeyDelete({ id }).then(passkeys.reload)}
           text={{
+            ...kitProps.passkeyList.text,
             remove: t("settings.revoke.label"),
             removeQuestion: (name) => t("settings.revoke.question", { name }),
           }}
@@ -358,6 +362,7 @@ function Security({ s, now }: { s: Settings; now: number }) {
       </SettingsGroup>
       <SettingsGroup title={t("settings.panel.security.password.title")}>
         <PasswordForm
+          {...kitProps.passwordForm}
           className="p-3"
           minLength={10}
           maxLength={1024}
@@ -411,6 +416,7 @@ function Security({ s, now }: { s: Settings; now: number }) {
           >
             {ss.current ? null : (
               <InlineConfirm
+                {...kitProps.inlineConfirm}
                 label={t("settings.revoke.label")}
                 question={t("settings.revoke.question", { name: ss.userAgent || ss.id })}
                 confirmLabel={t("settings.revoke.label")}
@@ -455,6 +461,7 @@ function Access({ now }: { now: number }) {
     <>
       <SettingsGroup title={t("settings.access.tokens.title")}>
         <TokenList
+          {...kitProps.tokenList}
           tokens={live.map((x) => ({
             id: x.id,
             name: x.name,
@@ -479,8 +486,9 @@ function Access({ now }: { now: number }) {
       </SettingsGroup>
       <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent title={t("settings.access.tokens.new")}>
+        <DialogContent {...kitProps.dialogContent} title={t("settings.access.tokens.new")}>
           <NewToken
+            {...kitProps.newToken}
             capabilities={caps}
             devices={[]}
             expiryOptions={[{ value: "never", label: t("settings.panel.access.never") }]}
@@ -604,7 +612,7 @@ function Danger({ guarded }: { guarded: (fn: () => Promise<void>) => Promise<voi
         </SettingsRow>
       </SettingsGroup>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent title={t("settings.danger.reset.label")}>
+        <DialogContent {...kitProps.dialogContent} title={t("settings.danger.reset.label")}>
           <p className="text-sm text-muted-foreground">{t("settings.panel.danger.reset.warning")}</p>
           <Field label={t("settings.panel.danger.reset.type")}>
             <Input value={word} onChange={(e) => setWord(e.currentTarget.value)} autoComplete="off" />
@@ -749,6 +757,7 @@ export default function Page({ match }: RouteProps) {
       status={t("settings.page.status", { count: all.length })}
     >
       <SettingsLayout
+        {...kitProps.settingsLayout}
         className="h-full"
         sections={visible}
         value={current?.id ?? ""}

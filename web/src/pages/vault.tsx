@@ -56,6 +56,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
+import { kitProps } from "../i18n/kit.gen"
 
 type StoredKind = Exclude<VaultKind, "note">
 type Filter = "all" | StoredKind
@@ -137,7 +138,14 @@ function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useS
   if (entry.kind === "otp") {
     value =
       s.otp && now < (s.otp.issuedAt + s.otp.period) * 1000 ? (
-        <OtpCode code={s.otp.code} now={now} issuedAt={s.otp.issuedAt * 1000} period={s.otp.period} onCopy={copy} />
+        <OtpCode
+          {...kitProps.otpCode}
+          code={s.otp.code}
+          now={now}
+          issuedAt={s.otp.issuedAt * 1000}
+          period={s.otp.period}
+          onCopy={copy}
+        />
       ) : (
         <Button size="sm" onClick={s.code}>
           {t("stash.otp.show")}
@@ -153,6 +161,7 @@ function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useS
   } else {
     value = (
       <SecretValue
+        {...kitProps.secretValue}
         label={label}
         value={s.secret?.value ?? "••••••••"}
         revealed={s.secret !== undefined}
@@ -193,6 +202,7 @@ function PersonaGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof us
               value={
                 f.secret ? (
                   <SecretValue
+                    {...kitProps.secretValue}
                     label={f.label}
                     value={s.secret ? f.value : "••••"}
                     revealed={s.secret !== undefined}
@@ -205,7 +215,11 @@ function PersonaGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof us
                     <span dir="auto" className="min-w-0 truncate">
                       {f.value}
                     </span>
-                    <CopyButton copyLabel={t("stash.copy.field", { label: f.label })} onClick={() => copy(f.value)} />
+                    <CopyButton
+                      {...kitProps.copyButton}
+                      copyLabel={t("stash.copy.field", { label: f.label })}
+                      onClick={() => copy(f.value)}
+                    />
                   </span>
                 )
               }
@@ -234,6 +248,7 @@ function CardGroup({
     <>
       <Group title={t("stash.card.title")}>
         <WalletFace
+          {...kitProps.walletFace}
           name={entry.name}
           subtitle={card.brand}
           tone="primary"
@@ -252,6 +267,7 @@ function CardGroup({
             label={t("stash.card.number")}
             value={
               <SecretValue
+                {...kitProps.secretValue}
                 label={t("stash.card.number")}
                 value={grouped || card.last}
                 revealed={s.secret !== undefined}
@@ -341,6 +357,7 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
           {t("common.action.edit")}
         </Button>
         <InlineConfirm
+          {...kitProps.inlineConfirm}
           label={t("common.action.delete")}
           question={t("stash.delete.question")}
           confirmLabel={t("common.action.delete")}
@@ -362,7 +379,11 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
             value={
               <span className="flex min-w-0 items-center justify-end gap-1">
                 <code className="min-w-0 truncate font-mono text-xs">{entry.slug}</code>
-                <CopyButton copyLabel={t("stash.copy.slug")} onClick={() => copy(entry.slug)} />
+                <CopyButton
+                  {...kitProps.copyButton}
+                  copyLabel={t("stash.copy.slug")}
+                  onClick={() => copy(entry.slug)}
+                />
               </span>
             }
           />
@@ -372,6 +393,7 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
           />
         </KeyValueList>
         <CodeBlock
+          {...kitProps.codeBlock}
           code={entry.snippet}
           language="ts"
           label={t("stash.script.snippet")}
@@ -382,6 +404,7 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
       <Group title={t("stash.bound.title")}>
         <div className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-2.5">
           <BindingChips
+            {...kitProps.bindingChips}
             label={t("stash.bound.title")}
             items={bindings}
             empty={t("stash.bound.empty")}
@@ -449,7 +472,7 @@ function HistoryPane({ entry }: { entry: StashEntry }) {
         </span>
       </div>
       <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
-        <ChangeHistory items={items} />
+        <ChangeHistory {...kitProps.changeHistory} items={items} />
         <Group title={t("stash.readers.title")}>
           <KeyValueList>
             <KeyValueRow label={t("stash.readers.skills")} value={t(`stash.readers.${r.skills}`)} />
@@ -477,7 +500,10 @@ function EntryDialog({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={entry ? t("stash.edit.title", { name: entry.name }) : t("stash.new.title")}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={entry ? t("stash.edit.title", { name: entry.name }) : t("stash.new.title")}
+      >
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -546,7 +572,11 @@ function ImportDialog({
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("stash.import.title")} description={t("stash.import.description")}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("stash.import.title")}
+        description={t("stash.import.description")}
+      >
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -652,7 +682,7 @@ export default function VaultPage() {
             className="grid min-h-0 min-w-0 flex-1 content-start gap-px overflow-y-auto p-1.5"
           >
             {list.error && !list.data ? (
-              <LoadError onRetry={list.reload} />
+              <LoadError {...kitProps.loadError} onRetry={list.reload} />
             ) : items.length ? (
               items.map((e) => (
                 <div role="listitem" key={e.id} className="min-w-0">

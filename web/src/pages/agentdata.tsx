@@ -38,6 +38,7 @@ import { bytes } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { columnsOf, filterOwners, ownerKey, ownerName, resultColumns, toRows, type Group } from "./agentdata-model"
+import { kitProps } from "../i18n/kit.gen"
 
 type View = "data" | "schema" | "sql"
 
@@ -209,6 +210,7 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
   return (
     <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-4.5 py-4">
       <SqlConsole
+        {...kitProps.sqlConsole}
         query={query}
         onQueryChange={setQuery}
         onRun={run}
@@ -225,6 +227,7 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
       {result && (
         <div className="squircle min-h-60 min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
           <DataGrid
+            {...kitProps.dataGrid}
             label={t("agentdata.result")}
             columns={resultColumns(result.names, result.rows)}
             rows={result.rows}
@@ -250,13 +253,14 @@ function Browser({ owner, file, view }: { owner: OwnerInfo; file: string; view: 
       : Promise.resolve(undefined),
   )
   if (view === "sql") return <SqlView key={key} owner={owner} file={file} />
-  if (tables.error && !tables.data) return <LoadError onRetry={tables.reload} />
+  if (tables.error && !tables.data) return <LoadError {...kitProps.loadError} onRetry={tables.reload} />
   if (list.length === 0)
     return <Empty icon={<Database />} title={tables.loading ? t("app.loading") : t("agentdata.noTables")} />
   return (
     <>
       <div className="border-b border-border px-3 py-2.5">
         <TableChips
+          {...kitProps.tableChips}
           label={t("agentdata.tables")}
           tables={list.map((x) => ({ name: x.name, rowCount: x.rows }))}
           value={table?.name}
@@ -269,6 +273,7 @@ function Browser({ owner, file, view }: { owner: OwnerInfo; file: string; view: 
       {view === "schema" ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-4.5 py-4">
           <SchemaCards
+            {...kitProps.schemaCards}
             tables={list.map((x) => ({
               name: x.name,
               rowCount: x.rows,
@@ -284,6 +289,7 @@ function Browser({ owner, file, view }: { owner: OwnerInfo; file: string; view: 
         </div>
       ) : table ? (
         <DataGrid
+          {...kitProps.dataGrid}
           className="min-h-0 flex-1"
           label={t("agentdata.rows", { table: table.name })}
           columns={columnsOf(table.columns)}
@@ -316,7 +322,7 @@ export default function AgentDataPage() {
   const fileCount = all.reduce((n, o) => n + o.files.length, 0)
   const name = owner ? ownerName(owner, tasks.data) : ""
   let main: ReactNode
-  if (owners.error && !owners.data) main = <LoadError onRetry={owners.reload} />
+  if (owners.error && !owners.data) main = <LoadError {...kitProps.loadError} onRetry={owners.reload} />
   else if (!owner || !fileName)
     main = (
       <Empty
@@ -410,6 +416,7 @@ export default function AgentDataPage() {
                   <DatabaseStackGrid>
                     {items.map((o) => (
                       <DatabaseStack
+                        {...kitProps.databaseStack}
                         key={ownerKey(o)}
                         name={ownerName(o, tasks.data)}
                         description={t(describe[o.owner.kind])}

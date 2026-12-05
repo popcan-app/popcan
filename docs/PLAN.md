@@ -27,7 +27,7 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 ## Next
 
 1. Use `ready` and `device.ready` from the device API instead of polling once the device image ships them; drop the `wait:false` fallback for taps on Popcan displays when the device fix lands.
-2. Translations: switch to its `scripts/vendor.sh` with the typed `gen/ts` target; move `web/src/i18n/pending` into `auth` and `commands` namespaces; build kit `labels` from `ui.<component>.<prop>` using the `<component>Labels` consts label 5916b13 exports.
+2. Translations: the pending namespaces in `web/src/i18n/pending` move to translations (it has none of their keys yet); then `t` can take the typed `MessageKey`.
 3. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
 4. Wire the agent's web content and sandbox backends in `internal/app/agent.go`.
 5. The `planned` rows in docs/COVERAGE.md, largest first: Files, Internet, Settings, Apps, Devices.

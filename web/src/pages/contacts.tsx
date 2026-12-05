@@ -38,6 +38,7 @@ import { pickText, splitLines } from "../lib/files"
 import { formText } from "../lib/form"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 type Tab = "people" | "calls" | "sync"
 
@@ -81,7 +82,7 @@ function Editor({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={contact ? t("contacts.edit.title") : t("contacts.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={contact ? t("contacts.edit.title") : t("contacts.new.title")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -171,6 +172,7 @@ function People() {
         </div>
         <div className="min-h-0 overflow-y-auto">
           <ContactList
+            {...kitProps.contactList}
             label={t("contacts.list")}
             contacts={summaries}
             selectedId={current}
@@ -189,6 +191,7 @@ function People() {
         {person ? (
           <div className="mx-auto grid w-full max-w-140 min-w-0 content-start pb-8">
             <ContactCard
+              {...kitProps.contactCard}
               className="pb-0"
               name={person.name}
               seed={person.id}
@@ -243,6 +246,7 @@ function Calls() {
   return (
     <div className="grid h-full place-items-center p-6">
       <CallList
+        {...kitProps.callList}
         label={t("contacts.calls.title")}
         calls={[]}
         emptyTitle={t("contacts.calls.empty")}

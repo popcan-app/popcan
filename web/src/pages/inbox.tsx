@@ -40,6 +40,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | "needs" | "app" | "agent"
 
@@ -117,6 +118,7 @@ function Detail({
       body = (
         <>
           <ApprovalCard
+            {...kitProps.approvalCard}
             title={item.title}
             description={item.body}
             requester={item.sender}
@@ -174,6 +176,7 @@ function Detail({
         {body}
         {item.status === "pending" ? (
           <OptionPrompt
+            {...kitProps.optionPrompt}
             label={item.title}
             variant="instant"
             allowCustom={item.allowText}
@@ -204,8 +207,13 @@ function Detail({
   if (item.kind === "notification" && item.reply) {
     body = (
       <>
-        <MessageThread label={t("inbox.thread.label", { app: item.sender })} messages={threadOf(item)} />
+        <MessageThread
+          {...kitProps.messageThread}
+          label={t("inbox.thread.label", { app: item.sender })}
+          messages={threadOf(item)}
+        />
         <ReplyComposer
+          {...kitProps.replyComposer}
           label={t("inbox.reply.label")}
           placeholder={t("inbox.reply.placeholder", { app: item.sender })}
           note={t("inbox.reply.note", { device: item.device || "…" })}
@@ -340,7 +348,7 @@ export default function InboxPage({ match }: RouteProps) {
       <div className="grid h-full min-h-0 grid-cols-[minmax(0,22.5rem)_minmax(0,1fr)]">
         <ScrollArea label={t("inbox.list.label")} className="min-h-0 border-e border-border bg-background">
           {list.error && !list.data ? (
-            <LoadError onRetry={list.reload} />
+            <LoadError {...kitProps.loadError} onRetry={list.reload} />
           ) : items.length === 0 && !list.loading ? (
             <Empty
               icon={bellIcon}
@@ -361,6 +369,7 @@ export default function InboxPage({ match }: RouteProps) {
                       const level = levelOf(n)
                       return (
                         <NotificationRow
+                          {...kitProps.notificationRow}
                           key={n.id}
                           title={n.title}
                           body={n.body}

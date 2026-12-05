@@ -18,6 +18,7 @@ import { navigate } from "../lib/router"
 import { supportUrl } from "../lib/support"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 type Frequency = "month" | "once"
 
@@ -77,6 +78,7 @@ function Giving({ region, siteUrl }: { region: LinkSupportRegion; siteUrl: strin
       </SegmentedControl>
       <Heading>{t("support.amount")}</Heading>
       <SupportAmounts
+        {...kitProps.supportAmounts}
         amounts={amounts}
         value={selection}
         onValueChange={setSelection}
@@ -106,7 +108,7 @@ export default function Page() {
 
   let body
   if (q.error && !data) {
-    body = <LoadError title={t("app.error")} onRetry={q.reload} />
+    body = <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
   } else if (data?.off) {
     body = (
       <Empty

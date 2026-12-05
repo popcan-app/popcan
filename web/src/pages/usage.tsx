@@ -20,6 +20,7 @@ import { t } from "../i18n"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { dailySeries, dayRange, hitRate, modelTotals, tokens, type ModelTotal } from "./usage-model"
+import { kitProps } from "../i18n/kit.gen"
 
 type Period = "1" | "7" | "30"
 type Group = "tasks" | "chats" | "skills" | "clients" | "devices"
@@ -278,11 +279,18 @@ export default function UsagePage() {
     >
       <div className="grid max-w-245 min-w-0 gap-2 px-4.5 py-4">
         {q.error && !r ? (
-          <LoadError onRetry={q.reload} />
+          <LoadError {...kitProps.loadError} onRetry={q.reload} />
         ) : (
           <>
             <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-3.5">
-              <WidgetCard title={t("usage.tokens.title")} icon={<Zap />} accent="agent" tone="solid" tile>
+              <WidgetCard
+                {...kitProps.widgetCard}
+                title={t("usage.tokens.title")}
+                icon={<Zap />}
+                accent="agent"
+                tone="solid"
+                tile
+              >
                 <WidgetStat
                   variant="tile"
                   value={tokens(input + output)}
@@ -290,6 +298,7 @@ export default function UsagePage() {
                 />
               </WidgetCard>
               <WidgetCard
+                {...kitProps.widgetCard}
                 title={t("usage.tokens.budgetTitle")}
                 icon={<ShieldCheck />}
                 accent="primary"
@@ -311,14 +320,27 @@ export default function UsagePage() {
                   }
                 />
               </WidgetCard>
-              <WidgetCard title={t("usage.card.cache.title")} icon={<RefreshCw />} accent="ok" tone="tint" tile>
+              <WidgetCard
+                {...kitProps.widgetCard}
+                title={t("usage.card.cache.title")}
+                icon={<RefreshCw />}
+                accent="ok"
+                tone="tint"
+                tile
+              >
                 <WidgetStat
                   variant="tile"
                   value={`${hit.toFixed(0)}%`}
                   caption={t("usage.tokens.cacheCaption", { tokens: tokens(cached) })}
                 />
               </WidgetCard>
-              <WidgetCard title={t("usage.card.requests.title")} icon={<MessageCircle />} accent="primary" tile>
+              <WidgetCard
+                {...kitProps.widgetCard}
+                title={t("usage.card.requests.title")}
+                icon={<MessageCircle />}
+                accent="primary"
+                tile
+              >
                 <WidgetStat
                   variant="tile"
                   value={count(requests)}
@@ -347,6 +369,7 @@ export default function UsagePage() {
                 <>
                   <TokenChart report={r} models={models} />
                   <SpendBreakdown
+                    {...kitProps.spendBreakdown}
                     label={t("usage.tokens.byModel")}
                     format={tokens}
                     items={models.map((m) => ({

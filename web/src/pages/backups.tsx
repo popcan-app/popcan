@@ -41,6 +41,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
+import { kitProps } from "../i18n/kit.gen"
 
 const KEEP = ["3", "7", "14", "30", "90"]
 
@@ -215,7 +216,7 @@ export default function Page() {
       status={st ? t("backups.page.statusBytes", { size: bytes(st.bytes) }) : undefined}
     >
       <div className="grid min-w-0 gap-2 px-4.5 py-4">
-        {failed && !list.data ? <LoadError title={t("app.error")} onRetry={reload} /> : null}
+        {failed && !list.data ? <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={reload} /> : null}
         {st?.pendingRestore ? (
           <div
             role="status"
@@ -234,12 +235,14 @@ export default function Page() {
         ) : null}
         <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(9.375rem,1fr))] gap-2.5">
           <KpiTile
+            {...kitProps.kpiTile}
             label={t("backups.kpi.stored.label")}
             value={st ? bytes(st.bytes) : "—"}
             hint={st ? t("backups.devices.count", { count: st.count }) : undefined}
             loading={!st}
           />
           <KpiTile
+            {...kitProps.kpiTile}
             label={t("backups.kpi.last.label")}
             value={st?.last ? when(st.last.created, now) : "—"}
             hint={st?.last ? t(`backups.status.${st.last.status}`) : undefined}
@@ -247,16 +250,23 @@ export default function Page() {
             loading={!st}
           />
           <KpiTile
+            {...kitProps.kpiTile}
             label={t("backups.kpi.next.label")}
             value={st?.next ? when(st.next, now) : t("common.state.off")}
             hint={st?.next ? clock(st.next) : undefined}
             loading={!st}
           />
-          <KpiTile label={t("backups.kpi.keep.label")} value={st ? String(st.keep) : "—"} loading={!st} />
+          <KpiTile
+            {...kitProps.kpiTile}
+            label={t("backups.kpi.keep.label")}
+            value={st ? String(st.keep) : "—"}
+            loading={!st}
+          />
         </div>
         <section className="mt-2.5 grid min-w-0 gap-1.5" aria-label={t("backups.history.title")}>
           <h2 className="text-2xs font-semibold text-muted-foreground">{t("backups.history.title")}</h2>
           <BackupDeviceRow
+            {...kitProps.backupDeviceRow}
             name={t("backups.row.server")}
             icon={<HardDrive />}
             count={t("backups.devices.count", { count: st?.count ?? 0 })}
@@ -269,10 +279,15 @@ export default function Page() {
           <h2 className="text-2xs font-semibold text-muted-foreground">{t("backups.table.title")}</h2>
           <div className="squircle min-w-0 overflow-auto rounded-xl bg-surface inset-ring inset-ring-border">
             <BackupTable
+              {...kitProps.backupTable}
               backups={done.map(entry)}
               now={now}
               loading={list.loading && !list.data}
-              labels={{ device: t("backups.table.device"), table: t("backups.table.title") }}
+              labels={{
+                ...kitProps.backupTable.labels,
+                device: t("backups.table.device"),
+                table: t("backups.table.title"),
+              }}
               onRestore={(b) => setConfirm(done.find((x) => x.id === b.id && x.status === "done") ?? null)}
               onDownload={(b) =>
                 void guarded(() => download(`/api/v1/backups/${encodeURIComponent(b.id)}/archive`, `${b.id}.tar.gz`))
@@ -292,7 +307,7 @@ export default function Page() {
         </section>
       </div>
       <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
-        <DialogContent title={t("backups.restore.title")}>
+        <DialogContent {...kitProps.dialogContent} title={t("backups.restore.title")}>
           <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setConfirm(null)}>{t("common.action.cancel")}</Button>
@@ -313,7 +328,7 @@ export default function Page() {
         </DialogContent>
       </Dialog>
       <Dialog open={restored !== null} onOpenChange={(o) => !o && setRestored(null)}>
-        <DialogContent title={t("backups.restore.staged")}>
+        <DialogContent {...kitProps.dialogContent} title={t("backups.restore.staged")}>
           <p className="text-sm text-muted-foreground">{t("backups.restore.restart")}</p>
           {restored?.devicesSkipped ? (
             <p className="text-sm text-muted-foreground">{t("backups.restore.devicesSkipped")}</p>

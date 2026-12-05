@@ -73,6 +73,7 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { kitProps } from "../i18n/kit.gen"
 
 const ROTATIONS = ["0", "1", "2", "3"] as const
 
@@ -147,7 +148,7 @@ function NewDeviceDialog({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("devices.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("devices.new.title")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -196,6 +197,7 @@ function DeleteDialog({
   return (
     <Dialog open={device !== undefined} onOpenChange={onOpenChange}>
       <DialogContent
+        {...kitProps.dialogContent}
         title={t("devices.delete.title", { name: device?.name ?? "" })}
         description={t("devices.delete.description")}
         footer={
@@ -302,6 +304,7 @@ function Inspector({
       {running ? (
         <InspectorGroup>
           <LauncherGrid
+            {...kitProps.launcherGrid}
             label={t("devices.launcher.label", { name: device.name })}
             variant="panel"
             sections={sections}
@@ -468,7 +471,7 @@ export default function DevicesPage({ match }: RouteProps) {
   if (list.error && !list.data) {
     return (
       <PageShell section="devices" title={t("shell.section.devices")}>
-        <LoadError onRetry={list.reload} />
+        <LoadError {...kitProps.loadError} onRetry={list.reload} />
       </PageShell>
     )
   }
@@ -581,12 +584,15 @@ export default function DevicesPage({ match }: RouteProps) {
 
   let overlay
   if (device.state === "stopped") {
-    overlay = <StageOverlay state="asleep" description={t("devices.stage.stopped")} onWake={power} />
+    overlay = (
+      <StageOverlay {...kitProps.stageOverlay} state="asleep" description={t("devices.stage.stopped")} onWake={power} />
+    )
   } else if (device.state === "starting") {
-    overlay = <StageOverlay state="waking" />
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="waking" />
   } else if (device.state === "failed" || device.state === "missing") {
     overlay = (
       <StageOverlay
+        {...kitProps.stageOverlay}
         state="failed"
         description={t(device.state === "failed" ? "devices.stage.failed" : "devices.stage.missing")}
         error={error}
@@ -597,6 +603,7 @@ export default function DevicesPage({ match }: RouteProps) {
   } else if (stream.status === "unsupported") {
     overlay = (
       <StageOverlay
+        {...kitProps.stageOverlay}
         state="failed"
         description={t("devices.stage.unsupported")}
         onRetry={newDisplay}
@@ -605,12 +612,15 @@ export default function DevicesPage({ match }: RouteProps) {
       />
     )
   } else if (stream.status !== "live") {
-    overlay = <StageOverlay state={stream.status === "closed" ? "reconnecting" : "connecting"} />
+    overlay = (
+      <StageOverlay {...kitProps.stageOverlay} state={stream.status === "closed" ? "reconnecting" : "connecting"} />
+    )
   }
 
   const disabledReason = running ? undefined : t("devices.stage.stopped")
   const controls = (
     <StageControls
+      {...kitProps.stageControls}
       onBack={() => stream.send({ type: "key", code: KEY_BACK })}
       onHome={() => stream.send({ type: "key", code: KEY_HOME })}
       onRecents={() => stream.send({ type: "key", code: KEY_RECENTS })}

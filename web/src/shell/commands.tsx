@@ -4,6 +4,7 @@ import { deleteSession } from "./session"
 import { t } from "../i18n"
 import { navigate } from "../lib/router"
 import { SECTIONS } from "./sections"
+import { kitProps } from "../i18n/kit.gen"
 
 let open = false
 const listeners = new Set<() => void>()
@@ -41,6 +42,7 @@ export function Commands() {
   const actions: PaletteCommand[] = [{ id: "signout", label: t("commands.signOut") }]
   return (
     <CommandPalette
+      {...kitProps.commandPalette}
       open={isOpen}
       onOpenChange={set}
       label={t("commands.label")}

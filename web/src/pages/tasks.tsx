@@ -57,6 +57,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { fromCron, parseParams, runOfChat, runOfSkill, taskStatus, took, type RunView } from "./tasks-model"
+import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | TaskKind
 type Trigger = "schedule" | "server-started" | "device-started" | "apk-installed"
@@ -213,6 +214,7 @@ function TaskEditor({
           </Field>
           {trigger === "schedule" && (
             <ScheduleEditor
+              {...kitProps.scheduleEditor}
               value={schedule}
               onValueChange={setSchedule}
               now={now}
@@ -277,7 +279,7 @@ function runColumns(kind: TaskKind, runId: string | undefined, onOpen: (id: stri
   cols.push({
     id: "result",
     header: t("tasks.runs.column.result"),
-    cell: (run) => <TaskStatusPill status={run.status} />,
+    cell: (run) => <TaskStatusPill {...kitProps.taskStatusPill} status={run.status} />,
   })
   return cols
 }
@@ -299,11 +301,11 @@ function RunInspector({
     <div className="grid min-w-0 content-start">
       <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("tasks.run.title", { id: run.id })}</h2>
-        <TaskStatusPill status={run.status} />
+        <TaskStatusPill {...kitProps.taskStatusPill} status={run.status} />
       </div>
       {run.steps.length > 0 && (
         <InspectorGroup>
-          <RunTimeline steps={run.steps} offsetMinutes={offsetMinutes} />
+          <RunTimeline {...kitProps.runTimeline} steps={run.steps} offsetMinutes={offsetMinutes} />
         </InspectorGroup>
       )}
       {run.error && (
@@ -357,7 +359,7 @@ function NewTaskDialog({
   const chosen = ref || refs[0] || ""
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("tasks.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("tasks.new.title")}>
         <form
           className="grid min-w-0 gap-3"
           onSubmit={(e) => {
@@ -381,6 +383,7 @@ function NewTaskDialog({
           }}
         >
           <KindPicker
+            {...kitProps.kindPicker}
             value={kind}
             onValueChange={setKind}
             aria-label={t("tasks.new.kind")}
@@ -512,7 +515,7 @@ export default function TasksPage() {
           className="w-80 max-w-[45%] min-w-0 shrink-0 overflow-y-auto border-e border-border bg-background p-1.5"
         >
           {list.error && !list.data ? (
-            <LoadError onRetry={list.reload} />
+            <LoadError {...kitProps.loadError} onRetry={list.reload} />
           ) : shown.length === 0 && !list.loading ? (
             <Empty
               icon={listIcon}
@@ -524,6 +527,7 @@ export default function TasksPage() {
               {shown.map((x) => (
                 <li key={x.id} className="min-w-0">
                   <TaskRow
+                    {...kitProps.taskRow}
                     name={x.name}
                     kind={x.kind}
                     schedule={scheduleText(x)}
@@ -601,6 +605,7 @@ export default function TasksPage() {
                   </h3>
                   {runList.length > 0 && (
                     <RunStrip
+                      {...kitProps.runStrip}
                       label={t("tasks.runs.last", { count: runList.length })}
                       runs={runList.toReversed().map((r, i) => ({
                         id: r.id,
