@@ -1,0 +1,399 @@
+package runs
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+var (
+	ErrQueueFull = errors.New("runs: queue full")
+	ErrNotFound  = errors.New("runs: not found")
+	ErrStorage   = errors.New("runs: storage failure")
+)
+
+const (
+	StatusQueued    = "queued"
+	StatusRunning   = "running"
+	StatusDone      = "done"
+	StatusFailed    = "failed"
+	StatusCancelled = "cancelled"
+
+	MaxSteps       = 200
+	MaxLogs        = 200
+	MaxResultBytes = 64 << 10
+	DefaultWorkers = 4
+	DefaultQueue   = 64
+	DefaultKeep    = 2000
+)
+
+type Step struct {
+	At    int64  `json:"at"`
+	Label string `json:"label"`
+}
+
+type Run struct {
+	ID         string            `json:"id"`
+	Ref        string            `json:"ref"`
+	Skill      string            `json:"skill"`
+	Function   string            `json:"function"`
+	Caller     string            `json:"caller"`
+	CallerKind string            `json:"callerKind"`
+	TaskID     string            `json:"taskId,omitempty"`
+	Device     string            `json:"device,omitempty"`
+	Display    int               `json:"display"`
+	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled"`
+	Steps      []Step            `json:"steps"`
+	Logs       []scripthost.Line `json:"logs"`
+	Result     json.RawMessage   `json:"result,omitempty"`
+	Error      string            `json:"error,omitempty"`
+	QueuedAt   int64             `json:"queuedAt"`
+	StartedAt  int64             `json:"startedAt,omitempty"`
+	FinishedAt int64             `json:"finishedAt,omitempty"`
+}
+
+type Request struct {
+	Ref         string
+	Params      json.RawMessage
+	Caller      skills.Caller
+	CallerLabel string
+	TaskID      string
+	Device      string
+	Display     int
+}
+
+type Caller interface {
+	Call(ctx context.Context, c skills.Caller, ref string, params json.RawMessage, h skills.Hooks) (json.RawMessage, error)
+}
+
+type Config struct {
+	Workers int
+	Queue   int
+	Keep    int
+}
+
+type live struct {
+	mu     sync.Mutex
+	run    Run
+	req    Request
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (l *live) snapshot() Run {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r := l.run
+	r.Steps = slices.Clone(r.Steps)
+	r.Logs = slices.Clone(r.Logs)
+	return r
+}
+
+type Service struct {
+	q        *db.Queries
+	skills   Caller
+	now      func() time.Time
+	cfg      Config
+	mu       sync.Mutex
+	live     map[string]*live
+	order    []string
+	queue    chan *live
+	finished []func(Run)
+	base     context.Context
+	stop     context.CancelFunc
+	wg       sync.WaitGroup
+}
+
+func New(q *db.Queries, sk Caller, now func() time.Time, cfg Config) *Service {
+	if cfg.Workers <= 0 {
+		cfg.Workers = DefaultWorkers
+	}
+	if cfg.Queue <= 0 {
+		cfg.Queue = DefaultQueue
+	}
+	if cfg.Keep <= 0 {
+		cfg.Keep = DefaultKeep
+	}
+	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, queue: make(chan *live, cfg.Queue)}
+}
+
+func (s *Service) OnFinish(f func(Run)) {
+	s.mu.Lock()
+	s.finished = append(s.finished, f)
+	s.mu.Unlock()
+}
+
+func (s *Service) Start(ctx context.Context) {
+	s.base, s.stop = context.WithCancel(context.WithoutCancel(ctx))
+	_ = s.q.FailInterruptedRuns(ctx, s.now().Unix())
+	for range s.cfg.Workers {
+		s.wg.Go(func() {
+			for {
+				select {
+				case <-s.base.Done():
+					return
+				case l := <-s.queue:
+					s.execute(l)
+				}
+			}
+		})
+	}
+}
+
+func (s *Service) Close() error {
+	if s.stop != nil {
+		s.stop()
+		s.mu.Lock()
+		for _, l := range s.live {
+			l.cancel()
+		}
+		s.mu.Unlock()
+		s.wg.Wait()
+	}
+	return nil
+}
+
+func (s *Service) Submit(ctx context.Context, req Request) (Run, error) {
+	slug, fn, err := skills.ParseRef(req.Ref)
+	if err != nil {
+		return Run{}, err
+	}
+	if s.base == nil {
+		return Run{}, ErrStorage
+	}
+	rctx, cancel := context.WithCancel(s.base)
+	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: Run{
+		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind,
+		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []Step{}, Logs: []scripthost.Line{},
+		QueuedAt: s.now().Unix(),
+	}}
+	first := l.snapshot()
+	s.mu.Lock()
+	if len(s.queue) >= cap(s.queue) {
+		s.mu.Unlock()
+		cancel()
+		return Run{}, ErrQueueFull
+	}
+	s.live[first.ID] = l
+	s.order = append(s.order, first.ID)
+	s.persist(ctx, first)
+	s.queue <- l
+	s.mu.Unlock()
+	return first, nil
+}
+
+func (s *Service) execute(l *live) {
+	ctx, cancel := l.ctx, l.cancel
+	l.mu.Lock()
+	cancelled := l.run.Status == StatusCancelled
+	if !cancelled {
+		l.run.Status = StatusRunning
+		l.run.StartedAt = s.now().Unix()
+	}
+	snap := l.run
+	l.mu.Unlock()
+	defer cancel()
+	if !cancelled {
+		s.persist(ctx, snap)
+		hooks := skills.Hooks{
+			Step: func(label string) {
+				l.mu.Lock()
+				if len(l.run.Steps) < MaxSteps {
+					l.run.Steps = append(l.run.Steps, Step{At: s.now().Unix(), Label: textcap.Line(label, 200)})
+				}
+				l.mu.Unlock()
+			},
+			Log: func(line scripthost.Line) {
+				l.mu.Lock()
+				if len(l.run.Logs) < MaxLogs {
+					line.Text = textcap.Clean(line.Text, 2000)
+					l.run.Logs = append(l.run.Logs, line)
+				}
+				l.mu.Unlock()
+			},
+		}
+		res, err := s.call(ctx, l.req, hooks)
+		l.mu.Lock()
+		l.run.FinishedAt = s.now().Unix()
+		switch {
+		case l.run.Status == StatusCancelled:
+		case err != nil:
+			l.run.Status = StatusFailed
+			l.run.Error = textcap.Clean(err.Error(), 2000)
+		default:
+			l.run.Status = StatusDone
+			if len(res) > MaxResultBytes {
+				l.run.Result = json.RawMessage(`{"truncated":true}`)
+			} else {
+				l.run.Result = res
+			}
+		}
+		l.mu.Unlock()
+	}
+	final := l.snapshot()
+	s.persist(context.WithoutCancel(ctx), final)
+	s.mu.Lock()
+	delete(s.live, final.ID)
+	s.order = slices.DeleteFunc(s.order, func(id string) bool { return id == final.ID })
+	hooks := slices.Clone(s.finished)
+	s.mu.Unlock()
+	close(l.done)
+	for _, f := range hooks {
+		f(final)
+	}
+}
+
+func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out json.RawMessage, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = scripthost.ErrPanic
+		}
+	}()
+	return s.skills.Call(ctx, req.Caller, req.Ref, req.Params, h)
+}
+
+func (s *Service) persist(ctx context.Context, r Run) {
+	steps, _ := json.Marshal(r.Steps)
+	logs, _ := json.Marshal(r.Logs)
+	_ = s.q.InsertRun(ctx, db.InsertRunParams{
+		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
+		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
+		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+	})
+	if r.FinishedAt != 0 {
+		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
+	}
+}
+
+func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Run, error) {
+	s.mu.Lock()
+	l, ok := s.live[id]
+	s.mu.Unlock()
+	if ok {
+		t := time.NewTimer(max)
+		defer t.Stop()
+		select {
+		case <-l.done:
+		case <-t.C:
+			return l.snapshot(), nil
+		case <-ctx.Done():
+			return l.snapshot(), nil
+		}
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) Cancel(ctx context.Context, id string) (Run, error) {
+	s.mu.Lock()
+	l, ok := s.live[id]
+	s.mu.Unlock()
+	if !ok {
+		r, err := s.Get(ctx, id)
+		if err != nil {
+			return Run{}, err
+		}
+		return r, nil
+	}
+	l.mu.Lock()
+	if l.run.Status == StatusQueued || l.run.Status == StatusRunning {
+		l.run.Status = StatusCancelled
+		l.run.Error = "cancelled"
+	}
+	l.mu.Unlock()
+	l.cancel()
+	return l.snapshot(), nil
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Run, error) {
+	s.mu.Lock()
+	l, ok := s.live[id]
+	s.mu.Unlock()
+	if ok {
+		return l.snapshot(), nil
+	}
+	r, err := s.q.GetRun(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, ErrNotFound
+	}
+	if err != nil {
+		return Run{}, ErrStorage
+	}
+	return fromRow(r), nil
+}
+
+func fromRow(r db.Run) Run {
+	out := Run{
+		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
+		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		Steps: []Step{}, Logs: []scripthost.Line{},
+	}
+	_ = json.Unmarshal([]byte(r.Steps), &out.Steps)
+	_ = json.Unmarshal([]byte(r.Logs), &out.Logs)
+	if r.Result != "" && json.Valid([]byte(r.Result)) {
+		out.Result = json.RawMessage(r.Result)
+	}
+	return out
+}
+
+func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]Run, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := s.q.ListRuns(ctx, db.ListRunsParams{Skill: skill, TaskID: task, Lim: int64(limit)})
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]Run, 0, len(rows))
+	for _, r := range rows {
+		if l, ok := s.liveRun(r.ID); ok {
+			out = append(out, l)
+			continue
+		}
+		out = append(out, fromRow(r))
+	}
+	return out, nil
+}
+
+func (s *Service) liveRun(id string) (Run, bool) {
+	s.mu.Lock()
+	l, ok := s.live[id]
+	s.mu.Unlock()
+	if !ok {
+		return Run{}, false
+	}
+	return l.snapshot(), true
+}
+
+func (s *Service) Active() (running, queued []Run) {
+	s.mu.Lock()
+	order := slices.Clone(s.order)
+	ls := make([]*live, 0, len(order))
+	for _, id := range order {
+		ls = append(ls, s.live[id])
+	}
+	s.mu.Unlock()
+	running, queued = []Run{}, []Run{}
+	for _, l := range ls {
+		r := l.snapshot()
+		switch r.Status {
+		case StatusRunning:
+			running = append(running, r)
+		case StatusQueued:
+			queued = append(queued, r)
+		}
+	}
+	slices.SortStableFunc(running, func(a, b Run) int { return strings.Compare(a.ID, b.ID) })
+	return running, queued
+}

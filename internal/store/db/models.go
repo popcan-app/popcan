@@ -113,6 +113,26 @@ type Passkey struct {
 	LastUsedAt sql.NullInt64
 }
 
+type Run struct {
+	ID         string
+	Ref        string
+	Skill      string
+	Function   string
+	Caller     string
+	CallerKind string
+	TaskID     string
+	Device     string
+	Display    int64
+	Status     string
+	Steps      string
+	Logs       string
+	Result     string
+	Error      string
+	QueuedAt   int64
+	StartedAt  int64
+	FinishedAt int64
+}
+
 type Server struct {
 	PublicKey []byte
 	Name      string
