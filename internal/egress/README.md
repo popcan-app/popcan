@@ -38,10 +38,18 @@ package: request heads come from the management network and are untrusted.
 - Splicing keeps half-closes (`CloseWrite`) and forwards bytes the client sent right after its head.
 - `exits.Meter.Add(device, exit, n)` receives every spliced byte in both directions, in chunks of at most about 1 MiB
   and at the end of each direction.
-- Never logs the token, `Proxy-Authorization` or any header value; logs carry the device id, the exit id (validated),
-  and the reason. Each connection runs with `recover` at its edge.
+- Never logs the token, `Proxy-Authorization` or any header value; refusals are logged at debug level only, with the
+  device id, the exit id (validated) and the reason. Each connection, and each direction of its splice, runs with
+  `recover` at its edge, so a panic in a `Meter` or `Tokens` implementation closes that connection only.
+- `Serve` survives accept errors that are not a closed listener (too many open files, for one) with a backoff from
+  5 ms to 1 s; it returns once the listener is closed.
+- `Recheck()` asks `Tokens.Allowed` again for every established connection and closes those whose device may no longer
+  use their exit, returning how many it closed; `internal/app` calls it after every change the network service
+  reports. A connection established while a
+  `Recheck` runs is checked once more after it is tracked, so none slips through.
 - `Close` closes the listeners and every open connection and waits for them.
 
 `AddrSource` (`EgressAddr(ctx)`) is implemented by `devices/docker` (the server's address on the management network:
-its own container's address there when it runs in Docker, else the network's gateway) and `devices/fake` (127.0.0.1;
-`netplan` refuses a loopback egress address, so fake devices cannot compile a plan with it).
+its own container's address there when it runs in Docker, else the network's gateway) and `devices/fake` (127.0.0.1).
+With the fake provider `internal/app` binds the listener on that loopback address but advertises `192.0.2.1` (TEST-NET-1)
+in the plan, since `netplan` accepts only a global unicast egress address; fake devices never dial it.
