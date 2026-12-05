@@ -1,0 +1,91 @@
+package peersapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/api/peersapi"
+	"github.com/popcan-app/popcan/internal/peers"
+)
+
+func env(t *testing.T, name string) (*apitest.Env, *peers.Service) {
+	t.Helper()
+	e := apitest.New(t)
+	p, err := peers.New(context.Background(), e.Store.Q, peers.Options{
+		Name:   func(context.Context) string { return name },
+		Listen: func(context.Context) string { return "127.0.0.1:0" },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	peersapi.Register(e.API, p)
+	e.Start()
+	e.Owner()
+	return e, p
+}
+
+func poll(t *testing.T, f func() bool) {
+	t.Helper()
+	for range 500 {
+		if f() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out")
+}
+
+func TestJoinOverAPI(t *testing.T) {
+	me, mp := env(t, "Home")
+	je, _ := env(t, "Office")
+	c, b := me.Do(http.MethodPost, "/api/v1/servers/tokens", "")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	var tok peers.Token
+	_ = json.Unmarshal([]byte(b), &tok)
+	body, _ := json.Marshal(map[string]string{"token": tok.Text, "address": mp.Addr().String()})
+	c, b = je.Do(http.MethodPost, "/api/v1/servers/join", string(body))
+	if c != 200 {
+		t.Fatalf("join %d %s", c, b)
+	}
+	var at peers.Attempt
+	_ = json.Unmarshal([]byte(b), &at)
+	var pend []peers.Pending
+	poll(t, func() bool {
+		_, b := me.Do(http.MethodGet, "/api/v1/servers/pending", "")
+		_ = json.Unmarshal([]byte(b), &pend)
+		return len(pend) == 1
+	})
+	if c, _ := me.Do(http.MethodPost, "/api/v1/servers/pending/"+pend[0].ID, `{"accept":true}`); c != 204 {
+		t.Fatalf("decide %d", c)
+	}
+	poll(t, func() bool {
+		_, b := je.Do(http.MethodGet, "/api/v1/servers/join/"+at.ID, "")
+		return strings.Contains(b, `"joined"`)
+	})
+	if _, b := me.Do(http.MethodGet, "/api/v1/servers", ""); !strings.Contains(b, `"member"`) {
+		t.Fatal(b)
+	}
+	if c, _ := je.Do(http.MethodPost, "/api/v1/servers/join", `{"token":"nope"}`); c != 422 {
+		t.Fatalf("bad token %d", c)
+	}
+	if c, _ := me.Do(http.MethodDelete, "/api/v1/servers/tokens/00", ""); c != 404 {
+		t.Fatalf("used token revoke %d", c)
+	}
+	if c, _ := me.Do(http.MethodPost, "/api/v1/servers/pending/abc", `{"accept":true}`); c != 404 {
+		t.Fatalf("unknown pending %d", c)
+	}
+	if c, _ := me.Do(http.MethodDelete, "/api/v1/servers/pop1nope", ""); c != 404 {
+		t.Fatalf("unknown server %d", c)
+	}
+	if c, _ := je.Do(http.MethodGet, "/api/v1/servers/join/abc", ""); c != 404 {
+		t.Fatalf("unknown attempt %d", c)
+	}
+}

@@ -2,4 +2,6 @@ package app
 
 import "context"
 
-func (a *App) wire(_ context.Context) error { return nil }
+func (a *App) wire(ctx context.Context) error {
+	return a.wireSurfaces(ctx)
+}
