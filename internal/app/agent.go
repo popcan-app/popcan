@@ -131,6 +131,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
+	if a.Surfaces.Wallet != nil {
+		a.Surfaces.Wallet.SetRunner(walletRunner{sk: ag.Skills, runs: ag.Runs})
+	}
 	a.Shell.Add(ag.Runs)
 
 	ag.Tasks = tasks.New(q, ag.Runs, now, time.Local)

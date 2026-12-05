@@ -11,9 +11,26 @@ type FakeRunner struct {
 	Err  error
 }
 
-func (f *FakeRunner) Run(_ context.Context, ref, itemID string) error {
+func (f *FakeRunner) Run(_ context.Context, req ActRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Runs = append(f.Runs, ref+"@"+itemID)
+	run := req.Ref + "@" + req.Item
+	if req.Action != "" {
+		run += "/" + req.Action
+	}
+	f.Runs = append(f.Runs, run)
+	return f.Err
+}
+
+type FakeLauncher struct {
+	mu     sync.Mutex
+	Opened []string
+	Err    error
+}
+
+func (f *FakeLauncher) LaunchApp(_ context.Context, device, pkg string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Opened = append(f.Opened, device+"/"+pkg)
 	return f.Err
 }

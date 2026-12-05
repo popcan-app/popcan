@@ -1,6 +1,6 @@
 -- name: WalletInsert :exec
-INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: WalletGet :one
 SELECT * FROM wallet_items WHERE id = ?;
@@ -26,7 +26,7 @@ SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY
 SELECT COUNT(*) FROM wallet_items;
 
 -- name: WalletUpdate :exec
-UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?
+UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?
 WHERE id = ?;
 
 -- name: WalletSetStatus :execrows
@@ -46,3 +46,18 @@ SELECT * FROM wallet_tx WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?;
 
 -- name: WalletPruneTx :exec
 DELETE FROM wallet_tx WHERE wallet_tx.item_id = ? AND wallet_tx.id < ?;
+
+-- name: WalletBySource :one
+SELECT * FROM wallet_items
+WHERE source_ref = ? AND source_ref != '' AND kind = 'order'
+ORDER BY updated_at DESC, id DESC
+LIMIT 1;
+
+-- name: WalletSetSecret :execrows
+UPDATE wallet_items SET secret_id = ?, updated_at = ? WHERE id = ?;
+
+-- name: WalletSetLocal :execrows
+UPDATE wallet_items SET data = ?, action = ?, updated_at = ? WHERE id = ?;
+
+-- name: WalletSecretIDs :many
+SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.arg(id)) AND secret_id != '';

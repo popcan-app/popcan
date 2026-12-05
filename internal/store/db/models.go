@@ -764,6 +764,10 @@ type WalletItem struct {
 	Device     string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Actions    string
+	Package    string
+	SourceRef  string
+	SecretID   string
 }
 
 type WalletTx struct {

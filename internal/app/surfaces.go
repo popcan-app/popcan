@@ -61,7 +61,10 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 
 	a.Surfaces.Wallet = wallet.New(a.Store, now)
-	wallet.Register(a.API, a.Surfaces.Wallet)
+	a.Surfaces.Wallet.SetSecrets(stash.New(a.Surfaces.Stash))
+	wallet.Register(a.API, a.Surfaces.Wallet, wallet.Auth{SignIns: a.Auth, Now: now, Window: func(ctx context.Context) time.Duration {
+		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
+	}})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["wallet"] = a.Surfaces.Wallet.NeedsCount(ctx) }))
 
 	a.Surfaces.Backups = backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, Version, now)

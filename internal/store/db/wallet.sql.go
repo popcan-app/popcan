@@ -32,6 +32,47 @@ func (q *Queries) WalletAddTx(ctx context.Context, arg WalletAddTxParams) error 
 	return err
 }
 
+const walletBySource = `-- name: WalletBySource :one
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id FROM wallet_items
+WHERE source_ref = ? AND source_ref != '' AND kind = 'order'
+ORDER BY updated_at DESC, id DESC
+LIMIT 1
+`
+
+func (q *Queries) WalletBySource(ctx context.Context, sourceRef string) (WalletItem, error) {
+	row := q.db.QueryRowContext(ctx, walletBySource, sourceRef)
+	var i WalletItem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.ParentID,
+		&i.Title,
+		&i.Subtitle,
+		&i.App,
+		&i.Color,
+		&i.Number,
+		&i.CodeFormat,
+		&i.Balance,
+		&i.Unit,
+		&i.Status,
+		&i.Deadline,
+		&i.Action,
+		&i.ActionRef,
+		&i.StashSlug,
+		&i.Data,
+		&i.ByKind,
+		&i.ByName,
+		&i.Device,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Actions,
+		&i.Package,
+		&i.SourceRef,
+		&i.SecretID,
+	)
+	return i, err
+}
+
 const walletCount = `-- name: WalletCount :one
 SELECT COUNT(*) FROM wallet_items
 `
@@ -65,7 +106,7 @@ func (q *Queries) WalletDeleteChildren(ctx context.Context, parentID string) err
 }
 
 const walletGet = `-- name: WalletGet :one
-SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at FROM wallet_items WHERE id = ?
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id FROM wallet_items WHERE id = ?
 `
 
 func (q *Queries) WalletGet(ctx context.Context, id string) (WalletItem, error) {
@@ -94,13 +135,17 @@ func (q *Queries) WalletGet(ctx context.Context, id string) (WalletItem, error) 
 		&i.Device,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Actions,
+		&i.Package,
+		&i.SourceRef,
+		&i.SecretID,
 	)
 	return i, err
 }
 
 const walletInsert = `-- name: WalletInsert :exec
-INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type WalletInsertParams struct {
@@ -126,6 +171,9 @@ type WalletInsertParams struct {
 	Device     string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Actions    string
+	Package    string
+	SourceRef  string
 }
 
 func (q *Queries) WalletInsert(ctx context.Context, arg WalletInsertParams) error {
@@ -152,6 +200,9 @@ func (q *Queries) WalletInsert(ctx context.Context, arg WalletInsertParams) erro
 		arg.Device,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Actions,
+		arg.Package,
+		arg.SourceRef,
 	)
 	return err
 }
@@ -189,7 +240,7 @@ func (q *Queries) WalletKindCounts(ctx context.Context) ([]WalletKindCountsRow, 
 }
 
 const walletList = `-- name: WalletList :many
-SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at FROM wallet_items
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id FROM wallet_items
 WHERE kind = ?1
   AND (CAST(?2 AS TEXT) = '' OR parent_id = ?2)
   AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))
@@ -243,6 +294,10 @@ func (q *Queries) WalletList(ctx context.Context, arg WalletListParams) ([]Walle
 			&i.Device,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Actions,
+			&i.Package,
+			&i.SourceRef,
+			&i.SecretID,
 		); err != nil {
 			return nil, err
 		}
@@ -258,7 +313,7 @@ func (q *Queries) WalletList(ctx context.Context, arg WalletListParams) ([]Walle
 }
 
 const walletNeeds = `-- name: WalletNeeds :many
-SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at FROM wallet_items
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id FROM wallet_items
 WHERE status = 'active' AND deadline > 0 AND action != '' AND kind != 'offer'
 ORDER BY deadline, id
 LIMIT ?
@@ -296,6 +351,10 @@ func (q *Queries) WalletNeeds(ctx context.Context, limit int64) ([]WalletItem, e
 			&i.Device,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Actions,
+			&i.Package,
+			&i.SourceRef,
+			&i.SecretID,
 		); err != nil {
 			return nil, err
 		}
@@ -322,6 +381,75 @@ type WalletPruneTxParams struct {
 func (q *Queries) WalletPruneTx(ctx context.Context, arg WalletPruneTxParams) error {
 	_, err := q.db.ExecContext(ctx, walletPruneTx, arg.ItemID, arg.ID)
 	return err
+}
+
+const walletSecretIDs = `-- name: WalletSecretIDs :many
+SELECT secret_id FROM wallet_items WHERE (id = ?1 OR parent_id = ?1) AND secret_id != ''
+`
+
+func (q *Queries) WalletSecretIDs(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, walletSecretIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var secret_id string
+		if err := rows.Scan(&secret_id); err != nil {
+			return nil, err
+		}
+		items = append(items, secret_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const walletSetLocal = `-- name: WalletSetLocal :execrows
+UPDATE wallet_items SET data = ?, action = ?, updated_at = ? WHERE id = ?
+`
+
+type WalletSetLocalParams struct {
+	Data      string
+	Action    string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) WalletSetLocal(ctx context.Context, arg WalletSetLocalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, walletSetLocal,
+		arg.Data,
+		arg.Action,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const walletSetSecret = `-- name: WalletSetSecret :execrows
+UPDATE wallet_items SET secret_id = ?, updated_at = ? WHERE id = ?
+`
+
+type WalletSetSecretParams struct {
+	SecretID  string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) WalletSetSecret(ctx context.Context, arg WalletSetSecretParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, walletSetSecret, arg.SecretID, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const walletSetStatus = `-- name: WalletSetStatus :execrows
@@ -382,7 +510,7 @@ func (q *Queries) WalletTx(ctx context.Context, arg WalletTxParams) ([]WalletTx,
 }
 
 const walletUpdate = `-- name: WalletUpdate :exec
-UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?
+UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?
 WHERE id = ?
 `
 
@@ -403,6 +531,9 @@ type WalletUpdateParams struct {
 	Data       string
 	Device     string
 	UpdatedAt  int64
+	Actions    string
+	Package    string
+	SourceRef  string
 	ID         string
 }
 
@@ -424,6 +555,9 @@ func (q *Queries) WalletUpdate(ctx context.Context, arg WalletUpdateParams) erro
 		arg.Data,
 		arg.Device,
 		arg.UpdatedAt,
+		arg.Actions,
+		arg.Package,
+		arg.SourceRef,
 		arg.ID,
 	)
 	return err
