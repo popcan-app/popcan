@@ -1,14 +1,31 @@
-import { columnTypeOf, type CellValue, type DataColumn } from "@popcan/ui"
+import { columnTypeOf, type BlobValue, type CellValue, type DataColumn } from "@popcan/ui"
 import type { Column, OwnerInfo, Task } from "../api/api.gen"
 
 export function toCell(v: unknown): CellValue {
   if (v === null || v === undefined) return null
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v
   if (typeof v === "object" && !Array.isArray(v)) {
-    const size = (v as Record<string, unknown>)["$blob"]
-    if (typeof size === "number" && Number.isFinite(size) && size >= 0) return { type: "blob", size }
+    const o = v as Record<string, unknown>
+    const size = o["$blob"]
+    if (typeof size === "number" && Number.isFinite(size) && size >= 0) {
+      const blob: BlobValue = { type: "blob", size }
+      const mime = o["$mime"]
+      if (typeof mime === "string" && /^[a-z]+\/[a-z0-9.+-]{1,64}$/.test(mime)) blob.mime = mime
+      const head = typeof o["$head"] === "string" ? decodeHead(o["$head"]) : undefined
+      if (head) blob.bytes = head
+      return blob
+    }
   }
   return JSON.stringify(v)
+}
+
+function decodeHead(b64: string): Uint8Array | undefined {
+  if (b64.length > 1024) return undefined
+  try {
+    return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+  } catch {
+    return undefined
+  }
 }
 
 export function toRows(rows: readonly (readonly unknown[])[]): CellValue[][] {
