@@ -1,0 +1,9 @@
+Character devices:
+  1 mem
+  4 /dev/vc/0
+ 10 misc
+511 binder
+
+Block devices:
+  7 loop
+259 blkext
