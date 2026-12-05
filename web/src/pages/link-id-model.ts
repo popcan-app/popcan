@@ -53,22 +53,41 @@ export function deleteConfirmed(typed: string): boolean {
   return typed.length <= 64 && typed.trim().toLowerCase() === DELETE_WORD
 }
 
-export type ActionProblem = "phrase" | "busy" | "gone" | "notReady" | "other"
+export type ActionProblem = "phrase" | "busy" | "unpinned" | "gone" | "goneEither" | "notReady" | "other"
 
-export function actionProblem(e: unknown): ActionProblem {
+export interface ActionContext {
+  pinned: boolean
+  op: "merge" | "delete" | "export"
+}
+
+export function actionProblem(e: unknown, ctx: ActionContext = { pinned: true, op: "export" }): ActionProblem {
   if (!(e instanceof ApiError)) return "other"
   switch (e.status) {
     case 404:
       return "notReady"
     case 410:
-      return "gone"
+      return ctx.op === "merge" ? "goneEither" : "gone"
     case 422:
       return "phrase"
     case 503:
-      return "busy"
+      return ctx.pinned ? "busy" : "unpinned"
     default:
       return "other"
   }
+}
+
+export interface LocalExport {
+  at: number
+  epoch: number
+}
+
+export function knownExport(
+  local: LocalExport | undefined,
+  epoch: number,
+  server: number | undefined,
+): number | undefined {
+  const mine = local && local.epoch === epoch ? local.at : 0
+  return Math.max(mine, server ?? 0) || undefined
 }
 
 export const EXPORT_LIFETIME = 24 * 60 * 60

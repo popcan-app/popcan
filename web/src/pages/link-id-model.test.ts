@@ -9,6 +9,7 @@ import {
   EXPORT_LIFETIME,
   EXPORT_PATH,
   exportState,
+  knownExport,
   phraseProblem,
   phraseReady,
   phraseWords,
@@ -94,6 +95,24 @@ test("actionProblem maps statuses and ignores what the server wrote", () => {
   expect(actionProblem(e(502, "x"))).toBe("other")
   expect(actionProblem(new Error("x"))).toBe("other")
   expect(actionProblem(undefined)).toBe("other")
+})
+
+test("actionProblem tells an unpinned build and a merge's other ID apart", () => {
+  expect(actionProblem(e(503, "later"), { pinned: false, op: "export" })).toBe("unpinned")
+  expect(actionProblem(e(503, "later"), { pinned: true, op: "export" })).toBe("busy")
+  expect(actionProblem(e(410, "deleted"), { pinned: true, op: "merge" })).toBe("goneEither")
+  expect(actionProblem(e(410, "deleted"), { pinned: true, op: "delete" })).toBe("gone")
+  expect(actionProblem(e(422, "x"), { pinned: false, op: "merge" })).toBe("phrase")
+})
+
+test("knownExport forgets a local request once the ID was deleted", () => {
+  const at = 1_800_000_000
+  expect(knownExport({ at, epoch: 0 }, 0, undefined)).toBe(at)
+  expect(knownExport({ at, epoch: 0 }, 1, undefined)).toBeUndefined()
+  expect(knownExport({ at, epoch: 0 }, 1, at + 5)).toBe(at + 5)
+  expect(knownExport(undefined, 3, at)).toBe(at)
+  expect(knownExport({ at: at + 9, epoch: 2 }, 2, at)).toBe(at + 9)
+  expect(knownExport(undefined, 0, undefined)).toBeUndefined()
 })
 
 test("exportState is pending for 24 hours after a request", () => {

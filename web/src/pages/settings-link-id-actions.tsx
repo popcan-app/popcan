@@ -15,10 +15,13 @@ import {
   EXPORT_FILE,
   EXPORT_PATH,
   exportState,
+  knownExport,
   MAX_PHRASE,
   phraseReady,
   phraseWords,
+  type ActionContext,
   type ActionProblem,
+  type LocalExport,
 } from "./link-id-model"
 import { Muted, type Guarded } from "./settings-parts"
 
@@ -32,8 +35,12 @@ function problemText(p: ActionProblem): string {
       return t("linkid.error.phrase")
     case "busy":
       return t("linkid.error.busy")
+    case "unpinned":
+      return t("linkid.error.unpinned")
     case "gone":
       return t("linkid.error.gone")
+    case "goneEither":
+      return t("linkid.error.goneEither")
     case "notReady":
       return t("linkid.error.notReady")
     default:
@@ -49,14 +56,14 @@ function Problem({ problem }: { problem?: ActionProblem }) {
   ) : null
 }
 
-function useAttempt(guarded: Guarded) {
-  return (op: () => Promise<void>, onProblem: (p: ActionProblem) => void) =>
+function useAttempt(guarded: Guarded, pinned: boolean) {
+  return (op: () => Promise<void>, onProblem: (p: ActionProblem) => void, kind: ActionContext["op"]) =>
     void guarded(async () => {
       try {
         await op()
       } catch (e) {
         if (needsReauth(e)) throw e
-        onProblem(actionProblem(e))
+        onProblem(actionProblem(e, { pinned, op: kind }))
       }
     })
 }
@@ -66,29 +73,39 @@ export function LinkIdRows({
   guarded,
   setAction,
   reload,
+  deletions,
 }: {
   status: LinkStatus
   guarded: Guarded
   setAction: (a: IdAction) => void
   reload: () => void
+  deletions: number
 }) {
   const now = useNow(60_000)
-  const attempt = useAttempt(guarded)
-  const [requested, setRequested] = useState<number>()
+  const attempt = useAttempt(guarded, status.pinned)
+  const [requested, setRequested] = useState<LocalExport>()
   const [problem, setProblem] = useState<ActionProblem>()
-  const exp = exportState(Math.max(requested ?? 0, status.exportRequestedAt ?? 0) || undefined, now)
+  const exp = exportState(knownExport(requested, deletions, status.exportRequestedAt), now)
   const requestExport = () =>
-    attempt(async () => {
-      const out = await linkIdExportRequest()
-      setRequested(out.requestedAt)
-      setProblem(undefined)
-      reload()
-    }, setProblem)
+    attempt(
+      async () => {
+        const out = await linkIdExportRequest()
+        setRequested({ at: out.requestedAt, epoch: deletions })
+        setProblem(undefined)
+        reload()
+      },
+      setProblem,
+      "export",
+    )
   const downloadExport = () =>
-    attempt(async () => {
-      await download(EXPORT_PATH, EXPORT_FILE)
-      setProblem(undefined)
-    }, setProblem)
+    attempt(
+      async () => {
+        await download(EXPORT_PATH, EXPORT_FILE)
+        setProblem(undefined)
+      },
+      setProblem,
+      "export",
+    )
   return (
     <>
       <SettingsRow
@@ -152,14 +169,16 @@ export function LinkIdActionDialog({
   guarded,
   setAction,
   close,
+  onDeleted,
 }: {
   action: IdAction
   status: LinkStatus
   guarded: Guarded
   setAction: (update: (a: IdAction | null) => IdAction | null) => void
   close: () => void
+  onDeleted: () => void
 }) {
-  const attempt = useAttempt(guarded)
+  const attempt = useAttempt(guarded, status.pinned)
   const fail = (kind: IdAction["kind"]) => (problem: ActionProblem) =>
     setAction((a) => (a?.kind === kind ? { ...a, problem } : a))
 
@@ -167,10 +186,14 @@ export function LinkIdActionDialog({
     const merge = () => {
       const phrase = phraseWords(action.text).join(" ")
       setAction((a) => (a?.kind === "merge" ? { kind: "merge", text: "" } : a))
-      attempt(async () => {
-        await linkIdMerge({ phrase })
-        close()
-      }, fail("merge"))
+      attempt(
+        async () => {
+          await linkIdMerge({ phrase })
+          close()
+        },
+        fail("merge"),
+        "merge",
+      )
     }
     return (
       <DialogContent
@@ -211,10 +234,15 @@ export function LinkIdActionDialog({
   }
 
   const remove = () =>
-    attempt(async () => {
-      await linkIdDelete()
-      close()
-    }, fail("delete"))
+    attempt(
+      async () => {
+        await linkIdDelete()
+        onDeleted()
+        close()
+      },
+      fail("delete"),
+      "delete",
+    )
   return (
     <DialogContent
       {...kitProps.dialogContent}
