@@ -3,8 +3,11 @@
 package docker
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"slices"
@@ -75,9 +78,11 @@ func TestITBootAndDrive(t *testing.T) {
 	}
 	defer dc.Close()
 	t.Logf("features: %v", dc.Hello().Features)
+	d, _ := p.Get(ctx, "itboot")
+	sc, _ := sidecar.NewClient(d.Endpoint, tok, nil)
+	side := sc
 	if uid := dc.Hello().UID; uid != nil {
-		d, _ := p.Get(ctx, "itboot")
-		sc, _ := sidecar.NewClient(d.Endpoint, tok, nil)
+		side = sc.WithPeer(*uid)
 		h, err := sc.Health(ctx)
 		if err != nil || h.PeerUID == nil || *h.PeerUID != *uid {
 			t.Fatalf("peer uid %v, hello uid %d: %v", h.PeerUID, *uid, err)
@@ -137,6 +142,13 @@ func TestITBootAndDrive(t *testing.T) {
 	if _, err := dc.Tree(ctx, &disp.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	itScreen(ctx, t, side, dc, disp.ID)
+	itFiles(ctx, t, side, dc)
+	if ns, err := dc.NetState(ctx); err != nil {
+		t.Errorf("net.state: %v", err)
+	} else {
+		t.Logf("net: %d routes, mitm %v, %d apps", len(ns.Routes), ns.Mitm != nil, len(ns.Apps))
+	}
 	if err := dc.RemoveDisplay(ctx, disp.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -154,4 +166,82 @@ func TestITBootAndDrive(t *testing.T) {
 	if err := p.Start(ctx, "itboot"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func itScreen(ctx context.Context, t *testing.T, sc *sidecar.Client, dc *deviceapi.Client, display int) {
+	t.Helper()
+	if !slices.Contains(dc.Hello().Features, "screen") {
+		t.Log("no screen feature")
+		return
+	}
+	conn, err := sc.Socket(ctx, "screen")
+	if err != nil {
+		t.Fatalf("screen socket: %v", err)
+	}
+	scr, err := deviceapi.OpenScreen(ctx, conn, deviceapi.ScreenRequest{Display: display, MaxSize: 720, MaxFPS: 30}, deviceapi.ScreenOptions{})
+	if err != nil {
+		t.Fatalf("open screen: %v", err)
+	}
+	defer scr.Close()
+	_ = dc.Swipe(ctx, deviceapi.Swipe{Display: display, X1: 360, Y1: 1000, X2: 360, Y2: 300, MS: 300})
+	fctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	frames, keys := 0, 0
+	for frames < 10 {
+		au, err := scr.Next(fctx)
+		if err != nil {
+			break
+		}
+		frames++
+		if au.Keyframe {
+			keys++
+		}
+	}
+	t.Logf("screen: header %+v, %d access units, %d keyframes", scr.Header(), frames, keys)
+	if frames == 0 || keys == 0 {
+		t.Errorf("screen stream gave %d access units, %d keyframes", frames, keys)
+	}
+}
+
+func itFiles(ctx context.Context, t *testing.T, sc *sidecar.Client, dc *deviceapi.Client) {
+	t.Helper()
+	if !slices.Contains(dc.Hello().Features, "files") {
+		t.Log("no files feature")
+		return
+	}
+	body := make([]byte, 300<<10)
+	_, _ = rand.Read(body)
+	conn, err := sc.Socket(ctx, "files")
+	if err != nil {
+		t.Fatalf("files socket: %v", err)
+	}
+	w, err := deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: "/Download/popcan-it/blob.bin", Size: int64(len(body))}, bytes.NewReader(body))
+	_ = conn.Close()
+	if err != nil || w.Size != int64(len(body)) {
+		t.Fatalf("write %+v: %v", w, err)
+	}
+	l, err := dc.Files(ctx, "/Download/popcan-it", 0, 100)
+	if err != nil || len(l.Entries) != 1 || l.Entries[0].Size != int64(len(body)) {
+		t.Fatalf("list %+v: %v", l, err)
+	}
+	conn, err = sc.Socket(ctx, "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, r, err := deviceapi.ReadFile(ctx, conn, deviceapi.FileRead{Path: "/Download/popcan-it/blob.bin", Size: int64(len(body))})
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	got, err := io.ReadAll(r)
+	_ = conn.Close()
+	if err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("read back %d bytes: %v", len(got), err)
+	}
+	if _, err := dc.DeleteFile(ctx, "/Download/popcan-it", true); err != nil {
+		t.Errorf("delete: %v", err)
+	}
+	if _, err := dc.Files(ctx, "/Android/data", 0, 10); !errors.Is(err, deviceapi.ErrInvalid) {
+		t.Errorf("Android/data listing: %v", err)
+	}
+	t.Logf("files: wrote, listed, read back and deleted %d bytes", len(body))
 }

@@ -202,8 +202,8 @@ func (h *Handler) registerControl(s *api.Server) {
 			}{}
 			out.Body.Path = p
 			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out.Body.Deleted, err = c.DeleteFile(ctx, p, in.Recursive)
+				n, err := c.DeleteFile(ctx, p, in.Recursive)
+				out.Body.Deleted = n > 0
 				return err
 			}); err != nil {
 				return nil, Err(err)

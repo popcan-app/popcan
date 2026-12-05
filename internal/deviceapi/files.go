@@ -225,14 +225,14 @@ func (c *Client) MoveFile(ctx context.Context, from, to string, overwrite bool) 
 	return c.Call(ctx, "files.move", map[string]any{"from": from, "to": to, "overwrite": overwrite}, nil)
 }
 
-func (c *Client) DeleteFile(ctx context.Context, p string, recursive bool) (bool, error) {
+func (c *Client) DeleteFile(ctx context.Context, p string, recursive bool) (int, error) {
 	p, err := CleanPath(p)
 	if err != nil || p == "/" {
-		return false, ErrInvalid
+		return 0, ErrInvalid
 	}
 	var out struct {
-		Deleted bool `json:"deleted"`
+		Deleted int `json:"deleted"`
 	}
 	err = c.Call(ctx, "files.delete", map[string]any{"path": p, "recursive": recursive}, &out)
-	return out.Deleted, err
+	return max(out.Deleted, 0), err
 }
