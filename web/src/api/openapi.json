@@ -1465,6 +1465,27 @@
         },
         "type": "object"
       },
+      "Display": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "idleSince": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created"
+        ],
+        "type": "object"
+      },
       "Emoji": {
         "additionalProperties": false,
         "properties": {
@@ -1787,6 +1808,26 @@
           "truncated",
           "start",
           "duration"
+        ],
+        "type": "object"
+      },
+      "Holder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -2122,6 +2163,69 @@
         ],
         "type": "object"
       },
+      "Lease": {
+        "additionalProperties": false,
+        "properties": {
+          "AtomicMax": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "acquired": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/Holder"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lost": {
+            "type": "boolean"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "preempt": {
+            "type": "boolean"
+          },
+          "preemptAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "holder",
+          "display",
+          "acquired",
+          "preempt",
+          "AtomicMax",
+          "paused",
+          "lost",
+          "revoked"
+        ],
+        "type": "object"
+      },
       "Net-exit-configResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2350,6 +2454,38 @@
         "required": [
           "token",
           "password"
+        ],
+        "type": "object"
+      },
+      "Request": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "atomicMax": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/Holder"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "surface": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "holder",
+          "surface"
         ],
         "type": "object"
       },
@@ -2770,6 +2906,44 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "Snapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "displays": {
+            "items": {
+              "$ref": "#/components/schemas/Display"
+            },
+            "type": "array"
+          },
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/Lease"
+            },
+            "type": "array"
+          },
+          "maxDisplays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ownerPresent": {
+            "type": "boolean"
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/Waiter"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "displays",
+          "leases",
+          "queue",
+          "ownerPresent",
+          "maxDisplays"
         ],
         "type": "object"
       },
@@ -3509,6 +3683,36 @@
         "required": [
           "package",
           "minutes"
+        ],
+        "type": "object"
+      },
+      "Waiter": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/Request"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "request",
+          "since",
+          "reason",
+          "position"
         ],
         "type": "object"
       },
@@ -5453,6 +5657,51 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/presence": {
+      "post": {
+        "operationId": "slots-presence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Tell the scheduler the owner is using display 0",
+        "tags": [
+          "Slots"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/restart": {
       "post": {
         "operationId": "devices-restart",
@@ -5561,6 +5810,129 @@
         "summary": "Change device settings",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/slots": {
+      "get": {
+        "operationId": "slots-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Displays, leases and the queue of a device",
+        "tags": [
+          "Slots"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/slots/{display}/{action}": {
+      "post": {
+        "operationId": "slots-action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pause",
+                "resume",
+                "stop",
+                "takeover",
+                "release"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Pause, resume, stop, take over or release a display",
+        "tags": [
+          "Slots"
         ]
       }
     },

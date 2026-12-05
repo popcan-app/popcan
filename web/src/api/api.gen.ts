@@ -387,6 +387,12 @@ export type DevicesUpdateRequest = {
   resources?: Resources
 }
 
+export type Display = {
+  created: boolean
+  id: number
+  idleSince?: string
+}
+
 export type Emoji = {
   char: string
   name: string
@@ -448,6 +454,12 @@ export type FlowDetail = {
   truncated: boolean
   uid: number
   url?: string
+}
+
+export type Holder = {
+  id: string
+  kind: string
+  name: string
 }
 
 export type InboxActionRequest = {
@@ -535,6 +547,21 @@ export type JoinStartRequest = {
   token: string
 }
 
+export type Lease = {
+  AtomicMax: number
+  acquired: string
+  apps?: string[]
+  display: number
+  holder: Holder
+  id: string
+  lost: boolean
+  paused: boolean
+  preempt: boolean
+  preemptAt?: string
+  resources?: string[]
+  revoked: boolean
+}
+
 export type NetExitConfigResponse = {
   config: string
 }
@@ -600,6 +627,14 @@ export type Pin = {
 export type RecoverRequest = {
   password: string
   token: string
+}
+
+export type Request = {
+  apps?: string[]
+  atomicMax?: number
+  holder: Holder
+  resources?: string[]
+  surface: string
 }
 
 export type Resolver = {
@@ -706,6 +741,14 @@ export type SetupRequest = {
 
 export type SignInRequest = {
   password: string
+}
+
+export type Snapshot = {
+  displays: Display[]
+  leases: Lease[]
+  maxDisplays: number
+  ownerPresent: boolean
+  queue: Waiter[]
 }
 
 export type StashImportRequest = {
@@ -885,6 +928,14 @@ export type TrafficWindowOpenRequest = {
   lease?: string
   minutes: number
   package: string
+}
+
+export type Waiter = {
+  id: string
+  position: number
+  reason: string
+  request: Request
+  since: string
 }
 
 export type WalletStatusRequest = {
@@ -1431,6 +1482,21 @@ export function signIn(body: SignInRequest, options?: RequestOptions): Promise<C
 /** Sign out */
 export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
+}
+
+/** Pause, resume, stop, take over or release a display */
+export function slotsAction(params: { id: string; display: number; action: "pause" | "resume" | "stop" | "takeover" | "release" }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots/${encodeURIComponent(String(params.display))}/${encodeURIComponent(String(params.action))}`, undefined, undefined, options)
+}
+
+/** Displays, leases and the queue of a device */
+export function slotsGet(params: { id: string }, options?: RequestOptions): Promise<Snapshot> {
+  return request<Snapshot>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots`, undefined, undefined, options)
+}
+
+/** Tell the scheduler the owner is using display 0 */
+export function slotsPresence(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/presence`, undefined, undefined, options)
 }
 
 /** Create an entry */

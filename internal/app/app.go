@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/webui"
 )
@@ -39,6 +40,7 @@ type App struct {
 	Network  *network.Service
 	Surfaces Surfaces
 	Fleet    *fleet.Manager
+	Slots    *slots.Manager
 	closers  []func() error
 }
 
