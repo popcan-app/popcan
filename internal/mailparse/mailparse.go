@@ -44,8 +44,10 @@ type Message struct {
 	Cc          []Address
 	Subject     string
 	Date        time.Time
+	DeliveredTo []Address
 	Text        string
 	HTML        bool
+	Images      []string
 	Attachments int
 }
 
@@ -74,6 +76,7 @@ func Parse(raw []byte) (Message, error) {
 	m.ReplyTo = addrs(r.Header, "Reply-To")
 	m.To = addrs(r.Header, "To")
 	m.Cc = addrs(r.Header, "Cc")
+	m.DeliveredTo = append(addrs(r.Header, "Delivered-To"), addrs(r.Header, "X-Original-To")...)
 	if d, err := r.Header.Date(); err == nil && !d.IsZero() {
 		m.Date = d
 	}
@@ -104,6 +107,9 @@ func Parse(raw []byte) (Message, error) {
 		}
 	}
 	m.HTML = html != ""
+	if m.HTML {
+		m.Images = HTMLImages(html)
+	}
 	switch {
 	case strings.TrimSpace(plain) != "":
 		m.Text = textcap.Clean(normalizeNewlines(plain), MaxText)

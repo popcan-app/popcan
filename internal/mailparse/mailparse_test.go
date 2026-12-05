@@ -168,6 +168,75 @@ func TestSendGridAndPostmark(t *testing.T) {
 	}
 }
 
+func TestMailjetAndBrevo(t *testing.T) {
+	mj := `{"Sender":"bounce@mj.example.net","Recipient":"greenleaf.k7q2@alias.example","From":"Shop <no-reply@shop.example.com>","Subject":"Your code","Headers":{"Message-ID":"<mj1@shop.example.com>","To":["greenleaf.k7q2@alias.example"],"X-Evil":"a\r\nBcc: x@example.net"},"Text-part":"Code 739204","Html-part":"<p>Code 739204</p><img src=\"https://img.example.com/logo.png\">"}`
+	raw, err := Mailjet(Hook{ContentType: "application/json", Body: []byte(mj)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Parse(raw)
+	if err != nil || m.From.Addr != "no-reply@shop.example.com" || m.MessageID != "mj1@shop.example.com" || m.Text != "Code 739204" {
+		t.Fatalf("mailjet: %v %+v", err, m)
+	}
+	if len(m.DeliveredTo) != 1 || m.DeliveredTo[0].Addr != "greenleaf.k7q2@alias.example" || strings.Contains(string(raw), "Bcc:") {
+		t.Fatalf("mailjet envelope: %+v %q", m.DeliveredTo, raw)
+	}
+	for _, bad := range []string{`{}`, `[`, `{"Headers":{"From":5}}`, `{"Text-part":"x"}`} {
+		if _, err := Mailjet(Hook{Body: []byte(bad)}); !errors.Is(err, ErrMalformed) {
+			t.Errorf("mailjet %s: %v", bad, err)
+		}
+	}
+	br := `{"items":[{"MessageId":"<b1@shop.example.com>","From":{"Name":"Shop\r\nBcc: x@example.net","Address":"news@shop.example.com"},"To":[{"Name":null,"Address":"me@example.com"}],"Subject":"One","RawTextBody":"first"},{"From":{"Address":""}},{"MessageId":"<b2@shop.example.com>","From":{"Address":"b@example.org"},"Subject":"Two","RawHtmlBody":"<p>second</p>"}]}`
+	raws, err := Brevo(Hook{ContentType: "application/json", Body: []byte(br)})
+	if err != nil || len(raws) != 2 {
+		t.Fatalf("brevo: %d %v", len(raws), err)
+	}
+	m1, _ := Parse(raws[0])
+	m2, _ := Parse(raws[1])
+	if m1.MessageID != "b1@shop.example.com" || m1.To[0].Addr != "me@example.com" || m2.Text != "second" || strings.Contains(string(raws[0]), "\r\nBcc:") {
+		t.Fatalf("brevo parsed %+v %+v", m1, m2)
+	}
+	var many strings.Builder
+	many.WriteString(`{"items":[`)
+	for i := range 50 {
+		if i > 0 {
+			many.WriteString(",")
+		}
+		many.WriteString(`{"From":{"Address":"a@example.com"},"RawTextBody":"x"}`)
+	}
+	many.WriteString(`]}`)
+	if raws, _ := Brevo(Hook{Body: []byte(many.String())}); len(raws) != maxBatch {
+		t.Fatalf("brevo batch cap: %d", len(raws))
+	}
+	for _, bad := range []string{`{}`, `{"items":[]}`, `{"items":[{"From":{}}]}`, `nope`} {
+		if _, err := Brevo(Hook{Body: []byte(bad)}); !errors.Is(err, ErrMalformed) {
+			t.Errorf("brevo %s: %v", bad, err)
+		}
+	}
+	if _, err := Brevo(Hook{Body: make([]byte, MaxRaw+maxField+1)}); !errors.Is(err, ErrTooLarge) {
+		t.Fatal("brevo oversize")
+	}
+}
+
+func TestImages(t *testing.T) {
+	src := `<img src="https://img.example.com/a.png"><img src="javascript:alert(1)"><img src="data:image/png;base64,AA"><img src="http://user:pw@img.example.com/x"><img width="1" height="1" src="https://t.example.net/pixel.gif"><IMG SRC="https://img.example.com/a.png#x"><img src="//cdn.example.com/b.png"><img src="http://img.example.org/c.jpg">`
+	got := HTMLImages(src)
+	if strings.Join(got, " ") != "https://img.example.com/a.png http://img.example.org/c.jpg" {
+		t.Fatalf("images %v", got)
+	}
+	var many strings.Builder
+	for i := range 100 {
+		many.WriteString(`<img src="https://img.example.com/` + strings.Repeat("x", i+1) + `.png">`)
+	}
+	if len(HTMLImages(many.String())) != MaxImages {
+		t.Fatal("image cap")
+	}
+	m, _ := Parse([]byte("From: a@example.com\r\nX-Original-To: alias@alias.example\r\nContent-Type: text/html\r\n\r\n<p>hi</p><img src=\"https://img.example.com/a.png\">"))
+	if len(m.Images) != 1 || len(m.DeliveredTo) != 1 {
+		t.Fatalf("parsed %+v", m)
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	raw, _ := os.ReadFile("testdata/multipart.eml")
 	f.Add(raw)
@@ -184,11 +253,33 @@ func FuzzParse(f *testing.F) {
 func FuzzHooks(f *testing.F) {
 	f.Add("application/json", []byte(`{"From":"a@example.com","TextBody":"x"}`))
 	f.Add("application/x-www-form-urlencoded", []byte("timestamp=1&token=a&signature=00"))
+	f.Add("application/json", []byte(`{"items":[{"From":{"Address":"a@example.com"}}]}`))
+	f.Add("application/json", []byte(`{"Sender":"a@example.com","Headers":{"To":["b@example.com"]}}`))
 	f.Add("multipart/form-data; boundary=b", []byte("--b\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\nx\r\n--b--"))
 	f.Fuzz(func(t *testing.T, ct string, b []byte) {
 		h := Hook{ContentType: ct, Body: b}
 		_, _ = Postmark(h)
 		_, _ = SendGrid(h)
 		_, _ = Mailgun(h, []byte("k"), time.Unix(1, 0))
+		_, _ = Mailjet(h)
+		if raws, err := Brevo(h); err == nil && len(raws) > maxBatch {
+			t.Fatal("brevo over batch cap")
+		}
+	})
+}
+
+func FuzzImages(f *testing.F) {
+	f.Add(`<img src="https://img.example.com/a.png">`)
+	f.Add(`<img width=1 src=x><img src="http://[::1]:80/">`)
+	f.Fuzz(func(t *testing.T, s string) {
+		got := HTMLImages(s)
+		if len(got) > MaxImages {
+			t.Fatal("over cap")
+		}
+		for _, u := range got {
+			if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+				t.Fatalf("scheme %q", u)
+			}
+		}
 	})
 }

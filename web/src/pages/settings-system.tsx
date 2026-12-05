@@ -37,6 +37,7 @@ import { navigate } from "../lib/router"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
 
 const days = (list: readonly number[]) => list.map((d) => [String(d), t("settings.option.days", { count: d })] as const)
@@ -492,7 +493,7 @@ export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
   )
 }
 
-export function PopcanLink({ s }: { s: Settings }) {
+export function PopcanLink({ s, guarded }: { s: Settings; guarded: Guarded }) {
   const on = s.get("link.enabled") === "true"
   return (
     <>
@@ -524,6 +525,7 @@ export function PopcanLink({ s }: { s: Settings }) {
           <Toggle s={s} k="link.relay" label={t("settings.panel.link.relay.label")} disabled={!on} />
         </SettingsRow>
       </SettingsGroup>
+      <LinkIdentity guarded={guarded} />
     </>
   )
 }

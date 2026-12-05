@@ -337,6 +337,25 @@ export type CleanupResult = {
   items: CleanupItem[]
 }
 
+export type Code = {
+  app?: string
+  at: number
+  code: string
+  device?: string
+  expiresAt: number
+  id: string
+  mailbox?: string
+  ref: string
+  remainingSeconds: number
+  sender: string
+  source: "mail" | "sms" | "notification"
+  totalSeconds: number
+}
+
+export type CodeList = {
+  items: Code[]
+}
+
 export type Column = {
   name: string
   notNull: boolean
@@ -356,9 +375,47 @@ export type Condition = {
   value: string
 }
 
-export type ContactDevice = {
+export type ContactAppAccess = {
+  contacts: string[]
+  groups: string[]
+  installed: boolean
+  label: string
+  mode: "all" | "none" | "some"
+  package: string
+  visible?: number
+}
+
+export type ContactAuditEntry = {
+  action: string
+  actor?: string
+  at: number
   count: number
+  id: number
+  kind: "owner" | "token" | "agent" | "task"
+  target?: string
+}
+
+export type ContactAuditPage = {
+  items: ContactAuditEntry[]
+  next?: number
+}
+
+export type ContactDeviceApps = {
+  apps: ContactAppAccess[]
   device: string
+  ready: boolean
+  supported: boolean
+}
+
+export type ContactDevicesResult = {
+  available: boolean
+  devices: ContactSyncDevice[]
+}
+
+export type ContactDuplicate = {
+  id: string
+  other: string
+  reason: "phone" | "email" | "name"
 }
 
 export type ContactImportResult = {
@@ -373,6 +430,7 @@ export type ContactInput = {
   family?: string
   favorite?: boolean
   given?: string
+  labels?: string[]
   name: string
   note?: string
   org?: string
@@ -385,11 +443,13 @@ export type ContactItem = {
   birthday?: string
   created: number
   device?: string
+  devices: string[]
   emails: ContactValue[]
   family?: string
   favorite: boolean
   given?: string
   id: string
+  labels: string[]
   name: string
   note?: string
   org?: string
@@ -397,6 +457,7 @@ export type ContactItem = {
   source: "local" | "import" | "device"
   title?: string
   updated: number
+  version: number
 }
 
 export type ContactListResult = {
@@ -405,9 +466,29 @@ export type ContactListResult = {
   total: number
 }
 
+export type ContactMergeInput = {
+  drop: string
+  keep: string
+}
+
+export type ContactSyncDevice = {
+  connected: boolean
+  count: number
+  enabled: boolean
+  error?: string
+  id: string
+  kind: string
+  name: string
+  supported: boolean
+  syncedAt: number
+  visibility: boolean
+}
+
 export type ContactSyncResult = {
   added: number
   devices: number
+  kept: number
+  pushed: number
   removed: number
   updated: number
 }
@@ -417,9 +498,14 @@ export type ContactValue = {
   value: string
 }
 
-export type ContactsDevicesResponse = {
-  available: boolean
-  devices: ContactDevice[]
+export type ContactVisibilityInput = {
+  contacts?: string[]
+  groups?: string[]
+  mode: "all" | "none" | "some"
+}
+
+export type ContactsDeviceSetRequest = {
+  enabled: boolean
 }
 
 export type ContactsImportRequest = {
@@ -1371,6 +1457,11 @@ export type LinkIdMergeRequest = {
   phrase: string
 }
 
+export type LinkIdRestoreRequest = {
+  phrase: string
+  replace?: boolean
+}
+
 export type LinkSupportPayRequest = {
   scope?: ("checkout" | "history" | "cancel")[]
 }
@@ -1422,6 +1513,12 @@ export type LinkCanColors = {
   tab: string
 }
 
+export type LinkCreatedID = {
+  id: string
+  phrase: string
+  shortId: string
+}
+
 export type LinkExportRequested = {
   requestedAt: number
 }
@@ -1442,6 +1539,7 @@ export type LinkHostingPlan = {
   href?: string
   id: string
   location: string
+  name: string
   period: string
   priceMinor: number
   ramMb: number
@@ -1454,10 +1552,22 @@ export type LinkHostingProvider = {
   href?: string
   locations: string[]
   logo?: string
+  name: string
   plans: LinkHostingPlan[]
   promoCode?: string
+  promoText?: string
+  promoTitle?: string
   region: string
   slug: string
+}
+
+export type LinkID = {
+  id: string
+  shortId: string
+}
+
+export type LinkIDReplace = {
+  replace?: boolean
 }
 
 export type LinkNews = {
@@ -1477,6 +1587,7 @@ export type LinkNewsItem = {
   publishAt: number
   read: boolean
   severity: "info" | "warning" | "critical"
+  tag?: "release" | "image" | "tip" | "product"
   title: string
 }
 
@@ -1493,6 +1604,7 @@ export type LinkStatus = {
   exportRequestedAt?: number
   fetchedAt?: number
   hosting: boolean
+  id?: string
   identity: boolean
   lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "unreachable" | "failed"
   lastTry?: number
@@ -1518,9 +1630,17 @@ export type LinkSupportRegion = {
   region: string
 }
 
+export type MailAccountsFoldersUpdateRequest = {
+  folders: string[]
+}
+
 export type MailAccountsSyncResponse = {
   account: MailAccount
   added: number
+}
+
+export type MailBlockedCreateRequest = {
+  sender: string
 }
 
 export type MailMessagesDeleteResponse = {
@@ -1535,12 +1655,14 @@ export type MailAccount = {
   displayName: string
   enabled: boolean
   error?: "auth" | "connect" | "server" | "secret" | "invalid"
+  folders: string[]
   hasPassword: boolean
   hook?: MailHook
   id: string
   imap?: MailServerConfig
   kind: "imap" | "webhook"
   name: string
+  sendAs: string[]
   signature: string
   smtp?: MailServerConfig
   syncedAt: number
@@ -1552,7 +1674,7 @@ export type MailAccountInput = {
   address: string
   displayName?: string
   enabled?: boolean
-  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark"
+  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
   imap?: MailServerConfig
   kind: "imap" | "webhook"
   name: string
@@ -1574,14 +1696,83 @@ export type MailAddress = {
   name?: string
 }
 
+export type MailAgentSend = {
+  approval?: string
+  id: string
+  message?: string
+  status: "pending" | "sent" | "denied" | "failed"
+}
+
+export type MailAlias = {
+  address: string
+  blocked: number
+  created: number
+  creator: string
+  creatorKind: "owner" | "token"
+  enabled: boolean
+  id: string
+  last: number
+  leaks: number
+  mails: number
+  note: string
+  site: string
+  siteDomain?: string
+}
+
+export type MailAliasInput = {
+  domain?: string
+  note?: string
+  site?: string
+}
+
+export type MailAliasList = {
+  blockedWeek: number
+  domains: string[]
+  forwarded: number
+  items: MailAlias[]
+  leaked: number
+  leaks: "ask" | "auto" | "never"
+  mailbox: string
+  naming: "site" | "words" | "letters"
+  perSignup: boolean
+  total: number
+}
+
+export type MailAliasPatch = {
+  enabled?: boolean
+  note?: string
+}
+
+export type MailAliasRef = {
+  address: string
+  enabled: boolean
+  id: string
+  leaks: number
+  site: string
+}
+
+export type MailBlocked = {
+  created: number
+  hits: number
+  sender: string
+}
+
 export type MailHook = {
   hasKey: boolean
   path: string
-  provider: "raw" | "mailgun" | "sendgrid" | "postmark"
+  provider: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
+}
+
+export type MailIdentityInput = {
+  displayName: string
+  sendAs: string[]
+  signature: string
 }
 
 export type MailMessage = {
   account: string
+  alias?: string
+  aliasInfo?: MailAliasRef
   at: number
   attachments: number
   body: string
@@ -1592,13 +1783,18 @@ export type MailMessage = {
   hasOriginal: boolean
   html: boolean
   id: string
+  images: number
+  imagesAllowed: boolean
   inReplyTo?: string
+  leak: boolean
   lure: boolean
   messageId?: string
   preview: string
+  receipt: boolean
+  received: number
   references: string[]
   replyTo?: string
-  source: "imap" | "hook" | "sent"
+  source: "imap" | "hook" | "smtp" | "sent"
   subject: string
   to: MailAddress[]
   unread: boolean
@@ -1616,14 +1812,17 @@ export type MailMessagePatch = {
 
 export type MailMessageSummary = {
   account: string
+  alias?: string
   at: number
   attachments: number
   code?: string
   folder: "inbox" | "archive" | "trash" | "sent"
   from: MailAddress
   id: string
+  leak: boolean
   lure: boolean
   preview: string
+  receipt: boolean
   subject: string
   unread: boolean
 }
@@ -1632,9 +1831,15 @@ export type MailSendInput = {
   account: string
   body: string
   cc?: string[]
+  from?: string
   replyTo?: string
   subject: string
   to: string[]
+}
+
+export type MailSender = {
+  address: string
+  mails: number
 }
 
 export type MailServerConfig = {
@@ -1643,6 +1848,17 @@ export type MailServerConfig = {
   port: number
   security: "tls" | "starttls" | "none"
   username?: string
+}
+
+export type MailServerFolder = {
+  name: string
+  role: "" | "inbox" | "sent" | "archive" | "trash" | "junk" | "drafts"
+  selected: boolean
+  target: "inbox" | "archive" | "trash" | "sent"
+}
+
+export type MailServerFolderList = {
+  items: MailServerFolder[]
 }
 
 export type Meta = {
@@ -1683,12 +1899,21 @@ export type NumbersCallsResponse = {
   items: NumbersCall[]
 }
 
+export type NumbersDraftResponse = {
+  text: string
+}
+
+export type NumbersLinesReleaseRequest = {
+  confirm: string
+}
+
 export type NumbersThreadsUpdateRequest = {
   unread: boolean
 }
 
 export type NumbersAccount = {
   account?: string
+  calls: boolean
   checkedAt: number
   created: number
   error?: "auth" | "connect" | "provider" | "secret"
@@ -1697,24 +1922,39 @@ export type NumbersAccount = {
   id: string
   name: string
   polls: boolean
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
   publicKey?: string
+  releases: boolean
+  signsUrl: boolean
 }
 
 export type NumbersAccountInput = {
   account?: string
   name: string
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
   publicKey?: string
   secret?: string
+  signatureSecret?: string
+}
+
+export type NumbersAccountUsage = {
+  account: string
+  balance: NumbersMoney
+  checkedAt: number
+  hasBalance: boolean
+  hasSpend: boolean
+  monthSpend: NumbersMoney
+  priceUnknown: boolean
 }
 
 export type NumbersCall = {
   at: number
+  blocked: boolean
   direction: "in" | "out"
   duration: number
   id: string
   line: string
+  name?: string
   peer: string
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed"
 }
@@ -1729,21 +1969,52 @@ export type NumbersLine = {
   label: string
   number: string
   polledAt: number
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
+  sms: boolean
 }
 
 export type NumbersLineInput = {
   accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   enabled: boolean
   label: string
+  sms?: boolean
+}
+
+export type NumbersLineUsage = {
+  cost: NumbersMoney[]
+  line: string
+  sent: number
+}
+
+export type NumbersMoney = {
+  currency: string
+  micros: number
 }
 
 export type NumbersOverview = {
   accounts: NumbersAccount[]
   blocked: string[]
+  hookOrigin?: string
   lines: NumbersLine[]
+  paused: boolean
+  signupLine?: string
   threads: number
   unread: number
+}
+
+export type NumbersRelease = {
+  released: boolean
+}
+
+export type NumbersUsage = {
+  accounts: NumbersAccountUsage[]
+  lines: NumbersLineUsage[]
+  paused: boolean
+  sent: number
+  since: number
+  spend: NumbersMoney[]
+  stopAtCents: number
+  stopAtMessages: number
 }
 
 export type Owner = {
@@ -2052,11 +2323,13 @@ export type SkillsSaveRequest = {
 
 export type SmsMessage = {
   at: number
+  blocked: boolean
   code?: string
   direction: "in" | "out"
   id: string
   lure: boolean
   source: "hook" | "poll" | "sent"
+  status?: "failed" | "partial"
   text: string
 }
 
@@ -2064,6 +2337,12 @@ export type SmsSendInput = {
   line: string
   text: string
   to: string
+}
+
+export type SmsSendResult = {
+  approval?: string
+  status: "sent" | "pending"
+  thread?: SmsThreadDetail
 }
 
 export type SmsThread = {
@@ -2075,6 +2354,7 @@ export type SmsThread = {
   lastText: string
   line: string
   lure: boolean
+  name?: string
   peer: string
   unread: number
 }
@@ -2089,6 +2369,7 @@ export type SmsThreadDetail = {
   line: string
   lure: boolean
   messages: SmsMessage[]
+  name?: string
   peer: string
   unread: number
 }
@@ -2803,6 +3084,21 @@ export function cleanupRun(body: CleanupRunRequest, options?: RequestOptions): P
   return request<CleanupResult>("POST", `/api/v1/storage/cleanup`, undefined, body, options)
 }
 
+/** One-time codes from mail, SMS and device notifications that have not expired, newest first */
+export function codesList(options?: RequestOptions): Promise<CodeList> {
+  return request<CodeList>("GET", `/api/v1/codes`, undefined, undefined, options)
+}
+
+/** Apps on a device and which contacts each can read */
+export function contactsApps(params: { device: string }, options?: RequestOptions): Promise<ContactDeviceApps> {
+  return request<ContactDeviceApps>("GET", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps`, undefined, undefined, options)
+}
+
+/** Reads of contacts by tokens and changes to app access, newest first */
+export function contactsAudit(params: { before?: number; limit?: number } = {}, options?: RequestOptions): Promise<ContactAuditPage> {
+  return request<ContactAuditPage>("GET", `/api/v1/contacts-audit`, { "before": params.before, "limit": params.limit }, undefined, options)
+}
+
 /** Create a contact */
 export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
@@ -2813,9 +3109,19 @@ export function contactsDelete(params: { id: string }, options?: RequestOptions)
   return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Devices whose address books are synced, with counts */
-export function contactsDevices(options?: RequestOptions): Promise<ContactsDevicesResponse> {
-  return request<ContactsDevicesResponse>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+/** Turn address book sync on or off for a device */
+export function contactsDeviceSet(params: { device: string }, body: ContactsDeviceSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}`, undefined, body, options)
+}
+
+/** Devices that can share the address book, with their sync state */
+export function contactsDevices(options?: RequestOptions): Promise<ContactDevicesResult> {
+  return request<ContactDevicesResult>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+}
+
+/** Likely duplicate contacts */
+export function contactsDuplicates(options?: RequestOptions): Promise<ContactDuplicate[]> {
+  return request<ContactDuplicate[]>("GET", `/api/v1/contacts-duplicates`, undefined, undefined, options)
 }
 
 /** Download every contact as a vCard file */
@@ -2833,17 +3139,27 @@ export function contactsImport(body: ContactsImportRequest, options?: RequestOpt
   return request<ContactImportResult>("POST", `/api/v1/contacts-import`, undefined, body, options)
 }
 
+/** Every label used in the address book */
+export function contactsLabels(options?: RequestOptions): Promise<string[]> {
+  return request<string[]>("GET", `/api/v1/contacts-labels`, undefined, undefined, options)
+}
+
 /** List contacts by name */
 export function contactsList(params: { q?: string; favorites?: boolean; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ContactListResult> {
   return request<ContactListResult>("GET", `/api/v1/contacts`, { "q": params.q, "favorites": params.favorites, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
-/** Add a contact to a device's address book */
+/** Merge two contacts into one */
+export function contactsMerge(body: ContactMergeInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("POST", `/api/v1/contacts-merge`, undefined, body, options)
+}
+
+/** Add a contact to a device's address book now */
 export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
 }
 
-/** Pull address books from devices now */
+/** Sync address books with devices now */
 export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
   return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
 }
@@ -2851,6 +3167,11 @@ export function contactsSync(options?: RequestOptions): Promise<ContactSyncResul
 /** Change a contact */
 export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Choose which contacts an app on a device can read */
+export function contactsVisibilitySet(params: { device: string; package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
+  return request<ContactAppAccess>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
 }
 
 /** Battery use, background data, overlay, unknown sources and links of an app */
@@ -3319,8 +3640,13 @@ export function linkAsset(params: { sha256: string }, options?: RequestOptions):
 }
 
 /** Hosting providers and plans from popcan.app */
-export function linkHosting(params: { sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
-  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "sort": params.sort }, undefined, options)
+export function linkHosting(params: { locale?: string; sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
+  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "locale": params.locale, "sort": params.sort }, undefined, options)
+}
+
+/** Create this server's popcan.app ID; the recovery phrase is in this response only */
+export function linkIdCreate(body: LinkIDReplace, options?: RequestOptions): Promise<LinkCreatedID> {
+  return request<LinkCreatedID>("POST", `/api/v1/link/id/create`, undefined, body, options)
 }
 
 /** Ask popcan.app to delete this server's ID and its data */
@@ -3338,14 +3664,24 @@ export function linkIdExportRequest(options?: RequestOptions): Promise<LinkExpor
   return request<LinkExportRequested>("POST", `/api/v1/link/id/export`, undefined, undefined, options)
 }
 
+/** Forget this server's popcan.app ID here; popcan.app keeps it */
+export function linkIdForget(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/forget`, undefined, undefined, options)
+}
+
 /** Merge another popcan.app ID, given by its phrase, into this server's ID */
 export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/link/id/merge`, undefined, body, options)
 }
 
+/** Restore this server's popcan.app ID from its recovery phrase */
+export function linkIdRestore(body: LinkIdRestoreRequest, options?: RequestOptions): Promise<LinkID> {
+  return request<LinkID>("POST", `/api/v1/link/id/restore`, undefined, body, options)
+}
+
 /** News from popcan.app, pinned first, newest first */
-export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" } = {}, options?: RequestOptions): Promise<LinkNews> {
-  return request<LinkNews>("GET", `/api/v1/link/news`, { "filter": params.filter }, undefined, options)
+export function linkNews(params: { locale?: string; filter?: "all" | "unread" | "info" | "warning" | "critical" | "release" | "image" | "tip" | "product" } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale, "filter": params.filter }, undefined, options)
 }
 
 /** Mark a news item read */
@@ -3383,6 +3719,21 @@ export function mailAccountsDelete(params: { id: string }, options?: RequestOpti
   return request<void>("DELETE", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** List an IMAP mailbox's folders on the server and which are synced */
+export function mailAccountsFolders(params: { id: string }, options?: RequestOptions): Promise<MailServerFolderList> {
+  return request<MailServerFolderList>("GET", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, undefined, options)
+}
+
+/** Choose which IMAP folders to sync */
+export function mailAccountsFoldersUpdate(params: { id: string }, body: MailAccountsFoldersUpdateRequest, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, body, options)
+}
+
+/** Set a mailbox's name on sent mail, signature and send-as addresses */
+export function mailAccountsIdentity(params: { id: string }, body: MailIdentityInput, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/identity`, undefined, body, options)
+}
+
 /** List mailboxes with unread counts */
 export function mailAccountsList(options?: RequestOptions): Promise<MailAccountList> {
   return request<MailAccountList>("GET", `/api/v1/mail/accounts`, undefined, undefined, options)
@@ -3398,6 +3749,56 @@ export function mailAccountsUpdate(params: { id: string }, body: MailAccountInpu
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it */
+export function mailAgentSend(body: MailSendInput, options?: RequestOptions): Promise<MailAgentSend> {
+  return request<MailAgentSend>("POST", `/api/v1/mail/agent-send`, undefined, body, options)
+}
+
+/** The state of a send request */
+export function mailAgentSendGet(params: { id: string }, options?: RequestOptions): Promise<MailAgentSend> {
+  return request<MailAgentSend>("GET", `/api/v1/mail/agent-send/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Make a new alias named by the owner's naming setting; agents may call this for sign-ups */
+export function mailAliasesCreate(body: MailAliasInput, options?: RequestOptions): Promise<MailAlias> {
+  return request<MailAlias>("POST", `/api/v1/mail/aliases`, undefined, body, options)
+}
+
+/** Remove an alias; mail to it is no longer tagged */
+export function mailAliasesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List aliases with counts and the alias settings */
+export function mailAliasesList(options?: RequestOptions): Promise<MailAliasList> {
+  return request<MailAliasList>("GET", `/api/v1/mail/aliases`, undefined, undefined, options)
+}
+
+/** The senders whose mail reached an alias, most first */
+export function mailAliasesSenders(params: { id: string }, options?: RequestOptions): Promise<MailSender[]> {
+  return request<MailSender[]>("GET", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}/senders`, undefined, undefined, options)
+}
+
+/** Turn an alias on or off or change its note */
+export function mailAliasesUpdate(params: { id: string }, body: MailAliasPatch, options?: RequestOptions): Promise<MailAlias> {
+  return request<MailAlias>("PATCH", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Block a sender address or a whole domain (@example.com); later mail goes to Trash */
+export function mailBlockedCreate(body: MailBlockedCreateRequest, options?: RequestOptions): Promise<MailBlocked> {
+  return request<MailBlocked>("POST", `/api/v1/mail/blocked`, undefined, body, options)
+}
+
+/** Unblock a sender */
+export function mailBlockedDelete(params: { sender: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mail/blocked/${encodeURIComponent(String(params.sender))}`, undefined, undefined, options)
+}
+
+/** List blocked senders */
+export function mailBlockedList(options?: RequestOptions): Promise<MailBlocked[]> {
+  return request<MailBlocked[]>("GET", `/api/v1/mail/blocked`, undefined, undefined, options)
+}
+
 /** Move a message to Trash, or delete it when it is already there */
 export function mailMessagesDelete(params: { id: string }, options?: RequestOptions): Promise<MailMessagesDeleteResponse> {
   return request<MailMessagesDeleteResponse>("DELETE", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
@@ -3408,9 +3809,14 @@ export function mailMessagesGet(params: { id: string }, options?: RequestOptions
   return request<MailMessage>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Fetch one remote image of a message through the server */
+export function mailMessagesImage(params: { id: string; n: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/images/${encodeURIComponent(String(params.n))}`, undefined, undefined, options)
+}
+
 /** List stored mail, newest first */
-export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
-  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; alias?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
+  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "alias": params.alias, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
 /** Download the original message */
@@ -3523,6 +3929,16 @@ export function numbersCalls(params: { limit?: number } = {}, options?: RequestO
   return request<NumbersCallsResponse>("GET", `/api/v1/numbers/calls`, { "limit": params.limit }, undefined, options)
 }
 
+/** Draft a reply with the built-in agent */
+export function numbersDraft(params: { id: string }, options?: RequestOptions): Promise<NumbersDraftResponse> {
+  return request<NumbersDraftResponse>("POST", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}/draft`, undefined, undefined, options)
+}
+
+/** Release a number at the provider, or unlink it when the provider cannot */
+export function numbersLinesRelease(params: { id: string }, body: NumbersLinesReleaseRequest, options?: RequestOptions): Promise<NumbersRelease> {
+  return request<NumbersRelease>("POST", `/api/v1/numbers/lines/${encodeURIComponent(String(params.id))}/release`, undefined, body, options)
+}
+
 /** Rename a line, change its colour, turn it on or off */
 export function numbersLinesUpdate(params: { id: string }, body: NumbersLineInput, options?: RequestOptions): Promise<NumbersLine> {
   return request<NumbersLine>("PUT", `/api/v1/numbers/lines/${encodeURIComponent(String(params.id))}`, undefined, body, options)
@@ -3533,9 +3949,9 @@ export function numbersOverview(options?: RequestOptions): Promise<NumbersOvervi
   return request<NumbersOverview>("GET", `/api/v1/numbers`, undefined, undefined, options)
 }
 
-/** Send an SMS from a line */
-export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsThreadDetail> {
-  return request<SmsThreadDetail>("POST", `/api/v1/numbers/send`, undefined, body, options)
+/** Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval */
+export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsSendResult> {
+  return request<SmsSendResult>("POST", `/api/v1/numbers/send`, undefined, body, options)
 }
 
 /** Delete a conversation from this server */
@@ -3556,6 +3972,11 @@ export function numbersThreadsList(params: { line?: string; cursor?: string; lim
 /** Mark a conversation read or unread */
 export function numbersThreadsUpdate(params: { id: string }, body: NumbersThreadsUpdateRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PATCH", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** This month's recorded spend, provider balances and the spending limit */
+export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
+  return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
 }
 
 /** Start adding a passkey */

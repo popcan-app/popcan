@@ -51,6 +51,8 @@ func setupRich(t *testing.T) richRig {
 
 	b := sampleBundle(3)
 	b.News[1].Image = &rr.news
+	b.News[1].Tag = bundle.TagRelease
+	b.News[2].Tag = bundle.TagTip
 	b.Catalog[0].Preview = &rr.preview
 	b.Catalog[0].CanTexture = rr.texture
 	b.Catalog[1].Variants = []bundle.Variant{{Name: "v", CanTexture: rr.texture, Preview: &rr.variant, Crop: bundle.Rect{W: 10, H: 10}, Default: true}}
@@ -58,10 +60,13 @@ func setupRich(t *testing.T) richRig {
 	b.Providers = []bundle.Provider{
 		{
 			Slug: "zeta-cloud", Region: "eu", Sort: 20, Logo: &rr.logo, Badges: []string{"popular"}, PromoCode: "POPCAN",
-			Texts: map[string]bundle.ProviderText{"en": {Description: "Zeta"}},
+			Texts: map[string]bundle.ProviderText{
+				"en":    {Name: "Zeta Cloud", Description: "Zeta", PromoTitle: "First month free", PromoText: "Use the code at checkout.\nNew accounts only."},
+				"pt-BR": {Name: "Zeta Nuvem", Description: "Zeta BR"},
+			},
 			Plans: []bundle.Plan{
 				{ID: "z8", CPU: 8, RAMMB: 16384, DiskGB: 320, DiskKind: "nvme", TrafficTB: 20, Location: "Example City", PriceMinor: 1990, Currency: "EUR", Period: "month", Sort: 2},
-				{ID: "z4", CPU: 4, RAMMB: 8192, DiskGB: 160, DiskKind: "nvme", TrafficTB: 20, Location: "Other Town", PriceMinor: 990, Currency: "EUR", Period: "month", Sort: 1},
+				{ID: "z4", CPU: 4, RAMMB: 8192, DiskGB: 160, DiskKind: "nvme", TrafficTB: 20, Location: "Other Town", PriceMinor: 990, Currency: "EUR", Period: "month", Sort: 1, Texts: map[string]bundle.PlanText{"en": {Name: "Starter"}, "pt-BR": {Name: "Inicial"}}},
 			},
 		},
 		{
@@ -93,6 +98,10 @@ func TestNewsFilterAndImage(t *testing.T) {
 		{FilterUnread, []string{"pin", "new"}},
 		{FilterWarning, []string{"new"}},
 		{FilterCritical, nil},
+		{FilterRelease, []string{"new"}},
+		{FilterTip, []string{"pin"}},
+		{FilterImage, nil},
+		{FilterProduct, nil},
 		{"bogus", nil},
 	}
 	for _, tc := range tests {
@@ -106,8 +115,11 @@ func TestNewsFilterAndImage(t *testing.T) {
 		}
 	}
 	n := r.svc.News(ctx, "en", FilterWarning)
-	if n.Items[0].Image != "/api/v1/link/assets/"+r.news.SHA256 {
-		t.Fatalf("image %q", n.Items[0].Image)
+	if n.Items[0].Image != "/api/v1/link/assets/"+r.news.SHA256 || n.Items[0].Tag != bundle.TagRelease {
+		t.Fatalf("image %q tag %q", n.Items[0].Image, n.Items[0].Tag)
+	}
+	if all := r.svc.News(ctx, "en", FilterAll); all.Items[2].ID != "old" || all.Items[2].Tag != "" {
+		t.Fatalf("untagged %+v", all.Items[2])
 	}
 	*r.sw = Switches{Enabled: true, Achievements: true}
 	if err := r.svc.MarkRead(ctx, "new"); !errors.Is(err, ErrOff) {
@@ -162,6 +174,22 @@ func TestHosting(t *testing.T) {
 	}
 	if !equal(z.Locations, []string{"Example City", "Other Town"}) {
 		t.Fatalf("locations %v", z.Locations)
+	}
+	if z.Name != "Zeta Cloud" || z.PromoTitle != "First month free" || z.PromoText != "Use the code at checkout.\nNew accounts only." || z.Plans[0].Name != "Starter" || z.Plans[1].Name != "z8" {
+		t.Fatalf("texts %+v", z)
+	}
+	if a := h.Providers[1]; a.Name != "alpha-host" || a.PromoTitle != "" || a.PromoText != "" || a.Plans[0].Name != "a2" {
+		t.Fatalf("fallback to slug and id %+v", a)
+	}
+	for _, tc := range []struct{ locale, name, desc, plan string }{
+		{"pt-BR", "Zeta Nuvem", "Zeta BR", "Inicial"},
+		{"de", "Zeta Cloud", "Zeta", "Starter"},
+		{"", "Zeta Cloud", "Zeta", "Starter"},
+	} {
+		z := r.svc.Hosting(ctx, tc.locale, "").Providers[0]
+		if z.Name != tc.name || z.Description != tc.desc || z.Plans[0].Name != tc.plan || z.PromoTitle != "First month free" {
+			t.Errorf("locale %q: %+v", tc.locale, z)
+		}
 	}
 	if p := r.svc.Hosting(ctx, "en", SortPrice); p.Providers[0].Slug != "alpha-host" || p.Sort != SortPrice {
 		t.Fatalf("price order %+v", p.Providers[0])
@@ -349,5 +377,26 @@ func TestBusyGatesEveryCall(t *testing.T) {
 	}
 	if s := r.svc.Status(ctx); s.LastError != "busy" || s.RetryAt != contractstest.Epoch().Add(time.Hour).Unix() {
 		t.Fatalf("status %+v", s)
+	}
+}
+
+func TestHostingPromoFallsBackAsOne(t *testing.T) {
+	p := bundle.Provider{Slug: "zeta", Texts: map[string]bundle.ProviderText{
+		"en":    {PromoTitle: "First month free", PromoText: "Use the code at checkout."},
+		"pt-BR": {PromoTitle: "Primeiro mês grátis"},
+		"de":    {PromoText: "Nur für neue Konten."},
+		"fr":    {Name: "Zeta FR"},
+	}}
+	for _, tc := range []struct{ locale, title, text string }{
+		{"en", "First month free", "Use the code at checkout."},
+		{"pt-BR", "Primeiro mês grátis", ""},
+		{"de", "", "Nur für neue Konten."},
+		{"fr", "First month free", "Use the code at checkout."},
+		{"es", "First month free", "Use the code at checkout."},
+	} {
+		got := rankProvider(p, tc.locale, "", "").p
+		if got.PromoTitle != tc.title || got.PromoText != tc.text {
+			t.Errorf("locale %q: %q / %q", tc.locale, got.PromoTitle, got.PromoText)
+		}
 	}
 }

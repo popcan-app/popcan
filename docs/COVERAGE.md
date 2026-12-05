@@ -1,6 +1,6 @@
 # Coverage
 
-Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) or `todo-external` (needs an external integration, PLAN §14). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls.
+Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) or `todo-external` (needs an external integration, PLAN §14). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
 
 ## Pages/Achievements
 
@@ -138,32 +138,32 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /contacts | contacts-list, contacts-get | done |
-| story: Duplicate |  |  | planned |
-| story: AgentAnswers |  |  | planned |
+| story: Duplicate | /contacts | contacts-duplicates, contacts-merge | done |
+| story: AgentAnswers | /contacts |  | todo-external |
 | story: Calls | /contacts |  | todo-external |
-| story: Access | /contacts | contacts-devices, contacts-sync, contacts-import, contacts-export | partial |
-| control: AccessMatrix.onLevelChange: Agents and clients |  |  | planned |
-| control: AccessMatrix.onLevelChange: Apps on devices |  |  | planned |
-| control: Button.onClick: Merge |  |  | planned |
-| control: Button.onClick: Open audit log |  |  | planned |
+| story: Access | /contacts | contacts-devices, contacts-device-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
+| control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | partial |
+| control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
+| control: Button.onClick: Merge | /contacts | contacts-merge | done |
+| control: Button.onClick: Open audit log | /contacts | contacts-audit | done |
 | control: CallList.onSelect: Calls | /contacts |  | todo-external |
-| control: ContactCard.onAddToDevice |  | contacts-push | planned |
-| control: ContactCard.onCall |  |  | todo-external |
+| control: ContactCard.onAddToDevice | /contacts | contacts-push | done |
+| control: ContactCard.onCall | /contacts |  | todo-external |
 | control: ContactCard.onCopyValue | /contacts | client | done |
 | control: ContactCard.onEdit | /contacts | contacts-update | done |
 | control: ContactCard.onEmail | /contacts | client | done |
-| control: ContactCard.onMessage |  |  | todo-external |
+| control: ContactCard.onMessage | /contacts |  | todo-external |
 | control: ContactList.onSelect: Contacts | /contacts | contacts-get | done |
 | control: IconButton.onClick: New contact | /contacts | contacts-create | done |
 | control: Input.onChange: Search contacts | /contacts | contacts-list | done |
 | control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
-| control: SegmentedControl.onValueChange: Device |  |  | planned |
+| control: SegmentedControl.onValueChange: Device | /contacts | contacts-apps | done |
 | control: SegmentedControl.onValueChange: Filter calls | /contacts |  | todo-external |
-| control: SettingsSelect.onValueChange: Agents may place calls |  |  | planned |
-| control: SettingsSelect.onValueChange: Conflict rule |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
-| control: Switch.onCheckedChange: Block likely spam |  |  | todo-external |
-| control: Switch.onCheckedChange: Let agents answer unknown numbers |  |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may place calls | /contacts |  | todo-external |
+| control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
+| control: Switch.onCheckedChange | /contacts | contacts-device-set | done |
+| control: Switch.onCheckedChange: Block likely spam | /contacts |  | todo-external |
+| control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts |  | todo-external |
 
 ## Pages/Apps data
 
@@ -296,7 +296,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /hosting | link-hosting, link-status, link-asset | partial |
+| story: Default | /hosting | link-hosting, link-status, link-asset | done |
 | story: IntegrationOff | /hosting | link-hosting | done |
 | control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link | /hosting | client | done |
 | control: SegmentedControl.onValueChange: Sort providers | /hosting | link-hosting | done |
@@ -329,55 +329,55 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /mail | mail-accounts-list, mail-messages-list, mail-messages-get | done |
-| story: Aliases |  |  | planned |
-| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync | partial |
+| story: Aliases | /mail | mail-aliases-list, mail-aliases-create, mail-aliases-update, mail-aliases-delete | done |
+| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, mail-accounts-identity, mail-accounts-folders, settings-put | partial |
 | story: EmptyMailbox | /mail | mail-messages-list | done |
 | control: AccountCard.onReconnect | /mail | mail-accounts-update | done |
 | control: AccountCard.onRemove | /mail | mail-accounts-delete | done |
-| control: AliasCard.onCopy |  |  | planned |
-| control: AliasCard.onEnabledChange |  |  | planned |
-| control: AliasCard.onRemove |  |  | planned |
+| control: AliasCard.onCopy | /mail | client | done |
+| control: AliasCard.onEnabledChange | /mail | mail-aliases-update | done |
+| control: AliasCard.onRemove | /mail | mail-aliases-delete | done |
 | control: Button.onClick | /mail | mail-accounts-create | done |
-| control: Button.onClick: Make a new one |  |  | planned |
-| control: Button.onClick: Manage |  |  | planned |
-| control: Button.onClick: Open |  |  | planned |
-| control: Button.onClick: Open logs |  |  | planned |
-| control: Button.onClick: Renew |  |  | planned |
-| control: Button.onClick: Restart |  |  | planned |
-| control: Button.onClick: Turn off alias |  |  | planned |
-| control: Chip.onClick | /mail | mail-send | partial |
-| control: CodeCard.onCopy | /mail | client | done |
-| control: DropdownMenuItem.onSelect: Block a sender |  |  | planned |
+| control: Button.onClick: Make a new one | /mail | mail-aliases-create | done |
+| control: Button.onClick: Manage | /mail | settings-put | done |
+| control: Button.onClick: Open |  |  | todo-external |
+| control: Button.onClick: Open logs |  |  | todo-external |
+| control: Button.onClick: Renew |  |  | todo-external |
+| control: Button.onClick: Restart |  |  | todo-external |
+| control: Button.onClick: Turn off alias | /mail | mail-aliases-update | done |
+| control: Chip.onClick | /mail | mail-send | done |
+| control: CodeCard.onCopy | /mail | codes-list, client | done |
+| control: DropdownMenuItem.onSelect: Block a sender | /mail | mail-blocked-create, mail-aliases-senders | done |
 | control: DropdownMenuItem.onSelect: Edit | /mail | mail-accounts-update | done |
-| control: DropdownMenuItem.onSelect: Folders to sync | /mail | mail-accounts-update | partial |
-| control: DropdownMenuItem.onSelect: Load remote images |  |  | planned |
+| control: DropdownMenuItem.onSelect: Folders to sync | /mail | mail-accounts-folders, mail-accounts-folders-update | done |
+| control: DropdownMenuItem.onSelect: Load remote images | /mail | mail-messages-image | done |
 | control: DropdownMenuItem.onSelect: Mark as unread | /mail | mail-messages-update | done |
-| control: DropdownMenuItem.onSelect: Rename note |  |  | planned |
-| control: DropdownMenuItem.onSelect: Show mail |  |  | planned |
+| control: DropdownMenuItem.onSelect: Rename note | /mail | mail-aliases-update | done |
+| control: DropdownMenuItem.onSelect: Show mail | /mail | mail-messages-list | done |
 | control: DropdownMenuItem.onSelect: Show original | /mail | mail-messages-original | done |
 | control: IconButton.onClick: Archive | /mail | mail-messages-update | done |
 | control: IconButton.onClick: Delete | /mail | mail-messages-delete | done |
 | control: IconButton.onClick: Reply | /mail | mail-send | done |
 | control: IconButton.onClick: Write | /mail | mail-send | done |
-| control: Input.onChange: Find an alias |  |  | planned |
-| control: MailAccountSettings.onChange: Personal · alex@example.com |  |  | planned |
+| control: Input.onChange: Find an alias | /mail | client | done |
+| control: MailAccountSettings.onChange: Personal · alex@example.com | /mail | mail-accounts-identity | done |
 | control: MailComposer.onDiscard | /mail | client | done |
 | control: MailComposer.onSend | /mail | mail-send | done |
 | control: MailFolderList.onSelect: Mailboxes | /mail | mail-messages-list | done |
 | control: MessageList.onSelect: Messages | /mail | mail-messages-get, mail-messages-update | done |
 | control: SegmentedControl.onValueChange: Mail view | /mail | client | done |
-| control: SettingsSelect.onValueChange: Agents may read |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may send |  |  | planned |
-| control: SettingsSelect.onValueChange: Check for new mail |  |  | planned |
-| control: SettingsSelect.onValueChange: DavMail mode |  |  | planned |
-| control: SettingsSelect.onValueChange: Forward aliases to |  |  | planned |
-| control: SettingsSelect.onValueChange: Keep a copy |  |  | planned |
-| control: SettingsSelect.onValueChange: Load remote images |  |  | planned |
-| control: SettingsSelect.onValueChange: Name aliases after |  |  | planned |
-| control: SettingsSelect.onValueChange: Turn off leaking aliases |  |  | planned |
-| control: Switch.onCheckedChange: Make a new alias for every sign-up |  |  | planned |
-| control: Switch.onCheckedChange: Share calendars and contacts |  |  | planned |
-| control: Switch.onCheckedChange: Use codes from mail |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may read | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Agents may send | /mail | settings-put, mail-agent-send | done |
+| control: SettingsSelect.onValueChange: Check for new mail | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: DavMail mode |  |  | todo-external |
+| control: SettingsSelect.onValueChange: Forward aliases to | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Keep a copy | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Load remote images | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Name aliases after | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Turn off leaking aliases | /mail | settings-put | done |
+| control: Switch.onCheckedChange: Make a new alias for every sign-up | /mail | settings-put | done |
+| control: Switch.onCheckedChange: Share calendars and contacts |  |  | todo-external |
+| control: Switch.onCheckedChange: Use codes from mail | /mail | settings-put, codes-list | done |
 
 ## Pages/Internet
 
@@ -430,7 +430,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off | /news | client | done |
 | control: NewsList.onOpen: News | /news | link-news-read | done |
 | control: NewsList.onRetry: News | /news | link-refresh | done |
-| control: SegmentedControl.onValueChange: News filter | /news | link-news | partial |
+| control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
 | control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: Relay with DDNS |  |  | todo-external |
@@ -492,6 +492,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
+| panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
+| panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |
+| panel: popcan.app ID forget (not in the design) | /settings/:tab | link-id-forget | done |
 
 ## Pages/Numbers
 
@@ -499,37 +503,37 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /numbers | numbers-overview, numbers-threads-list, numbers-threads-get | done |
 | story: Conversation | /numbers | numbers-threads-get, numbers-send | done |
-| story: Phishing | /numbers | numbers-threads-get, numbers-block | partial |
-| story: Calls | /numbers | numbers-calls | partial |
-| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create | partial |
+| story: Phishing | /numbers | numbers-threads-get, numbers-block, settings-put | done |
+| story: Calls | /numbers | numbers-calls, settings-put | done |
+| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, settings-put | done |
 | control: Button.onClick | /numbers | numbers-accounts-create | done |
 | control: Button.onClick: Block number | /numbers | numbers-block | done |
-| control: CallList.onCallBack: Recent calls |  |  | todo-external |
+| control: CallList.onCallBack: Recent calls | /numbers |  | todo-external |
 | control: CodeCard.onCopy | /numbers | client | done |
-| control: DropdownMenuItem.onSelect: Add to contacts |  |  | planned |
+| control: DropdownMenuItem.onSelect: Add to contacts | /numbers | contacts-create, numbers-threads-list | done |
 | control: DropdownMenuItem.onSelect: Block number | /numbers | numbers-block | done |
 | control: DropdownMenuItem.onSelect: Mark as unread | /numbers | numbers-threads-update | done |
-| control: DropdownMenuItem.onSelect: Show usage |  |  | planned |
-| control: IconButton.onClick |  |  | todo-external |
+| control: DropdownMenuItem.onSelect: Show usage | /numbers | numbers-usage | done |
+| control: IconButton.onClick | /numbers |  | todo-external |
 | control: LineCard.onEnabledChange | /numbers | numbers-lines-update | done |
-| control: LineCard.onRelease |  |  | planned |
-| control: LineCard.onRouting |  |  | todo-external |
-| control: LineSettings.onChange: US number settings |  |  | planned |
-| control: ReplyComposer.onAssist: Message |  |  | planned |
+| control: LineCard.onRelease | /numbers | numbers-lines-release | done |
+| control: LineCard.onRouting | /numbers |  | todo-external |
+| control: LineSettings.onChange: US number settings | /numbers | numbers-lines-update | done |
+| control: ReplyComposer.onAssist: Message | /numbers | numbers-draft | done |
 | control: ReplyComposer.onSend: Message | /numbers | numbers-send | done |
 | control: ReplyComposer.onValueChange: Message | /numbers | client | done |
 | control: SegmentedControl.onValueChange: Line | /numbers | numbers-threads-list | done |
 | control: SegmentedControl.onValueChange: Numbers view | /numbers | client | done |
-| control: SettingsSelect.onValueChange: Agents may answer |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may call |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may read SMS |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may send SMS |  |  | planned |
-| control: SettingsSelect.onValueChange: Sign-up number |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may answer | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may call | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may read SMS | /numbers | settings-put, numbers-threads-list, numbers-threads-get | done |
+| control: SettingsSelect.onValueChange: Agents may send SMS | /numbers | settings-put, numbers-send | done |
+| control: SettingsSelect.onValueChange: Sign-up number | /numbers | settings-put, numbers-overview | done |
 | control: SmsThreadList.onSelect: Conversations | /numbers | numbers-threads-get, numbers-threads-update | done |
 | control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: Block likely spam |  |  | planned |
+| control: Switch.onCheckedChange: Block likely spam | /numbers | settings-put | done |
 | control: Switch.onCheckedChange: Record calls | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: SIP encryption |  |  | todo-external |
+| control: Switch.onCheckedChange: SIP encryption | /numbers |  | todo-external |
 | control: Switch.onCheckedChange: Voicemail | /numbers |  | todo-external |
 | control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers |  | todo-external |
 

@@ -104,6 +104,19 @@ type CalendarEvent struct {
 	UpdatedAt int64
 }
 
+type Code struct {
+	ID        string
+	Code      string
+	Source    string
+	Ref       string
+	Sender    string
+	App       string
+	DeviceID  string
+	Device    string
+	At        int64
+	ExpiresAt int64
+}
+
 type Contact struct {
 	ID        string
 	Name      string
@@ -124,6 +137,34 @@ type Contact struct {
 	Device    string
 	CreatedAt int64
 	UpdatedAt int64
+	Labels    string
+	Version   int64
+}
+
+type ContactAudit struct {
+	ID        int64
+	At        int64
+	ActorKind string
+	ActorID   string
+	Action    string
+	Target    string
+	Count     int64
+}
+
+type ContactSync struct {
+	Device    string
+	ContactID string
+	LocalID   string
+	Version   int64
+}
+
+type ContactSyncDevice struct {
+	Device   string
+	Enabled  int64
+	Listed   int64
+	DirtyAt  int64
+	SyncedAt int64
+	Error    string
 }
 
 type Device struct {
@@ -232,6 +273,13 @@ type LinkExport struct {
 	CreatedAt int64
 }
 
+type LinkIdentity struct {
+	Slot      int64
+	SecretID  string
+	PopID     string
+	CreatedAt int64
+}
+
 type LinkNewsRead struct {
 	ID     string
 	ReadAt int64
@@ -259,6 +307,47 @@ type MailAccount struct {
 	LastUid      int64
 	CreatedAt    int64
 	UpdatedAt    int64
+	SendAs       string
+}
+
+type MailAlias struct {
+	ID          string
+	Address     string
+	Site        string
+	SiteDomain  string
+	Note        string
+	Creator     string
+	CreatorKind string
+	Enabled     int64
+	Mails       int64
+	Blocked     int64
+	LastAt      int64
+	CreatedAt   int64
+}
+
+type MailAliasSender struct {
+	AliasID string
+	Domain  string
+	Mails   int64
+}
+
+type MailBlocked struct {
+	Sender    string
+	Hits      int64
+	CreatedAt int64
+}
+
+type MailDrop struct {
+	Day     int64
+	Blocked int64
+}
+
+type MailFolder struct {
+	AccountID   string
+	Folder      string
+	Target      string
+	UidValidity int64
+	LastUid     int64
 }
 
 type MailMessage struct {
@@ -286,6 +375,22 @@ type MailMessage struct {
 	Raw         []byte
 	At          int64
 	CreatedAt   int64
+	AliasID     string
+	Leak        int64
+	Receipt     int64
+	Images      string
+}
+
+type MailOutbox struct {
+	ID        string
+	AccountID string
+	Draft     string
+	TokenID   string
+	Status    string
+	Approval  string
+	SentID    string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type NetworkConfig struct {
@@ -444,16 +549,22 @@ type Task struct {
 }
 
 type TelAccount struct {
-	ID        string
-	Provider  string
-	Name      string
-	Account   string
-	SecretID  string
-	PublicKey string
-	HookID    string
-	Error     string
-	CheckedAt int64
-	CreatedAt int64
+	ID              string
+	Provider        string
+	Name            string
+	Account         string
+	SecretID        string
+	PublicKey       string
+	HookID          string
+	Error           string
+	CheckedAt       int64
+	CreatedAt       int64
+	Balance         int64
+	BalanceCurrency string
+	MonthSpend      int64
+	SpendCurrency   string
+	BalanceAt       int64
+	CallsAt         int64
 }
 
 type TelBlocked struct {
@@ -483,6 +594,7 @@ type TelLine struct {
 	Enabled   int64
 	PolledAt  int64
 	CreatedAt int64
+	Sms       int64
 }
 
 type TelMessage struct {
@@ -497,6 +609,28 @@ type TelMessage struct {
 	Source    string
 	At        int64
 	CreatedAt int64
+	Blocked   int64
+	Status    string
+}
+
+type TelPending struct {
+	ID        string
+	LineID    string
+	Peer      string
+	Text      string
+	TokenID   string
+	CreatedAt int64
+}
+
+type TelSpend struct {
+	ID        string
+	AccountID string
+	LineID    string
+	At        int64
+	Cost      int64
+	Currency  string
+	Estimated int64
+	RemoteID  string
 }
 
 type TelThread struct {
@@ -509,6 +643,12 @@ type TelThread struct {
 	Unread   int64
 	HasCode  int64
 	Lure     int64
+}
+
+type TelUnlinked struct {
+	AccountID string
+	Number    string
+	CreatedAt int64
 }
 
 type TrafficPolicy struct {

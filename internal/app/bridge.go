@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -95,6 +96,9 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 		in.Actions = append(in.Actions, a.Title)
 	}
 	_, _ = b.a.Surfaces.Inbox.Notify(ctx, in)
+	if b.a.Surfaces.Codes != nil {
+		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
+	}
 }
 
 type notifyActions struct{ m *fleet.Manager }

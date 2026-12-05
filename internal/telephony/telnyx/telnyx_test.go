@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,8 +28,9 @@ var (
 )
 
 type fake struct {
-	mu   sync.Mutex
-	sent []telephonytest.Sent
+	mu       sync.Mutex
+	sent     []telephonytest.Sent
+	released []string
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +48,14 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.sent = append(f.sent, telephonytest.Sent{From: in["from"], To: in["to"], Text: in["text"]})
 		f.mu.Unlock()
-		_, _ = io.WriteString(w, `{"data":{"id":"40385f64-5717-4562-b3fc-2c963f66afa6","record_type":"message"}}`)
+		_, _ = io.WriteString(w, `{"data":{"id":"40385f64-5717-4562-b3fc-2c963f66afa6","record_type":"message","cost":{"amount":"0.0040","currency":"USD"}}}`)
+	case r.URL.Path == "/v2/balance":
+		_, _ = io.WriteString(w, `{"data":{"balance":"300.00","currency":"USD","credit_limit":"100.00"}}`)
+	case r.URL.Path == "/v2/phone_numbers/1293384261075731499" && r.Method == http.MethodDelete:
+		f.mu.Lock()
+		f.released = append(f.released, "+447700900456")
+		f.mu.Unlock()
+		_, _ = io.WriteString(w, `{"data":{"id":"1293384261075731499","phone_number":"+447700900456"}}`)
 	default:
 		http.NotFound(w, r)
 	}
@@ -89,6 +98,13 @@ func TestConformance(t *testing.T) {
 			},
 			Now:         time.Unix(1_800_000_000, 0),
 			Timestamped: true,
+			Balance:     300_000_000,
+			SendCost:    4_000,
+			Released: func() []string {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				return append([]string(nil), f.released...)
+			},
 		}
 	})
 }
@@ -110,4 +126,29 @@ func FuzzWebhook(f *testing.F) {
 		h := http.Header{"Telnyx-Signature-Ed25519": {sig}, "Telnyx-Timestamp": {ts}}
 		_, _, _ = telnyx.New("", nil).Webhook(t.Context(), telephony.Credentials{Key: pubB64}, telephony.Request{Method: http.MethodPost, Header: h, Body: body}, time.Unix(1_800_000_000, 0))
 	})
+}
+
+func TestPriceLookup(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/messages/msg-1":
+			_, _ = io.WriteString(w, `{"data":{"id":"msg-1","cost":{"amount":"0.0040","currency":"USD"}}}`)
+		case "/v2/messages/msg-2":
+			_, _ = io.WriteString(w, `{"data":{"id":"msg-2","cost":null}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := telnyx.New(srv.URL, srv.Client())
+	cred := telephony.Credentials{Secret: apiKey}
+	if m, ok, err := p.Price(t.Context(), cred, "msg-1"); err != nil || !ok || m != (telephony.Money{Micros: 4_000, Currency: "USD"}) {
+		t.Fatalf("priced: %+v %v %v", m, ok, err)
+	}
+	if _, ok, err := p.Price(t.Context(), cred, "msg-2"); err != nil || ok {
+		t.Fatalf("not priced: %v %v", ok, err)
+	}
+	if _, _, err := p.Price(t.Context(), cred, "../balance"); !errors.Is(err, telephony.ErrInvalid) {
+		t.Fatal(err)
+	}
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import pages from "../vendor/label/pages.json"
 import spec from "./api/openapi.json"
-import { expectedItems, parseCoverage, STATUSES } from "./coverage"
+import { expectedItems, parseCoverage, renderCoverage, STATUSES } from "./coverage"
 import { ROUTES } from "./routes"
 
 const md = await Bun.file(new URL("../../docs/COVERAGE.md", import.meta.url)).text()
@@ -36,4 +36,24 @@ test("done and partial rows name a real route and real API operations", () => {
     }
   }
   expect(bad).toEqual([])
+})
+
+test("rendering keeps panel-only rows and drops stale ones", () => {
+  const page = { file: "x.stories.tsx", title: "Pages/X", stories: ["Default"], controls: [] }
+  const out = renderCoverage(
+    [page],
+    [
+      { page: "Pages/X", item: "story: Default", route: "/x", api: "client", status: "done" },
+      { page: "Pages/X", item: "panel: Extra", route: "/x", api: "op", status: "done" },
+      { page: "Pages/X", item: "story: Gone", route: "/x", api: "op", status: "done" },
+    ],
+    "# H",
+  )
+  expect(out).toContain("| panel: Extra | /x | op | done |")
+  expect(out).not.toContain("Gone")
+})
+
+test("docs/COVERAGE.md is what the renderer writes", () => {
+  const header = md.slice(0, md.indexOf("\n## "))
+  expect(renderCoverage(pages, rows, header)).toBe(md)
 })

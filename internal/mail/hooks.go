@@ -33,6 +33,7 @@ func (s *Service) Receive(ctx context.Context, hookID string, h mailparse.Hook) 
 		return false, ErrHookUnknown
 	}
 	var raw []byte
+	var raws [][]byte
 	switch r.HookProvider {
 	case "raw":
 		raw, err = mailparse.Raw(h)
@@ -40,6 +41,10 @@ func (s *Service) Receive(ctx context.Context, hookID string, h mailparse.Hook) 
 		raw, err = mailparse.SendGrid(h)
 	case "postmark":
 		raw, err = mailparse.Postmark(h)
+	case "mailjet":
+		raw, err = mailparse.Mailjet(h)
+	case "brevo":
+		raws, err = mailparse.Brevo(h)
 	case "mailgun":
 		key, kerr := s.secrets.Value(ctx, r.HookSecretID, readerName)
 		if kerr != nil {
@@ -56,17 +61,20 @@ func (s *Service) Receive(ctx context.Context, hookID string, h mailparse.Hook) 
 	if err != nil {
 		return false, err
 	}
-	id, err := s.ingest(ctx, r, raw, "hook", FolderInbox, false)
+	if raws == nil {
+		raws = [][]byte{raw}
+	}
+	n, err := s.receiveMany(ctx, r, raws)
 	if err != nil {
 		return false, err
 	}
 	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
-	if id != "" {
+	if n > 0 {
 		s.prune(ctx)
-		s.notify(ctx, 1)
-		s.log.Info("mail received", "account", r.ID, "source", r.HookProvider)
+		s.notify(ctx, n)
+		s.log.Info("mail received", "account", r.ID, "source", r.HookProvider, "count", n)
 	}
-	return id != "", nil
+	return n > 0, nil
 }
 
 func (s *Service) HookHandler() http.Handler {

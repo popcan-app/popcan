@@ -27,6 +27,11 @@ type Env struct {
 	Now         time.Time
 	Timestamped bool
 	Seed        func(m telephony.Message)
+	Strip       func(r telephony.Request) telephony.Request
+	SeedCall    func(c telephony.Call)
+	Released    func() []string
+	Balance     int64
+	SendCost    int64
 }
 
 func one(t *testing.T, evs []telephony.Event) telephony.Message {
@@ -35,6 +40,17 @@ func one(t *testing.T, evs []telephony.Event) telephony.Message {
 		t.Fatalf("events: %+v", evs)
 	}
 	return *evs[0].Message
+}
+
+func stripHeaders(r telephony.Request) telephony.Request {
+	h := http.Header{}
+	for k, v := range r.Header {
+		if strings.EqualFold(k, "Content-Type") {
+			h[k] = v
+		}
+	}
+	r.Header = h
+	return r
 }
 
 func Run(t *testing.T, factory func(t *testing.T) Env) {
@@ -84,6 +100,9 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 		if len(e.Sent()) != 1 {
 			t.Fatal("invalid sends reached the provider")
 		}
+		if e.SendCost > 0 && m.Cost.Micros != e.SendCost {
+			t.Fatalf("cost %+v, want %d", m.Cost, e.SendCost)
+		}
 	})
 	t.Run("Inbound", func(t *testing.T) {
 		e := factory(t)
@@ -111,15 +130,9 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 			r.Body = bytes.Replace(r.Body, []byte("739204"), []byte("000000"), 1)
 			return r
 		}
-		strip := func(r telephony.Request) telephony.Request {
-			h := http.Header{}
-			for k, v := range r.Header {
-				if strings.EqualFold(k, "Content-Type") {
-					h[k] = v
-				}
-			}
-			r.Header = h
-			return r
+		strip := e.Strip
+		if strip == nil {
+			strip = stripHeaders
 		}
 		cases := map[string]struct {
 			req  telephony.Request
@@ -178,6 +191,85 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 			t.Fatalf("poll: %+v", got)
 		}
 		if _, err := p.Poll(ctx, e.Bad, e.Number, e.Now); !errors.Is(err, telephony.ErrAuth) {
+			t.Fatalf("bad credentials: %v", err)
+		}
+	})
+	t.Run("Calls", func(t *testing.T) {
+		e := factory(t)
+		cl, ok := e.Provider.(telephony.CallLister)
+		if !ok {
+			t.Skip("provider lists no calls")
+		}
+		if e.SeedCall == nil {
+			t.Fatal("env has no SeedCall")
+		}
+		e.SeedCall(telephony.Call{RemoteID: "c1", From: "+15550150", To: e.Number, At: e.Now.Add(-time.Hour), Duration: 52 * time.Second, Direction: telephony.In, Status: telephony.CallCompleted})
+		e.SeedCall(telephony.Call{RemoteID: "c2", From: e.Number, To: "+15550142", At: e.Now.Add(-30 * time.Minute), Direction: telephony.Out, Status: telephony.CallMissed})
+		got, err := cl.Calls(ctx, e.Cred, e.Now.Add(-2*time.Hour), e.Now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("calls: %+v", got)
+		}
+		in, out := got[0], got[1]
+		if in.RemoteID == "" || in.Direction != telephony.In || in.From != "+15550150" || in.To != e.Number || in.Duration != 52*time.Second || in.Status != telephony.CallCompleted {
+			t.Fatalf("inbound call: %+v", in)
+		}
+		if out.RemoteID == "" || out.Direction != telephony.Out || out.To != "+15550142" || out.From != e.Number || out.Status == telephony.CallCompleted {
+			t.Fatalf("outbound call: %+v", out)
+		}
+		if _, err := cl.Calls(ctx, e.Bad, e.Now.Add(-2*time.Hour), e.Now); !errors.Is(err, telephony.ErrAuth) {
+			t.Fatalf("bad credentials: %v", err)
+		}
+	})
+	t.Run("Release", func(t *testing.T) {
+		e := factory(t)
+		r, ok := e.Provider.(telephony.Releaser)
+		if !ok {
+			t.Skip("provider cannot release numbers")
+		}
+		if e.Released == nil {
+			t.Fatal("env has no Released")
+		}
+		nums, err := e.Provider.Numbers(ctx, e.Cred)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(nums, func(n telephony.Number) bool { return n.Number == e.Number })
+		if i < 0 {
+			t.Fatal("number missing")
+		}
+		if err := r.Release(ctx, e.Bad, nums[i]); !errors.Is(err, telephony.ErrAuth) {
+			t.Fatalf("bad credentials: %v", err)
+		}
+		if len(e.Released()) != 0 {
+			t.Fatal("released with bad credentials")
+		}
+		if err := r.Release(ctx, e.Cred, telephony.Number{Number: "not a number"}); err == nil {
+			t.Fatal("released an invalid number")
+		}
+		if err := r.Release(ctx, e.Cred, nums[i]); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.Released(); len(got) != 1 || telephony.Normalize(got[0]) != e.Number {
+			t.Fatalf("released %v", got)
+		}
+	})
+	t.Run("Balance", func(t *testing.T) {
+		e := factory(t)
+		a, ok := e.Provider.(telephony.Accountant)
+		if !ok {
+			t.Skip("provider reports no balance")
+		}
+		b, err := a.Balance(ctx, e.Cred, e.Now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Balance == 0 || b.Balance.Micros != e.Balance {
+			t.Fatalf("balance %+v, want %d", b, e.Balance)
+		}
+		if _, err := a.Balance(ctx, e.Bad, e.Now); !errors.Is(err, telephony.ErrAuth) {
 			t.Fatalf("bad credentials: %v", err)
 		}
 	})

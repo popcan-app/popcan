@@ -330,6 +330,7 @@ type LinkStatus struct {
 	Hosting           bool   `json:"hosting"`
 	Pinned            bool   `json:"pinned"`
 	Identity          bool   `json:"identity"`
+	ID                string `json:"id,omitempty"`
 	ShortID           string `json:"shortId,omitempty"`
 	BundleVersion     int64  `json:"bundleVersion"`
 	FetchedAt         int64  `json:"fetchedAt,omitempty"`
@@ -345,6 +346,7 @@ func (s *Service) Status(ctx context.Context) LinkStatus {
 	out := LinkStatus{Enabled: sw.Enabled, News: sw.news(), Achievements: sw.achievements(), Hosting: sw.hosting(), Pinned: s.pinned()}
 	if signer, err := s.signer(ctx); err == nil {
 		out.Identity = true
+		out.ID = signer.ID()
 		out.ShortID = shortID(signer.ID())
 	}
 	if b != nil {
@@ -380,6 +382,9 @@ func (s *Service) Forget(ctx context.Context) error {
 	}
 	if s.opt.Assets != nil {
 		s.opt.Assets.Clear()
+	}
+	if k, ok := s.opt.Identity.(IdentityStore); ok {
+		return k.Forget(ctx)
 	}
 	return nil
 }

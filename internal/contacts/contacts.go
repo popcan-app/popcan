@@ -10,6 +10,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ids"
@@ -25,12 +26,16 @@ var (
 	ErrInvalid     = errors.New("contacts: invalid contact")
 	ErrFull        = errors.New("contacts: the address book is full")
 	ErrUnavailable = errors.New("contacts: device sync is not available")
+	ErrForbidden   = errors.New("contacts: not allowed")
 )
 
 const (
-	MaxContacts = 20000
-	idPrefix    = "ct_"
-	maxValues   = 20
+	MaxContacts    = 20000
+	MaxLabels      = 50
+	FavoritesGroup = "Favorites"
+	idPrefix       = "ct_"
+	maxValues      = 20
+	maxLabel       = 60
 )
 
 type ContactValue struct {
@@ -49,6 +54,7 @@ type ContactInput struct {
 	Phones    []ContactValue `json:"phones,omitempty" maxItems:"20"`
 	Emails    []ContactValue `json:"emails,omitempty" maxItems:"20"`
 	Addresses []ContactValue `json:"addresses,omitempty" maxItems:"20"`
+	Labels    []string       `json:"labels,omitempty" maxItems:"50"`
 	Favorite  bool           `json:"favorite,omitempty"`
 }
 
@@ -64,9 +70,12 @@ type ContactItem struct {
 	Phones    []ContactValue `json:"phones"`
 	Emails    []ContactValue `json:"emails"`
 	Addresses []ContactValue `json:"addresses"`
+	Labels    []string       `json:"labels"`
 	Favorite  bool           `json:"favorite"`
 	Source    string         `json:"source" enum:"local,import,device"`
 	Device    string         `json:"device,omitempty"`
+	Devices   []string       `json:"devices"`
+	Version   int64          `json:"version"`
 	Created   int64          `json:"created"`
 	Updated   int64          `json:"updated"`
 }
@@ -87,32 +96,66 @@ type ContactSyncResult struct {
 	Added   int `json:"added"`
 	Updated int `json:"updated"`
 	Removed int `json:"removed"`
-}
-
-type ContactDevice struct {
-	Device string `json:"device"`
-	Count  int    `json:"count"`
-}
-
-type DeviceBook struct {
-	Device string
-	Cards  []vcard.Card
-}
-
-type Sync interface {
-	Pull(ctx context.Context) ([]DeviceBook, error)
-	Push(ctx context.Context, device string, card vcard.Card) error
+	Pushed  int `json:"pushed"`
+	Kept    int `json:"kept"`
 }
 
 type Service struct {
-	st   *store.Store
-	now  func() time.Time
-	sync Sync
+	st      *store.Store
+	now     func() time.Time
+	setting func(ctx context.Context, key string) string
+	syncMu  sync.RWMutex
+	sync    Sync
 }
 
-func New(st *store.Store, now func() time.Time) *Service { return &Service{st: st, now: now} }
+func New(st *store.Store, now func() time.Time) *Service {
+	return &Service{st: st, now: now, setting: func(context.Context, string) string { return "" }}
+}
 
-func (s *Service) SetSync(sy Sync) { s.sync = sy }
+func (s *Service) SetSync(sy Sync) {
+	s.syncMu.Lock()
+	s.sync = sy
+	s.syncMu.Unlock()
+}
+
+func (s *Service) SetSettings(get func(ctx context.Context, key string) string) { s.setting = get }
+
+func (s *Service) syncer() Sync {
+	s.syncMu.RLock()
+	defer s.syncMu.RUnlock()
+	return s.sync
+}
+
+func (s *Service) changed() {
+	if sy := s.syncer(); sy != nil {
+		sy.Kick()
+	}
+}
+
+func cleanLabels(in []string) []string {
+	out := make([]string, 0, min(len(in), MaxLabels))
+	for _, l := range in {
+		l = textcap.Line(l, maxLabel)
+		if l != "" && len(out) < MaxLabels && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func labelsJSON(v []string) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func labelsOf(s string) []string {
+	var out []string
+	_ = json.Unmarshal([]byte(s), &out)
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
 
 func cleanValues(in []ContactValue, n int) []ContactValue {
 	out := make([]ContactValue, 0, min(len(in), maxValues))
@@ -137,6 +180,7 @@ func clean(in ContactInput) (ContactInput, error) {
 	in.Phones = cleanValues(in.Phones, 80)
 	in.Emails = cleanValues(in.Emails, 320)
 	in.Addresses = cleanValues(in.Addresses, 1000)
+	in.Labels = cleanLabels(in.Labels)
 	if in.Name == "" {
 		in.Name = strings.TrimSpace(in.Given + " " + in.Family)
 	}
@@ -154,6 +198,7 @@ func searchText(in ContactInput) string {
 	for _, v := range in.Emails {
 		parts = append(parts, v.Value)
 	}
+	parts = append(parts, in.Labels...)
 	return strings.ToLower(strings.Join(parts, " "))
 }
 
@@ -186,8 +231,8 @@ func values(s string) []ContactValue {
 func toItem(r db.Contact) ContactItem {
 	return ContactItem{
 		ID: r.ID, Name: r.Name, Given: r.Given, Family: r.Family, Org: r.Org, Title: r.Title, Note: r.Note, Birthday: r.Birthday,
-		Phones: values(r.Phones), Emails: values(r.Emails), Addresses: values(r.Addresses), Favorite: r.Favorite == 1,
-		Source: r.Source, Device: r.Device, Created: r.CreatedAt, Updated: r.UpdatedAt,
+		Phones: values(r.Phones), Emails: values(r.Emails), Addresses: values(r.Addresses), Labels: labelsOf(r.Labels), Favorite: r.Favorite == 1,
+		Source: r.Source, Device: r.Device, Devices: []string{}, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
 	}
 }
 
@@ -199,19 +244,27 @@ func b2i(b bool) int64 {
 }
 
 func (s *Service) insert(ctx context.Context, q *db.Queries, in ContactInput, uid, source, device string) (string, error) {
-	n, err := q.ContactCount(ctx)
-	if err != nil {
-		return "", err
+	return s.insertCounted(ctx, q, in, uid, source, device, nil)
+}
+
+func (s *Service) insertCounted(ctx context.Context, q *db.Queries, in ContactInput, uid, source, device string, count *int64) (string, error) {
+	if count == nil {
+		n, err := q.ContactCount(ctx)
+		if err != nil {
+			return "", err
+		}
+		count = &n
 	}
-	if n >= MaxContacts {
+	if *count >= MaxContacts {
 		return "", ErrFull
 	}
+	*count++
 	id := ids.New(idPrefix)
 	at := s.now().Unix()
 	return id, q.ContactInsert(ctx, db.ContactInsertParams{
 		ID: id, Name: in.Name, SortKey: sortKey(in.Name), Search: searchText(in), Given: in.Given, Family: in.Family, Org: in.Org, Title: in.Title,
 		Note: in.Note, Birthday: in.Birthday, Phones: asJSON(in.Phones), Emails: asJSON(in.Emails), Addresses: asJSON(in.Addresses),
-		Favorite: b2i(in.Favorite), Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at,
+		Labels: labelsJSON(in.Labels), Favorite: b2i(in.Favorite), Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at,
 	})
 }
 
@@ -219,7 +272,7 @@ func (s *Service) update(ctx context.Context, q *db.Queries, id string, in Conta
 	return q.ContactUpdate(ctx, db.ContactUpdateParams{
 		Name: in.Name, SortKey: sortKey(in.Name), Search: searchText(in), Given: in.Given, Family: in.Family, Org: in.Org, Title: in.Title,
 		Note: in.Note, Birthday: in.Birthday, Phones: asJSON(in.Phones), Emails: asJSON(in.Emails), Addresses: asJSON(in.Addresses),
-		Favorite: b2i(in.Favorite), UpdatedAt: s.now().Unix(), ID: id,
+		Labels: labelsJSON(in.Labels), Favorite: b2i(in.Favorite), UpdatedAt: s.now().Unix(), ID: id,
 	})
 }
 
@@ -232,6 +285,7 @@ func (s *Service) Create(ctx context.Context, in ContactInput) (ContactItem, err
 	if err != nil {
 		return ContactItem{}, err
 	}
+	s.changed()
 	return s.Get(ctx, id)
 }
 
@@ -246,7 +300,11 @@ func (s *Service) Get(ctx context.Context, id string) (ContactItem, error) {
 	if err != nil {
 		return ContactItem{}, err
 	}
-	return toItem(r), nil
+	it := toItem(r)
+	if devs, err := s.st.Q.ContactSyncDevicesOf(ctx, id); err == nil {
+		it.Devices = devs
+	}
+	return it, nil
 }
 
 func (s *Service) Update(ctx context.Context, id string, in ContactInput) (ContactItem, error) {
@@ -260,6 +318,7 @@ func (s *Service) Update(ctx context.Context, id string, in ContactInput) (Conta
 	if err := s.update(ctx, s.st.Q, id, in); err != nil {
 		return ContactItem{}, err
 	}
+	s.changed()
 	return s.Get(ctx, id)
 }
 
@@ -267,7 +326,11 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if _, err := s.Get(ctx, id); err != nil {
 		return err
 	}
-	return s.st.Q.ContactDelete(ctx, id)
+	if err := s.st.Q.ContactDelete(ctx, id); err != nil {
+		return err
+	}
+	s.changed()
+	return nil
 }
 
 func encodeCursor(key, id string) string {
@@ -290,16 +353,30 @@ func decodeCursor(c string) (string, string, bool) {
 }
 
 func (s *Service) List(ctx context.Context, q string, favorites bool, cursor string, limit int) (ContactListResult, error) {
+	return s.ListIn(ctx, Everything, q, favorites, cursor, limit)
+}
+
+func (s *Service) ListIn(ctx context.Context, sc Scope, q string, favorites bool, cursor string, limit int) (ContactListResult, error) {
+	if sc.Level == LevelNone {
+		return ContactListResult{}, ErrForbidden
+	}
 	key, after, ok := decodeCursor(cursor)
 	if !ok {
 		return ContactListResult{}, ErrInvalid
 	}
 	lim := page.Limit(limit)
-	rows, err := s.st.Q.ContactList(ctx, db.ContactListParams{Q: strings.ToLower(textcap.Line(q, 100)), Favorites: b2i(favorites), AfterKey: key, AfterID: after, Lim: int64(lim) + 1})
+	scoped := sc.Level != LevelAll
+	rows, err := s.st.Q.ContactList(ctx, db.ContactListParams{
+		Q: strings.ToLower(textcap.Line(q, 100)), Favorites: b2i(favorites), Scoped: b2i(scoped), Shared: sc.shared(),
+		AfterKey: key, AfterID: after, Lim: int64(lim) + 1,
+	})
 	if err != nil {
 		return ContactListResult{}, err
 	}
 	total, _ := s.st.Q.ContactCount(ctx)
+	if scoped {
+		total, _ = s.st.Q.ContactCountScoped(ctx, sc.shared())
+	}
 	res := ContactListResult{Items: make([]ContactItem, 0, len(rows)), Total: int(total)}
 	if len(rows) > lim {
 		rows = rows[:lim]
@@ -361,7 +438,7 @@ func (s *Service) upsert(ctx context.Context, q *db.Queries, c vcard.Card, sourc
 	uid := cardUID(c)
 	cur, err := q.ContactByUID(ctx, db.ContactByUIDParams{Source: source, Device: device, Uid: uid})
 	if err == nil {
-		in.Favorite = cur.Favorite == 1
+		in.Favorite, in.Labels = cur.Favorite == 1, labelsOf(cur.Labels)
 		return cur.ID, false, s.update(ctx, q, cur.ID, in)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -393,97 +470,31 @@ func (s *Service) Import(ctx context.Context, vcf []byte) (ContactImportResult, 
 		}
 		return nil
 	})
+	if err == nil {
+		s.changed()
+	}
 	return res, err
 }
 
 func (s *Service) Export(ctx context.Context) ([]byte, error) {
+	b, _, err := s.ExportIn(ctx, Everything)
+	return b, err
+}
+
+func (s *Service) ExportIn(ctx context.Context, sc Scope) ([]byte, int, error) {
+	if sc.Level == LevelNone {
+		return nil, 0, ErrForbidden
+	}
 	rows, err := s.st.Q.ContactAll(ctx, MaxContacts)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	cards := make([]vcard.Card, 0, len(rows))
 	for _, r := range rows {
-		cards = append(cards, toCard(toItem(r)))
-	}
-	return vcard.Encode(cards), nil
-}
-
-func (s *Service) Devices(ctx context.Context) ([]ContactDevice, error) {
-	rows, err := s.st.Q.ContactDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ContactDevice, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, ContactDevice{Device: r.Device, Count: int(r.N)})
-	}
-	return out, nil
-}
-
-func (s *Service) SyncNow(ctx context.Context) (ContactSyncResult, error) {
-	if s.sync == nil {
-		return ContactSyncResult{}, ErrUnavailable
-	}
-	books, err := s.sync.Pull(ctx)
-	if err != nil {
-		return ContactSyncResult{}, ErrUnavailable
-	}
-	slices.SortFunc(books, func(a, b DeviceBook) int { return strings.Compare(a.Device, b.Device) })
-	var res ContactSyncResult
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		for _, b := range books {
-			device := textcap.Line(b.Device, 100)
-			if device == "" {
-				continue
-			}
-			res.Devices++
-			seen := map[string]bool{}
-			for i, c := range b.Cards {
-				if i >= MaxContacts {
-					break
-				}
-				id, added, err := s.upsert(ctx, q, c, "device", device)
-				if err != nil {
-					return err
-				}
-				if id == "" {
-					continue
-				}
-				seen[id] = true
-				if added {
-					res.Added++
-				} else {
-					res.Updated++
-				}
-			}
-			old, err := q.ContactDeviceIDs(ctx, device)
-			if err != nil {
-				return err
-			}
-			for _, o := range old {
-				if !seen[o.ID] {
-					if err := q.ContactDelete(ctx, o.ID); err != nil {
-						return err
-					}
-					res.Removed++
-				}
-			}
+		it := toItem(r)
+		if sc.Allows(it) {
+			cards = append(cards, toCard(it))
 		}
-		return nil
-	})
-	return res, err
-}
-
-func (s *Service) PushToDevice(ctx context.Context, id, device string) error {
-	if s.sync == nil {
-		return ErrUnavailable
 	}
-	it, err := s.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.sync.Push(ctx, textcap.Line(device, 100), toCard(it)); err != nil {
-		return ErrUnavailable
-	}
-	return nil
+	return vcard.Encode(cards), len(cards), nil
 }

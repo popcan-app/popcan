@@ -64,7 +64,7 @@ func (p *Provider) do(ctx context.Context, cred telephony.Credentials, method, p
 	if err := telephony.StatusErr(code); err != nil {
 		return err
 	}
-	if json.Unmarshal(b, out) != nil {
+	if out != nil && json.Unmarshal(b, out) != nil {
 		return telephony.ErrProvider
 	}
 	return nil
@@ -107,13 +107,84 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	}
 	var out struct {
 		Data struct {
-			ID string `json:"id"`
+			ID   string  `json:"id"`
+			Cost *amount `json:"cost"`
 		} `json:"data"`
 	}
 	if err := p.do(ctx, cred, http.MethodPost, "/v2/messages", map[string]string{"from": from, "to": to, "text": text}, &out); err != nil {
 		return telephony.Message{}, err
 	}
-	return telephony.Message{RemoteID: textcap.Line(out.Data.ID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}, nil
+	m := telephony.Message{RemoteID: textcap.Line(out.Data.ID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}
+	m.Cost, _ = cost(out.Data.Cost)
+	return m, nil
+}
+
+type amount struct {
+	Amount   string `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+func cost(a *amount) (telephony.Money, bool) {
+	if a == nil {
+		return telephony.Money{}, false
+	}
+	c, ok := telephony.ParseMoney(a.Amount, a.Currency)
+	if !ok || c.Currency == "" {
+		return telephony.Money{}, false
+	}
+	return c.Abs(), true
+}
+
+func (p *Provider) Price(ctx context.Context, cred telephony.Credentials, remoteID string) (telephony.Money, bool, error) {
+	if !validID(remoteID) {
+		return telephony.Money{}, false, telephony.ErrInvalid
+	}
+	var out struct {
+		Data struct {
+			Cost *amount `json:"cost"`
+		} `json:"data"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, "/v2/messages/"+remoteID, nil, &out); err != nil {
+		return telephony.Money{}, false, err
+	}
+	c, ok := cost(out.Data.Cost)
+	return c, ok, nil
+}
+
+func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ time.Time) (telephony.Balance, error) {
+	var out struct {
+		Data struct {
+			Balance  string `json:"balance"`
+			Currency string `json:"currency"`
+		} `json:"data"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, "/v2/balance", nil, &out); err != nil {
+		return telephony.Balance{}, err
+	}
+	b, ok := telephony.ParseMoney(out.Data.Balance, out.Data.Currency)
+	if !ok {
+		return telephony.Balance{}, telephony.ErrProvider
+	}
+	return telephony.Balance{Balance: b}, nil
+}
+
+func validID(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Provider) Release(ctx context.Context, cred telephony.Credentials, n telephony.Number) error {
+	if !strings.HasPrefix(telephony.Normalize(n.Number), "+") || !validID(n.RemoteID) {
+		return telephony.ErrInvalid
+	}
+	return p.do(ctx, cred, http.MethodDelete, "/v2/phone_numbers/"+n.RemoteID, nil, nil)
 }
 
 type event struct {

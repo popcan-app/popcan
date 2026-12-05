@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,10 +123,108 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	if f := telephony.Normalize(from); strings.HasPrefix(f, "+") {
 		params.Set("caller_id", f)
 	}
-	if err := p.call(ctx, cred, http.MethodPost, "/v1/sms/send/", params, nil); err != nil {
+	var out struct {
+		Cost     telephony.Amount `json:"cost"`
+		Currency string           `json:"currency"`
+	}
+	if err := p.call(ctx, cred, http.MethodPost, "/v1/sms/send/", params, &out); err != nil {
 		return telephony.Message{}, err
 	}
-	return telephony.Message{From: telephony.Normalize(from), To: to, Text: text, At: time.Now(), Direction: telephony.Out}, nil
+	m := telephony.Message{From: telephony.Normalize(from), To: to, Text: text, At: time.Now(), Direction: telephony.Out}
+	if c, ok := telephony.ParseMoney(string(out.Cost), out.Currency); ok {
+		m.Cost = c.Abs()
+	}
+	return m, nil
+}
+
+func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, now time.Time) (telephony.Balance, error) {
+	var bal struct {
+		Balance  telephony.Amount `json:"balance"`
+		Currency string           `json:"currency"`
+	}
+	if err := p.call(ctx, cred, http.MethodGet, "/v1/info/balance/", nil, &bal); err != nil {
+		return telephony.Balance{}, err
+	}
+	b, ok := telephony.ParseMoney(string(bal.Balance), bal.Currency)
+	if !ok {
+		return telephony.Balance{}, telephony.ErrProvider
+	}
+	out := telephony.Balance{Balance: b}
+	start := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+	var spend struct {
+		Cost     telephony.Amount `json:"cost"`
+		Currency string           `json:"currency"`
+	}
+	q := url.Values{"start": {start.Format(statTime)}, "end": {now.UTC().Format(statTime)}, "cost_only": {"1"}}
+	if err := p.call(ctx, cred, http.MethodGet, "/v1/statistics/", q, &spend); err == nil {
+		if m, ok := telephony.ParseMoney(string(spend.Cost), spend.Currency); ok {
+			out.MonthSpend, out.HasSpend = m.Abs(), true
+		}
+	}
+	return out, nil
+}
+
+const (
+	statTime = "2006-01-02 15:04:05"
+	maxStats = 30 * 24 * time.Hour
+)
+
+type pbxCall struct {
+	CallID      telephony.Amount `json:"call_id"`
+	PbxCallID   string           `json:"pbx_call_id"`
+	CallStart   string           `json:"callstart"`
+	Clid        telephony.Amount `json:"clid"`
+	Destination telephony.Amount `json:"destination"`
+	Disposition string           `json:"disposition"`
+	Seconds     telephony.Amount `json:"seconds"`
+}
+
+func disposition(s string) telephony.CallStatus {
+	switch s {
+	case "answered":
+		return telephony.CallCompleted
+	case "busy":
+		return telephony.CallBusy
+	case "no answer", "cancel":
+		return telephony.CallMissed
+	}
+	return telephony.CallFailed
+}
+
+func (p *Provider) Calls(ctx context.Context, cred telephony.Credentials, since, now time.Time) ([]telephony.Call, error) {
+	if now.Sub(since) > maxStats {
+		since = now.Add(-maxStats)
+	}
+	var all []telephony.Call
+	for _, kind := range []string{"in", "out"} {
+		var out struct {
+			Stats []pbxCall `json:"stats"`
+		}
+		q := url.Values{"start": {since.UTC().Format(statTime)}, "end": {now.UTC().Format(statTime)}, "version": {"2"}, "call_type": {kind}, "limit": {"1000"}}
+		if err := p.call(ctx, cred, http.MethodGet, "/v1/statistics/pbx/", q, &out); err != nil {
+			return nil, err
+		}
+		dir := telephony.In
+		if kind == "out" {
+			dir = telephony.Out
+		}
+		for _, c := range out.Stats {
+			id := textcap.Line(c.PbxCallID, 64)
+			if id == "" {
+				id = textcap.Line(string(c.CallID), 64)
+			}
+			at, err := time.ParseInLocation(statTime, c.CallStart, time.UTC)
+			if id == "" || err != nil || at.Before(since) {
+				continue
+			}
+			secs, _ := strconv.Atoi(string(c.Seconds))
+			all = append(all, telephony.Call{
+				RemoteID: "zd-" + id, From: telephony.Normalize(string(c.Clid)), To: telephony.Normalize(string(c.Destination)), At: at,
+				Duration: time.Duration(min(max(secs, 0), 86400)) * time.Second, Direction: dir, Status: disposition(c.Disposition),
+			})
+		}
+	}
+	return telephony.SortCalls(all), nil
 }
 
 type smsResult struct {
