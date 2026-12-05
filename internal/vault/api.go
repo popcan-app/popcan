@@ -118,6 +118,17 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			}
 			return &struct{ Body StashOTP }{Body: v}, nil
 		})
+	api.Register(s, op("stash-duplicate", http.MethodPost, "/api/v1/stash/{id}/duplicate", "Copy an entry with its sealed values (owner session only)", "stash.write"),
+		func(ctx context.Context, in *idIn) (*struct{ Body StashEntry }, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("owner only")
+			}
+			e, err := svc.Duplicate(ctx, in.ID, actorOf(ctx))
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body StashEntry }{Body: e}, nil
+		})
 	importOp := op("stash-import", http.MethodPost, "/api/v1/stash/import", "Import logins from a CSV export (owner session only)", "stash.write")
 	importOp.MaxBodyBytes = 3 << 20
 	api.Register(s, importOp,

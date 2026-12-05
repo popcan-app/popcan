@@ -87,9 +87,10 @@ type StashMeta struct {
 }
 
 type secret struct {
-	Value  string       `json:"value"`
-	CVC    string       `json:"cvc,omitempty"`
-	Fields []StashField `json:"fields,omitempty"`
+	Value   string        `json:"value"`
+	CVC     string        `json:"cvc,omitempty"`
+	Fields  []StashField  `json:"fields,omitempty"`
+	Persona *StashPersona `json:"persona,omitempty"`
 }
 
 type StashActor struct {
@@ -129,29 +130,32 @@ type StashEntry struct {
 	Snippet  string        `json:"snippet"`
 	Created  int64         `json:"createdAt"`
 	HasValue bool          `json:"hasValue"`
+	Persona  *StashPersona `json:"persona,omitempty" doc:"Sensitive values are blank"`
 }
 
 type StashSecret struct {
-	Value    string       `json:"value"`
-	CVC      string       `json:"cvc,omitempty"`
-	Fields   []StashField `json:"fields,omitempty"`
-	Ref      string       `json:"ref,omitempty"`
-	Resolved bool         `json:"resolved"`
+	Value    string        `json:"value"`
+	CVC      string        `json:"cvc,omitempty"`
+	Fields   []StashField  `json:"fields,omitempty"`
+	Persona  *StashPersona `json:"persona,omitempty"`
+	Ref      string        `json:"ref,omitempty"`
+	Resolved bool          `json:"resolved"`
 }
 
 type StashInput struct {
-	Kind     Kind         `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
-	Name     string       `json:"name" maxLength:"200"`
-	Slug     string       `json:"slug,omitempty" maxLength:"64"`
-	Username string       `json:"username,omitempty" maxLength:"300"`
-	Value    *string      `json:"value,omitempty" maxLength:"16384"`
-	CVC      *string      `json:"cvc,omitempty" maxLength:"8"`
-	Fields   []StashField `json:"fields,omitempty" maxItems:"32"`
-	Note     string       `json:"note,omitempty" maxLength:"2000"`
-	Meta     *StashMeta   `json:"meta,omitempty"`
-	Sites    []string     `json:"sites,omitempty" maxItems:"32"`
-	Apps     []string     `json:"apps,omitempty" maxItems:"32"`
-	Devices  []string     `json:"devices,omitempty" maxItems:"32"`
+	Kind     Kind          `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Name     string        `json:"name" maxLength:"200"`
+	Slug     string        `json:"slug,omitempty" maxLength:"64"`
+	Username string        `json:"username,omitempty" maxLength:"300"`
+	Value    *string       `json:"value,omitempty" maxLength:"16384"`
+	CVC      *string       `json:"cvc,omitempty" maxLength:"8"`
+	Fields   []StashField  `json:"fields,omitempty" maxItems:"32"`
+	Persona  *StashPersona `json:"persona,omitempty"`
+	Note     string        `json:"note,omitempty" maxLength:"2000"`
+	Meta     *StashMeta    `json:"meta,omitempty"`
+	Sites    []string      `json:"sites,omitempty" maxItems:"32"`
+	Apps     []string      `json:"apps,omitempty" maxItems:"32"`
+	Devices  []string      `json:"devices,omitempty" maxItems:"32"`
 }
 
 type Env func(string) string
@@ -321,6 +325,10 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 		return "", ErrSlugTaken
 	}
 	sec := secret{Fields: cleanFields(in.Fields)}
+	if in.Kind == KindPersona && in.Persona != nil {
+		p := cleanPersona(*in.Persona)
+		sec.Persona = &p
+	}
 	ref := ""
 	if in.Value != nil {
 		if IsRef(*in.Value) {
@@ -338,12 +346,15 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	if err := s.checkValue(in.Kind, sec.Value, ref); err != nil {
 		return "", err
 	}
+	if in.Kind == KindCard && ref == "" && sec.Value != "" {
+		sec.Value, _ = cardDigits(sec.Value)
+	}
 	id := ids.New("stash_")
 	sealed, err := s.sealSecret(id, sec)
 	if err != nil {
 		return "", err
 	}
-	meta := normalizeMeta(in.Meta, in.Kind)
+	meta := cardFromNumber(normalizeMeta(in.Meta, in.Kind), sec.Value)
 	now := s.now().Unix()
 	if err := q.StashInsert(ctx, db.StashInsertParams{
 		ID: id, Kind: string(in.Kind), Name: name, Slug: slug, Username: textcap.Line(in.Username, 300),
@@ -359,6 +370,11 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 func (s *Service) checkValue(kind Kind, value, ref string) error {
 	if len(value) > maxValue || strings.ContainsRune(value, 0) {
 		return ErrInvalid
+	}
+	if kind == KindCard && ref == "" && value != "" {
+		if _, ok := cardDigits(value); !ok {
+			return ErrInvalid
+		}
 	}
 	if kind == KindOTP && ref == "" {
 		if _, err := totp.ParseSecret(value); err != nil {
@@ -532,6 +548,10 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 			}
 			e.Meta.Fields = append(e.Meta.Fields, f)
 		}
+		if sec.Persona != nil {
+			p := blankPersona(*sec.Persona)
+			e.Persona = &p
+		}
 	}
 	hist, err := s.st.Q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: 50})
 	if err != nil {
@@ -601,8 +621,15 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 			}
 			sec.Fields = merged
 		}
+		if r.Kind == string(KindPersona) && in.Persona != nil {
+			p := mergePersona(cleanPersona(*in.Persona), sec.Persona)
+			sec.Persona = &p
+		}
 		if err := s.checkValue(Kind(r.Kind), sec.Value, ref); err != nil {
 			return err
+		}
+		if r.Kind == string(KindCard) && ref == "" && sec.Value != "" {
+			sec.Value, _ = cardDigits(sec.Value)
 		}
 		sealed, err := s.sealSecret(r.ID, sec)
 		if err != nil {
@@ -611,6 +638,11 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		meta := r.Meta
 		if in.Meta != nil {
 			meta = jsonOf(normalizeMeta(in.Meta, Kind(r.Kind)))
+		}
+		if r.Kind == string(KindCard) && in.Value != nil {
+			var m StashMeta
+			_ = json.Unmarshal([]byte(meta), &m)
+			meta = jsonOf(cardFromNumber(m, sec.Value))
 		}
 		if err := q.StashUpdate(ctx, db.StashUpdateParams{
 			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
@@ -647,7 +679,7 @@ func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSe
 	if err != nil {
 		return StashSecret{}, err
 	}
-	out := StashSecret{Value: sec.Value, CVC: sec.CVC, Fields: sec.Fields, Ref: r.Ref, Resolved: r.Ref == ""}
+	out := StashSecret{Value: sec.Value, CVC: sec.CVC, Fields: sec.Fields, Persona: sec.Persona, Ref: r.Ref, Resolved: r.Ref == ""}
 	if out.Fields == nil {
 		out.Fields = []StashField{}
 	}
@@ -710,6 +742,9 @@ func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (stri
 			return "", err
 		}
 	}
+	if r.Kind == string(KindPersona) && sec.Persona != nil {
+		v = jsonOf(sec.Persona)
+	}
 	if r.Kind == string(KindOTP) {
 		b, err := totp.ParseSecret(v)
 		if err != nil {
@@ -763,4 +798,65 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 func (s *Service) Count(ctx context.Context) int {
 	n, _ := s.st.Q.StashCount(ctx)
 	return int(n)
+}
+
+func cardFromNumber(m StashMeta, number string) StashMeta {
+	if m.Card == nil || len(number) < 12 {
+		return m
+	}
+	c := *m.Card
+	c.Last = number[len(number)-4:]
+	if c.Brand == "" {
+		c.Brand = cardBrand(number)
+	}
+	m.Card = &c
+	return m
+}
+
+func (s *Service) Duplicate(ctx context.Context, id string, by StashActor) (StashEntry, error) {
+	var newID string
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		r, err := q.StashGet(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if n, err := q.StashCount(ctx); err != nil {
+			return err
+		} else if n >= maxEntries {
+			return ErrFull
+		}
+		sec, err := s.openSecret(r.ID, r.Sealed)
+		if err != nil {
+			return err
+		}
+		base := r.Slug
+		if len(base) > 56 {
+			base = strings.TrimRight(base[:56], "-")
+		}
+		slug, err := s.uniqueSlug(ctx, q, base, "")
+		if err != nil {
+			return err
+		}
+		newID = ids.New("stash_")
+		sealed, err := s.sealSecret(newID, sec)
+		if err != nil {
+			return err
+		}
+		now := s.now().Unix()
+		if err := q.StashInsert(ctx, db.StashInsertParams{
+			ID: newID, Kind: r.Kind, Name: textcap.Line(r.Name+" copy", 200), Slug: slug, Username: r.Username, Note: r.Note,
+			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: r.Devices,
+			ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			return err
+		}
+		return s.history(ctx, q, newID, by, "create", "Duplicated")
+	})
+	if err != nil {
+		return StashEntry{}, err
+	}
+	return s.Get(ctx, newID)
 }
