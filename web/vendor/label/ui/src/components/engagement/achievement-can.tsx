@@ -2,12 +2,7 @@ import { Lock } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Meter } from "../meter"
-import {
-  achievementTierFills,
-  defaultAchievementLabels,
-  type AchievementProgress,
-  type AchievementTier,
-} from "./achievement-card"
+import { achievementTierFills, type AchievementProgress, type AchievementTier } from "./achievement-card"
 
 export type AchievementCanState = "earned" | "locked" | "secret"
 
@@ -22,15 +17,15 @@ export interface AchievementCanLabels {
   progress: (value: number, max: number) => string
 }
 
-export const defaultAchievementCanLabels: AchievementCanLabels = {
-  tiers: defaultAchievementLabels.tiers,
+export const achievementCanLabels: AchievementCanLabels = {
+  tiers: { bronze: "Bronze", silver: "Silver", gold: "Gold", platinum: "Platinum" },
   earned: "Earned",
   locked: "Locked",
-  secret: defaultAchievementLabels.secret,
-  secretName: defaultAchievementLabels.secretName,
-  secretDescription: defaultAchievementLabels.secretDescription,
-  points: defaultAchievementLabels.points,
-  progress: defaultAchievementLabels.progress,
+  secret: "Secret",
+  secretName: "Secret achievement",
+  secretDescription: "Keep going to find out.",
+  points: (points) => `${points} points`,
+  progress: (value, max) => `${value} / ${max}`,
 }
 
 export interface AchievementCanProps extends Omit<ComponentProps<"article">, "children"> {
@@ -64,7 +59,7 @@ function AchievementCan({
   className,
   ...props
 }: AchievementCanProps) {
-  const labels = { ...defaultAchievementCanLabels, ...labelOverrides }
+  const labels = { ...achievementCanLabels, ...labelOverrides }
   const secret = state === "secret"
   const earned = state === "earned"
   const shownName = secret ? labels.secretName : name

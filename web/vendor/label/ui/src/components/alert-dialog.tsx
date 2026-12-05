@@ -17,11 +17,19 @@ export interface AlertDialogContentProps extends Omit<ComponentProps<typeof Aler
   confirming?: boolean
 }
 
+export interface AlertDialogContentLabels {
+  cancelLabel: string
+}
+
+export const alertDialogContentLabels: AlertDialogContentLabels = {
+  cancelLabel: "Cancel",
+}
+
 function AlertDialogContent({
   title,
   description,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel = alertDialogContentLabels.cancelLabel,
   onConfirm,
   tone = "danger",
   confirming = false,

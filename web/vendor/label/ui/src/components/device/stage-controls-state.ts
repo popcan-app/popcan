@@ -14,7 +14,12 @@ export type StageControlId =
   | "screenshot"
   | "fullscreen"
 
-export const stageControlLabels: Record<StageControlId, string> = {
+export interface StageControlsLabels extends Record<StageControlId, string> {
+  label: string
+}
+
+export const stageControlsLabels: StageControlsLabels = {
+  label: "Device controls",
   back: "Back",
   home: "Home",
   recents: "Recents",
@@ -44,7 +49,7 @@ export function disabledReason(
 
 export function labelFor(id: StageControlId, labels: Partial<Record<StageControlId, string>> | undefined): string {
   const custom = labels?.[id]
-  return custom === undefined || custom.trim() === "" ? stageControlLabels[id] : custom
+  return custom === undefined || custom.trim() === "" ? stageControlsLabels[id] : custom
 }
 
 export type KeyboardMode = "device" | "passthrough"
@@ -53,7 +58,7 @@ export const keyboardModes: readonly KeyboardMode[] = ["device", "passthrough"]
 
 export const keyboardModeLabels: Record<KeyboardMode, string> = {
   device: "On-screen keyboard",
-  passthrough: stageControlLabels.keyboard,
+  passthrough: stageControlsLabels.keyboard,
 }
 
 export function isKeyboardMode(value: string): value is KeyboardMode {

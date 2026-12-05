@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
-import { gitStatusLabels, gitStatusLetters, type GitFileStatus } from "./skills-format"
+import { gitStatusLetters, type GitFileStatus } from "./skills-format"
 
 const tones: Record<GitFileStatus, string> = {
   added: "bg-ok-soft text-ok",
@@ -13,10 +13,25 @@ const tones: Record<GitFileStatus, string> = {
 export interface GitStatusMarkProps extends Omit<ComponentProps<"span">, "children"> {
   status: GitFileStatus
   label?: string
+  statusLabels?: Partial<Record<GitFileStatus, string>>
 }
 
-function GitStatusMark({ status, label, className, ...props }: GitStatusMarkProps) {
-  const name = label ?? gitStatusLabels[status]
+export interface GitStatusMarkLabels {
+  statusLabels: Record<GitFileStatus, string>
+}
+
+export const gitStatusMarkLabels: GitStatusMarkLabels = {
+  statusLabels: {
+    added: "Added",
+    modified: "Modified",
+    deleted: "Deleted",
+    renamed: "Renamed",
+    untracked: "Untracked",
+  },
+}
+
+function GitStatusMark({ status, label, statusLabels, className, ...props }: GitStatusMarkProps) {
+  const name = label ?? statusLabels?.[status] ?? gitStatusMarkLabels.statusLabels[status]
   return (
     <span
       data-slot="git-status-mark"

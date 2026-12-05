@@ -34,12 +34,20 @@ export interface SheetContentProps extends Omit<ComponentProps<typeof DialogPrim
   hideClose?: boolean
 }
 
+export interface SheetContentLabels {
+  closeLabel: string
+}
+
+export const sheetContentLabels: SheetContentLabels = {
+  closeLabel: "Close",
+}
+
 function SheetContent({
   title,
   description,
   footer,
   side = "end",
-  closeLabel = "Close",
+  closeLabel = sheetContentLabels.closeLabel,
   hideClose = false,
   className,
   children,

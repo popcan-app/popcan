@@ -34,6 +34,18 @@ function fromRadio(radio: string): PromptChoice {
 
 export type OptionPromptVariant = "choose" | "instant"
 
+export interface OptionPromptLabels {
+  customLabel: string
+  submitLabel: string
+  hiddenLabel: (count: number) => string
+}
+
+export const optionPromptLabels: OptionPromptLabels = {
+  customLabel: "Other answer",
+  submitLabel: "Send answer",
+  hiddenLabel: (count) => (count === 1 ? "1 more option is not shown" : `${count} more options are not shown`),
+}
+
 export interface OptionPromptProps extends Omit<ComponentProps<"form">, "onSubmit" | "children"> {
   label: string
   variant?: OptionPromptVariant
@@ -55,10 +67,6 @@ export interface OptionPromptProps extends Omit<ComponentProps<"form">, "onSubmi
   hiddenLabel?: (hidden: number) => string
 }
 
-function defaultHidden(hidden: number) {
-  return `${hidden} more ${hidden === 1 ? "option is" : "options are"} not shown`
-}
-
 function optionKey(option: PromptOption) {
   return option.value
 }
@@ -72,16 +80,16 @@ function OptionPrompt({
   defaultChoice = null,
   onChoiceChange,
   allowCustom = false,
-  customLabel = "Other answer",
+  customLabel = optionPromptLabels.customLabel,
   customPlaceholder,
   customMaxLength = 500,
   onSubmit,
-  submitLabel = "Send answer",
+  submitLabel = optionPromptLabels.submitLabel,
   submitting = false,
   disabled = false,
   disabledReason,
   error,
-  hiddenLabel = defaultHidden,
+  hiddenLabel = optionPromptLabels.hiddenLabel,
   className,
   ...props
 }: OptionPromptProps) {

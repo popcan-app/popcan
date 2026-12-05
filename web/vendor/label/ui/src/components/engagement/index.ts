@@ -1,14 +1,14 @@
 export {
   AchievementCan,
-  defaultAchievementCanLabels,
+  achievementCanLabels,
   type AchievementCanLabels,
   type AchievementCanProps,
   type AchievementCanState,
 } from "./achievement-can"
 export {
   AchievementCard,
+  achievementCardLabels,
   achievementTierFills,
-  defaultAchievementLabels,
   type AchievementCardProps,
   type AchievementLabels,
   type AchievementProgress,
@@ -30,12 +30,14 @@ export {
   type BreakdownSlice,
   type MoneyFormat,
 } from "./engagement-format"
-export { GoalMeter, type GoalMeterProps } from "./goal-meter"
-export { LevelCard, defaultLevelCardLabels, type LevelCardLabels, type LevelCardProps } from "./level-card"
+export { GoalMeter, goalMeterLabels, type GoalMeterLabels, type GoalMeterProps } from "./goal-meter"
+export { LevelCard, levelCardLabels, type LevelCardLabels, type LevelCardProps } from "./level-card"
 export { LevelRing, type LevelRingProps } from "./level-ring"
 export {
   SpendBreakdown,
   defaultSpendMaxItems,
+  spendBreakdownLabels,
+  type SpendBreakdownLabels,
   type SpendBreakdownProps,
   type SpendItem,
   type SpendTone,
@@ -45,6 +47,8 @@ export {
   defaultAmountError,
   maxPresetAmounts,
   selectionAmount,
+  supportAmountsLabels,
+  type SupportAmountsLabels,
   type SupportAmountsProps,
   type SupportSelection,
 } from "./support-amounts"

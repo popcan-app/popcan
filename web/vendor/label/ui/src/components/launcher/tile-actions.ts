@@ -21,20 +21,6 @@ export interface LauncherLabels {
   empty: string
 }
 
-export const defaultLauncherLabels: LauncherLabels = {
-  open: "Open",
-  stop: "Stop",
-  uninstall: "Uninstall",
-  block: "Block",
-  unblock: "Unblock",
-  running: "Running",
-  blocked: "Blocked",
-  more: (name) => `More for ${name}`,
-  hiddenTiles: (count) => `${count} more`,
-  showAll: "Show all",
-  empty: "No apps",
-}
-
 export type TileActionId = "open" | "stop" | "uninstall" | "block"
 
 export interface TileAction {

@@ -17,7 +17,7 @@ export interface CalendarListLabels {
   more: (count: number) => string
 }
 
-export const defaultCalendarListLabels: CalendarListLabels = {
+export const calendarListLabels: CalendarListLabels = {
   today: "Today",
   tomorrow: "Tomorrow",
   previous: "Earlier",
@@ -66,7 +66,7 @@ function CalendarList({
   ...props
 }: CalendarListProps) {
   const baseId = useId()
-  const text = { ...defaultCalendarListLabels, ...labels }
+  const text = { ...calendarListLabels, ...labels }
   const [requested, setPage] = useControllable(page, defaultPage, onPageChange)
   const groups = groupByStartDay(events, timeZone)
   const current = pageOf(groups, requested, pageSize)

@@ -21,9 +21,13 @@ export interface GitPanelLabels {
   noChanges: string
   noMessage: string
   nothingToPush: string
+  ahead: (count: number) => string
+  behind: (count: number) => string
+  upToDate: string
+  moreItems: (count: number) => string
 }
 
-const defaultLabels: GitPanelLabels = {
+export const gitPanelLabels: GitPanelLabels = {
   changes: "Changes",
   message: "Commit message",
   messagePlaceholder: "Commit message",
@@ -32,6 +36,10 @@ const defaultLabels: GitPanelLabels = {
   noChanges: "Nothing to commit",
   noMessage: "Write a commit message to commit",
   nothingToPush: "Nothing to push",
+  ahead: (count) => `${count} ahead`,
+  behind: (count) => `${count} behind`,
+  upToDate: "up to date",
+  moreItems: (count) => (count === 1 ? "1 more file" : `${count} more files`),
 }
 
 export interface GitPanelProps extends Omit<ComponentProps<"section">, "children"> {
@@ -55,10 +63,6 @@ export interface GitPanelProps extends Omit<ComponentProps<"section">, "children
   moreItems?: (count: number) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more file" : `${count} more files`
-}
-
 function GitPanel({
   branch,
   ahead = 0,
@@ -73,15 +77,15 @@ function GitPanel({
   disabled = false,
   error,
   labels: labelOverrides,
-  syncText = aheadBehindText,
+  syncText,
   statusLabels,
   onOpenChange,
   maxItems = 200,
-  moreItems = defaultMore,
+  moreItems,
   className,
   ...props
 }: GitPanelProps) {
-  const labels = { ...defaultLabels, ...labelOverrides }
+  const labels = { ...gitPanelLabels, ...labelOverrides }
   const titleId = useId()
   const reasonId = useId()
   const { shown, hidden } = keepFirst(changes, maxItems)
@@ -144,7 +148,9 @@ function GitPanel({
             })}
           </ul>
         )}
-        {hidden > 0 && <p className="text-2xs text-muted-foreground tabular-nums">{moreItems(hidden)}</p>}
+        {hidden > 0 && (
+          <p className="text-2xs text-muted-foreground tabular-nums">{(moreItems ?? labels.moreItems)(hidden)}</p>
+        )}
       </div>
 
       <Field label={labels.message} hideLabel disabled={disabled || committing}>
@@ -184,7 +190,9 @@ function GitPanel({
             {branch}
           </span>
           <span aria-hidden>·</span>
-          <span className="shrink-0">{syncText(ahead, behind)}</span>
+          <span className="shrink-0">
+            {syncText ? syncText(ahead, behind) : aheadBehindText(ahead, behind, labels)}
+          </span>
         </span>
       </div>
       <div aria-live="polite" className="grid min-w-0 gap-1 empty:sr-only">

@@ -28,8 +28,20 @@ const marks: Record<ChangeKind, string> = {
 
 const maxRendered = 200
 
-function defaultShowMoreLabel(hidden: number) {
-  return `Show ${hidden} more`
+export interface ChangeHistoryLabels {
+  label: string
+  emptyLabel: string
+  showMoreLabel: (count: number) => string
+  showLessLabel: string
+  loadMoreLabel: string
+}
+
+export const changeHistoryLabels: ChangeHistoryLabels = {
+  label: "History",
+  emptyLabel: "No changes yet",
+  showMoreLabel: (count) => `Show ${count} more`,
+  showLessLabel: "Show less",
+  loadMoreLabel: "Load older changes",
 }
 
 export interface ChangeHistoryProps extends Omit<ComponentProps<"div">, "children"> {
@@ -50,7 +62,7 @@ export interface ChangeHistoryProps extends Omit<ComponentProps<"div">, "childre
 
 function ChangeHistory({
   items,
-  label = "History",
+  label = changeHistoryLabels.label,
   maxItems = 5,
   expanded,
   defaultExpanded = false,
@@ -58,10 +70,10 @@ function ChangeHistory({
   hasMore = false,
   onLoadMore,
   loadingMore = false,
-  emptyLabel = "No changes yet",
-  showMoreLabel = defaultShowMoreLabel,
-  showLessLabel = "Show less",
-  loadMoreLabel = "Load older changes",
+  emptyLabel = changeHistoryLabels.emptyLabel,
+  showMoreLabel = changeHistoryLabels.showMoreLabel,
+  showLessLabel = changeHistoryLabels.showLessLabel,
+  loadMoreLabel = changeHistoryLabels.loadMoreLabel,
   className,
   ...props
 }: ChangeHistoryProps) {

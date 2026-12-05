@@ -20,19 +20,34 @@ export interface AppWindowProps extends Omit<ComponentProps<"div">, "children"> 
   inspectorLabel?: string
   inspectorSize?: PanelSize
   statusBar?: ReactNode
+  resizeLabel?: (pane: string) => string
   children: ReactNode
+}
+
+export interface AppWindowLabels {
+  sidebarLabel: string
+  inspectorLabel: string
+  resizeLabel: (pane: string) => string
+}
+
+export const appWindowLabels: AppWindowLabels = {
+  sidebarLabel: "Sidebar",
+  inspectorLabel: "Inspector",
+  resizeLabel: (pane) => `Resize ${pane.toLowerCase()}`,
 }
 
 function Panel({
   edge,
   size,
   label,
+  resizeLabel,
   className,
   children,
 }: {
   edge: "start" | "end"
   size: PanelSize | undefined
   label: string
+  resizeLabel: (pane: string) => string
   className: string
   children: ReactNode
 }) {
@@ -55,7 +70,7 @@ function Panel({
       min={size.min ?? 180}
       max={size.max ?? 480}
       resetValue={size.defaultWidth}
-      label={size.label ?? `Resize ${label.toLowerCase()}`}
+      label={size.label ?? resizeLabel(label)}
     />
   ) : (
     <div aria-hidden className="w-px shrink-0 bg-border" />
@@ -75,13 +90,14 @@ function Panel({
 
 function AppWindow({
   sidebar,
-  sidebarLabel = "Sidebar",
+  sidebarLabel = appWindowLabels.sidebarLabel,
   sidebarSize,
   toolbar,
   inspector,
-  inspectorLabel = "Inspector",
+  inspectorLabel = appWindowLabels.inspectorLabel,
   inspectorSize,
   statusBar,
+  resizeLabel = appWindowLabels.resizeLabel,
   className,
   children,
   ...props
@@ -97,7 +113,13 @@ function AppWindow({
     >
       <div className="flex min-h-0 flex-1">
         {sidebar && (
-          <Panel edge="start" size={sidebarSize} label={sidebarLabel} className="bg-sidebar text-sidebar-foreground">
+          <Panel
+            edge="start"
+            size={sidebarSize}
+            label={sidebarLabel}
+            resizeLabel={resizeLabel}
+            className="bg-sidebar text-sidebar-foreground"
+          >
             {sidebar}
           </Panel>
         )}
@@ -110,6 +132,7 @@ function AppWindow({
                 edge="end"
                 size={inspectorSize}
                 label={inspectorLabel}
+                resizeLabel={resizeLabel}
                 className="overflow-y-auto bg-background [scrollbar-width:thin]"
               >
                 {inspector}

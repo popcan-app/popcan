@@ -7,13 +7,23 @@ import { Button } from "../button"
 
 export type StageOverlayState = "waking" | "asleep" | "sleeping" | "failed" | "connecting" | "reconnecting" | "live"
 
-export const stageOverlayTitles: Record<Exclude<StageOverlayState, "live">, string> = {
-  waking: "Waking up",
-  asleep: "Asleep",
-  sleeping: "Going to sleep",
-  failed: "Couldn't start the device",
-  connecting: "Connecting",
-  reconnecting: "Reconnecting",
+export interface StageOverlayLabels {
+  title: Record<Exclude<StageOverlayState, "live">, string>
+  wakeLabel: string
+  retryLabel: string
+}
+
+export const stageOverlayLabels: StageOverlayLabels = {
+  title: {
+    waking: "Waking up",
+    asleep: "Asleep",
+    sleeping: "Going to sleep",
+    failed: "Couldn't start the device",
+    connecting: "Connecting",
+    reconnecting: "Reconnecting",
+  },
+  wakeLabel: "Wake",
+  retryLabel: "Retry",
 }
 
 export interface StageOverlayProps extends Omit<ComponentProps<"div">, "title" | "children"> {
@@ -46,15 +56,15 @@ function StageOverlay({
   description,
   error,
   onWake,
-  wakeLabel = "Wake",
+  wakeLabel = stageOverlayLabels.wakeLabel,
   onRetry,
-  retryLabel = "Retry",
+  retryLabel = stageOverlayLabels.retryLabel,
   retrying = false,
   className,
   ...props
 }: StageOverlayProps) {
   const live = state === "live"
-  const heading = live ? null : (title ?? stageOverlayTitles[state])
+  const heading = live ? null : (title ?? stageOverlayLabels.title[state])
   return (
     <div
       data-slot="stage-overlay"

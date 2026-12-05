@@ -2,6 +2,18 @@ import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { isSensitiveHeader, sensitiveHeaders, sortHeaders, type HeaderEntry } from "./headers"
 
+export interface HeadersViewerLabels {
+  empty: string
+  hiddenLabel: string
+  moreLabel: (count: number) => string
+}
+
+export const headersViewerLabels: HeadersViewerLabels = {
+  empty: "No headers",
+  hiddenLabel: "Hidden",
+  moreLabel: (count) => (count === 1 ? "1 more header" : `${count} more headers`),
+}
+
 export interface HeadersViewerProps extends Omit<ComponentProps<"div">, "children"> {
   headers: readonly HeaderEntry[]
   sorted?: boolean
@@ -13,19 +25,15 @@ export interface HeadersViewerProps extends Omit<ComponentProps<"div">, "childre
   moreLabel?: (count: number) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more header" : `${count} more headers`
-}
-
 function HeadersViewer({
   headers,
   sorted = true,
   maxItems = 200,
   sensitive = sensitiveHeaders,
   revealSensitive = false,
-  empty = "No headers",
-  hiddenLabel = "Hidden",
-  moreLabel = defaultMore,
+  empty = headersViewerLabels.empty,
+  hiddenLabel = headersViewerLabels.hiddenLabel,
+  moreLabel = headersViewerLabels.moreLabel,
   className,
   ...props
 }: HeadersViewerProps) {

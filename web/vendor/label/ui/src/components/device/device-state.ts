@@ -85,7 +85,11 @@ export function agentName(name: string | undefined): string {
 
 export type StageDriver = "agent" | "you"
 
-export function badgeText(driver: StageDriver, agent: string, activity: string): string {
-  if (driver === "you") return "You are in control"
-  return agent ? `Agent · ${agent} ${activity}` : `Agent ${activity}`
+export interface BadgeText {
+  you: string
+  agent: (agent: string, activity: string) => string
+}
+
+export function badgeText(driver: StageDriver, agent: string, activity: string, text: BadgeText): string {
+  return driver === "you" ? text.you : text.agent(agent, activity)
 }

@@ -13,14 +13,6 @@ export interface RunStep {
   durationMs?: number
 }
 
-export const defaultStepStatusLabels: Record<RunStepStatus, string> = {
-  done: "Done",
-  current: "In progress",
-  failed: "Failed",
-  pending: "Not started",
-  skipped: "Skipped",
-}
-
 const markers: Record<RunStepStatus, string> = {
   done: "size-1.5 bg-ok",
   current: "size-2 bg-agent ring-3 ring-agent/25",
@@ -38,8 +30,20 @@ export interface RunTimelineProps extends Omit<ComponentProps<"ol">, "children">
   emptyText?: string
 }
 
-function defaultHidden(count: number) {
-  return `${count} earlier ${count === 1 ? "step" : "steps"}`
+export interface RunTimelineLabels {
+  statusLabels: Record<RunStepStatus, string>
+  hiddenText: (count: number) => string
+}
+
+export const runTimelineLabels: RunTimelineLabels = {
+  statusLabels: {
+    done: "Done",
+    current: "In progress",
+    failed: "Failed",
+    pending: "Not started",
+    skipped: "Skipped",
+  },
+  hiddenText: (count) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),
 }
 
 function RunTimeline({
@@ -47,12 +51,12 @@ function RunTimeline({
   offsetMinutes = 0,
   maxSteps = 50,
   statusLabels,
-  hiddenText = defaultHidden,
+  hiddenText = runTimelineLabels.hiddenText,
   emptyText,
   className,
   ...props
 }: RunTimelineProps) {
-  const labels = { ...defaultStepStatusLabels, ...statusLabels }
+  const labels = { ...runTimelineLabels.statusLabels, ...statusLabels }
   const { shown, hidden } = keepLast(steps, maxSteps, 50)
 
   if (steps.length === 0 && emptyText) {

@@ -26,6 +26,7 @@ export interface SkillListProps extends Omit<ComponentProps<"div">, "children" |
   error?: ReactNode
   onRetry?: () => void
   empty?: ReactNode
+  emptyTitle?: string
   hasMore?: boolean
   onLoadMore?: () => void
   loadingMore?: boolean
@@ -36,7 +37,15 @@ export interface SkillListProps extends Omit<ComponentProps<"div">, "children" |
 
 const codeIcon = <Code />
 
-const defaultEmpty = <Empty icon={codeIcon} title="No skills yet" />
+export interface SkillListLabels {
+  emptyTitle: string
+  loadMoreLabel: string
+}
+
+export const skillListLabels: SkillListLabels = {
+  emptyTitle: "No skills yet",
+  loadMoreLabel: "Load more",
+}
 
 function SkillList({
   label,
@@ -46,11 +55,12 @@ function SkillList({
   loading = false,
   error,
   onRetry,
-  empty = defaultEmpty,
+  empty,
+  emptyTitle = skillListLabels.emptyTitle,
   hasMore = false,
   onLoadMore,
   loadingMore = false,
-  loadMoreLabel = "Load more",
+  loadMoreLabel = skillListLabels.loadMoreLabel,
   maxItems = 500,
   resultLabels,
   className,
@@ -79,7 +89,7 @@ function SkillList({
   return (
     <div data-slot="skill-list" className={frame} {...props}>
       {shown.length === 0 ? (
-        empty
+        (empty ?? <Empty icon={codeIcon} title={emptyTitle} />)
       ) : (
         <ul aria-label={label} className="grid min-w-0 gap-px">
           {shown.map((skill) => {

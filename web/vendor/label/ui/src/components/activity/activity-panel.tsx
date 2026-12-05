@@ -25,15 +25,32 @@ export interface ActivityPanelProps extends Omit<ComponentProps<"section">, "tit
   emptyDescription?: ReactNode
 }
 
+export interface ActivityPanelLabels {
+  title: string
+  emptyTitle: string
+  summaryLabels: ActivitySummaryLabels
+}
+
+export const activityPanelLabels: ActivityPanelLabels = {
+  title: "Activity",
+  emptyTitle: "No activity",
+  summaryLabels: {
+    live: "live",
+    queued: "queued",
+    scheduled: "scheduled",
+    separator: " · ",
+  },
+}
+
 function ActivityPanel({
-  title = "Activity",
+  title = activityPanelLabels.title,
   counts,
   summaryLabels,
   collapsible = false,
   open,
   defaultOpen = true,
   onOpenChange,
-  emptyTitle = "No activity",
+  emptyTitle = activityPanelLabels.emptyTitle,
   emptyDescription,
   className,
   children,
@@ -42,7 +59,7 @@ function ActivityPanel({
   const titleId = useId()
   const bodyId = useId()
   const [isOpen, setOpen] = useControllable(open, defaultOpen, onOpenChange)
-  const summary = summarizeActivity(counts, summaryLabels)
+  const summary = summarizeActivity(counts, { ...activityPanelLabels.summaryLabels, ...summaryLabels })
   const empty = totalActivity(counts) === 0
   const shown = !collapsible || isOpen
 
@@ -111,7 +128,13 @@ function ActivityPanel({
   )
 }
 
-const defaultMore = (count: number) => `${count} more`
+export interface ActivitySectionLabels {
+  moreLabel: (count: number) => string
+}
+
+export const activitySectionLabels: ActivitySectionLabels = {
+  moreLabel: (count) => `${count} more`,
+}
 
 export interface ActivitySectionProps extends Omit<ComponentProps<"div">, "title"> {
   label?: ReactNode
@@ -123,7 +146,7 @@ export interface ActivitySectionProps extends Omit<ComponentProps<"div">, "title
 function ActivitySection({
   label,
   maxItems = 5,
-  moreLabel = defaultMore,
+  moreLabel = activitySectionLabels.moreLabel,
   onShowAll,
   className,
   children,

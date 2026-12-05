@@ -5,6 +5,14 @@ import { Callout } from "../callout"
 import { Checkbox } from "../checkbox"
 import { Dialog, DialogClose, DialogContent, DialogTrigger, type DialogContentProps } from "../dialog"
 
+export interface RiskAcceptDialogLabels {
+  cancelLabel: string
+}
+
+export const riskAcceptDialogLabels: RiskAcceptDialogLabels = {
+  cancelLabel: "Cancel",
+}
+
 export interface RiskAcceptDialogProps extends Omit<
   DialogContentProps,
   "title" | "children" | "footer" | "description"
@@ -123,7 +131,7 @@ function RiskAcceptDialog({
   risks,
   acknowledgement,
   acceptLabel,
-  cancelLabel = "Cancel",
+  cancelLabel = riskAcceptDialogLabels.cancelLabel,
   disabledReason,
   accepting = false,
   onAccept,

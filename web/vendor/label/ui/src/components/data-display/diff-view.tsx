@@ -3,6 +3,20 @@ import { cn } from "../../lib/utils"
 import { diffStats, type DiffLine } from "./diff"
 import { revealInvisibles } from "./text"
 
+export interface DiffViewLabels {
+  empty: string
+  addedLabel: string
+  removedLabel: string
+  moreLines: (count: number) => string
+}
+
+export const diffViewLabels: DiffViewLabels = {
+  empty: "No changes",
+  addedLabel: "Added",
+  removedLabel: "Removed",
+  moreLines: (count) => (count === 1 ? "1 more line" : `${count} more lines`),
+}
+
 export interface DiffViewProps extends Omit<ComponentProps<"div">, "children" | "title"> {
   lines: readonly DiffLine[]
   label: string
@@ -33,10 +47,6 @@ const signTone = {
   remove: "text-danger",
   context: "text-muted-foreground",
 } as const
-
-function defaultMore(count: number) {
-  return count === 1 ? "1 more line" : `${count} more lines`
-}
 
 function LineText({ text, width }: { text: string; width: number }) {
   const clipped = text.length > width
@@ -73,10 +83,10 @@ function DiffView({
   maxLines = 2000,
   maxLineLength = 4000,
   maxHeight = "none",
-  empty = "No changes",
-  addedLabel = "Added",
-  removedLabel = "Removed",
-  moreLines = defaultMore,
+  empty = diffViewLabels.empty,
+  addedLabel = diffViewLabels.addedLabel,
+  removedLabel = diffViewLabels.removedLabel,
+  moreLines = diffViewLabels.moreLines,
   className,
   ...props
 }: DiffViewProps) {

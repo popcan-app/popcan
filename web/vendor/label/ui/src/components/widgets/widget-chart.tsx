@@ -13,6 +13,14 @@ export interface WidgetChartProps extends Omit<ComponentProps<"div">, "children"
   empty?: string
 }
 
+export interface WidgetChartLabels {
+  empty: string
+}
+
+export const widgetChartLabels: WidgetChartLabels = {
+  empty: "No data",
+}
+
 const width = 240
 const height = 56
 const maxLabels = 24
@@ -23,7 +31,7 @@ function WidgetChart({
   labels,
   label,
   bleed = false,
-  empty = "No data",
+  empty = widgetChartLabels.empty,
   className,
   ...props
 }: WidgetChartProps) {

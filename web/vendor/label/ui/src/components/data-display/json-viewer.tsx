@@ -12,6 +12,16 @@ import {
   type JsonScalarNode,
 } from "./json-tree"
 
+export interface JsonViewerLabels {
+  showMoreLabel: (count: number) => string
+  omittedLabel: (count: number) => string
+}
+
+export const jsonViewerLabels: JsonViewerLabels = {
+  showMoreLabel: (count) => `Show ${count} more`,
+  omittedLabel: (count) => (count === 1 ? "1 more item not shown" : `${count} more items not shown`),
+}
+
 export interface JsonViewerProps extends Omit<ComponentProps<"div">, "children"> {
   value: unknown
   label: string
@@ -34,14 +44,6 @@ const scalarTone = {
   null: "text-muted-foreground italic",
   unsupported: "text-muted-foreground italic",
 } as const
-
-function defaultShowMore(count: number) {
-  return `Show ${count} more`
-}
-
-function defaultOmitted(count: number) {
-  return count === 1 ? "1 more item not shown" : `${count} more items not shown`
-}
 
 function Key({ name, array }: { name: string | null; array: boolean }) {
   if (name === null) return null
@@ -313,8 +315,8 @@ function JsonViewer({
   maxNodes,
   maxString,
   pageSize = 50,
-  showMoreLabel = defaultShowMore,
-  omittedLabel = defaultOmitted,
+  showMoreLabel = jsonViewerLabels.showMoreLabel,
+  omittedLabel = jsonViewerLabels.omittedLabel,
   className,
   onKeyDown,
   ...props

@@ -64,6 +64,16 @@ export interface ScheduleRowProps extends Omit<ComponentProps<"li">, "children">
   overdueLabel?: string
 }
 
+export interface ScheduleRowLabels {
+  tomorrowLabel: string
+  overdueLabel: string
+}
+
+export const scheduleRowLabels: ScheduleRowLabels = {
+  tomorrowLabel: "Tomorrow",
+  overdueLabel: "Overdue",
+}
+
 function ScheduleRow({
   icon = clockIcon,
   label,
@@ -73,8 +83,8 @@ function ScheduleRow({
   at,
   now,
   timeZone,
-  tomorrowLabel,
-  overdueLabel,
+  tomorrowLabel = scheduleRowLabels.tomorrowLabel,
+  overdueLabel = scheduleRowLabels.overdueLabel,
   className,
   ...props
 }: ScheduleRowProps) {

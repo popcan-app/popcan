@@ -30,7 +30,7 @@ export interface SkillReviewProps extends Omit<ComponentProps<"section">, "title
 
 const headingTags = { 2: "h2", 3: "h3", 4: "h4", 5: "h5", 6: "h6" } as const
 
-const defaultLabels: SkillReviewLabels = {
+export const skillReviewLabels: SkillReviewLabels = {
   diff: "Changes",
   permissions: "Permissions",
   approve: "Apply change",
@@ -61,7 +61,7 @@ function SkillReview({
   const headingId = useId()
   const reasonId = useId()
   const permissionsId = useId()
-  const labels = { ...defaultLabels, ...labelOverrides }
+  const labels = { ...skillReviewLabels, ...labelOverrides }
   const blocked = approveDisabledReason !== undefined
   const fileTitle = useMemo(
     () => (

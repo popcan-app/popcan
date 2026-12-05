@@ -42,6 +42,26 @@ export interface UpdateCardProps extends Omit<ComponentProps<"section">, "title"
   dismissLabel?: string
 }
 
+export interface UpdateCardLabels {
+  changelogLabel: string
+  progressLabel: string
+  updateLabel: string
+  retryLabel: string
+  laterLabel: string
+  toggleLabel: string
+  dismissLabel: string
+}
+
+export const updateCardLabels: UpdateCardLabels = {
+  changelogLabel: "What's new",
+  progressLabel: "Updating",
+  updateLabel: "Update",
+  retryLabel: "Try again",
+  laterLabel: "Later",
+  toggleLabel: "Details",
+  dismissLabel: "Dismiss update",
+}
+
 function UpdateCard({
   kind,
   title,
@@ -49,22 +69,22 @@ function UpdateCard({
   version,
   description,
   changelogHref,
-  changelogLabel = "What's new",
+  changelogLabel = updateCardLabels.changelogLabel,
   state = "available",
   progress = null,
-  progressLabel = "Updating",
+  progressLabel = updateCardLabels.progressLabel,
   error,
   onUpdate,
-  updateLabel = "Update",
-  retryLabel = "Try again",
+  updateLabel = updateCardLabels.updateLabel,
+  retryLabel = updateCardLabels.retryLabel,
   onLater,
-  laterLabel = "Later",
+  laterLabel = updateCardLabels.laterLabel,
   open,
   defaultOpen = true,
   onOpenChange,
-  toggleLabel = "Details",
+  toggleLabel = updateCardLabels.toggleLabel,
   onDismiss,
-  dismissLabel = "Dismiss update",
+  dismissLabel = updateCardLabels.dismissLabel,
   className,
   ...props
 }: UpdateCardProps) {

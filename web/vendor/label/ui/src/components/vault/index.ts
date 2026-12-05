@@ -1,9 +1,23 @@
 export { ActorIcon, ActorTag, type ActorIconProps, type ActorTagProps } from "./actor-tag"
-export { CardView, defaultCardViewLabels, type CardField, type CardViewLabels, type CardViewProps } from "./card-view"
+export { CardView, cardViewLabels, type CardField, type CardViewLabels, type CardViewProps } from "./card-view"
 export { EntryTypePicker, type EntryTypeOption, type EntryTypePickerProps } from "./entry-type-picker"
-export { BindingChips, type BindingChipsProps, type BindingItem, type BindingKind } from "./binding-chips"
-export { ChangeHistory, type ChangeHistoryItem, type ChangeHistoryProps, type ChangeKind } from "./change-history"
-export { OtpCode, type OtpCodeProps } from "./otp-code"
+export {
+  BindingChips,
+  bindingChipsLabels,
+  type BindingChipsLabels,
+  type BindingChipsProps,
+  type BindingItem,
+  type BindingKind,
+} from "./binding-chips"
+export {
+  ChangeHistory,
+  changeHistoryLabels,
+  type ChangeHistoryItem,
+  type ChangeHistoryLabels,
+  type ChangeHistoryProps,
+  type ChangeKind,
+} from "./change-history"
+export { OtpCode, otpCodeLabels, type OtpCodeLabels, type OtpCodeProps } from "./otp-code"
 export {
   addressText,
   maxPersonaItems,
@@ -17,9 +31,14 @@ export {
   type PersonaItem,
   type PersonaList,
 } from "./persona"
-export { defaultPersonaViewLabels, PersonaView, type PersonaViewLabels, type PersonaViewProps } from "./persona-view"
-export { RiskAcceptDialog, type RiskAcceptDialogProps } from "./risk-accept-dialog"
-export { SecretValue, type SecretValueProps } from "./secret-value"
+export { personaViewLabels, PersonaView, type PersonaViewLabels, type PersonaViewProps } from "./persona-view"
+export {
+  RiskAcceptDialog,
+  riskAcceptDialogLabels,
+  type RiskAcceptDialogLabels,
+  type RiskAcceptDialogProps,
+} from "./risk-accept-dialog"
+export { SecretValue, secretValueLabels, type SecretValueLabels, type SecretValueProps } from "./secret-value"
 export {
   actorLabels,
   cardDigits,

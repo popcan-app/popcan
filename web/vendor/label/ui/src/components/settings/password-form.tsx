@@ -16,7 +16,7 @@ export interface PasswordFormText {
   problems: Record<PasswordProblem, (min: number, max: number) => string>
 }
 
-export const defaultPasswordFormText: PasswordFormText = {
+export const passwordFormLabels: PasswordFormText = {
   current: "Current password",
   next: "New password",
   nextDescription: (min) => `At least ${min} characters. A long phrase is easier to remember.`,
@@ -64,7 +64,7 @@ function PasswordForm({
   className,
   ...props
 }: PasswordFormProps) {
-  const text = { ...defaultPasswordFormText, ...overrides }
+  const text = { ...passwordFormLabels, ...overrides }
   const [values, setValues] = useState(blank)
   const [attempted, setAttempted] = useState(false)
   const problems = checkPassword(values, { minLength, maxLength, requireCurrent })

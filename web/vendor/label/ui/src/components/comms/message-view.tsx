@@ -54,12 +54,28 @@ export interface MessageViewProps extends Omit<ComponentProps<"article">, "child
 const noAddresses: readonly MailAddress[] = []
 const noAttachments: readonly MailAttachment[] = []
 
-function defaultOpenLabel(name: string): string {
-  return `Open ${name}`
+export interface MessageViewLabels {
+  noSubjectLabel: string
+  emptyBodyLabel: string
+  truncatedLabel: string
+  toLabel: string
+  ccLabel: string
+  attachmentsLabel: string
+  loadingLabel: string
+  openAttachmentLabel: (name: string) => string
+  moreLabel: (count: number) => string
 }
 
-function defaultMoreLabel(count: number): string {
-  return `and ${count} more`
+export const messageViewLabels: MessageViewLabels = {
+  noSubjectLabel: "(no subject)",
+  emptyBodyLabel: "This message has no text.",
+  truncatedLabel: "The rest of this message is not shown.",
+  toLabel: "To",
+  ccLabel: "Cc",
+  attachmentsLabel: "Attachments",
+  loadingLabel: "Loading",
+  openAttachmentLabel: (name) => `Open ${name}`,
+  moreLabel: (count) => `and ${count} more`,
 }
 
 function addressText(entry: MailAddress): string {
@@ -152,15 +168,15 @@ function MessageView({
   maxBodyChars = 100_000,
   maxRecipients = 20,
   maxAttachments = 50,
-  noSubjectLabel = "(no subject)",
-  emptyBodyLabel = "This message has no text.",
-  truncatedLabel = "The rest of this message is not shown.",
-  toLabel = "To",
-  ccLabel = "Cc",
-  attachmentsLabel = "Attachments",
-  loadingLabel = "Loading",
-  openAttachmentLabel = defaultOpenLabel,
-  moreLabel = defaultMoreLabel,
+  noSubjectLabel = messageViewLabels.noSubjectLabel,
+  emptyBodyLabel = messageViewLabels.emptyBodyLabel,
+  truncatedLabel = messageViewLabels.truncatedLabel,
+  toLabel = messageViewLabels.toLabel,
+  ccLabel = messageViewLabels.ccLabel,
+  attachmentsLabel = messageViewLabels.attachmentsLabel,
+  loadingLabel = messageViewLabels.loadingLabel,
+  openAttachmentLabel = messageViewLabels.openAttachmentLabel,
+  moreLabel = messageViewLabels.moreLabel,
   className,
   ...props
 }: MessageViewProps) {

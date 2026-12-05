@@ -32,7 +32,7 @@ export interface EventDetailLabels {
   readOnly: string
 }
 
-export const defaultEventDetailLabels: EventDetailLabels = {
+export const eventDetailLabels: EventDetailLabels = {
   when: "When",
   location: "Where",
   calendar: "Calendar",
@@ -102,7 +102,7 @@ function EventDetail({
 }: EventDetailProps) {
   const reasonId = useId()
   const notesId = useId()
-  const labels = { ...defaultEventDetailLabels, ...labelOverrides }
+  const labels = { ...eventDetailLabels, ...labelOverrides }
   const when = eventWhenText(event, timeZone, { hour12, am, pm, names, allDay: labels.allDay, zoneLabel })
   const notes = clipNotes(event.notes, maxNotesLength)
   const deviceId = event.deviceId
@@ -162,7 +162,7 @@ export interface EventDetailDialogProps extends Omit<EventDetailProps, "event"> 
 }
 
 function EventDetailDialog({ event, onClose, labels, ...props }: EventDetailDialogProps) {
-  const close = labels?.close ?? defaultEventDetailLabels.close
+  const close = labels?.close ?? eventDetailLabels.close
   const footer = useMemo(
     () => (
       <Button variant="ghost" onClick={onClose}>

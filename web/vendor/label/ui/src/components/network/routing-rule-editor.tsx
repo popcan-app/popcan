@@ -31,7 +31,7 @@ export interface RoutingRuleEditorLabels {
   more: (count: number) => string
 }
 
-export const defaultRoutingRuleEditorLabels: RoutingRuleEditorLabels = {
+export const routingRuleEditorLabels: RoutingRuleEditorLabels = {
   list: "Routing rules",
   title: "Rules",
   hint: "The first rule that matches decides",
@@ -199,7 +199,7 @@ function RoutingRuleEditor({
   className,
   ...props
 }: RoutingRuleEditorProps) {
-  const labels = { ...defaultRoutingRuleEditorLabels, ...labelOverrides }
+  const labels = { ...routingRuleEditorLabels, ...labelOverrides }
   const headingId = useId()
   const cap = Math.max(0, Math.floor(Number.isFinite(limit) ? limit : 0))
   const shown = rules.slice(0, cap)

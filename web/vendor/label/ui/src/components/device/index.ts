@@ -15,7 +15,8 @@ export {
   isKeyboardMode,
   keyboardModeLabels,
   keyboardModes,
-  stageControlLabels,
+  stageControlsLabels,
+  type StageControlsLabels,
   type DisabledReasons,
   type KeyboardMode,
   type StageControlId,
@@ -23,7 +24,7 @@ export {
 export {
   CameraInputCard,
   cameraInputModes,
-  defaultCameraInputLabels,
+  cameraInputCardLabels,
   defaultCameras,
   type CameraFileKind,
   type CameraInputCardProps,

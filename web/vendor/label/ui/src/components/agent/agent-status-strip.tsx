@@ -19,6 +19,22 @@ export interface AgentUsage {
   valueText: string
 }
 
+export interface AgentStatusStripLabels {
+  enabledLabel: string
+  queueLabel: (count: number) => string
+  stopLabel: string
+  stopQuestion: string
+  stopConfirmLabel: string
+}
+
+export const agentStatusStripLabels: AgentStatusStripLabels = {
+  enabledLabel: "Agent",
+  queueLabel: (count) => (count === 1 ? "1 queued" : `${count} queued`),
+  stopLabel: "Stop",
+  stopQuestion: "Stop the running task?",
+  stopConfirmLabel: "Stop",
+}
+
 export interface AgentStatusStripProps extends Omit<ComponentProps<"div">, "children"> {
   enabled: boolean
   onEnabledChange: (enabled: boolean) => void
@@ -35,10 +51,6 @@ export interface AgentStatusStripProps extends Omit<ComponentProps<"div">, "chil
   stopLabel?: string
   stopQuestion?: string
   stopConfirmLabel?: string
-}
-
-function defaultQueueLabel(count: number) {
-  return count === 1 ? "1 queued" : `${count} queued`
 }
 
 function safeQueue(count: number | undefined): number {
@@ -66,19 +78,19 @@ function StatusItem({ item, slot }: { item: AgentStatusItem; slot: string }) {
 function AgentStatusStrip({
   enabled,
   onEnabledChange,
-  enabledLabel = "Agent",
+  enabledLabel = agentStatusStripLabels.enabledLabel,
   toggleDisabled = false,
   backend,
   container,
   queue,
-  queueLabel = defaultQueueLabel,
+  queueLabel = agentStatusStripLabels.queueLabel,
   usage,
   running = false,
   onStop,
   stopping = false,
-  stopLabel = "Stop",
-  stopQuestion = "Stop the running task?",
-  stopConfirmLabel = "Stop",
+  stopLabel = agentStatusStripLabels.stopLabel,
+  stopQuestion = agentStatusStripLabels.stopQuestion,
+  stopConfirmLabel = agentStatusStripLabels.stopConfirmLabel,
   className,
   ...props
 }: AgentStatusStripProps) {

@@ -12,7 +12,9 @@ export interface NetworkModeText {
   description: string
 }
 
-export const defaultNetworkModeText: Record<NetworkMode, NetworkModeText> = {
+export type NetworkModeCardLabels = Record<NetworkMode, NetworkModeText>
+
+export const networkModeCardLabels: NetworkModeCardLabels = {
   direct: { label: "Direct", description: "Traffic leaves through the server's own connection" },
   vpn: { label: "VPN", description: "Traffic goes through a VPN connection" },
   offline: { label: "Offline", description: "No traffic leaves the device" },
@@ -98,7 +100,7 @@ function NetworkModeCard({
         className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2.5"
       >
         {modes.map((mode) => {
-          const copy = { ...defaultNetworkModeText[mode], ...text?.[mode] }
+          const copy = { ...networkModeCardLabels[mode], ...text?.[mode] }
           const detail = details?.[mode]
           return (
             <RadioGroupPrimitive.Item

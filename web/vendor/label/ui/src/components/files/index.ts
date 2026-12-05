@@ -1,9 +1,9 @@
-export { Breadcrumbs, type BreadcrumbsProps } from "./breadcrumbs"
-export { BulkBar, defaultBulkBarLabels, type BulkBarLabels, type BulkBarProps } from "./bulk-bar"
+export { Breadcrumbs, breadcrumbsLabels, type BreadcrumbsLabels, type BreadcrumbsProps } from "./breadcrumbs"
+export { BulkBar, bulkBarLabels, type BulkBarLabels, type BulkBarProps } from "./bulk-bar"
 export {
   conflictPolicies,
   CopyMoveDialog,
-  defaultCopyMoveDialogLabels,
+  copyMoveDialogLabels,
   sameSelection,
   selectionPath,
   type ConflictPolicy,
@@ -12,7 +12,7 @@ export {
   type TransferMode,
 } from "./copy-move-dialog"
 export {
-  defaultFileBrowserLabels,
+  fileBrowserLabels,
   FileBrowser,
   FileGrid,
   FileList,
@@ -63,14 +63,13 @@ export {
 export { checkFolderName, folderNameKey, maxFolderNameLength, type FolderNameProblem } from "./folder-name"
 export { columnsFromTops, moveGridIndex, type GridIndexBounds, type GridIndexInput } from "./grid-keys"
 export {
-  defaultNewFolderDialogLabels,
+  newFolderDialogLabels,
   NewFolderDialog,
   type NewFolderDialogLabels,
   type NewFolderDialogProps,
 } from "./new-folder-dialog"
 export {
-  defaultFileKindLabels,
-  defaultFilePreviewLabels,
+  filePreviewLabels,
   FilePreview,
   type FileApkInfo,
   type FileAudioInfo,
@@ -80,13 +79,15 @@ export {
 } from "./file-preview"
 export {
   StorageTree,
+  storageTreeLabels,
+  type StorageTreeLabels,
   type StorageFolder,
   type StorageRoot,
   type StorageSelection,
   type StorageTreeProps,
 } from "./storage-tree"
 export {
-  defaultUploadDialogLabels,
+  uploadDialogLabels,
   UploadDialog,
   uploadProgress,
   type UploadDialogLabels,

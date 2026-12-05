@@ -14,7 +14,21 @@ export interface ToastProviderProps extends ComponentProps<typeof ToastPrimitive
   dir?: ToastDirection
 }
 
-function ToastProvider({ dir, swipeDirection, label = "Notification", duration = 5000, ...props }: ToastProviderProps) {
+export interface ToastProviderLabels {
+  label: string
+}
+
+export const toastProviderLabels: ToastProviderLabels = {
+  label: "Notification",
+}
+
+function ToastProvider({
+  dir,
+  swipeDirection,
+  label = toastProviderLabels.label,
+  duration = 5000,
+  ...props
+}: ToastProviderProps) {
   return (
     <ToastPrimitive.Provider
       swipeDirection={swipeDirection ?? toastSwipeDirection(dir)}
@@ -63,13 +77,21 @@ export interface ToastProps extends Omit<ComponentProps<typeof ToastPrimitive.Ro
   closable?: boolean
 }
 
+export interface ToastLabels {
+  closeLabel: string
+}
+
+export const toastLabels: ToastLabels = {
+  closeLabel: "Close",
+}
+
 function Toast({
   title,
   description,
   tone = "neutral",
   icon,
   action,
-  closeLabel = "Close",
+  closeLabel = toastLabels.closeLabel,
   closable = false,
   className,
   children,

@@ -49,7 +49,7 @@ export interface TrafficListLabels {
   range: (from: number, to: number, total: number) => string
 }
 
-export const defaultTrafficListLabels: TrafficListLabels = {
+export const trafficListLabels: TrafficListLabels = {
   list: "Requests",
   hostFilter: "Filter by host",
   methodFilter: "Method",
@@ -131,7 +131,7 @@ function TrafficList({
   className,
   ...props
 }: TrafficListProps) {
-  const labels = { ...defaultTrafficListLabels, ...labelOverrides }
+  const labels = { ...trafficListLabels, ...labelOverrides }
   const visible = filterFlows(flows, filter)
   const info = pageInfo(page, pageSize, visible.length)
   const shown = visible.slice(info.from === 0 ? 0 : info.from - 1, info.to)

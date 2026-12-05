@@ -17,7 +17,7 @@ export interface AliasCardLabels {
   mails: (count: number) => string
 }
 
-export const defaultAliasCardLabels: AliasCardLabels = {
+export const aliasCardLabels: AliasCardLabels = {
   enabled: (address) => `Alias ${address}`,
   copy: (address) => `Copy ${address}`,
   copied: "Copied",
@@ -65,7 +65,7 @@ function AliasCard({
   className,
   ...props
 }: AliasCardProps) {
-  const labels = { ...defaultAliasCardLabels, ...labelOverrides }
+  const labels = { ...aliasCardLabels, ...labelOverrides }
   const shown = previewText(address, 254)
   const count = Math.max(0, Math.floor(Number.isFinite(mails) ? mails : 0))
   const sub = [purpose, detail].filter(Boolean).join(" · ")

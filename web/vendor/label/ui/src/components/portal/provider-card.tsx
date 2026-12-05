@@ -29,6 +29,16 @@ export interface ProviderCardProps extends Omit<ComponentProps<"article">, "titl
   maxRegions?: number
 }
 
+export interface ProviderCardLabels {
+  linkLabel: string
+  unavailableText: string
+}
+
+export const providerCardLabels: ProviderCardLabels = {
+  linkLabel: "Visit",
+  unavailableText: "This link cannot be opened",
+}
+
 const promoIcon = <BadgePercent />
 const noRegions: readonly string[] = []
 
@@ -40,11 +50,11 @@ function ProviderCard({
   badge,
   promo,
   href,
-  linkLabel = "Visit",
+  linkLabel = providerCardLabels.linkLabel,
   linkHint,
   disabled = false,
   disabledReason,
-  unavailableText = "This link cannot be opened",
+  unavailableText = providerCardLabels.unavailableText,
   maxRegions = 8,
   className,
   children,

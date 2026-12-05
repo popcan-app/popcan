@@ -10,11 +10,19 @@ export interface LoadMoreProps extends Omit<ComponentProps<"div">, "children"> {
   summary?: string
 }
 
+export interface LoadMoreLabels {
+  label: string
+}
+
+export const loadMoreLabels: LoadMoreLabels = {
+  label: "Load more",
+}
+
 function LoadMore({
   hasMore = false,
   onLoadMore,
   loading = false,
-  label = "Load more",
+  label = loadMoreLabels.label,
   summary,
   className,
   ...props

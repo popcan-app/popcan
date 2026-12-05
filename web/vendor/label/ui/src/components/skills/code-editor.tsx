@@ -69,8 +69,15 @@ function languageExtension(language: CodeLanguage): Extension {
   return []
 }
 
-function defaultTooLong(maxLength: number) {
-  return `This file is longer than ${maxLength.toLocaleString("en")} characters and opens read-only.`
+export interface CodeEditorLabels {
+  tooLongText: (maxLength: number) => string
+  escapeHint: string
+}
+
+export const codeEditorLabels: CodeEditorLabels = {
+  tooLongText: (maxLength) =>
+    `This file is longer than ${maxLength.toLocaleString("en")} characters and opens read-only.`,
+  escapeHint: "Press Escape, then Tab to leave the editor.",
 }
 
 function CodeEditor({
@@ -87,8 +94,8 @@ function CodeEditor({
   placeholder,
   maxLength = 500_000,
   maxDiagnostics = 500,
-  tooLongText = defaultTooLong,
-  escapeHint = "Press Escape, then Tab to leave the editor.",
+  tooLongText = codeEditorLabels.tooLongText,
+  escapeHint = codeEditorLabels.escapeHint,
   className,
   ...props
 }: CodeEditorProps) {

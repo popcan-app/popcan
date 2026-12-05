@@ -56,7 +56,7 @@ export interface NewTokenText {
   risky: string
 }
 
-export const defaultNewTokenText: NewTokenText = {
+export const newTokenLabels: NewTokenText = {
   name: "Name",
   namePlaceholder: "home-automation",
   nameRequired: "Give the token a name.",
@@ -136,7 +136,7 @@ function NewToken({
   className,
   ...props
 }: NewTokenProps) {
-  const text = { ...defaultNewTokenText, ...overrides }
+  const text = { ...newTokenLabels, ...overrides }
   const [values, setValues] = useControllable(value, defaultValue ?? emptyNewToken(expiryOptions), onValueChange)
   const [attempted, setAttempted] = useState(false)
   const update = (patch: Partial<NewTokenValues>) => setValues({ ...values, ...patch })

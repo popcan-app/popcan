@@ -35,6 +35,22 @@ export interface SqlConsoleProps extends Omit<ComponentProps<"div">, "children" 
   children?: ReactNode
 }
 
+export interface SqlConsoleLabels {
+  label: string
+  runLabel: string
+  runningText: string
+  historyLabel: string
+  shortcutHint: string
+}
+
+export const sqlConsoleLabels: SqlConsoleLabels = {
+  label: "SQL query",
+  runLabel: "Run",
+  runningText: "Running…",
+  historyLabel: "History",
+  shortcutHint: "Ctrl Enter",
+}
+
 const noHistory: readonly string[] = []
 
 function SqlConsole({
@@ -51,11 +67,11 @@ function SqlConsole({
   onHistorySelect,
   maxHistory = 20,
   maxQueryLength = 20_000,
-  label = "SQL query",
-  runLabel = "Run",
-  runningText = "Running…",
-  historyLabel = "History",
-  shortcutHint = "Ctrl Enter",
+  label = sqlConsoleLabels.label,
+  runLabel = sqlConsoleLabels.runLabel,
+  runningText = sqlConsoleLabels.runningText,
+  historyLabel = sqlConsoleLabels.historyLabel,
+  shortcutHint = sqlConsoleLabels.shortcutHint,
   className,
   children,
   ...props

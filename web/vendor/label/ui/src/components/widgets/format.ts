@@ -43,13 +43,21 @@ const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
 
-export function updatedText(at: number, now: number): string {
+export interface UpdatedTextLabels {
+  justNow: string
+  minutes: (count: number) => string
+  hours: (count: number) => string
+  days: (count: number) => string
+  longAgo: string
+}
+
+export function updatedText(at: number, now: number, labels: UpdatedTextLabels): string {
   if (!Number.isFinite(at) || !Number.isFinite(now)) return ""
   const elapsed = now - at
-  if (elapsed < minute) return "Updated just now"
-  if (elapsed < hour) return `Updated ${Math.floor(elapsed / minute)} min ago`
-  if (elapsed < day) return `Updated ${Math.floor(elapsed / hour)} h ago`
+  if (elapsed < minute) return labels.justNow
+  if (elapsed < hour) return labels.minutes(Math.floor(elapsed / minute))
+  if (elapsed < day) return labels.hours(Math.floor(elapsed / hour))
   const days = Math.floor(elapsed / day)
-  if (days > 9999) return "Updated long ago"
-  return `Updated ${days} d ago`
+  if (days > 9999) return labels.longAgo
+  return labels.days(days)
 }

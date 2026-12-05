@@ -11,9 +11,18 @@ export interface BackupDeviceRowProps extends Omit<ComponentProps<"button">, "ch
   today: number
   days?: number
   stripLabel?: string
+  stripName?: (name: string, days: number) => string
   dayLabel?: (cell: BackupDayCell) => string
   selected?: boolean
   onSelect?: () => void
+}
+
+export interface BackupDeviceRowLabels {
+  stripName: (name: string, days: number) => string
+}
+
+export const backupDeviceRowLabels: BackupDeviceRowLabels = {
+  stripName: (name, days) => `${name}, last ${days} days`,
 }
 
 function BackupDeviceRow({
@@ -24,6 +33,7 @@ function BackupDeviceRow({
   today,
   days = 30,
   stripLabel,
+  stripName = backupDeviceRowLabels.stripName,
   dayLabel,
   selected = false,
   onSelect,
@@ -60,7 +70,7 @@ function BackupDeviceRow({
         </span>
       </span>
       <BackupStrip
-        label={stripLabel ?? `${name}, last ${days} days`}
+        label={stripLabel ?? stripName(name, days)}
         attempts={attempts}
         today={today}
         days={days}

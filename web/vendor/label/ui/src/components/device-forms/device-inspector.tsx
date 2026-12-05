@@ -6,9 +6,18 @@ import { isKeyboardMode, keyboardModes, type KeyboardMode } from "../device/stag
 import { InspectorGroup, KeyValueList } from "../inspector"
 import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
 import { Switch } from "../switch"
-import { idleLabel, idleOptions, retryNote, type DeviceControl, type DeviceMode, type DeviceRetry } from "./device-text"
+import {
+  idleLabel,
+  idleOptions,
+  retryNote,
+  type DeviceControl,
+  type DeviceMode,
+  type DeviceRetry,
+  type IdleLabels,
+  type RetryLabels,
+} from "./device-text"
 
-export interface DeviceInspectorText {
+export interface DeviceInspectorText extends IdleLabels, RetryLabels {
   deviceGroup: string
   mode: string
   eco: string
@@ -30,7 +39,7 @@ export interface DeviceInspectorText {
   retryNow: string
 }
 
-export const defaultDeviceInspectorText: DeviceInspectorText = {
+export const deviceInspectorLabels: DeviceInspectorText = {
   deviceGroup: "Device",
   mode: "Mode",
   eco: "Eco",
@@ -50,6 +59,17 @@ export const defaultDeviceInspectorText: DeviceInspectorText = {
   keyboardModes: { device: "On-screen", passthrough: "Your keyboard" },
   retryGroup: "Waking up",
   retryNow: "Try now",
+  idleNever: "Never",
+  idleHours: (hours) => (hours === 1 ? "1 hour" : `${hours} hours`),
+  idleMinutes: (minutes) => `${minutes} min`,
+  retryWithReason: (attempts, reason, time) =>
+    attempts === 1
+      ? `Didn't come back after 1 try: ${reason}. Next try at ${time} UTC`
+      : `Didn't come back after ${attempts} tries: ${reason}. Next try at ${time} UTC`,
+  retryWithoutReason: (attempts, time) =>
+    attempts === 1
+      ? `Didn't come back after 1 try. Next try at ${time} UTC`
+      : `Didn't come back after ${attempts} tries. Next try at ${time} UTC`,
 }
 
 export const deviceModes: readonly DeviceMode[] = ["eco", "always-on", "on-demand"]
@@ -96,7 +116,7 @@ function DeviceInspector({
   idleTimeout = 0,
   onIdleTimeoutChange,
   idleChoices,
-  formatIdle = idleLabel,
+  formatIdle,
   screenOff = false,
   onScreenOffChange,
   economy = false,
@@ -108,7 +128,7 @@ function DeviceInspector({
   onKeyboardModeChange,
   keyboardDisabledReason,
   retry,
-  formatRetry = retryNote,
+  formatRetry,
   onRetryNow,
   retryPending = false,
   disabled = false,
@@ -116,7 +136,7 @@ function DeviceInspector({
   className,
   ...props
 }: DeviceInspectorProps) {
-  const text = useMemo(() => ({ ...defaultDeviceInspectorText, ...textOverrides }), [textOverrides])
+  const text = useMemo(() => ({ ...deviceInspectorLabels, ...textOverrides }), [textOverrides])
   const sleeps = mode !== "always-on"
   const modeLabels: Record<DeviceMode, string> = {
     eco: text.eco,
@@ -129,7 +149,7 @@ function DeviceInspector({
     .map((value) => ({ value, label: modeLabels[value] }))
   const idle = idleOptions(idleTimeout, idleChoices).map((seconds) => ({
     value: String(seconds),
-    label: formatIdle(seconds),
+    label: formatIdle ? formatIdle(seconds) : idleLabel(seconds, text),
   }))
   const keyboardOptions = keyboardModes.map((value) => ({ value, label: text.keyboardModes[value] }))
   const controlOptions = [
@@ -144,7 +164,7 @@ function DeviceInspector({
           <div role="status" className="flex min-w-0 items-start gap-2 rounded-lg bg-warn-soft p-2.5 text-sm">
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
             <p className="min-w-0 flex-1 [overflow-wrap:anywhere]" dir="auto">
-              {formatRetry(retry)}
+              {formatRetry ? formatRetry(retry) : retryNote(retry, text)}
             </p>
           </div>
           {onRetryNow && (

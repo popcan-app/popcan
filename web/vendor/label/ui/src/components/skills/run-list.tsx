@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { DataTable, type DataTableColumn, type DataTablePaging, type DataTableProps } from "../data-display/data-table"
 import { Empty } from "../empty"
 import { Tag, type TagProps } from "../tag"
@@ -16,11 +16,17 @@ export interface RunSummary {
   result: RunResult
 }
 
-export const runResultLabels: Record<RunResult, string> = {
-  ok: "Succeeded",
-  failed: "Failed",
-  running: "Running",
-  cancelled: "Cancelled",
+export interface RunResultPillLabels {
+  resultLabels: Record<RunResult, string>
+}
+
+export const runResultPillLabels: RunResultPillLabels = {
+  resultLabels: {
+    ok: "Succeeded",
+    failed: "Failed",
+    running: "Running",
+    cancelled: "Cancelled",
+  },
 }
 
 const resultTones = { ok: "ok", failed: "danger", running: "agent", cancelled: "neutral" } as const
@@ -28,15 +34,18 @@ const resultTones = { ok: "ok", failed: "danger", running: "agent", cancelled: "
 export interface RunResultPillProps extends Omit<TagProps, "children" | "tone" | "shape"> {
   result: RunResult
   label?: string
+  resultLabels?: Partial<Record<RunResult, string>>
 }
 
-function RunResultPill({ result, label, size = "md", ...props }: RunResultPillProps) {
+function RunResultPill({ result, label, resultLabels, size = "md", ...props }: RunResultPillProps) {
   return (
     <Tag data-slot="run-result" data-result={result} tone={resultTones[result]} size={size} {...props}>
       {result === "running" && (
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent motion-safe:animate-pulse" />
       )}
-      <span className="min-w-0 truncate">{label ?? runResultLabels[result]}</span>
+      <span className="min-w-0 truncate">
+        {label ?? resultLabels?.[result] ?? runResultPillLabels.resultLabels[result]}
+      </span>
     </Tag>
   )
 }
@@ -49,20 +58,27 @@ export interface RunListProps extends Omit<
   onOpen?: (id: string) => void
   paging?: DataTablePaging
   empty?: ReactNode
+  emptyTitle?: string
   resultLabels?: Partial<Record<RunResult, string>>
   headers?: Partial<Record<"run" | "device" | "started" | "took" | "result", string>>
-  openLabel?: (run: RunSummary) => string
+  openLabel?: (run: string) => string
 }
 
-const defaultEmpty = <Empty title="No runs yet" />
+export interface RunListLabels {
+  emptyTitle: string
+  openLabel: (run: string) => string
+  headers: Record<"run" | "device" | "started" | "took" | "result", string>
+}
 
-function defaultOpenLabel(run: RunSummary) {
-  return `Open run ${run.label}`
+export const runListLabels: RunListLabels = {
+  emptyTitle: "No runs yet",
+  openLabel: (run) => `Open run ${run}`,
+  headers: { run: "Run", device: "Device", started: "Started", took: "Took", result: "Result" },
 }
 
 interface ColumnOptions {
   onOpen?: (id: string) => void
-  openLabel: (run: RunSummary) => string
+  openLabel: (run: string) => string
   resultLabels?: Partial<Record<RunResult, string>>
   headers?: RunListProps["headers"]
 }
@@ -71,13 +87,13 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
   return [
     {
       id: "run",
-      header: headers?.run ?? "Run",
+      header: headers?.run ?? runListLabels.headers.run,
       mono: true,
       cell: (run) =>
         onOpen ? (
           <button
             type="button"
-            aria-label={openLabel(run)}
+            aria-label={openLabel(run.label)}
             className="max-w-full truncate rounded-xs underline-offset-2 outline-none not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => onOpen(run.id)}
           >
@@ -89,7 +105,7 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
     },
     {
       id: "device",
-      header: headers?.device ?? "Device",
+      header: headers?.device ?? runListLabels.headers.device,
       cell: (run) => (
         <span dir="auto" className="block max-w-48 min-w-0 truncate" title={run.device}>
           {run.device}
@@ -98,7 +114,7 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
     },
     {
       id: "started",
-      header: headers?.started ?? "Started",
+      header: headers?.started ?? runListLabels.headers.started,
       cell: (run) => (
         <time dateTime={run.startedAt} className="whitespace-nowrap tabular-nums">
           {run.startedText}
@@ -107,13 +123,13 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
     },
     {
       id: "took",
-      header: headers?.took ?? "Took",
+      header: headers?.took ?? runListLabels.headers.took,
       align: "end",
       cell: (run) => <span className="whitespace-nowrap tabular-nums">{formatRunDuration(run.durationMs)}</span>,
     },
     {
       id: "result",
-      header: headers?.result ?? "Result",
+      header: headers?.result ?? runListLabels.headers.result,
       cell: (run) => <RunResultPill result={run.result} label={resultLabels?.[run.result]} />,
     },
   ]
@@ -122,21 +138,23 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
 function RunList({
   runs,
   onOpen,
-  empty = defaultEmpty,
+  empty,
+  emptyTitle = runListLabels.emptyTitle,
   resultLabels,
   headers,
-  openLabel = defaultOpenLabel,
+  openLabel = runListLabels.openLabel,
   layout = "table",
   ...props
 }: RunListProps) {
   const columns = runColumns({ onOpen, openLabel, resultLabels, headers })
+  const emptyState = useMemo(() => empty ?? <Empty title={emptyTitle} />, [empty, emptyTitle])
   return (
     <DataTable
       data-slot="run-list"
       columns={columns}
       rows={runs}
       getRowId={(run) => run.id}
-      empty={empty}
+      empty={emptyState}
       layout={layout}
       {...props}
     />

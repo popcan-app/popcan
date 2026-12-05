@@ -29,7 +29,7 @@ export interface VpnConnectionCardLabels {
   remove: string
 }
 
-export const defaultVpnConnectionCardLabels: VpnConnectionCardLabels = {
+export const vpnConnectionCardLabels: VpnConnectionCardLabels = {
   endpoint: "Endpoint",
   handshake: "Handshake",
   received: "Received",
@@ -104,7 +104,7 @@ function VpnConnectionCard({
   className,
   ...props
 }: VpnConnectionCardProps) {
-  const labels = { ...defaultVpnConnectionCardLabels, ...labelOverrides }
+  const labels = { ...vpnConnectionCardLabels, ...labelOverrides }
   const on = status === "online" || status === "connecting"
   const cap = Math.max(0, Math.floor(maxRoutes))
   const shownRoutes = routes.slice(0, cap)

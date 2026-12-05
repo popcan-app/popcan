@@ -3,6 +3,18 @@ import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { agentName, badgeText, type StageDriver } from "./device-state"
 
+export interface StageBadgeLabels {
+  activity: string
+  you: string
+  agent: (agent: string, activity: string) => string
+}
+
+export const stageBadgeLabels: StageBadgeLabels = {
+  activity: "is tapping",
+  you: "You are in control",
+  agent: (agent, activity) => (agent ? `Agent · ${agent} ${activity}` : `Agent ${activity}`),
+}
+
 export interface StageBadgeProps extends Omit<ComponentProps<"div">, "children"> {
   driver: StageDriver
   agent?: string
@@ -10,19 +22,22 @@ export interface StageBadgeProps extends Omit<ComponentProps<"div">, "children">
   outline?: boolean
   action?: ReactNode
   children?: ReactNode
+  labels?: Partial<StageBadgeLabels>
 }
 
 function StageBadge({
   driver,
   agent,
-  activity = "is tapping",
+  activity,
   outline = true,
   action,
   className,
   children,
+  labels,
   ...props
 }: StageBadgeProps) {
-  const text = badgeText(driver, agentName(agent), activity)
+  const l = { ...stageBadgeLabels, ...labels }
+  const text = badgeText(driver, agentName(agent), activity ?? l.activity, l)
   return (
     <div
       data-slot="stage-badge"

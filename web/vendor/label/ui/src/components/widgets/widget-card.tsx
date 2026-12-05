@@ -10,7 +10,7 @@ import { StatusDot, type Status } from "../status-dot"
 import { WidgetRing } from "./widget-tiles"
 import { accentVars, shownTone, toneClasses, type WidgetAccent, type WidgetTone } from "./accent"
 import { ringDash } from "./chart-path"
-import { updatedText } from "./format"
+import { updatedText, type UpdatedTextLabels } from "./format"
 
 const sizes = {
   s: "",
@@ -42,8 +42,13 @@ export interface WidgetCardProps extends Omit<ComponentProps<"article">, "title"
   error?: ReactNode
 }
 
-const defaultMakerLabel = (maker: string, updated?: string) =>
-  updated ? `Made by ${maker}, updated ${updated}` : `Made by ${maker}`
+export interface WidgetCardLabels {
+  makerLabel: (maker: string, updated?: string) => string
+}
+
+export const widgetCardLabels: WidgetCardLabels = {
+  makerLabel: (maker, updated) => (updated ? `Made by ${maker}, updated ${updated}` : `Made by ${maker}`),
+}
 
 function WidgetCard({
   title,
@@ -61,7 +66,7 @@ function WidgetCard({
   flush = false,
   maker,
   updated,
-  makerLabel = defaultMakerLabel,
+  makerLabel = widgetCardLabels.makerLabel,
   loading = false,
   error,
   className,
@@ -375,13 +380,21 @@ export interface WidgetListProps extends Omit<ComponentProps<"div">, "children">
   mono?: boolean
 }
 
-const defaultMore = (hidden: number) => `+${hidden} more`
+export interface WidgetListLabels {
+  moreLabel: (hidden: number) => string
+  empty: string
+}
+
+export const widgetListLabels: WidgetListLabels = {
+  moreLabel: (hidden) => `+${hidden} more`,
+  empty: "Nothing here",
+}
 
 function WidgetList({
   items,
   maxItems = 4,
-  moreLabel = defaultMore,
-  empty = "Nothing here",
+  moreLabel = widgetListLabels.moreLabel,
+  empty = widgetListLabels.empty,
   mono = false,
   className,
   ...props
@@ -471,10 +484,23 @@ export interface WidgetUpdatedProps extends ComponentProps<"p"> {
   at?: number
   now?: number
   by?: ReactNode
+  labels?: Partial<WidgetUpdatedLabels>
 }
 
-function WidgetUpdated({ at, now, by, className, children, ...props }: WidgetUpdatedProps) {
-  const text = children ?? (at !== undefined && now !== undefined ? updatedText(at, now) : null)
+export type WidgetUpdatedLabels = UpdatedTextLabels
+
+export const widgetUpdatedLabels: WidgetUpdatedLabels = {
+  justNow: "Updated just now",
+  minutes: (count) => `Updated ${count} min ago`,
+  hours: (count) => `Updated ${count} h ago`,
+  days: (count) => `Updated ${count} d ago`,
+  longAgo: "Updated long ago",
+}
+
+function WidgetUpdated({ at, now, by, labels, className, children, ...props }: WidgetUpdatedProps) {
+  const text =
+    children ??
+    (at !== undefined && now !== undefined ? updatedText(at, now, { ...widgetUpdatedLabels, ...labels }) : null)
   if (!text && !by) return null
   return (
     <p

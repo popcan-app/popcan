@@ -35,13 +35,18 @@ export interface LoginFormProps extends Omit<ComponentProps<"form">, "onSubmit" 
   onRevealedChange?: (revealed: boolean) => void
   pending?: boolean
   disabled?: boolean
-  labels?: Partial<Record<LoginField | "preview" | "previewHint" | "save" | "cancel" | "show" | "hide", string>>
+  labels?: Partial<LoginFormLabels>
 }
+
+export type LoginFormLabels = Record<
+  LoginField | "preview" | "previewHint" | "save" | "cancel" | "show" | "hide",
+  string
+>
 
 const emptyValues: LoginValues = { name: "", username: "", password: "", url: "", totpSecret: "" }
 const noErrors: Partial<Record<LoginField, ReactNode>> = {}
 
-const defaultLabels = {
+export const loginFormLabels: LoginFormLabels = {
   name: "Name",
   username: "Username",
   password: "Password",
@@ -53,7 +58,7 @@ const defaultLabels = {
   cancel: "Cancel",
   show: "Show password",
   hide: "Hide password",
-} as const
+}
 
 function LoginForm({
   values,
@@ -79,7 +84,7 @@ function LoginForm({
 }: LoginFormProps) {
   const [current, setCurrent] = useControllable(values, defaultValues, onValuesChange)
   const [shown, setShown] = useControllable(revealed, defaultRevealed, onRevealedChange)
-  const text = { ...defaultLabels, ...labels }
+  const text = { ...loginFormLabels, ...labels }
   const locked = disabled || pending
   const set = (field: LoginField, value: string) => setCurrent({ ...current, [field]: value })
   const toggle = useMemo(

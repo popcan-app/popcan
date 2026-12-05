@@ -11,13 +11,6 @@ export interface ActivitySummaryLabels {
   separator: string
 }
 
-export const defaultSummaryLabels: ActivitySummaryLabels = {
-  live: "live",
-  queued: "queued",
-  scheduled: "scheduled",
-  separator: " · ",
-}
-
 export function safeCount(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0
   return Math.min(Number.MAX_SAFE_INTEGER, Math.floor(value))
@@ -27,14 +20,13 @@ export function totalActivity(counts: ActivityCounts): number {
   return safeCount(counts.live) + safeCount(counts.queued) + safeCount(counts.scheduled)
 }
 
-export function summarizeActivity(counts: ActivityCounts, labels: Partial<ActivitySummaryLabels> = {}): string {
-  const merged = { ...defaultSummaryLabels, ...labels }
+export function summarizeActivity(counts: ActivityCounts, labels: ActivitySummaryLabels): string {
   const keys = ["live", "queued", "scheduled"] as const
   return keys
-    .map((key) => [safeCount(counts[key]), merged[key]] as const)
+    .map((key) => [safeCount(counts[key]), labels[key]] as const)
     .filter(([value]) => value > 0)
     .map(([value, label]) => `${value} ${label}`)
-    .join(merged.separator)
+    .join(labels.separator)
 }
 
 export function capItems<T>(items: readonly T[], max: number, fallback: number): { shown: T[]; hidden: number } {
@@ -57,8 +49,8 @@ export function stepPosition(reached: number, total?: number): { current: number
 
 export interface ScheduleFormatOptions {
   timeZone?: string
-  tomorrow?: string
-  overdue?: string
+  tomorrow: string
+  overdue: string
 }
 
 interface ZonedParts {
@@ -121,9 +113,9 @@ function zoned(at: number, formatter: Intl.DateTimeFormat): ZonedParts {
 
 const pad = (value: number) => String(value).padStart(2, "0")
 
-export function formatScheduleTime(at: number, now: number, options: ScheduleFormatOptions = {}): string {
+export function formatScheduleTime(at: number, now: number, options: ScheduleFormatOptions): string {
   if (!Number.isFinite(at) || !Number.isFinite(now) || Math.abs(at) > 8.64e15 || Math.abs(now) > 8.64e15) return "—"
-  const { timeZone = "UTC", tomorrow = "Tomorrow", overdue = "Overdue" } = options
+  const { timeZone = "UTC", tomorrow, overdue } = options
   if (at < now) return overdue
   const formatter = formatterFor(timeZone)
   const target = zoned(at, formatter)

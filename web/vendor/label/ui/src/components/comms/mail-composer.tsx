@@ -56,12 +56,34 @@ export interface MailComposerProps extends Omit<
   tooManyRecipientsText?: string
 }
 
-function defaultRemoveLabel(name: string): string {
-  return `Remove ${name}`
+export interface MailComposerLabels {
+  fromLabel: string
+  toLabel: string
+  ccLabel: string
+  subjectLabel: string
+  bodyLabel: string
+  sendLabel: string
+  discardLabel: string
+  attachLabel: string
+  removeAttachmentLabel: (name: string) => string
+  recipientsRequiredText: string
+  invalidRecipientsText: (invalid: readonly string[]) => string
+  tooManyRecipientsText: string
 }
 
-function defaultInvalidText(invalid: readonly string[]): string {
-  return `Not an email address: ${invalid.join(", ")}`
+export const mailComposerLabels: MailComposerLabels = {
+  fromLabel: "From",
+  toLabel: "To",
+  ccLabel: "Cc",
+  subjectLabel: "Subject",
+  bodyLabel: "Message",
+  sendLabel: "Send",
+  discardLabel: "Discard",
+  attachLabel: "Attach a file",
+  removeAttachmentLabel: (name) => `Remove ${name}`,
+  recipientsRequiredText: "Add at least one recipient.",
+  invalidRecipientsText: (invalid) => `Not an email address: ${invalid.join(", ")}`,
+  tooManyRecipientsText: "Too many recipients.",
 }
 
 export function recipientError(
@@ -95,18 +117,18 @@ function MailComposer({
   disabled = false,
   maxRecipients = 50,
   maxBodyLength = 100_000,
-  fromLabel = "From",
-  toLabel = "To",
-  ccLabel = "Cc",
-  subjectLabel = "Subject",
-  bodyLabel = "Message",
-  sendLabel = "Send",
-  discardLabel = "Discard",
-  attachLabel = "Attach a file",
-  removeAttachmentLabel = defaultRemoveLabel,
-  recipientsRequiredText = "Add at least one recipient.",
-  invalidRecipientsText = defaultInvalidText,
-  tooManyRecipientsText = "Too many recipients.",
+  fromLabel = mailComposerLabels.fromLabel,
+  toLabel = mailComposerLabels.toLabel,
+  ccLabel = mailComposerLabels.ccLabel,
+  subjectLabel = mailComposerLabels.subjectLabel,
+  bodyLabel = mailComposerLabels.bodyLabel,
+  sendLabel = mailComposerLabels.sendLabel,
+  discardLabel = mailComposerLabels.discardLabel,
+  attachLabel = mailComposerLabels.attachLabel,
+  removeAttachmentLabel = mailComposerLabels.removeAttachmentLabel,
+  recipientsRequiredText = mailComposerLabels.recipientsRequiredText,
+  invalidRecipientsText = mailComposerLabels.invalidRecipientsText,
+  tooManyRecipientsText = mailComposerLabels.tooManyRecipientsText,
   className,
   ...props
 }: MailComposerProps) {

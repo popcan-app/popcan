@@ -1,24 +1,18 @@
 export {
   ActivityTable,
-  defaultActivityTableLabels,
+  activityTableLabels,
   type ActivityEntry,
   type ActivityTableLabels,
   type ActivityTableProps,
 } from "./activity-table"
+export { checkNewHost, MAX_HOST_LENGTH, validateHost, type HostErrorCode, type HostResult } from "./host"
+export { hostListLabels, HostList, type HostListLabels, type HostListProps } from "./host-list"
+export { KindPicker, kindPickerLabels, type KindPickerLabels, type KindPickerProps } from "./kind-picker"
+export { RunStrip, runStripLabels, type RunStripLabels, type RunStripProps, type RunStripRun } from "./run-strip"
 export {
-  checkNewHost,
-  defaultHostErrorText,
-  MAX_HOST_LENGTH,
-  validateHost,
-  type HostErrorCode,
-  type HostResult,
-} from "./host"
-export { defaultHostListLabels, HostList, type HostListLabels, type HostListProps } from "./host-list"
-export { KindPicker, type KindPickerProps } from "./kind-picker"
-export { RunStrip, type RunStripProps, type RunStripRun } from "./run-strip"
-export {
-  defaultStepStatusLabels,
   RunTimeline,
+  runTimelineLabels,
+  type RunTimelineLabels,
   type RunStep,
   type RunStepStatus,
   type RunTimelineProps,
@@ -27,8 +21,6 @@ export {
   cleanWeekdays,
   convertSchedule,
   cronFields,
-  defaultCronErrorText,
-  defaultCronFieldLabels,
   defaultScheduleWindow,
   formatTimeInput,
   isEventId,
@@ -59,7 +51,7 @@ export {
   type ScheduleWindow,
 } from "./schedule"
 export {
-  defaultScheduleCardLabels,
+  scheduleCardLabels,
   ScheduleCard,
   type ScheduleAction,
   type ScheduleCardLabels,
@@ -67,7 +59,7 @@ export {
   type ScheduleState,
 } from "./schedule-card"
 export {
-  defaultScheduleEditorLabels,
+  scheduleEditorLabels,
   ScheduleEditor,
   type ScheduleEditorLabels,
   type ScheduleEditorProps,
@@ -76,10 +68,6 @@ export {
 export { TaskDetail, type TaskDetailProps } from "./task-detail"
 export {
   countTaskStatuses,
-  defaultTaskStatusLabels,
-  defaultRunTimeLabels,
-  taskMonthNames,
-  taskWeekdayNames,
   formatRunClock,
   formatRunDuration,
   formatRunIn,
@@ -92,12 +80,18 @@ export {
   type RunTimeLabels,
 } from "./task-format"
 export {
-  defaultTaskKindLabels,
   TaskKindIcon,
   TaskKindTag,
+  taskKindTagLabels,
+  type TaskKindTagLabels,
   type TaskKind,
   type TaskKindIconProps,
   type TaskKindTagProps,
 } from "./task-kind"
-export { TaskRow, type TaskRowProps } from "./task-row"
-export { TaskStatusPill, type TaskStatusPillProps } from "./task-status"
+export { TaskRow, taskRowLabels, type TaskRowLabels, type TaskRowProps } from "./task-row"
+export {
+  TaskStatusPill,
+  taskStatusPillLabels,
+  type TaskStatusPillLabels,
+  type TaskStatusPillProps,
+} from "./task-status"

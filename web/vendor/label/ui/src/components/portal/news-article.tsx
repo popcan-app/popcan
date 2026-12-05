@@ -21,6 +21,14 @@ export interface NewsArticleProps extends Omit<ComponentProps<"article">, "title
   actions?: ReactNode
 }
 
+export interface NewsArticleLabels {
+  backLabel: string
+}
+
+export const newsArticleLabels: NewsArticleLabels = {
+  backLabel: "Back",
+}
+
 const noteIcons = {
   info: <Info />,
   warn: <TriangleExclamationPoint />,
@@ -119,7 +127,7 @@ function NewsArticle({
   blocks,
   maxBlocks = 200,
   onBack,
-  backLabel = "Back",
+  backLabel = newsArticleLabels.backLabel,
   truncatedLabel,
   actions,
   className,

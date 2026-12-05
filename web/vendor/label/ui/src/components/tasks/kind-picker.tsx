@@ -2,7 +2,15 @@ import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 import { useId, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { useFieldControl } from "../field"
-import { defaultTaskKindLabels, TaskKindIcon, type TaskKind } from "./task-kind"
+import { TaskKindIcon, type TaskKind } from "./task-kind"
+
+export interface KindPickerLabels {
+  labels: Record<TaskKind, string>
+}
+
+export const kindPickerLabels: KindPickerLabels = {
+  labels: { script: "Script", agent: "AI agent" },
+}
 
 const kinds: readonly TaskKind[] = ["script", "agent"]
 
@@ -49,7 +57,7 @@ function KindPicker({
       className={cn("grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2", className)}
     >
       {kinds.map((kind) => {
-        const label = labels?.[kind] ?? defaultTaskKindLabels[kind]
+        const label = labels?.[kind] ?? kindPickerLabels.labels[kind]
         const description = descriptions?.[kind]
         const labelIdForKind = `${base}-${kind}-label`
         const descriptionId = description ? `${base}-${kind}-description` : undefined

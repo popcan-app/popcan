@@ -34,6 +34,16 @@ export interface SpendBreakdownProps extends Omit<ComponentProps<"section">, "ch
   variant?: "stacked" | "rows"
 }
 
+export interface SpendBreakdownLabels {
+  otherLabel: string
+  emptyText: string
+}
+
+export const spendBreakdownLabels: SpendBreakdownLabels = {
+  otherLabel: "Other",
+  emptyText: "Nothing spent",
+}
+
 function formatShare(share: number): string {
   return `${Number.isInteger(share) ? share.toFixed(0) : share.toFixed(1)}%`
 }
@@ -43,8 +53,8 @@ function SpendBreakdown({
   label,
   format,
   maxItems = defaultSpendMaxItems,
-  otherLabel = "Other",
-  emptyText = "Nothing spent",
+  otherLabel = spendBreakdownLabels.otherLabel,
+  emptyText = spendBreakdownLabels.emptyText,
   totalLabel,
   variant = "stacked",
   className,

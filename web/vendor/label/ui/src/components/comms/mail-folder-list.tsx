@@ -57,9 +57,21 @@ export interface MailFolderListProps extends Omit<SourceListProps, "children" | 
   selectedId?: string
   onSelect?: (id: string) => void
   maxFolders?: number
+  unreadLabel?: (count: number) => string
+  countLabel?: (count: number) => string
 }
 
-function FolderBadge({ folder }: { folder: MailFolder }) {
+export interface MailFolderListLabels {
+  unreadLabel: (count: number) => string
+  countLabel: (count: number) => string
+}
+
+export const mailFolderListLabels: MailFolderListLabels = {
+  unreadLabel: (count) => `${count} unread`,
+  countLabel: (count) => (count === 1 ? "1 message" : `${count} messages`),
+}
+
+function FolderBadge({ folder, labels }: { folder: MailFolder; labels: MailFolderListLabels }) {
   if (folder.error) {
     return (
       <span
@@ -73,13 +85,13 @@ function FolderBadge({ folder }: { folder: MailFolder }) {
     )
   }
   const unread = folder.unread ?? 0
-  if (unread > 0) return <CountBadge count={unread} label={folder.unreadLabel ?? `${unread} unread`} />
+  if (unread > 0) return <CountBadge count={unread} label={folder.unreadLabel ?? labels.unreadLabel(unread)} />
   const count = Math.floor(folder.count ?? 0)
   if (count <= 0) return null
   return (
     <span
-      aria-label={folder.countLabel ?? `${count} messages`}
-      title={folder.countLabel ?? `${count} messages`}
+      aria-label={folder.countLabel ?? labels.countLabel(count)}
+      title={folder.countLabel ?? labels.countLabel(count)}
       className="shrink-0 text-2xs text-muted-foreground tabular-nums"
     >
       <span aria-hidden>{count}</span>
@@ -117,10 +129,12 @@ function FolderRow({
   folder,
   selected,
   onSelect,
+  labels,
 }: {
   folder: MailFolder
   selected: boolean
   onSelect?: (id: string) => void
+  labels: MailFolderListLabels
 }) {
   const description = folder.error ?? folder.description
   return (
@@ -145,20 +159,35 @@ function FolderRow({
             </span>
           )}
         </span>
-        <FolderBadge folder={folder} />
+        <FolderBadge folder={folder} labels={labels} />
       </button>
     </li>
   )
 }
 
-function MailFolderList({ groups, selectedId, onSelect, maxFolders = 200, ...props }: MailFolderListProps) {
+function MailFolderList({
+  groups,
+  selectedId,
+  onSelect,
+  maxFolders = 200,
+  unreadLabel = mailFolderListLabels.unreadLabel,
+  countLabel = mailFolderListLabels.countLabel,
+  ...props
+}: MailFolderListProps) {
+  const labels = { unreadLabel, countLabel }
   const shownGroups = capFolders(groups, maxFolders)
   return (
     <SourceList data-slot="mail-folder-list" {...props}>
       {shownGroups.map((group) => (
         <SourceListGroup key={group.id} label={group.label} data-slot="mail-folder-group">
           {group.folders.map((folder) => (
-            <FolderRow key={folder.id} folder={folder} selected={folder.id === selectedId} onSelect={onSelect} />
+            <FolderRow
+              key={folder.id}
+              folder={folder}
+              selected={folder.id === selectedId}
+              onSelect={onSelect}
+              labels={labels}
+            />
           ))}
         </SourceListGroup>
       ))}

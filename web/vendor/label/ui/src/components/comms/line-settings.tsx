@@ -26,7 +26,7 @@ export interface LineSettingsLabels {
   noSms: string
 }
 
-export const defaultLineSettingsLabels: LineSettingsLabels = {
+export const lineSettingsLabels: LineSettingsLabels = {
   number: "Number",
   label: "Name",
   forwarding: "Forward calls",
@@ -68,7 +68,7 @@ function LineSettings({
   labels: labelOverrides,
   ...props
 }: LineSettingsProps) {
-  const labels = { ...defaultLineSettingsLabels, ...labelOverrides }
+  const labels = { ...lineSettingsLabels, ...labelOverrides }
   const set = (patch: Partial<LineSettingsValue>) => onChange({ ...value, ...patch })
   return (
     <SettingsGroup data-slot="line-settings" {...props}>

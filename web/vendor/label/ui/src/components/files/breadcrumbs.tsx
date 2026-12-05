@@ -3,6 +3,14 @@ import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import { collapseSegments, type BreadcrumbSegment } from "./file-model"
 
+export interface BreadcrumbsLabels {
+  label: string
+}
+
+export const breadcrumbsLabels: BreadcrumbsLabels = {
+  label: "Path",
+}
+
 export interface BreadcrumbsProps extends Omit<ComponentProps<"nav">, "children"> {
   segments: readonly BreadcrumbSegment[]
   onNavigate: (id: string) => void
@@ -10,7 +18,14 @@ export interface BreadcrumbsProps extends Omit<ComponentProps<"nav">, "children"
   maxSegments?: number
 }
 
-function Breadcrumbs({ segments, onNavigate, label = "Path", maxSegments = 4, className, ...props }: BreadcrumbsProps) {
+function Breadcrumbs({
+  segments,
+  onNavigate,
+  label = breadcrumbsLabels.label,
+  maxSegments = 4,
+  className,
+  ...props
+}: BreadcrumbsProps) {
   const shown = collapseSegments(segments, maxSegments)
   const lastIndex = shown.length - 1
   return (

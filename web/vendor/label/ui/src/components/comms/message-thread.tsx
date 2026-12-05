@@ -32,18 +32,32 @@ export interface MessageThreadProps extends Omit<ComponentProps<"div">, "childre
 
 const ceiling = 500
 
+export interface MessageThreadLabels {
+  inLabel: string
+  outLabel: string
+  clippedLabel: string
+  loadEarlierLabel: string
+}
+
+export const messageThreadLabels: MessageThreadLabels = {
+  inLabel: "Them",
+  outLabel: "You",
+  clippedLabel: "Shortened",
+  loadEarlierLabel: "Load earlier",
+}
+
 function MessageThread({
   messages,
   label,
-  inLabel = "Them",
-  outLabel = "You",
+  inLabel = messageThreadLabels.inLabel,
+  outLabel = messageThreadLabels.outLabel,
   maxMessages = 200,
   maxTextLength = 4000,
-  clippedLabel = "Shortened",
+  clippedLabel = messageThreadLabels.clippedLabel,
   hasEarlier = false,
   onLoadEarlier,
   loadingEarlier = false,
-  loadEarlierLabel = "Load earlier",
+  loadEarlierLabel = messageThreadLabels.loadEarlierLabel,
   empty,
   className,
   ...props

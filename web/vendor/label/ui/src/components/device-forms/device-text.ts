@@ -12,11 +12,17 @@ export const defaultIdleChoices: readonly number[] = [0, 300, 900, 1800, 3600]
 
 const maxIdleOptions = 12
 
-export function idleLabel(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "Never"
+export interface IdleLabels {
+  idleNever: string
+  idleHours: (hours: number) => string
+  idleMinutes: (minutes: number) => string
+}
+
+export function idleLabel(seconds: number, labels: IdleLabels): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return labels.idleNever
   const minutes = Math.max(1, Math.round(seconds / 60))
-  if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`
-  return `${minutes} min`
+  if (minutes % 60 === 0) return labels.idleHours(minutes / 60)
+  return labels.idleMinutes(minutes)
 }
 
 export function idleOptions(current: number | undefined, choices: readonly number[] = defaultIdleChoices): number[] {
@@ -44,10 +50,14 @@ export function clampText(text: string, max = maxReason): string {
   return chars.length > max ? `${chars.slice(0, max).join("")}…` : chars.join("")
 }
 
-export function retryNote(retry: DeviceRetry): string {
+export interface RetryLabels {
+  retryWithReason: (attempts: number, reason: string, time: string) => string
+  retryWithoutReason: (attempts: number, time: string) => string
+}
+
+export function retryNote(retry: DeviceRetry, labels: RetryLabels): string {
   const attempts = Number.isFinite(retry.attempts) ? Math.max(0, Math.floor(retry.attempts)) : 0
-  const tries = attempts === 1 ? "1 try" : `${attempts} tries`
   const reason = clampText(retry.reason.trim())
-  const lead = reason ? `Didn't come back after ${tries}: ${reason}.` : `Didn't come back after ${tries}.`
-  return `${lead} Next try at ${formatUtcTime(retry.nextAttemptAt)} UTC`
+  const time = formatUtcTime(retry.nextAttemptAt)
+  return reason ? labels.retryWithReason(attempts, reason, time) : labels.retryWithoutReason(attempts, time)
 }

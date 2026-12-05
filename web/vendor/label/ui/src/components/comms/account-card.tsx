@@ -15,7 +15,7 @@ export interface AccountCardLabels {
   error: string
 }
 
-export const defaultAccountCardLabels: AccountCardLabels = {
+export const accountCardLabels: AccountCardLabels = {
   menu: (name) => `${name} menu`,
   remove: "Remove",
   reconnect: "Sign in again",
@@ -51,7 +51,7 @@ function AccountCard({
   className,
   ...props
 }: AccountCardProps) {
-  const labels = { ...defaultAccountCardLabels, ...labelOverrides }
+  const labels = { ...accountCardLabels, ...labelOverrides }
   const shownName = previewText(name, 120)
   const shownAddress = previewText(address, 254)
   const shownError = error ? previewText(error, 280) : ""

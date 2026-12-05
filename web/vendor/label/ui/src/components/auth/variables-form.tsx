@@ -20,26 +20,33 @@ export interface VariablesFormProps extends Omit<ComponentProps<"form">, "onSubm
   addLabel?: string
   saveLabel?: string
   limitLabel?: (max: number) => string
-  removeLabel?: (name: string, index: number) => string
+  removeLabel?: (name: string, position: number) => string
   problemLabel?: (problem: VariableProblem) => string
+  problemText?: Partial<Record<VariableProblem, string>>
 }
 
-const problemText: Record<VariableProblem, string> = {
-  empty: "Give it a name",
-  invalid: "Use capital letters, digits and underscores, starting with a letter",
-  duplicate: "Another variable has this name",
+export interface VariablesFormLabels {
+  nameLabel: string
+  valueLabel: string
+  addLabel: string
+  saveLabel: string
+  limitLabel: (max: number) => string
+  removeLabel: (name: string, position: number) => string
+  problemText: Record<VariableProblem, string>
 }
 
-function defaultProblem(problem: VariableProblem) {
-  return problemText[problem]
-}
-
-function defaultRemove(name: string, index: number) {
-  return name === "" ? `Remove variable ${index + 1}` : `Remove ${name}`
-}
-
-function defaultLimit(max: number) {
-  return `Up to ${max} variables`
+export const variablesFormLabels: VariablesFormLabels = {
+  nameLabel: "Name",
+  valueLabel: "Value",
+  addLabel: "Add variable",
+  saveLabel: "Save",
+  limitLabel: (max) => `Up to ${max} variables`,
+  removeLabel: (name, position) => (name === "" ? `Remove variable ${position}` : `Remove ${name}`),
+  problemText: {
+    empty: "Give it a name",
+    invalid: "Use capital letters, digits and underscores, starting with a letter",
+    duplicate: "Another variable has this name",
+  },
 }
 
 function VariablesForm({
@@ -52,13 +59,14 @@ function VariablesForm({
   disabled = false,
   error,
   empty,
-  nameLabel = "Name",
-  valueLabel = "Value",
-  addLabel = "Add variable",
-  saveLabel = "Save",
-  limitLabel = defaultLimit,
-  removeLabel = defaultRemove,
-  problemLabel = defaultProblem,
+  nameLabel = variablesFormLabels.nameLabel,
+  valueLabel = variablesFormLabels.valueLabel,
+  addLabel = variablesFormLabels.addLabel,
+  saveLabel = variablesFormLabels.saveLabel,
+  limitLabel = variablesFormLabels.limitLabel,
+  removeLabel = variablesFormLabels.removeLabel,
+  problemLabel,
+  problemText,
   className,
   ...props
 }: VariablesFormProps) {
@@ -121,7 +129,7 @@ function VariablesForm({
                   onChange={(event) => update(entry.id, { value: event.currentTarget.value })}
                 />
                 <IconButton
-                  label={removeLabel(entry.name, index)}
+                  label={removeLabel(entry.name, index + 1)}
                   disabled={locked}
                   onClick={() => onVariablesChange(variables.filter((item) => item.id !== entry.id))}
                 >
@@ -129,7 +137,9 @@ function VariablesForm({
                 </IconButton>
                 {problem && (
                   <p id={errorId} className="col-span-full min-w-0 text-xs text-danger [overflow-wrap:anywhere]">
-                    {problemLabel(problem)}
+                    {problemLabel
+                      ? problemLabel(problem)
+                      : (problemText?.[problem] ?? variablesFormLabels.problemText[problem])}
                   </p>
                 )}
               </li>

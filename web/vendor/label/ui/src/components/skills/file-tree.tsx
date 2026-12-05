@@ -29,12 +29,14 @@ export interface FileTreeProps extends Omit<ComponentProps<"div">, "children" | 
   countLabel?: (count: number) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more item not shown" : `${count} more items not shown`
+export interface FileTreeLabels {
+  moreRows: (count: number) => string
+  countLabel: (count: number) => string
 }
 
-function defaultCount(count: number) {
-  return count === 1 ? "1 item" : `${count} items`
+export const fileTreeLabels: FileTreeLabels = {
+  moreRows: (count) => (count === 1 ? "1 more item not shown" : `${count} more items not shown`),
+  countLabel: (count) => (count === 1 ? "1 item" : `${count} items`),
 }
 
 function focusRow(tree: HTMLElement, id: string) {
@@ -57,8 +59,8 @@ function FileTree({
   onSelect,
   statusLabels,
   maxRows = 2000,
-  moreRows = defaultMore,
-  countLabel = defaultCount,
+  moreRows = fileTreeLabels.moreRows,
+  countLabel = fileTreeLabels.countLabel,
   className,
   ...props
 }: FileTreeProps) {

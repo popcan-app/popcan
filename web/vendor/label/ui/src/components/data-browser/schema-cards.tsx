@@ -33,9 +33,10 @@ export interface SchemaCardsLabels {
   unique: string
   moreColumns: (hidden: number) => string
   moreTables: (hidden: number) => string
+  empty: string
 }
 
-const defaultLabels: SchemaCardsLabels = {
+export const schemaCardsLabels: SchemaCardsLabels = {
   rows: (count) => `${count} rows`,
   primaryKey: "Primary key",
   notNull: "NOT NULL",
@@ -43,6 +44,7 @@ const defaultLabels: SchemaCardsLabels = {
   unique: "unique",
   moreColumns: (hidden) => `+${hidden} more columns`,
   moreTables: (hidden) => `${hidden} more tables not shown`,
+  empty: "No tables",
 }
 
 export interface SchemaCardsProps extends Omit<ComponentProps<"div">, "children"> {
@@ -157,12 +159,12 @@ function SchemaCards({
   tables,
   limit = 60,
   columnLimit = 200,
-  empty = "No tables",
+  empty,
   labels: labelOverrides,
   className,
   ...props
 }: SchemaCardsProps) {
-  const labels = { ...defaultLabels, ...labelOverrides }
+  const labels = { ...schemaCardsLabels, ...labelOverrides }
   const shown = tables.slice(0, cap(limit, 60))
   const hidden = tables.length - shown.length
   return (
@@ -171,7 +173,9 @@ function SchemaCards({
       className={cn("grid min-w-0 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2.5", className)}
       {...props}
     >
-      {shown.length === 0 && <Empty className="col-span-full" icon={emptyIcon} title={empty} />}
+      {shown.length === 0 && (
+        <Empty className="col-span-full" icon={emptyIcon} title={empty === undefined ? labels.empty : empty} />
+      )}
       {shown.map((table) => (
         <SchemaCard key={table.name} table={table} columnLimit={cap(columnLimit, 200)} labels={labels} />
       ))}

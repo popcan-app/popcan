@@ -47,8 +47,16 @@ export interface SmsThreadListProps extends Omit<ComponentProps<"div">, "onSelec
 const itemSelector = '[data-slot="sms-thread-list-item"]'
 const smsIcon = <MessageSquare />
 
-function defaultUnreadLabel(count: number): string {
-  return count === 1 ? "1 unread message" : `${count} unread messages`
+export interface SmsThreadListLabels {
+  emptyTitle: string
+  loadingLabel: string
+  unreadLabel: (count: number) => string
+}
+
+export const smsThreadListLabels: SmsThreadListLabels = {
+  emptyTitle: "No messages",
+  loadingLabel: "Loading",
+  unreadLabel: (count) => (count === 1 ? "1 unread message" : `${count} unread messages`),
 }
 
 function wholeCount(value: number, fallback: number): number {
@@ -63,15 +71,15 @@ function SmsThreadList({
   state = "ready",
   error,
   onRetry,
-  emptyTitle = "No messages",
+  emptyTitle = smsThreadListLabels.emptyTitle,
   emptyDescription,
   hasMore = false,
   onLoadMore,
   loadingMore = false,
   loadMoreLabel,
   summary,
-  unreadLabel = defaultUnreadLabel,
-  loadingLabel = "Loading",
+  unreadLabel = smsThreadListLabels.unreadLabel,
+  loadingLabel = smsThreadListLabels.loadingLabel,
   maxItems = 200,
   className,
   ...props

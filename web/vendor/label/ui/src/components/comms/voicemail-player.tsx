@@ -33,8 +33,18 @@ export function waveformPath(heights: readonly number[], offset: number): string
     .join("")
 }
 
-function defaultPositionText(position: string, duration: string): string {
-  return `${position} of ${duration}`
+export interface VoicemailPlayerLabels {
+  transcriptLabel: string
+  playLabel: string
+  pauseLabel: string
+  positionText: (position: string, duration: string) => string
+}
+
+export const voicemailPlayerLabels: VoicemailPlayerLabels = {
+  transcriptLabel: "Transcript",
+  playLabel: "Play",
+  pauseLabel: "Pause",
+  positionText: (position, duration) => `${position} of ${duration}`,
 }
 
 function VoicemailPlayer({
@@ -48,10 +58,10 @@ function VoicemailPlayer({
   loading = false,
   disabled = false,
   transcript,
-  transcriptLabel = "Transcript",
-  playLabel = "Play",
-  pauseLabel = "Pause",
-  positionText = defaultPositionText,
+  transcriptLabel = voicemailPlayerLabels.transcriptLabel,
+  playLabel = voicemailPlayerLabels.playLabel,
+  pauseLabel = voicemailPlayerLabels.pauseLabel,
+  positionText = voicemailPlayerLabels.positionText,
   className,
   ...props
 }: VoicemailPlayerProps) {

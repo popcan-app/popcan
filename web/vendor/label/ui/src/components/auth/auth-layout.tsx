@@ -12,12 +12,20 @@ export interface AuthLayoutProps extends Omit<ComponentProps<"div">, "title"> {
 
 const widths = { sm: "max-w-sm", md: "max-w-md" } as const
 
+export interface AuthLayoutLabels {
+  footerLabel: string
+}
+
+export const authLayoutLabels: AuthLayoutLabels = {
+  footerLabel: "More",
+}
+
 function AuthLayout({
   brand,
   title,
   description,
   footer,
-  footerLabel = "More",
+  footerLabel = authLayoutLabels.footerLabel,
   width = "sm",
   className,
   children,

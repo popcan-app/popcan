@@ -156,14 +156,26 @@ export interface CommandPaletteProps {
   className?: string
 }
 
+export interface CommandPaletteLabels {
+  label: string
+  placeholder: string
+  emptyText: string
+}
+
+export const commandPaletteLabels: CommandPaletteLabels = {
+  label: "Commands",
+  placeholder: "Type a command or search",
+  emptyText: "Nothing found",
+}
+
 function CommandPalette({
   open,
   onOpenChange,
   groups,
   onSelect,
-  label = "Commands",
-  placeholder = "Type a command or search",
-  emptyText = "Nothing found",
+  label = commandPaletteLabels.label,
+  placeholder = commandPaletteLabels.placeholder,
+  emptyText = commandPaletteLabels.emptyText,
   limit = 50,
   className,
 }: CommandPaletteProps) {

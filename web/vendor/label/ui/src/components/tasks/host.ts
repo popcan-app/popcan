@@ -81,17 +81,3 @@ export function checkNewHost(input: string, existing: readonly string[], maxHost
   if (existing.includes(result.host)) return { ok: false, code: "duplicate" }
   return result
 }
-
-export const defaultHostErrorText: Record<HostErrorCode, string> = {
-  empty: "Enter a host name.",
-  tooLong: `Use at most ${MAX_HOST_LENGTH} characters.`,
-  scheme: "Leave out the scheme: enter example.com, not https://example.com.",
-  path: "Enter only the host name, without a path, query or fragment.",
-  port: "Leave out the port.",
-  userinfo: "Leave out the user name.",
-  characters: "Use only letters, digits, hyphens and dots. Write international names in their xn-- form.",
-  label: "Each part between dots needs 1 to 63 characters and cannot start or end with a hyphen.",
-  ip: "Enter a host name, not an IP address.",
-  duplicate: "This host is already on the list.",
-  limit: "The list is full. Remove a host first.",
-}

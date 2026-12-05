@@ -31,6 +31,7 @@ import {
   type KeyboardMode,
   labelFor,
   type StageControlId,
+  stageControlsLabels,
 } from "./stage-controls-state"
 
 export interface StageControlsProps extends Omit<ComponentProps<"div">, "children" | "dir"> {
@@ -109,7 +110,7 @@ function keepOpen(action: (() => void) | undefined) {
 }
 
 function StageControls({
-  label = "Device controls",
+  label = stageControlsLabels.label,
   dir,
   onBack,
   onHome,

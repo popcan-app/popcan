@@ -45,9 +45,10 @@ export interface SkillDetailLabels {
   output: string
   noOutput: string
   runs: string
+  moreParams: (count: number) => string
 }
 
-const defaultLabels: SkillDetailLabels = {
+export const skillDetailLabels: SkillDetailLabels = {
   source: "Source",
   openSource: "Open source",
   capabilities: "Capabilities",
@@ -63,6 +64,7 @@ const defaultLabels: SkillDetailLabels = {
   output: "Output",
   noOutput: "No output yet",
   runs: "Runs",
+  moreParams: (count) => (count === 1 ? "1 more parameter" : `${count} more parameters`),
 }
 
 export interface SkillDetailProps extends Omit<ComponentProps<"article">, "children" | "title"> {
@@ -82,10 +84,6 @@ export interface SkillDetailProps extends Omit<ComponentProps<"article">, "child
   labels?: Partial<SkillDetailLabels>
   maxParams?: number
   moreParams?: (count: number) => string
-}
-
-function defaultMoreParams(count: number) {
-  return count === 1 ? "1 more parameter" : `${count} more parameters`
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -118,11 +116,11 @@ function SkillDetail({
   actions,
   labels: labelOverrides,
   maxParams = 100,
-  moreParams = defaultMoreParams,
+  moreParams,
   className,
   ...props
 }: SkillDetailProps) {
-  const labels = { ...defaultLabels, ...labelOverrides }
+  const labels = { ...skillDetailLabels, ...labelOverrides }
   const titleId = useId()
   const { shown: shownParams, hidden: hiddenParams } = keepFirst(params, maxParams)
   const risky = capabilities.filter((capability) => capability.risky)
@@ -240,7 +238,7 @@ function SkillDetail({
         )}
         {hiddenParams > 0 && (
           <p data-slot="skill-detail-more-params" className="text-2xs text-muted-foreground tabular-nums">
-            {moreParams(hiddenParams)}
+            {(moreParams ?? labels.moreParams)(hiddenParams)}
           </p>
         )}
       </Section>

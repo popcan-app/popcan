@@ -13,8 +13,12 @@ export interface GoalMeterProps extends Omit<ComponentProps<"section">, "childre
   reachedText?: string
 }
 
-function defaultValueText(current: string, goal: string): string {
-  return `${current} of ${goal}`
+export interface GoalMeterLabels {
+  valueText: (current: string, goal: string) => string
+}
+
+export const goalMeterLabels: GoalMeterLabels = {
+  valueText: (current, goal) => `${current} of ${goal}`,
 }
 
 function GoalMeter({
@@ -22,7 +26,7 @@ function GoalMeter({
   current,
   goal,
   format,
-  valueText = defaultValueText,
+  valueText = goalMeterLabels.valueText,
   meta,
   reachedText,
   className,

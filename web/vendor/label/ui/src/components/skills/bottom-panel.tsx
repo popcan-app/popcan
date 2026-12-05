@@ -26,10 +26,14 @@ export interface BottomPanelProps extends Omit<ComponentProps<"section">, "child
 
 const tabOrder: readonly BottomPanelTab[] = ["runs", "output", "problems"]
 
-const defaultTabLabels: Record<BottomPanelTab, string> = { runs: "Runs", output: "Output", problems: "Problems" }
+export interface BottomPanelLabels {
+  tabLabels: Record<BottomPanelTab, string>
+  problemCountLabel: (count: number) => string
+}
 
-function defaultProblemCount(count: number) {
-  return count === 1 ? "1 problem" : `${count} problems`
+export const bottomPanelLabels: BottomPanelLabels = {
+  tabLabels: { runs: "Runs", output: "Output", problems: "Problems" },
+  problemCountLabel: (count) => (count === 1 ? "1 problem" : `${count} problems`),
 }
 
 function isTab(value: string): value is BottomPanelTab {
@@ -46,7 +50,7 @@ function BottomPanel({
   problems,
   problemCount = 0,
   tabLabels,
-  problemCountLabel = defaultProblemCount,
+  problemCountLabel = bottomPanelLabels.problemCountLabel,
   actions,
   className,
   ...props
@@ -71,7 +75,7 @@ function BottomPanel({
           <TabsList aria-label={label} className="me-auto min-w-0">
             {tabOrder.map((id) => (
               <TabsTrigger key={id} value={id}>
-                <span className="truncate">{tabLabels?.[id] ?? defaultTabLabels[id]}</span>
+                <span className="truncate">{tabLabels?.[id] ?? bottomPanelLabels.tabLabels[id]}</span>
                 {id === "problems" && problemCount > 0 && (
                   <CountBadge count={problemCount} label={problemCountLabel(problemCount)} tone="neutral" />
                 )}
@@ -111,19 +115,24 @@ export interface OutputLogProps extends Omit<ComponentProps<"div">, "children"> 
   maxLineLength?: number
   live?: boolean
   empty?: ReactNode
+  emptyTitle?: string
   earlierLines?: (count: number) => string
   levelLabels?: Partial<Record<OutputLevel, string>>
 }
 
-function defaultEarlier(count: number) {
-  return count === 1 ? "1 earlier line not shown" : `${count} earlier lines not shown`
+export interface OutputLogLabels {
+  emptyTitle: string
+  earlierLines: (count: number) => string
+  levelLabels: Record<OutputLevel, string>
 }
 
-const defaultLevelLabels: Record<OutputLevel, string> = { info: "info", warn: "warning", error: "error" }
+export const outputLogLabels: OutputLogLabels = {
+  emptyTitle: "No output yet",
+  earlierLines: (count) => (count === 1 ? "1 earlier line not shown" : `${count} earlier lines not shown`),
+  levelLabels: { info: "info", warn: "warning", error: "error" },
+}
 
 const levelText = { info: "", warn: "text-warn", error: "text-danger" } as const
-
-const outputEmpty = <Empty title="No output yet" />
 
 function clip(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max)}…` : text
@@ -135,8 +144,9 @@ function OutputLog({
   maxLines = 1000,
   maxLineLength = 2000,
   live = false,
-  empty = outputEmpty,
-  earlierLines = defaultEarlier,
+  empty,
+  emptyTitle = outputLogLabels.emptyTitle,
+  earlierLines = outputLogLabels.earlierLines,
   levelLabels,
   className,
   ...props
@@ -153,7 +163,7 @@ function OutputLog({
     >
       {hidden > 0 && <p className="px-3 pb-1 font-sans text-2xs text-muted-foreground">{earlierLines(hidden)}</p>}
       {shown.length === 0 && hidden === 0 ? (
-        empty
+        (empty ?? <Empty title={emptyTitle} />)
       ) : (
         <ol className="grid min-w-0">
           {shown.map((line) => {
@@ -166,7 +176,9 @@ function OutputLog({
               >
                 {line.time && <span className="shrink-0 text-muted-foreground tabular-nums">{line.time}</span>}
                 {level !== "info" && (
-                  <span className="shrink-0 font-semibold">{levelLabels?.[level] ?? defaultLevelLabels[level]}</span>
+                  <span className="shrink-0 font-semibold">
+                    {levelLabels?.[level] ?? outputLogLabels.levelLabels[level]}
+                  </span>
                 )}
                 <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
                   {clip(line.text, maxLineLength)}
@@ -186,9 +198,11 @@ export interface ProblemListProps extends Omit<ComponentProps<"div">, "children"
   onSelect?: (problem: CodeProblem) => void
   maxItems?: number
   empty?: ReactNode
+  emptyTitle?: string
   moreProblems?: (count: number) => string
   severityLabels?: Partial<Record<ProblemSeverity, string>>
   locationText?: (problem: CodeProblem) => string
+  lineLocationLabel?: (place: string) => string
 }
 
 const severityIcons = {
@@ -197,19 +211,25 @@ const severityIcons = {
   info: <Info aria-hidden className="text-primary" />,
 }
 
-const defaultSeverityLabels: Record<ProblemSeverity, string> = { error: "Error", warning: "Warning", info: "Info" }
+export interface ProblemListLabels {
+  emptyTitle: string
+  moreProblems: (count: number) => string
+  severityLabels: Record<ProblemSeverity, string>
+  lineLocationLabel: (place: string) => string
+}
+
+export const problemListLabels: ProblemListLabels = {
+  emptyTitle: "No problems",
+  moreProblems: (count) => (count === 1 ? "1 more problem" : `${count} more problems`),
+  severityLabels: { error: "Error", warning: "Warning", info: "Info" },
+  lineLocationLabel: (place) => `Line ${place}`,
+}
 
 const okIcon = <CircleCheck />
 
-const problemsEmpty = <Empty icon={okIcon} title="No problems" />
-
-function defaultMoreProblems(count: number) {
-  return count === 1 ? "1 more problem" : `${count} more problems`
-}
-
-function defaultLocation(problem: CodeProblem) {
+function locationOf(problem: CodeProblem, lineLocationLabel: (place: string) => string) {
   const place = problem.column ? `${problem.line}:${problem.column}` : String(problem.line)
-  return problem.file ? `${problem.file}:${place}` : `Line ${place}`
+  return problem.file ? `${problem.file}:${place}` : lineLocationLabel(place)
 }
 
 function ProblemList({
@@ -217,10 +237,12 @@ function ProblemList({
   problems,
   onSelect,
   maxItems = 200,
-  empty = problemsEmpty,
-  moreProblems = defaultMoreProblems,
+  empty,
+  emptyTitle = problemListLabels.emptyTitle,
+  moreProblems = problemListLabels.moreProblems,
   severityLabels,
-  locationText = defaultLocation,
+  locationText,
+  lineLocationLabel = problemListLabels.lineLocationLabel,
   className,
   ...props
 }: ProblemListProps) {
@@ -228,17 +250,18 @@ function ProblemList({
   return (
     <div data-slot="problem-list" className={cn("min-w-0 py-1", className)} {...props}>
       {problems.length === 0 ? (
-        empty
+        (empty ?? <Empty icon={okIcon} title={emptyTitle} />)
       ) : (
         <ul aria-label={label} className="grid min-w-0 gap-px px-1">
           {shown.map((problem) => {
+            const location = locationText ? locationText(problem) : locationOf(problem, lineLocationLabel)
             const body = (
               <>
                 <span className="grid size-5 shrink-0 place-items-center [&_svg]:size-4">
                   {severityIcons[problem.severity]}
                 </span>
                 <span className="sr-only">
-                  {severityLabels?.[problem.severity] ?? defaultSeverityLabels[problem.severity]}:{" "}
+                  {severityLabels?.[problem.severity] ?? problemListLabels.severityLabels[problem.severity]}:{" "}
                 </span>
                 <span dir="auto" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   {problem.message}
@@ -246,9 +269,9 @@ function ProblemList({
                 <span
                   dir="ltr"
                   className="max-w-1/2 min-w-0 shrink-0 truncate font-mono text-2xs text-muted-foreground tabular-nums"
-                  title={locationText(problem)}
+                  title={location}
                 >
-                  {locationText(problem)}
+                  {location}
                 </span>
               </>
             )

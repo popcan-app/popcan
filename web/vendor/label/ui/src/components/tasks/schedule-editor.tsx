@@ -12,10 +12,9 @@ import {
   convertSchedule,
   defaultScheduleWindow,
   cronFields,
-  defaultCronErrorText,
-  defaultCronFieldLabels,
   formatTimeInput,
   MAX_CRON_LENGTH,
+  MAX_CRON_PARTS,
   MAX_SCHEDULE_INTERVAL,
   MAX_NEXT_RUNS,
   nextRuns,
@@ -31,7 +30,7 @@ import {
   type ScheduleKind,
   type ScheduleWindow,
 } from "./schedule"
-import { taskWeekdayNames, formatRunIn, formatRunTime, runIsoTime, type RunTimeLabels } from "./task-format"
+import { formatRunIn, formatRunTime, runIsoTime, type RunTimeLabels } from "./task-format"
 
 export interface ScheduleEditorLabels {
   schedule: string
@@ -54,9 +53,13 @@ export interface ScheduleEditorLabels {
   noRuns: string
   invalid: string
   inPrefix: string
+  weekdayLabels: readonly string[]
+  errorText: Record<CronErrorCode | ScheduleErrorCode, string>
+  cronFieldLabels: Record<CronField, string>
+  whenLabels: RunTimeLabels
 }
 
-export const defaultScheduleEditorLabels: ScheduleEditorLabels = {
+export const scheduleEditorLabels: ScheduleEditorLabels = {
   schedule: "Schedule",
   kinds: { interval: "Interval", daily: "Daily", weekly: "Weekly", cron: "Cron", event: "On event" },
   every: "Every",
@@ -77,6 +80,35 @@ export const defaultScheduleEditorLabels: ScheduleEditorLabels = {
   noRuns: "No runs in the next four years.",
   invalid: "Fix the schedule to see the next runs.",
   inPrefix: "in",
+  weekdayLabels: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  errorText: {
+    empty: "Enter five fields: minute, hour, day of month, month and day of week.",
+    tooLong: `Use at most ${MAX_CRON_LENGTH} characters.`,
+    fieldCount: "Use exactly five fields: minute, hour, day of month, month and day of week.",
+    syntax: "Use numbers, *, ranges like 1-5, lists like 1,3 and steps like */15.",
+    range: "A value is out of range for this field.",
+    step: "A step must be at least 1 and fit the field.",
+    tooMany: `Use at most ${MAX_CRON_PARTS} list items in one field.`,
+    interval: "Choose a whole number in the allowed range.",
+    time: "Choose a time.",
+    days: "Choose at least one day.",
+    window: "The window must start before it ends.",
+    event: "Choose an event from the list.",
+  },
+  cronFieldLabels: {
+    minute: "Minute",
+    hour: "Hour",
+    dayOfMonth: "Day of month",
+    month: "Month",
+    dayOfWeek: "Day of week",
+  },
+  whenLabels: {
+    today: "Today",
+    tomorrow: "Tomorrow",
+    yesterday: "Yesterday",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  },
 }
 
 export interface ScheduleEvent {
@@ -156,7 +188,7 @@ function DayPicker({ label, days, order, names, error, disabled, onChange }: Day
               onClick={() => onChange(on ? picked.filter((d) => d !== day) : cleanWeekdays([...picked, day]))}
               className="min-w-9"
             >
-              {names[day] ?? taskWeekdayNames[day] ?? String(day)}
+              {names[day] ?? String(day)}
             </Button>
           )
         })}
@@ -191,7 +223,7 @@ function ScheduleEditor({
   previewCount = MAX_NEXT_RUNS,
   firstDayOfWeek = 1,
   events = noEvents,
-  weekdayLabels = taskWeekdayNames,
+  weekdayLabels: weekdayLabelsProp,
   labels,
   errorText,
   cronFieldLabels,
@@ -201,11 +233,13 @@ function ScheduleEditor({
   ...props
 }: ScheduleEditorProps) {
   const [schedule, setSchedule] = useControllable(value, defaultValue, onValueChange)
-  const text = { ...defaultScheduleEditorLabels, ...labels }
-  const kindsText = { ...defaultScheduleEditorLabels.kinds, ...labels?.kinds }
-  const unitsText = { ...defaultScheduleEditorLabels.units, ...labels?.units }
-  const messages = { ...defaultCronErrorText, ...errorText }
-  const fieldNames = { ...defaultCronFieldLabels, ...cronFieldLabels }
+  const text = { ...scheduleEditorLabels, ...labels }
+  const kindsText = { ...scheduleEditorLabels.kinds, ...labels?.kinds }
+  const unitsText = { ...scheduleEditorLabels.units, ...labels?.units }
+  const messages = { ...scheduleEditorLabels.errorText, ...labels?.errorText, ...errorText }
+  const fieldNames = { ...scheduleEditorLabels.cronFieldLabels, ...labels?.cronFieldLabels, ...cronFieldLabels }
+  const when = { ...scheduleEditorLabels.whenLabels, ...labels?.whenLabels, ...whenLabels }
+  const weekdayLabels = weekdayLabelsProp ?? text.weekdayLabels
   const eventIds = events.map((event) => event.id)
   const errors = validateSchedule(schedule, schedule.kind === "event" ? eventIds : undefined)
   const runs = errors.length === 0 ? nextRuns(schedule, now, offsetMinutes, previewCount) : []
@@ -419,7 +453,7 @@ function ScheduleEditor({
                 className="flex min-h-8.5 min-w-0 flex-wrap items-center justify-between gap-x-2.5 px-2.5 py-1"
               >
                 <time dateTime={runIsoTime(at)} className="min-w-0 truncate text-sm tabular-nums">
-                  {formatRunTime(at, now, offsetMinutes, whenLabels)}
+                  {formatRunTime(at, now, offsetMinutes, when)}
                 </time>
                 {index === 0 && (
                   <span className="min-w-0 truncate text-sm text-muted-foreground tabular-nums">

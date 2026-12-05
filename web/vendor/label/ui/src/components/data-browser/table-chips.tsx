@@ -23,8 +23,14 @@ export interface TableChipsProps extends Omit<ComponentProps<"div">, "children" 
 
 const hardLimit = 1000
 
-function defaultMore(hidden: number) {
-  return `+${hidden} more`
+export interface TableChipsLabels {
+  moreText: (hidden: number) => string
+  lessText: string
+}
+
+export const tableChipsLabels: TableChipsLabels = {
+  moreText: (hidden) => `+${hidden} more`,
+  lessText: "Show less",
 }
 
 function TableChips({
@@ -34,8 +40,8 @@ function TableChips({
   defaultValue,
   onValueChange,
   limit = 40,
-  moreText = defaultMore,
-  lessText = "Show less",
+  moreText = tableChipsLabels.moreText,
+  lessText = tableChipsLabels.lessText,
   className,
   ...props
 }: TableChipsProps) {

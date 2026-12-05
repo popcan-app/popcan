@@ -11,11 +11,21 @@ export interface LoadErrorProps extends Omit<ComponentProps<"div">, "title"> {
   retrying?: boolean
 }
 
+export interface LoadErrorLabels {
+  title: string
+  retryLabel: string
+}
+
+export const loadErrorLabels: LoadErrorLabels = {
+  title: "Couldn't load this",
+  retryLabel: "Try again",
+}
+
 function LoadError({
-  title = "Couldn't load this",
+  title = loadErrorLabels.title,
   description,
   onRetry,
-  retryLabel = "Try again",
+  retryLabel = loadErrorLabels.retryLabel,
   retrying = false,
   className,
   ...props

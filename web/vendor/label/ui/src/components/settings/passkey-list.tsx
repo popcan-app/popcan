@@ -8,7 +8,7 @@ import { LoadError } from "../load-error"
 import { Skeleton } from "../skeleton"
 import { Tag } from "../tag"
 import { SettingsIcon } from "./settings-layout"
-import { defaultRelativeText, formatAgo, formatDay, type DayFormat, type RelativeText } from "./settings"
+import { formatAgo, formatDay, type DayFormat, type RelativeText } from "./settings"
 
 const keyIcon = <Fingerprint />
 const plusIcon = <Plus aria-hidden />
@@ -36,9 +36,11 @@ export interface PasskeyListText {
   emptyTitle: string
   emptyDescription: string
   loading: string
+  label: string
+  relativeText: RelativeText
 }
 
-export const defaultPasskeyListText: PasskeyListText = {
+export const passkeyListLabels: PasskeyListText = {
   add: "Add a passkey",
   remove: "Remove",
   removeQuestion: (name) => `Remove ${name}? It can no longer sign in.`,
@@ -52,6 +54,19 @@ export const defaultPasskeyListText: PasskeyListText = {
   emptyTitle: "No passkeys",
   emptyDescription: "Add a passkey to sign in with your fingerprint, face or device PIN.",
   loading: "Loading passkeys",
+  label: "Passkeys",
+  relativeText: {
+    never: "Never",
+    justNow: "Just now",
+    minutesAgo: (count) => `${count} min ago`,
+    hoursAgo: (count) => `${count} h ago`,
+    daysAgo: (count) => `${count} d ago`,
+    noExpiry: "Never expires",
+    expired: "Expired",
+    expiresInMinutes: (count) => `Expires in ${count} min`,
+    expiresInHours: (count) => `Expires in ${count} h`,
+    expiresInDays: (count) => `Expires in ${count} d`,
+  },
 }
 
 export interface PasskeyListProps extends Omit<ComponentProps<"section">, "title"> {
@@ -74,7 +89,7 @@ export interface PasskeyListProps extends Omit<ComponentProps<"section">, "title
 function PasskeyList({
   passkeys,
   now,
-  label = "Passkeys",
+  label: labelProp,
   onRemove,
   removingId = null,
   onAdd,
@@ -89,8 +104,9 @@ function PasskeyList({
   className,
   ...props
 }: PasskeyListProps) {
-  const text = { ...defaultPasskeyListText, ...overrides }
-  const relative = { ...defaultRelativeText, ...relativeText }
+  const text = { ...passkeyListLabels, ...overrides }
+  const relative = { ...text.relativeText, ...relativeText }
+  const label = labelProp ?? text.label
   const cap = Math.max(0, Math.floor(Number.isFinite(maxItems) ? maxItems : 0))
   const shown = passkeys.slice(0, cap)
   const hidden = passkeys.length - shown.length

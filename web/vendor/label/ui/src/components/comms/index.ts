@@ -2,8 +2,9 @@ export { ActionTile, type ActionTileProps, type ActionTileTone } from "./action-
 export {
   CallList,
   callMeta,
-  defaultDirectionLabels,
+  callListLabels,
   type CallDirection,
+  type CallListLabels,
   type CallEntry,
   type CallListProps,
   type CallListState,
@@ -11,9 +12,11 @@ export {
 export {
   CallView,
   Dialpad,
-  defaultCallLabels,
+  callViewLabels,
+  dialpadLabels,
+  type DialpadLabels,
   dialKeys,
-  type CallLabels,
+  type CallViewLabels,
   type CallStatus,
   type CallViewProps,
   type DialKey,
@@ -40,19 +43,35 @@ export {
 export { ContactAvatar, type ContactAvatarProps } from "./contact-avatar"
 export {
   ContactCard,
-  defaultContactCardLabels,
+  contactCardLabels,
   type ContactCardLabels,
   type ContactCardProps,
   type ContactDevice,
   type ContactEmail,
   type ContactPhone,
 } from "./contact-card"
-export { ContactList, type ContactListProps, type ContactListState, type ContactSummary } from "./contact-list"
-export { LoadMore, type LoadMoreProps } from "./load-more"
+export {
+  ContactList,
+  contactListLabels,
+  type ContactListLabels,
+  type ContactListProps,
+  type ContactListState,
+  type ContactSummary,
+} from "./contact-list"
+export { LoadMore, loadMoreLabels, type LoadMoreLabels, type LoadMoreProps } from "./load-more"
 export { MailAccountDot, mailAccents, type MailAccent, type MailAccountDotProps } from "./mail-account-dot"
-export { MailComposer, recipientError, type MailComposerProps, type MailDraft } from "./mail-composer"
+export {
+  MailComposer,
+  mailComposerLabels,
+  recipientError,
+  type MailComposerLabels,
+  type MailComposerProps,
+  type MailDraft,
+} from "./mail-composer"
 export {
   MailFolderList,
+  mailFolderListLabels,
+  type MailFolderListLabels,
   type MailFolder,
   type MailFolderGroup,
   type MailFolderKind,
@@ -61,26 +80,42 @@ export {
 } from "./mail-folder-list"
 export {
   MessageList,
+  messageListLabels,
+  type MessageListLabels,
   type MailMessageSummary,
   type MessageListLeading,
   type MessageListProps,
   type MessageListState,
 } from "./message-list"
-export { MessageThread, type MessageThreadProps, type ThreadDirection, type ThreadMessage } from "./message-thread"
+export {
+  MessageThread,
+  messageThreadLabels,
+  type MessageThreadLabels,
+  type MessageThreadProps,
+  type ThreadDirection,
+  type ThreadMessage,
+} from "./message-thread"
 export {
   MessageView,
+  messageViewLabels,
+  type MessageViewLabels,
   type MailAddress,
   type MailAttachment,
   type MessageViewProps,
   type MessageViewState,
 } from "./message-view"
-export { VoicemailPlayer, type VoicemailPlayerProps } from "./voicemail-player"
-export { AliasCard, defaultAliasCardLabels, type AliasCardLabels, type AliasCardProps } from "./alias-card"
+export {
+  VoicemailPlayer,
+  voicemailPlayerLabels,
+  type VoicemailPlayerLabels,
+  type VoicemailPlayerProps,
+} from "./voicemail-player"
+export { AliasCard, aliasCardLabels, type AliasCardLabels, type AliasCardProps } from "./alias-card"
 export { checkAliasDraft, clampStep, formatCountdown, type AliasDraftError } from "./cards-format"
-export { CodeCard, type CodeCardProps } from "./code-card"
+export { CodeCard, codeCardLabels, type CodeCardLabels, type CodeCardProps } from "./code-card"
 export {
   LineSettings,
-  defaultLineSettingsLabels,
+  lineSettingsLabels,
   type LineSettingsLabels,
   type LineSettingsProps,
   type LineSettingsValue,
@@ -88,22 +123,31 @@ export {
 export { LineTag, type LineTagProps } from "./line-tag"
 export {
   MailAccountSettings,
-  defaultMailAccountSettingsLabels,
+  mailAccountSettingsLabels,
   type MailAccountSettingsLabels,
   type MailAccountSettingsProps,
   type MailAccountSettingsValue,
 } from "./mail-account-settings"
-export { ParcelCard, type ParcelCardProps, type ParcelStatus, type ParcelStep } from "./parcel-card"
+export {
+  ParcelCard,
+  parcelCardLabels,
+  type ParcelCardLabels,
+  type ParcelCardProps,
+  type ParcelStatus,
+  type ParcelStep,
+} from "./parcel-card"
 export {
   SmsThreadList,
+  smsThreadListLabels,
+  type SmsThreadListLabels,
   type SmsThreadListProps,
   type SmsThreadListState,
   type SmsThreadSummary,
 } from "./sms-thread-list"
-export { AccountCard, defaultAccountCardLabels, type AccountCardLabels, type AccountCardProps } from "./account-card"
+export { AccountCard, accountCardLabels, type AccountCardLabels, type AccountCardProps } from "./account-card"
 export {
   LineCard,
-  defaultLineCardLabels,
+  lineCardLabels,
   type LineCardDetail,
   type LineCardLabels,
   type LineCardProps,

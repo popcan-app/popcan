@@ -6,8 +6,22 @@ import { otpCountdown, ringDash, splitOtp } from "./vault"
 const radius = 6.5
 const lowSeconds = 5
 
-function defaultSecondsLabel(seconds: number) {
-  return `${seconds} seconds left`
+export interface OtpCodeLabels {
+  label: string
+  copyLabel: string
+  copiedLabel: string
+  expiredLabel: string
+  invalidLabel: string
+  secondsLabel: (seconds: number) => string
+}
+
+export const otpCodeLabels: OtpCodeLabels = {
+  label: "One-time code",
+  copyLabel: "Copy code",
+  copiedLabel: "Copied",
+  expiredLabel: "Expired",
+  invalidLabel: "Invalid code",
+  secondsLabel: (seconds) => `${seconds} seconds left`,
 }
 
 export interface OtpCodeProps extends Omit<ComponentProps<"div">, "children" | "onCopy"> {
@@ -30,14 +44,14 @@ function OtpCode({
   now,
   issuedAt,
   period = 30,
-  label = "One-time code",
+  label = otpCodeLabels.label,
   onCopy,
   copied = false,
-  copyLabel = "Copy code",
-  copiedLabel = "Copied",
-  expiredLabel = "Expired",
-  invalidLabel = "Invalid code",
-  secondsLabel = defaultSecondsLabel,
+  copyLabel = otpCodeLabels.copyLabel,
+  copiedLabel = otpCodeLabels.copiedLabel,
+  expiredLabel = otpCodeLabels.expiredLabel,
+  invalidLabel = otpCodeLabels.invalidLabel,
+  secondsLabel = otpCodeLabels.secondsLabel,
   className,
   ...props
 }: OtpCodeProps) {

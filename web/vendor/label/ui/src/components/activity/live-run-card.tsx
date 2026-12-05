@@ -27,13 +27,6 @@ const statusTone = {
   stopped: { dot: "bg-muted-foreground", text: "text-muted-foreground" },
 } as const
 
-const defaultStatusLabels: Record<LiveRunStatus, string> = {
-  live: "Live",
-  done: "Done",
-  failed: "Failed",
-  stopped: "Stopped",
-}
-
 type StepState = "done" | "now" | "failed"
 
 function stepStateFor(index: number, last: number, status: LiveRunStatus): StepState {
@@ -48,10 +41,6 @@ const markers = {
   now: "size-2 bg-agent ring-3 ring-agent/25",
   failed: "size-1.5 bg-danger",
 } as const
-
-const defaultEarlier = (count: number) => (count === 1 ? "1 earlier step" : `${count} earlier steps`)
-const defaultStepCount = (current: number, total: number | null) =>
-  total === null ? `Step ${current}` : `Step ${current} of ${total}`
 
 export interface LiveRunCardProps extends Omit<ComponentProps<"article">, "children"> {
   skill: string
@@ -74,24 +63,44 @@ export interface LiveRunCardProps extends Omit<ComponentProps<"article">, "child
   stopping?: boolean
 }
 
+export interface LiveRunCardLabels {
+  appPrefix: string
+  statusLabels: Record<LiveRunStatus, string>
+  earlierLabel: (count: number) => string
+  stepCountLabel: (current: number, total: number | null) => string
+  failedStepLabel: string
+  watchLabel: string
+  stopLabel: string
+}
+
+export const liveRunCardLabels: LiveRunCardLabels = {
+  appPrefix: "in",
+  statusLabels: { live: "Live", done: "Done", failed: "Failed", stopped: "Stopped" },
+  earlierLabel: (count) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),
+  stepCountLabel: (current, total) => (total === null ? `Step ${current}` : `Step ${current} of ${total}`),
+  failedStepLabel: "Failed",
+  watchLabel: "Watch",
+  stopLabel: "Stop",
+}
+
 function LiveRunCard({
   skill,
   agent,
   device,
   app,
-  appPrefix = "in",
+  appPrefix = liveRunCardLabels.appPrefix,
   steps,
   totalSteps,
   status = "live",
   maxSteps = 8,
   statusLabels,
-  earlierLabel = defaultEarlier,
-  stepCountLabel = defaultStepCount,
-  failedStepLabel = "Failed",
+  earlierLabel = liveRunCardLabels.earlierLabel,
+  stepCountLabel = liveRunCardLabels.stepCountLabel,
+  failedStepLabel = liveRunCardLabels.failedStepLabel,
   onWatch,
-  watchLabel = "Watch",
+  watchLabel = liveRunCardLabels.watchLabel,
   onStop,
-  stopLabel = "Stop",
+  stopLabel = liveRunCardLabels.stopLabel,
   stopping = false,
   className,
   ...props
@@ -100,7 +109,7 @@ function LiveRunCard({
   const timeline = useRef<HTMLOListElement>(null)
   const { shown, hidden } = capItems(steps, maxSteps, 8)
   const position = stepPosition(steps.length, totalSteps)
-  const label = { ...defaultStatusLabels, ...statusLabels }[status]
+  const label = { ...liveRunCardLabels.statusLabels, ...statusLabels }[status]
   const tone = statusTone[status]
   const lastId = shown.at(-1)?.id
 

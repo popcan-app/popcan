@@ -50,7 +50,7 @@ export interface PersonaViewLabels {
   empty: string
 }
 
-export const defaultPersonaViewLabels: PersonaViewLabels = {
+export const personaViewLabels: PersonaViewLabels = {
   name: "Name",
   emails: "Emails",
   email: "Email",
@@ -381,7 +381,7 @@ function PersonaView({
   className,
   ...props
 }: PersonaViewProps) {
-  const labels = { ...defaultPersonaViewLabels, ...labelOverrides }
+  const labels = { ...personaViewLabels, ...labelOverrides }
   const root = cn("grid min-w-0 content-start gap-3.5", className)
 
   if (!editing) {

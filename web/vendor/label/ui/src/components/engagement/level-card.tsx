@@ -9,7 +9,7 @@ export interface LevelCardLabels {
   caption: string
 }
 
-export const defaultLevelCardLabels: LevelCardLabels = {
+export const levelCardLabels: LevelCardLabels = {
   heading: (level, title) => (title ? `Level ${level} · ${title}` : `Level ${level}`),
   ring: (level, points, next) => `Level ${level}, ${points} of ${next} points`,
   points: (points, next) => `${points} of ${next} points`,
@@ -43,7 +43,7 @@ function LevelCard({
   className,
   ...props
 }: LevelCardProps) {
-  const labels = { ...defaultLevelCardLabels, ...labelOverrides }
+  const labels = { ...levelCardLabels, ...labelOverrides }
   const headingId = useId()
   const shownLevel = wholeOf(level)
   const shownPoints = wholeOf(points)

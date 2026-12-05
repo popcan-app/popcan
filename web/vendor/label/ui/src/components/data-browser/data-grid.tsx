@@ -99,12 +99,34 @@ const origin: GridCell = { row: 0, col: 0 }
 
 const noWidths: readonly number[] = []
 
-function defaultResizeLabel(column: DataColumn) {
-  return `Resize ${column.name}`
+export interface DataGridLabels {
+  empty: string
+  primaryKeyLabel: string
+  previousLabel: string
+  nextLabel: string
+  rangeText: (range: { from: string; to: string; total: string }) => string
+  resizeLabel: (column: DataColumn) => string
+  columnMenuLabel: (column: DataColumn) => string
+  widerLabel: string
+  narrowerLabel: string
+  resetWidthLabel: string
+  copyLabel: string
+  copiedLabel: string
 }
 
-function defaultColumnMenuLabel(column: DataColumn) {
-  return `Column ${column.name}`
+export const dataGridLabels: DataGridLabels = {
+  empty: "No rows",
+  primaryKeyLabel: "Primary key",
+  previousLabel: "Previous rows",
+  nextLabel: "Next rows",
+  rangeText: ({ from, to, total }) => `Rows ${from}–${to} of ${total}`,
+  resizeLabel: (column) => `Resize ${column.name}`,
+  columnMenuLabel: (column) => `Column ${column.name}`,
+  widerLabel: "Wider",
+  narrowerLabel: "Narrower",
+  resetWidthLabel: "Reset width",
+  copyLabel: "Copy cell",
+  copiedLabel: "Copied",
 }
 
 function isRtl(element: Element) {
@@ -185,10 +207,6 @@ export function columnWidthItems(
     { id: "narrower", label: labels.narrower, width: narrower, disabled: narrower === width },
     { id: "reset", label: labels.reset, width: reset, disabled: reset === width },
   ]
-}
-
-function defaultRangeText({ from, to, total }: { from: string; to: string; total: string }) {
-  return `Rows ${from}–${to} of ${total}`
 }
 
 function CellContent({ view, values }: { view: CellView; values: DataGridValues }) {
@@ -275,11 +293,11 @@ function DataGrid({
   loading = false,
   error,
   onRetry,
-  empty = "No rows",
-  primaryKeyLabel = "Primary key",
-  previousLabel = "Previous rows",
-  nextLabel = "Next rows",
-  rangeText = defaultRangeText,
+  empty = dataGridLabels.empty,
+  primaryKeyLabel = dataGridLabels.primaryKeyLabel,
+  previousLabel = dataGridLabels.previousLabel,
+  nextLabel = dataGridLabels.nextLabel,
+  rangeText = dataGridLabels.rangeText,
   values = "readable",
   resizable = false,
   columnWidths,
@@ -287,15 +305,15 @@ function DataGrid({
   onColumnWidthsChange,
   minColumnWidth,
   maxColumnWidth,
-  resizeLabel = defaultResizeLabel,
-  columnMenuLabel = defaultColumnMenuLabel,
-  widerLabel = "Wider",
-  narrowerLabel = "Narrower",
-  resetWidthLabel = "Reset width",
+  resizeLabel = dataGridLabels.resizeLabel,
+  columnMenuLabel = dataGridLabels.columnMenuLabel,
+  widerLabel = dataGridLabels.widerLabel,
+  narrowerLabel = dataGridLabels.narrowerLabel,
+  resetWidthLabel = dataGridLabels.resetWidthLabel,
   onCopyCell,
   copied = false,
-  copyLabel = "Copy cell",
-  copiedLabel = "Copied",
+  copyLabel = dataGridLabels.copyLabel,
+  copiedLabel = dataGridLabels.copiedLabel,
   className,
   ...props
 }: DataGridProps) {

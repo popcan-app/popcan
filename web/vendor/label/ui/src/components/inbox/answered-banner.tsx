@@ -7,11 +7,26 @@ import { displayText, formatClock } from "./inbox-format"
 export type AnsweredOutcome = "allowed" | "denied" | "answered" | "expired"
 
 const outcomes = {
-  allowed: { icon: Check, tone: "bg-ok-soft text-ok", verb: "allowed" },
-  denied: { icon: X, tone: "bg-danger-soft text-danger", verb: "denied" },
-  answered: { icon: Check, tone: "bg-ok-soft text-ok", verb: "answered" },
-  expired: { icon: Clock, tone: "bg-muted text-muted-foreground", verb: "expired" },
+  allowed: { icon: Check, tone: "bg-ok-soft text-ok" },
+  denied: { icon: X, tone: "bg-danger-soft text-danger" },
+  answered: { icon: Check, tone: "bg-ok-soft text-ok" },
+  expired: { icon: Clock, tone: "bg-muted text-muted-foreground" },
 } as const
+
+export interface AnsweredBannerLabels {
+  verb: (outcome: AnsweredOutcome) => string
+}
+
+export const answeredBannerLabels: AnsweredBannerLabels = {
+  verb: (outcome) =>
+    outcome === "allowed"
+      ? "allowed"
+      : outcome === "denied"
+        ? "denied"
+        : outcome === "answered"
+          ? "answered"
+          : "expired",
+}
 
 export interface AnsweredBannerProps extends Omit<ComponentProps<"div">, "children"> {
   outcome: AnsweredOutcome
@@ -36,7 +51,7 @@ function AnsweredBanner({
   className,
   ...props
 }: AnsweredBannerProps) {
-  const { icon: Icon, tone, verb: defaultVerb } = outcomes[outcome]
+  const { icon: Icon, tone } = outcomes[outcome]
   const time = at === undefined ? "" : formatClock(at, { timeZone, locale })
   const safeWho = who ? displayText(who, 120).text : ""
   const safeAnswer = answer ? displayText(answer, 500).text : ""
@@ -58,7 +73,7 @@ function AnsweredBanner({
             </bdi>
           )}
           {safeWho && " "}
-          <span>{verb ?? defaultVerb}</span>
+          <span>{verb ?? answeredBannerLabels.verb(outcome)}</span>
           {safeAnswer && " "}
           {safeAnswer && (
             <bdi data-slot="answered-banner-answer" className="font-semibold">

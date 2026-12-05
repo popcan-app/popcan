@@ -17,12 +17,20 @@ export interface ServerFactsProps extends Omit<ComponentProps<"section">, "title
   maxFacts?: number
 }
 
+export interface ServerFactsLabels {
+  label: string
+}
+
+export const serverFactsLabels: ServerFactsLabels = {
+  label: "Server",
+}
+
 function ServerFacts({
   facts,
   name,
   status,
   action,
-  label = "Server",
+  label = serverFactsLabels.label,
   loading = false,
   skeletonCount = 6,
   error,

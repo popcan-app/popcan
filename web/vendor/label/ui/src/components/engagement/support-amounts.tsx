@@ -24,14 +24,29 @@ export function selectionAmount(selection: SupportSelection, limits: AmountLimit
   return { ok: true, amount: selection.amount }
 }
 
+export interface SupportAmountsLabels {
+  tooSmall: (min: string) => string
+  tooLarge: (max: string) => string
+  empty: string
+  invalid: string
+}
+
+export const supportAmountsLabels: SupportAmountsLabels = {
+  tooSmall: (min) => `At least ${min}`,
+  tooLarge: (max) => `At most ${max}`,
+  empty: "Enter an amount",
+  invalid: "Use digits and one decimal point",
+}
+
 export function defaultAmountError(
   error: AmountError,
   limits: AmountLimits,
   format: (minor: number) => string,
+  labels: SupportAmountsLabels = supportAmountsLabels,
 ): string {
-  if (error === "too-small") return `At least ${format(limits.min)}`
-  if (error === "too-large") return `At most ${format(limits.max)}`
-  return error === "empty" ? "Enter an amount" : "Use digits and one decimal point"
+  if (error === "too-small") return labels.tooSmall(format(limits.min))
+  if (error === "too-large") return labels.tooLarge(format(limits.max))
+  return error === "empty" ? labels.empty : labels.invalid
 }
 
 function presetValue(amount: number): string {
@@ -54,6 +69,7 @@ export interface SupportAmountsProps extends Omit<
   limits?: AmountLimits
   format?: (minor: number) => string
   errorFor?: (error: AmountError, limits: AmountLimits) => string
+  labels?: Partial<SupportAmountsLabels>
   disabled?: boolean
 }
 
@@ -70,6 +86,7 @@ function SupportAmounts({
   limits = defaultAmountLimits,
   format = formatMinor,
   errorFor,
+  labels,
   disabled = false,
   className,
   ...props
@@ -85,7 +102,7 @@ function SupportAmounts({
     parsed && !parsed.ok
       ? errorFor
         ? errorFor(parsed.error, limits)
-        : defaultAmountError(parsed.error, limits, format)
+        : defaultAmountError(parsed.error, limits, format, { ...supportAmountsLabels, ...labels })
       : undefined
   const checked = selection.kind === "preset" ? presetValue(selection.amount) : ""
 

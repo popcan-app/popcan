@@ -13,14 +13,24 @@ export interface PublicIdProps extends Omit<ComponentProps<"div">, "onCopy" | "c
   copiedLabel?: string
 }
 
+export interface PublicIdLabels {
+  copyLabel: string
+  copiedLabel: string
+}
+
+export const publicIdLabels: PublicIdLabels = {
+  copyLabel: "Copy ID",
+  copiedLabel: "Copied",
+}
+
 function PublicId({
   id,
   label = "ID",
   groupSize = 4,
   onCopy,
   copied = false,
-  copyLabel = "Copy ID",
-  copiedLabel = "Copied",
+  copyLabel = publicIdLabels.copyLabel,
+  copiedLabel = publicIdLabels.copiedLabel,
   className,
   ...props
 }: PublicIdProps) {

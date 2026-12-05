@@ -17,14 +17,22 @@ export interface ActivityTableLabels {
   device: string
   note: string
   action: string
+  whenLabels: RunTimeLabels
 }
 
-export const defaultActivityTableLabels: ActivityTableLabels = {
+export const activityTableLabels: ActivityTableLabels = {
   time: "Time",
   agent: "Agent",
   device: "Device",
   note: "Note",
   action: "Action",
+  whenLabels: {
+    today: "Today",
+    tomorrow: "Tomorrow",
+    yesterday: "Yesterday",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  },
 }
 
 export interface ActivityTableProps extends Omit<
@@ -54,7 +62,7 @@ function activityColumns(
   text: ActivityTableLabels,
   now: number,
   offsetMinutes: number,
-  whenLabels: Partial<RunTimeLabels> | undefined,
+  whenLabels: RunTimeLabels,
   renderAction: ((entry: ActivityEntry) => ReactNode) | undefined,
 ): DataTableColumn<ActivityEntry>[] {
   return [
@@ -101,9 +109,9 @@ function ActivityTable({
   renderAction,
   ...props
 }: ActivityTableProps) {
-  const text = { ...defaultActivityTableLabels, ...labels }
+  const text = { ...activityTableLabels, ...labels }
   const limit = Number.isFinite(paging.pageSize) && paging.pageSize >= 1 ? Math.floor(paging.pageSize) : 50
-  const columns = activityColumns(text, now, offsetMinutes, whenLabels, renderAction)
+  const columns = activityColumns(text, now, offsetMinutes, { ...text.whenLabels, ...whenLabels }, renderAction)
   return (
     <DataTable
       data-slot="activity-table"

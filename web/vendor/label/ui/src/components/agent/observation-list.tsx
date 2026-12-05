@@ -31,6 +31,20 @@ const toneClasses = {
 
 const defaultIcon = <Eye />
 
+export interface ObservationListLabels {
+  label: string
+  loadMoreLabel: string
+  showChangesLabel: string
+  hideChangesLabel: string
+}
+
+export const observationListLabels: ObservationListLabels = {
+  label: "Observations",
+  loadMoreLabel: "Load more",
+  showChangesLabel: "Show changes",
+  hideChangesLabel: "Hide changes",
+}
+
 export interface ObservationListProps extends Omit<ComponentProps<"div">, "children"> {
   items: readonly Observation[]
   label?: string
@@ -129,14 +143,14 @@ function ObservationRow({ item, showLabel, hideLabel }: RowProps) {
 
 function ObservationList({
   items,
-  label = "Observations",
+  label = observationListLabels.label,
   maxItems = 100,
   hasMore = false,
   onLoadMore,
   loadingMore = false,
-  loadMoreLabel = "Load more",
-  showChangesLabel = "Show changes",
-  hideChangesLabel = "Hide changes",
+  loadMoreLabel = observationListLabels.loadMoreLabel,
+  showChangesLabel = observationListLabels.showChangesLabel,
+  hideChangesLabel = observationListLabels.hideChangesLabel,
   empty,
   className,
   ...props
