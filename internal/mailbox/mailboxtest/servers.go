@@ -27,9 +27,24 @@ func (l literal) Size() int64 { return l.Reader.Size() }
 
 func IMAPServer(t *testing.T, user, pass string) (mailbox.Server, func(raw []byte)) {
 	t.Helper()
+	s, add := IMAPServerFolders(t, user, pass)
+	return s, func(raw []byte) { add("INBOX", raw) }
+}
+
+func IMAPServerFolders(t *testing.T, user, pass string) (mailbox.Server, func(folder string, raw []byte)) {
+	t.Helper()
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(user, pass)
 	if err := u.Create("INBOX", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Create("Sent", &goimap.CreateOptions{SpecialUse: []goimap.MailboxAttr{goimap.MailboxAttrSent}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Create("Spam", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Create("Work", nil); err != nil {
 		t.Fatal(err)
 	}
 	mem.AddUser(u)
@@ -37,7 +52,7 @@ func IMAPServer(t *testing.T, user, pass string) (mailbox.Server, func(raw []byt
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			return mem.NewSession(), nil, nil
 		},
-		Caps:         goimap.CapSet{goimap.CapIMAP4rev1: {}, goimap.CapIMAP4rev2: {}},
+		Caps:         goimap.CapSet{goimap.CapIMAP4rev1: {}, goimap.CapIMAP4rev2: {}, goimap.CapSpecialUse: {}},
 		InsecureAuth: true,
 		Logger:       log.New(io.Discard, "", 0),
 	})
@@ -48,9 +63,9 @@ func IMAPServer(t *testing.T, user, pass string) (mailbox.Server, func(raw []byt
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	s := mailbox.Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: mailbox.SecurityNone, Username: user, Password: pass}
-	return s, func(raw []byte) {
-		if _, err := u.Append("INBOX", literal{bytes.NewReader(raw)}, &goimap.AppendOptions{Time: time.Unix(1_800_000_000, 0)}); err != nil {
-			t.Fatal(err)
+	return s, func(folder string, raw []byte) {
+		if _, err := u.Append(folder, literal{bytes.NewReader(raw)}, &goimap.AppendOptions{Time: time.Unix(1_800_000_000, 0)}); err != nil {
+			t.Error(err)
 		}
 	}
 }

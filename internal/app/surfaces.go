@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/home"
@@ -38,6 +39,7 @@ type Surfaces struct {
 	Home     *home.Service
 	Mail     *mail.Service
 	Numbers  *numbers.Service
+	Codes    *codes.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {

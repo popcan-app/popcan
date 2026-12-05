@@ -337,6 +337,25 @@ export type CleanupResult = {
   items: CleanupItem[]
 }
 
+export type Code = {
+  app?: string
+  at: number
+  code: string
+  device?: string
+  expiresAt: number
+  id: string
+  mailbox?: string
+  ref: string
+  remainingSeconds: number
+  sender: string
+  source: "mail" | "sms" | "notification"
+  totalSeconds: number
+}
+
+export type CodeList = {
+  items: Code[]
+}
+
 export type Column = {
   name: string
   notNull: boolean
@@ -1470,9 +1489,17 @@ export type LinkSupportRegion = {
   region: string
 }
 
+export type MailAccountsFoldersUpdateRequest = {
+  folders: string[]
+}
+
 export type MailAccountsSyncResponse = {
   account: MailAccount
   added: number
+}
+
+export type MailBlockedCreateRequest = {
+  sender: string
 }
 
 export type MailMessagesDeleteResponse = {
@@ -1487,12 +1514,14 @@ export type MailAccount = {
   displayName: string
   enabled: boolean
   error?: "auth" | "connect" | "server" | "secret" | "invalid"
+  folders: string[]
   hasPassword: boolean
   hook?: MailHook
   id: string
   imap?: MailServerConfig
   kind: "imap" | "webhook"
   name: string
+  sendAs: string[]
   signature: string
   smtp?: MailServerConfig
   syncedAt: number
@@ -1504,7 +1533,7 @@ export type MailAccountInput = {
   address: string
   displayName?: string
   enabled?: boolean
-  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark"
+  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
   imap?: MailServerConfig
   kind: "imap" | "webhook"
   name: string
@@ -1526,14 +1555,83 @@ export type MailAddress = {
   name?: string
 }
 
+export type MailAgentSend = {
+  approval?: string
+  id: string
+  message?: string
+  status: "pending" | "sent" | "denied" | "failed"
+}
+
+export type MailAlias = {
+  address: string
+  blocked: number
+  created: number
+  creator: string
+  creatorKind: "owner" | "token"
+  enabled: boolean
+  id: string
+  last: number
+  leaks: number
+  mails: number
+  note: string
+  site: string
+  siteDomain?: string
+}
+
+export type MailAliasInput = {
+  domain?: string
+  note?: string
+  site?: string
+}
+
+export type MailAliasList = {
+  blockedWeek: number
+  domains: string[]
+  forwarded: number
+  items: MailAlias[]
+  leaked: number
+  leaks: "ask" | "auto" | "never"
+  mailbox: string
+  naming: "site" | "words" | "letters"
+  perSignup: boolean
+  total: number
+}
+
+export type MailAliasPatch = {
+  enabled?: boolean
+  note?: string
+}
+
+export type MailAliasRef = {
+  address: string
+  enabled: boolean
+  id: string
+  leaks: number
+  site: string
+}
+
+export type MailBlocked = {
+  created: number
+  hits: number
+  sender: string
+}
+
 export type MailHook = {
   hasKey: boolean
   path: string
-  provider: "raw" | "mailgun" | "sendgrid" | "postmark"
+  provider: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
+}
+
+export type MailIdentityInput = {
+  displayName: string
+  sendAs: string[]
+  signature: string
 }
 
 export type MailMessage = {
   account: string
+  alias?: string
+  aliasInfo?: MailAliasRef
   at: number
   attachments: number
   body: string
@@ -1544,13 +1642,18 @@ export type MailMessage = {
   hasOriginal: boolean
   html: boolean
   id: string
+  images: number
+  imagesAllowed: boolean
   inReplyTo?: string
+  leak: boolean
   lure: boolean
   messageId?: string
   preview: string
+  receipt: boolean
+  received: number
   references: string[]
   replyTo?: string
-  source: "imap" | "hook" | "sent"
+  source: "imap" | "hook" | "smtp" | "sent"
   subject: string
   to: MailAddress[]
   unread: boolean
@@ -1568,14 +1671,17 @@ export type MailMessagePatch = {
 
 export type MailMessageSummary = {
   account: string
+  alias?: string
   at: number
   attachments: number
   code?: string
   folder: "inbox" | "archive" | "trash" | "sent"
   from: MailAddress
   id: string
+  leak: boolean
   lure: boolean
   preview: string
+  receipt: boolean
   subject: string
   unread: boolean
 }
@@ -1584,9 +1690,15 @@ export type MailSendInput = {
   account: string
   body: string
   cc?: string[]
+  from?: string
   replyTo?: string
   subject: string
   to: string[]
+}
+
+export type MailSender = {
+  address: string
+  mails: number
 }
 
 export type MailServerConfig = {
@@ -1595,6 +1707,17 @@ export type MailServerConfig = {
   port: number
   security: "tls" | "starttls" | "none"
   username?: string
+}
+
+export type MailServerFolder = {
+  name: string
+  role: "" | "inbox" | "sent" | "archive" | "trash" | "junk" | "drafts"
+  selected: boolean
+  target: "inbox" | "archive" | "trash" | "sent"
+}
+
+export type MailServerFolderList = {
+  items: MailServerFolder[]
 }
 
 export type Meta = {
@@ -2755,6 +2878,11 @@ export function cleanupRun(body: CleanupRunRequest, options?: RequestOptions): P
   return request<CleanupResult>("POST", `/api/v1/storage/cleanup`, undefined, body, options)
 }
 
+/** One-time codes from mail, SMS and device notifications that have not expired, newest first */
+export function codesList(options?: RequestOptions): Promise<CodeList> {
+  return request<CodeList>("GET", `/api/v1/codes`, undefined, undefined, options)
+}
+
 /** Create a contact */
 export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
@@ -3305,6 +3433,21 @@ export function mailAccountsDelete(params: { id: string }, options?: RequestOpti
   return request<void>("DELETE", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** List an IMAP mailbox's folders on the server and which are synced */
+export function mailAccountsFolders(params: { id: string }, options?: RequestOptions): Promise<MailServerFolderList> {
+  return request<MailServerFolderList>("GET", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, undefined, options)
+}
+
+/** Choose which IMAP folders to sync */
+export function mailAccountsFoldersUpdate(params: { id: string }, body: MailAccountsFoldersUpdateRequest, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/folders`, undefined, body, options)
+}
+
+/** Set a mailbox's name on sent mail, signature and send-as addresses */
+export function mailAccountsIdentity(params: { id: string }, body: MailIdentityInput, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/identity`, undefined, body, options)
+}
+
 /** List mailboxes with unread counts */
 export function mailAccountsList(options?: RequestOptions): Promise<MailAccountList> {
   return request<MailAccountList>("GET", `/api/v1/mail/accounts`, undefined, undefined, options)
@@ -3320,6 +3463,56 @@ export function mailAccountsUpdate(params: { id: string }, body: MailAccountInpu
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it */
+export function mailAgentSend(body: MailSendInput, options?: RequestOptions): Promise<MailAgentSend> {
+  return request<MailAgentSend>("POST", `/api/v1/mail/agent-send`, undefined, body, options)
+}
+
+/** The state of a send request */
+export function mailAgentSendGet(params: { id: string }, options?: RequestOptions): Promise<MailAgentSend> {
+  return request<MailAgentSend>("GET", `/api/v1/mail/agent-send/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Make a new alias named by the owner's naming setting; agents may call this for sign-ups */
+export function mailAliasesCreate(body: MailAliasInput, options?: RequestOptions): Promise<MailAlias> {
+  return request<MailAlias>("POST", `/api/v1/mail/aliases`, undefined, body, options)
+}
+
+/** Remove an alias; mail to it is no longer tagged */
+export function mailAliasesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List aliases with counts and the alias settings */
+export function mailAliasesList(options?: RequestOptions): Promise<MailAliasList> {
+  return request<MailAliasList>("GET", `/api/v1/mail/aliases`, undefined, undefined, options)
+}
+
+/** The senders whose mail reached an alias, most first */
+export function mailAliasesSenders(params: { id: string }, options?: RequestOptions): Promise<MailSender[]> {
+  return request<MailSender[]>("GET", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}/senders`, undefined, undefined, options)
+}
+
+/** Turn an alias on or off or change its note */
+export function mailAliasesUpdate(params: { id: string }, body: MailAliasPatch, options?: RequestOptions): Promise<MailAlias> {
+  return request<MailAlias>("PATCH", `/api/v1/mail/aliases/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Block a sender address or a whole domain (@example.com); later mail goes to Trash */
+export function mailBlockedCreate(body: MailBlockedCreateRequest, options?: RequestOptions): Promise<MailBlocked> {
+  return request<MailBlocked>("POST", `/api/v1/mail/blocked`, undefined, body, options)
+}
+
+/** Unblock a sender */
+export function mailBlockedDelete(params: { sender: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mail/blocked/${encodeURIComponent(String(params.sender))}`, undefined, undefined, options)
+}
+
+/** List blocked senders */
+export function mailBlockedList(options?: RequestOptions): Promise<MailBlocked[]> {
+  return request<MailBlocked[]>("GET", `/api/v1/mail/blocked`, undefined, undefined, options)
+}
+
 /** Move a message to Trash, or delete it when it is already there */
 export function mailMessagesDelete(params: { id: string }, options?: RequestOptions): Promise<MailMessagesDeleteResponse> {
   return request<MailMessagesDeleteResponse>("DELETE", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
@@ -3330,9 +3523,14 @@ export function mailMessagesGet(params: { id: string }, options?: RequestOptions
   return request<MailMessage>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Fetch one remote image of a message through the server */
+export function mailMessagesImage(params: { id: string; n: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/images/${encodeURIComponent(String(params.n))}`, undefined, undefined, options)
+}
+
 /** List stored mail, newest first */
-export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
-  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; alias?: string; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
+  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "alias": params.alias, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
 /** Download the original message */

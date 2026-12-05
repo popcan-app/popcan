@@ -28,7 +28,15 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the outgoing server did not take the message")
 	case errors.Is(err, ErrUnavailable):
-		return huma.Error503ServiceUnavailable("mail sync is not connected")
+		return huma.Error503ServiceUnavailable("the mail server could not be reached")
+	case errors.Is(err, ErrForbidden):
+		return huma.Error403Forbidden("the owner does not let agents do this")
+	case errors.Is(err, ErrNoDomain):
+		return huma.Error409Conflict("set an alias domain first")
+	case errors.Is(err, ErrExists):
+		return huma.Error409Conflict("already exists")
+	case errors.Is(err, ErrImage):
+		return huma.Error502BadGateway("the image could not be loaded")
 	}
 	return api.Err(err)
 }
@@ -51,7 +59,7 @@ type idIn struct {
 func Register(s *api.Server, svc *Service) {
 	api.Register(s, op("mail-accounts-list", http.MethodGet, "/api/v1/mail/accounts", "List mailboxes with unread counts", "mail.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body MailAccountList }, error) {
-			l, err := svc.Accounts(ctx)
+			l, err := svc.AccountsFor(ctx, svc.viewFor(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -98,6 +106,9 @@ func Register(s *api.Server, svc *Service) {
 			}
 		}, error,
 		) {
+			if !svc.viewFor(ctx).sees(in.ID) {
+				return nil, apiErr(ErrNotFound)
+			}
 			n, err := svc.SyncNow(ctx, in.ID)
 			if err != nil {
 				return nil, apiErr(err)
@@ -119,6 +130,7 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			Account string `query:"account" maxLength:"40"`
 			Folder  string `query:"folder" enum:"inbox,archive,trash,sent,all" default:"inbox"`
+			Alias   string `query:"alias" maxLength:"40"`
 			Codes   bool   `query:"codes"`
 			Q       string `query:"q" maxLength:"100"`
 			Cursor  string `query:"cursor" maxLength:"128"`
@@ -129,7 +141,7 @@ func Register(s *api.Server, svc *Service) {
 			if folder == "all" {
 				folder = ""
 			}
-			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Folder: folder, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit})
+			l, err := svc.Messages(ctx, MailFilter{Account: in.Account, Folder: folder, Alias: in.Alias, Codes: in.Codes, Q: in.Q, Cursor: in.Cursor, Limit: in.Limit, view: svc.viewFor(ctx)})
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -137,7 +149,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("mail-messages-get", http.MethodGet, "/api/v1/mail/messages/{id}", "Get one message as plain text", "mail.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body MailMessage }, error) {
-			m, err := svc.Message(ctx, in.ID)
+			m, err := svc.MessageFor(ctx, in.ID, svc.viewFor(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -149,7 +161,7 @@ func Register(s *api.Server, svc *Service) {
 			Body MailMessagePatch
 		},
 		) (*struct{ Body MailMessage }, error) {
-			m, err := svc.Patch(ctx, in.ID, in.Body)
+			m, err := svc.PatchFor(ctx, in.ID, in.Body, svc.viewFor(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -162,7 +174,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 		}, error,
 		) {
-			gone, err := svc.Remove(ctx, in.ID)
+			gone, err := svc.RemoveFor(ctx, in.ID, svc.viewFor(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -176,7 +188,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("mail-messages-original", http.MethodGet, "/api/v1/mail/messages/{id}/original", "Download the original message", "mail.read"),
 		func(ctx context.Context, in *idIn) (*huma.StreamResponse, error) {
-			raw, err := svc.Original(ctx, in.ID)
+			raw, err := svc.OriginalFor(ctx, in.ID, svc.viewFor(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -199,5 +211,6 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body MailMessage }{Body: m}, nil
 		})
+	registerMore(s, svc)
 	s.Mux.Handle("POST "+HookPath+"{hook}", svc.HookHandler())
 }

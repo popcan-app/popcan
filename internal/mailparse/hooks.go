@@ -230,7 +230,7 @@ func Postmark(h Hook) ([]byte, error) {
 }
 
 type Synth struct {
-	From, To, Cc, Subject, MessageID, InReplyTo, References, Date, Text, HTML string
+	From, To, Cc, DeliveredTo, Subject, MessageID, InReplyTo, References, Date, Text, HTML string
 }
 
 func formatAddr(name, addr string) string {
@@ -251,6 +251,7 @@ func Synthesize(s Synth) []byte {
 	line("From", s.From)
 	line("To", s.To)
 	line("Cc", s.Cc)
+	line("Delivered-To", s.DeliveredTo)
 	line("Subject", mime.QEncoding.Encode("utf-8", textcap.Line(s.Subject, 1000)))
 	line("Message-Id", s.MessageID)
 	line("In-Reply-To", s.InReplyTo)
@@ -264,4 +265,139 @@ func Synthesize(s Synth) []byte {
 	b.WriteString("Content-Type: " + ct + "; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
 	b.WriteString(strings.ToValidUTF8(text, "�"))
 	return b.Bytes()
+}
+
+const maxBatch = 20
+
+func headerValue(raw json.RawMessage) string {
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return one
+	}
+	var many []string
+	if json.Unmarshal(raw, &many) == nil && len(many) > 0 {
+		return many[0]
+	}
+	return ""
+}
+
+func headerMap(in map[string]json.RawMessage) map[string]string {
+	out := make(map[string]string, min(len(in), 64))
+	for k, v := range in {
+		if len(out) >= 64 {
+			break
+		}
+		lk := strings.ToLower(k)
+		switch lk {
+		case "message-id", "in-reply-to", "references", "date", "to", "cc", "from", "subject":
+			out[lk] = headerValue(v)
+		}
+	}
+	return out
+}
+
+type mailjet struct {
+	Sender    string                     `json:"Sender"`
+	Recipient string                     `json:"Recipient"`
+	From      string                     `json:"From"`
+	Subject   string                     `json:"Subject"`
+	Headers   map[string]json.RawMessage `json:"Headers"`
+	Text      string                     `json:"Text-part"`
+	HTML      string                     `json:"Html-part"`
+}
+
+func Mailjet(h Hook) ([]byte, error) {
+	if len(h.Body) > MaxRaw+maxField {
+		return nil, ErrTooLarge
+	}
+	var p mailjet
+	if err := json.Unmarshal(h.Body, &p); err != nil {
+		return nil, ErrMalformed
+	}
+	hdr := headerMap(p.Headers)
+	from := p.From
+	if from == "" {
+		from = hdr["from"]
+	}
+	if from == "" {
+		from = p.Sender
+	}
+	if from == "" {
+		return nil, ErrMalformed
+	}
+	subject := p.Subject
+	if subject == "" {
+		subject = hdr["subject"]
+	}
+	return Synthesize(Synth{
+		From: from, To: hdr["to"], Cc: hdr["cc"], DeliveredTo: p.Recipient, Subject: decodeWord(subject),
+		MessageID: hdr["message-id"], InReplyTo: hdr["in-reply-to"], References: hdr["references"], Date: hdr["date"],
+		Text: p.Text, HTML: p.HTML,
+	}), nil
+}
+
+type brevoAddr struct {
+	Name    string `json:"Name"`
+	Address string `json:"Address"`
+}
+
+type brevoItem struct {
+	MessageID  string                     `json:"MessageId"`
+	InReplyTo  string                     `json:"InReplyTo"`
+	From       brevoAddr                  `json:"From"`
+	To         []brevoAddr                `json:"To"`
+	Cc         []brevoAddr                `json:"Cc"`
+	SentAtDate string                     `json:"SentAtDate"`
+	Subject    string                     `json:"Subject"`
+	Text       string                     `json:"RawTextBody"`
+	HTML       string                     `json:"RawHtmlBody"`
+	Headers    map[string]json.RawMessage `json:"Headers"`
+}
+
+func joinAddrs(in []brevoAddr) string {
+	parts := make([]string, 0, min(len(in), maxAddrs))
+	for _, a := range in {
+		if len(parts) == maxAddrs {
+			break
+		}
+		if a.Address != "" {
+			parts = append(parts, formatAddr(a.Name, a.Address))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func Brevo(h Hook) ([][]byte, error) {
+	if len(h.Body) > MaxRaw+maxField {
+		return nil, ErrTooLarge
+	}
+	var p struct {
+		Items []brevoItem `json:"items"`
+	}
+	if err := json.Unmarshal(h.Body, &p); err != nil || len(p.Items) == 0 {
+		return nil, ErrMalformed
+	}
+	out := make([][]byte, 0, min(len(p.Items), maxBatch))
+	for _, it := range p.Items {
+		if len(out) == maxBatch {
+			break
+		}
+		if it.From.Address == "" {
+			continue
+		}
+		hdr := headerMap(it.Headers)
+		date := it.SentAtDate
+		if date == "" {
+			date = hdr["date"]
+		}
+		out = append(out, Synthesize(Synth{
+			From: formatAddr(it.From.Name, it.From.Address), To: joinAddrs(it.To), Cc: joinAddrs(it.Cc), Subject: it.Subject,
+			MessageID: it.MessageID, InReplyTo: it.InReplyTo, References: hdr["references"], Date: date,
+			Text: it.Text, HTML: it.HTML,
+		}))
+	}
+	if len(out) == 0 {
+		return nil, ErrMalformed
+	}
+	return out, nil
 }
