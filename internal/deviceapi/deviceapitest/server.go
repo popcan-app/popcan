@@ -39,6 +39,8 @@ type State struct {
 	MitmWindows   map[string]int64
 	Owner         *deviceapi.NetOwner
 	Visibility    map[string]deviceapi.ContactsVisibility
+	Running       map[string]bool
+	Cleared       map[string]string
 }
 
 type PeerPipe struct {
@@ -487,7 +489,11 @@ func (s *Server) builtin() {
 	s.handlers["apps.list"] = func(c *Call) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return map[string]any{"apps": slices.Clone(s.st.Apps)}, nil
+		out := slices.Clone(s.st.Apps)
+		for i := range out {
+			out[i].Running = s.st.Running[out[i].Package]
+		}
+		return map[string]any{"apps": out}, nil
 	}
 	s.handlers["apps.icon"] = func(c *Call) (any, error) {
 		var p struct {
@@ -504,6 +510,7 @@ func (s *Server) builtin() {
 		}
 		return map[string]any{"package": p.Package, "png": Frame(48, 48, len(p.Package))}, nil
 	}
+	s.appControl()
 	s.handlers["packages.list"] = func(c *Call) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

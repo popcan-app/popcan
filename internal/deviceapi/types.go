@@ -134,6 +134,7 @@ type App struct {
 	Label    string `json:"label"`
 	System   bool   `json:"system"`
 	Hidden   bool   `json:"hidden,omitempty"`
+	Running  bool   `json:"running,omitempty"`
 }
 
 type LaunchRequest struct {

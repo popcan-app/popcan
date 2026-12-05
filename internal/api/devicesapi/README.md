@@ -10,7 +10,7 @@ HTTP operations for devices, under `/api/v1/devices`. Reads need the scope `devi
 - Displays: list, create a Popcan display, remove (display 0 cannot be removed), screenshot as PNG or JPEG (`format`, `maxSize`, `quality`). When the device cannot capture the main screen the screenshot answers 501.
 - Input: tap, swipe, key per display; text into the focused field.
 - UI: tree, find, act. Selectors are validated (depth, one positional relation) before they reach the device.
-- Apps: list, icon (PNG checked before it is served), launch.
+- Apps: list (with `running`), icon (PNG checked before it is served), launch, force stop, clear data, clear cache, and the running processes (`GET apps/running`).
 - Packages: list, uninstall, and install in two steps: `PUT /api/v1/devices/{id}/packages/uploads/{upload}?name=` streams the body (Content-Length required, at most 4 GiB, at most 2 uploads at once) to the sidecar, then `POST /api/v1/devices/{id}/packages` installs the uploads and waits up to 5 minutes for `packages.installed` or `packages.failed`.
 - Notifications: list, open, action, dismiss, clear all.
 
