@@ -481,3 +481,20 @@ func TestConvertRoundTrip(t *testing.T) {
 		t.Fatalf("%+v", n)
 	}
 }
+
+func TestFavoritesTravelAsAGroup(t *testing.T) {
+	fav := ToDevice(contacts.ContactItem{ID: "ct_7", Name: "Bo", Favorite: true, Labels: []string{"Family"}}, true)
+	if fav.ID != "ct_7" || !slices.Equal(fav.Groups, []string{"Family", contacts.FavoritesGroup}) {
+		t.Fatalf("favourite %+v", fav)
+	}
+	if plain := ToDevice(contacts.ContactItem{ID: "ct_8", Name: "Cy", Labels: []string{contacts.FavoritesGroup}}, true); slices.Contains(plain.Groups, contacts.FavoritesGroup) {
+		t.Fatalf("non-favourite carries the group %+v", plain.Groups)
+	}
+	if old := ToDevice(contacts.ContactItem{ID: "ct_9", Name: "Di", Favorite: true}, false); old.Groups != nil {
+		t.Fatalf("device without groups got %+v", old.Groups)
+	}
+	in := FromDevice(deviceapi.Contact{Name: deviceapi.ContactName{Display: "Ed"}, Groups: []string{contacts.FavoritesGroup, "Work"}})
+	if !in.Favorite || !slices.Equal(in.Labels, []string{"Work"}) {
+		t.Fatalf("pulled %+v", in)
+	}
+}

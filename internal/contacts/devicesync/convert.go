@@ -51,7 +51,14 @@ func fullName(n deviceapi.ContactName) string {
 func FromDevice(c deviceapi.Contact) contacts.ContactInput {
 	in := contacts.ContactInput{
 		Name: textcap.Line(fullName(c.Name), 1000), Given: c.Name.Given, Family: c.Name.Family,
-		Org: c.Organization.Company, Title: c.Organization.Title, Note: c.Note, Favorite: c.Starred, Labels: c.Groups,
+		Org: c.Organization.Company, Title: c.Organization.Title, Note: c.Note, Favorite: c.Starred,
+	}
+	for _, g := range c.Groups {
+		if g == contacts.FavoritesGroup {
+			in.Favorite = true
+			continue
+		}
+		in.Labels = append(in.Labels, g)
 	}
 	for _, p := range c.Phones {
 		in.Phones = append(in.Phones, contacts.ContactValue{Label: labelOf(p.Type, p.Label), Value: p.Number})
@@ -98,10 +105,17 @@ func ToDevice(it contacts.ContactItem, groups bool) deviceapi.Contact {
 	}
 	if groups {
 		c.Groups = []string{}
+		limit := deviceapi.MaxContactList
+		if it.Favorite {
+			limit--
+		}
 		for _, g := range it.Labels {
-			if len(g) <= 256 && len(c.Groups) < deviceapi.MaxContactList {
+			if g != contacts.FavoritesGroup && len(g) <= 256 && len(c.Groups) < limit {
 				c.Groups = append(c.Groups, g)
 			}
+		}
+		if it.Favorite {
+			c.Groups = append(c.Groups, contacts.FavoritesGroup)
 		}
 	}
 	return c
