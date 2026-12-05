@@ -276,6 +276,27 @@ func TestHostileArchives(t *testing.T) {
 	}
 }
 
+func TestCopyHoldsOnlyItsDatabases(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "appdata")
+	s := appdata.New(appdata.Options{Dir: dir})
+	_, wal := walDB(t)
+	tarball := archive(t, entry{name: "data/a.db", data: notes(t)}, entry{name: "data/orphan.db-wal", data: wal})
+	if _, err := s.Refresh(t.Context(), dev, pkg, bytes.NewReader(tarball)); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, dev, pkg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, ",") != "1.db,manifest.json" {
+		t.Fatal(names)
+	}
+}
+
 func TestFailedRefreshKeepsTheLastCopy(t *testing.T) {
 	s := newStore(t, appdata.Options{MaxStoreBytes: 64 << 10})
 	ctx := t.Context()
