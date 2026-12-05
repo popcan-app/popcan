@@ -1,0 +1,18 @@
+{
+  "category.agents": "Agents",
+  "category.data": "Data",
+  "category.devices": "Devices",
+  "category.label": "Category",
+  "category.secret": "Secret",
+  "category.skills": "Skills",
+  "fresh": "Just unlocked",
+  "level.meter": "Points to the next level",
+  "level.meterValue": "{points} of {max} points",
+  "level.ring.caption": "of {total}",
+  "level.ring.label": "Achievements earned",
+  "level.ring.value": "{earned} of {total} earned",
+  "level.text": "{points, plural, one {# point} other {# points}} to the next level. Points come from what you do with your devices; nothing here is for sale.",
+  "level.title": "Level {level} · {name}",
+  "page.subtitle": "{points} of {max} points",
+  "page.title": "Achievements"
+}

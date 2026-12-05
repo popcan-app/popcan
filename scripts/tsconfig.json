@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "tsBuildInfoFile": "../node_modules/.cache/tsc/scripts.tsbuildinfo",
+    "outDir": "../node_modules/.cache/tsc/scripts"
+  },
+  "include": ["*.ts", "../web/vendor/label/pages.json"],
+  "references": [{ "path": "../web" }]
+}

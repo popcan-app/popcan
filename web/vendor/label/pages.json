@@ -1,0 +1,620 @@
+[
+  {
+    "file": "achievements.stories.tsx",
+    "title": "Pages/Achievements",
+    "stories": [
+      "Default",
+      "Skills"
+    ],
+    "controls": [
+      "CategoryTabs.onValueChange",
+      "SegmentedControl.onValueChange: Category"
+    ]
+  },
+  {
+    "file": "agent.stories.tsx",
+    "title": "Pages/Agent",
+    "stories": [
+      "Default",
+      "Connections",
+      "SigningIn",
+      "Settings"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Disconnect",
+      "Button.onClick: Make default",
+      "Button.onClick: Reset",
+      "Button.onClick: Set up",
+      "Button.onClick: Sign in",
+      "Button.onClick: Test",
+      "ChatComposer.onSend",
+      "Chip.onClick",
+      "DeviceCode.onCancel",
+      "DeviceCode.onCopy",
+      "IconButton.onClick: New chat",
+      "SegmentedControl.onValueChange: Agent view",
+      "SegmentedControl.onValueChange: Ask me",
+      "SourceListItem.onClick",
+      "Switch.onCheckedChange",
+      "Textarea.onChange",
+      "TokenList.onRevoke: MCP clients"
+    ]
+  },
+  {
+    "file": "agentdata.stories.tsx",
+    "title": "Pages/Agent data",
+    "stories": [
+      "Default",
+      "AgentMemory",
+      "Sql"
+    ],
+    "controls": [
+      "Button.onClick",
+      "SwitchRow.onCheckedChange: Other agents read",
+      "SwitchRow.onCheckedChange: Owner changes the schema",
+      "SwitchRow.onCheckedChange: Owner writes"
+    ]
+  },
+  {
+    "file": "apps.stories.tsx",
+    "title": "Pages/Apps",
+    "stories": [
+      "Default",
+      "SystemApp",
+      "NoMatches"
+    ],
+    "controls": [
+      "ActionTile.onClick",
+      "ActionTile.onClick: Force stop",
+      "ActionTile.onClick: Open",
+      "ActionTile.onClick: Uninstall",
+      "ActionTile.onClick: Update",
+      "AppDetail.onSelect",
+      "AppListItem.onClick",
+      "Apps.onSelect",
+      "Button.onClick",
+      "Button.onClick: Clear cache",
+      "Button.onClick: Clear data",
+      "Button.onClick: Open Stash",
+      "Button.onClick: Routing",
+      "Chip.onClick",
+      "Input.onChange: Find an app",
+      "PermissionRow.onLevelChange",
+      "SegmentedControl.onValueChange: Battery",
+      "SegmentedControl.onValueChange: Phone",
+      "Select.onValueChange",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Background data",
+      "Switch.onCheckedChange: Display over other apps",
+      "Switch.onCheckedChange: Install unknown apps",
+      "Switch.onCheckedChange: Open supported links",
+      "button.onClick",
+      "button.onClick: Apps data"
+    ]
+  },
+  {
+    "file": "backups.stories.tsx",
+    "title": "Pages/Backups",
+    "stories": [
+      "Default",
+      "Restoring",
+      "NoBackups",
+      "Loading"
+    ],
+    "controls": [
+      "BackupDeviceRow.onSelect",
+      "BackupTable.onDelete",
+      "BackupTable.onDownload",
+      "BackupTable.onPin",
+      "BackupTable.onRestore",
+      "Button.onClick",
+      "Switch.onCheckedChange: Automatic backups",
+      "Switch.onCheckedChange: Back up before updates",
+      "Switch.onCheckedChange: Encrypt copies"
+    ]
+  },
+  {
+    "file": "calendar.stories.tsx",
+    "title": "Pages/Calendar",
+    "stories": [
+      "Default",
+      "Month",
+      "Year",
+      "NoEvents"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Close",
+      "Button.onClick: Today",
+      "CalendarList.onSelect",
+      "Checkbox.onCheckedChange",
+      "Dialog.onOpenChange",
+      "EventDialog.onClose",
+      "IconButton.onClick: Next",
+      "IconButton.onClick: Previous",
+      "MonthGrid.onDaySelect",
+      "MonthGrid.onEventSelect",
+      "NowAndNext.onSelect",
+      "NowAndNext.onToggle",
+      "PastDeck.onSelect",
+      "SegmentedControl.onValueChange: Calendar view",
+      "WeekGrid.onDaySelect: Week",
+      "WeekGrid.onEventSelect: Week",
+      "YearGrid.onMonthSelect"
+    ]
+  },
+  {
+    "file": "contacts.stories.tsx",
+    "title": "Pages/Contacts and calls",
+    "stories": [
+      "Default",
+      "Duplicate",
+      "AgentAnswers",
+      "Calls",
+      "Access"
+    ],
+    "controls": [
+      "Button.onClick: Merge",
+      "Button.onClick: Open audit log",
+      "CallList.onSelect: Calls",
+      "ContactCard.onAddToDevice",
+      "ContactCard.onCall",
+      "ContactCard.onCopyValue",
+      "ContactCard.onEdit",
+      "ContactCard.onEmail",
+      "ContactCard.onMessage",
+      "ContactList.onSelect: Contacts",
+      "IconButton.onClick: New contact",
+      "Input.onChange: Search contacts",
+      "SegmentedControl.onValueChange: Contacts view",
+      "SegmentedControl.onValueChange: Device",
+      "SegmentedControl.onValueChange: Filter calls",
+      "Select.onValueChange",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Block likely spam",
+      "Switch.onCheckedChange: Let agents answer unknown numbers"
+    ]
+  },
+  {
+    "file": "data.stories.tsx",
+    "title": "Pages/Apps data",
+    "stories": [
+      "Default",
+      "Schema",
+      "Sql",
+      "Loading"
+    ],
+    "controls": [
+      "Button.onClick"
+    ]
+  },
+  {
+    "file": "devices.stories.tsx",
+    "title": "Pages/Devices",
+    "stories": [
+      "Default",
+      "Asleep"
+    ],
+    "controls": [
+      "Button.onClick: Take over",
+      "DeviceInspector.onControlChange",
+      "DeviceInspector.onModeChange",
+      "DropdownMenuItem.onSelect",
+      "IconButton.onClick: Power",
+      "IconButton.onClick: Take snapshot",
+      "LauncherGrid.onOpen",
+      "LauncherGrid.onStop",
+      "LauncherGrid.onUninstall",
+      "SegmentedControl.onValueChange: Device",
+      "StageControls.onBack",
+      "StageControls.onHome",
+      "StageControls.onPower",
+      "StageControls.onRecents",
+      "StageControls.onRotate",
+      "StageControls.onScreenshot",
+      "StageControls.onSoundChange",
+      "StageOverlay.onWake",
+      "SwitchRow.onCheckedChange: Camera",
+      "SwitchRow.onCheckedChange: Forward notifications",
+      "SwitchRow.onCheckedChange: Location"
+    ]
+  },
+  {
+    "file": "files.stories.tsx",
+    "title": "Pages/Files",
+    "stories": [
+      "Default",
+      "GridOfPhotos",
+      "DeviceDownloads",
+      "AsleepDevice",
+      "EmptyFolder",
+      "Loading"
+    ],
+    "controls": [
+      "Breadcrumbs.onNavigate",
+      "BulkBar.onClear",
+      "BulkBar.onCopy",
+      "BulkBar.onDelete",
+      "BulkBar.onDownload",
+      "Button.onClick",
+      "DropdownMenuItem.onSelect",
+      "FileBrowser.onCheckedIdsChange: Files",
+      "FileBrowser.onOpen: Files",
+      "FileBrowser.onSelect: Files",
+      "FilePreview.onCopyTo",
+      "FilePreview.onDownload",
+      "FilePreview.onOpen",
+      "FilesInspector.onOpenFolder",
+      "FilesInspector.onSaveText",
+      "IconButton.onClick: New folder",
+      "Input.onChange: Find in folder",
+      "SegmentedControl.onValueChange: View",
+      "StorageTree.onSelect: Storage"
+    ]
+  },
+  {
+    "file": "home.stories.tsx",
+    "title": "Pages/Overview",
+    "stories": [
+      "Default",
+      "Arranging",
+      "NoWidgets"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Calendar",
+      "Camera.onAction",
+      "DropdownMenuItem.onSelect",
+      "DropdownMenuRadioGroup.onValueChange",
+      "EventCard.onSelect",
+      "HomeWidget.onLook",
+      "HomeWidget.onRemove",
+      "IconButton.onClick",
+      "WidgetGallery.onOpen",
+      "WidgetMenu.onLook",
+      "WidgetMenu.onRemove",
+      "WidgetShortcuts.onRun",
+      "WidgetSummary.onClick",
+      "button.onClick",
+      "button.onClick: Open Inbox"
+    ]
+  },
+  {
+    "file": "inbox.stories.tsx",
+    "title": "Pages/Inbox",
+    "stories": [
+      "Default",
+      "Reply",
+      "AgentQuestion",
+      "AllCaughtUp"
+    ],
+    "controls": [
+      "ApprovalCard.onAllow",
+      "ApprovalCard.onDeny",
+      "Button.onClick",
+      "Detail.onAnswer",
+      "Detail.onDone",
+      "IconButton.onClick: Mark all as read",
+      "IconButton.onClick: Mark as done",
+      "IconButton.onClick: Mute this sender",
+      "IconButton.onClick: Notification settings",
+      "KeyRound.onSubmit",
+      "NotificationRow.onSelect",
+      "ReplyComposer.onSend: Reply",
+      "SegmentedControl.onValueChange: Filter"
+    ]
+  },
+  {
+    "file": "mail.stories.tsx",
+    "title": "Pages/Mail",
+    "stories": [
+      "Default",
+      "Aliases",
+      "Accounts",
+      "EmptyMailbox"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Manage",
+      "Button.onClick: Open logs",
+      "Button.onClick: Renew",
+      "Button.onClick: Restart",
+      "Button.onClick: Sign in again",
+      "Chip.onClick",
+      "CopyButton.onClick",
+      "DropdownMenuItem.onSelect: Block a sender",
+      "DropdownMenuItem.onSelect: Delete alias",
+      "DropdownMenuItem.onSelect: Edit",
+      "DropdownMenuItem.onSelect: Folders to sync",
+      "DropdownMenuItem.onSelect: Load remote images",
+      "DropdownMenuItem.onSelect: Mark as unread",
+      "DropdownMenuItem.onSelect: Remove",
+      "DropdownMenuItem.onSelect: Rename note",
+      "DropdownMenuItem.onSelect: Show mail",
+      "DropdownMenuItem.onSelect: Show original",
+      "IconButton.onClick: Archive",
+      "IconButton.onClick: Delete",
+      "IconButton.onClick: Reply",
+      "IconButton.onClick: Write",
+      "Input.onChange: Find an alias",
+      "MailComposer.onDiscard",
+      "MailComposer.onSend",
+      "MailFolderList.onSelect: Mailboxes",
+      "MessageList.onSelect: Messages",
+      "SegmentedControl.onValueChange: Mail view",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Make a new alias for every sign-up",
+      "Switch.onCheckedChange: Share calendars and contacts",
+      "Switch.onCheckedChange: Use codes from mail"
+    ]
+  },
+  {
+    "file": "network.stories.tsx",
+    "title": "Pages/Internet",
+    "stories": [
+      "Default",
+      "CustomResolver",
+      "Vpn",
+      "Routing"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Allow",
+      "Button.onClick: Edit",
+      "Button.onClick: Full log",
+      "Button.onClick: Test",
+      "DnsView.onResolver",
+      "DropdownMenuItem.onSelect",
+      "DropdownMenuItem.onSelect: Move down",
+      "DropdownMenuItem.onSelect: Move up",
+      "DropdownMenuRadioGroup.onValueChange",
+      "ExitItems.onValueChange",
+      "Input.onChange",
+      "RadioGroup.onValueChange: DNS resolver",
+      "RouteView.onRules",
+      "RuleRow.onChange",
+      "RuleRow.onDelete",
+      "RuleRow.onMove",
+      "SegmentedControl.onValueChange: DNS protocol",
+      "SegmentedControl.onValueChange: Internet view",
+      "Select.onValueChange",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Ads and trackers",
+      "Switch.onCheckedChange: Adult content",
+      "Switch.onCheckedChange: Fall back to plain DNS",
+      "Switch.onCheckedChange: Kill switch",
+      "Switch.onCheckedChange: Malware and phishing",
+      "Switch.onCheckedChange: Use the VPN's DNS"
+    ]
+  },
+  {
+    "file": "settings.stories.tsx",
+    "title": "Pages/Settings",
+    "stories": [
+      "Default",
+      "SignInAndSecurity",
+      "ApiAndMcpAccess",
+      "StorageAndRetention",
+      "NothingMatches"
+    ],
+    "controls": [
+      "AppearancePanel.onFollowSystemChange",
+      "AppearancePanel.onLookChange",
+      "Button.onClick",
+      "Button.onClick: Check now",
+      "Button.onClick: Clean up",
+      "Button.onClick: Connect",
+      "Button.onClick: Edit",
+      "Button.onClick: Edit list",
+      "Button.onClick: Open",
+      "Button.onClick: Open Internet",
+      "Button.onClick: Open log",
+      "Button.onClick: Reset appearance",
+      "Button.onClick: Reset…",
+      "Button.onClick: Rotate now",
+      "Button.onClick: Show",
+      "Button.onClick: Show new codes",
+      "Button.onClick: Show public key",
+      "Button.onClick: Sign out everywhere else",
+      "DropdownMenuItem.onSelect",
+      "InlineConfirm.onConfirm: Forget",
+      "InlineConfirm.onConfirm: Revoke",
+      "Input.onChange: Find a setting",
+      "PasskeyList.onAdd",
+      "PasskeyList.onRemove",
+      "SegmentedControl.onValueChange",
+      "Select.onValueChange",
+      "SettingsLayout.onLinkClick",
+      "SettingsLayout.onValueChange",
+      "Slider.onValueChange",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Frosted glass",
+      "TokenList.onRevoke",
+      "TokenList.onRevoke: MCP clients"
+    ]
+  },
+  {
+    "file": "sip.stories.tsx",
+    "title": "Pages/Numbers",
+    "stories": [
+      "Default",
+      "Conversation",
+      "Phishing",
+      "Calls",
+      "Lines"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Routing",
+      "CallList.onCallBack: Recent calls",
+      "DropdownMenuItem.onSelect: Add to contacts",
+      "DropdownMenuItem.onSelect: Block number",
+      "DropdownMenuItem.onSelect: Mark as unread",
+      "DropdownMenuItem.onSelect: Release number",
+      "DropdownMenuItem.onSelect: Rename",
+      "DropdownMenuItem.onSelect: Show usage",
+      "IconButton.onClick",
+      "MessageList.onSelect: Conversations",
+      "ReplyComposer.onAssist: Message",
+      "ReplyComposer.onSend: Message",
+      "ReplyComposer.onValueChange: Message",
+      "SegmentedControl.onValueChange: Line",
+      "SegmentedControl.onValueChange: Numbers view",
+      "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Agent answers unknown numbers",
+      "Switch.onCheckedChange: Block likely spam",
+      "Switch.onCheckedChange: Record calls",
+      "Switch.onCheckedChange: SIP encryption",
+      "Switch.onCheckedChange: Voicemail",
+      "VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller"
+    ]
+  },
+  {
+    "file": "skills.stories.tsx",
+    "title": "Pages/Skills",
+    "stories": [
+      "Default",
+      "Git",
+      "Artifacts"
+    ],
+    "controls": [
+      "ArtifactList.onOpen: Artifacts",
+      "BottomPanel.onValueChange: Bottom panel",
+      "Button.onClick",
+      "CommitList.onSelect: History",
+      "EditorTabs.onClose: Open files",
+      "EditorTabs.onValueChange: Open files",
+      "FileTree.onExpandedChange: Skill files",
+      "FileTree.onSelect: Skill files",
+      "GitPanel.onCommit",
+      "GitPanel.onMessageChange",
+      "GitPanel.onOpenChange",
+      "GitPanel.onPush",
+      "IconButton.onClick: New folder",
+      "IconButton.onClick: New skill",
+      "RunList.onOpen: Runs",
+      "SegmentedControl.onValueChange: Inspector",
+      "SkillInspector.onSide"
+    ]
+  },
+  {
+    "file": "support.stories.tsx",
+    "title": "Pages/Support Popcan",
+    "stories": [
+      "Default",
+      "OneTime"
+    ],
+    "controls": [
+      "Button.onClick",
+      "SegmentedControl.onValueChange",
+      "SupportAmounts.onValueChange: Amount"
+    ]
+  },
+  {
+    "file": "tasks.stories.tsx",
+    "title": "Pages/Tasks",
+    "stories": [
+      "Default",
+      "FailedScript",
+      "NewTask",
+      "NoTasks"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Cancel",
+      "Button.onClick: Create",
+      "Dialog.onOpenChange",
+      "NewTaskDialog.onOpenChange",
+      "RunsTable.onOpen",
+      "ScheduleEditor.onValueChange",
+      "SegmentedControl.onValueChange: Filter tasks",
+      "TaskRow.onClick",
+      "button.onClick"
+    ]
+  },
+  {
+    "file": "usage.stories.tsx",
+    "title": "Pages/Usage",
+    "stories": [
+      "Default",
+      "TodayByChat",
+      "McpClients"
+    ],
+    "controls": [
+      "SegmentedControl.onValueChange: Cache lifetime",
+      "SegmentedControl.onValueChange: Group by",
+      "SegmentedControl.onValueChange: Period",
+      "Select.onValueChange"
+    ]
+  },
+  {
+    "file": "vault.stories.tsx",
+    "title": "Pages/Stash",
+    "stories": [
+      "Default",
+      "Persona",
+      "Card",
+      "OneTimeCode",
+      "NothingFound"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Chip.onClick",
+      "CodeBlock.onCopy: Script snippet",
+      "CopyButton.onClick",
+      "DropdownMenuItem.onSelect",
+      "EntryRow.onSelect",
+      "FilterChips.onChange",
+      "Input.onChange: Find",
+      "OtpCode.onCopy",
+      "RadioGroup.onValueChange: Preferred pickup point",
+      "SecretValue.onCopy",
+      "SecretValue.onCopy: Number",
+      "SecretValue.onRevealedChange: Number",
+      "VaultRow.onClick"
+    ]
+  },
+  {
+    "file": "wallet.stories.tsx",
+    "title": "Pages/Wallet",
+    "stories": [
+      "Default",
+      "NoOffers",
+      "ParcelInLocker",
+      "TrialEnding",
+      "PromoCodes"
+    ],
+    "controls": [
+      "Button.onClick",
+      "Button.onClick: Activate",
+      "Button.onClick: Cancel subscription",
+      "Button.onClick: Cancel the trial",
+      "Button.onClick: Details",
+      "Button.onClick: Keep it",
+      "Button.onClick: Open in the app",
+      "Button.onClick: Reveal",
+      "Button.onClick: Stop parking",
+      "Button.onClick: Use in the app",
+      "CardMain.onActivate",
+      "CardStack.onSelect",
+      "Chip.onClick",
+      "CodesMain.onSelect",
+      "CopyButton.onClick",
+      "Detail.onActivate",
+      "Detail.onSelect",
+      "Dialog.onOpenChange",
+      "IconButton.onClick: Add a card",
+      "NeedsLane.onOpen",
+      "OfferAction.onActivate",
+      "OfferAction.onOpen",
+      "OfferCard.onActivate",
+      "OfferCard.onOpen",
+      "OfferDialog.onActivate",
+      "OfferDialog.onClose",
+      "SegmentedControl.onValueChange: Codes",
+      "SourceListItem.onClick",
+      "button.onClick"
+    ]
+  }
+]

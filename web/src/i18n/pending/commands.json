@@ -1,0 +1,8 @@
+{
+  "group.go": "Go to",
+  "label": "Commands",
+  "placeholder": "Type a command or search",
+  "empty": "Nothing found",
+  "signOut": "Sign out",
+  "group.actions": "Actions"
+}

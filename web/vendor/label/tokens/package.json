@@ -1,0 +1,23 @@
+{
+  "name": "@popcan/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./index.css": "./src/index.css",
+    "./tokens.css": "./src/tokens.css",
+    "./theme.css": "./src/theme.css",
+    "./base.css": "./src/base.css",
+    "./fonts.css": "./src/fonts.css",
+    "./looks": "./src/looks.ts",
+    "./contrast": "./src/contrast.ts"
+  },
+  "dependencies": {
+    "@fontsource/geist": "5.3.0",
+    "@fontsource/geist-mono": "5.3.0"
+  }
+}

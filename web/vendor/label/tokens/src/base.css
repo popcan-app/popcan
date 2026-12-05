@@ -1,0 +1,66 @@
+@layer base {
+  *,
+  ::before,
+  ::after {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-sm;
+    cursor: default;
+  }
+
+  :where([class*="rounded-"]):not(.rounded-full, .rounded-none, .corner-round, .squircle-strong) {
+    --corner-shape: superellipse(var(--squircle, 2));
+  }
+
+  @supports (corner-shape: round) {
+    :where(*) {
+      corner-shape: var(--corner-shape, round);
+    }
+  }
+
+  :where(a[href], [role="link"]) {
+    cursor: pointer;
+  }
+
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    textarea,
+    [contenteditable="true"],
+    code,
+    pre,
+    .select-text,
+    .select-all
+  ) {
+    cursor: text;
+  }
+
+  :where([draggable="true"], [data-draggable]) {
+    cursor: grab;
+  }
+
+  :where([data-dragging]) {
+    cursor: grabbing;
+  }
+
+  :where(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --motion-k: 0;
+    }
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-1 outline-ring;
+  }
+}

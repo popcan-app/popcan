@@ -1,0 +1,128 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/api/session"
+	"github.com/popcan-app/popcan/internal/api/settingsapi"
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/settings"
+	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/webui"
+)
+
+type App struct {
+	Config   config.Config
+	Store    *store.Store
+	Auth     *auth.Service
+	Settings *settings.Store
+	API      *api.Server
+	Log      *slog.Logger
+	Shell    *shell.Registry
+	closers  []func() error
+}
+
+func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
+	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now
+	a := &App{Config: cfg, Store: st, Log: log}
+	a.closers = append(a.closers, st.Close)
+	a.Auth = auth.New(st.Q, now)
+	a.Settings = settings.New(st.Q, now, settings.Builtin)
+	a.API = api.New(a.Auth)
+	session.Register(a.API, a.Auth)
+	settingsapi.Register(a.API, a.Settings)
+	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
+	shell.Register(a.API, a.Shell)
+	if err := a.wire(ctx); err != nil {
+		_ = a.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *App) Close() error {
+	var errs []error
+	for _, c := range slices.Backward(a.closers) {
+		errs = append(errs, c())
+	}
+	return errors.Join(errs...)
+}
+
+func (a *App) Handler() http.Handler {
+	ui := webui.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+			a.API.Mux.ServeHTTP(w, r)
+			return
+		}
+		ui.ServeHTTP(w, r)
+	})
+}
+
+func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
+	st, err := a.Auth.State(ctx)
+	if err != nil || st.HasOwner {
+		return err
+	}
+	return a.PrintLink(ctx, out, auth.PurposeSetup)
+}
+
+func (a *App) PrintLink(ctx context.Context, out io.Writer, purpose string) error {
+	tok, err := a.Auth.NewSetupToken(ctx, purpose, 24*time.Hour)
+	if err != nil {
+		return err
+	}
+	base := a.Settings.Get(ctx, "server.origin")
+	if base == "" {
+		host := a.Config.Listen
+		if strings.HasPrefix(host, ":") {
+			host = "localhost" + host
+		}
+		base = "http://" + host
+	}
+	_, err = fmt.Fprintf(out, "Open this link within 24 hours to %s:\n  %s/%s#%s\n", map[string]string{auth.PurposeSetup: "create the owner", auth.PurposeRecover: "set a new password"}[purpose], strings.TrimRight(base, "/"), purpose, tok)
+	return err
+}
+
+func (a *App) Serve(ctx context.Context) error {
+	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.Config.Listen)
+	if err != nil {
+		return err
+	}
+	a.Log.Info("listening", "addr", ln.Addr().String())
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(sctx)
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}
+
+func EnsureDataDir(cfg config.Config) error {
+	return os.MkdirAll(cfg.DataDir, 0o700)
+}

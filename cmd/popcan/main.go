@@ -1,0 +1,103 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/popcan-app/popcan/internal/apigen"
+	"github.com/popcan-app/popcan/internal/app"
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+const usage = `popcan: Android phones on your own server
+
+Usage:
+  popcan [server]        run the server (POPCAN_DATA, POPCAN_LISTEN)
+  popcan doctor          check the host for what devices need
+  popcan setup-link      print a new one-time link to create the owner
+  popcan recover-link    print a one-time link to set a new password
+  popcan openapi         print the OpenAPI document
+  popcan openapi-ts      print the typed TypeScript client
+  popcan version         print the version
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "popcan:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	cmd := "server"
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	switch cmd {
+	case "version":
+		_, err := fmt.Fprintln(stdout, app.Version)
+		return err
+	case "help", "-h", "--help":
+		_, err := fmt.Fprint(stdout, usage)
+		return err
+	case "openapi", "openapi-ts":
+		a, err := app.Build(ctx, config.Config{DataDir: os.TempDir(), Listen: config.DefaultListen}, ":memory:", store.NopLogger())
+		if err != nil {
+			return err
+		}
+		defer a.Close()
+		spec, err := json.MarshalIndent(a.API.API.OpenAPI(), "", "  ")
+		if err != nil {
+			return err
+		}
+		if cmd == "openapi-ts" {
+			if spec, err = apigen.Generate(spec); err != nil {
+				return err
+			}
+		} else {
+			spec = append(spec, '\n')
+		}
+		_, err = stdout.Write(spec)
+		return err
+	case "doctor":
+		return doctor.Run(ctx, doctor.Host(), stdout)
+	}
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if err := app.EnsureDataDir(cfg); err != nil {
+		return err
+	}
+	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	switch cmd {
+	case "server":
+		if err := a.EnsureSetupLink(ctx, stdout); err != nil {
+			return err
+		}
+		return a.Serve(ctx)
+	case "setup-link":
+		return a.PrintLink(ctx, stdout, auth.PurposeSetup)
+	case "recover-link":
+		return a.PrintLink(ctx, stdout, auth.PurposeRecover)
+	}
+	_, _ = fmt.Fprint(stderr, usage)
+	return fmt.Errorf("unknown command %q", cmd)
+}

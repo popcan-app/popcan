@@ -1,0 +1,100 @@
+GO ?= go
+BUN ?= bun
+FORMULA_DIR ?= ../formula
+LABEL_DIR ?= ../label
+TRANSLATIONS_DIR ?= ../translations
+
+.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula \
+	install fmt-check ts-lint typecheck ts-test vendor-check label translations gen gen-check web it
+
+check: clean-web gen-check go-check ts-check vendor-check formula
+
+go-check: lint vet test cross build
+
+ts-check: fmt-check ts-lint typecheck ts-test
+
+check-fast:
+	bash scripts/check-fast.sh
+
+lint:
+	golangci-lint run ./...
+	golangci-lint fmt --diff ./...
+
+vet:
+	$(GO) vet ./...
+
+test:
+	$(GO) test -race ./...
+
+cross:
+	GOOS=linux GOARCH=amd64 $(GO) vet ./...
+	GOOS=linux GOARCH=arm64 $(GO) vet ./...
+
+build:
+	CGO_ENABLED=0 $(GO) build -trimpath -o bin/ ./cmd/...
+
+clean-web:
+	find internal/webui/static -mindepth 1 ! -name .gitignore ! -name .keep -exec rm -rf {} +
+
+web: node_modules
+	$(BUN) run --cwd web build
+
+release: web build
+
+fmt: node_modules
+	golangci-lint fmt ./...
+	$(BUN) run fmt
+
+fuzz:
+	bash scripts/fuzz.sh all $(or $(SECONDS_PER_TARGET),60)
+
+vuln:
+	$(GO) mod verify
+	govulncheck ./...
+
+it:
+	$(GO) test -tags it -race -count=1 ./...
+
+work:
+	test -f go.work || $(GO) work init . $(SIBLINGS)
+
+gen:
+	sqlc generate
+	$(GO) run ./cmd/popcan openapi > web/src/api/openapi.json
+	$(GO) run ./cmd/popcan openapi-ts > web/src/api/api.gen.ts
+
+gen-check: gen
+	git diff --exit-code -- internal/store/db web/src/api
+
+node_modules: package.json bun.lock $(wildcard web/package.json web/vendor/*/*/package.json)
+	$(BUN) install --frozen-lockfile
+	@touch node_modules
+
+install: node_modules
+
+fmt-check: node_modules
+	$(BUN) run fmt:check
+
+ts-lint: node_modules
+	$(BUN) run lint
+
+typecheck: node_modules
+	$(BUN) run typecheck
+
+ts-test: node_modules
+	$(BUN) test
+
+vendor-check:
+	bash scripts/label.sh check
+	bash scripts/translations.sh check
+
+label:
+	bash scripts/label.sh vendor $(LABEL_DIR)
+
+translations:
+	bash scripts/translations.sh vendor $(TRANSLATIONS_DIR)
+
+formula:
+	@if command -v formula >/dev/null 2>&1; then formula check "$(CURDIR)"; \
+	elif [ -f "$(FORMULA_DIR)/cmd/formula/main.go" ]; then mise exec -C "$(FORMULA_DIR)" -- go run ./cmd/formula check "$(CURDIR)"; \
+	else echo "formula: not installed and no checkout at $(FORMULA_DIR); clone popcan-app/formula there or set FORMULA_DIR" >&2; exit 1; fi

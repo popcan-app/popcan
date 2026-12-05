@@ -1,0 +1,468 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+var (
+	ErrNoOwner        = errors.New("auth: no owner yet")
+	ErrOwnerExists    = errors.New("auth: owner exists")
+	ErrBadCredentials = errors.New("auth: bad credentials")
+	ErrWeakPassword   = errors.New("auth: password too short or too long")
+	ErrBadToken       = errors.New("auth: bad or expired token")
+	ErrUnauthorized   = errors.New("auth: unauthorized")
+	ErrRateLimited    = errors.New("auth: too many attempts")
+	ErrPasskey        = errors.New("auth: passkey ceremony failed")
+)
+
+const (
+	PurposeSetup   = "setup"
+	PurposeRecover = "recover"
+
+	SessionPrefix = "pcs_"
+	APIPrefix     = "pc_"
+	SetupPrefix   = "pcu_"
+
+	sessionTTL   = 30 * 24 * time.Hour
+	ceremonyTTL  = 5 * time.Minute
+	maxCeremony  = 64
+	failWindow   = 10 * time.Minute
+	maxFailures  = 20
+	maxTokenName = 80
+)
+
+type Principal struct {
+	Kind    string
+	TokenID string
+	Scopes  []string
+}
+
+func (p Principal) Can(scope string) bool {
+	if p.Kind == "owner" {
+		return true
+	}
+	for _, s := range p.Scopes {
+		if s == scope || s == "*" || (strings.HasSuffix(s, ".*") && strings.HasPrefix(scope, strings.TrimSuffix(s, "*"))) {
+			return true
+		}
+	}
+	return false
+}
+
+type RP struct {
+	ID     string
+	Origin string
+}
+
+type Service struct {
+	q   *db.Queries
+	now func() time.Time
+
+	mu       sync.Mutex
+	ceremony map[string]ceremony
+	failures []time.Time
+}
+
+type ceremony struct {
+	data    webauthn.SessionData
+	expires time.Time
+	name    string
+}
+
+func New(q *db.Queries, now func() time.Time) *Service {
+	return &Service{q: q, now: now, ceremony: map[string]ceremony{}}
+}
+
+type State struct {
+	HasOwner    bool
+	HasPassword bool
+	Passkeys    int
+	Name        string
+}
+
+func (s *Service) State(ctx context.Context) (State, error) {
+	o, err := s.q.GetOwner(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return State{}, nil
+	}
+	if err != nil {
+		return State{}, err
+	}
+	pks, err := s.q.ListPasskeys(ctx)
+	if err != nil {
+		return State{}, err
+	}
+	return State{HasOwner: true, HasPassword: o.PasswordHash.Valid && o.PasswordHash.String != "", Passkeys: len(pks), Name: o.Name}, nil
+}
+
+func (s *Service) NewSetupToken(ctx context.Context, purpose string, ttl time.Duration) (string, error) {
+	t, err := NewToken(SetupPrefix)
+	if err != nil {
+		return "", err
+	}
+	err = s.q.CreateSetupToken(ctx, db.CreateSetupTokenParams{TokenHash: HashToken(t), Purpose: purpose, ExpiresAt: s.now().Add(ttl).Unix()})
+	return t, err
+}
+
+func (s *Service) CheckSetupToken(ctx context.Context, purpose, token string) error {
+	_, err := s.q.PeekSetupToken(ctx, db.PeekSetupTokenParams{TokenHash: HashToken(token), Purpose: purpose, ExpiresAt: s.now().Unix()})
+	if err != nil {
+		return ErrBadToken
+	}
+	return nil
+}
+
+func (s *Service) Setup(ctx context.Context, token, name, password, ua string) (string, error) {
+	st, err := s.State(ctx)
+	if err != nil {
+		return "", err
+	}
+	if st.HasOwner {
+		return "", ErrOwnerExists
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 80 {
+		name = "Owner"
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeSetup, ExpiresAt: s.now().Unix()}); err != nil {
+		return "", ErrBadToken
+	}
+	wid := make([]byte, 32)
+	if _, err := rand.Read(wid); err != nil {
+		return "", err
+	}
+	if err := s.q.CreateOwner(ctx, db.CreateOwnerParams{Name: name, PasswordHash: sql.NullString{String: hash, Valid: true}, WebauthnID: wid, CreatedAt: s.now().Unix()}); err != nil {
+		return "", ErrOwnerExists
+	}
+	return s.newSession(ctx, ua)
+}
+
+func (s *Service) Recover(ctx context.Context, token, password, ua string) (string, error) {
+	hash, err := HashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeRecover, ExpiresAt: s.now().Unix()}); err != nil {
+		return "", ErrBadToken
+	}
+	if err := s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true}); err != nil {
+		return "", err
+	}
+	if err := s.q.DeleteAllSessions(ctx); err != nil {
+		return "", err
+	}
+	return s.newSession(ctx, ua)
+}
+
+func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
+	o, err := s.q.GetOwner(ctx)
+	if err != nil {
+		return ErrNoOwner
+	}
+	if o.PasswordHash.Valid && o.PasswordHash.String != "" && !CheckPassword(o.PasswordHash.String, current) {
+		return ErrBadCredentials
+	}
+	hash, err := HashPassword(next)
+	if err != nil {
+		return err
+	}
+	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
+}
+
+func (s *Service) limited() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cut := s.now().Add(-failWindow)
+	kept := s.failures[:0]
+	for _, f := range s.failures {
+		if f.After(cut) {
+			kept = append(kept, f)
+		}
+	}
+	s.failures = kept
+	return len(s.failures) >= maxFailures
+}
+
+func (s *Service) fail() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.failures) < maxFailures*2 {
+		s.failures = append(s.failures, s.now())
+	}
+}
+
+func (s *Service) Login(ctx context.Context, password, ua string) (string, error) {
+	if s.limited() {
+		return "", ErrRateLimited
+	}
+	o, err := s.q.GetOwner(ctx)
+	if err != nil {
+		return "", ErrNoOwner
+	}
+	if !o.PasswordHash.Valid || !CheckPassword(o.PasswordHash.String, password) {
+		s.fail()
+		return "", ErrBadCredentials
+	}
+	return s.newSession(ctx, ua)
+}
+
+func (s *Service) newSession(ctx context.Context, ua string) (string, error) {
+	t, err := NewToken(SessionPrefix)
+	if err != nil {
+		return "", err
+	}
+	if len(ua) > 200 {
+		ua = ua[:200]
+	}
+	now := s.now()
+	_ = s.q.DeleteExpiredSessions(ctx, now.Unix())
+	err = s.q.CreateSession(ctx, db.CreateSessionParams{TokenHash: HashToken(t), CreatedAt: now.Unix(), ExpiresAt: now.Add(sessionTTL).Unix(), UserAgent: ua})
+	return t, err
+}
+
+func (s *Service) Logout(ctx context.Context, token string) error {
+	return s.q.DeleteSession(ctx, HashToken(token))
+}
+
+func (s *Service) Authenticate(ctx context.Context, token string) (Principal, error) {
+	switch {
+	case strings.HasPrefix(token, SessionPrefix):
+		ss, err := s.q.GetSession(ctx, HashToken(token))
+		if err != nil || ss.ExpiresAt <= s.now().Unix() {
+			return Principal{}, ErrUnauthorized
+		}
+		return Principal{Kind: "owner"}, nil
+	case strings.HasPrefix(token, APIPrefix):
+		t, err := s.q.GetAPITokenByHash(ctx, HashToken(token))
+		if err != nil {
+			return Principal{}, ErrUnauthorized
+		}
+		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
+		var scopes []string
+		_ = json.Unmarshal([]byte(t.Scopes), &scopes)
+		return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes}, nil
+	}
+	return Principal{}, ErrUnauthorized
+}
+
+func (s *Service) CreateAPIToken(ctx context.Context, name string, scopes []string) (id, token string, err error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > maxTokenName || len(scopes) == 0 || len(scopes) > 64 {
+		return "", "", ErrBadToken
+	}
+	token, err = NewToken(APIPrefix)
+	if err != nil {
+		return "", "", err
+	}
+	id = "tok_" + HashToken(token)[:12]
+	sc, _ := json.Marshal(scopes)
+	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix()})
+	return id, token, err
+}
+
+func (s *Service) RevokeAPIToken(ctx context.Context, id string) error {
+	return s.q.RevokeAPIToken(ctx, db.RevokeAPITokenParams{RevokedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: id})
+}
+
+type owner struct {
+	o     db.Owner
+	creds []webauthn.Credential
+}
+
+func (u owner) WebAuthnID() []byte                         { return u.o.WebauthnID }
+func (u owner) WebAuthnName() string                       { return "owner" }
+func (u owner) WebAuthnDisplayName() string                { return u.o.Name }
+func (u owner) WebAuthnCredentials() []webauthn.Credential { return u.creds }
+
+func (s *Service) loadOwner(ctx context.Context) (owner, []db.Passkey, error) {
+	o, err := s.q.GetOwner(ctx)
+	if err != nil {
+		return owner{}, nil, ErrNoOwner
+	}
+	pks, err := s.q.ListPasskeys(ctx)
+	if err != nil {
+		return owner{}, nil, err
+	}
+	u := owner{o: o}
+	for _, p := range pks {
+		var c webauthn.Credential
+		if json.Unmarshal([]byte(p.Credential), &c) == nil {
+			u.creds = append(u.creds, c)
+		}
+	}
+	return u, pks, nil
+}
+
+func wa(rp RP) (*webauthn.WebAuthn, error) {
+	return webauthn.New(&webauthn.Config{RPID: rp.ID, RPDisplayName: "Popcan", RPOrigins: []string{rp.Origin}})
+}
+
+func (s *Service) putCeremony(data webauthn.SessionData, name string) (string, error) {
+	id, err := NewToken("")
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	for k, c := range s.ceremony {
+		if c.expires.Before(now) {
+			delete(s.ceremony, k)
+		}
+	}
+	if len(s.ceremony) >= maxCeremony {
+		return "", ErrRateLimited
+	}
+	s.ceremony[id] = ceremony{data: data, expires: now.Add(ceremonyTTL), name: name}
+	return id, nil
+}
+
+func (s *Service) takeCeremony(id string) (ceremony, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.ceremony[id]
+	delete(s.ceremony, id)
+	if !ok || c.expires.Before(s.now()) {
+		return ceremony{}, false
+	}
+	return c, true
+}
+
+func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name string) (json.RawMessage, string, error) {
+	u, _, err := s.loadOwner(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	w, err := wa(rp)
+	if err != nil {
+		return nil, "", ErrPasskey
+	}
+	excl := make([]protocol.CredentialDescriptor, 0, len(u.creds))
+	for _, c := range u.creds {
+		excl = append(excl, c.Descriptor())
+	}
+	opts, data, err := w.BeginRegistration(u, webauthn.WithExclusions(excl), webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementPreferred))
+	if err != nil {
+		return nil, "", ErrPasskey
+	}
+	id, err := s.putCeremony(*data, name)
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := json.Marshal(opts)
+	return b, id, err
+}
+
+func (s *Service) FinishPasskeyRegistration(ctx context.Context, rp RP, ceremonyID string, response []byte) error {
+	c, ok := s.takeCeremony(ceremonyID)
+	if !ok {
+		return ErrBadToken
+	}
+	w, err := wa(rp)
+	if err != nil {
+		return ErrPasskey
+	}
+	u, _, err := s.loadOwner(ctx)
+	if err != nil {
+		return err
+	}
+	parsed, err := protocol.ParseCredentialCreationResponseBytes(response)
+	if err != nil {
+		return ErrPasskey
+	}
+	cred, err := w.CreateCredential(u, c.data, parsed)
+	if err != nil {
+		return ErrPasskey
+	}
+	b, _ := json.Marshal(cred)
+	name := strings.TrimSpace(c.name)
+	if name == "" || len(name) > 80 {
+		name = "Passkey"
+	}
+	return s.q.CreatePasskey(ctx, db.CreatePasskeyParams{ID: base64.RawURLEncoding.EncodeToString(cred.ID), Name: name, Credential: string(b), CreatedAt: s.now().Unix()})
+}
+
+func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP) (json.RawMessage, string, error) {
+	u, _, err := s.loadOwner(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(u.creds) == 0 {
+		return nil, "", ErrBadCredentials
+	}
+	w, err := wa(rp)
+	if err != nil {
+		return nil, "", ErrPasskey
+	}
+	opts, data, err := w.BeginLogin(u)
+	if err != nil {
+		return nil, "", ErrPasskey
+	}
+	id, err := s.putCeremony(*data, "")
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := json.Marshal(opts)
+	return b, id, err
+}
+
+func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID string, response []byte, ua string) (string, error) {
+	if s.limited() {
+		return "", ErrRateLimited
+	}
+	c, ok := s.takeCeremony(ceremonyID)
+	if !ok {
+		return "", ErrBadToken
+	}
+	w, err := wa(rp)
+	if err != nil {
+		return "", ErrPasskey
+	}
+	u, _, err := s.loadOwner(ctx)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(response)
+	if err != nil {
+		s.fail()
+		return "", ErrPasskey
+	}
+	cred, err := w.ValidateLogin(u, c.data, parsed)
+	if err != nil {
+		s.fail()
+		return "", ErrBadCredentials
+	}
+	b, _ := json.Marshal(cred)
+	_ = s.q.UpdatePasskeyCredential(ctx, db.UpdatePasskeyCredentialParams{Credential: string(b), LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: base64.RawURLEncoding.EncodeToString(cred.ID)})
+	return s.newSession(ctx, ua)
+}
+
+func (s *Service) Passkeys(ctx context.Context) ([]db.Passkey, error) { return s.q.ListPasskeys(ctx) }
+
+func (s *Service) DeletePasskey(ctx context.Context, id string) error {
+	st, err := s.State(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.HasPassword && st.Passkeys <= 1 {
+		return ErrBadCredentials
+	}
+	return s.q.DeletePasskey(ctx, id)
+}

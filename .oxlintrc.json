@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-perf", "import", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/no-danger": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "react-hooks/rules-of-hooks": "error",
+    "no-eval": "error",
+    "no-new-func": "error",
+    "import/no-unassigned-import": "off",
+    "react-perf/jsx-no-new-function-as-prop": "off",
+    "react-perf/jsx-no-new-object-as-prop": "off",
+    "react-perf/jsx-no-new-array-as-prop": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "no-await-in-loop": "off"
+  },
+  "ignorePatterns": ["**/storybook-static/**", "**/components/ui/**", "**/*.gen.ts", "**/schema.d.ts", "web/vendor/**"],
+  "overrides": [
+    {
+      "files": ["web/src/**/*.tsx"],
+      "rules": {
+        "react-perf/jsx-no-jsx-as-prop": "off"
+      }
+    }
+  ]
+}

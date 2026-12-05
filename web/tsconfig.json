@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun", "vite/client"],
+    "resolveJsonModule": true,
+    "tsBuildInfoFile": "../node_modules/.cache/tsc/web.tsbuildinfo",
+    "outDir": "../node_modules/.cache/tsc/web"
+  },
+  "include": ["src", "src/**/*.json", "vendor/translations/**/*.json", "vendor/label/pages.json", "vite.config.ts"]
+}

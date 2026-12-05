@@ -1,0 +1,40 @@
+package settingsapi_test
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/api/settingsapi"
+	"github.com/popcan-app/popcan/internal/settings"
+)
+
+func TestSettingsAPI(t *testing.T) {
+	e := apitest.New(t)
+	st := settings.New(e.Store.Q, time.Now, settings.Builtin)
+	settingsapi.Register(e.API, st)
+	e.Start()
+	e.Owner()
+	if err := st.Set(context.Background(), "agent.apiKey", "sk-test-not-real"); err != nil {
+		t.Fatal(err)
+	}
+	c, b := e.Do(http.MethodGet, "/api/v1/settings", "")
+	if c != 200 || strings.Contains(b, "sk-test-not-real") {
+		t.Fatalf("secret leaked or %d", c)
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/nope", `{"value":"1"}`); c != 404 {
+		t.Fatalf("unknown: %d", c)
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"maybe"}`); c != 422 {
+		t.Fatalf("invalid: %d", c)
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"false"}`); c != 204 {
+		t.Fatalf("put: %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/link.news", ""); c != 204 {
+		t.Fatalf("reset: %d", c)
+	}
+}
