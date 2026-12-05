@@ -1,0 +1,11 @@
+{
+  "devices.none.title": "No devices yet",
+  "devices.none.description": "Create and start a device to browse its storage.",
+  "error.conflict": "Something with this name is already there.",
+  "error.rejected": "The device doesn't allow this folder.",
+  "error.storage": "The device is out of space.",
+  "error.tooLarge": "This file is too large to upload.",
+  "error.busy": "The device is busy. Try again in a moment.",
+  "error.notFound": "It's no longer there.",
+  "transfer.failed": "{count, plural, one {# item couldn't be finished.} other {# items couldn't be finished.}}"
+}
