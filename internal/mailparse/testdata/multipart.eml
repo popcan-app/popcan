@@ -1,0 +1,31 @@
+From: "Jonas Berg" <Jonas@corp.example>
+To: Alex <alex@corp.example>, team@corp.example
+Cc: it@corp.example
+Subject: =?utf-8?q?Design_review_moved_=E2=80=94_13:45?=
+Message-Id: <m3@corp.example>
+In-Reply-To: <m2@corp.example>
+References: <m1@corp.example> <m2@corp.example>
+Date: Fri, 04 Dec 2026 11:40:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Hi Alex, the room was taken.
+Same link.
+--alt
+Content-Type: text/html; charset=utf-8
+
+<p>Hi Alex, the room was <b>taken</b>.</p>
+--alt--
+--outer
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="agenda.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--outer--

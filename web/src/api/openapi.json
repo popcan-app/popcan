@@ -4693,6 +4693,553 @@
         ],
         "type": "object"
       },
+      "Mail-accounts-syncResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/MailAccount"
+          },
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "account"
+        ],
+        "type": "object"
+      },
+      "Mail-messages-deleteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "MailAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "enum": [
+              "primary",
+              "ok",
+              "warn",
+              "danger",
+              "agent",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "canSend": {
+            "type": "boolean"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "enum": [
+              "auth",
+              "connect",
+              "server",
+              "secret",
+              "invalid"
+            ],
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "hook": {
+            "$ref": "#/components/schemas/MailHook"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imap": {
+            "$ref": "#/components/schemas/MailServerConfig"
+          },
+          "kind": {
+            "enum": [
+              "imap",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/MailServerConfig"
+          },
+          "syncedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "kind",
+          "accent",
+          "hasPassword",
+          "canSend",
+          "displayName",
+          "signature",
+          "enabled",
+          "syncedAt",
+          "unread",
+          "created"
+        ],
+        "type": "object"
+      },
+      "MailAccountInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "enum": [
+              "primary",
+              "ok",
+              "warn",
+              "danger",
+              "agent",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "address": {
+            "maxLength": 320,
+            "type": "string"
+          },
+          "displayName": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hookProvider": {
+            "enum": [
+              "raw",
+              "mailgun",
+              "sendgrid",
+              "postmark"
+            ],
+            "type": "string"
+          },
+          "imap": {
+            "$ref": "#/components/schemas/MailServerConfig"
+          },
+          "kind": {
+            "enum": [
+              "imap",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "signingKey": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/MailServerConfig"
+          },
+          "smtpPassword": {
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "MailAccountList": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MailAccount"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "unread",
+          "codes"
+        ],
+        "type": "object"
+      },
+      "MailAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "MailHook": {
+        "additionalProperties": false,
+        "properties": {
+          "hasKey": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "raw",
+              "mailgun",
+              "sendgrid",
+              "postmark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "path",
+          "hasKey"
+        ],
+        "type": "object"
+      },
+      "MailMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "attachments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          },
+          "cc": {
+            "items": {
+              "$ref": "#/components/schemas/MailAddress"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "folder": {
+            "enum": [
+              "inbox",
+              "archive",
+              "trash",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/MailAddress"
+          },
+          "hasOriginal": {
+            "type": "boolean"
+          },
+          "html": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inReplyTo": {
+            "type": "string"
+          },
+          "lure": {
+            "type": "boolean"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "replyTo": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "imap",
+              "hook",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "to": {
+            "items": {
+              "$ref": "#/components/schemas/MailAddress"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "references",
+          "to",
+          "cc",
+          "body",
+          "html",
+          "source",
+          "hasOriginal",
+          "id",
+          "account",
+          "folder",
+          "from",
+          "subject",
+          "preview",
+          "lure",
+          "unread",
+          "attachments",
+          "at"
+        ],
+        "type": "object"
+      },
+      "MailMessageList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MailMessageSummary"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "MailMessagePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "enum": [
+              "inbox",
+              "archive",
+              "trash"
+            ],
+            "type": "string"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MailMessageSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "attachments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "folder": {
+            "enum": [
+              "inbox",
+              "archive",
+              "trash",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/MailAddress"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lure": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "folder",
+          "from",
+          "subject",
+          "preview",
+          "lure",
+          "unread",
+          "attachments",
+          "at"
+        ],
+        "type": "object"
+      },
+      "MailSendInput": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "body": {
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "cc": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "replyTo": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "to": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "to",
+          "subject",
+          "body"
+        ],
+        "type": "object"
+      },
+      "MailServerConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "security": {
+            "enum": [
+              "tls",
+              "starttls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "security"
+        ],
+        "type": "object"
+      },
       "Meta": {
         "additionalProperties": false,
         "properties": {
@@ -4791,6 +5338,329 @@
           "device",
           "app",
           "host"
+        ],
+        "type": "object"
+      },
+      "Numbers-blockRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "number": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "Numbers-callsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersCall"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Numbers-threads-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unread"
+        ],
+        "type": "object"
+      },
+      "NumbersAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "auth",
+              "connect",
+              "provider",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "hookPath": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "polls": {
+            "type": "boolean"
+          },
+          "provider": {
+            "enum": [
+              "zadarma",
+              "twilio",
+              "telnyx"
+            ],
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "hasSecret",
+          "hookPath",
+          "polls",
+          "checkedAt",
+          "created"
+        ],
+        "type": "object"
+      },
+      "NumbersAccountInput": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "zadarma",
+              "twilio",
+              "telnyx"
+            ],
+            "type": "string"
+          },
+          "publicKey": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "name"
+        ],
+        "type": "object"
+      },
+      "NumbersCall": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "duration": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ringing",
+              "answered",
+              "completed",
+              "missed",
+              "busy",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "peer",
+          "direction",
+          "status",
+          "duration",
+          "at"
+        ],
+        "type": "object"
+      },
+      "NumbersLine": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "enum": [
+              "primary",
+              "ok",
+              "warn",
+              "danger",
+              "agent",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "caps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "polledAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "enum": [
+              "zadarma",
+              "twilio",
+              "telnyx"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "provider",
+          "number",
+          "label",
+          "accent",
+          "caps",
+          "enabled",
+          "polledAt",
+          "created"
+        ],
+        "type": "object"
+      },
+      "NumbersLineInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "enum": [
+              "primary",
+              "ok",
+              "warn",
+              "danger",
+              "agent",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "NumbersOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersAccount"
+            },
+            "type": "array"
+          },
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersLine"
+            },
+            "type": "array"
+          },
+          "threads": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accounts",
+          "lines",
+          "unread",
+          "threads",
+          "blocked"
         ],
         "type": "object"
       },
@@ -5763,6 +6633,207 @@
         },
         "required": [
           "files"
+        ],
+        "type": "object"
+      },
+      "SmsMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lure": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "hook",
+              "poll",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "text",
+          "lure",
+          "source",
+          "at"
+        ],
+        "type": "object"
+      },
+      "SmsSendInput": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1600,
+            "type": "string"
+          },
+          "to": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "to",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SmsThread": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastDir": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "lastText": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "lure": {
+            "type": "boolean"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "peer",
+          "lastText",
+          "lastDir",
+          "lastAt",
+          "unread",
+          "hasCode",
+          "lure",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "SmsThreadDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastDir": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "lastText": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "lure": {
+            "type": "boolean"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SmsMessage"
+            },
+            "type": "array"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messages",
+          "id",
+          "line",
+          "peer",
+          "lastText",
+          "lastDir",
+          "lastAt",
+          "unread",
+          "hasCode",
+          "lure",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "SmsThreadList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SmsThread"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -14458,6 +15529,616 @@
         ]
       }
     },
+    "/api/v1/mail/accounts": {
+      "get": {
+        "operationId": "mail-accounts-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "List mailboxes with unread counts",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "post": {
+        "operationId": "mail-accounts-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Add a mailbox",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/accounts/{id}": {
+      "delete": {
+        "operationId": "mail-accounts-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Remove a mailbox, its stored mail and its Stash entries",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "put": {
+        "operationId": "mail-accounts-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Change a mailbox; empty secrets keep the stored ones",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/accounts/{id}/sync": {
+      "post": {
+        "operationId": "mail-accounts-sync",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mail-accounts-syncResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Check an IMAP mailbox for new mail now",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages": {
+      "get": {
+        "operationId": "mail-messages-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "account",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "folder",
+            "schema": {
+              "default": "inbox",
+              "enum": [
+                "inbox",
+                "archive",
+                "trash",
+                "sent",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "codes",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailMessageList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "List stored mail, newest first",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages/{id}": {
+      "delete": {
+        "operationId": "mail-messages-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mail-messages-deleteResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Move a message to Trash, or delete it when it is already there",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "get": {
+        "operationId": "mail-messages-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailMessage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "Get one message as plain text",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "patch": {
+        "operationId": "mail-messages-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailMessagePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailMessage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Mark a message read or unread, or move it to a folder",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages/{id}/original": {
+      "get": {
+        "operationId": "mail-messages-original",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "Download the original message",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/send": {
+      "post": {
+        "operationId": "mail-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailSendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailMessage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Send a message or a reply through the mailbox's outgoing server",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
     "/api/v1/network/dns": {
       "get": {
         "operationId": "net-dns-get",
@@ -15063,6 +16744,686 @@
         "summary": "Change VPN safety settings",
         "tags": [
           "Network"
+        ]
+      }
+    },
+    "/api/v1/numbers": {
+      "get": {
+        "operationId": "numbers-overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "Services, lines, unread count and blocked numbers",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/accounts": {
+      "post": {
+        "operationId": "numbers-accounts-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Connect a provider account and import its numbers",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/accounts/{id}": {
+      "delete": {
+        "operationId": "numbers-accounts-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Disconnect a provider: its lines, messages and Stash entry go",
+        "tags": [
+          "Numbers"
+        ]
+      },
+      "put": {
+        "operationId": "numbers-accounts-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Change a provider account; an empty secret keeps the stored one",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/accounts/{id}/refresh": {
+      "post": {
+        "operationId": "numbers-accounts-refresh",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Check the credentials and import new numbers",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/blocked": {
+      "post": {
+        "operationId": "numbers-block",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Numbers-blockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Block or unblock a number; SMS from it are dropped",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/calls": {
+      "get": {
+        "operationId": "numbers-calls",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Numbers-callsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "Recent calls, newest first",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/lines/{id}": {
+      "put": {
+        "operationId": "numbers-lines-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersLineInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersLine"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Rename a line, change its colour, turn it on or off",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/send": {
+      "post": {
+        "operationId": "numbers-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsThreadDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Send an SMS from a line",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/threads": {
+      "get": {
+        "operationId": "numbers-threads-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "line",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsThreadList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "Conversations, newest first",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/threads/{id}": {
+      "delete": {
+        "operationId": "numbers-threads-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Delete a conversation from this server",
+        "tags": [
+          "Numbers"
+        ]
+      },
+      "get": {
+        "operationId": "numbers-threads-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsThreadDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "A conversation with its latest 200 messages",
+        "tags": [
+          "Numbers"
+        ]
+      },
+      "patch": {
+        "operationId": "numbers-threads-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Numbers-threads-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Mark a conversation read or unread",
+        "tags": [
+          "Numbers"
         ]
       }
     },

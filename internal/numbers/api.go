@@ -1,0 +1,254 @@
+package numbers
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/telephony"
+)
+
+const (
+	tag         = "Numbers"
+	maxHookBody = 256 << 10
+)
+
+func apiErr(err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrInvalid):
+		return huma.Error422UnprocessableEntity("check the fields")
+	case errors.Is(err, ErrFull):
+		return huma.Error422UnprocessableEntity("too many services")
+	case errors.Is(err, ErrNoSMS):
+		return huma.Error409Conflict("this line cannot send SMS")
+	case errors.Is(err, ErrProvider):
+		return huma.Error422UnprocessableEntity("the provider refused these credentials")
+	case errors.Is(err, ErrSend):
+		return huma.Error502BadGateway("the provider did not take the message")
+	}
+	return api.Err(err)
+}
+
+func op(id, method, path, summary, scope string) huma.Operation {
+	return api.Scoped(huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}}, scope)
+}
+
+func ownerOnly(ctx context.Context) error {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+		return huma.Error403Forbidden("only the owner's own session can do this")
+	}
+	return nil
+}
+
+type idIn struct {
+	ID string `path:"id" maxLength:"40"`
+}
+
+type Origin func(ctx context.Context) string
+
+func Register(s *api.Server, svc *Service, origin Origin) {
+	api.Register(s, op("numbers-overview", http.MethodGet, "/api/v1/numbers", "Services, lines, unread count and blocked numbers", "numbers.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body NumbersOverview }, error) {
+			o, err := svc.Overview(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersOverview }{Body: o}, nil
+		})
+	api.Register(s, op("numbers-accounts-create", http.MethodPost, "/api/v1/numbers/accounts", "Connect a provider account and import its numbers", "numbers.write"),
+		func(ctx context.Context, in *struct{ Body NumbersAccountInput }) (*struct{ Body NumbersAccount }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			a, err := svc.Connect(ctx, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersAccount }{Body: a}, nil
+		})
+	api.Register(s, op("numbers-accounts-update", http.MethodPut, "/api/v1/numbers/accounts/{id}", "Change a provider account; an empty secret keeps the stored one", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body NumbersAccountInput
+		},
+		) (*struct{ Body NumbersAccount }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			a, err := svc.UpdateAccount(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersAccount }{Body: a}, nil
+		})
+	api.Register(s, op("numbers-accounts-refresh", http.MethodPost, "/api/v1/numbers/accounts/{id}/refresh", "Check the credentials and import new numbers", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{ Body NumbersAccount }, error) {
+			a, err := svc.Refresh(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersAccount }{Body: a}, nil
+		})
+	api.Register(s, op("numbers-accounts-delete", http.MethodDelete, "/api/v1/numbers/accounts/{id}", "Disconnect a provider: its lines, messages and Stash entry go", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Disconnect(ctx, in.ID))
+		})
+	api.Register(s, op("numbers-lines-update", http.MethodPut, "/api/v1/numbers/lines/{id}", "Rename a line, change its colour, turn it on or off", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body NumbersLineInput
+		},
+		) (*struct{ Body NumbersLine }, error) {
+			l, err := svc.UpdateLine(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersLine }{Body: l}, nil
+		})
+	api.Register(s, op("numbers-threads-list", http.MethodGet, "/api/v1/numbers/threads", "Conversations, newest first", "numbers.read"),
+		func(ctx context.Context, in *struct {
+			Line   string `query:"line" maxLength:"40"`
+			Cursor string `query:"cursor" maxLength:"128"`
+			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
+		},
+		) (*struct{ Body SmsThreadList }, error) {
+			l, err := svc.Threads(ctx, in.Line, in.Cursor, in.Limit)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body SmsThreadList }{Body: l}, nil
+		})
+	api.Register(s, op("numbers-threads-get", http.MethodGet, "/api/v1/numbers/threads/{id}", "A conversation with its latest 200 messages", "numbers.read"),
+		func(ctx context.Context, in *idIn) (*struct{ Body SmsThreadDetail }, error) {
+			t, err := svc.Thread(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body SmsThreadDetail }{Body: t}, nil
+		})
+	api.Register(s, op("numbers-threads-update", http.MethodPatch, "/api/v1/numbers/threads/{id}", "Mark a conversation read or unread", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Unread bool `json:"unread"`
+			}
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, apiErr(svc.MarkThread(ctx, in.ID, in.Body.Unread))
+		})
+	api.Register(s, op("numbers-threads-delete", http.MethodDelete, "/api/v1/numbers/threads/{id}", "Delete a conversation from this server", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			return &struct{}{}, apiErr(svc.DeleteThread(ctx, in.ID))
+		})
+	api.Register(s, op("numbers-block", http.MethodPost, "/api/v1/numbers/blocked", "Block or unblock a number; SMS from it are dropped", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Number  string `json:"number" maxLength:"64"`
+				Blocked bool   `json:"blocked"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Block(ctx, in.Body.Number, in.Body.Blocked))
+		})
+	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line", "numbers.write"),
+		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsThreadDetail }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			t, err := svc.Send(ctx, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body SmsThreadDetail }{Body: t}, nil
+		})
+	api.Register(s, op("numbers-calls", http.MethodGet, "/api/v1/numbers/calls", "Recent calls, newest first", "numbers.read"),
+		func(ctx context.Context, in *struct {
+			Limit int `query:"limit" minimum:"0" maximum:"200"`
+		},
+		) (*struct {
+			Body struct {
+				Items []NumbersCall `json:"items"`
+			}
+		}, error,
+		) {
+			c, err := svc.Calls(ctx, in.Limit)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			o := &struct {
+				Body struct {
+					Items []NumbersCall `json:"items"`
+				}
+			}{}
+			o.Body.Items = c
+			return o, nil
+		})
+	h := svc.HookHandler(origin)
+	s.Mux.Handle("POST "+HookPath+"{hook}", h)
+	s.Mux.Handle("GET "+HookPath+"{hook}", h)
+}
+
+func PublicURL(r *http.Request, origin string) string {
+	base := strings.TrimRight(origin, "/")
+	if base == "" {
+		scheme := "http"
+		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			scheme = "https"
+		}
+		base = scheme + "://" + r.Host
+	}
+	return base + r.URL.RequestURI()
+}
+
+func (s *Service) HookHandler(origin Origin) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxHookBody+1))
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if len(body) > maxHookBody {
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		o := ""
+		if origin != nil {
+			o = origin(r.Context())
+		}
+		reply, err := s.Hook(r.Context(), r.PathValue("hook"), telephony.Request{Method: r.Method, URL: PublicURL(r, o), Header: r.Header.Clone(), Body: body})
+		switch {
+		case err == nil:
+			if reply.ContentType != "" {
+				w.Header().Set("Content-Type", reply.ContentType)
+			}
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			status := reply.Status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write(reply.Body)
+		case errors.Is(err, ErrHookUnknown):
+			http.Error(w, "not found", http.StatusNotFound)
+		case errors.Is(err, ErrHookAuth):
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+		case errors.Is(err, ErrHookBad):
+			http.Error(w, "bad request", http.StatusBadRequest)
+		default:
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		}
+	})
+}

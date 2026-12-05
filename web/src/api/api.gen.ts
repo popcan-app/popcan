@@ -1183,6 +1183,133 @@ export type LinkSupportRegion = {
   region: string
 }
 
+export type MailAccountsSyncResponse = {
+  account: MailAccount
+  added: number
+}
+
+export type MailMessagesDeleteResponse = {
+  deleted: boolean
+}
+
+export type MailAccount = {
+  accent: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
+  address: string
+  canSend: boolean
+  created: number
+  displayName: string
+  enabled: boolean
+  error?: "auth" | "connect" | "server" | "secret" | "invalid"
+  hasPassword: boolean
+  hook?: MailHook
+  id: string
+  imap?: MailServerConfig
+  kind: "imap" | "webhook"
+  name: string
+  signature: string
+  smtp?: MailServerConfig
+  syncedAt: number
+  unread: number
+}
+
+export type MailAccountInput = {
+  accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
+  address: string
+  displayName?: string
+  enabled?: boolean
+  hookProvider?: "raw" | "mailgun" | "sendgrid" | "postmark"
+  imap?: MailServerConfig
+  kind: "imap" | "webhook"
+  name: string
+  password?: string
+  signature?: string
+  signingKey?: string
+  smtp?: MailServerConfig
+  smtpPassword?: string
+}
+
+export type MailAccountList = {
+  codes: number
+  items: MailAccount[]
+  unread: number
+}
+
+export type MailAddress = {
+  address: string
+  name?: string
+}
+
+export type MailHook = {
+  hasKey: boolean
+  path: string
+  provider: "raw" | "mailgun" | "sendgrid" | "postmark"
+}
+
+export type MailMessage = {
+  account: string
+  at: number
+  attachments: number
+  body: string
+  cc: MailAddress[]
+  code?: string
+  folder: "inbox" | "archive" | "trash" | "sent"
+  from: MailAddress
+  hasOriginal: boolean
+  html: boolean
+  id: string
+  inReplyTo?: string
+  lure: boolean
+  messageId?: string
+  preview: string
+  references: string[]
+  replyTo?: string
+  source: "imap" | "hook" | "sent"
+  subject: string
+  to: MailAddress[]
+  unread: boolean
+}
+
+export type MailMessageList = {
+  items: MailMessageSummary[]
+  next?: string
+}
+
+export type MailMessagePatch = {
+  folder?: "inbox" | "archive" | "trash"
+  unread?: boolean
+}
+
+export type MailMessageSummary = {
+  account: string
+  at: number
+  attachments: number
+  code?: string
+  folder: "inbox" | "archive" | "trash" | "sent"
+  from: MailAddress
+  id: string
+  lure: boolean
+  preview: string
+  subject: string
+  unread: boolean
+}
+
+export type MailSendInput = {
+  account: string
+  body: string
+  cc?: string[]
+  replyTo?: string
+  subject: string
+  to: string[]
+}
+
+export type MailServerConfig = {
+  folder?: string
+  host: string
+  port: number
+  security: "tls" | "starttls" | "none"
+  username?: string
+}
+
 export type Meta = {
   app?: string
   description?: string
@@ -1210,6 +1337,78 @@ export type NetRulesTestRequest = {
   app: string
   device: string
   host: string
+}
+
+export type NumbersBlockRequest = {
+  blocked: boolean
+  number: string
+}
+
+export type NumbersCallsResponse = {
+  items: NumbersCall[]
+}
+
+export type NumbersThreadsUpdateRequest = {
+  unread: boolean
+}
+
+export type NumbersAccount = {
+  account?: string
+  checkedAt: number
+  created: number
+  error?: "auth" | "connect" | "provider" | "secret"
+  hasSecret: boolean
+  hookPath: string
+  id: string
+  name: string
+  polls: boolean
+  provider: "zadarma" | "twilio" | "telnyx"
+  publicKey?: string
+}
+
+export type NumbersAccountInput = {
+  account?: string
+  name: string
+  provider: "zadarma" | "twilio" | "telnyx"
+  publicKey?: string
+  secret?: string
+}
+
+export type NumbersCall = {
+  at: number
+  direction: "in" | "out"
+  duration: number
+  id: string
+  line: string
+  peer: string
+  status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed"
+}
+
+export type NumbersLine = {
+  accent: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
+  account: string
+  caps: string[]
+  created: number
+  enabled: boolean
+  id: string
+  label: string
+  number: string
+  polledAt: number
+  provider: "zadarma" | "twilio" | "telnyx"
+}
+
+export type NumbersLineInput = {
+  accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
+  enabled: boolean
+  label: string
+}
+
+export type NumbersOverview = {
+  accounts: NumbersAccount[]
+  blocked: string[]
+  lines: NumbersLine[]
+  threads: number
+  unread: number
 }
 
 export type Owner = {
@@ -1462,6 +1661,54 @@ export type SkillsRevertRequest = {
 export type SkillsSaveRequest = {
   files: File[]
   message?: string
+}
+
+export type SmsMessage = {
+  at: number
+  code?: string
+  direction: "in" | "out"
+  id: string
+  lure: boolean
+  source: "hook" | "poll" | "sent"
+  text: string
+}
+
+export type SmsSendInput = {
+  line: string
+  text: string
+  to: string
+}
+
+export type SmsThread = {
+  blocked: boolean
+  hasCode: boolean
+  id: string
+  lastAt: number
+  lastDir: "in" | "out"
+  lastText: string
+  line: string
+  lure: boolean
+  peer: string
+  unread: number
+}
+
+export type SmsThreadDetail = {
+  blocked: boolean
+  hasCode: boolean
+  id: string
+  lastAt: number
+  lastDir: "in" | "out"
+  lastText: string
+  line: string
+  lure: boolean
+  messages: SmsMessage[]
+  peer: string
+  unread: number
+}
+
+export type SmsThreadList = {
+  items: SmsThread[]
+  next?: string
 }
 
 export type Snapshot = {
@@ -2444,6 +2691,61 @@ export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
   return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
 }
 
+/** Add a mailbox */
+export function mailAccountsCreate(body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("POST", `/api/v1/mail/accounts`, undefined, body, options)
+}
+
+/** Remove a mailbox, its stored mail and its Stash entries */
+export function mailAccountsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List mailboxes with unread counts */
+export function mailAccountsList(options?: RequestOptions): Promise<MailAccountList> {
+  return request<MailAccountList>("GET", `/api/v1/mail/accounts`, undefined, undefined, options)
+}
+
+/** Check an IMAP mailbox for new mail now */
+export function mailAccountsSync(params: { id: string }, options?: RequestOptions): Promise<MailAccountsSyncResponse> {
+  return request<MailAccountsSyncResponse>("POST", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}/sync`, undefined, undefined, options)
+}
+
+/** Change a mailbox; empty secrets keep the stored ones */
+export function mailAccountsUpdate(params: { id: string }, body: MailAccountInput, options?: RequestOptions): Promise<MailAccount> {
+  return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Move a message to Trash, or delete it when it is already there */
+export function mailMessagesDelete(params: { id: string }, options?: RequestOptions): Promise<MailMessagesDeleteResponse> {
+  return request<MailMessagesDeleteResponse>("DELETE", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get one message as plain text */
+export function mailMessagesGet(params: { id: string }, options?: RequestOptions): Promise<MailMessage> {
+  return request<MailMessage>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List stored mail, newest first */
+export function mailMessagesList(params: { account?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; codes?: boolean; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<MailMessageList> {
+  return request<MailMessageList>("GET", `/api/v1/mail/messages`, { "account": params.account, "folder": params.folder, "codes": params.codes, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Download the original message */
+export function mailMessagesOriginal(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/original`, undefined, undefined, options)
+}
+
+/** Mark a message read or unread, or move it to a folder */
+export function mailMessagesUpdate(params: { id: string }, body: MailMessagePatch, options?: RequestOptions): Promise<MailMessage> {
+  return request<MailMessage>("PATCH", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Send a message or a reply through the mailbox's outgoing server */
+export function mailSend(body: MailSendInput, options?: RequestOptions): Promise<MailMessage> {
+  return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
+}
+
 /** DNS settings */
 export function netDnsGet(options?: RequestOptions): Promise<DNS> {
   return request<DNS>("GET", `/api/v1/network/dns`, undefined, undefined, options)
@@ -2507,6 +2809,71 @@ export function netSafetyGet(options?: RequestOptions): Promise<Safety> {
 /** Change VPN safety settings */
 export function netSafetyPut(body: Safety, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/network/safety`, undefined, body, options)
+}
+
+/** Connect a provider account and import its numbers */
+export function numbersAccountsCreate(body: NumbersAccountInput, options?: RequestOptions): Promise<NumbersAccount> {
+  return request<NumbersAccount>("POST", `/api/v1/numbers/accounts`, undefined, body, options)
+}
+
+/** Disconnect a provider: its lines, messages and Stash entry go */
+export function numbersAccountsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Check the credentials and import new numbers */
+export function numbersAccountsRefresh(params: { id: string }, options?: RequestOptions): Promise<NumbersAccount> {
+  return request<NumbersAccount>("POST", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}/refresh`, undefined, undefined, options)
+}
+
+/** Change a provider account; an empty secret keeps the stored one */
+export function numbersAccountsUpdate(params: { id: string }, body: NumbersAccountInput, options?: RequestOptions): Promise<NumbersAccount> {
+  return request<NumbersAccount>("PUT", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Block or unblock a number; SMS from it are dropped */
+export function numbersBlock(body: NumbersBlockRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/numbers/blocked`, undefined, body, options)
+}
+
+/** Recent calls, newest first */
+export function numbersCalls(params: { limit?: number } = {}, options?: RequestOptions): Promise<NumbersCallsResponse> {
+  return request<NumbersCallsResponse>("GET", `/api/v1/numbers/calls`, { "limit": params.limit }, undefined, options)
+}
+
+/** Rename a line, change its colour, turn it on or off */
+export function numbersLinesUpdate(params: { id: string }, body: NumbersLineInput, options?: RequestOptions): Promise<NumbersLine> {
+  return request<NumbersLine>("PUT", `/api/v1/numbers/lines/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Services, lines, unread count and blocked numbers */
+export function numbersOverview(options?: RequestOptions): Promise<NumbersOverview> {
+  return request<NumbersOverview>("GET", `/api/v1/numbers`, undefined, undefined, options)
+}
+
+/** Send an SMS from a line */
+export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsThreadDetail> {
+  return request<SmsThreadDetail>("POST", `/api/v1/numbers/send`, undefined, body, options)
+}
+
+/** Delete a conversation from this server */
+export function numbersThreadsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** A conversation with its latest 200 messages */
+export function numbersThreadsGet(params: { id: string }, options?: RequestOptions): Promise<SmsThreadDetail> {
+  return request<SmsThreadDetail>("GET", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Conversations, newest first */
+export function numbersThreadsList(params: { line?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<SmsThreadList> {
+  return request<SmsThreadList>("GET", `/api/v1/numbers/threads`, { "line": params.line, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mark a conversation read or unread */
+export function numbersThreadsUpdate(params: { id: string }, body: NumbersThreadsUpdateRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Start adding a passkey */
