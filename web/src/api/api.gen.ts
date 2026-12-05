@@ -2563,6 +2563,8 @@ export type StashEntry = {
   meta: StashMeta
   name: string
   note: string
+  /** Sensitive values are blank */
+  persona?: StashPersona
   ref?: string
   sites: string[]
   slug: string
@@ -2591,6 +2593,7 @@ export type StashInput = {
   meta?: StashMeta
   name: string
   note?: string
+  persona?: StashPersona
   sites?: string[]
   slug?: string
   username?: string
@@ -2622,9 +2625,42 @@ export type StashOTP = {
   period: number
 }
 
+export type StashPersona = {
+  addresses: StashPersonaAddress[]
+  birthday?: string
+  birthdaySensitive?: boolean
+  emails: StashPersonaItem[]
+  extra: StashPersonaItem[]
+  name: string
+  phones: StashPersonaItem[]
+  /** Pickup points: label is the service, value the point */
+  pickups: StashPersonaItem[]
+  /** Id of the preferred pickup point */
+  preferred?: string
+}
+
+export type StashPersonaAddress = {
+  city?: string
+  country?: string
+  id: string
+  label?: string
+  postalCode?: string
+  region?: string
+  sensitive?: boolean
+  street: string
+}
+
+export type StashPersonaItem = {
+  id: string
+  label?: string
+  sensitive?: boolean
+  value: string
+}
+
 export type StashSecret = {
   cvc?: string
   fields?: StashField[]
+  persona?: StashPersona
   ref?: string
   resolved: boolean
   value: string
@@ -4432,6 +4468,11 @@ export function stashCreate(body: StashInput, options?: RequestOptions): Promise
 /** Delete an entry */
 export function stashDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Copy an entry with its sealed values (owner session only) */
+export function stashDuplicate(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/duplicate`, undefined, undefined, options)
 }
 
 /** Get an entry without its value */

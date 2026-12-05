@@ -10258,6 +10258,10 @@
           "note": {
             "type": "string"
           },
+          "persona": {
+            "$ref": "#/components/schemas/StashPersona",
+            "description": "Sensitive values are blank"
+          },
           "ref": {
             "type": "string"
           },
@@ -10390,6 +10394,9 @@
           "note": {
             "maxLength": 2000,
             "type": "string"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/StashPersona"
           },
           "sites": {
             "items": {
@@ -10526,6 +10533,138 @@
         ],
         "type": "object"
       },
+      "StashPersona": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/StashPersonaAddress"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "birthday": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "birthdaySensitive": {
+            "type": "boolean"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/StashPersonaItem"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "extra": {
+            "items": {
+              "$ref": "#/components/schemas/StashPersonaItem"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/StashPersonaItem"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "pickups": {
+            "description": "Pickup points: label is the service, value the point",
+            "items": {
+              "$ref": "#/components/schemas/StashPersonaItem"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "preferred": {
+            "description": "Id of the preferred pickup point",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "emails",
+          "phones",
+          "addresses",
+          "extra",
+          "pickups"
+        ],
+        "type": "object"
+      },
+      "StashPersonaAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "region": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "street": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "street"
+        ],
+        "type": "object"
+      },
+      "StashPersonaItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "value": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "value"
+        ],
+        "type": "object"
+      },
       "StashSecret": {
         "additionalProperties": false,
         "properties": {
@@ -10537,6 +10676,9 @@
               "$ref": "#/components/schemas/StashField"
             },
             "type": "array"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/StashPersona"
           },
           "ref": {
             "type": "string"
@@ -28338,6 +28480,58 @@
           }
         ],
         "summary": "Change an entry; the value changes only when sent",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/duplicate": {
+      "post": {
+        "operationId": "stash-duplicate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Copy an entry with its sealed values (owner session only)",
         "tags": [
           "Stash"
         ]

@@ -618,33 +618,33 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /stash | stash-list, stash-get | done |
-| story: Persona | /stash | stash-get, stash-reveal | partial |
+| story: Persona | /stash | stash-get, stash-reveal, stash-update | done |
 | story: Card | /stash | stash-get, stash-reveal, stash-update | done |
 | story: OneTimeCode | /stash | stash-otp | done |
 | story: NothingFound | /stash | stash-list, stash-get | done |
-| story: PersonaEditing |  |  | planned |
-| story: NewEntryType |  |  | planned |
-| story: CardRiskAcceptance |  |  | planned |
+| story: PersonaEditing | /stash | stash-reveal, stash-update | done |
+| story: NewEntryType | /stash | stash-create | done |
+| story: CardRiskAcceptance | /stash | stash-create | done |
 | control: Button.onClick | /stash | stash-create, stash-import, stash-update | done |
-| control: Button.onClick: Continue |  |  | planned |
-| control: Button.onClick: Done |  |  | planned |
-| control: CardView.onCopy |  |  | planned |
+| control: Button.onClick: Continue | /stash | client | done |
+| control: Button.onClick: Done | /stash | stash-update | done |
+| control: CardView.onCopy | /stash | stash-reveal | done |
 | control: Chip.onClick | /stash | stash-list, stash-get | done |
 | control: CodeBlock.onCopy: Script snippet | /stash | client | done |
 | control: CopyButton.onClick | /stash | client | done |
-| control: Dialog.onOpenChange |  |  | planned |
-| control: DropdownMenuItem.onSelect | /stash | stash-update, stash-delete | partial |
+| control: Dialog.onOpenChange | /stash | client | done |
+| control: DropdownMenuItem.onSelect | /stash | stash-duplicate, stash-delete, stash-get | done |
 | control: EntryRow.onSelect | /stash | stash-list, stash-get | done |
-| control: EntryTypePicker.onValueChange: Entry type |  |  | planned |
+| control: EntryTypePicker.onValueChange: Entry type | /stash | client | done |
 | control: FilterChips.onChange | /stash | stash-list, stash-get | done |
 | control: Input.onChange: Find | /stash | stash-list, stash-get | done |
 | control: OtpCode.onCopy | /stash | stash-otp | done |
-| control: PersonaView.onAdd |  |  | planned |
-| control: PersonaView.onChange |  |  | planned |
-| control: PersonaView.onCopy |  |  | planned |
-| control: RadioGroup.onValueChange: Preferred pickup point |  |  | planned |
-| control: RiskAcceptDialog.onAccept |  |  | planned |
-| control: RiskAcceptDialog.onOpenChange |  |  | planned |
+| control: PersonaView.onAdd | /stash | client | done |
+| control: PersonaView.onChange | /stash | stash-update | done |
+| control: PersonaView.onCopy | /stash | stash-reveal | done |
+| control: RadioGroup.onValueChange: Preferred pickup point | /stash | stash-update | done |
+| control: RiskAcceptDialog.onAccept | /stash | client | done |
+| control: RiskAcceptDialog.onOpenChange | /stash | client | done |
 | control: SecretValue.onCopy | /stash | stash-reveal | done |
 | control: VaultRow.onClick | /stash | stash-list, stash-get | done |
 

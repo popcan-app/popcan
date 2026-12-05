@@ -8,36 +8,43 @@ import {
   CopyButton,
   Dialog,
   DialogContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   Empty,
   Field,
-  InlineConfirm,
   Input,
   KeyValueList,
   KeyValueRow,
   LoadError,
+  MoreMenu,
   OtpCode,
   SecretValue,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  Switch,
   Tag,
   Textarea,
   VaultKindIcon,
   VaultRow,
-  WalletFace,
   type ActorKind,
   type BindingItem,
   type ChangeHistoryItem,
   type ChangeKind,
-  type VaultKind,
+  type Persona,
 } from "@popcan/ui"
-import { Fingerprint, Plus, Search, ShieldCheck, Upload } from "lucide-react"
+import {
+  Copy,
+  Fingerprint,
+  History,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
-  stashCreate,
   stashDelete,
+  stashDuplicate,
   stashGet,
   stashImport,
   stashList,
@@ -59,11 +66,12 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
+import { fromPersona, type StoredKind } from "./vault-model"
+import { CardGroups, Group, NewEntry, PersonaGroups } from "./vault-parts"
 
-type StoredKind = Exclude<VaultKind, "note">
+const moreIcon = <MoreHorizontal aria-hidden />
+
 type Filter = "all" | StoredKind
-
-const KINDS: readonly StoredKind[] = ["password", "otp", "passkey", "key", "variable", "persona", "card"]
 
 const FILTERS: readonly [Filter, string][] = [
   ["all", "common.filter.all"],
@@ -90,18 +98,6 @@ function actorKind(k: string): ActorKind {
 
 function copy(text: string) {
   void navigator.clipboard.writeText(text)
-}
-
-function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="grid min-w-0 gap-1.5">
-      <div className="flex min-w-0 items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-label font-semibold text-muted-foreground">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  )
 }
 
 function useSecret(id: string) {
@@ -189,130 +185,6 @@ function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useS
   )
 }
 
-function PersonaGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useSecret> }) {
-  const fields = s.secret?.fields ?? entry.meta.fields ?? []
-  return (
-    <Group title={t("stash.persona.group.recipient")}>
-      {fields.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("stash.fields.empty")}</p>
-      ) : (
-        <KeyValueList>
-          {fields.map((f) => (
-            <KeyValueRow
-              key={f.label}
-              label={f.label}
-              value={
-                f.secret ? (
-                  <SecretValue
-                    {...kitProps.secretValue}
-                    label={f.label}
-                    value={s.secret ? f.value : "••••"}
-                    revealed={s.secret !== undefined}
-                    onRevealedChange={(r) => (r ? s.reveal() : s.hide())}
-                    maskLength={4}
-                    align="end"
-                  />
-                ) : (
-                  <span className="flex min-w-0 items-center justify-end gap-1.5">
-                    <span dir="auto" className="min-w-0 truncate">
-                      {f.value}
-                    </span>
-                    <CopyButton
-                      {...kitProps.copyButton}
-                      copyLabel={t("stash.copy.field", { label: f.label })}
-                      onClick={() => copy(f.value)}
-                    />
-                  </span>
-                )
-              }
-            />
-          ))}
-        </KeyValueList>
-      )}
-    </Group>
-  )
-}
-
-function CardGroup({
-  entry,
-  s,
-  onSave,
-}: {
-  entry: StashEntry
-  s: ReturnType<typeof useSecret>
-  onSave: (p: Partial<StashInput>) => void
-}) {
-  const card = entry.meta.card
-  if (!card) return null
-  const grouped = (s.secret?.value ?? "").replace(/(.{4})/g, "$1 ").trim()
-  const meta = entry.meta
-  return (
-    <>
-      <Group title={t("stash.card.title")}>
-        <WalletFace
-          {...kitProps.walletFace}
-          name={entry.name}
-          subtitle={card.brand}
-          tone="primary"
-          number={grouped || `•••• ${card.last}`}
-          revealNumber={s.secret !== undefined}
-          className="max-w-80"
-          aria-label={t("stash.card.ariaLabel", { brand: card.brand, last: card.last })}
-        >
-          <span className="flex min-w-0 justify-between gap-3 font-mono">
-            <span className="min-w-0 truncate">{card.holder}</span>
-            <span className="tabular-nums">{card.expires}</span>
-          </span>
-        </WalletFace>
-        <KeyValueList className="mt-1.5">
-          <KeyValueRow
-            label={t("stash.card.number")}
-            value={
-              <SecretValue
-                {...kitProps.secretValue}
-                label={t("stash.card.number")}
-                value={grouped || card.last}
-                revealed={s.secret !== undefined}
-                onRevealedChange={(r) => (r ? s.reveal() : s.hide())}
-                onCopy={s.secret ? copy : undefined}
-                copyLabel={t("stash.copy.number")}
-                align="end"
-              />
-            }
-          />
-          <KeyValueRow label={t("stash.card.expires")} value={card.expires} mono />
-          <KeyValueRow label={t("stash.card.cvc")} value={s.secret?.cvc || "•••"} mono />
-        </KeyValueList>
-      </Group>
-      <Group title={t("stash.card.pay.title")}>
-        <KeyValueList>
-          <KeyValueRow
-            label={t("stash.card.pay.askFirst")}
-            value={
-              <Switch
-                aria-label={t("stash.card.pay.askFirst")}
-                checked={card.askFirst}
-                onCheckedChange={(v) => onSave({ meta: { ...meta, card: { ...card, askFirst: v } } })}
-              />
-            }
-          />
-          <KeyValueRow label={t("stash.card.pay.limit")} value={card.limit || "—"} />
-          <KeyValueRow
-            label={t("stash.card.pay.boundOnly")}
-            value={
-              <Switch
-                aria-label={t("stash.card.pay.boundOnly")}
-                checked={card.boundOnly}
-                onCheckedChange={(v) => onSave({ meta: { ...meta, card: { ...card, boundOnly: v } } })}
-              />
-            }
-          />
-        </KeyValueList>
-      </Group>
-    </>
-  )
-}
-
 function inputOf(e: StashEntry): StashInput {
   return {
     kind: e.kind,
@@ -327,9 +199,36 @@ function inputOf(e: StashEntry): StashInput {
   }
 }
 
-function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged: () => void; onDeleted: () => void }) {
+function Detail({
+  entry,
+  onChanged,
+  onDeleted,
+  onDuplicated,
+  onShowUsage,
+}: {
+  entry: StashEntry
+  onChanged: () => void
+  onDeleted: () => void
+  onDuplicated: (id: string) => void
+  onShowUsage: () => void
+}) {
   const s = useSecret(entry.id)
+  const now = useNow(60_000)
   const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [personaEdit, setPersonaEdit] = useState(false)
+  const [draft, setDraft] = useState<Persona | null>(null)
+  const startEdit = () => {
+    if (entry.kind !== "persona") return setEditing(true)
+    s.reveal()
+    setPersonaEdit(true)
+  }
+  const finishPersona = () => {
+    const source = s.secret?.persona ?? entry.persona
+    if (draft) save({ persona: fromPersona(draft, source) })
+    setDraft(null)
+    setPersonaEdit(false)
+  }
   const [note, setNote] = useState(entry.note)
   const [site, setSite] = useState("")
   const save = (p: Partial<StashInput>) =>
@@ -355,22 +254,43 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
             <ActorTag actor={actorKind(entry.by.kind)} detail={entry.by.name || undefined} />
           </div>
         </div>
-        <Button size="sm" onClick={() => setEditing(true)}>
-          {t("common.action.edit")}
-        </Button>
-        <InlineConfirm
-          {...kitProps.inlineConfirm}
-          label={t("common.action.delete")}
-          question={t("stash.delete.question")}
-          confirmLabel={t("common.action.delete")}
-          tone="danger"
-          onConfirm={() => void stashDelete({ id: entry.id }).then(onDeleted)}
-        />
+        {personaEdit ? (
+          <Button variant="primary" onClick={finishPersona}>
+            {t("common.action.done")}
+          </Button>
+        ) : null}
+        <MoreMenu label={t("common.action.more")} icon={moreIcon} variant="quiet" size="md">
+          <DropdownMenuItem onSelect={startEdit}>
+            <Settings2 aria-hidden />
+            {t("common.action.edit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void stashDuplicate({ id: entry.id }).then((r) => onDuplicated(r.id))}>
+            <Copy aria-hidden />
+            {t("stash.menu.duplicate")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onShowUsage}>
+            <History aria-hidden />
+            {t("stash.menu.showUsage")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem tone="danger" onSelect={() => setDeleting(true)}>
+            <Trash2 aria-hidden />
+            {t("common.action.delete")}
+          </DropdownMenuItem>
+        </MoreMenu>
       </div>
       {entry.kind === "persona" ? (
-        <PersonaGroup entry={entry} s={s} />
+        <PersonaGroups
+          entry={entry}
+          secret={s.secret}
+          editing={personaEdit}
+          draft={draft}
+          onDraft={setDraft}
+          onReveal={s.reveal}
+          onSave={save}
+        />
       ) : entry.kind === "card" ? (
-        <CardGroup entry={entry} s={s} onSave={save} />
+        <CardGroups entry={entry} secret={s.secret} now={now} onReveal={s.reveal} onHide={s.hide} onSave={save} />
       ) : (
         <ValueGroup entry={entry} s={s} />
       )}
@@ -451,12 +371,28 @@ function Detail({ entry, onChanged, onDeleted }: { entry: StashEntry; onChanged:
         />
       </Group>
       <EntryDialog open={editing} onOpenChange={setEditing} entry={entry} onSaved={onChanged} />
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent
+          {...kitProps.dialogContent}
+          title={t("common.action.delete")}
+          description={t("stash.delete.question")}
+          footer={
+            <>
+              <Button onClick={() => setDeleting(false)}>{t("common.action.cancel")}</Button>
+              <Button variant="danger" onClick={() => void stashDelete({ id: entry.id }).then(onDeleted)}>
+                {t("common.action.delete")}
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
     </div>
   )
 }
 
-function HistoryPane({ entry }: { entry: StashEntry }) {
-  const items: ChangeHistoryItem[] = entry.history.map((h) => ({
+function HistoryPane({ entry, usage, onAll }: { entry: StashEntry; usage: boolean; onAll: () => void }) {
+  const shown = usage ? entry.history.filter((h) => h.change === "read" || h.change === "reveal") : entry.history
+  const items: ChangeHistoryItem[] = shown.map((h) => ({
     id: String(h.id),
     actor: actorKind(h.actor.kind),
     actorDetail: h.actor.name || undefined,
@@ -469,9 +405,15 @@ function HistoryPane({ entry }: { entry: StashEntry }) {
     <div className="grid min-w-0 content-start">
       <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("stash.history.title")}</h2>
-        <span className="text-2xs text-muted-foreground tabular-nums">
-          {t("stash.history.count", { count: entry.changes })}
-        </span>
+        {usage ? (
+          <Chip pressed onClick={onAll}>
+            {t("stash.menu.showUsage")}
+          </Chip>
+        ) : (
+          <span className="text-2xs text-muted-foreground tabular-nums">
+            {t("stash.history.count", { count: entry.changes })}
+          </span>
+        )}
       </div>
       <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
         <ChangeHistory {...kitProps.changeHistory} items={items} />
@@ -495,17 +437,13 @@ function EntryDialog({
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
-  entry?: StashEntry
+  entry: StashEntry
   onSaved: (id: string) => void
 }) {
-  const [kind, setKind] = useState<StoredKind>(entry?.kind ?? "password")
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        {...kitProps.dialogContent}
-        title={entry ? t("stash.edit.title", { name: entry.name }) : t("stash.new.title")}
-      >
+      <DialogContent {...kitProps.dialogContent} title={t("stash.edit.title", { name: entry.name })}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -513,47 +451,30 @@ function EntryDialog({
             const f = new FormData(e.currentTarget)
             const value = formText(f, "value")
             const body: StashInput = {
-              ...(entry ? inputOf(entry) : { kind }),
+              ...inputOf(entry),
               name: formText(f, "name"),
               username: formText(f, "username"),
-              ...(value || !entry ? { value } : {}),
+              ...(value ? { value } : {}),
             }
-            const p = entry ? stashUpdate({ id: entry.id }, body) : stashCreate(body)
-            p.then((r) => {
-              onOpenChange(false)
-              onSaved(r.id)
-            }).catch((err: unknown) => setError(err instanceof Error ? err.message : t("app.error")))
+            stashUpdate({ id: entry.id }, body)
+              .then((r) => {
+                onOpenChange(false)
+                onSaved(r.id)
+              })
+              .catch((err: unknown) => setError(err instanceof Error ? err.message : t("app.error")))
           }}
         >
-          {entry ? null : (
-            <Field label={t("stash.new.kind")}>
-              <Select value={kind} onValueChange={(v) => setKind(v as StoredKind)}>
-                <SelectTrigger />
-                <SelectContent>
-                  {KINDS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {t(`stash.kind.${k}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
           <Field label={t("stash.new.name")}>
-            <Input name="name" required maxLength={200} defaultValue={entry?.name} />
+            <Input name="name" required maxLength={200} defaultValue={entry.name} />
           </Field>
           <Field label={t("stash.value.username")}>
-            <Input name="username" maxLength={300} autoComplete="off" defaultValue={entry?.username} />
+            <Input name="username" maxLength={300} autoComplete="off" defaultValue={entry.username} />
           </Field>
-          <Field
-            label={t("stash.new.value")}
-            description={entry ? t("stash.edit.valueKeep") : t("stash.new.valueHint")}
-            error={error}
-          >
+          <Field label={t("stash.new.value")} description={t("stash.edit.valueKeep")} error={error}>
             <Input name="value" type="password" autoComplete="new-password" maxLength={16384} />
           </Field>
           <Button type="submit" variant="primary">
-            {entry ? t("common.action.save") : t("stash.new.create")}
+            {t("common.action.save")}
           </Button>
         </form>
       </DialogContent>
@@ -618,6 +539,7 @@ export default function VaultPage({ match }: RouteProps) {
   const [selected, setSelected] = useState<string>()
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [usage, setUsage] = useState(false)
   const kind = filter === "all" ? "" : filter
   const list = useQuery(`stash:${kind}:${query}:${app}`, () => stashList({ kind, q: query.trim(), app, limit: 200 }))
   const items = list.data?.items ?? []
@@ -632,7 +554,13 @@ export default function VaultPage({ match }: RouteProps) {
   const counts = list.data?.counts ?? {}
   const total = list.data?.total ?? 0
   const current = entry.data
-  const inspector = useMemo(() => (current ? <HistoryPane key={current.id} entry={current} /> : undefined), [current])
+  const inspector = useMemo(
+    () =>
+      current ? (
+        <HistoryPane key={current.id} entry={current} usage={usage} onAll={() => setUsage(false)} />
+      ) : undefined,
+    [current, usage],
+  )
   const actions = (
     <>
       <Button onClick={() => setImporting(true)}>
@@ -701,7 +629,10 @@ export default function VaultPage({ match }: RouteProps) {
                     selected={e.id === currentId}
                     by={actorKind(e.by.kind)}
                     byLabel={e.by.name || undefined}
-                    onClick={() => setSelected(e.id)}
+                    onClick={() => {
+                      setSelected(e.id)
+                      setUsage(false)
+                    }}
                   />
                 </div>
               ))
@@ -727,12 +658,16 @@ export default function VaultPage({ match }: RouteProps) {
                 setSelected(undefined)
                 reload()
               }}
+              onDuplicated={(id) => {
+                setSelected(id)
+                reload()
+              }}
+              onShowUsage={() => setUsage(true)}
             />
           ) : null}
         </div>
       </div>
-      <EntryDialog
-        key={creating ? "open" : "closed"}
+      <NewEntry
         open={creating}
         onOpenChange={setCreating}
         onSaved={(id) => {

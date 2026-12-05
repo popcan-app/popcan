@@ -28,6 +28,8 @@
   "new.valueHint": "A value, or a reference: env:NAME or file:/path",
   "otp.show": "Show code",
   "page.subtitleEncrypted": "Passwords, cards, personas and variables · encrypted on this server",
+  "panel.risk.cardAck": "I understand that agents and scripts I allow can read and use this card.",
+  "panel.risk.sealed": "Values are encrypted with this server's Stash key, which travels with its backups; anyone holding both can read them.",
   "readers.always": "Always",
   "readers.ask": "Ask me each time",
   "readers.bound": "Bound apps only",
