@@ -429,26 +429,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Git |  |  | planned |
+| story: Default | /skills | skills-list, skills-files, runs-list | done |
+| story: Git | /skills | skills-history, skills-diff, skills-save, skills-revert | partial |
 | story: Artifacts |  |  | planned |
 | control: ArtifactList.onOpen: Artifacts |  |  | planned |
-| control: BottomPanel.onValueChange: Bottom panel |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: CommitList.onSelect: History |  |  | planned |
-| control: EditorTabs.onClose: Open files |  |  | planned |
-| control: EditorTabs.onValueChange: Open files |  |  | planned |
-| control: FileTree.onExpandedChange: Skill files |  |  | planned |
-| control: FileTree.onSelect: Skill files |  |  | planned |
-| control: GitPanel.onCommit |  |  | planned |
-| control: GitPanel.onMessageChange |  |  | planned |
+| control: BottomPanel.onValueChange: Bottom panel | /skills | client | done |
+| control: Button.onClick | /skills | skills-approve, skills-revoke, skills-test, skills-check, runs-start | done |
+| control: CommitList.onSelect: History | /skills | skills-diff | done |
+| control: EditorTabs.onClose: Open files | /skills | client | done |
+| control: EditorTabs.onValueChange: Open files | /skills | client | done |
+| control: FileTree.onExpandedChange: Skill files | /skills | client | done |
+| control: FileTree.onSelect: Skill files | /skills | skills-files | done |
+| control: GitPanel.onCommit | /skills | skills-save | done |
+| control: GitPanel.onMessageChange | /skills | client | done |
 | control: GitPanel.onOpenChange |  |  | planned |
 | control: GitPanel.onPush |  |  | planned |
 | control: IconButton.onClick: New folder |  |  | planned |
-| control: IconButton.onClick: New skill |  |  | planned |
-| control: RunList.onOpen: Runs |  |  | planned |
-| control: SegmentedControl.onValueChange: Inspector |  |  | planned |
-| control: SkillInspector.onSide |  |  | planned |
+| control: IconButton.onClick: New skill | /skills | skills-save | done |
+| control: RunList.onOpen: Runs | /skills | runs-list | done |
+| control: SegmentedControl.onValueChange: Inspector | /skills | client | done |
+| control: SkillInspector.onSide | /skills | client | done |
 
 ## Pages/Support Popcan
 
