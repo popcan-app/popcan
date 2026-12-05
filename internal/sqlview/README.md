@@ -1,0 +1,9 @@
+# sqlview
+
+The one implementation of browsing an SQLite file for the panel, shared by `internal/agentdata` (agents' own databases) and `internal/appdata` (copies of apps' databases). It works on a `*sql.Conn` the caller opened with the modernc driver and never opens files itself.
+
+- `Configure` installs the authorizer and the connection limits: attached databases 0, strings and blobs at most 1 MiB, statements at most 100 kB. The authorizer checks every statement when it is compiled. `ModeRead` allows only reading, `ModeData` also insert, update and delete, `ModeWrite` also create, alter and drop. In every mode `ATTACH`, `DETACH`, transactions, `load_extension`, `fts3_tokenizer`, virtual table changes and every pragma except the schema readers (`table_info`, `table_xinfo`, `index_list`, `index_info`, `table_list`, `foreign_key_list`) are refused with `ErrDenied`. The mode is read through a function on every check, so one connection can change mode between statements.
+- `CheckSQL` refuses empty, oversized (100 kB) or invalid UTF-8 statements, more than 100 arguments, arguments other than null, bool, numbers and strings up to 1 MiB (`ErrInvalid`, `ErrTooLarge`) and any statement containing `VACUUM` (`ErrDenied`).
+- `Query` runs one statement for at most 5 s and returns at most 1000 rows and about 4 MiB (`truncated` when cut); strings are cut to 64 KiB on a rune boundary. Blobs become `{"$blob": size}`; with `Options.BlobHead` they also carry their first bytes (`$head`, base64) and a sniffed `$mime` when it is not text or unknown. A panic inside the driver becomes `ErrFailed`.
+- `Tables` lists at most 200 tables with columns, indexes and row counts; `Rows` reads a page of one table and accepts only names that exist, quoted with `Quote`.
+- Errors are sentinels without SQL, values or names: `ErrInvalid`, `ErrDenied`, `ErrTooLarge` (also time limits), `ErrNotFound`, `ErrFailed`.
