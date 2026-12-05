@@ -1,7 +1,7 @@
 # Internet page plan
 
 How the Internet page (label `Pages/Internet`: views DNS, VPN and Routing) and the Apps page's "Traffic goes" become
-real. Decisions are in [DECISIONS.md](DECISIONS.md) 51; the contract is in code: `internal/netplan` (config, compiler,
+real. Decisions are in [DECISIONS.md](DECISIONS.md) 53; the contract is in code: `internal/netplan` (config, compiler,
 per-connection decision, guard, egress protocol constants, the sidecar client interface), `internal/exits` (the exit
 pool, egress tokens and byte meter contracts) and the event types in `internal/traffic/events.go`. Device semantics are
 those of device image `16-c92a2f4` (device DECISIONS 64).
@@ -25,7 +25,7 @@ the egress listener on the server's management-network address, not a device por
 
 - Direct apps never reach 7310, 7312 or 7313; routed apps never reach 7311 (device DECISIONS 64). Root and the system
   reach 7311 only with the owner's "filter system lookups too" (`all`).
-- An app is routed when it may leave non-direct at all (DECISIONS 51): its own exit, the default, any rule that could
+- An app is routed when it may leave non-direct at all (DECISIONS 53): its own exit, the default, any rule that could
   match it, `block` and removed exits included. Routed apps lose UDP other than DNS until UDP over an exit exists.
 
 ## Control plane
@@ -287,7 +287,7 @@ DNS log 2000 per device in memory.
 
 ## Open items
 
-- UDP other than DNS is rejected for routed apps by design (DECISIONS 51); UDP over an exit (WireGuard carries it) would
+- UDP other than DNS is rejected for routed apps by design (DECISIONS 53); UDP over an exit (WireGuard carries it) would
   need the route's `udp` port with TPROXY, so `NET_ADMIN` in the sidecar, and a UDP relay in egress.
 - Without `available.dns` on the device routed apps' resolver lookups go direct and `net.dns.set` is not sent; the panel
   shows `routed-lookups-direct`.

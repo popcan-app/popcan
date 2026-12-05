@@ -22,7 +22,6 @@ The display stream polls `display.screenshot` and transcodes PNG to JPEG on the 
 
 `devices.provider` is read once when the server starts (`docker` by default, `fake` for development). Recommended: keep it that way and show "restart required" in the panel when it changes.
 
-
 ## 8. Support checkout parameters
 
 The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `period` (`month` or `once`). Recommended: the portal accepts exactly these three query parameters on that page and nothing else. With an ID, `link-support-pay` returns `siteUrl#t=<paytoken>` (scope `checkout` by default; `history` and `cancel` on request; the token's audience is the host of `siteUrl`), so the pay site at `siteUrl` must be the host that verifies tokens.
@@ -46,7 +45,6 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 ## 11. The iroh link client
 
 Relay, DDNS and joins over the relay need an iroh client, and iroh is Rust while Popcan is one Go binary. The portal's relay interop test expects a client binary with `--key`, `--socket`, `--bind`, `--relay` and `--relay-token`, which reports over a unix socket (`STATUS`). Recommended: a small Rust helper `popcan-link`, built from a crate in this repository and shipped in `ghcr.io/popcan-app/popcan`, driven by the server over a unix socket, following the CLI and control socket v1 frozen in `contracts/docs/LINK.md` (flags, key and ticket files, `STATUS`, exit codes), so the portal's interop test runs the same binary; connection requests over the socket are still to be designed and added there.
-
 
 ## 15. Support page figures and achievement levels
 
