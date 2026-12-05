@@ -1,13 +1,16 @@
 package sidecar_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -250,5 +253,64 @@ func TestPeerPin(t *testing.T) {
 		if res.StatusCode != http.StatusBadRequest {
 			t.Fatalf("peer=%s: %d", q, res.StatusCode)
 		}
+	}
+}
+
+func TestSideSockets(t *testing.T) {
+	uid := uint32(10026)
+	opened := make(chan sidecar.Socket, 4)
+	d := sidecar.DialerFunc(func(_ context.Context, s sidecar.Socket) (net.Conn, error) {
+		a, b := net.Pipe()
+		opened <- s
+		go func() {
+			defer b.Close()
+			line := make([]byte, 128)
+			n, _ := b.Read(line)
+			_, _ = b.Write([]byte(`{"ok":true,"echo":` + strconv.Itoa(n) + "}\n"))
+			_, _ = b.Write([]byte{0, 0, 0, 1, 0x67})
+		}()
+		return &deviceapitest.PeerPipe{Conn: a, UID: &uid}, nil
+	})
+	hs := start(t, &sidecar.Server{Token: token, Dialer: d})
+	c, err := sidecar.NewClient(hs.URL, token, hs.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	for _, name := range []string{"screen", "files", "logs", "appdata"} {
+		conn, err := c.WithPeer(uid).Socket(ctx, name)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err := conn.Write([]byte("{\"display\":0}\n")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(conn)
+		if err != nil && !errors.Is(err, io.EOF) {
+			t.Fatal(name, err)
+		}
+		if !bytes.HasSuffix(got, []byte{0, 0, 0, 1, 0x67}) || !bytes.HasPrefix(got, []byte(`{"ok":true,"echo":14}`)) {
+			t.Fatalf("%s: %q", name, got)
+		}
+		_ = conn.Close()
+		if s := <-opened; string(s) != "popcan."+name {
+			t.Fatalf("%s opened %s", name, s)
+		}
+	}
+	if _, err := c.Socket(ctx, "device"); !errors.Is(err, sidecar.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err := c.WithPeer(uid+1).Socket(ctx, "screen"); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, hs.URL+"/v1/sockets/web", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := hs.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatal(res.StatusCode)
 	}
 }

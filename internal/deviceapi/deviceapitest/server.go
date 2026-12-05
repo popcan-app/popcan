@@ -34,14 +34,14 @@ type State struct {
 
 type PeerPipe struct {
 	net.Conn
-	uid *uint32
+	UID *uint32
 }
 
 func (p *PeerPipe) PeerUID() (uint32, bool) {
-	if p.uid == nil {
+	if p.UID == nil {
 		return 0, false
 	}
-	return *p.uid, true
+	return *p.UID, true
 }
 
 type Call struct {
@@ -186,13 +186,13 @@ func (s *Server) socketUID() *uint32 {
 func (s *Server) Pipe() net.Conn {
 	a, b := net.Pipe()
 	go s.Serve(b)
-	return &PeerPipe{Conn: a, uid: s.socketUID()}
+	return &PeerPipe{Conn: a, UID: s.socketUID()}
 }
 
 func (s *Server) UploadPipe() net.Conn {
 	a, b := net.Pipe()
 	go s.ServeUpload(b)
-	return &PeerPipe{Conn: a, uid: s.socketUID()}
+	return &PeerPipe{Conn: a, UID: s.socketUID()}
 }
 
 func (s *Server) Serve(rwc io.ReadWriteCloser) {

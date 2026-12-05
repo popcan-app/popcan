@@ -149,7 +149,20 @@ func (c *Client) Upload(ctx context.Context, h deviceapi.UploadHeader, body io.R
 }
 
 func (c *Client) Tunnel(ctx context.Context) (net.Conn, error) {
-	u := c.url("/v1/proto", nil)
+	return c.tunnel(ctx, "/v1/proto", deviceapi.DefaultMaxLine+1)
+}
+
+func (c *Client) Socket(ctx context.Context, name string) (net.Conn, error) {
+	if _, ok := SideSocket(name); !ok {
+		return nil, ErrUnsupported
+	}
+	return c.tunnel(ctx, "/v1/sockets/"+name, sideReadLimit)
+}
+
+const sideReadLimit = 4 << 20
+
+func (c *Client) tunnel(ctx context.Context, path string, limit int64) (net.Conn, error) {
+	u := c.url(path, nil)
 	u = "ws" + strings.TrimPrefix(u, "http")
 	ws, res, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: c.http, HTTPHeader: http.Header{"Authorization": {"Bearer " + c.token}}})
 	var body []byte
@@ -166,7 +179,7 @@ func (c *Client) Tunnel(ctx context.Context) (net.Conn, error) {
 		}
 		return nil, ErrUnavailable
 	}
-	ws.SetReadLimit(deviceapi.DefaultMaxLine + 1)
+	ws.SetReadLimit(limit)
 	lctx, cancel := context.WithCancel(context.Background())
 	return &tunnel{Conn: websocket.NetConn(lctx, ws, websocket.MessageBinary), cancel: cancel}, nil
 }
