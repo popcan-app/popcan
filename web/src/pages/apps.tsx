@@ -5,33 +5,69 @@ import {
   AppListGroup,
   AppListItem,
   Button,
+  Checkbox,
   Chip,
+  DeviceChip,
+  Dialog,
+  DialogContent,
   Empty,
   Input,
   LoadError,
   SegmentedControl,
   SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SettingsGroup,
+  SettingsRow,
+  Switch,
   Tag,
+  TextButton,
 } from "@popcan/ui"
-import { Box, Play, Plus, Power, RefreshCw, Search, Smartphone, Square, Tablet, Trash2 } from "lucide-react"
-import { useRef, useState } from "react"
+import { Box, Database, Play, Plus, Power, RefreshCw, Search, Smartphone, Square, Tablet, Trash2 } from "lucide-react"
+import { useRef, useState, type ReactNode } from "react"
 import {
+  contactsList,
+  devicesAppsClearCache,
+  devicesAppsClearData,
+  devicesAppsContacts,
+  devicesAppsContactsSet,
   devicesAppsLaunch,
   devicesAppsList,
+  devicesAppsPolicy,
+  devicesAppsPolicySet,
+  devicesAppsRunning,
+  devicesAppsStop,
   devicesList,
   devicesPackagesInstall,
   devicesPackagesList,
   devicesPackagesUninstall,
+  stashList,
   type Device,
+  type DeviceAppContactsInput,
 } from "../api/api.gen"
 import { uploadId, uploadPackage } from "../api/upload"
 import { t } from "../i18n"
-import { entries, KINDS, matches, type Entry, type Kind } from "../lib/apps"
+import { entries, KINDS, matches, otherDevices, runningPackages, type Entry, type Kind } from "../lib/apps"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
+
+type ContactsMode = DeviceAppContactsInput["mode"]
+
+const CONTACT_MODES: readonly (readonly [ContactsMode, string])[] = [
+  ["none", "apps.extras.contacts.none"],
+  ["favorites", "apps.extras.contacts.favourites"],
+  ["everyone", "apps.extras.contacts.everyone"],
+  ["pick", "apps.extras.contacts.pick"],
+]
+
+function isMode(v: string): v is ContactsMode {
+  return CONTACT_MODES.some(([m]) => m === v)
+}
 
 function iconUrl(e: Entry): string | undefined {
   return e.launchable
@@ -41,6 +77,14 @@ function iconUrl(e: Entry): string | undefined {
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : t("app.error")
+}
+
+function DeviceIcon({ device }: { device: Device }) {
+  return device.kind === "tablet" ? <Tablet aria-hidden /> : <Smartphone aria-hidden />
+}
+
+function appPath(e: { device: string; pkg: string }): string {
+  return `/apps/${encodeURIComponent(e.pkg)}?device=${encodeURIComponent(e.device)}`
 }
 
 function DeviceGroup({
@@ -61,17 +105,20 @@ function DeviceGroup({
   version: number
 }) {
   const q = useQuery(`apps:${device.id}:${version}`, async () => {
-    const [pkgs, apps] = await Promise.all([devicesPackagesList({ id: device.id }), devicesAppsList({ id: device.id })])
-    const list = entries(device.id, pkgs, apps)
+    const [pkgs, apps, procs] = await Promise.all([
+      devicesPackagesList({ id: device.id }),
+      devicesAppsList({ id: device.id }),
+      device.features.includes("appsControl") ? devicesAppsRunning({ id: device.id }) : Promise.resolve([]),
+    ])
+    const list = entries(device.id, pkgs, apps, runningPackages(procs))
     onLoaded(device.id, list)
     return list
   })
   if (q.error && !q.data) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
   const visible = (q.data ?? []).filter((e) => matches(e, kind, query))
   if (visible.length === 0) return null
-  const Icon = device.kind === "tablet" ? Tablet : Smartphone
   return (
-    <AppListGroup label={device.name} icon={<Icon />} count={visible.length}>
+    <AppListGroup label={device.name} icon={<DeviceIcon device={device} />} count={visible.length}>
       {visible.map((e) => (
         <AppListItem
           {...kitProps.appListItem}
@@ -79,6 +126,7 @@ function DeviceGroup({
           name={e.name}
           packageName={e.pkg}
           iconSrc={iconUrl(e)}
+          running={e.running}
           selected={e.id === selected}
           onClick={() => onSelect(e)}
         />
@@ -87,13 +135,250 @@ function DeviceGroup({
   )
 }
 
-function Detail({ entry, device, onChanged }: { entry: Entry; device: Device | undefined; onChanged: () => void }) {
+function PickContacts({
+  open,
+  initial,
+  onOpenChange,
+  onSave,
+}: {
+  open: boolean
+  initial: readonly string[]
+  onOpenChange: (open: boolean) => void
+  onSave: (ids: string[]) => void
+}) {
+  const [query, setQuery] = useState("")
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(initial))
+  const list = useQuery(`apps-contacts-pick:${query}`, () => contactsList({ q: query.trim(), limit: 200 }))
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("apps.extras.contacts.label")}
+        description={t("apps.extras.contacts.description")}
+        footer={
+          <Button variant="primary" onClick={() => onSave([...chosen])}>
+            {t("common.action.save")}
+          </Button>
+        }
+      >
+        <div className="grid min-w-0 gap-2">
+          <Input
+            type="search"
+            variant="search"
+            aria-label={t("apps.contacts.find")}
+            placeholder={t("apps.contacts.find")}
+            value={query}
+            maxLength={100}
+            onChange={(e) => setQuery(e.target.value)}
+            start={<Search aria-hidden />}
+          />
+          {list.error && !list.data ? <LoadError {...kitProps.loadError} onRetry={list.reload} /> : null}
+          <div className="grid max-h-80 min-w-0 gap-1 overflow-y-auto">
+            {(list.data?.items ?? []).map((c) => (
+              <label key={c.id} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-sm">
+                <Checkbox
+                  checked={chosen.has(c.id)}
+                  onCheckedChange={(v) => {
+                    const next = new Set(chosen)
+                    if (v === true) next.add(c.id)
+                    else next.delete(c.id)
+                    setChosen(next)
+                  }}
+                />
+                <bdi className="min-w-0 truncate">{c.name}</bdi>
+              </label>
+            ))}
+            {list.data && list.data.items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("apps.contacts.empty")}</p>
+            ) : null}
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t("apps.contacts.chosen", { count: chosen.size })}
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Extras({ entry, device }: { entry: Entry; device: Device | undefined }) {
+  const key = `${entry.device}:${entry.pkg}`
+  const hasVisibility = device?.features.includes("contactsVisibility") ?? false
+  const contacts = useQuery(`apps-contacts:${key}`, () =>
+    hasVisibility ? devicesAppsContacts({ id: entry.device, package: entry.pkg }) : Promise.resolve(undefined),
+  )
+  const policy = useQuery(`apps-policy:${key}`, () => devicesAppsPolicy({ id: entry.device, package: entry.pkg }))
+  const stash = useQuery(`apps-stash:${entry.pkg}`, () => stashList({ app: entry.pkg, limit: 200 }))
+  const [picking, setPicking] = useState(false)
+  const [error, setError] = useState<string>()
+  const setContacts = (body: DeviceAppContactsInput) => {
+    setError(undefined)
+    devicesAppsContactsSet({ id: entry.device, package: entry.pkg }, body)
+      .then(contacts.reload)
+      .catch((err: unknown) => setError(errorText(err)))
+  }
+  const setPolicy = (patch: { agents?: boolean; forward?: boolean }) => {
+    setError(undefined)
+    devicesAppsPolicySet({ id: entry.device, package: entry.pkg }, { ...patch, label: entry.name.slice(0, 200) })
+      .then(policy.reload)
+      .catch((err: unknown) => setError(errorText(err)))
+  }
+  const mode = contacts.data?.mode
+  const stashCount = stash.data?.items.length ?? 0
+  return (
+    <SettingsGroup title={t("apps.extras.title")}>
+      <SettingsRow label={t("apps.extras.contacts.label")} description={t("apps.extras.contacts.description")}>
+        <Select
+          value={mode ?? ""}
+          disabled={!hasVisibility || !contacts.data}
+          onValueChange={(v) => {
+            if (!isMode(v)) return
+            if (v === "pick") setPicking(true)
+            else setContacts({ mode: v })
+          }}
+        >
+          <SelectTrigger
+            aria-label={t("apps.extras.contacts.label")}
+            className="w-40"
+            title={hasVisibility ? undefined : t("apps.contacts.unsupported")}
+          />
+          <SelectContent>
+            {CONTACT_MODES.map(([m, label]) => (
+              <SelectItem key={m} value={m}>
+                {m === "pick" && mode === "pick"
+                  ? t("apps.contacts.picked", { count: contacts.data?.contacts.length ?? 0 })
+                  : t(label)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {mode === "pick" ? (
+          <Button size="sm" variant="flat" onClick={() => setPicking(true)}>
+            {t("apps.contacts.edit")}
+          </Button>
+        ) : null}
+      </SettingsRow>
+      <SettingsRow label={t("apps.extras.stash.label")} description={t("apps.extras.stash.description")}>
+        <span className="text-sm text-muted-foreground tabular-nums">{stashCount}</span>
+        <Button size="sm" variant="flat" onClick={() => navigate(`/stash?app=${encodeURIComponent(entry.pkg)}`)}>
+          {t("apps.extras.stash.open")}
+        </Button>
+      </SettingsRow>
+      <SettingsRow label={t("apps.extras.agents.label")} description={t("apps.extras.agents.description")}>
+        <Switch
+          aria-label={t("apps.extras.agents.switchLabel", { name: entry.name })}
+          checked={policy.data?.agents ?? true}
+          disabled={!policy.data}
+          onCheckedChange={(agents) => setPolicy({ agents })}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("apps.extras.forward.label")} description={t("apps.extras.forward.description")}>
+        <Switch
+          aria-label={t("apps.extras.forward.switchLabel", { name: entry.name })}
+          checked={policy.data?.forward ?? true}
+          disabled={!policy.data}
+          onCheckedChange={(forward) => setPolicy({ forward })}
+        />
+      </SettingsRow>
+      {error || policy.error || contacts.error ? (
+        <p role="alert" className="px-3 py-2 text-sm text-danger">
+          {error ?? t("app.error")}
+        </p>
+      ) : null}
+      {picking ? (
+        <PickContacts
+          open
+          initial={contacts.data?.contacts ?? []}
+          onOpenChange={setPicking}
+          onSave={(ids) => {
+            setPicking(false)
+            setContacts({ mode: "pick", contacts: ids })
+          }}
+        />
+      ) : null}
+    </SettingsGroup>
+  )
+}
+
+function StorageGroup({ entry, onChanged }: { entry: Entry; onChanged: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState<string>()
+  const run = (p: Promise<unknown>) => p.then(onChanged).catch((err: unknown) => setError(errorText(err)))
+  const link = t("apps.storage.databasesNote").split(/<link>|<\/link>/)
+  return (
+    <SettingsGroup title={t("apps.storage.title")}>
+      <div className="grid min-w-0 gap-3 p-3.5">
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="danger-ghost"
+            disabled={entry.system}
+            title={entry.system ? t("apps.action.uninstallDisabledReason") : undefined}
+            onClick={() => {
+              if (!confirm) {
+                setConfirm(true)
+                return
+              }
+              setConfirm(false)
+              run(devicesAppsClearData({ id: entry.device, package: entry.pkg }))
+            }}
+          >
+            {confirm ? t("apps.storage.clearDataConfirm") : t("apps.storage.clearData")}
+          </Button>
+          <Button size="sm" onClick={() => run(devicesAppsClearCache({ id: entry.device, package: entry.pkg }))}>
+            {t("apps.storage.clearCache")}
+          </Button>
+        </div>
+        <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
+          <Database aria-hidden />
+          <span className="min-w-0">
+            {link[0]}
+            <TextButton
+              onClick={() =>
+                navigate(
+                  `/apps-data?device=${encodeURIComponent(entry.device)}&package=${encodeURIComponent(entry.pkg)}`,
+                )
+              }
+            >
+              {link[1]}
+            </TextButton>
+            {link[2]}
+          </span>
+        </p>
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </SettingsGroup>
+  )
+}
+
+function Detail({
+  entry,
+  device,
+  others,
+  onChanged,
+}: {
+  entry: Entry
+  device: Device | undefined
+  others: ReactNode
+  onChanged: () => void
+}) {
   const [error, setError] = useState<string>()
   const noApi = t("apps.action.noApi")
+  const control = device?.features.includes("appsControl") ?? false
+  const act = (p: Promise<unknown>) => p.then(onChanged).catch((err: unknown) => setError(errorText(err)))
   return (
     <div className="grid max-w-170 min-w-0 gap-4.5 px-5.5 pt-4.5 pb-8">
       <header className="flex min-w-0 items-center gap-4">
-        <AppIcon name={entry.name} src={iconUrl(entry)} size="xl" />
+        <AppIcon
+          name={entry.name}
+          src={iconUrl(entry)}
+          size="xl"
+          className={entry.enabled ? undefined : "opacity-60 grayscale"}
+        />
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h2
             className="min-w-0 truncate text-xl leading-tight font-semibold tracking-tight"
@@ -107,13 +392,20 @@ function Detail({ entry, device, onChanged }: { entry: Entry; device: Device | u
           </span>
           <div className="mt-1 flex min-w-0 flex-wrap gap-1">
             {device ? (
-              <Tag>
+              <Tag className="[&_svg]:size-3.5">
+                <DeviceIcon device={device} />
                 <bdi className="min-w-0 truncate">{device.name}</bdi>
               </Tag>
             ) : null}
             <Tag mono>{t("apps.detail.tag.version", { version: entry.version })}</Tag>
             {entry.system ? <Tag>{t("apps.detail.tag.system")}</Tag> : null}
-            {entry.enabled ? null : <Tag tone="warn">{t("apps.detail.tag.disabled")}</Tag>}
+            {!entry.enabled ? (
+              <Tag tone="warn">{t("apps.detail.tag.disabled")}</Tag>
+            ) : entry.running ? (
+              <Tag tone="ok">{t("apps.detail.tag.running")}</Tag>
+            ) : (
+              <Tag>{t("apps.detail.tag.stopped")}</Tag>
+            )}
           </div>
         </div>
       </header>
@@ -128,13 +420,14 @@ function Detail({ entry, device, onChanged }: { entry: Entry; device: Device | u
                 ? undefined
                 : t("apps.detail.notLaunchable")
           }
-          onClick={() =>
-            devicesAppsLaunch({ id: entry.device, package: entry.pkg }, { display: 0 }).catch((err: unknown) =>
-              setError(errorText(err)),
-            )
-          }
+          onClick={() => act(devicesAppsLaunch({ id: entry.device, package: entry.pkg }, { display: 0 }))}
         />
-        <ActionTile icon={<Square aria-hidden />} label={t("apps.action.forceStop")} disabledReason={noApi} />
+        <ActionTile
+          icon={<Square aria-hidden />}
+          label={t("apps.action.forceStop")}
+          disabledReason={!control ? noApi : entry.running ? undefined : t("apps.action.forceStopDisabledReason")}
+          onClick={() => act(devicesAppsStop({ id: entry.device, package: entry.pkg }))}
+        />
         <ActionTile
           icon={<Power aria-hidden />}
           label={entry.enabled ? t("apps.action.disable") : t("apps.action.enable")}
@@ -148,12 +441,22 @@ function Detail({ entry, device, onChanged }: { entry: Entry; device: Device | u
           disabledReason={entry.system ? t("apps.action.uninstallDisabledReason") : undefined}
           onClick={() =>
             devicesPackagesUninstall({ id: entry.device, package: entry.pkg })
-              .then(onChanged)
+              .then(() => {
+                onChanged()
+                navigate("/apps", true)
+              })
               .catch((err: unknown) => setError(errorText(err)))
           }
         />
       </div>
-      {error ? <p className="text-danger">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      ) : null}
+      {control ? <StorageGroup entry={entry} onChanged={onChanged} /> : null}
+      <Extras entry={entry} device={device} />
+      {others}
     </div>
   )
 }
@@ -236,6 +539,26 @@ export default function AppsPage({ match }: RouteProps) {
     )
   }
 
+  const others = current ? (
+    <section className="grid min-w-0 gap-1.5" aria-label={t("apps.others.title")}>
+      <h3 className="min-w-0 truncate ps-1 text-2xs font-semibold text-muted-foreground">{t("apps.others.title")}</h3>
+      <div className="flex min-w-0 flex-wrap gap-1.5">
+        {otherDevices(live, current, loaded).map(({ device, installed }) => (
+          <DeviceChip
+            {...kitProps.deviceChip}
+            key={device.id}
+            name={device.name}
+            icon={<DeviceIcon device={device} />}
+            installed={installed}
+            disabled={!installed}
+            title={installed ? undefined : t("apps.action.noApi")}
+            onClick={() => navigate(appPath({ device: device.id, pkg: current.pkg }))}
+          />
+        ))}
+      </div>
+    </section>
+  ) : null
+
   const allLoaded = shown.every((d) => loaded[d.id] !== undefined)
   const anyVisible = shown.some((d) => (loaded[d.id] ?? []).some((e) => matches(e, kind, query)))
   return (
@@ -281,9 +604,7 @@ export default function AppsPage({ match }: RouteProps) {
                   version={version}
                   selected={current?.id}
                   onLoaded={(id, l) => setLoaded((m) => ({ ...m, [id]: l }))}
-                  onSelect={(e) =>
-                    navigate(`/apps/${encodeURIComponent(e.pkg)}?device=${encodeURIComponent(e.device)}`)
-                  }
+                  onSelect={(e) => navigate(appPath(e))}
                 />
               ))}
               {!allLoaded || anyVisible ? null : (
@@ -302,10 +623,8 @@ export default function AppsPage({ match }: RouteProps) {
               key={current.id}
               entry={current}
               device={live.find((d) => d.id === current.device)}
-              onChanged={() => {
-                reload()
-                navigate("/apps", true)
-              }}
+              others={others}
+              onChanged={reload}
             />
           ) : (
             <Empty

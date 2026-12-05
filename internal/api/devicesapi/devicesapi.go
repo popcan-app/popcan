@@ -25,10 +25,10 @@ const (
 )
 
 type Handler struct {
-	m       *fleet.Manager
-	log     *slog.Logger
-	streams *limiter
-	uploads *limiter
+	m          *fleet.Manager
+	log        *slog.Logger
+	streams    *limiter
+	uploads    *limiter
 	policy     Policy
 	forwarding Forwarding
 }

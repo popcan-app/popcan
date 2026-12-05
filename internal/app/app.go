@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/popcan-app/popcan/internal/apppolicy"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/apppolicy"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/session"
