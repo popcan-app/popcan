@@ -3,15 +3,19 @@ package link
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/sign"
 
+	"github.com/popcan-app/popcan/internal/link/assets"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -23,7 +27,14 @@ var (
 	ErrNotFound   = errors.New("link: not found")
 	ErrFetch      = errors.New("link: portal unreachable")
 	ErrDocument   = errors.New("link: document refused")
+	ErrMerged     = errors.New("link: this ID was merged into another")
+	ErrDeleted    = errors.New("link: this ID was deleted")
+	ErrInput      = errors.New("link: invalid input")
 )
+
+type Busy struct{ After time.Duration }
+
+func (b *Busy) Error() string { return "link: popcan.app asks to retry later" }
 
 const (
 	kindBundle = "bundle"
@@ -36,15 +47,23 @@ type Switches struct {
 	Enabled      bool
 	News         bool
 	Achievements bool
+	Hosting      bool
 	Portal       string
 }
 
 func (s Switches) news() bool         { return s.Enabled && s.News }
 func (s Switches) achievements() bool { return s.Enabled && s.Achievements }
+func (s Switches) hosting() bool      { return s.Enabled && s.Hosting }
+func (s Switches) any() bool          { return s.news() || s.achievements() || s.hosting() }
 
 type Fetcher interface {
-	Bundle(ctx context.Context, portal string) ([]byte, error)
+	Bundle(ctx context.Context, portal string, since int64) ([]byte, error)
 	State(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
+	Asset(ctx context.Context, a bundle.Asset, limit int64) ([]byte, error)
+	Delete(ctx context.Context, portal string, signer sign.Signer) error
+	Export(ctx context.Context, portal string, signer sign.Signer, body []byte) error
+	ExportRead(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
+	Merge(ctx context.Context, portal string, from, into sign.Signer, body []byte) error
 }
 
 type Identity interface {
@@ -56,8 +75,10 @@ type Options struct {
 	Root     ed25519.PublicKey
 	Fetch    Fetcher
 	Identity Identity
+	Assets   *assets.Cache
 	Switches func(context.Context) Switches
 	Now      func() time.Time
+	Rand     io.Reader
 	Log      *slog.Logger
 }
 
@@ -70,6 +91,9 @@ type Service struct {
 	loaded    bool
 	lastError string
 	lastTry   time.Time
+	notBefore time.Time
+
+	fetches fetches
 }
 
 func New(opt Options) *Service {
@@ -81,6 +105,9 @@ func New(opt Options) *Service {
 	}
 	if opt.Switches == nil {
 		opt.Switches = func(context.Context) Switches { return Switches{} }
+	}
+	if opt.Rand == nil {
+		opt.Rand = rand.Reader
 	}
 	return &Service{opt: opt}
 }
@@ -123,10 +150,7 @@ func (s *Service) load(ctx context.Context) {
 			s.bundle = &b
 		}
 	}
-	if s.opt.Identity == nil {
-		return
-	}
-	signer, err := s.opt.Identity.Signer(ctx)
+	signer, err := s.signer(ctx)
 	if err != nil {
 		return
 	}
@@ -137,6 +161,17 @@ func (s *Service) load(ctx context.Context) {
 	}
 }
 
+func (s *Service) signer(ctx context.Context) (sign.Signer, error) {
+	if s.opt.Identity == nil {
+		return nil, ErrNoIdentity
+	}
+	signer, err := s.opt.Identity.Signer(ctx)
+	if err != nil || signer == nil {
+		return nil, ErrNoIdentity
+	}
+	return signer, nil
+}
+
 func (s *Service) current(ctx context.Context) (*bundle.Bundle, *bundle.State) {
 	s.load(ctx)
 	s.mu.Lock()
@@ -144,9 +179,35 @@ func (s *Service) current(ctx context.Context) (*bundle.Bundle, *bundle.State) {
 	return s.bundle, s.state
 }
 
+func (s *Service) gate() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if wait := s.notBefore.Sub(s.opt.Now()); wait > 0 {
+		return &Busy{After: wait}
+	}
+	return nil
+}
+
+func (s *Service) remote(err error) error {
+	var busy *Busy
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &busy):
+		after := min(max(busy.After, time.Minute), 7*24*time.Hour)
+		s.mu.Lock()
+		s.notBefore = s.opt.Now().Add(after)
+		s.mu.Unlock()
+		return &Busy{After: after}
+	case errors.Is(err, ErrMerged), errors.Is(err, ErrDeleted), errors.Is(err, ErrDocument):
+		return err
+	}
+	return ErrFetch
+}
+
 func (s *Service) Refresh(ctx context.Context) error {
 	sw := s.opt.Switches(ctx)
-	if !sw.news() && !sw.achievements() {
+	if !sw.any() {
 		return ErrOff
 	}
 	if !s.pinned() {
@@ -155,9 +216,12 @@ func (s *Service) Refresh(ctx context.Context) error {
 	if s.opt.Fetch == nil {
 		return ErrFetch
 	}
+	if err := s.gate(); err != nil {
+		return err
+	}
 	s.load(ctx)
 	err := s.refreshBundle(ctx, sw.Portal)
-	if err == nil && sw.achievements() && s.opt.Identity != nil {
+	if err == nil && sw.achievements() {
 		err = s.refreshState(ctx, sw.Portal)
 		if errors.Is(err, ErrNoIdentity) {
 			err = nil
@@ -174,13 +238,20 @@ func (s *Service) Refresh(ctx context.Context) error {
 }
 
 func code(err error) string {
+	var busy *Busy
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &busy):
+		return "busy"
 	case errors.Is(err, ErrRollback):
 		return "rollback"
 	case errors.Is(err, ErrDocument):
 		return "document"
+	case errors.Is(err, ErrMerged):
+		return "merged"
+	case errors.Is(err, ErrDeleted):
+		return "deleted"
 	case errors.Is(err, ErrFetch):
 		return "unreachable"
 	}
@@ -188,9 +259,21 @@ func code(err error) string {
 }
 
 func (s *Service) refreshBundle(ctx context.Context, portal string) error {
-	raw, err := s.opt.Fetch.Bundle(ctx, portal)
+	var since int64
+	s.mu.Lock()
+	if s.bundle != nil {
+		since = s.bundle.Version
+	}
+	s.mu.Unlock()
+	raw, err := s.opt.Fetch.Bundle(ctx, portal, since)
 	if err != nil {
-		return ErrFetch
+		return s.remote(err)
+	}
+	if raw == nil {
+		if since == 0 {
+			return ErrFetch
+		}
+		return nil
 	}
 	b, err := s.openBundle(raw)
 	if err != nil {
@@ -205,17 +288,21 @@ func (s *Service) refreshBundle(ctx context.Context, portal string) error {
 		return err
 	}
 	s.bundle = &b
+	if s.opt.Assets != nil {
+		refs := referenced(&b)
+		s.opt.Assets.Retain(func(sha string) bool { _, ok := refs[sha]; return ok })
+	}
 	return nil
 }
 
 func (s *Service) refreshState(ctx context.Context, portal string) error {
-	signer, err := s.opt.Identity.Signer(ctx)
+	signer, err := s.signer(ctx)
 	if err != nil {
-		return ErrNoIdentity
+		return err
 	}
 	raw, err := s.opt.Fetch.State(ctx, portal, signer)
 	if err != nil {
-		return ErrFetch
+		return s.remote(err)
 	}
 	if raw == nil {
 		return nil
@@ -236,39 +323,29 @@ func (s *Service) refreshState(ctx context.Context, portal string) error {
 	return nil
 }
 
-func (s *Service) Run(ctx context.Context, every time.Duration) {
-	_ = s.Refresh(ctx)
-	tk := time.NewTicker(every)
-	defer tk.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tk.C:
-			_ = s.Refresh(ctx)
-		}
-	}
-}
-
 type LinkStatus struct {
-	Enabled       bool   `json:"enabled"`
-	News          bool   `json:"news"`
-	Achievements  bool   `json:"achievements"`
-	Pinned        bool   `json:"pinned"`
-	Identity      bool   `json:"identity"`
-	BundleVersion int64  `json:"bundleVersion"`
-	FetchedAt     int64  `json:"fetchedAt,omitempty"`
-	LastTry       int64  `json:"lastTry,omitempty"`
-	LastError     string `json:"lastError,omitempty" enum:"rollback,document,unreachable,failed"`
+	Enabled           bool   `json:"enabled"`
+	News              bool   `json:"news"`
+	Achievements      bool   `json:"achievements"`
+	Hosting           bool   `json:"hosting"`
+	Pinned            bool   `json:"pinned"`
+	Identity          bool   `json:"identity"`
+	ShortID           string `json:"shortId,omitempty"`
+	BundleVersion     int64  `json:"bundleVersion"`
+	FetchedAt         int64  `json:"fetchedAt,omitempty"`
+	LastTry           int64  `json:"lastTry,omitempty"`
+	LastError         string `json:"lastError,omitempty" enum:"busy,rollback,document,merged,deleted,unreachable,failed"`
+	RetryAt           int64  `json:"retryAt,omitempty"`
+	ExportRequestedAt int64  `json:"exportRequestedAt,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) LinkStatus {
 	sw := s.opt.Switches(ctx)
 	b, _ := s.current(ctx)
-	out := LinkStatus{Enabled: sw.Enabled, News: sw.news(), Achievements: sw.achievements(), Pinned: s.pinned()}
-	if s.opt.Identity != nil {
-		_, err := s.opt.Identity.Signer(ctx)
-		out.Identity = err == nil
+	out := LinkStatus{Enabled: sw.Enabled, News: sw.news(), Achievements: sw.achievements(), Hosting: sw.hosting(), Pinned: s.pinned()}
+	if signer, err := s.signer(ctx); err == nil {
+		out.Identity = true
+		out.ShortID = shortID(signer.ID())
 	}
 	if b != nil {
 		out.BundleVersion = b.Version
@@ -276,10 +353,16 @@ func (s *Service) Status(ctx context.Context) LinkStatus {
 			out.FetchedAt = row.FetchedAt
 		}
 	}
+	if at, err := s.opt.Q.LinkExportLatest(ctx); err == nil && s.opt.Now().Sub(time.Unix(at, 0)) < exportLifetime {
+		out.ExportRequestedAt = at
+	}
 	s.mu.Lock()
 	out.LastError = s.lastError
 	if !s.lastTry.IsZero() {
 		out.LastTry = s.lastTry.Unix()
+	}
+	if s.notBefore.After(s.opt.Now()) {
+		out.RetryAt = s.notBefore.Unix()
 	}
 	s.mu.Unlock()
 	return out
@@ -292,5 +375,18 @@ func (s *Service) Forget(ctx context.Context) error {
 	if err := s.opt.Q.LinkDocumentsClear(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	if err := s.opt.Q.LinkExportsClear(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if s.opt.Assets != nil {
+		s.opt.Assets.Clear()
+	}
 	return nil
+}
+
+func retrySeconds(err error) string {
+	if busy, ok := errors.AsType[*Busy](err); ok {
+		return strconv.Itoa(max(1, int(busy.After.Round(time.Second)/time.Second)))
+	}
+	return ""
 }

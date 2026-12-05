@@ -47,6 +47,7 @@ type ApiToken struct {
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
 	RevokedAt  sql.NullInt64
+	ExpiresAt  sql.NullInt64
 }
 
 type AppPolicy struct {
@@ -225,6 +226,12 @@ type LinkDocument struct {
 	FetchedAt int64
 }
 
+type LinkExport struct {
+	Recipient string
+	Seed      []byte
+	CreatedAt int64
+}
+
 type LinkNewsRead struct {
 	ID     string
 	ReadAt int64
@@ -301,6 +308,11 @@ type Passkey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type RecoveryCode struct {
+	CodeHash  string
+	CreatedAt int64
 }
 
 type Run struct {
@@ -519,6 +531,9 @@ type Usage struct {
 	Output   int64
 	Cached   int64
 	Seconds  int64
+	Written  int64
+	Cost     int64
+	Saved    int64
 }
 
 type VpnExit struct {

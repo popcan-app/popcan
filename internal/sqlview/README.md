@@ -7,3 +7,4 @@ The one implementation of browsing an SQLite file for the panel, shared by `inte
 - `Query` runs one statement for at most 5 s and returns at most 1000 rows and about 4 MiB (`truncated` when cut); strings are cut to 64 KiB on a rune boundary. Blobs become `{"$blob": size}`; with `Options.BlobHead` they also carry their first bytes (`$head`, base64) and a sniffed `$mime` when it is not text or unknown. A panic inside the driver becomes `ErrFailed`.
 - `Tables` lists at most 200 tables with columns, indexes and row counts; `Rows` reads a page of one table and accepts only names that exist, quoted with `Quote`.
 - Errors are sentinels without SQL, values or names: `ErrInvalid`, `ErrDenied`, `ErrTooLarge` (also time limits), `ErrNotFound`, `ErrFailed`.
+- `ModeCopy` turns the authorizer off. It is only for connections whose input was already checked, such as Agent data copying an upload it validated into its own file.

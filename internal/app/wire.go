@@ -7,6 +7,7 @@ import (
 )
 
 func (a *App) wire(ctx context.Context) error {
+	a.wireServer(ctx)
 	if err := a.wireSurfaces(ctx); err != nil {
 		return err
 	}
@@ -21,5 +22,8 @@ func (a *App) wire(ctx context.Context) error {
 	a.Agents.Devices = agentDevices{m: a.Fleet, slots: a.Slots, policy: a.Apps}
 	a.Agents.WebContent = webcontent.New(a.Fleet)
 	a.Agents.Logs = agentLogs{m: a.Fleet}
-	return a.wireAgent(ctx)
+	if err := a.wireAgent(ctx); err != nil {
+		return err
+	}
+	return a.wireServerLate(ctx)
 }

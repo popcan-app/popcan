@@ -1,5 +1,5 @@
 import { columnTypeOf, type BlobValue, type CellValue, type DataColumn } from "@popcan/ui"
-import type { Column, OwnerInfo, Task } from "../api/api.gen"
+import type { Column, FileInfo, OwnerInfo, Task } from "../api/api.gen"
 
 export function toCell(v: unknown): CellValue {
   if (v === null || v === undefined) return null
@@ -56,9 +56,46 @@ export function resultColumns(names: readonly string[], rows: readonly (readonly
   })
 }
 
-export type Group = "task" | "skill" | "agent"
+export type Group = "task" | "skill" | "agent" | "upload"
 
-export function ownerName(o: OwnerInfo, tasks: readonly Task[] | undefined): string {
+export const MAX_UPLOAD_BYTES = 64 << 20
+const databaseExt = /\.(db|sqlite|sqlite3|db3)$/i
+
+export function isDatabaseName(name: string): boolean {
+  return databaseExt.test(name)
+}
+
+export function uploadUrl(name: string): string {
+  return `/api/v1/agentdata/upload?${new URLSearchParams({ name: name.slice(0, 255) })}`
+}
+
+export function exportUrl(kind: string, id: string, file: string): string {
+  return `/api/v1/agentdata/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/files/${encodeURIComponent(file)}/export`
+}
+
+export function parseUploaded(text: string): FileInfo | undefined {
+  try {
+    const v: unknown = JSON.parse(text)
+    if (typeof v !== "object" || v === null) return undefined
+    const o = v as Record<string, unknown>
+    if (typeof o["name"] !== "string" || typeof o["size"] !== "number") return undefined
+    return {
+      name: o["name"],
+      size: o["size"],
+      modTime: typeof o["modTime"] === "number" ? o["modTime"] : 0,
+      schemaVersion: typeof o["schemaVersion"] === "number" ? o["schemaVersion"] : 0,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export function needsApproval(status: number | undefined): boolean {
+  return status === 403
+}
+
+export function ownerName(o: OwnerInfo, tasks: readonly Task[] | undefined, uploads = "upload"): string {
+  if (o.owner.kind === "upload") return uploads
   if (o.owner.kind === "task") return tasks?.find((t) => t.id === o.owner.id)?.name ?? o.owner.id
   return o.owner.id
 }

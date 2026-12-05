@@ -1,24 +1,28 @@
 import {
+  AddWidgetTile,
   Button,
   CountBadge,
-  DropdownMenu,
-  DropdownMenuContent,
+  Dialog,
+  DialogContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Empty,
   EventCard,
   IconButton,
   KeyValueList,
   KeyValueRow,
   LoadError,
+  NeedsYouItem,
+  SectionHeading,
+  ServerCard,
+  TextButton,
   WidgetCard,
   WidgetChart,
+  WidgetCta,
+  WidgetGallery,
   WidgetList,
+  WidgetLookMenu,
   WidgetProgress,
+  WidgetShortcuts,
   WidgetStat,
   WidgetSummary,
   WidgetText,
@@ -37,36 +41,54 @@ import {
   Bell,
   Bot,
   CalendarDays,
+  Camera,
   Check,
-  Ellipsis,
+  ChevronRight,
+  Clock,
+  Code,
   Eye,
+  Globe,
   HardDrive,
+  Heart,
   KeyRound,
   LayoutGrid,
   ListChecks,
+  Mail,
+  MessageCircle,
   Newspaper,
   Package,
+  Play,
   Server as ServerIcon,
+  ShieldCheck,
+  ShoppingCart,
   Smartphone,
+  Sparkles,
   Star,
+  TrendingUp,
   Trophy,
   Wallet,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { createElement, useState, type ReactNode } from "react"
 import {
   calendarRange,
   homeLayoutPut,
   homeLayoutReset,
+  homeServer,
   homeWidgets,
   inboxList,
+  runsGet,
+  runsStart,
   serversList,
   type HomeLayoutEntry,
   type HomeWidget,
+  type HomeWidgetShot,
   type HomeWidgets,
 } from "../api/api.gen"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
@@ -74,28 +96,69 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
-import { kitProps } from "../i18n/kit.gen"
+import {
+  STORAGE_PATH,
+  actionsOf,
+  agentPath,
+  needsLook,
+  refOf,
+  serverCount,
+  serverView,
+  type NeedsIcon,
+  type WidgetIcon,
+} from "./home-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
-const ICONS: Record<string, LucideIcon> = {
+const ICONS: Record<WidgetIcon, LucideIcon> = {
   bell: Bell,
   bot: Bot,
   calendar: CalendarDays,
+  camera: Camera,
+  cart: ShoppingCart,
+  chart: TrendingUp,
+  clock: Clock,
+  code: Code,
+  globe: Globe,
   "hard-drive": HardDrive,
+  heart: Heart,
   "key-round": KeyRound,
   "layout-grid": LayoutGrid,
   "list-checks": ListChecks,
+  mail: Mail,
   newspaper: Newspaper,
   package: Package,
+  play: Play,
   smartphone: Smartphone,
+  sparkles: Sparkles,
   star: Star,
   trophy: Trophy,
   wallet: Wallet,
+  zap: Zap,
 }
 
-const SIZES: WidgetSize[] = ["s", "m", "l", "w"]
-const TONES: WidgetTone[] = ["plain", "tint", "solid"]
+const NEEDS_ICONS: Record<NeedsIcon, LucideIcon> = {
+  shield: ShieldCheck,
+  key: KeyRound,
+  chat: MessageCircle,
+  bell: Bell,
+}
+
+function iconOf(name: string): ReactNode {
+  return createElement((ICONS as Record<string, LucideIcon | undefined>)[name] ?? LayoutGrid)
+}
+
+const sizeLabels: Record<WidgetSize, string> = {
+  s: t("ui.widgetLookMenu.sizeLabels.s"),
+  m: t("ui.widgetLookMenu.sizeLabels.m"),
+  l: t("ui.widgetLookMenu.sizeLabels.l"),
+  w: t("ui.widgetLookMenu.sizeLabels.w"),
+}
+const toneLabels: Record<WidgetTone, string> = {
+  plain: t("ui.widgetLookMenu.toneLabels.plain"),
+  tint: t("ui.widgetLookMenu.toneLabels.tint"),
+  solid: t("ui.widgetLookMenu.toneLabels.solid"),
+}
 
 function text(w: HomeWidget, field: string, fallback?: string): string {
   if (!w.builtin) return fallback ?? ""
@@ -106,7 +169,16 @@ function titleOf(w: HomeWidget) {
   return w.builtin ? text(w, w.title) : w.title
 }
 
-function WidgetBody({ w }: { w: HomeWidget }) {
+interface Handlers {
+  onRun: (ref: string, label: string) => void
+  onShot: (shot: HomeWidgetShot) => void
+}
+
+function askForWidget() {
+  navigate(agentPath(t("home.ask.new")))
+}
+
+function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Handlers) {
   const b = w.body
   const caption = b.caption ? (w.builtin ? text(w, b.caption) : b.caption) : undefined
   const title = titleOf(w)
@@ -153,6 +225,47 @@ function WidgetBody({ w }: { w: HomeWidget }) {
           />
         </>
       )
+    case "shortcuts": {
+      const items = b.shortcuts ?? []
+      return (
+        <WidgetShortcuts
+          items={items.map((s) => ({
+            id: s.id,
+            label: s.label,
+            icon: iconOf(s.icon),
+            accent: s.accent as WidgetAccent | undefined,
+            title: s.run,
+          }))}
+          onRun={(id) => {
+            const s = items.find((x) => x.id === id)
+            if (s) onRun(s.run, s.label)
+          }}
+        />
+      )
+    }
+    case "gallery": {
+      const shots = b.shots ?? []
+      return (
+        <WidgetGallery
+          {...kitProps.widgetGallery}
+          items={shots.map((s) => ({ id: s.id, label: s.label, failed: s.failed }))}
+          onOpen={(id) => {
+            const s = shots.find((x) => x.id === id)
+            if (s) onShot(s)
+          }}
+        />
+      )
+    }
+    case "cta": {
+      return (
+        <WidgetCta
+          icon={iconOf(w.icon)}
+          text={b.text || title}
+          action={b.action ?? ""}
+          onAction={() => b.run && onRun(b.run, b.action || title)}
+        />
+      )
+    }
     default:
       return (
         <>
@@ -163,52 +276,6 @@ function WidgetBody({ w }: { w: HomeWidget }) {
   }
 }
 
-function WidgetMenu({
-  w,
-  onLook,
-  onHide,
-}: {
-  w: HomeWidget
-  onLook: (size: WidgetSize, tone: WidgetTone) => void
-  onHide: () => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton label={t("home.widget.menu", { title: titleOf(w) })} size="sm">
-          <Ellipsis />
-        </IconButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{t("home.look.size")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={w.size} onValueChange={(v) => onLook(v as WidgetSize, w.tone)}>
-          {SIZES.map((s) => (
-            <DropdownMenuRadioItem key={s} value={s}>
-              {t(`home.size.${s}`)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t("home.look.tone")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={w.tone} onValueChange={(v) => onLook(w.size, v as WidgetTone)}>
-          {TONES.map((s) => (
-            <DropdownMenuRadioItem key={s} value={s}>
-              {t(`home.tone.${s}`)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        {w.body.link && (
-          <DropdownMenuItem onSelect={() => navigate(w.body.link ?? "/")}>{t("home.widget.open")}</DropdownMenuItem>
-        )}
-        <DropdownMenuItem tone="danger" onSelect={onHide}>
-          {t("home.widget.hide")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 function Widget({
   w,
   index,
@@ -217,6 +284,8 @@ function Widget({
   onLook,
   onHide,
   onMove,
+  onRun,
+  onShot,
 }: {
   w: HomeWidget
   index: number
@@ -225,9 +294,10 @@ function Widget({
   onLook: (size: WidgetSize, tone: WidgetTone) => void
   onHide: () => void
   onMove: (by: number) => void
-}) {
-  const Icon = ICONS[w.icon] ?? LayoutGrid
+} & Handlers) {
   const title = titleOf(w)
+  const actions = actionsOf(w)
+  const accent = w.accent as WidgetAccent
   const menu = arrange ? (
     <span className="flex gap-0.5">
       <IconButton
@@ -246,31 +316,47 @@ function Widget({
       >
         <ArrowRight className="rtl:-scale-x-100" />
       </IconButton>
-      <IconButton label={t("home.widget.hideNamed", { title })} size="sm" onClick={onHide}>
+      <IconButton label={t("overview.widget.remove", { title })} size="sm" onClick={onHide}>
         <X />
       </IconButton>
     </span>
   ) : (
-    <WidgetMenu w={w} onLook={onLook} onHide={onHide} />
+    <WidgetLookMenu
+      {...kitProps.widgetLookMenu}
+      sizeLabels={sizeLabels}
+      toneLabels={toneLabels}
+      title={title}
+      accent={accent}
+      size={w.size}
+      tone={w.tone}
+      onSizeChange={(size) => onLook(size, w.tone)}
+      onToneChange={(tone) => onLook(w.size, tone)}
+      onAsk={actions.ask ? () => navigate(agentPath(t("home.ask.change", { title }))) : undefined}
+      onOpenSkill={actions.openSkill ? () => navigate(actions.openSkill ?? "/skills") : undefined}
+      onRemove={onHide}
+    >
+      {w.body.link && (
+        <DropdownMenuItem onSelect={() => navigate(w.body.link ?? "/")}>{t("home.widget.open")}</DropdownMenuItem>
+      )}
+    </WidgetLookMenu>
   )
   return (
     <WidgetCard
       {...kitProps.widgetCard}
       title={title}
-      icon={<Icon />}
-      accent={w.accent as WidgetAccent}
+      icon={iconOf(w.icon)}
+      accent={accent}
       tone={w.tone}
       size={w.size}
+      hideHeader={w.body.kind === "cta"}
       maker={w.builtin ? undefined : w.by || undefined}
       updated={w.updatedAt ? clock(w.updatedAt) : undefined}
-      makerLabel={(maker, updated) =>
-        updated ? t("home.widget.madeByAt", { maker, updated }) : t("home.widget.madeBy", { maker })
-      }
+      aria-label={w.builtin || !w.by ? title : t("overview.widget.label", { title, maker: w.by })}
       menu={menu}
       menuShown={arrange}
       className="h-full"
     >
-      <WidgetBody w={w} />
+      <WidgetBody w={w} onRun={onRun} onShot={onShot} />
     </WidgetCard>
   )
 }
@@ -309,12 +395,12 @@ function Summary() {
       value: status ? bytes(status.freeBytes) : "—",
       caption: t("home.summary.disk.caption"),
       accent: "primary" as const,
-      to: "/settings/storage",
+      to: STORAGE_PATH,
     },
   ]
   return (
     <section
-      aria-label={t("home.summary.label")}
+      aria-label={t("overview.summary.label")}
       className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3.5"
     >
       {tiles.map((s) => (
@@ -339,72 +425,133 @@ function NeedsYou() {
   return (
     <WidgetCard
       {...kitProps.widgetCard}
-      title={t("home.needs.title")}
+      title={t("overview.needs.title")}
       icon={<Bell />}
       accent="agent"
       tone="tint"
       aside={
         count > 0 ? (
-          <CountBadge count={count} label={t("home.needs.count", { count })} tone="agent" className="ms-auto" />
+          <CountBadge
+            count={count}
+            label={t("overview.needs.count", { count })}
+            tone="agent"
+            className="ms-auto min-w-5 px-1.75"
+          />
         ) : undefined
       }
+      footer={
+        <TextButton tone="agent" onClick={() => navigate("/inbox")} className="mt-0.5 py-1 text-xs">
+          {t("overview.needs.openInbox")}
+          <ChevronRight aria-hidden />
+        </TextButton>
+      }
+      className="gap-1.5"
     >
       {items.length === 0 ? (
         <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
       ) : (
-        <ul className="mt-1 grid min-w-0 gap-1">
-          {items.map((i) => (
-            <li key={i.id} className="min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate(`/inbox/${i.id}`)}
-                className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-md px-1.5 py-1 text-start not-disabled:hover:bg-hover"
-              >
-                <span className="truncate text-sm font-medium" dir="auto">
-                  {i.title}
-                </span>
-                <span className="text-xs text-muted-foreground tabular-nums">{clock(i.createdAt)}</span>
-                <span className="col-span-2 truncate text-xs text-muted-foreground" dir="auto">
-                  {i.sender}
-                </span>
-              </button>
-            </li>
-          ))}
+        <ul className="-mx-1.5 mt-1 grid min-w-0 gap-1">
+          {items.map((i) => {
+            const look = needsLook(i)
+            const Icon = NEEDS_ICONS[look.icon]
+            return (
+              <li key={i.id} className="min-w-0">
+                <NeedsYouItem
+                  tone={look.tone}
+                  icon={<Icon />}
+                  title={i.title}
+                  from={<bdi>{i.sender}</bdi>}
+                  time={clock(i.createdAt)}
+                  onClick={() => navigate(`/inbox/${encodeURIComponent(i.id)}`)}
+                />
+              </li>
+            )
+          })}
         </ul>
       )}
-      <Button variant="ghost" size="sm" className="mt-1 self-start" onClick={() => navigate("/inbox")}>
-        {t("home.needs.open")}
-      </Button>
     </WidgetCard>
   )
 }
 
 function Servers() {
-  const q = useQuery("home-servers", () => serversList(), 60_000)
-  const servers = q.data?.servers ?? []
-  if (servers.length === 0) return null
+  const status = useShellStatus().data
+  const list = useQuery("home-servers", () => serversList(), 60_000)
+  const stats = useQuery("home-server", () => homeServer(), 15_000)
+  const self = list.data?.servers.find((s) => s.id === list.data?.id)
+  const joined = (list.data?.servers ?? []).filter((s) => s.id !== list.data?.id)
+  const view = stats.data ? serverView(stats.data) : undefined
+  const name = status?.serverName || status?.host || self?.name || ""
+  const uptime =
+    view?.uptimeDays !== undefined
+      ? t("overview.server.uptimeDays", { days: view.uptimeDays })
+      : view?.uptimeHours !== undefined
+        ? t("home.server.uptimeHours", { hours: view.uptimeHours })
+        : undefined
+  const total = (view ? 1 : 0) + joined.length
+  if (total === 0) return null
   return (
     <section aria-labelledby="home-servers" className="mt-2 grid min-w-0 gap-2">
-      <h2 id="home-servers" className="flex min-h-6 items-center justify-between text-sm font-semibold">
-        {t("home.servers.title")}
-        <span className="text-xs font-normal text-muted-foreground">
-          {t("home.servers.count", { count: servers.length })}
-        </span>
-      </h2>
-      <KeyValueList>
-        {servers.map((s) => (
-          <KeyValueRow
-            key={s.id}
-            label={
-              <span className="flex min-w-0 items-center gap-1.5">
-                <ServerIcon aria-hidden className="size-3.5 shrink-0" />
-                <bdi className="truncate">{s.name || s.short}</bdi>
-              </span>
-            }
-            value={t(`home.servers.role.${s.role}`)}
-          />
-        ))}
-      </KeyValueList>
+      <SectionHeading
+        title={t("overview.servers.title")}
+        action={
+          <span className="text-xs font-normal text-muted-foreground">
+            {t("overview.servers.connected", { count: total })}
+          </span>
+        }
+        as="h2"
+        headingId="home-servers"
+        className="min-h-6 px-0"
+      />
+      {view && (
+        <ServerCard
+          {...kitProps.serverCard}
+          statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
+          name={name}
+          role={self ? t(`home.servers.role.${self.role}`) : undefined}
+          uptime={uptime}
+          cpu={view.cpu}
+          cpuNow={view.cpuNow}
+          temperature={
+            view.temperature !== undefined ? t("overview.server.temperature", { value: view.temperature }) : undefined
+          }
+          memory={view.memory}
+          disk={view.disk}
+          formatSize={(value) => t("overview.server.size", { value })}
+          pills={[
+            {
+              id: "devices",
+              icon: <Smartphone />,
+              label: t("overview.server.devices"),
+              value: String(status?.running ?? 0),
+            },
+            { id: "agents", icon: <Bot />, label: t("overview.server.agents"), value: String(status?.agents ?? 0) },
+          ]}
+          warning={view.diskWarn ? t("overview.server.diskFull", { percent: view.diskPercent }) : undefined}
+          onWarningClick={() => navigate(STORAGE_PATH)}
+          cleanupItems={[]}
+          cleanupOpen={false}
+          onCleanupOpenChange={(open) => {
+            if (open) navigate(STORAGE_PATH)
+          }}
+          onCleanUp={() => navigate(STORAGE_PATH)}
+        />
+      )}
+      {joined.length > 0 && (
+        <KeyValueList>
+          {joined.map((s) => (
+            <KeyValueRow
+              key={s.id}
+              label={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <ServerIcon aria-hidden className="size-3.5 shrink-0" />
+                  <bdi className="truncate">{s.name || s.short}</bdi>
+                </span>
+              }
+              value={t(`home.servers.role.${s.role}`)}
+            />
+          ))}
+        </KeyValueList>
+      )}
     </section>
   )
 }
@@ -425,12 +572,17 @@ function Today({ now }: { now: number }) {
   }))
   return (
     <section aria-labelledby="home-today" className="mt-4 grid min-w-0 gap-2">
-      <h2 id="home-today" className="flex min-h-6 items-center justify-between text-sm font-semibold">
-        {t("home.today.title")}
-        <Button variant="ghost" size="sm" onClick={() => navigate("/calendar")}>
-          {t("home.today.calendar")}
-        </Button>
-      </h2>
+      <SectionHeading
+        title={t("overview.today.title")}
+        action={
+          <Button variant="ghost" size="sm" onClick={() => navigate("/calendar")}>
+            {t("overview.today.calendar")}
+          </Button>
+        }
+        as="h2"
+        headingId="home-today"
+        className="min-h-6 px-0"
+      />
       {events.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("home.today.none")}</p>
       ) : (
@@ -444,12 +596,74 @@ function Today({ now }: { now: number }) {
   )
 }
 
+function ShotRun({ id }: { id: string }) {
+  const q = useQuery(`home-shot-${id}`, () => runsGet({ id }))
+  const run = q.data
+  if (q.error) return <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
+  if (!run) return <p className="text-sm text-muted-foreground">{t("home.shot.loading")}</p>
+  return (
+    <div className="grid min-w-0 gap-2 text-sm">
+      <KeyValueList>
+        <KeyValueRow label={t("home.shot.run")} value={<bdi className="font-mono">{run.ref}</bdi>} />
+        <KeyValueRow label={t("home.shot.status")} value={t(`ui.runStrip.statusLabels.${run.status}`)} />
+        <KeyValueRow label={t("home.shot.started")} value={clock(run.startedAt ?? run.queuedAt)} />
+      </KeyValueList>
+      {run.error && (
+        <p className="text-danger" dir="auto">
+          {run.error}
+        </p>
+      )}
+      {run.steps.length > 0 && (
+        <ol className="grid min-w-0 list-decimal gap-0.5 ps-5 text-muted-foreground">
+          {run.steps.map((s) => (
+            <li key={`${s.at}-${s.label}`} className="truncate" dir="auto">
+              {s.label}
+            </li>
+          ))}
+        </ol>
+      )}
+      <Button
+        size="sm"
+        variant="flat"
+        className="justify-self-start"
+        onClick={() => navigate(`/skills/${encodeURIComponent(run.skill)}`)}
+      >
+        {t("ui.widgetLookMenu.openSkillLabel")}
+      </Button>
+    </div>
+  )
+}
+
+function ShotDialog({ shot, onClose }: { shot: HomeWidgetShot | undefined; onClose: () => void }) {
+  return (
+    <Dialog
+      open={shot !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      {shot && (
+        <DialogContent {...kitProps.dialogContent} title={shot.label} showClose>
+          {shot.run ? (
+            <ShotRun id={shot.run} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("home.shot.noRun")}</p>
+          )}
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+}
+
 export default function Page() {
   const now = useNow(60_000)
   const q = useQuery("home-widgets", () => homeWidgets(), 30_000)
+  const servers = useQuery("home-servers", () => serversList(), 60_000)
   const [local, setLocal] = useState<{ base: HomeWidgets | undefined; value: HomeWidgets } | null>(null)
   const [arrange, setArrange] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [notice, setNotice] = useState<{ ok: boolean; text: string }>()
+  const [shot, setShot] = useState<HomeWidgetShot>()
   const data = local && local.base === q.data ? local.value : q.data
   const items = data?.items ?? []
   const hidden = data?.hidden ?? []
@@ -483,6 +697,16 @@ export default function Page() {
     }
     q.reload()
   }
+  const run = async (ref: string, label: string) => {
+    const r = refOf(ref)
+    if (!r) return
+    try {
+      await runsStart({ slug: r.slug, fn: r.fn }, {})
+      setNotice({ ok: true, text: t("home.run.started", { name: label }) })
+    } catch {
+      setNotice({ ok: false, text: t("home.run.failed", { name: label }) })
+    }
+  }
 
   const arrangeButton = (
     <Button
@@ -492,7 +716,7 @@ export default function Page() {
       onClick={() => setArrange((a) => !a)}
     >
       {arrange ? <Check aria-hidden /> : <LayoutGrid aria-hidden />}
-      {arrange ? t("home.arrange.done") : t("home.arrange.start")}
+      {arrange ? t("home.arrange.done") : t("overview.widgets.arrange")}
     </Button>
   )
 
@@ -500,24 +724,36 @@ export default function Page() {
     <PageShell
       section="home"
       subtitle={new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-      status={t("home.status", { count: items.length })}
+      status={t("overview.status", { widgets: items.length, servers: serverCount(servers.data) })}
       actions={arrangeButton}
     >
       <div className="grid min-w-0 gap-4.5 px-4.5 py-4">
         <Summary />
         <div className="grid min-w-0 items-start gap-4.5 xl:grid-cols-[minmax(0,1fr)_21.25rem]">
           <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
-            <h2 id="home-widgets" className="flex min-h-6 items-center justify-between text-sm font-semibold">
-              {t("home.widgets.title")}
-              {arrange && (
-                <Button variant="ghost" size="sm" onClick={() => void reset()}>
-                  {t("home.arrange.reset")}
-                </Button>
-              )}
-            </h2>
+            <SectionHeading
+              title={t("overview.widgets.title")}
+              action={
+                arrange ? (
+                  <Button variant="ghost" size="sm" onClick={() => void reset()}>
+                    {t("home.arrange.reset")}
+                  </Button>
+                ) : (
+                  <span className="text-xs font-normal text-muted-foreground">{t("overview.widgets.madeBy")}</span>
+                )
+              }
+              as="h2"
+              headingId="home-widgets"
+              className="min-h-6 px-0"
+            />
             {saveFailed && (
               <p role="alert" className="text-sm text-danger">
                 {t("home.saveFailed")}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className={notice.ok ? "text-sm text-muted-foreground" : "text-sm text-danger"}>
+                {notice.text}
               </p>
             )}
             {q.error && !data ? (
@@ -525,14 +761,19 @@ export default function Page() {
             ) : items.length === 0 && !arrange && data ? (
               <Empty
                 icon={<LayoutGrid />}
-                title={t("home.empty.title")}
-                description={t("home.empty.description")}
+                title={t("overview.widgets.empty.title")}
+                description={t("overview.widgets.empty.description")}
                 action={
                   hidden.length > 0 ? (
                     <Button size="sm" onClick={() => setArrange(true)}>
                       {t("home.empty.action")}
                     </Button>
-                  ) : undefined
+                  ) : (
+                    <Button variant="agent" onClick={askForWidget}>
+                      <Sparkles aria-hidden />
+                      {t("overview.widgets.askAgent")}
+                    </Button>
+                  )
                 }
               />
             ) : (
@@ -547,8 +788,11 @@ export default function Page() {
                     onLook={(size, tone) => update(w.id, { size, tone })}
                     onHide={() => hide(w)}
                     onMove={(by) => move(i, by)}
+                    onRun={(ref, label) => void run(ref, label)}
+                    onShot={setShot}
                   />
                 ))}
+                {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
               </div>
             )}
             {arrange && hidden.length > 0 && (
@@ -569,13 +813,14 @@ export default function Page() {
               </section>
             )}
           </section>
-          <aside aria-label={t("home.aside")} className="grid min-w-0 content-start gap-2">
+          <aside aria-label={t("overview.aside.label")} className="grid min-w-0 content-start gap-2">
             <NeedsYou />
             <Servers />
             <Today now={now} />
           </aside>
         </div>
       </div>
+      <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
     </PageShell>
   )
 }

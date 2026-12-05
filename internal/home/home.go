@@ -9,6 +9,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store"
@@ -33,10 +34,37 @@ var (
 	Sizes   = []string{"s", "m", "l", "w"}
 	Tones   = []string{"plain", "tint", "solid"}
 	Accents = []string{"primary", "brand", "agent", "ok", "warn", "danger", "neutral"}
-	Kinds   = []string{"stat", "list", "text", "progress", "chart"}
+	Kinds   = []string{"stat", "list", "text", "progress", "chart", "shortcuts", "gallery", "cta"}
 	Status  = []string{"ok", "warn", "off", "error", "busy"}
 	idRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	slugRe  = regexp.MustCompile(`^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
+	refRe   = regexp.MustCompile(`^([a-z](?:[a-z0-9-]{0,38}[a-z0-9])?)#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	runRe   = regexp.MustCompile(`^run_[a-z2-7]{16}$`)
 )
+
+func ValidSlug(s string) bool { return slugRe.MatchString(s) && s != "types" }
+
+func ValidRef(ref string) bool {
+	m := refRe.FindStringSubmatch(ref)
+	return m != nil && ValidSlug(m[1]) && !strings.HasSuffix(ref, "#meta")
+}
+
+func ValidRun(id string) bool { return runRe.MatchString(id) }
+
+type HomeWidgetShortcut struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Icon   string `json:"icon"`
+	Accent string `json:"accent,omitempty" enum:"primary,brand,agent,ok,warn,danger,neutral"`
+	Run    string `json:"run"`
+}
+
+type HomeWidgetShot struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Failed bool   `json:"failed,omitempty"`
+	Run    string `json:"run,omitempty"`
+}
 
 type HomeWidgetItem struct {
 	ID     string `json:"id"`
@@ -47,18 +75,22 @@ type HomeWidgetItem struct {
 }
 
 type HomeWidgetBody struct {
-	Kind    string            `json:"kind" enum:"stat,list,text,progress,chart"`
-	Value   string            `json:"value,omitempty"`
-	Unit    string            `json:"unit,omitempty"`
-	Delta   string            `json:"delta,omitempty"`
-	Caption string            `json:"caption,omitempty"`
-	Text    string            `json:"text,omitempty"`
-	Items   []HomeWidgetItem  `json:"items,omitempty"`
-	Current float64           `json:"current,omitempty"`
-	Max     float64           `json:"max,omitempty"`
-	Values  []float64         `json:"values,omitempty"`
-	Link    string            `json:"link,omitempty"`
-	Args    map[string]string `json:"args,omitempty"`
+	Kind      string               `json:"kind" enum:"stat,list,text,progress,chart,shortcuts,gallery,cta"`
+	Value     string               `json:"value,omitempty"`
+	Unit      string               `json:"unit,omitempty"`
+	Delta     string               `json:"delta,omitempty"`
+	Caption   string               `json:"caption,omitempty"`
+	Text      string               `json:"text,omitempty"`
+	Items     []HomeWidgetItem     `json:"items,omitempty"`
+	Current   float64              `json:"current,omitempty"`
+	Max       float64              `json:"max,omitempty"`
+	Values    []float64            `json:"values,omitempty"`
+	Link      string               `json:"link,omitempty"`
+	Args      map[string]string    `json:"args,omitempty"`
+	Shortcuts []HomeWidgetShortcut `json:"shortcuts,omitempty"`
+	Shots     []HomeWidgetShot     `json:"shots,omitempty"`
+	Action    string               `json:"action,omitempty"`
+	Run       string               `json:"run,omitempty"`
 }
 
 type HomeWidget struct {
@@ -70,6 +102,7 @@ type HomeWidget struct {
 	Size      string         `json:"size" enum:"s,m,l,w"`
 	Tone      string         `json:"tone" enum:"plain,tint,solid"`
 	By        string         `json:"by"`
+	Skill     string         `json:"skill,omitempty"`
 	UpdatedAt int64          `json:"updatedAt,omitempty"`
 	Hidden    bool           `json:"hidden"`
 	Builtin   bool           `json:"builtin"`
@@ -93,6 +126,7 @@ type Service struct {
 	st      *store.Store
 	log     *slog.Logger
 	sources []source
+	server  ServerReader
 }
 
 type source struct {
@@ -143,6 +177,9 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 	w.Size = oneOf(w.Size, Sizes, "s")
 	w.Tone = oneOf(w.Tone, Tones, "plain")
 	w.By = textcap.Line(w.By, maxShort)
+	if builtin || !ValidSlug(w.Skill) {
+		w.Skill = ""
+	}
 	w.Hidden = false
 	w.Builtin = builtin
 	b := &w.Body
@@ -180,6 +217,15 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 		})
 	}
 	b.Items = items
+	b.Shortcuts = cleanShortcuts(b.Shortcuts)
+	b.Shots = cleanShots(b.Shots)
+	b.Action = textcap.Line(b.Action, maxShort)
+	if !ValidRef(b.Run) {
+		b.Run = ""
+	}
+	if b.Kind == "cta" && (b.Run == "" || b.Action == "") {
+		b.Kind, b.Action, b.Run = "text", "", ""
+	}
 	if len(b.Args) > 0 {
 		args := make(map[string]string, min(len(b.Args), MaxItems))
 		keys := slices.Sorted(maps.Keys(b.Args))
@@ -194,6 +240,50 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 		b.Args = args
 	}
 	return w, w.Title != ""
+}
+
+func cleanShortcuts(in []HomeWidgetShortcut) []HomeWidgetShortcut {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]HomeWidgetShortcut, 0, min(len(in), MaxItems))
+	seen := map[string]bool{}
+	for _, sc := range in {
+		if len(out) == MaxItems {
+			break
+		}
+		id, label := textcap.Line(sc.ID, maxShort), textcap.Line(sc.Label, maxShort)
+		if id == "" || label == "" || seen[id] || !ValidRef(sc.Run) {
+			continue
+		}
+		seen[id] = true
+		out = append(out, HomeWidgetShortcut{ID: id, Label: label, Icon: oneOf(sc.Icon, icons, "zap"), Accent: oneOf(sc.Accent, Accents, ""), Run: sc.Run})
+	}
+	return out
+}
+
+func cleanShots(in []HomeWidgetShot) []HomeWidgetShot {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]HomeWidgetShot, 0, min(len(in), MaxItems))
+	seen := map[string]bool{}
+	for _, sh := range in {
+		if len(out) == MaxItems {
+			break
+		}
+		id, label := textcap.Line(sh.ID, maxShort), textcap.Line(sh.Label, maxTitle)
+		if id == "" || label == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		run := sh.Run
+		if !ValidRun(run) {
+			run = ""
+		}
+		out = append(out, HomeWidgetShot{ID: id, Label: label, Failed: sh.Failed, Run: run})
+	}
+	return out
 }
 
 func (s *Service) collect(ctx context.Context, src source) (out []HomeWidget) {

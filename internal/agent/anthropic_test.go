@@ -79,6 +79,34 @@ func TestAnthropicRequestShape(t *testing.T) {
 	}
 }
 
+func TestAnthropicCacheTTL(t *testing.T) {
+	cases := []struct {
+		ttl  string
+		want any
+	}{
+		{"", nil},
+		{"5m", nil},
+		{"1h", "1h"},
+		{"forever", nil},
+	}
+	for _, c := range cases {
+		a := &Anthropic{}
+		b, _, err := a.body(Request{Model: "m", CacheTTL: c.ttl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			CacheControl map[string]any `json:"cache_control"`
+		}
+		if err := json.Unmarshal(b, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.CacheControl["type"] != "ephemeral" || got.CacheControl["ttl"] != c.want {
+			t.Fatalf("%q: %v", c.ttl, got.CacheControl)
+		}
+	}
+}
+
 func TestAnthropicErrors(t *testing.T) {
 	cases := []struct {
 		name   string

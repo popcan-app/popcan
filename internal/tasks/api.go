@@ -21,7 +21,7 @@ func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
 		}
 		st.Activity.Scheduled = append(st.Activity.Scheduled, shell.Run{
 			ID: t.ID, Skill: label, Agent: t.Name, Device: t.Device, DeviceID: t.Device, Display: t.Display,
-			Steps: []shell.Step{}, Status: "waiting", Time: time.Unix(t.NextAt, 0).In(s.loc).Format("Mon 15:04"),
+			Steps: []shell.Step{}, Status: "waiting", Time: time.Unix(t.NextAt, 0).In(s.location()).Format("Mon 15:04"),
 		})
 	}
 }
@@ -79,7 +79,7 @@ func Register(s *api.Server, svc *Service) {
 				return nil, errHTTP(err)
 			}
 			out := Preview{Cron: c.String(), Next: []int64{}}
-			for _, t := range c.NextN(svc.now().In(svc.loc), 5) {
+			for _, t := range c.NextN(svc.now().In(svc.location()), 5) {
 				out.Next = append(out.Next, t.Unix())
 			}
 			return &struct{ Body Preview }{Body: out}, nil

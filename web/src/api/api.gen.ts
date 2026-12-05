@@ -25,6 +25,16 @@ export type AdminCheck = {
   status: "ok" | "warn" | "fail"
 }
 
+export type AdminLicences = {
+  license: string
+  modules: AdminModule[]
+}
+
+export type AdminModule = {
+  path: string
+  version: string
+}
+
 export type AdminSession = {
   created: number
   current: boolean
@@ -35,6 +45,7 @@ export type AdminSession = {
 
 export type AdminToken = {
   created: number
+  expires?: number
   id: string
   lastUsed?: number
   name: string
@@ -118,6 +129,21 @@ export type Attempt = {
   state: string
 }
 
+export type AuditEntry = {
+  action: string
+  actor: string
+  at: number
+  id: number
+  status?: number
+  target?: string
+}
+
+export type AuditPage = {
+  entries: AuditEntry[]
+  keepDays: number
+  total: number
+}
+
 export type BackupDeviceSnapshot = {
   device: string
   ref: string
@@ -161,15 +187,19 @@ export type BackupStatus = {
 }
 
 export type Block = {
+  action?: string
   caption?: string
   chart?: string
   current?: number
   delta?: string
   items?: Item[]
-  kind: "stat" | "chart" | "list" | "text" | "progress"
+  kind: "stat" | "chart" | "list" | "text" | "progress" | "shortcuts" | "gallery" | "cta"
   label?: string
   labels?: string[]
   max?: number
+  run?: string
+  shortcuts?: Shortcut[]
+  shots?: Shot[]
   text?: string
   unit?: string
   value?: string
@@ -289,6 +319,24 @@ export type CheckOut = {
   meta: Meta
 }
 
+export type CleanupRunRequest = {
+  items: string[]
+}
+
+export type CleanupItem = {
+  bytes: number
+  count: number
+  days?: number
+  id: string
+  keep?: number
+  kind: string
+}
+
+export type CleanupResult = {
+  freed: number
+  items: CleanupItem[]
+}
+
 export type Column = {
   name: string
   notNull: boolean
@@ -384,6 +432,12 @@ export type ContactsPushRequest = {
 
 export type CookieOutBody = {
   ok: boolean
+}
+
+export type CreatedTokenOut = {
+  expires?: number
+  id: string
+  token: string
 }
 
 export type DNS = {
@@ -830,6 +884,11 @@ export type Emoji = {
   name: string
 }
 
+export type ExecResult = {
+  lastInsertId: number
+  rowsAffected: number
+}
+
 export type Exit = {
   addresses: string[]
   dns: string[]
@@ -853,7 +912,9 @@ export type FileDiff = {
 }
 
 export type FileInfo = {
+  modTime: number
   name: string
+  schemaVersion: number
   size: number
 }
 
@@ -1008,6 +1069,12 @@ export type FnSpec = {
   why: string
 }
 
+export type Forgotten = {
+  artifacts: number
+  chats: number
+  stores: number
+}
+
 export type Function = {
   approvedAt?: number
   approvedNeeds: string[]
@@ -1050,6 +1117,7 @@ export type HomeWidget = {
   icon: string
   id: string
   size: "s" | "m" | "l" | "w"
+  skill?: string
   source: string
   title: string
   tone: "plain" | "tint" | "solid"
@@ -1057,14 +1125,18 @@ export type HomeWidget = {
 }
 
 export type HomeWidgetBody = {
+  action?: string
   args?: Record<string, string>
   caption?: string
   current?: number
   delta?: string
   items?: HomeWidgetItem[]
-  kind: "stat" | "list" | "text" | "progress" | "chart"
+  kind: "stat" | "list" | "text" | "progress" | "chart" | "shortcuts" | "gallery" | "cta"
   link?: string
   max?: number
+  run?: string
+  shortcuts?: HomeWidgetShortcut[]
+  shots?: HomeWidgetShot[]
   text?: string
   unit?: string
   value?: string
@@ -1077,6 +1149,21 @@ export type HomeWidgetItem = {
   status?: "ok" | "warn" | "off" | "error" | "busy"
   title: string
   value?: string
+}
+
+export type HomeWidgetShortcut = {
+  accent?: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  icon: string
+  id: string
+  label: string
+  run: string
+}
+
+export type HomeWidgetShot = {
+  failed?: boolean
+  id: string
+  label: string
+  run?: string
 }
 
 export type HomeWidgets = {
@@ -1232,14 +1319,25 @@ export type Line = {
   text: string
 }
 
+export type LinkIdMergeRequest = {
+  phrase: string
+}
+
+export type LinkSupportPayRequest = {
+  scope?: ("checkout" | "history" | "cancel")[]
+}
+
 export type LinkAchievement = {
   category: string
+  colors: LinkCanColors
   current: number
   description: string
   hidden: boolean
   points: number
+  preview?: string
   rarityBp: number
   rarityNew: boolean
+  secret: boolean
   series?: string
   slug: string
   source?: string
@@ -1269,10 +1367,56 @@ export type LinkBanner = {
   url?: string
 }
 
+export type LinkCanColors = {
+  accent: string
+  base: string
+  ink: string
+  tab: string
+}
+
+export type LinkExportRequested = {
+  requestedAt: number
+}
+
+export type LinkHosting = {
+  off: boolean
+  plans: number
+  providers: LinkHostingProvider[]
+  sort: "popular" | "price"
+}
+
+export type LinkHostingPlan = {
+  badges: string[]
+  cpu: number
+  currency: string
+  diskGb: number
+  diskKind: string
+  href?: string
+  id: string
+  location: string
+  period: string
+  priceMinor: number
+  ramMb: number
+  trafficTb: number
+}
+
+export type LinkHostingProvider = {
+  badges: string[]
+  description: string
+  href?: string
+  locations: string[]
+  logo?: string
+  plans: LinkHostingPlan[]
+  promoCode?: string
+  region: string
+  slug: string
+}
+
 export type LinkNews = {
   banner?: LinkBanner
   items: LinkNewsItem[]
   off: boolean
+  total: number
   unread: number
 }
 
@@ -1280,6 +1424,7 @@ export type LinkNewsItem = {
   body: string
   expiresAt?: number
   id: string
+  image?: string
   pinned: boolean
   publishAt: number
   read: boolean
@@ -1287,16 +1432,26 @@ export type LinkNewsItem = {
   title: string
 }
 
+export type LinkPayLink = {
+  expiresAt: number
+  scope: string[]
+  url: string
+}
+
 export type LinkStatus = {
   achievements: boolean
   bundleVersion: number
   enabled: boolean
+  exportRequestedAt?: number
   fetchedAt?: number
+  hosting: boolean
   identity: boolean
-  lastError?: "rollback" | "document" | "unreachable" | "failed"
+  lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "unreachable" | "failed"
   lastTry?: number
   news: boolean
   pinned: boolean
+  retryAt?: number
+  shortId?: string
 }
 
 export type LinkSupport = {
@@ -1545,7 +1700,7 @@ export type NumbersOverview = {
 
 export type Owner = {
   id: string
-  kind: "skill" | "task" | "agent"
+  kind: "skill" | "task" | "agent" | "upload"
 }
 
 export type OwnerInfo = {
@@ -1608,14 +1763,39 @@ export type Preview = {
   next: number[]
 }
 
+export type Price = {
+  cacheRead: number
+  cacheWrite1h: number
+  cacheWrite5m: number
+  custom: boolean
+  input: number
+  model: string
+  name?: string
+  output: number
+}
+
 export type QueryBody = {
   params?: unknown[]
   sql: string
 }
 
+export type RecoverCodeRequest = {
+  code: string
+}
+
+export type RecoverCodeResponse = {
+  token: string
+}
+
 export type RecoverRequest = {
   password: string
   token: string
+}
+
+export type RecoveryCodesOut = {
+  codes?: string[]
+  left: number
+  total: number
 }
 
 export type Request = {
@@ -1711,6 +1891,18 @@ export type Server = {
   short: string
 }
 
+export type ServerStats = {
+  available: boolean
+  cpu: number[]
+  cpuNow: number
+  diskTotal: number
+  diskUsed: number
+  memoryTotal: number
+  memoryUsed: number
+  tempC?: number
+  uptimeSec: number
+}
+
 export type SessionsRevokeOthersResponse = {
   revoked: number
 }
@@ -1746,6 +1938,21 @@ export type SetupRequest = {
   name: string
   password: string
   token: string
+}
+
+export type Shortcut = {
+  accent?: string
+  icon?: string
+  id: string
+  label: string
+  run: string
+}
+
+export type Shot = {
+  failed?: boolean
+  id: string
+  label: string
+  run?: string
 }
 
 export type SignInRequest = {
@@ -2007,6 +2214,7 @@ export type Status = {
   freeBytes: number
   host: string
   look: string
+  prefs?: Record<string, string>
   running: number
   serverName: string
   version: string
@@ -2016,6 +2224,19 @@ export type Step = {
   detail?: string
   id: string
   label: string
+}
+
+export type StoragePart = {
+  bytes: number
+  id: string
+}
+
+export type StorageUsage = {
+  diskFree: number
+  diskTotal: number
+  incomplete?: boolean
+  parts: StoragePart[]
+  threshold: number
 }
 
 export type SystemResetRequest = {
@@ -2080,13 +2301,10 @@ export type Token = {
 }
 
 export type TokensCreateRequest = {
+  /** Lifetime in days; 0 or more than the owner's limit gives the limit */
+  days?: number
   name: string
   scopes: string[]
-}
-
-export type TokensCreateResponse = {
-  id: string
-  token: string
 }
 
 export type TrafficPolicyPutRequest = {
@@ -2110,6 +2328,7 @@ export type Update = {
 
 export type UsageDay = {
   cached: number
+  cost: number
   day: string
   input: number
   model: string
@@ -2121,6 +2340,11 @@ export type UsageReport = {
   daily: UsageDay[]
   dailyBudget: number
   from: string
+  monthCost: number
+  monthFrom: string
+  monthlyBudget: number
+  prices: Price[]
+  pricesInvalid: boolean
   rows: UsageRow[]
   today: string
   tokensToday: number
@@ -2128,6 +2352,7 @@ export type UsageReport = {
 
 export type UsageRow = {
   cached: number
+  cost: number
   failed: number
   input: number
   kind: "model" | "task" | "chat" | "skill" | "client" | "device"
@@ -2135,8 +2360,10 @@ export type UsageRow = {
   model?: string
   output: number
   requests: number
+  saved: number
   seconds: number
   subject: string
+  written: number
 }
 
 export type Version = {
@@ -2303,9 +2530,24 @@ export function agentChats(params: { limit?: number } = {}, options?: RequestOpt
   return request<Chat[]>("GET", `/api/v1/agent/chats`, { "limit": params.limit }, undefined, options)
 }
 
+/** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */
+export function agentForget(options?: RequestOptions): Promise<Forgotten> {
+  return request<Forgotten>("POST", `/api/v1/system/forget-agents`, undefined, undefined, options)
+}
+
 /** Whether the built-in agent can run, its model, budget and tools */
 export function agentStatus(options?: RequestOptions): Promise<AgentStatus> {
   return request<AgentStatus>("GET", `/api/v1/agent/status`, undefined, undefined, options)
+}
+
+/** Run a statement that changes data or schema, approved by the owner */
+export function agentdataExec(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<ExecResult> {
+  return request<ExecResult>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/exec`, undefined, body, options)
+}
+
+/** Download a consistent copy of a data file */
+export function agentdataExport(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/export`, undefined, undefined, options)
 }
 
 /** Owners of agent data with their files and sizes */
@@ -2314,33 +2556,43 @@ export function agentdataOwners(options?: RequestOptions): Promise<OwnerInfo[]> 
 }
 
 /** Who may write and change the schema of an owner's data */
-export function agentdataPolicy(params: { kind: "skill" | "task" | "agent"; id: string }, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicy(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, undefined, options)
 }
 
 /** Change the data policy of an owner */
-export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("PUT", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, body, options)
 }
 
 /** Run a read-only SQL statement */
-export function agentdataQuery(params: { kind: "skill" | "task" | "agent"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
+export function agentdataQuery(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
   return request<Result>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/query`, undefined, body, options)
 }
 
 /** Delete every data file of an owner */
-export function agentdataReset(params: { kind: "skill" | "task" | "agent"; id: string }, options?: RequestOptions): Promise<void> {
+export function agentdataReset(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** A page of rows of one table */
-export function agentdataRows(params: { kind: "skill" | "task" | "agent"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
+export function agentdataRows(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
   return request<Result>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables/${encodeURIComponent(String(params.table))}/rows`, { "limit": params.limit, "offset": params.offset }, undefined, options)
 }
 
+/** Save a consistent copy of a data file next to it */
+export function agentdataSnapshot(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<FileInfo> {
+  return request<FileInfo>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/snapshot`, undefined, undefined, options)
+}
+
 /** Tables of one data file with columns, indexes and row counts */
-export function agentdataTables(params: { kind: "skill" | "task" | "agent"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
+export function agentdataTables(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
+}
+
+/** Add an SQLite database; the body is the raw file and Content-Length is required */
+export function agentdataUpload(params: { name?: string } = {}, options?: RequestOptions): Promise<FileInfo> {
+  return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
 /** List app update sources */
@@ -2396,6 +2648,16 @@ export function appsdataRows(params: { id: string; package: string; db: string; 
 /** Tables of one copied database with columns, indexes and row counts */
 export function appsdataTables(params: { id: string; package: string; db: string }, options?: RequestOptions): Promise<Table[]> {
   return request<Table[]>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/tables`, { "db": params.db }, undefined, options)
+}
+
+/** The whole audit log as JSON lines, with a signed trailer */
+export function auditExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/audit/export`, undefined, undefined, options)
+}
+
+/** Changes made by the owner, tokens, agents and tasks, newest first */
+export function auditList(params: { before?: number; limit?: number } = {}, options?: RequestOptions): Promise<AuditPage> {
+  return request<AuditPage>("GET", `/api/v1/audit`, { "before": params.before, "limit": params.limit }, undefined, options)
 }
 
 /** Back up now */
@@ -2481,6 +2743,16 @@ export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResu
 /** Change an event kept by Popcan or imported */
 export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** What a clean-up would remove now under the retention settings */
+export function cleanupPlan(options?: RequestOptions): Promise<CleanupItem[]> {
+  return request<CleanupItem[]>("GET", `/api/v1/storage/cleanup`, undefined, undefined, options)
+}
+
+/** Remove what the plan lists for the chosen items */
+export function cleanupRun(body: CleanupRunRequest, options?: RequestOptions): Promise<CleanupResult> {
+  return request<CleanupResult>("POST", `/api/v1/storage/cleanup`, undefined, body, options)
 }
 
 /** Create a contact */
@@ -2848,6 +3120,11 @@ export function homeLayoutReset(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/home/layout`, undefined, undefined, options)
 }
 
+/** This server's CPU, memory, disk, uptime and temperature */
+export function homeServer(options?: RequestOptions): Promise<ServerStats> {
+  return request<ServerStats>("GET", `/api/v1/home/server`, undefined, undefined, options)
+}
+
 /** Widgets in the owner's order, hidden ones apart */
 export function homeWidgets(options?: RequestOptions): Promise<HomeWidgets> {
   return request<HomeWidgets>("GET", `/api/v1/home/widgets`, undefined, undefined, options)
@@ -2958,9 +3235,39 @@ export function linkAchievements(params: { locale?: string } = {}, options?: Req
   return request<LinkAchievements>("GET", `/api/v1/link/achievements`, { "locale": params.locale }, undefined, options)
 }
 
+/** An image the signed bundle references (news image, achievement preview, provider logo) */
+export function linkAsset(params: { sha256: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/link/assets/${encodeURIComponent(String(params.sha256))}`, undefined, undefined, options)
+}
+
+/** Hosting providers and plans from popcan.app */
+export function linkHosting(params: { sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
+  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "sort": params.sort }, undefined, options)
+}
+
+/** Ask popcan.app to delete this server's ID and its data */
+export function linkIdDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/delete`, undefined, undefined, options)
+}
+
+/** Download the export once popcan.app has sealed it (404 while pending) */
+export function linkIdExportDownload(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/link/id/export`, undefined, undefined, options)
+}
+
+/** Ask popcan.app for a sealed export of this server's ID data */
+export function linkIdExportRequest(options?: RequestOptions): Promise<LinkExportRequested> {
+  return request<LinkExportRequested>("POST", `/api/v1/link/id/export`, undefined, undefined, options)
+}
+
+/** Merge another popcan.app ID, given by its phrase, into this server's ID */
+export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/merge`, undefined, body, options)
+}
+
 /** News from popcan.app, pinned first, newest first */
-export function linkNews(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkNews> {
-  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale }, undefined, options)
+export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "filter": params.filter }, undefined, options)
 }
 
 /** Mark a news item read */
@@ -2968,7 +3275,7 @@ export function linkNewsRead(params: { id: string }, options?: RequestOptions): 
   return request<void>("POST", `/api/v1/link/news/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
 }
 
-/** Fetch news and achievements from popcan.app now */
+/** Fetch news, achievements and offers from popcan.app now */
 export function linkRefresh(options?: RequestOptions): Promise<LinkStatus> {
   return request<LinkStatus>("POST", `/api/v1/link/refresh`, undefined, undefined, options)
 }
@@ -2981,6 +3288,11 @@ export function linkStatus(options?: RequestOptions): Promise<LinkStatus> {
 /** Support amounts and this ID's support status */
 export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
   return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
+}
+
+/** A link to the payment site carrying a pay token signed by this server's ID */
+export function linkSupportPay(body: LinkSupportPayRequest, options?: RequestOptions): Promise<LinkPayLink> {
+  return request<LinkPayLink>("POST", `/api/v1/link/support/pay`, undefined, body, options)
 }
 
 /** Add a mailbox */
@@ -3208,6 +3520,21 @@ export function recover(body: RecoverRequest, options?: RequestOptions): Promise
   return request<CookieOutBody>("POST", `/api/v1/session/recover`, undefined, body, options)
 }
 
+/** Trade a recovery code for a short-lived recovery link */
+export function recoverCode(body: RecoverCodeRequest, options?: RequestOptions): Promise<RecoverCodeResponse> {
+  return request<RecoverCodeResponse>("POST", `/api/v1/session/recover/code`, undefined, body, options)
+}
+
+/** How many recovery codes are left */
+export function recoveryCodes(options?: RequestOptions): Promise<RecoveryCodesOut> {
+  return request<RecoveryCodesOut>("GET", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
+/** Replace every recovery code with a new set and show it once (signed in recently) */
+export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCodesOut> {
+  return request<RecoveryCodesOut>("POST", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
 /** Cancel a queued or running run */
 export function runsCancel(params: { id: string }, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/runs/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
@@ -3418,6 +3745,11 @@ export function stashUpdate(params: { id: string }, body: StashInput, options?: 
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Disk use of the data directory by kind */
+export function storageUsage(options?: RequestOptions): Promise<StorageUsage> {
+  return request<StorageUsage>("GET", `/api/v1/storage`, undefined, undefined, options)
+}
+
 /** Version and runtime facts */
 export function systemAbout(options?: RequestOptions): Promise<AdminAbout> {
   return request<AdminAbout>("GET", `/api/v1/system/about`, undefined, undefined, options)
@@ -3431,6 +3763,11 @@ export function systemDoctor(options?: RequestOptions): Promise<AdminCheck[]> {
 /** Download an export without secrets (owner session signed in recently) */
 export function systemExport(options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/system/export`, undefined, undefined, options)
+}
+
+/** The licence of Popcan and the Go modules built into it */
+export function systemLicences(options?: RequestOptions): Promise<AdminLicences> {
+  return request<AdminLicences>("GET", `/api/v1/system/licences`, undefined, undefined, options)
 }
 
 /** Erase every setting, secret and record and start over (owner session signed in recently) */
@@ -3479,8 +3816,8 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
 }
 
 /** Create an API token */
-export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
-  return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
+export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<CreatedTokenOut> {
+  return request<CreatedTokenOut>("POST", `/api/v1/tokens`, undefined, body, options)
 }
 
 /** API tokens, newest first (never their values) */

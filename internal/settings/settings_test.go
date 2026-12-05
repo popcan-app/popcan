@@ -27,12 +27,26 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("set: %v %q", err, seen)
 	}
 	tests := []struct{ key, val string }{
-		{"appearance.look", "pink"}, {"link.news", "yes"}, {"backups.keep", "0"}, {"backups.keep", "x"},
+		{"appearance.look", "pink"},
+		{"link.news", "yes"},
+		{"backups.keep", "0"},
+		{"backups.keep", "x"},
+		{"server.timeZone", "Mars/Olympus"},
+		{"server.timeZone", "Local"},
+		{"server.timeZone", "../../etc/passwd"},
+		{"server.timeZone", "/etc/localtime"},
+		{"security.sessionDays", "365"},
 	}
 	for _, tt := range tests {
 		if err := s.Set(ctx, tt.key, tt.val); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s=%s: %v", tt.key, tt.val, err)
 		}
+	}
+	if err := s.Set(ctx, "server.timeZone", "Asia/Tokyo"); err != nil || s.Location(ctx).String() != "Asia/Tokyo" {
+		t.Fatalf("zone: %v", err)
+	}
+	if err := s.Reset(ctx, "server.timeZone"); err != nil || s.Location(ctx) != time.Local || seen != "server.timeZone=" {
+		t.Fatalf("zone reset: %v %q", err, seen)
 	}
 	if err := s.Set(ctx, "nope", "1"); !errors.Is(err, ErrUnknown) {
 		t.Fatal(err)

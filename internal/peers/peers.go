@@ -140,6 +140,8 @@ func New(ctx context.Context, q *db.Queries, opt Options) (*Service, error) {
 
 func (s *Service) PublicKey() ed25519.PublicKey { return s.key.Public().(ed25519.PublicKey) }
 
+func (s *Service) Sign(msg []byte) []byte { return ed25519.Sign(s.key, msg) }
+
 func (s *Service) ID() string {
 	v, _ := id.EncodeID(s.PublicKey())
 	return v

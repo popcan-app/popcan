@@ -1,0 +1,101 @@
+import type { AdminToken, CleanupItem as ApiCleanupItem, StoragePart } from "../api/api.gen"
+
+export const MCP_SCOPE = "mcp.use"
+export const MAX_HOSTS = 100
+export const TOKEN_DAYS = [7, 30, 90] as const
+
+export type Tone = "primary" | "agent" | "ok" | "warn" | "danger" | "muted"
+
+export interface Part {
+  id: string
+  bytes: number
+  tone: Tone
+}
+
+const PART_TONES: Record<string, Tone> = {
+  database: "primary",
+  artifacts: "danger",
+  backups: "ok",
+  skills: "agent",
+  agentdata: "agent",
+  recordings: "warn",
+  logs: "warn",
+  other: "muted",
+}
+
+export function storageParts(parts: readonly StoragePart[]): Part[] {
+  return parts.filter((p) => p.bytes > 0).map((p) => ({ id: p.id, bytes: p.bytes, tone: PART_TONES[p.id] ?? "muted" }))
+}
+
+export function usedPercent(total: number, free: number): number {
+  if (total <= 0 || free < 0 || free > total) return 0
+  return Math.round(((total - free) * 100) / total)
+}
+
+export type CleanupKind = "snapshots" | "logs" | "caches" | "artifacts" | "recordings" | "traffic" | "other"
+
+const KINDS = new Set<string>(["snapshots", "logs", "caches", "artifacts", "recordings", "traffic", "other"])
+
+export function cleanupKind(kind: string): CleanupKind {
+  return KINDS.has(kind) ? (kind as CleanupKind) : "other"
+}
+
+export function cleanable(items: readonly ApiCleanupItem[]): ApiCleanupItem[] {
+  return items.filter((it) => it.count > 0)
+}
+
+export function splitTokens(tokens: readonly AdminToken[]): { mcp: AdminToken[]; api: AdminToken[] } {
+  const live = tokens.filter((x) => !x.revoked)
+  return {
+    mcp: live.filter((x) => x.scopes.includes(MCP_SCOPE)),
+    api: live.filter((x) => !x.scopes.includes(MCP_SCOPE)),
+  }
+}
+
+export function expiryDays(maxDays: number): number[] {
+  return TOKEN_DAYS.filter((d) => d <= maxDays)
+}
+
+export function actorOf(
+  actor: string,
+  tokens: readonly AdminToken[],
+): { kind: "owner" | "token" | "other"; name: string } {
+  if (actor === "owner") return { kind: "owner", name: "" }
+  if (actor.startsWith("token:")) {
+    const id = actor.slice("token:".length)
+    return { kind: "token", name: tokens.find((x) => x.id === id)?.name ?? id }
+  }
+  return { kind: "other", name: actor }
+}
+
+const HOST = /^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
+
+export function parseHosts(text: string): { hosts: string[]; invalid: string[] } {
+  const hosts: string[] = []
+  const invalid: string[] = []
+  for (const raw of text.split(/[\s,]+/)) {
+    const h = raw.trim().toLowerCase().replace(/\.$/, "")
+    if (!h) continue
+    if (h !== "*" && (h.length > 253 || !HOST.test(h))) invalid.push(raw.slice(0, 80))
+    else if (!hosts.includes(h) && hosts.length < MAX_HOSTS) hosts.push(h)
+  }
+  return { hosts, invalid }
+}
+
+export function formatHosts(value: string): string {
+  return parseHosts(value).hosts.join("\n")
+}
+
+export function timeZones(current: string, supported: readonly string[]): string[] {
+  const out = [...supported]
+  if (current && !out.includes(current)) out.unshift(current)
+  return out
+}
+
+export function supportedZones(): string[] {
+  try {
+    return Intl.supportedValuesOf("timeZone")
+  } catch {
+    return ["UTC"]
+  }
+}

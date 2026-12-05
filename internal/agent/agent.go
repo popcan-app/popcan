@@ -65,6 +65,7 @@ type Settings struct {
 	APIKey      string
 	BaseURL     string
 	DailyBudget int64
+	CacheTTL    string
 	Scopes      []string
 }
 
@@ -413,13 +414,13 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Provider) err
 		if s.overBudget(ctx, st) {
 			return ErrBudget
 		}
-		resp, err := p.Complete(ctx, Request{Model: st.Model, System: systemPrompt, Messages: history, Tools: defs, MaxTokens: 16000})
+		resp, err := p.Complete(ctx, Request{Model: st.Model, System: systemPrompt, Messages: history, Tools: defs, MaxTokens: 16000, CacheTTL: st.CacheTTL})
 		if err != nil {
 			return err
 		}
 		bg := context.WithoutCancel(ctx)
 		if s.d.Usage != nil {
-			_ = s.d.Usage.RecordTokens(bg, usage.Tokens{Provider: p.Name(), Model: st.Model, Source: source, SourceID: sourceID, Label: l.chat.Title, Input: resp.Usage.Input + resp.Usage.CacheWrite, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
+			_ = s.d.Usage.RecordTokens(bg, usage.Tokens{Provider: p.Name(), Model: st.Model, Source: source, SourceID: sourceID, Label: l.chat.Title, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
 		}
 		_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: resp.Usage.Input + resp.Usage.CacheWrite + resp.Usage.CacheRead, OutputTokens: resp.Usage.Output, UpdatedAt: s.d.Now().Unix(), ID: id})
 		if len(resp.Content) == 0 {

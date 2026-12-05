@@ -10,8 +10,33 @@ import (
 	"database/sql"
 )
 
+const addRecoveryCode = `-- name: AddRecoveryCode :exec
+INSERT INTO recovery_codes (code_hash, created_at) VALUES (?, ?)
+`
+
+type AddRecoveryCodeParams struct {
+	CodeHash  string
+	CreatedAt int64
+}
+
+func (q *Queries) AddRecoveryCode(ctx context.Context, arg AddRecoveryCodeParams) error {
+	_, err := q.db.ExecContext(ctx, addRecoveryCode, arg.CodeHash, arg.CreatedAt)
+	return err
+}
+
+const countRecoveryCodes = `-- name: CountRecoveryCodes :one
+SELECT COUNT(*) FROM recovery_codes
+`
+
+func (q *Queries) CountRecoveryCodes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRecoveryCodes)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAPIToken = `-- name: CreateAPIToken :exec
-INSERT INTO api_tokens (id, name, token_hash, scopes, created_at) VALUES (?, ?, ?, ?, ?)
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateAPITokenParams struct {
@@ -20,6 +45,7 @@ type CreateAPITokenParams struct {
 	TokenHash string
 	Scopes    string
 	CreatedAt int64
+	ExpiresAt sql.NullInt64
 }
 
 func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error {
@@ -29,6 +55,7 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 		arg.TokenHash,
 		arg.Scopes,
 		arg.CreatedAt,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -138,6 +165,15 @@ func (q *Queries) DeletePasskey(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes
+`
+
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteRecoveryCodes)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = ?
 `
@@ -148,7 +184,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -162,6 +198,7 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.CreatedAt,
 		&i.LastUsedAt,
 		&i.RevokedAt,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -200,7 +237,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, er
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at FROM api_tokens ORDER BY created_at DESC, id
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at FROM api_tokens ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
@@ -220,6 +257,7 @@ func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.RevokedAt,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -360,6 +398,17 @@ UPDATE owner SET password_hash = ? WHERE id = 1
 func (q *Queries) SetOwnerPassword(ctx context.Context, passwordHash sql.NullString) error {
 	_, err := q.db.ExecContext(ctx, setOwnerPassword, passwordHash)
 	return err
+}
+
+const takeRecoveryCode = `-- name: TakeRecoveryCode :one
+DELETE FROM recovery_codes WHERE code_hash = ? RETURNING code_hash
+`
+
+func (q *Queries) TakeRecoveryCode(ctx context.Context, codeHash string) (string, error) {
+	row := q.db.QueryRowContext(ctx, takeRecoveryCode, codeHash)
+	var code_hash string
+	err := row.Scan(&code_hash)
+	return code_hash, err
 }
 
 const takeSetupToken = `-- name: TakeSetupToken :one

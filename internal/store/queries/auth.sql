@@ -53,7 +53,7 @@ DELETE FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?
 SELECT * FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?;
 
 -- name: CreateAPIToken :exec
-INSERT INTO api_tokens (id, name, token_hash, scopes, created_at) VALUES (?, ?, ?, ?, ?);
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: GetAPITokenByHash :one
 SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL;
@@ -66,3 +66,15 @@ UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
 
 -- name: RevokeAPIToken :exec
 UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;
+
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes;
+
+-- name: AddRecoveryCode :exec
+INSERT INTO recovery_codes (code_hash, created_at) VALUES (?, ?);
+
+-- name: CountRecoveryCodes :one
+SELECT COUNT(*) FROM recovery_codes;
+
+-- name: TakeRecoveryCode :one
+DELETE FROM recovery_codes WHERE code_hash = ? RETURNING code_hash;
