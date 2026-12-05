@@ -1,8 +1,10 @@
 {
-  "day.earlier": "Earlier",
+  "answered.noDevices": "Replies and actions reach devices once devices are connected.",
   "approval.allowAlways": "Allow always",
   "approval.allowedAlways": "Allowed always. Steps like this one no longer ask.",
   "approval.expired": "This request expired. The agent skipped the step.",
-  "answered.noDevices": "Replies and actions reach devices once devices are connected.",
+  "day.earlier": "Earlier",
+  "detail.done": "Mark as done",
+  "detail.mute": "Mute this sender",
   "error": "That did not work. Try again."
 }

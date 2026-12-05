@@ -185,7 +185,6 @@ export type MessageKey =
   | "apps.list.empty.title"
   | "apps.list.label"
   | "apps.list.update"
-  | "apps.others.installOn"
   | "apps.others.title"
   | "apps.page.install"
   | "apps.page.status"
@@ -228,6 +227,7 @@ export type MessageKey =
   | "apps.storage.clearData"
   | "apps.storage.data"
   | "apps.storage.databasesNote"
+  | "apps.storage.empty"
   | "apps.storage.noData"
   | "apps.storage.title"
   | "apps.storage.total"
@@ -389,8 +389,6 @@ export type MessageKey =
   | "files.list.label"
   | "files.list.noMatches.description"
   | "files.list.noMatches.title"
-  | "files.menu.copyTo"
-  | "files.menu.moveTo"
   | "files.newFolder.create"
   | "files.newFolder.empty"
   | "files.newFolder.exists"
@@ -407,7 +405,6 @@ export type MessageKey =
   | "files.preview.label"
   | "files.preview.pdfPage"
   | "files.preview.sensitiveNotice"
-  | "files.row.more"
   | "files.toolbar.newFolder"
   | "files.toolbar.search.label"
   | "files.toolbar.search.placeholder"
@@ -574,6 +571,7 @@ export type MessageKey =
   | "inbox.calls.thread.phishing.title"
   | "inbox.calls.thread.they"
   | "inbox.calls.title"
+  | "inbox.contacts.access.apps.empty"
   | "inbox.contacts.access.apps.title"
   | "inbox.contacts.access.cap.callLog"
   | "inbox.contacts.access.cap.contacts"
@@ -647,11 +645,9 @@ export type MessageKey =
   | "inbox.contacts.title"
   | "inbox.day.today"
   | "inbox.day.yesterday"
-  | "inbox.detail.done"
   | "inbox.detail.empty.description"
   | "inbox.detail.empty.title"
   | "inbox.detail.label"
-  | "inbox.detail.mute"
   | "inbox.filter.agents"
   | "inbox.filter.apps"
   | "inbox.filter.label"
@@ -873,7 +869,6 @@ export type MessageKey =
   | "internet.routing.test.matchedRule"
   | "internet.routing.test.matches"
   | "internet.routing.test.run"
-  | "internet.routing.test.title"
   | "internet.routing.when.app"
   | "internet.routing.when.country"
   | "internet.routing.when.device"
@@ -941,13 +936,10 @@ export type MessageKey =
   | "overview.server.agents"
   | "overview.server.cleanUpTitle"
   | "overview.server.cpu"
-  | "overview.server.cpuChart"
   | "overview.server.devices"
   | "overview.server.disk"
   | "overview.server.diskFull"
-  | "overview.server.diskMeter"
   | "overview.server.memory"
-  | "overview.server.memoryMeter"
   | "overview.server.network"
   | "overview.server.online"
   | "overview.server.size"
@@ -979,19 +971,10 @@ export type MessageKey =
   | "overview.today.calendar"
   | "overview.today.title"
   | "overview.widget.label"
-  | "overview.widget.menu.askAgent"
-  | "overview.widget.menu.label"
   | "overview.widget.menu.look"
-  | "overview.widget.menu.openSkill"
   | "overview.widget.menu.size"
   | "overview.widget.remove"
-  | "overview.widget.size.l"
-  | "overview.widget.size.m"
-  | "overview.widget.size.s"
-  | "overview.widget.size.w"
   | "overview.widget.tone.plain"
-  | "overview.widget.tone.solid"
-  | "overview.widget.tone.tint"
   | "overview.widgets.arrange"
   | "overview.widgets.askAgent"
   | "overview.widgets.empty.description"
@@ -1252,6 +1235,7 @@ export type MessageKey =
   | "settings.security.thisBrowser.where"
   | "settings.storage.artifacts"
   | "settings.storage.backups"
+  | "settings.storage.chartLabel"
   | "settings.storage.cleanup.title"
   | "settings.storage.free.description"
   | "settings.storage.free.label"
@@ -1591,6 +1575,11 @@ export type MessageKey =
   | "tasks.script.timeoutValue"
   | "tasks.script.title"
   | "tasks.when.title"
+  | "ui.accessMatrix.cellLabel"
+  | "ui.accessMatrix.empty"
+  | "ui.accessMatrix.moreRows"
+  | "ui.accessMatrix.placeholder"
+  | "ui.accessMatrix.who"
   | "ui.accountCard.error"
   | "ui.accountCard.menu"
   | "ui.accountCard.reconnect"
@@ -1660,6 +1649,7 @@ export type MessageKey =
   | "ui.actor.skill"
   | "ui.actor.task"
   | "ui.actor.you"
+  | "ui.addWidgetTile.label"
   | "ui.agentStatusStrip.enabledLabel"
   | "ui.agentStatusStrip.queueLabel"
   | "ui.agentStatusStrip.stopConfirmLabel"
@@ -1997,6 +1987,12 @@ export type MessageKey =
   | "ui.dataTable.selectRowLabel"
   | "ui.databaseStack.countLabel"
   | "ui.databaseStack.moreText"
+  | "ui.deleteFilesDialog.cancel"
+  | "ui.deleteFilesDialog.confirm"
+  | "ui.deleteFilesDialog.description"
+  | "ui.deleteFilesDialog.more"
+  | "ui.deleteFilesDialog.title"
+  | "ui.deviceChip.installLabel"
   | "ui.deviceCode.cancelLabel"
   | "ui.deviceCode.codeLabel"
   | "ui.deviceCode.copiedLabel"
@@ -2111,10 +2107,18 @@ export type MessageKey =
   | "ui.eventStatus.now"
   | "ui.eventStatus.past"
   | "ui.eventStatus.soon"
+  | "ui.fileActionsMenu.copy"
+  | "ui.fileActionsMenu.delete"
+  | "ui.fileActionsMenu.download"
+  | "ui.fileActionsMenu.move"
+  | "ui.fileActionsMenu.open"
+  | "ui.fileActionsMenu.rename"
+  | "ui.fileActionsMenu.trigger"
   | "ui.fileBrowser.cappedText"
   | "ui.fileBrowser.empty"
   | "ui.fileBrowser.filteredEmpty"
   | "ui.fileBrowser.folder"
+  | "ui.fileBrowser.itemCount"
   | "ui.fileBrowser.madeByText"
   | "ui.fileBrowser.modified"
   | "ui.fileBrowser.name"
@@ -2132,6 +2136,7 @@ export type MessageKey =
   | "ui.filePreview.edit"
   | "ui.filePreview.editor"
   | "ui.filePreview.empty"
+  | "ui.filePreview.folderItems"
   | "ui.filePreview.install"
   | "ui.filePreview.kindLabels.apk"
   | "ui.filePreview.kindLabels.archive"
@@ -2161,6 +2166,11 @@ export type MessageKey =
   | "ui.flowDetail.request"
   | "ui.flowDetail.response"
   | "ui.flowDetail.truncated"
+  | "ui.giftCardView.balanceMeterLabel"
+  | "ui.giftCardView.leftOfText"
+  | "ui.giftCardView.pinKeptText"
+  | "ui.giftCardView.pinLabel"
+  | "ui.giftCardView.validUntilLabel"
   | "ui.gitPanel.ahead"
   | "ui.gitPanel.behind"
   | "ui.gitPanel.changes"
@@ -2235,6 +2245,8 @@ export type MessageKey =
   | "ui.levelCard.heading"
   | "ui.levelCard.points"
   | "ui.levelCard.ring"
+  | "ui.levelSelect.placeholder"
+  | "ui.levelSelect.valueText"
   | "ui.lineCard.enabled"
   | "ui.lineCard.menu"
   | "ui.lineCard.paused"
@@ -2278,6 +2290,10 @@ export type MessageKey =
   | "ui.loginForm.totpSecret"
   | "ui.loginForm.url"
   | "ui.loginForm.username"
+  | "ui.loyaltyCardFace.codeLabel"
+  | "ui.loyaltyCardFace.stampsLabel"
+  | "ui.loyaltyCardStack.emptyText"
+  | "ui.loyaltyCardStack.label"
   | "ui.mailAccountSettings.addAlias"
   | "ui.mailAccountSettings.address"
   | "ui.mailAccountSettings.aliases"
@@ -2381,6 +2397,7 @@ export type MessageKey =
   | "ui.newsCard.readMore"
   | "ui.newsCard.unread"
   | "ui.newsList.loadingLabel"
+  | "ui.newsList.postCount"
   | "ui.notesList.clearAllConfirmLabel"
   | "ui.notesList.clearAllLabel"
   | "ui.notesList.clearAllQuestion"
@@ -2391,6 +2408,8 @@ export type MessageKey =
   | "ui.notesList.pinLabel"
   | "ui.notesList.pinnedLabel"
   | "ui.notesList.restoreLabel"
+  | "ui.notificationDetailHeader.doneLabel"
+  | "ui.notificationDetailHeader.muteLabel"
   | "ui.notificationRow.collapseLabel"
   | "ui.notificationRow.expandLabel"
   | "ui.notificationRow.menuLabel"
@@ -2406,9 +2425,50 @@ export type MessageKey =
   | "ui.observationList.label"
   | "ui.observationList.loadMoreLabel"
   | "ui.observationList.showChangesLabel"
+  | "ui.offerCard.activateLabel"
+  | "ui.offerCard.activatedLabel"
+  | "ui.offerCard.activatingLabel"
+  | "ui.offerCard.detailsLabel"
+  | "ui.offerCard.kindLabels.activate"
+  | "ui.offerCard.kindLabels.code"
+  | "ui.offerCard.kindLabels.coupon"
+  | "ui.offerCard.kindLabels.info"
+  | "ui.offerCard.laterLabel"
+  | "ui.offerCard.openLabel"
+  | "ui.offerCard.showCodeLabel"
+  | "ui.offerCard.showCouponLabel"
+  | "ui.offerDialog.activateLabel"
+  | "ui.offerDialog.closeLabel"
+  | "ui.offerDialog.codeLabel"
+  | "ui.offerDialog.copyLabel"
+  | "ui.offerDialog.couponCodeLabel"
+  | "ui.offerDialog.couponHint"
+  | "ui.offerDialog.foundByLabel"
+  | "ui.offerDialog.kindLabels.activate"
+  | "ui.offerDialog.kindLabels.code"
+  | "ui.offerDialog.kindLabels.coupon"
+  | "ui.offerDialog.kindLabels.info"
+  | "ui.offerDialog.offerCodeLabel"
+  | "ui.offerDialog.openInAppLabel"
+  | "ui.offerDialog.redeemLabel"
   | "ui.optionPrompt.customLabel"
   | "ui.optionPrompt.hiddenLabel"
   | "ui.optionPrompt.submitLabel"
+  | "ui.orderDetail.arrivesLabel"
+  | "ui.orderDetail.codeHiddenLabel"
+  | "ui.orderDetail.codeKeptText"
+  | "ui.orderDetail.daysLeftText"
+  | "ui.orderDetail.itemHeader"
+  | "ui.orderDetail.itemsTitle"
+  | "ui.orderDetail.lockerCodeLabel"
+  | "ui.orderDetail.lockerHint"
+  | "ui.orderDetail.lockerTitle"
+  | "ui.orderDetail.priceHeader"
+  | "ui.orderDetail.qtyHeader"
+  | "ui.orderDetail.revealLabel"
+  | "ui.orderDetail.stepsLabel"
+  | "ui.orderDetail.waitingLabel"
+  | "ui.orderDetail.windowLabel"
   | "ui.otpCode.copiedLabel"
   | "ui.otpCode.copyLabel"
   | "ui.otpCode.expiredLabel"
@@ -2428,6 +2488,8 @@ export type MessageKey =
   | "ui.ownerPromptCard.inputLabel"
   | "ui.ownerPromptCard.submitLabel"
   | "ui.parcelCard.stepsLabel"
+  | "ui.passView.liveLabel"
+  | "ui.passView.usedLabel"
   | "ui.passkeyList.add"
   | "ui.passkeyList.added"
   | "ui.passkeyList.cancel"
@@ -2516,6 +2578,23 @@ export type MessageKey =
   | "ui.problemList.severityLabels.error"
   | "ui.problemList.severityLabels.info"
   | "ui.problemList.severityLabels.warning"
+  | "ui.promoCodesPane.addLabel"
+  | "ui.promoCodesPane.checkoutHint"
+  | "ui.promoCodesPane.checkoutLabel"
+  | "ui.promoCodesPane.copyLabel"
+  | "ui.promoCodesPane.description"
+  | "ui.promoCodesPane.emptyDescription"
+  | "ui.promoCodesPane.emptyTitle"
+  | "ui.promoCodesPane.expiresTodayText"
+  | "ui.promoCodesPane.filterLabel"
+  | "ui.promoCodesPane.filterLabels.active"
+  | "ui.promoCodesPane.filterLabels.all"
+  | "ui.promoCodesPane.filterLabels.used"
+  | "ui.promoCodesPane.foundText"
+  | "ui.promoCodesPane.listLabel"
+  | "ui.promoCodesPane.title"
+  | "ui.promoCodesPane.untilText"
+  | "ui.promoCodesPane.usedText"
   | "ui.providerCard.linkLabel"
   | "ui.providerCard.unavailableText"
   | "ui.publicId.copiedLabel"
@@ -2525,6 +2604,14 @@ export type MessageKey =
   | "ui.pushSettings.askTitle"
   | "ui.pushSettings.denied"
   | "ui.pushSettings.unsupported"
+  | "ui.receiptView.barcodeLabel"
+  | "ui.receiptView.moreLinesText"
+  | "ui.receiptView.returnLabel"
+  | "ui.receiptView.returnLeftText"
+  | "ui.receiptView.returnMeterLabel"
+  | "ui.receiptView.returnOfText"
+  | "ui.receiptView.totalLabel"
+  | "ui.receiptView.warrantyLabel"
   | "ui.recoverSteps.label"
   | "ui.recoveryPhraseGrid.copiedLabel"
   | "ui.recoveryPhraseGrid.copyLabel"
@@ -2532,10 +2619,28 @@ export type MessageKey =
   | "ui.recoveryPhraseGrid.label"
   | "ui.recoveryPhraseGrid.printLabel"
   | "ui.recoveryPhraseGrid.savedLabel"
+  | "ui.renameDialog.cancel"
+  | "ui.renameDialog.empty"
+  | "ui.renameDialog.exists"
+  | "ui.renameDialog.invalid"
+  | "ui.renameDialog.name"
+  | "ui.renameDialog.rename"
+  | "ui.renameDialog.title"
+  | "ui.renameDialog.tooLong"
   | "ui.replyComposer.assistLabel"
   | "ui.replyComposer.sendLabel"
   | "ui.riskAcceptDialog.cancelLabel"
   | "ui.riskyPill.label"
+  | "ui.routeTestForm.address"
+  | "ui.routeTestForm.app"
+  | "ui.routeTestForm.device"
+  | "ui.routeTestForm.fallback"
+  | "ui.routeTestForm.invalidAddress"
+  | "ui.routeTestForm.matches"
+  | "ui.routeTestForm.placeholder"
+  | "ui.routeTestForm.rule"
+  | "ui.routeTestForm.test"
+  | "ui.routeTestForm.title"
   | "ui.routingRuleEditor.add"
   | "ui.routingRuleEditor.and"
   | "ui.routingRuleEditor.edit"
@@ -2675,6 +2780,19 @@ export type MessageKey =
   | "ui.secretValue.hiddenLabel"
   | "ui.secretValue.hideLabel"
   | "ui.secretValue.revealLabel"
+  | "ui.serverCard.cleanupTitle"
+  | "ui.serverCard.cpuChartLabel"
+  | "ui.serverCard.cpuUnit"
+  | "ui.serverCard.diskLabel"
+  | "ui.serverCard.diskMeterLabel"
+  | "ui.serverCard.memoryLabel"
+  | "ui.serverCard.memoryMeterLabel"
+  | "ui.serverCard.statusLabels.busy"
+  | "ui.serverCard.statusLabels.error"
+  | "ui.serverCard.statusLabels.off"
+  | "ui.serverCard.statusLabels.ok"
+  | "ui.serverCard.statusLabels.warn"
+  | "ui.serverCard.uptimeLabel"
   | "ui.serverFacts.label"
   | "ui.settingsLayout.linksLabel"
   | "ui.settingsLayout.navLabel"
@@ -2712,6 +2830,7 @@ export type MessageKey =
   | "ui.smsThreadList.loadingLabel"
   | "ui.smsThreadList.unreadLabel"
   | "ui.spendBreakdown.emptyText"
+  | "ui.spendBreakdown.freeLabel"
   | "ui.spendBreakdown.otherLabel"
   | "ui.sqlConsole.historyLabel"
   | "ui.sqlConsole.label"
@@ -2745,6 +2864,8 @@ export type MessageKey =
   | "ui.stageOverlay.title.waking"
   | "ui.stageOverlay.wakeLabel"
   | "ui.statusBar.label"
+  | "ui.stepTrack.doneLabel"
+  | "ui.stepTrack.label"
   | "ui.storageCleanup.cancel"
   | "ui.storageCleanup.cleanUp"
   | "ui.storageCleanup.confirm"
@@ -2762,6 +2883,23 @@ export type MessageKey =
   | "ui.storageTree.expandLabel"
   | "ui.storageTree.moreText"
   | "ui.storageTree.usageText"
+  | "ui.subscriptionView.amountHeader"
+  | "ui.subscriptionView.cancelTrialLabel"
+  | "ui.subscriptionView.chargesTitle"
+  | "ui.subscriptionView.dateHeader"
+  | "ui.subscriptionView.idleText"
+  | "ui.subscriptionView.idleTitle"
+  | "ui.subscriptionView.inDaysText"
+  | "ui.subscriptionView.keepTrialLabel"
+  | "ui.subscriptionView.nextChargeLabel"
+  | "ui.subscriptionView.noChargesText"
+  | "ui.subscriptionView.periodMeterLabel"
+  | "ui.subscriptionView.periodText"
+  | "ui.subscriptionView.priceLabel"
+  | "ui.subscriptionView.trialText"
+  | "ui.subscriptionView.trialTitle"
+  | "ui.subscriptionView.whatHeader"
+  | "ui.subscriptionView.yearLabel"
   | "ui.supportAmounts.empty"
   | "ui.supportAmounts.invalid"
   | "ui.supportAmounts.tooLarge"
@@ -2787,6 +2925,9 @@ export type MessageKey =
   | "ui.taskTimeline.statusLabels.pending"
   | "ui.taskTimeline.statusLabels.running"
   | "ui.taskTimeline.statusLabels.skipped"
+  | "ui.ticketView.codeLabel"
+  | "ui.ticketView.scanHint"
+  | "ui.ticketView.timeLabel"
   | "ui.toast.closeLabel"
   | "ui.toastProvider.label"
   | "ui.tokenList.actions"
@@ -2922,10 +3063,25 @@ export type MessageKey =
   | "ui.weekGrid.allDayLabel"
   | "ui.weekGrid.moreLabel"
   | "ui.widgetCard.makerLabel"
+  | "ui.widgetChart.categoryHeader"
   | "ui.widgetChart.empty"
+  | "ui.widgetChart.totalHeader"
   | "ui.widgetGallery.failedLabel"
   | "ui.widgetList.empty"
   | "ui.widgetList.moreLabel"
+  | "ui.widgetLookMenu.askLabel"
+  | "ui.widgetLookMenu.menuLabel"
+  | "ui.widgetLookMenu.openSkillLabel"
+  | "ui.widgetLookMenu.removeLabel"
+  | "ui.widgetLookMenu.sizeLabel"
+  | "ui.widgetLookMenu.sizeLabels.l"
+  | "ui.widgetLookMenu.sizeLabels.m"
+  | "ui.widgetLookMenu.sizeLabels.s"
+  | "ui.widgetLookMenu.sizeLabels.w"
+  | "ui.widgetLookMenu.toneLabel"
+  | "ui.widgetLookMenu.toneLabels.plain"
+  | "ui.widgetLookMenu.toneLabels.solid"
+  | "ui.widgetLookMenu.toneLabels.tint"
   | "ui.widgetUpdated.days"
   | "ui.widgetUpdated.hours"
   | "ui.widgetUpdated.justNow"
@@ -3017,7 +3173,6 @@ export type MessageKey =
   | "wallet.cards.add"
   | "wallet.cards.balance.label"
   | "wallet.cards.balance.trend"
-  | "wallet.cards.face.barcode"
   | "wallet.cards.face.stamps"
   | "wallet.cards.kind.cashback"
   | "wallet.cards.kind.credit"
@@ -3034,38 +3189,26 @@ export type MessageKey =
   | "wallet.cards.title"
   | "wallet.cards.total.caption"
   | "wallet.cards.total.label"
-  | "wallet.codes.add"
-  | "wallet.codes.description"
-  | "wallet.codes.empty.description"
-  | "wallet.codes.empty.title"
   | "wallet.codes.filter.active"
   | "wallet.codes.filter.label"
   | "wallet.codes.filter.used"
   | "wallet.codes.found"
   | "wallet.codes.list.label"
-  | "wallet.codes.status.expiresToday"
   | "wallet.codes.status.until"
   | "wallet.codes.status.used"
   | "wallet.codes.title"
-  | "wallet.codes.useAtCheckout"
-  | "wallet.codes.useAtCheckoutHint"
   | "wallet.common.copy"
-  | "wallet.gifts.balanceLeft"
   | "wallet.gifts.check"
   | "wallet.gifts.description"
-  | "wallet.gifts.leftOf"
   | "wallet.gifts.pin"
-  | "wallet.gifts.pinStoredIn"
   | "wallet.gifts.tag.soon"
   | "wallet.gifts.useOnline"
-  | "wallet.gifts.validUntil"
   | "wallet.history.column.amount"
   | "wallet.history.column.kind"
   | "wallet.history.column.what"
   | "wallet.history.column.when"
   | "wallet.history.kind.cashback"
   | "wallet.history.kind.credit"
-  | "wallet.history.kind.earned"
   | "wallet.history.kind.promo"
   | "wallet.history.kind.spent"
   | "wallet.history.kind.stamp"
@@ -3091,17 +3234,10 @@ export type MessageKey =
   | "wallet.needs.title"
   | "wallet.offers.action.activate"
   | "wallet.offers.action.details"
-  | "wallet.offers.action.showAtTill"
   | "wallet.offers.action.showCode"
   | "wallet.offers.activateAll"
-  | "wallet.offers.card.details"
   | "wallet.offers.dialog.activate"
   | "wallet.offers.dialog.code"
-  | "wallet.offers.dialog.codeQr"
-  | "wallet.offers.dialog.couponHint"
-  | "wallet.offers.dialog.couponQr"
-  | "wallet.offers.dialog.openInApp"
-  | "wallet.offers.dialog.useInApp"
   | "wallet.offers.empty.description"
   | "wallet.offers.empty.title"
   | "wallet.offers.filter.activate"
@@ -3113,7 +3249,6 @@ export type MessageKey =
   | "wallet.offers.filteredEmpty.title"
   | "wallet.offers.state.activated"
   | "wallet.offers.state.activating"
-  | "wallet.offers.state.later"
   | "wallet.offers.title"
   | "wallet.offers.type.activate"
   | "wallet.offers.type.code"
@@ -3122,20 +3257,13 @@ export type MessageKey =
   | "wallet.orders.arrives"
   | "wallet.orders.changeDelivery"
   | "wallet.orders.items.column.name"
-  | "wallet.orders.items.column.price"
   | "wallet.orders.items.column.qty"
   | "wallet.orders.items.title"
   | "wallet.orders.locker.code"
-  | "wallet.orders.locker.codeHidden"
   | "wallet.orders.locker.daysLeft"
-  | "wallet.orders.locker.hint"
   | "wallet.orders.locker.reveal"
-  | "wallet.orders.locker.storedIn"
   | "wallet.orders.locker.tag"
   | "wallet.orders.locker.title"
-  | "wallet.orders.locker.window"
-  | "wallet.orders.progress.done"
-  | "wallet.orders.progress.label"
   | "wallet.orders.startReturn"
   | "wallet.orders.step.atDepot"
   | "wallet.orders.step.delivered"
@@ -3147,7 +3275,6 @@ export type MessageKey =
   | "wallet.orders.step.shipped"
   | "wallet.orders.subtitle"
   | "wallet.orders.track"
-  | "wallet.orders.waiting"
   | "wallet.page.findOffers"
   | "wallet.page.status"
   | "wallet.page.subtitle"
@@ -3165,50 +3292,33 @@ export type MessageKey =
   | "wallet.passes.field.started"
   | "wallet.passes.tag.live"
   | "wallet.passes.used"
-  | "wallet.receipts.barcode"
   | "wallet.receipts.downloadPdf"
   | "wallet.receipts.return.daysLeft"
-  | "wallet.receipts.return.label"
-  | "wallet.receipts.return.meter"
   | "wallet.receipts.return.of"
   | "wallet.receipts.return.tag"
   | "wallet.receipts.startReturn"
-  | "wallet.receipts.total"
-  | "wallet.receipts.warranty"
-  | "wallet.source.foundBy"
   | "wallet.source.readBy"
   | "wallet.subs.cancel"
   | "wallet.subs.charges.charged"
   | "wallet.subs.charges.column.amount"
   | "wallet.subs.charges.column.date"
   | "wallet.subs.charges.column.what"
-  | "wallet.subs.charges.title"
   | "wallet.subs.charges.trialStarted"
   | "wallet.subs.description.month"
   | "wallet.subs.description.year"
-  | "wallet.subs.idle.description"
   | "wallet.subs.idle.title"
   | "wallet.subs.manage"
   | "wallet.subs.next.inDays"
-  | "wallet.subs.next.label"
-  | "wallet.subs.next.meter"
-  | "wallet.subs.price.label"
   | "wallet.subs.price.month"
   | "wallet.subs.price.year"
   | "wallet.subs.tag.trial"
   | "wallet.subs.tag.unused"
-  | "wallet.subs.trial.cancel"
-  | "wallet.subs.trial.description"
-  | "wallet.subs.trial.keep"
-  | "wallet.subs.trial.title"
   | "wallet.subs.year.charges"
-  | "wallet.subs.year.label"
   | "wallet.subs.year.nothing"
   | "wallet.tag.today"
   | "wallet.tag.used"
   | "wallet.tickets.addToCalendar"
   | "wallet.tickets.directions"
-  | "wallet.tickets.entryCode"
   | "wallet.tickets.field.boarding"
   | "wallet.tickets.field.booking"
   | "wallet.tickets.field.car"
@@ -3222,7 +3332,6 @@ export type MessageKey =
   | "wallet.tickets.field.table"
   | "wallet.tickets.field.time"
   | "wallet.tickets.fullScreen"
-  | "wallet.tickets.scanHint"
 
 export interface MessageArgs {
   "achievements.level.text": { earned: string | number; points: number; total: string | number }
@@ -3243,7 +3352,6 @@ export interface MessageArgs {
   "apps.extras.agents.switchLabel": { name: string | number }
   "apps.extras.forward.switchLabel": { name: string | number }
   "apps.extras.traffic.exitLabel": { name: string | number }
-  "apps.others.installOn": { device: string | number }
   "apps.page.status": { apps: number; devices: number; updates: number }
   "apps.permissions.notAskedFor": { list: string | number }
   "apps.permissions.rowLabel": { level: string | number; permission: string | number }
@@ -3285,7 +3393,6 @@ export interface MessageArgs {
   "files.page.status": { count: number; total: string | number; used: string | number }
   "files.preview.folderItems": { count: number }
   "files.preview.pdfPage": { pages: number }
-  "files.row.more": { name: string | number }
   "files.transfer.confirm": { mode: "copy" | (string & {}) }
   "files.transfer.conflicts": { count: number }
   "files.transfer.moreItems": { count: number; names: string | number }
@@ -3356,10 +3463,7 @@ export interface MessageArgs {
   "news.status.on": { ago: string | number; count: number }
   "overview.needs.count": { count: number }
   "overview.server.cleanUpTitle": { name: string | number }
-  "overview.server.cpuChart": { name: string | number }
   "overview.server.diskFull": { percent: number }
-  "overview.server.diskMeter": { name: string | number }
-  "overview.server.memoryMeter": { name: string | number }
   "overview.server.size": { value: number }
   "overview.server.speed": { value: number }
   "overview.server.temperature": { value: number }
@@ -3373,7 +3477,6 @@ export interface MessageArgs {
   "overview.summary.devices.stopped": { name: string | number }
   "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
-  "overview.widget.menu.label": { title: string | number }
   "overview.widget.remove": { title: string | number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
@@ -3399,6 +3502,7 @@ export interface MessageArgs {
   "settings.security.codes.description": { left: string | number; total: string | number }
   "settings.security.session.lastSeen": { ago: string | number }
   "settings.security.thisBrowser.where": { place: string | number }
+  "settings.storage.chartLabel": { server: string | number }
   "settings.storage.free.description": { gb: string | number }
   "settings.storage.of": { cap: string | number; server: string | number }
   "settings.storage.part": { label: string | number; size: string | number }
@@ -3451,6 +3555,8 @@ export interface MessageArgs {
   "tasks.runs.last": { count: number }
   "tasks.runs.open": { id: string | number }
   "tasks.script.timeoutValue": { minutes: string | number }
+  "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
+  "ui.accessMatrix.moreRows": { count: string | number }
   "ui.accountCard.menu": { name: string | number }
   "ui.achievementCan.points": { points: string | number }
   "ui.achievementCan.progress": { max: string | number; value: string | number }
@@ -3515,6 +3621,10 @@ export interface MessageArgs {
   "ui.dataTable.selectRowLabel": { position: string | number }
   "ui.databaseStack.countLabel": { count: number }
   "ui.databaseStack.moreText": { hidden: string | number }
+  "ui.deleteFilesDialog.description": { count: number }
+  "ui.deleteFilesDialog.more": { count: string | number }
+  "ui.deleteFilesDialog.title": { count: number }
+  "ui.deviceChip.installLabel": { name: string | number }
   "ui.deviceCode.expiresLabel": { remaining: string | number }
   "ui.deviceInspector.idleHours": { hours: number }
   "ui.deviceInspector.idleMinutes": { minutes: string | number }
@@ -3537,14 +3647,18 @@ export interface MessageArgs {
   "ui.eventStatus.now": { remaining: string | number }
   "ui.eventStatus.past": { endedAt: string | number }
   "ui.eventStatus.soon": { until: string | number }
+  "ui.fileActionsMenu.trigger": { name: string | number }
   "ui.fileBrowser.cappedText": { shown: string | number; total: string | number }
+  "ui.fileBrowser.itemCount": { count: number }
   "ui.fileBrowser.madeByText": { actor: string | number }
   "ui.fileBrowser.rangeText": { from: string | number; to: string | number; total: string | number }
   "ui.fileBrowser.selectText": { entry: string | number }
+  "ui.filePreview.folderItems": { count: number }
   "ui.fileTree.countLabel": { count: number }
   "ui.fileTree.moreRows": { count: number }
   "ui.flowDetail.binary": { size: string | number }
   "ui.flowDetail.truncated": { shown: string | number; total: string | number }
+  "ui.giftCardView.leftOfText": { total: string | number }
   "ui.gitPanel.ahead": { count: string | number }
   "ui.gitPanel.behind": { count: string | number }
   "ui.gitPanel.moreItems": { count: number }
@@ -3567,12 +3681,14 @@ export interface MessageArgs {
   "ui.levelCard.heading": { level: string | number; title: "none" | (string & {}) }
   "ui.levelCard.points": { next: string | number; points: string | number }
   "ui.levelCard.ring": { level: string | number; next: string | number; points: string | number }
+  "ui.levelSelect.valueText": { level: string | number; subject: string | number }
   "ui.lineCard.enabled": { label: string | number }
   "ui.lineCard.menu": { label: string | number }
   "ui.liveRunCard.earlierLabel": { count: number }
   "ui.liveRunCard.stepCountLabel": { current: string | number; total: "none" | (string & {}) }
   "ui.liveRunStack.moreLabel": { count: string | number }
   "ui.liveRunStack.overflowLabel": { count: string | number }
+  "ui.loyaltyCardFace.stampsLabel": { have: string | number; of: string | number }
   "ui.mailAccountSettings.moreAliases": { count: number }
   "ui.mailAccountSettings.removeAlias": { alias: string | number }
   "ui.mailAccountSettings.signatureCount": { max: string | number; used: string | number }
@@ -3586,9 +3702,15 @@ export interface MessageArgs {
   "ui.monthGrid.moreLabel": { count: string | number }
   "ui.newToken.createdTitle": { name: string | number }
   "ui.newToken.nameTooLong": { max: string | number }
+  "ui.newsList.postCount": { count: number }
   "ui.oauthConsent.moreLabel": { count: number }
   "ui.oauthConsent.title": { client: string | number }
+  "ui.offerCard.openLabel": { title: string | number }
+  "ui.offerDialog.copyLabel": { code: string | number }
   "ui.optionPrompt.hiddenLabel": { count: number }
+  "ui.orderDetail.daysLeftText": { days: number }
+  "ui.orderDetail.lockerCodeLabel": { number: string | number }
+  "ui.orderDetail.lockerTitle": { number: string | number }
   "ui.otpCode.secondsLabel": { seconds: string | number }
   "ui.outputLog.earlierLines": { count: number }
   "ui.ownerPromptCard.expiresLabel": { remaining: string | number }
@@ -3616,6 +3738,13 @@ export interface MessageArgs {
   "ui.planTable.orderPlan": { plan: string | number }
   "ui.problemList.lineLocationLabel": { place: string | number }
   "ui.problemList.moreProblems": { count: number }
+  "ui.promoCodesPane.copyLabel": { code: string | number }
+  "ui.promoCodesPane.foundText": { where: string | number }
+  "ui.promoCodesPane.untilText": { date: string | number }
+  "ui.receiptView.moreLinesText": { count: string | number }
+  "ui.receiptView.returnLeftText": { days: number }
+  "ui.receiptView.returnOfText": { days: string | number }
+  "ui.routeTestForm.rule": { position: string | number }
   "ui.routingRuleEditor.enabled": { index: string | number }
   "ui.routingRuleEditor.menu": { index: string | number }
   "ui.routingRuleEditor.more": { count: number }
@@ -3627,8 +3756,14 @@ export interface MessageArgs {
   "ui.schemaCards.moreColumns": { hidden: string | number }
   "ui.schemaCards.moreTables": { hidden: string | number }
   "ui.schemaCards.rows": { count: string | number }
+  "ui.serverCard.cleanupTitle": { name: string | number }
+  "ui.serverCard.cpuChartLabel": { name: string | number }
+  "ui.serverCard.diskMeterLabel": { name: string | number }
+  "ui.serverCard.memoryMeterLabel": { name: string | number }
+  "ui.serverCard.uptimeLabel": { uptime: string | number }
   "ui.skillDetail.moreParams": { count: number }
   "ui.smsThreadList.unreadLabel": { count: number }
+  "ui.spendBreakdown.freeLabel": { free: string | number }
   "ui.stageBadge.agent": { activity: string | number; agent: "none" | (string & {}) }
   "ui.storageCleanup.confirm": { count: number; size: string | number }
   "ui.storageCleanup.done": { freed: string | number }
@@ -3637,6 +3772,12 @@ export interface MessageArgs {
   "ui.storageTree.expandLabel": { root: string | number }
   "ui.storageTree.moreText": { count: string | number }
   "ui.storageTree.usageText": { total: string | number; used: string | number }
+  "ui.subscriptionView.idleText": { spent: string | number }
+  "ui.subscriptionView.idleTitle": { days: string | number }
+  "ui.subscriptionView.inDaysText": { days: number }
+  "ui.subscriptionView.periodText": { period: string | number }
+  "ui.subscriptionView.trialText": { priceAfter: string | number }
+  "ui.subscriptionView.trialTitle": { endsOn: string | number }
   "ui.supportAmounts.tooLarge": { max: string | number }
   "ui.supportAmounts.tooSmall": { min: string | number }
   "ui.tableChips.moreText": { hidden: string | number }
@@ -3671,6 +3812,7 @@ export interface MessageArgs {
   "ui.weekGrid.moreLabel": { count: string | number }
   "ui.widgetCard.makerLabel": { maker: string | number; updated: "none" | (string & {}) }
   "ui.widgetList.moreLabel": { hidden: string | number }
+  "ui.widgetLookMenu.menuLabel": { title: string | number }
   "ui.widgetUpdated.days": { count: string | number }
   "ui.widgetUpdated.hours": { count: string | number }
   "ui.widgetUpdated.minutes": { count: string | number }
@@ -3699,16 +3841,12 @@ export interface MessageArgs {
   "wallet.codes.status.until": { date: string | number }
   "wallet.common.copy": { code: string | number }
   "wallet.gifts.description": { date: string | number; left: string | number; total: string | number }
-  "wallet.gifts.leftOf": { total: string | number }
-  "wallet.gifts.pinStoredIn": { name: string | number }
   "wallet.history.label": { name: string | number }
   "wallet.nav.countLabel": { count: string | number; section: string | number }
   "wallet.nav.monthly": { amount: string | number }
   "wallet.offers.activateAll": { count: string | number }
-  "wallet.offers.card.details": { title: string | number }
   "wallet.orders.locker.code": { number: string | number }
   "wallet.orders.locker.daysLeft": { count: number }
-  "wallet.orders.locker.storedIn": { name: string | number }
   "wallet.orders.locker.title": { number: string | number }
   "wallet.orders.subtitle": { carrier: string | number; number: string | number; store: string | number }
   "wallet.page.status": { amount: string | number; items: number; needs: number }
@@ -3718,11 +3856,8 @@ export interface MessageArgs {
   "wallet.receipts.return.tag": { count: number }
   "wallet.subs.description.month": { date: string | number; price: string | number }
   "wallet.subs.description.year": { date: string | number; price: string | number }
-  "wallet.subs.idle.description": { amount: string | number }
   "wallet.subs.idle.title": { count: number }
   "wallet.subs.next.inDays": { count: number }
-  "wallet.subs.trial.description": { price: string | number }
-  "wallet.subs.trial.title": { date: string | number }
   "wallet.subs.year.charges": { count: number }
 }
 
