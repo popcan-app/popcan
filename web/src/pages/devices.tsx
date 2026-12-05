@@ -1,5 +1,7 @@
 import {
   Button,
+  CameraInputCard,
+  DeviceInspector,
   DeviceStage,
   Dialog,
   DialogContent,
@@ -17,32 +19,41 @@ import {
   KeyValueRow,
   LauncherGrid,
   LoadError,
+  Meter,
   SegmentedControl,
   SegmentedControlItem,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
+  StageBadge,
   StageControls,
   StageOverlay,
   StatusDot,
   SwitchRow,
+  type CameraInputStatus,
+  type DeviceControl,
   type LauncherApp,
 } from "@popcan/ui"
 import { Camera, Ellipsis, Monitor, Plus, Power, RotateCw, Smartphone, Trash2 } from "lucide-react"
-import { useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react"
 import {
   devicesAppsLaunch,
   devicesAppsList,
+  devicesAppsStop,
+  devicesCameraSet,
   devicesCreate,
   devicesDelete,
   devicesDisplaysCreate,
   devicesDisplaysList,
+  devicesImageUpdate,
   devicesList,
   devicesNotificationsDismiss,
   devicesNotificationsList,
   devicesNotificationsOpen,
   devicesPackagesUninstall,
+  devicesPrefsGet,
+  devicesPrefsUpdate,
   devicesRestart,
   devicesSettings,
   devicesSnapshotsCreate,
@@ -52,8 +63,13 @@ import {
   devicesStart,
   devicesState,
   devicesStop,
+  devicesStorage,
+  slotsAction,
+  slotsGet,
   type Device,
   type DeviceDisplay,
+  type DevicePrefs,
+  type DevicePrefsPatch,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import {
@@ -67,8 +83,18 @@ import {
   useDeviceStream,
   type DeviceStream,
 } from "../lib/device-stream"
+import { startCameraFeed } from "../lib/camera-feed"
+import {
+  CAMERA_TYPES,
+  cameraFileProblem,
+  driverOf,
+  forwardsKeys,
+  storagePercent,
+  streamFps,
+  type Driver,
+} from "../lib/devices-model"
 import { formText } from "../lib/form"
-import { dateTime } from "../lib/format"
+import { bytes, dateTime } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
@@ -97,7 +123,7 @@ function pickDisplay(displays: readonly DeviceDisplay[] | undefined, chosen: num
   return displays?.find((d) => d.popcan)?.id ?? 0
 }
 
-function Screen({ stream, label }: { stream: DeviceStream; label: string }) {
+function Screen({ stream, label, keys }: { stream: DeviceStream; label: string; keys: boolean }) {
   const start = useRef<{ x: number; y: number; at: number } | null>(null)
   const point = (e: PointerEvent<HTMLDivElement>) => {
     if (!stream.size) return null
@@ -123,6 +149,7 @@ function Screen({ stream, label }: { stream: DeviceStream; label: string }) {
         if (s && p) stream.send(gesture(s, p, e.timeStamp - s.at))
       }}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        if (!keys) return
         const input = keyInput(e.key, e.ctrlKey, e.metaKey)
         if (!input) return
         e.preventDefault()
@@ -224,11 +251,149 @@ function DeleteDialog({
   )
 }
 
+async function readBase64(file: File): Promise<string> {
+  const buf = new Uint8Array(await file.arrayBuffer())
+  let out = ""
+  for (let i = 0; i < buf.length; i += 0x8000) out += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+  return btoa(out)
+}
+
+function gb(n: number): string {
+  return (n / 1e9).toFixed(1)
+}
+
+function isCamera(v: string): v is DevicePrefs["camera"] {
+  return v === "back" || v === "front" || v === "both"
+}
+
+function CameraInput({
+  device,
+  running,
+  prefs,
+  onPrefs,
+}: {
+  device: Device
+  running: boolean
+  prefs: DevicePrefs | undefined
+  onPrefs: (p: DevicePrefsPatch) => void
+}) {
+  const [status, setStatus] = useState<CameraInputStatus>("idle")
+  const [reason, setReason] = useState<string>()
+  const [file, setFile] = useState<File>()
+  const [pending, setPending] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const feed = useRef<(() => void) | null>(null)
+  useEffect(() => () => feed.current?.(), [])
+  const mode = prefs?.cameraMode ?? "test-card"
+  const camera = prefs?.camera ?? "back"
+  const fail = (err: unknown) => {
+    setStatus("error")
+    setReason(errorText(err))
+  }
+  const stopFeed = () => {
+    const stop = feed.current
+    feed.current = null
+    stop?.()
+  }
+  const start = () => {
+    setReason(undefined)
+    setPending(true)
+    let run: Promise<unknown>
+    if (mode === "live") {
+      run = startCameraFeed(device.id, camera, (why) => {
+        feed.current = null
+        setStatus(why === "stopped" ? "idle" : why)
+      }).then((stop) => {
+        feed.current = stop
+        setStatus("active")
+      })
+    } else if (mode === "file") {
+      if (!file) {
+        setPending(false)
+        return
+      }
+      run = readBase64(file)
+        .then((data) => devicesCameraSet({ id: device.id }, { camera, source: "image", data }))
+        .then(() => setStatus("active"))
+    } else {
+      run = devicesCameraSet({ id: device.id }, { camera, source: mode === "none" ? "black" : "bars" }).then(() =>
+        setStatus("active"),
+      )
+    }
+    run.catch(fail).finally(() => setPending(false))
+  }
+  const stop = () => {
+    stopFeed()
+    setPending(true)
+    devicesCameraSet({ id: device.id }, { camera, source: "bars" })
+      .then(() => setStatus("idle"))
+      .catch(fail)
+      .finally(() => setPending(false))
+  }
+  return (
+    <>
+      <CameraInputCard
+        {...kitProps.cameraInputCard}
+        mode={mode}
+        onModeChange={(m) => {
+          stopFeed()
+          setStatus("idle")
+          onPrefs({ cameraMode: m })
+        }}
+        status={status}
+        errorReason={reason}
+        cameras={[
+          { id: "back", label: t("devices.camera.back") },
+          { id: "front", label: t("devices.camera.front") },
+          { id: "both", label: t("devices.camera.both") },
+        ]}
+        camera={camera}
+        onCameraChange={(c) => {
+          if (!isCamera(c)) return
+          stopFeed()
+          setStatus("idle")
+          onPrefs({ camera: c })
+        }}
+        fileName={file?.name}
+        fileKind="image"
+        onChooseFile={() => picker.current?.click()}
+        onStart={start}
+        onStop={stop}
+        pending={pending}
+        disabledReason={running ? undefined : t("devices.camera.asleepReason")}
+      />
+      <input
+        ref={picker}
+        type="file"
+        accept={CAMERA_TYPES.join(",")}
+        hidden
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0]
+          e.currentTarget.value = ""
+          if (!f) return
+          if (cameraFileProblem(f)) {
+            setStatus("error")
+            setReason(t("devices.camera.badFile"))
+            return
+          }
+          setFile(f)
+          setStatus("idle")
+          setReason(undefined)
+        }}
+      />
+    </>
+  )
+}
+
 function Inspector({
   device,
   running,
   display,
   displays,
+  prefs,
+  driver,
+  onPrefs,
+  onControl,
   onDisplayChange,
   onChanged,
 }: {
@@ -236,6 +401,10 @@ function Inspector({
   running: boolean
   display: number
   displays: readonly DeviceDisplay[]
+  prefs: DevicePrefs | undefined
+  driver: Driver
+  onPrefs: (p: DevicePrefsPatch) => void
+  onControl: (c: DeviceControl) => void
   onDisplayChange: (id: number) => void
   onChanged: () => void
 }) {
@@ -248,9 +417,16 @@ function Inspector({
     () => (running ? devicesNotificationsList({ id: device.id }) : Promise.resolve([])),
     running ? 10_000 : 0,
   )
+  const state = useQuery(`device-state:${device.id}:${running}`, () =>
+    running ? devicesState({ id: device.id }) : Promise.resolve(undefined),
+  )
+  const storage = useQuery(`device-storage:${device.id}:${running}`, () => devicesStorage({ id: device.id }))
   const [error, setError] = useState<string>()
-  const act = (p: Promise<unknown>, after: () => void) =>
+  const [note, setNote] = useState<string>()
+  const [updating, setUpdating] = useState(false)
+  const act = (p: Promise<unknown>, after: () => void) => {
     p.then(after).catch((err: unknown) => setError(errorText(err)))
+  }
   const sections = useMemo(
     () => [
       {
@@ -265,26 +441,126 @@ function Inspector({
     ],
     [apps.data, device.id],
   )
+  const location = (on: boolean) => {
+    setError(undefined)
+    if (!on) {
+      act(devicesSettings({ id: device.id }, { reset: ["location"] }), state.reload)
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        act(
+          devicesSettings(
+            { id: device.id },
+            { location: { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy } },
+          ),
+          state.reload,
+        ),
+      () => setError(t("devices.location.denied")),
+    )
+  }
+  const updateImage = () => {
+    setUpdating(true)
+    setError(undefined)
+    setNote(undefined)
+    devicesImageUpdate({ id: device.id })
+      .then((u) => {
+        if (u.rolledBack) setNote(t("devices.image.rolledBack", { from: u.from }))
+        else setNote(u.changed ? t("devices.image.updated", { from: u.from, to: u.to }) : t("devices.image.current"))
+        onChanged()
+      })
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setUpdating(false))
+  }
   const r = device.resources
+  const st = storage.data
+  const percent = st ? storagePercent(st.dataBytes, st.dataTotal) : undefined
+  const asleep = running ? undefined : t("devices.keyboard.asleepReason")
+  const details = (
+    <>
+      <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
+      <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
+      <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
+      <KeyValueRow
+        label={t("devices.details.resources")}
+        value={
+          r.cpuMillis || r.memoryMiB
+            ? t("devices.details.resourcesValue", {
+                cpu: r.cpuMillis ? r.cpuMillis / 1000 : "∞",
+                memory: r.memoryMiB ? `${r.memoryMiB} MiB` : "∞",
+              })
+            : t("devices.details.unlimited")
+        }
+      />
+      <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
+          {t("devices.image.update")}
+        </Button>
+        {note ? (
+          <p className="min-w-0 text-muted-foreground" role="status">
+            {note}
+          </p>
+        ) : null}
+      </div>
+    </>
+  )
   return (
-    <div className="grid min-w-0 gap-4">
-      <InspectorGroup title={t("devices.details.label")}>
+    <DeviceInspector
+      {...kitProps.deviceInspector}
+      mode={prefs?.mode ?? "on-demand"}
+      onModeChange={(mode) => onPrefs({ mode })}
+      details={details}
+      idleTimeout={(prefs?.idleMinutes ?? 0) * 60}
+      onIdleTimeoutChange={(seconds) => onPrefs({ idleMinutes: Math.round(seconds / 60) })}
+      control={driver.driver}
+      onControlChange={onControl}
+      controlDisabledReason={running ? undefined : t("devices.control.asleepReason")}
+      keyboardMode={prefs?.keyboardMode ?? "device"}
+      onKeyboardModeChange={(keyboardMode) => onPrefs({ keyboardMode })}
+      keyboardDisabledReason={asleep}
+      disabled={!prefs}
+    >
+      <InspectorGroup title={t("devices.inputs.title")}>
         <InspectorBox>
-          <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
-          <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
-          <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
-          <KeyValueRow
-            label={t("devices.details.resources")}
-            value={
-              r.cpuMillis || r.memoryMiB
-                ? t("devices.details.resourcesValue", {
-                    cpu: r.cpuMillis ? r.cpuMillis / 1000 : "∞",
-                    memory: r.memoryMiB ? `${r.memoryMiB} MiB` : "∞",
-                  })
-                : t("devices.details.unlimited")
-            }
+          <SwitchRow
+            label={t("devices.inputs.forwardNotifications")}
+            checked={prefs?.forwardNotifications ?? false}
+            disabled={!prefs}
+            onCheckedChange={(forwardNotifications) => onPrefs({ forwardNotifications })}
           />
-          <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
+          <SwitchRow
+            label={t("devices.inputs.location")}
+            checked={state.data?.location !== undefined}
+            disabled={!running}
+            onCheckedChange={location}
+          />
+        </InspectorBox>
+      </InspectorGroup>
+      <InspectorGroup>
+        <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
+      </InspectorGroup>
+      <InspectorGroup title={t("devices.storage.title")}>
+        <InspectorBox>
+          {st && st.dataTotal && percent !== undefined ? (
+            <div className="grid gap-1.5">
+              <span className="min-w-0 tabular-nums">
+                {t("devices.storage.usage", { used: gb(st.dataBytes), total: gb(st.dataTotal) })}
+              </span>
+              <Meter
+                value={percent}
+                label={t("devices.storage.meterLabel", { name: device.name })}
+                valueText={t("devices.storage.usage", { used: gb(st.dataBytes), total: gb(st.dataTotal) })}
+                thresholds={{ warn: 0.8, danger: 0.95 }}
+              />
+            </div>
+          ) : (
+            <p className="text-muted-foreground tabular-nums">
+              {st && st.source !== "none"
+                ? t("devices.storage.used", { size: bytes(st.dataBytes) })
+                : t("devices.storage.unknown")}
+            </p>
+          )}
         </InspectorBox>
       </InspectorGroup>
       {running && displays.length > 1 ? (
@@ -311,6 +587,7 @@ function Inspector({
             sections={sections}
             loading={apps.loading && !apps.data}
             onOpen={(a) => act(devicesAppsLaunch({ id: device.id, package: a.id }, { display }), () => undefined)}
+            onStop={(a) => act(devicesAppsStop({ id: device.id, package: a.id }), () => undefined)}
             onUninstall={(a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)}
           />
         </InspectorGroup>
@@ -399,7 +676,7 @@ function Inspector({
           {error ? <p className="text-danger">{error}</p> : null}
         </InspectorBox>
       </InspectorGroup>
-    </div>
+    </DeviceInspector>
   )
 }
 
@@ -418,7 +695,36 @@ export default function DevicesPage({ match }: RouteProps) {
     device && live ? devicesDisplaysList({ id: device.id }) : Promise.resolve([]),
   )
   const display = pickDisplay(displays.data, chosenDisplay)
-  const stream = useDeviceStream(device?.id, display, live, device?.features.includes("screen") ?? false)
+  const prefs = useQuery(`device-prefs:${device?.id ?? ""}`, () =>
+    device ? devicesPrefsGet({ id: device.id }) : Promise.resolve(undefined),
+  )
+  const slots = useQuery(
+    `device-slots:${device?.id ?? ""}:${live}`,
+    () => (device && live ? slotsGet({ id: device.id }) : Promise.resolve(undefined)),
+    live ? 5_000 : 0,
+  )
+  const driver = driverOf(slots.data)
+  const stream = useDeviceStream(
+    device?.id,
+    display,
+    live,
+    device?.features.includes("screen") ?? false,
+    streamFps(prefs.data?.mode),
+  )
+  const setPrefs = (patch: DevicePrefsPatch) => {
+    if (!device) return
+    setError(undefined)
+    devicesPrefsUpdate({ id: device.id }, patch)
+      .then(prefs.reload)
+      .catch((err: unknown) => setError(errorText(err)))
+  }
+  const setControl = (c: DeviceControl) => {
+    if (!device) return
+    setError(undefined)
+    slotsAction({ id: device.id, display: 0, action: c === "you" ? "takeover" : "release" })
+      .then(slots.reload)
+      .catch((err: unknown) => setError(errorText(err)))
+  }
   const act = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
@@ -628,6 +934,8 @@ export default function DevicesPage({ match }: RouteProps) {
       onPower={() => stream.send({ type: "key", code: KEY_POWER })}
       onRotate={rotate}
       onScreenshot={screenshot}
+      keyboardMode={prefs.data?.keyboardMode ?? "device"}
+      onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
       disabledReason={disabledReason}
     />
   )
@@ -646,6 +954,10 @@ export default function DevicesPage({ match }: RouteProps) {
           running={running && device.connected}
           display={display}
           displays={displays.data ?? []}
+          prefs={prefs.data}
+          driver={driver}
+          onPrefs={setPrefs}
+          onControl={setControl}
           onDisplayChange={setChosenDisplay}
           onChanged={list.reload}
         />
@@ -662,9 +974,31 @@ export default function DevicesPage({ match }: RouteProps) {
         kind={device.kind}
         aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
         overlay={overlay}
+        badge={
+          live ? (
+            <StageBadge
+              {...kitProps.stageBadge}
+              driver={driver.driver}
+              agent={driver.agent}
+              action={
+                driver.driver === "agent" ? (
+                  <Button size="sm" variant="flat" onClick={() => setControl("you")}>
+                    {t("devices.stage.takeOver")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : undefined
+        }
         controls={controls}
       >
-        {running ? <Screen stream={stream} label={t("devices.stage.label", { name: device.name })} /> : null}
+        {running ? (
+          <Screen
+            stream={stream}
+            label={t("devices.stage.label", { name: device.name })}
+            keys={forwardsKeys(prefs.data?.keyboardMode)}
+          />
+        ) : null}
       </DeviceStage>
       {dialogs}
     </PageShell>

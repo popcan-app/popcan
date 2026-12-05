@@ -43,5 +43,17 @@
   "delete.confirm": "Delete",
   "display.label": "Display",
   "display.main": "Main screen",
-  "display.popcan": "Display {id}"
+  "display.popcan": "Display {id}",
+  "camera.front": "Front",
+  "camera.back": "Back",
+  "camera.both": "Both",
+  "camera.badFile": "Choose a JPEG, PNG or WebP picture of at most 8 MiB.",
+  "location.denied": "The browser did not share its location.",
+  "control.asleepReason": "Wake the device to hand it over.",
+  "image.update": "Update image",
+  "image.updated": "Updated from {from} to {to}.",
+  "image.current": "Already on the newest image.",
+  "image.rolledBack": "The new image did not start; the device is back on {from}.",
+  "storage.unknown": "Unknown",
+  "storage.used": "{size} used"
 }

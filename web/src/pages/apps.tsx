@@ -28,6 +28,7 @@ import {
 import { Box, Database, Play, Plus, Power, RefreshCw, Search, Smartphone, Square, Tablet, Trash2 } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import {
+  appsUpdates,
   contactsList,
   devicesAppsClearCache,
   devicesAppsClearData,
@@ -39,6 +40,7 @@ import {
   devicesAppsPolicySet,
   devicesAppsRunning,
   devicesAppsStop,
+  devicesAppsUpdate,
   devicesList,
   devicesPackagesInstall,
   devicesPackagesList,
@@ -370,6 +372,8 @@ function Detail({
   const noApi = t("apps.action.noApi")
   const control = device?.features.includes("appsControl") ?? false
   const act = (p: Promise<unknown>) => p.then(onChanged).catch((err: unknown) => setError(errorText(err)))
+  const updates = useQuery("apps-updates", () => appsUpdates())
+  const update = updates.data?.find((u) => u.device === entry.device && u.package === entry.pkg)
   return (
     <div className="grid max-w-170 min-w-0 gap-4.5 px-5.5 pt-4.5 pb-8">
       <header className="flex min-w-0 items-center gap-4">
@@ -433,7 +437,19 @@ function Detail({
           label={entry.enabled ? t("apps.action.disable") : t("apps.action.enable")}
           disabledReason={noApi}
         />
-        <ActionTile icon={<RefreshCw aria-hidden />} label={t("apps.action.update")} disabledReason={noApi} />
+        <ActionTile
+          icon={<RefreshCw aria-hidden />}
+          label={t("apps.action.update")}
+          disabledReason={update ? undefined : t("apps.action.updateNone")}
+          onClick={() =>
+            act(
+              devicesAppsUpdate({ id: entry.device, package: entry.pkg }).then((r) => {
+                updates.reload()
+                if (!r.installed) throw new Error(t("apps.action.updateFailed", { code: r.code ?? "" }))
+              }),
+            )
+          }
+        />
         <ActionTile
           icon={<Trash2 aria-hidden />}
           label={t("apps.action.uninstall")}
