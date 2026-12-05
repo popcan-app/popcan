@@ -14,6 +14,13 @@ Every request needs `Authorization: Bearer <token>`; the token is read once from
 | `GET /v1/sockets/{name}`             | WebSocket byte tunnel to a new connection of a side socket: `screen` (`@popcan.screen`), `files`, `logs`, `appdata`, `camera.feed` (`@popcan.camera.feed`), `audio` (`@popcan.audio`); anything else is 404 |
 | `PUT /v1/packages/uploads?id=&name=` | streams the body (exactly `Content-Length` bytes) into `@popcan.packages`; answers `{id, size, sha256}`                                                                                                     |
 
+| `PUT /v1/net` | the device's `netplan.Sidecar` (at most 1 MiB, `netplan.Decode`); 200 `{generation}`, 409 `stale` for a generation below the applied one, 400 `bad_config`, 413 `too_large`; the first config starts the data plane (`netdata`) |
+| `PUT /v1/net/blocklists/{id}` | a normalized block list (`ads`, `malware`, `adult`; at most 32 MiB), `Popcan-SHA256` must match the body; 400 `bad_blocklist` otherwise |
+| `GET /v1/net/state` | `netplan.State`: applied generation (0 after a restart), listeners, the block lists held |
+| `GET /v1/net/events` | newline JSON `traffic.EncodeEvent` stream, one reader at a time (503 `busy`); a queue of 4096 events, overflow counted and reported as a `health` event of part `config` with error `dropped:<n>` |
+
+The `net` routes ignore `peer`. `Client` implements `netplan.Client` (`PutNet`, `PutBlocklist`, `NetState`, `NetEvents`; `netplan.ErrStale` for 409). The config, and with it the device CA key and the egress token, stays in memory only.
+
 Every route takes an optional `peer=<uid>`: the socket it opens must then be served by that uid (SO_PEERCRED), or the request fails with 502 `peer_mismatch` before a byte is sent. The server pins the system app's uid once, on a fresh device, and sends it on every request afterwards; abstract socket names have no owner, so this stops an app that bound the name while the system app restarted. `Client.WithPeer` adds the parameter and `ErrPeer` is the client's error for a mismatch.
 
 Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_large`, 503 `busy` or `device_unavailable`, 502 with the device's own code.
@@ -23,7 +30,7 @@ Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_
 - At most 16 tunnels of any socket (`MaxTunnels`) and 4 uploads (`MaxUploads`) at once; more answer 503 `busy`.
 - Uploads up to 4 GiB (`MaxUpload`, the device's own cap), never buffered: the body is copied straight into the socket.
 - Messages from the server through a tunnel are capped at 1 MiB; the device's output is not parsed here, the server's `deviceapi` client parses it (SEC-2).
-- The sidecar holds no policy and no state besides the token; the pinned uid comes from the server with each request.
+- Besides the token, the sidecar holds only the network config and block lists the server pushes, in memory; the pinned uid comes from the server with each request.
 
 ## Platform
 

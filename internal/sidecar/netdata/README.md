@@ -1,0 +1,67 @@
+# netdata
+
+The sidecar's data plane (DECISIONS 53, [docs/INTERNET-PLAN.md](../../../docs/INTERNET-PLAN.md)): the listeners a device
+steers its apps to, deciding each connection and lookup with `netplan.Index` from the config the server pushes.
+
+`New(Options)` builds a `Plane` that holds no config and listens on nothing. `Apply(netplan.Sidecar)` validates the
+config, swaps it in whole and, on the first config or when the listener ports change, (re)starts the listeners;
+`PutBlocklist` stores a pushed list after checking its SHA-256 and its normalized form (`blocklist.Decode`); a name matches a list when it or any parent domain is on it; `State` is what `GET /v1/net/state` answers. Everything
+is in memory: after a restart the plane holds no config, listens on nothing and the device's covered lookups and steered
+connections fail closed until the server pushes again.
+
+## Listeners
+
+Separate sockets on `127.0.0.1` and `[::1]` (`tcp4`/`udp4` and `tcp6`/`udp6`, so the IPv6 socket is `IPV6_V6ONLY` and
+`SO_ORIGINAL_DST` keeps working); a missing `[::1]` is tolerated, a failed IPv4 bind is reported as an unhealthy part.
+
+- **tcp** (`Listeners.TCP`, 7310): routed apps' TCP. Original destination (`SO_ORIGINAL_DST` / `IP6T_SO_ORIGINAL_DST`),
+  owner uid, a sniff of at most 16 KiB for at most 256 ms (TLS SNI through `traffic.ParseClientHello`, HTTP `Host`
+  through `traffic.HTTPHost`), else the name the route listener answered to that uid for that address, then
+  `Decide`. The bytes read while sniffing are replayed to the upstream.
+- **dns** (`Listeners.DNS`, 7311): the steering listener for direct apps (and root and the system with `all`): block
+  lists, allow list, the owner's resolver. It never calls `Decide` and never uses an exit.
+- **dns-route** (`Listeners.RouteDNS`, 7313): routed apps' lookups: block lists, then `Decide(uid, name)`: `block`
+  (and `uid-unknown`) answers REFUSED; `direct` uses the owner's resolver; an exit with `vpnDns` and exit DNS servers
+  asks them with DNS over TCP through egress, an exit without them uses the owner's resolver. A refused exit follows
+  `AfterRefusal`: REFUSED, or the owner's resolver only for `exit-unknown`, `exit-down` and `exit-missing` with the
+  kill switch off; any other failure answers SERVFAIL and never falls back. AAAA questions decided to an exit get an
+  empty answer (the config does not say which exits carry IPv6). Answers fill the per-uid name cache (65536 entries,
+  TTL clamped to 30 s - 1 h).
+- **mitm** (`Listeners.Mitm`, 7312): ports 80 and 443 of apps with `mitm`, through `internal/mitm.Proxy`, one proxy per
+  connection so its hooks know the connection's uid and name. It decrypts only when every package of the uid has a
+  decrypt policy, the host is not pinned (pushed pins and two client TLS alerts in ten minutes) and each package is
+  `always` or `task` with a window whose `Until` is still ahead; otherwise it splices. The upstream follows the same
+  `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
+  memory.
+
+## Guarantees
+
+- **Guard.** A routed or MITM connection to an address `Sidecar.Guarded` refuses (loopback, unspecified, multicast,
+  link-local including `169.254.169.254`, the egress address, every guard prefix, IPv4-mapped forms) or to one of the
+  sidecar's own interface addresses is reset before anything is dialled, whatever exit was chosen.
+- **Owner.** sock_diag (`NETLINK_INET_DIAG`): TCP by the exact tuple, UDP by a dump matched on the asking socket's
+  address and port (both families, so dual-stack sockets are found); `/proc/net/{tcp,udp}{,6}` as the fallback. The
+  overflow uid 65534 and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
+  policy exists. TCP results are cached (4096 tuples, one minute); UDP ones are not, since netd's query ports are reused.
+- **Kill switch.** Egress refusals map through `Index.AfterRefusal`: only `exit-unknown`, `exit-down` and a missing exit
+  go direct, and only with the kill switch off. An unreachable egress listener, `token`, `dial-failed`, `busy`,
+  `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
+- **Egress.** One `CONNECT ip:port` per connection to `Egress.Addr`, always an IP literal, with
+  `Proxy-Authorization: Bearer` and `Popcan-Exit`; the reply head is capped at 8 KiB and 10 s.
+- **No UDP besides DNS** reaches the plane: the device rejects routed apps' other UDP.
+- **Events.** A `flow` per connection (exit taken, rule, reason, sizes), a `dns` per answered query (uid -1 when the
+  owner is unknown), `alert` for client TLS alerts, `miss` counts (owner, uid, host) flushed every 10 s (at most 1024
+  keys), and `health` for `config` (with `blocklist-missing` while a named list has not been pushed), `tcp`, `dns`,
+  `dns-route`, `mitm` and `egress` on every change.
+- **Limits.** 4096 concurrent connections across listeners, 256 UDP queries in flight (more are dropped), UDP queries
+  of at most 512 bytes and TCP ones of at most 64 KiB, 64 queries per DNS-over-TCP connection with a 10 s idle limit,
+  splices closed after 5 minutes idle, block lists of at most 32 MiB and 500000 domains.
+
+Untrusted bytes (app traffic, DNS messages from apps and upstreams) are parsed only through `internal/traffic`. What
+this package reads itself (the pushed config, netlink replies and `/proc`; lists go through `internal/blocklist`) comes from the server or the
+kernel; its decoders still have caps and fuzz targets (`FuzzBlocklist`, `FuzzProcOwner`, `FuzzDiagParse`).
+
+## Platform
+
+`OriginalDst` and sock_diag are Linux-only (`_linux.go`); elsewhere they report misses so the package builds and its
+tests (fakes for owners, original destination and dialing) run everywhere.

@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 const (
@@ -33,11 +34,13 @@ type Server struct {
 	MaxTunnels int
 	MaxUploads int
 	MaxUpload  int64
+	Net        NetPlane
 
 	once    sync.Once
 	tunnels chan struct{}
 	uploads chan struct{}
 	digest  [32]byte
+	events  eventQueue
 }
 
 func (s *Server) init() {
@@ -57,6 +60,7 @@ func (s *Server) init() {
 		s.tunnels = make(chan struct{}, s.MaxTunnels)
 		s.uploads = make(chan struct{}, s.MaxUploads)
 		s.digest = sha256.Sum256([]byte(s.Token))
+		s.events.ch = make(chan traffic.Event, EventQueue)
 	})
 }
 
@@ -68,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/proto", s.proto)
 	mux.HandleFunc("GET /v1/sockets/{name}", s.side)
 	mux.HandleFunc("PUT /v1/packages/uploads", s.upload)
+	s.netRoutes(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.authorized(r) {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")

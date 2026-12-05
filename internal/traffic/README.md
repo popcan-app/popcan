@@ -10,3 +10,9 @@ page reads. It has no I/O of its own; the sidecar listener and the API use it.
 type, exit, block list, rcode, latency; `uid` -1 when the asking app could not be found), `miss` (`owner`, `uid` or
 `host` lookups that failed, counted) and `health` (`tcp`, `dns` for the steering listener, `dns-route` for routed apps'
 lookups, `mitm`, `config`, `egress` or `exit:<id>`) per line, at most 1 MiB, every string capped and checked as UTF-8; anything else is refused.
+
+`ParseDNSQuestion` and `ParseDNSAnswer` read the DNS messages the sidecar's listeners take from apps and get back from
+upstreams (`golang.org/x/net/dns/dnsmessage`): at most 512 bytes over UDP and 64 KiB over TCP and DoH, exactly one
+`IN` question with a hostname-shaped name, no records in a query besides one OPT, at most 64 answers, an answer only for
+the question and ID that was asked. `HTTPHost` reads the `Host` of a plain HTTP request head (at most 16 KiB).
+`FuzzDNSWire` covers all three.
