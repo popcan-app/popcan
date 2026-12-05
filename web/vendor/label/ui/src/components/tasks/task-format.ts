@@ -15,22 +15,6 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const MAX_OFFSET_MINUTES = 14 * 60
 
-export const taskWeekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
-export const taskMonthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
-
 export function safeOffset(offsetMinutes: number | undefined): number {
   if (offsetMinutes === undefined || !Number.isFinite(offsetMinutes)) return 0
   return Math.max(-MAX_OFFSET_MINUTES, Math.min(MAX_OFFSET_MINUTES, Math.trunc(offsetMinutes)))
@@ -63,31 +47,22 @@ export interface RunTimeLabels {
   months: readonly string[]
 }
 
-export const defaultRunTimeLabels: RunTimeLabels = {
-  today: "Today",
-  tomorrow: "Tomorrow",
-  yesterday: "Yesterday",
-  weekdays: taskWeekdayNames,
-  months: taskMonthNames,
-}
-
 function localDay(at: number, offset: number): number {
   return Math.floor((at + offset * MINUTE) / DAY)
 }
 
-export function formatRunTime(at: number, now: number, offsetMinutes = 0, labels: Partial<RunTimeLabels> = {}): string {
+export function formatRunTime(at: number, now: number, offsetMinutes: number, labels: RunTimeLabels): string {
   if (!isInstant(at)) return "—"
-  const merged = { ...defaultRunTimeLabels, ...labels }
   const offset = safeOffset(offsetMinutes)
   const clock = formatRunClock(at, offset)
   if (!isInstant(now)) return clock
   const diff = localDay(at, offset) - localDay(now, offset)
-  if (diff === 0) return `${merged.today} ${clock}`
-  if (diff === 1) return `${merged.tomorrow} ${clock}`
-  if (diff === -1) return `${merged.yesterday} ${clock}`
+  if (diff === 0) return `${labels.today} ${clock}`
+  if (diff === 1) return `${labels.tomorrow} ${clock}`
+  if (diff === -1) return `${labels.yesterday} ${clock}`
   const local = new Date(at + offset * MINUTE)
-  const weekday = merged.weekdays[local.getUTCDay()] ?? ""
-  const month = merged.months[local.getUTCMonth()] ?? ""
+  const weekday = labels.weekdays[local.getUTCDay()] ?? ""
+  const month = labels.months[local.getUTCMonth()] ?? ""
   return `${weekday} ${local.getUTCDate()} ${month} ${clock}`.trim()
 }
 
@@ -116,16 +91,6 @@ export function formatRunIn(ms: number, prefix = "in"): string {
 
 export type TaskStatusLabels = Record<TaskStatus, string>
 
-export const defaultTaskStatusLabels: TaskStatusLabels = {
-  queued: "Queued",
-  running: "Running",
-  waiting: "Waiting for you",
-  done: "Succeeded",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  skipped: "Skipped",
-}
-
 const statusOrder: readonly TaskStatus[] = ["running", "waiting", "queued", "done", "failed", "cancelled", "skipped"]
 
 export function countTaskStatuses(statuses: readonly TaskStatus[]): Record<TaskStatus, number> {
@@ -146,14 +111,13 @@ export function countTaskStatuses(statuses: readonly TaskStatus[]): Record<TaskS
 
 export function summarizeTaskStatuses(
   statuses: readonly TaskStatus[],
-  labels: Partial<TaskStatusLabels> = {},
+  labels: TaskStatusLabels,
   separator = ", ",
 ): string {
-  const merged = { ...defaultTaskStatusLabels, ...labels }
   const counts = countTaskStatuses(statuses)
   return statusOrder
     .filter((status) => counts[status] > 0)
-    .map((status) => `${counts[status]} ${merged[status].toLowerCase()}`)
+    .map((status) => `${counts[status]} ${labels[status].toLowerCase()}`)
     .join(separator)
 }
 

@@ -91,16 +91,26 @@ export interface SettingsLayoutProps extends Omit<ComponentProps<"div">, "title"
   emptyNav?: ReactNode
 }
 
+export interface SettingsLayoutLabels {
+  navLabel: string
+  linksLabel: string
+}
+
+export const settingsLayoutLabels: SettingsLayoutLabels = {
+  navLabel: "Settings sections",
+  linksLabel: "Elsewhere",
+}
+
 function SettingsLayout({
   sections,
   value,
   onValueChange,
-  navLabel = "Settings sections",
+  navLabel = settingsLayoutLabels.navLabel,
   title,
   description,
   search,
   links,
-  linksLabel = "Elsewhere",
+  linksLabel = settingsLayoutLabels.linksLabel,
   onLinkClick,
   footer,
   emptyNav,

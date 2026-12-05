@@ -25,8 +25,20 @@ export interface CodeCardProps extends Omit<CalloutProps, "title" | "tone" | "ic
 
 const keyIcon = <KeyRound />
 
-function defaultExpiresLabel(countdown: string): string {
-  return `Expires in ${countdown}`
+export interface CodeCardLabels {
+  expiresLabel: (countdown: string) => string
+  expiredLabel: string
+  codeLabel: string
+  copyLabel: string
+  copiedLabel: string
+}
+
+export const codeCardLabels: CodeCardLabels = {
+  expiresLabel: (countdown) => `Expires in ${countdown}`,
+  expiredLabel: "Expired",
+  codeLabel: "One-time code",
+  copyLabel: "Copy code",
+  copiedLabel: "Copied",
 }
 
 function CodeCard({
@@ -34,13 +46,13 @@ function CodeCard({
   source,
   remainingSeconds,
   totalSeconds,
-  expiresLabel = defaultExpiresLabel,
-  expiredLabel = "Expired",
-  codeLabel = "One-time code",
+  expiresLabel = codeCardLabels.expiresLabel,
+  expiredLabel = codeCardLabels.expiredLabel,
+  codeLabel = codeCardLabels.codeLabel,
   onCopy,
   copied = false,
-  copyLabel = "Copy code",
-  copiedLabel = "Copied",
+  copyLabel = codeCardLabels.copyLabel,
+  copiedLabel = codeCardLabels.copiedLabel,
   note,
   actions,
   className,

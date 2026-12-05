@@ -25,7 +25,7 @@ export interface CardViewLabels {
   numberEnding: (last: string) => string
 }
 
-export const defaultCardViewLabels: CardViewLabels = {
+export const cardViewLabels: CardViewLabels = {
   card: (brand, last) => (last ? `${brand} card ending in ${last}` : `${brand} card`),
   number: "Number",
   expires: "Expires",
@@ -82,7 +82,7 @@ function CardView({
   className,
   ...props
 }: CardViewProps) {
-  const labels = { ...defaultCardViewLabels, ...labelOverrides }
+  const labels = { ...cardViewLabels, ...labelOverrides }
   const [open, setOpen] = useControllable(revealed, defaultRevealed, onRevealedChange)
   const grouped = groupCardNumber(number)
   const last = cardLast4(number)

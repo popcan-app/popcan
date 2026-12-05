@@ -7,6 +7,16 @@ import { Textarea } from "../textarea"
 
 export type ReplyComposerVariant = "card" | "inline"
 
+export interface ReplyComposerLabels {
+  sendLabel: string
+  assistLabel: string
+}
+
+export const replyComposerLabels: ReplyComposerLabels = {
+  sendLabel: "Send",
+  assistLabel: "Draft with the agent",
+}
+
 export interface ReplyComposerProps extends Omit<ComponentProps<"form">, "onSubmit" | "children"> {
   label: string
   value?: string
@@ -41,7 +51,7 @@ function ReplyComposer({
   onValueChange,
   onSend,
   placeholder,
-  sendLabel = "Send",
+  sendLabel = replyComposerLabels.sendLabel,
   sending = false,
   disabled = false,
   disabledReason,
@@ -51,7 +61,7 @@ function ReplyComposer({
   variant = "card",
   from,
   onAssist,
-  assistLabel = "Draft with the agent",
+  assistLabel = replyComposerLabels.assistLabel,
   assistIcon,
   className,
   ...props

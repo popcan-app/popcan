@@ -28,7 +28,7 @@ export interface DnsRuleListLabels {
   addressErrors: Partial<Record<RuleErrorCode, string>>
 }
 
-export const defaultDnsRuleListLabels: DnsRuleListLabels = {
+export const dnsRuleListLabels: DnsRuleListLabels = {
   list: "DNS rules",
   pattern: "Domain",
   patternHint: "example.com or *.example.com",
@@ -68,7 +68,7 @@ function DnsRuleList({
   className,
   ...props
 }: DnsRuleListProps) {
-  const labels = { ...defaultDnsRuleListLabels, ...labelOverrides }
+  const labels = { ...dnsRuleListLabels, ...labelOverrides }
   const [pattern, setPattern] = useState("")
   const [address, setAddress] = useState("")
   const [problems, setProblems] = useState<Problems>({})

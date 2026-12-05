@@ -5,8 +5,6 @@ import { Tag } from "../tag"
 
 export type TaskKind = "script" | "agent"
 
-export const defaultTaskKindLabels: Record<TaskKind, string> = { script: "Script", agent: "AI agent" }
-
 const kindIcons = { script: CodeXml, agent: Bot } as const
 
 const iconSizes = {
@@ -43,11 +41,20 @@ function TaskKindIcon({ kind, size = "md", className, ...props }: TaskKindIconPr
 export interface TaskKindTagProps extends Omit<ComponentProps<"span">, "children"> {
   kind: TaskKind
   label?: string
+  kindLabels?: Partial<Record<TaskKind, string>>
 }
 
-function TaskKindTag({ kind, label, className, ...props }: TaskKindTagProps) {
+export interface TaskKindTagLabels {
+  kindLabels: Record<TaskKind, string>
+}
+
+export const taskKindTagLabels: TaskKindTagLabels = {
+  kindLabels: { script: "Script", agent: "AI agent" },
+}
+
+function TaskKindTag({ kind, label, kindLabels, className, ...props }: TaskKindTagProps) {
   const Icon = kindIcons[kind] ?? CodeXml
-  const text = label ?? defaultTaskKindLabels[kind] ?? kind
+  const text = label ?? kindLabels?.[kind] ?? taskKindTagLabels.kindLabels[kind] ?? kind
   return (
     <Tag
       data-slot="task-kind-tag"

@@ -15,6 +15,16 @@ export interface CodeSnippet {
 
 const heights = { sm: "max-h-40", md: "max-h-80", lg: "max-h-[32rem]", none: "" } as const
 
+export interface CodeBlockLabels {
+  label: string
+  moreLines: (count: number) => string
+}
+
+export const codeBlockLabels: CodeBlockLabels = {
+  label: "Code",
+  moreLines: (count) => (count === 1 ? "1 more line" : `${count} more lines`),
+}
+
 export interface CodeBlockProps extends Omit<ComponentProps<"div">, "title" | "onCopy"> {
   code?: string
   language?: string
@@ -33,10 +43,6 @@ export interface CodeBlockProps extends Omit<ComponentProps<"div">, "title" | "o
   copyLabel?: string
   copiedLabel?: string
   moreLines?: (count: number) => string
-}
-
-function defaultMore(count: number) {
-  return count === 1 ? "1 more line" : `${count} more lines`
 }
 
 interface CodeLinesProps {
@@ -123,7 +129,7 @@ function CodeBlock({
   defaultValue,
   onValueChange,
   title,
-  label = "Code",
+  label = codeBlockLabels.label,
   lineNumbers = false,
   wrap = false,
   maxHeight = "md",
@@ -132,7 +138,7 @@ function CodeBlock({
   copied = false,
   copyLabel,
   copiedLabel,
-  moreLines = defaultMore,
+  moreLines = codeBlockLabels.moreLines,
   className,
   ...props
 }: CodeBlockProps) {

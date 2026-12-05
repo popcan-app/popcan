@@ -21,6 +21,14 @@ export interface PhoneLayoutProps extends Omit<ComponentProps<"div">, "children"
   detailLabel?: string
 }
 
+export interface PhoneLayoutLabels {
+  backLabel: string
+}
+
+export const phoneLayoutLabels: PhoneLayoutLabels = {
+  backLabel: "Back",
+}
+
 const gridByMode = {
   auto: "grid-cols-1 @3xl/phone-layout:grid-cols-[17.5rem_minmax(0,1fr)]",
   narrow: "grid-cols-1",
@@ -62,7 +70,7 @@ function PhoneLayout({
   mode = "auto",
   placeholder,
   detailTitle,
-  backLabel = "Back",
+  backLabel = phoneLayoutLabels.backLabel,
   listLabel,
   detailLabel,
   className,

@@ -47,7 +47,7 @@ export interface NewDeviceText {
   cancel: string
 }
 
-export const defaultNewDeviceText: NewDeviceText = {
+export const newDeviceFormLabels: NewDeviceText = {
   name: "Name",
   namePlaceholder: "My device",
   mode: "Mode",
@@ -99,7 +99,7 @@ function NewDeviceForm({
   className,
   ...props
 }: NewDeviceFormProps) {
-  const text = useMemo(() => ({ ...defaultNewDeviceText, ...textOverrides }), [textOverrides])
+  const text = useMemo(() => ({ ...newDeviceFormLabels, ...textOverrides }), [textOverrides])
   const [values, setValues] = useControllable(value, defaultValue ?? emptyNewDevice(versions), onValueChange)
   const update = (patch: Partial<NewDeviceValues>) => setValues({ ...values, ...patch })
   const modeText: Record<DeviceMode, { label: string; description: string }> = {

@@ -1,5 +1,18 @@
-export { AnsweredBanner, type AnsweredBannerProps, type AnsweredOutcome } from "./answered-banner"
-export { ApprovalCard, type ApprovalCardProps, type ApprovalPending, type ApprovalRisk } from "./approval-card"
+export {
+  AnsweredBanner,
+  answeredBannerLabels,
+  type AnsweredBannerLabels,
+  type AnsweredBannerProps,
+  type AnsweredOutcome,
+} from "./answered-banner"
+export {
+  ApprovalCard,
+  approvalCardLabels,
+  type ApprovalCardLabels,
+  type ApprovalCardProps,
+  type ApprovalPending,
+  type ApprovalRisk,
+} from "./approval-card"
 export {
   countdown,
   displayText,
@@ -11,6 +24,8 @@ export {
 } from "./inbox-format"
 export {
   NotificationRow,
+  notificationRowLabels,
+  type NotificationRowLabels,
   type NotificationAction,
   type NotificationLevel,
   type NotificationRowProps,
@@ -18,11 +33,25 @@ export {
 } from "./notification-row"
 export {
   OptionPrompt,
+  optionPromptLabels,
+  type OptionPromptLabels,
   type OptionPromptProps,
   type OptionPromptVariant,
   type PromptAnswer,
   type PromptChoice,
   type PromptOption,
 } from "./option-prompt"
-export { OwnerPromptCard, type OwnerPromptCardProps, type OwnerPromptVariant } from "./owner-prompt-card"
-export { ReplyComposer, type ReplyComposerProps, type ReplyComposerVariant } from "./reply-composer"
+export {
+  OwnerPromptCard,
+  ownerPromptCardLabels,
+  type OwnerPromptCardLabels,
+  type OwnerPromptCardProps,
+  type OwnerPromptVariant,
+} from "./owner-prompt-card"
+export {
+  ReplyComposer,
+  replyComposerLabels,
+  type ReplyComposerLabels,
+  type ReplyComposerProps,
+  type ReplyComposerVariant,
+} from "./reply-composer"

@@ -12,6 +12,14 @@ export interface AsyncViewProps extends ComponentProps<"div"> {
   loadingLabel?: string
 }
 
+export interface AsyncViewLabels {
+  loadingLabel: string
+}
+
+export const asyncViewLabels: AsyncViewLabels = {
+  loadingLabel: "Loading",
+}
+
 const defaultLoading = (
   <div className="grid gap-2 p-1">
     <Skeleton className="w-2/3" />
@@ -25,7 +33,7 @@ function AsyncView({
   loading = defaultLoading,
   error,
   empty,
-  loadingLabel = "Loading",
+  loadingLabel = asyncViewLabels.loadingLabel,
   className,
   children,
   ...props

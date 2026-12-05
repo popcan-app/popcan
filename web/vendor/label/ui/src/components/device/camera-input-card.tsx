@@ -38,7 +38,7 @@ export interface CameraInputLabels {
   needsFile: string
 }
 
-export const defaultCameraInputLabels: CameraInputLabels = {
+export const cameraInputCardLabels: CameraInputLabels = {
   title: "Camera input",
   camera: "Camera",
   mode: "Picture source",
@@ -152,7 +152,7 @@ function CameraInputCard({
   className,
   ...props
 }: CameraInputCardProps) {
-  const labels = { ...defaultCameraInputLabels, ...labelOverrides }
+  const labels = { ...cameraInputCardLabels, ...labelOverrides }
   const baseId = useId()
   const disabled = Boolean(disabledReason)
   const active = status === "active"

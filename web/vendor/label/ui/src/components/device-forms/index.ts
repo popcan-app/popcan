@@ -1,6 +1,6 @@
 export {
-  defaultDeviceInspectorText,
   DeviceInspector,
+  deviceInspectorLabels,
   deviceModes,
   type DeviceInspectorProps,
   type DeviceInspectorText,
@@ -15,11 +15,13 @@ export {
   type DeviceControl,
   type DeviceMode,
   type DeviceRetry,
+  type IdleLabels,
+  type RetryLabels,
 } from "./device-text"
 export {
-  defaultNewDeviceText,
   emptyNewDevice,
   NewDeviceForm,
+  newDeviceFormLabels,
   type NewDeviceErrors,
   type NewDeviceFormProps,
   type NewDeviceText,

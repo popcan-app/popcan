@@ -5,6 +5,20 @@ import { cn } from "../../lib/utils"
 import { Button, IconButton } from "../button"
 import { Textarea } from "../textarea"
 
+export interface ChatComposerLabels {
+  label: string
+  sendLabel: string
+  stopLabel: string
+  attachLabel: string
+}
+
+export const chatComposerLabels: ChatComposerLabels = {
+  label: "Message",
+  sendLabel: "Send",
+  stopLabel: "Stop",
+  attachLabel: "Attach a file",
+}
+
 export interface ChatComposerProps extends Omit<ComponentProps<"form">, "onSubmit" | "children"> {
   value?: string
   defaultValue?: string
@@ -42,11 +56,11 @@ function ChatComposer({
   stopping = false,
   busyReason,
   disabled = false,
-  label = "Message",
+  label = chatComposerLabels.label,
   placeholder,
-  sendLabel = "Send",
-  stopLabel = "Stop",
-  attachLabel = "Attach a file",
+  sendLabel = chatComposerLabels.sendLabel,
+  stopLabel = chatComposerLabels.stopLabel,
+  attachLabel = chatComposerLabels.attachLabel,
   context,
   meta,
   maxLength = 20_000,

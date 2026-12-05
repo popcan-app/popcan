@@ -27,7 +27,7 @@ export interface LauncherEditorLabels {
   visibilityChanged: (name: string, hidden: boolean) => string
 }
 
-export const defaultLauncherEditorLabels: LauncherEditorLabels = {
+export const launcherEditorLabels: LauncherEditorLabels = {
   moveUp: (name) => `Move ${name} up`,
   moveDown: (name) => `Move ${name} down`,
   hide: (name) => `Hide ${name}`,
@@ -170,7 +170,7 @@ function LauncherEditor({
   ...props
 }: LauncherEditorProps) {
   const base = useId()
-  const labels = useMemo(() => ({ ...defaultLauncherEditorLabels, ...labelOverrides }), [labelOverrides])
+  const labels = useMemo(() => ({ ...launcherEditorLabels, ...labelOverrides }), [labelOverrides])
   const [announcement, setAnnouncement] = useState("")
   const pendingFocus = useRef<{ id: string; action: RowAction } | null>(null)
   const capped = capSections(value, maxItems)

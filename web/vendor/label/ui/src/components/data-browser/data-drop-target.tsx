@@ -21,6 +21,16 @@ export interface DataDropTargetProps extends Omit<ComponentProps<"div">, "title"
   children: ReactNode
 }
 
+export interface DataDropTargetLabels {
+  title: string
+  dismissLabel: string
+}
+
+export const dataDropTargetLabels: DataDropTargetLabels = {
+  title: "Drop a database to add it",
+  dismissLabel: "Dismiss",
+}
+
 function hasFiles(event: DragEvent<HTMLElement>) {
   return [...event.dataTransfer.types].includes("Files")
 }
@@ -31,12 +41,12 @@ function DataDropTarget({
   maxSize,
   maxFiles = 1,
   disabled = false,
-  title = "Drop a database to add it",
+  title = dataDropTargetLabels.title,
   description,
   over: overProp,
   error,
   onDismissError,
-  dismissLabel = "Dismiss",
+  dismissLabel = dataDropTargetLabels.dismissLabel,
   className,
   children,
   ...props

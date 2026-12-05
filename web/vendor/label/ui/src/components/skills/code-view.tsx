@@ -28,15 +28,22 @@ export interface CodeViewProps extends Omit<ComponentProps<"div">, "children" | 
   maxMarks?: number
   moreLines?: (count: number) => string
   markText?: (mark: LineMark) => string
+  markLabel?: (line: number, severity: string, messages: string) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more line not shown" : `${count} more lines not shown`
+export interface CodeViewLabels {
+  moreLines: (count: number) => string
+  markLabel: (line: number, severity: string, messages: string) => string
 }
 
-function defaultMarkText(mark: LineMark) {
+export const codeViewLabels: CodeViewLabels = {
+  moreLines: (count) => (count === 1 ? "1 more line not shown" : `${count} more lines not shown`),
+  markLabel: (line, severity, messages) => `Line ${line}, ${severity}: ${messages}`,
+}
+
+function markTextOf(mark: LineMark, markLabel: CodeViewLabels["markLabel"]) {
   const extra = mark.count > mark.messages.length ? ` (+${mark.count - mark.messages.length})` : ""
-  return `Line ${mark.line}, ${mark.severity}: ${mark.messages.join("; ")}${extra}`
+  return markLabel(mark.line, mark.severity, `${mark.messages.join("; ")}${extra}`)
 }
 
 const noProblems: readonly CodeProblem[] = []
@@ -54,8 +61,9 @@ function CodeView({
   maxLines = 5000,
   maxLength = 500_000,
   maxMarks = 200,
-  moreLines = defaultMore,
-  markText = defaultMarkText,
+  moreLines = codeViewLabels.moreLines,
+  markText,
+  markLabel = codeViewLabels.markLabel,
   className,
   ...props
 }: CodeViewProps) {
@@ -110,7 +118,7 @@ function CodeView({
                 key={mark.line}
                 data-slot="code-view-mark"
                 data-severity={mark.severity}
-                title={markText(mark)}
+                title={markText ? markText(mark) : markTextOf(mark, markLabel)}
                 className="absolute start-1 grid h-5 w-2.5 place-items-center"
                 style={{ top: lineTop(mark.line) }}
               >
@@ -168,7 +176,7 @@ function CodeView({
       {marks.length > 0 && (
         <ul id={summaryId} className="sr-only">
           {marks.map((mark) => (
-            <li key={mark.line}>{markText(mark)}</li>
+            <li key={mark.line}>{markText ? markText(mark) : markTextOf(mark, markLabel)}</li>
           ))}
         </ul>
       )}

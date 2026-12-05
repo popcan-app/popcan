@@ -1,8 +1,20 @@
-export { ArtifactList, type ArtifactListProps, type SkillArtifact } from "./artifact-list"
+export {
+  ArtifactList,
+  artifactListLabels,
+  type ArtifactListLabels,
+  type ArtifactListProps,
+  type SkillArtifact,
+} from "./artifact-list"
 export {
   BottomPanel,
+  bottomPanelLabels,
   OutputLog,
+  outputLogLabels,
   ProblemList,
+  problemListLabels,
+  type BottomPanelLabels,
+  type OutputLogLabels,
+  type ProblemListLabels,
   type BottomPanelProps,
   type BottomPanelTab,
   type OutputLevel,
@@ -20,7 +32,7 @@ export {
   type LineMark,
   type ProblemSeverity,
 } from "./code-model"
-export { CodeEditor, type CodeEditorProps } from "./code-editor"
+export { CodeEditor, codeEditorLabels, type CodeEditorLabels, type CodeEditorProps } from "./code-editor"
 export {
   clampDiagnostics,
   minimalChange,
@@ -30,10 +42,22 @@ export {
   type CursorPosition,
   type TextChange,
 } from "./code-editor-model"
-export { CodeView, type CodeViewProps } from "./code-view"
-export { CommitList, type CommitListProps, type SkillCommit } from "./commit-list"
-export { EditorTabs, type EditorTab, type EditorTabsProps } from "./editor-tabs"
-export { FileTree, type FileTreeProps } from "./file-tree"
+export { CodeView, codeViewLabels, type CodeViewLabels, type CodeViewProps } from "./code-view"
+export {
+  CommitList,
+  commitListLabels,
+  type CommitListLabels,
+  type CommitListProps,
+  type SkillCommit,
+} from "./commit-list"
+export {
+  EditorTabs,
+  editorTabsLabels,
+  type EditorTabsLabels,
+  type EditorTab,
+  type EditorTabsProps,
+} from "./editor-tabs"
+export { FileTree, fileTreeLabels, type FileTreeLabels, type FileTreeProps } from "./file-tree"
 export {
   fileTreeKeyAction,
   flattenFileTree,
@@ -42,12 +66,20 @@ export {
   type FileTreeRow,
   type FlatFileTree,
 } from "./file-tree-model"
-export { GitPanel, type GitChange, type GitPanelLabels, type GitPanelProps } from "./git-panel"
-export { GitStatusMark, type GitStatusMarkProps } from "./git-status-mark"
+export { GitPanel, gitPanelLabels, type GitChange, type GitPanelLabels, type GitPanelProps } from "./git-panel"
+export {
+  GitStatusMark,
+  gitStatusMarkLabels,
+  type GitStatusMarkLabels,
+  type GitStatusMarkProps,
+} from "./git-status-mark"
 export {
   RunList,
+  runListLabels,
   RunResultPill,
-  runResultLabels,
+  runResultPillLabels,
+  type RunListLabels,
+  type RunResultPillLabels,
   type RunListProps,
   type RunResult,
   type RunResultPillProps,
@@ -55,12 +87,13 @@ export {
 } from "./run-list"
 export {
   SkillDetail,
+  skillDetailLabels,
   type SkillCapability,
   type SkillDetailLabels,
   type SkillDetailProps,
   type SkillOutputPreview,
   type SkillParam,
 } from "./skill-detail"
-export { SkillList, type SkillListProps, type SkillSummary } from "./skill-list"
-export { SkillReview, type SkillReviewLabels, type SkillReviewProps } from "./skill-review"
-export { gitStatusLabels, gitStatusLetters, shortCommitHash, type GitFileStatus } from "./skills-format"
+export { SkillList, skillListLabels, type SkillListLabels, type SkillListProps, type SkillSummary } from "./skill-list"
+export { SkillReview, skillReviewLabels, type SkillReviewLabels, type SkillReviewProps } from "./skill-review"
+export { gitStatusLetters, shortCommitHash, type GitFileStatus, type SyncLabels } from "./skills-format"

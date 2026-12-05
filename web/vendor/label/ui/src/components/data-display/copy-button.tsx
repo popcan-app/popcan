@@ -2,6 +2,16 @@ import { Check, Copy } from "lucide-react"
 import { cn } from "../../lib/utils"
 import { IconButton, type IconButtonProps } from "../button"
 
+export interface CopyButtonLabels {
+  copyLabel: string
+  copiedLabel: string
+}
+
+export const copyButtonLabels: CopyButtonLabels = {
+  copyLabel: "Copy",
+  copiedLabel: "Copied",
+}
+
 export interface CopyButtonProps extends Omit<IconButtonProps, "label" | "children"> {
   copied?: boolean
   copyLabel?: string
@@ -10,8 +20,8 @@ export interface CopyButtonProps extends Omit<IconButtonProps, "label" | "childr
 
 function CopyButton({
   copied = false,
-  copyLabel = "Copy",
-  copiedLabel = "Copied",
+  copyLabel = copyButtonLabels.copyLabel,
+  copiedLabel = copyButtonLabels.copiedLabel,
   size = "sm",
   className,
   ...props

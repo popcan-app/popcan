@@ -29,12 +29,22 @@ export interface OAuthConsentProps extends Omit<ComponentProps<"div">, "title"> 
   moreLabel?: (count: number) => string
 }
 
-function defaultTitle(client: ReactNode) {
-  return <>{client} wants access</>
+export interface OAuthConsentLabels {
+  title: (client: ReactNode) => ReactNode
+  capabilitiesLabel: string
+  riskyLabel: string
+  allowLabel: string
+  denyLabel: string
+  moreLabel: (count: number) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more capability" : `${count} more capabilities`
+export const oauthConsentLabels: OAuthConsentLabels = {
+  title: (client) => <>{client} wants access</>,
+  capabilitiesLabel: "It will be able to",
+  riskyLabel: "Risky",
+  allowLabel: "Allow",
+  denyLabel: "Deny",
+  moreLabel: (count) => (count === 1 ? "1 more capability" : `${count} more capabilities`),
 }
 
 function OAuthConsent({
@@ -47,12 +57,12 @@ function OAuthConsent({
   error,
   note,
   maxItems = 30,
-  title = defaultTitle,
-  capabilitiesLabel = "It will be able to",
-  riskyLabel = "Risky",
-  allowLabel = "Allow",
-  denyLabel = "Deny",
-  moreLabel = defaultMore,
+  title = oauthConsentLabels.title,
+  capabilitiesLabel = oauthConsentLabels.capabilitiesLabel,
+  riskyLabel = oauthConsentLabels.riskyLabel,
+  allowLabel = oauthConsentLabels.allowLabel,
+  denyLabel = oauthConsentLabels.denyLabel,
+  moreLabel = oauthConsentLabels.moreLabel,
   className,
   ...props
 }: OAuthConsentProps) {

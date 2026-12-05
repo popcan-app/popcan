@@ -20,11 +20,19 @@ export interface InlineConfirmProps extends Omit<ComponentProps<"span">, "childr
   triggerDescribedBy?: string
 }
 
+export interface InlineConfirmLabels {
+  cancelLabel: string
+}
+
+export const inlineConfirmLabels: InlineConfirmLabels = {
+  cancelLabel: "Cancel",
+}
+
 function InlineConfirm({
   label,
   question,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel = inlineConfirmLabels.cancelLabel,
   onConfirm,
   onCancel,
   open: openProp,

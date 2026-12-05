@@ -60,7 +60,7 @@ export interface AiProviderText {
   cancel: string
 }
 
-export const defaultAiProviderText: AiProviderText = {
+export const aiProviderFormLabels: AiProviderText = {
   provider: "Provider",
   keyRef: "API key reference",
   keyRefDescription:
@@ -139,7 +139,7 @@ function AiProviderForm({
   className,
   ...props
 }: AiProviderFormProps) {
-  const text = { ...defaultAiProviderText, ...overrides }
+  const text = { ...aiProviderFormLabels, ...overrides }
   const [values, setValues] = useControllable(value, defaultValue ?? emptyAiProvider(providers), onValueChange)
   const [attempted, setAttempted] = useState(false)
   const update = (patch: Partial<AiProviderValues>) => setValues({ ...values, ...patch })

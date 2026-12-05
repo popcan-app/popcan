@@ -27,6 +27,18 @@ export interface StorageSelection {
   folderId?: string
 }
 
+export interface StorageTreeLabels {
+  usageText: (used: number, total: number) => string
+  moreText: (count: number) => string
+  expandLabel: (root: StorageRoot) => string
+}
+
+export const storageTreeLabels: StorageTreeLabels = {
+  usageText: (used, total) => `${formatSize(used)} of ${formatSize(total)}`,
+  moreText: (count) => `${count} more`,
+  expandLabel: (root) => `Folders in ${root.label}`,
+}
+
 export interface StorageTreeProps extends Omit<ComponentProps<"nav">, "children" | "onSelect"> {
   label: string
   roots: readonly StorageRoot[]
@@ -66,18 +78,6 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   items[next]?.focus()
 }
 
-function defaultUsageText(used: number, total: number) {
-  return `${formatSize(used)} of ${formatSize(total)}`
-}
-
-function defaultMoreText(hidden: number) {
-  return `${hidden} more`
-}
-
-function defaultExpandLabel(root: StorageRoot) {
-  return `Folders in ${root.label}`
-}
-
 const rowClass =
   "flex w-full min-w-0 items-center gap-2.5 rounded-lg text-start outline-none not-disabled:hover:bg-hover aria-[current=page]:bg-selected focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring"
 
@@ -93,9 +93,9 @@ function StorageTree({
   onExpandedChange,
   showSystem = false,
   maxFolders = 50,
-  usageText = defaultUsageText,
-  moreText = defaultMoreText,
-  expandLabel = defaultExpandLabel,
+  usageText = storageTreeLabels.usageText,
+  moreText = storageTreeLabels.moreText,
+  expandLabel = storageTreeLabels.expandLabel,
   className,
   onKeyDown,
   ...props

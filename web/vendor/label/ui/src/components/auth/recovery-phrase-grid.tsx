@@ -22,6 +22,24 @@ export interface RecoveryPhraseGridProps extends Omit<ComponentProps<"div">, "on
   invalidLabel?: string
 }
 
+export interface RecoveryPhraseGridLabels {
+  label: string
+  copyLabel: string
+  copiedLabel: string
+  printLabel: string
+  savedLabel: string
+  invalidLabel: string
+}
+
+export const recoveryPhraseGridLabels: RecoveryPhraseGridLabels = {
+  label: "Recovery phrase",
+  copyLabel: "Copy",
+  copiedLabel: "Copied",
+  printLabel: "Print",
+  savedLabel: "I saved these words somewhere safe",
+  invalidLabel: "A recovery phrase has 12 or 24 words",
+}
+
 function RecoveryPhraseGrid({
   words,
   onCopy,
@@ -29,13 +47,13 @@ function RecoveryPhraseGrid({
   onPrint,
   saved,
   onSavedChange,
-  label = "Recovery phrase",
-  copyLabel = "Copy",
-  copiedLabel = "Copied",
-  printLabel = "Print",
-  savedLabel = "I saved these words somewhere safe",
+  label = recoveryPhraseGridLabels.label,
+  copyLabel = recoveryPhraseGridLabels.copyLabel,
+  copiedLabel = recoveryPhraseGridLabels.copiedLabel,
+  printLabel = recoveryPhraseGridLabels.printLabel,
+  savedLabel = recoveryPhraseGridLabels.savedLabel,
   savedDescription,
-  invalidLabel = "A recovery phrase has 12 or 24 words",
+  invalidLabel = recoveryPhraseGridLabels.invalidLabel,
   className,
   ...props
 }: RecoveryPhraseGridProps) {

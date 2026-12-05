@@ -6,8 +6,17 @@ import { cn } from "../../lib/utils"
 import { spring } from "../../motion/tokens"
 import { capLeading } from "./activity-format"
 
-const defaultMore = (count: number) => (count === 1 ? "1 more working" : `${count} more working`)
-const defaultOverflow = (count: number) => (count === 1 ? "1 more not shown" : `${count} more not shown`)
+export interface LiveRunStackLabels {
+  moreLabel: (count: number) => string
+  lessLabel: string
+  overflowLabel: (count: number) => string
+}
+
+export const liveRunStackLabels: LiveRunStackLabels = {
+  moreLabel: (count) => (count === 1 ? "1 more working" : `${count} more working`),
+  lessLabel: "Show less",
+  overflowLabel: (count) => (count === 1 ? "1 more not shown" : `${count} more not shown`),
+}
 
 const layers = [
   { y: 0, scale: 1, opacity: 1, className: "z-30" },
@@ -48,9 +57,9 @@ function LiveRunStack({
   onExpandedChange,
   maxItems = 6,
   minStacked = 3,
-  moreLabel = defaultMore,
-  lessLabel = "Show less",
-  overflowLabel = defaultOverflow,
+  moreLabel = liveRunStackLabels.moreLabel,
+  lessLabel = liveRunStackLabels.lessLabel,
+  overflowLabel = liveRunStackLabels.overflowLabel,
   preview,
   className,
   children,

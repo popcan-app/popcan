@@ -19,7 +19,7 @@ export interface CaptureWindowLabels {
   limit: (elapsed: string, max: string) => string
 }
 
-export const defaultCaptureWindowLabels: CaptureWindowLabels = {
+export const captureWindowLabels: CaptureWindowLabels = {
   title: "Capture",
   capturing: "Capturing",
   idle: "Not capturing",
@@ -66,7 +66,7 @@ function CaptureWindow({
   className,
   ...props
 }: CaptureWindowProps) {
-  const labels = { ...defaultCaptureWindowLabels, ...labelOverrides }
+  const labels = { ...captureWindowLabels, ...labelOverrides }
   const titleId = useId()
   const reasonId = useId()
   const elapsed = formatCaptureElapsed(elapsedMs)

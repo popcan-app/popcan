@@ -30,6 +30,14 @@ export interface NewsListProps extends Omit<ComponentProps<"div">, "onSelect"> {
   cardLabels?: Partial<NewsCardLabels>
 }
 
+export interface NewsListLabels {
+  loadingLabel: string
+}
+
+export const newsListLabels: NewsListLabels = {
+  loadingLabel: "Loading",
+}
+
 const newsIcon = <Newspaper />
 
 function NewsList({
@@ -48,7 +56,7 @@ function NewsList({
   loadingMore = false,
   loadMoreLabel,
   summary,
-  loadingLabel = "Loading",
+  loadingLabel = newsListLabels.loadingLabel,
   maxItems = 100,
   cardLabels,
   className,

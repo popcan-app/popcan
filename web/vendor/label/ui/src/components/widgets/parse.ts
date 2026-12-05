@@ -49,7 +49,7 @@ export const maxBlocks = 64
 export const maxRowDepth = 3
 export const maxListItems = 50
 export const maxChartPoints = 512
-export const maxChartLabels = 24
+export const maxChartLabelCount = 24
 export const maxQrSize = maxMatrixSize
 export const maxBarcodeBars = maxBars
 export const maxShortcuts = 8
@@ -740,7 +740,7 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, depth: number): WidgetBloc
       const values = numbers(ctx, obj, "values", path, maxChartPoints, -maxNumber, maxNumber)
       if (kind === undefined || label === undefined || values === undefined) return undefined
       const out: WidgetChartBlock = { type: known, kind, values, label }
-      put(out, "labels", strings(ctx, obj, "labels", path, maxChartLabels, 32))
+      put(out, "labels", strings(ctx, obj, "labels", path, maxChartLabelCount, 32))
       put(out, "bleed", bool(ctx, obj, "bleed", path))
       put(out, "empty", str(ctx, obj, "empty", path))
       return out

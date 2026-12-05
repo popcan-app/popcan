@@ -20,6 +20,32 @@ export function orderNotes<T extends Pick<AgentNote, "pinned" | "cleared">>(note
   return notes.toSorted((a, b) => rank(a) - rank(b))
 }
 
+export interface NotesListLabels {
+  label: string
+  loadMoreLabel: string
+  pinLabel: string
+  pinnedLabel: string
+  clearLabel: string
+  restoreLabel: string
+  clearedLabel: string
+  clearAllLabel: string
+  clearAllQuestion: string
+  clearAllConfirmLabel: string
+}
+
+export const notesListLabels: NotesListLabels = {
+  label: "Notes",
+  loadMoreLabel: "Load more",
+  pinLabel: "Pin",
+  pinnedLabel: "Pinned",
+  clearLabel: "Clear",
+  restoreLabel: "Restore",
+  clearedLabel: "Cleared",
+  clearAllLabel: "Clear all",
+  clearAllQuestion: "Clear every note that is not pinned?",
+  clearAllConfirmLabel: "Clear all",
+}
+
 export interface NotesListProps extends Omit<ComponentProps<"div">, "children"> {
   notes: readonly AgentNote[]
   label?: string
@@ -45,7 +71,7 @@ export interface NotesListProps extends Omit<ComponentProps<"div">, "children"> 
 
 function NotesList({
   notes,
-  label = "Notes",
+  label = notesListLabels.label,
   onPinChange,
   onClear,
   onRestore,
@@ -54,15 +80,15 @@ function NotesList({
   maxItems = 200,
   hasMore = false,
   onLoadMore,
-  loadMoreLabel = "Load more",
-  pinLabel = "Pin",
-  pinnedLabel = "Pinned",
-  clearLabel = "Clear",
-  restoreLabel = "Restore",
-  clearedLabel = "Cleared",
-  clearAllLabel = "Clear all",
-  clearAllQuestion = "Clear every note that is not pinned?",
-  clearAllConfirmLabel = "Clear all",
+  loadMoreLabel = notesListLabels.loadMoreLabel,
+  pinLabel = notesListLabels.pinLabel,
+  pinnedLabel = notesListLabels.pinnedLabel,
+  clearLabel = notesListLabels.clearLabel,
+  restoreLabel = notesListLabels.restoreLabel,
+  clearedLabel = notesListLabels.clearedLabel,
+  clearAllLabel = notesListLabels.clearAllLabel,
+  clearAllQuestion = notesListLabels.clearAllQuestion,
+  clearAllConfirmLabel = notesListLabels.clearAllConfirmLabel,
   empty,
   className,
   ...props

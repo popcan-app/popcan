@@ -21,26 +21,24 @@ export interface UploadDialogLabels {
   done: string
 }
 
-function defaultLimits({ maxSize, maxFiles }: UploadLimits): string | undefined {
-  const count =
-    maxFiles !== undefined && Number.isFinite(maxFiles)
-      ? maxFiles === 1
-        ? "One file"
-        : `Up to ${Math.max(0, Math.floor(maxFiles))} files`
-      : undefined
-  const size = maxSize !== undefined && Number.isFinite(maxSize) ? `${formatBytes(maxSize)} each` : undefined
-  if (count && size) return `${count}, ${size}`
-  if (count) return count
-  if (size) return `Up to ${size}`
-  return undefined
-}
-
-export const defaultUploadDialogLabels: UploadDialogLabels = {
+export const uploadDialogLabels: UploadDialogLabels = {
   title: "Upload files",
   dropTitle: "Drop files here",
   dropActiveTitle: "Release to upload",
   choose: "Choose files",
-  limits: defaultLimits,
+  limits: ({ maxSize, maxFiles }) => {
+    const count =
+      maxFiles !== undefined && Number.isFinite(maxFiles)
+        ? maxFiles === 1
+          ? "One file"
+          : `Up to ${Math.max(0, Math.floor(maxFiles))} files`
+        : undefined
+    const size = maxSize !== undefined && Number.isFinite(maxSize) ? `${formatBytes(maxSize)} each` : undefined
+    if (count && size) return `${count}, ${size}`
+    if (count) return count
+    if (size) return `Up to ${size}`
+    return undefined
+  },
   summary: (done, total) => `${done} of ${total} uploaded`,
   cancel: "Cancel",
   done: "Done",
@@ -103,7 +101,7 @@ function UploadDialog({
   labels: labelOverrides,
   ...props
 }: UploadDialogProps) {
-  const labels = { ...defaultUploadDialogLabels, ...labelOverrides }
+  const labels = { ...uploadDialogLabels, ...labelOverrides }
   const { done, total, busy } = uploadProgress(items)
   const summary = total > 0 ? labels.summary(done, total) : undefined
   return (

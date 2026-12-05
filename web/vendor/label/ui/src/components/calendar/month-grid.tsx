@@ -15,7 +15,13 @@ import {
 import { toneBar, toneSoft } from "./calendar-tone"
 import type { CalendarEvent, CalendarTimeProps } from "./event-card"
 
-const defaultMore = (count: number) => `+${count} more`
+export interface MonthGridLabels {
+  moreLabel: (count: number) => string
+}
+
+export const monthGridLabels: MonthGridLabels = {
+  moreLabel: (count) => `+${count} more`,
+}
 
 export interface MonthGridProps
   extends Omit<ComponentProps<"div">, "children">, Pick<CalendarTimeProps, "now" | "timeZone"> {
@@ -85,7 +91,7 @@ function MonthGrid({
   maxPerDay = 3,
   fixedWeeks = true,
   names,
-  moreLabel = defaultMore,
+  moreLabel = monthGridLabels.moreLabel,
   onEventSelect,
   onDaySelect,
   label,

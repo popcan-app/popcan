@@ -67,23 +67,23 @@ Guarantees:
 
 Caps, exported from `parse.ts`:
 
-| Constant                            | Value  | What                                         |
-| ----------------------------------- | ------ | -------------------------------------------- |
-| `maxIdLength`                       | 128    | ids and action ids                           |
-| `maxLabelLength`                    | 160    | titles, labels, values, captions             |
-| `maxTextLength`                     | 2000   | text blocks, notes, field descriptions       |
-| `maxUrlLength`                      | 65,536 | image URLs, data URLs included               |
-| `maxBlocks`                         | 64     | blocks in a widget, rows included            |
-| `maxRowDepth`                       | 3      | rows nested inside rows                      |
-| `maxListItems`                      | 50     | list items                                   |
-| `maxChartPoints` / `maxChartLabels` | 512/24 | chart values and bar labels                  |
-| `maxQrSize`                         | 177    | QR rows and row length                       |
-| `maxBarcodeBars`                    | 1024   | barcode bar widths (each 0 to 8)             |
-| `maxShortcuts` / `maxGalleryItems`  | 8/24   | shortcuts and gallery items                  |
-| `maxFields` / `maxFieldOptions`     | 24/6   | action form fields and select options        |
-| `maxPassStamps`                     | 20     | stamps on a pass                             |
-| `maxNumber`                         | 1e15   | absolute value of any number                 |
-| `maxErrors`                         | 64     | error entries returned; the rest are omitted |
+| Constant                                | Value  | What                                         |
+| --------------------------------------- | ------ | -------------------------------------------- |
+| `maxIdLength`                           | 128    | ids and action ids                           |
+| `maxLabelLength`                        | 160    | titles, labels, values, captions             |
+| `maxTextLength`                         | 2000   | text blocks, notes, field descriptions       |
+| `maxUrlLength`                          | 65,536 | image URLs, data URLs included               |
+| `maxBlocks`                             | 64     | blocks in a widget, rows included            |
+| `maxRowDepth`                           | 3      | rows nested inside rows                      |
+| `maxListItems`                          | 50     | list items                                   |
+| `maxChartPoints` / `maxChartLabelCount` | 512/24 | chart values and bar labels                  |
+| `maxQrSize`                             | 177    | QR rows and row length                       |
+| `maxBarcodeBars`                        | 1024   | barcode bar widths (each 0 to 8)             |
+| `maxShortcuts` / `maxGalleryItems`      | 8/24   | shortcuts and gallery items                  |
+| `maxFields` / `maxFieldOptions`         | 24/6   | action form fields and select options        |
+| `maxPassStamps`                         | 20     | stamps on a pass                             |
+| `maxNumber`                             | 1e15   | absolute value of any number                 |
+| `maxErrors`                             | 64     | error entries returned; the rest are omitted |
 
 `widgetBlockAt(widget, path)` returns the block at a path of the parsed widget (`blocks.1.blocks.0`).
 

@@ -30,7 +30,7 @@ export interface MailAccountSettingsLabels {
   errors: Record<AliasDraftError, string>
 }
 
-export const defaultMailAccountSettingsLabels: MailAccountSettingsLabels = {
+export const mailAccountSettingsLabels: MailAccountSettingsLabels = {
   address: "Address",
   displayName: "Name on sent mail",
   displayNameDescription: "What people see next to your address",
@@ -74,7 +74,7 @@ function MailAccountSettings({
   labels: labelOverrides,
   ...props
 }: MailAccountSettingsProps) {
-  const labels = { ...defaultMailAccountSettingsLabels, ...labelOverrides }
+  const labels = { ...mailAccountSettingsLabels, ...labelOverrides }
   const [draft, setDraft] = useState("")
   const [problem, setProblem] = useState<AliasDraftError | null>(null)
   const errorId = useId()

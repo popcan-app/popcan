@@ -26,7 +26,7 @@ export interface PermissionsDeltaLabels {
   more: (count: number) => string
 }
 
-export const defaultPermissionsDeltaLabels: PermissionsDeltaLabels = {
+export const permissionsDeltaLabels: PermissionsDeltaLabels = {
   added: "Added",
   removed: "Removed",
   unchanged: (count) => `${count} unchanged`,
@@ -171,7 +171,7 @@ function PermissionsDelta({
   className,
   ...props
 }: PermissionsDeltaProps) {
-  const labels = { ...defaultPermissionsDeltaLabels, ...labelOverrides }
+  const labels = { ...permissionsDeltaLabels, ...labelOverrides }
   const baseId = useId()
   const [open, setOpen] = useControllable(unchangedOpen, defaultUnchangedOpen, onUnchangedOpenChange)
   const max = capOf(maxItems)

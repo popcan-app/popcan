@@ -429,26 +429,3 @@ export function toCron(schedule: Schedule): string {
   }
   return "0 9 * * *"
 }
-
-export const defaultCronErrorText: Record<CronErrorCode | ScheduleErrorCode, string> = {
-  empty: "Enter five fields: minute, hour, day of month, month and day of week.",
-  tooLong: `Use at most ${MAX_CRON_LENGTH} characters.`,
-  fieldCount: "Use exactly five fields: minute, hour, day of month, month and day of week.",
-  syntax: "Use numbers, *, ranges like 1-5, lists like 1,3 and steps like */15.",
-  range: "A value is out of range for this field.",
-  step: "A step must be at least 1 and fit the field.",
-  tooMany: `Use at most ${MAX_CRON_PARTS} list items in one field.`,
-  interval: "Choose a whole number in the allowed range.",
-  time: "Choose a time.",
-  days: "Choose at least one day.",
-  window: "The window must start before it ends.",
-  event: "Choose an event from the list.",
-}
-
-export const defaultCronFieldLabels: Record<CronField, string> = {
-  minute: "Minute",
-  hour: "Hour",
-  dayOfMonth: "Day of month",
-  month: "Month",
-  dayOfWeek: "Day of week",
-}

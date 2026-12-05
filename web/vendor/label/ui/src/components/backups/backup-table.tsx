@@ -1,5 +1,5 @@
 import { Download, History, Pin, PinOff, Trash2 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { IconButton } from "../button"
 import { formatBytes } from "../data-display/files"
 import { DataTable, type DataTableColumn, type DataTablePaging, type DataTableProps } from "../data-display/data-table"
@@ -46,9 +46,12 @@ export interface BackupTableLabels {
   pinnedDeleteReason: string
   restoring: string
   kinds: Record<BackupKind, string>
+  today: string
+  yesterday: string
+  emptyTitle: string
 }
 
-const defaultLabels: BackupTableLabels = {
+export const backupTableLabels: BackupTableLabels = {
   table: "Backups",
   device: "Device",
   taken: "Taken",
@@ -68,13 +71,14 @@ const defaultLabels: BackupTableLabels = {
   pinnedDeleteReason: "Unpin it first",
   restoring: "Restoring",
   kinds: { scheduled: "Scheduled", manual: "Manual", "before-update": "Before update" },
+  today: "Today",
+  yesterday: "Yesterday",
+  emptyTitle: "No backups yet",
 }
 
 const kindTone = { scheduled: "neutral", manual: "primary", "before-update": "agent" } as const
 
 const icons = { restore: <History />, delete: <Trash2 />, download: <Download />, pin: <Pin />, unpin: <PinOff /> }
-
-const defaultEmpty = <Empty title="No backups yet" />
 
 export interface BackupTableProps extends Omit<
   DataTableProps<BackupEntry>,
@@ -185,7 +189,10 @@ function backupColumns({
       id: "taken",
       header: labels.taken,
       className: "whitespace-nowrap tabular-nums",
-      cell: (row) => (formatTime ? formatTime(row) : formatBackupTime(row.takenAt, now, { locale, timeZone })),
+      cell: (row) =>
+        formatTime
+          ? formatTime(row)
+          : formatBackupTime(row.takenAt, now, { locale, timeZone, today: labels.today, yesterday: labels.yesterday }),
     },
     {
       id: "actions",
@@ -250,12 +257,12 @@ function BackupTable({
   onDownload,
   onPin,
   onDelete,
-  empty = defaultEmpty,
+  empty,
   formatTime,
   locale = "en-US",
   ...props
 }: BackupTableProps) {
-  const labels = { ...defaultLabels, ...labelsProp, kinds: { ...defaultLabels.kinds, ...labelsProp?.kinds } }
+  const labels = { ...backupTableLabels, ...labelsProp, kinds: { ...backupTableLabels.kinds, ...labelsProp?.kinds } }
   const columns = backupColumns({
     labels,
     now,
@@ -270,6 +277,7 @@ function BackupTable({
     onDelete,
   })
 
+  const emptyState = useMemo(() => empty ?? <Empty title={labels.emptyTitle} />, [empty, labels.emptyTitle])
   return (
     <DataTable
       data-slot="backup-table"
@@ -277,7 +285,7 @@ function BackupTable({
       columns={columns}
       rows={backups}
       getRowId={(row) => row.id}
-      empty={empty}
+      empty={emptyState}
       locale={locale}
       {...props}
     />

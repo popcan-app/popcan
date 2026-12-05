@@ -17,6 +17,14 @@ export interface TaskRowProps extends Omit<ComponentProps<"button">, "children">
   selected?: boolean
 }
 
+export interface TaskRowLabels {
+  offLabel: string
+}
+
+export const taskRowLabels: TaskRowLabels = {
+  offLabel: "Off",
+}
+
 function TaskRow({
   name,
   kind,
@@ -25,7 +33,7 @@ function TaskRow({
   status,
   statusLabel,
   enabled = true,
-  offLabel = "Off",
+  offLabel = taskRowLabels.offLabel,
   selected = false,
   className,
   type = "button",

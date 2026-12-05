@@ -21,6 +21,16 @@ export interface SupportBannerProps extends Omit<ComponentProps<"section">, "tit
   toggleLabel?: string
 }
 
+export interface SupportBannerLabels {
+  dismissLabel: string
+  toggleLabel: string
+}
+
+export const supportBannerLabels: SupportBannerLabels = {
+  dismissLabel: "Dismiss",
+  toggleLabel: "Details",
+}
+
 const heart = <Heart aria-hidden />
 
 function SupportBanner({
@@ -30,11 +40,11 @@ function SupportBanner({
   actionHref,
   onAction,
   onDismiss,
-  dismissLabel = "Dismiss",
+  dismissLabel = supportBannerLabels.dismissLabel,
   open,
   defaultOpen = true,
   onOpenChange,
-  toggleLabel = "Details",
+  toggleLabel = supportBannerLabels.toggleLabel,
   className,
   ...props
 }: SupportBannerProps) {

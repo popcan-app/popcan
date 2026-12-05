@@ -1,19 +1,14 @@
 export {
   BlockRuleList,
-  defaultBlockRuleListLabels,
+  blockRuleListLabels,
   type BlockRule,
   type BlockRuleListLabels,
   type BlockRuleListProps,
 } from "./block-rule-list"
-export {
-  CaptureWindow,
-  defaultCaptureWindowLabels,
-  type CaptureWindowLabels,
-  type CaptureWindowProps,
-} from "./capture-window"
+export { CaptureWindow, captureWindowLabels, type CaptureWindowLabels, type CaptureWindowProps } from "./capture-window"
 export {
   DnsRuleList,
-  defaultDnsRuleListLabels,
+  dnsRuleListLabels,
   type DnsRule,
   type DnsRuleListLabels,
   type DnsRuleListProps,
@@ -21,7 +16,7 @@ export {
 export { ExitTag, type ExitTagProps, type ExitTagTone } from "./exit-tag"
 export {
   FlowDetail,
-  defaultFlowDetailLabels,
+  flowDetailLabels,
   type FlowDetailLabels,
   type FlowDetailProps,
   type FlowMessage,
@@ -29,7 +24,8 @@ export {
 } from "./flow-detail"
 export {
   NetworkModeCard,
-  defaultNetworkModeText,
+  networkModeCardLabels,
+  type NetworkModeCardLabels,
   networkModes,
   type NetworkMode,
   type NetworkModeCardProps,
@@ -69,10 +65,10 @@ export {
   type TrafficFilter,
   type TrafficFlow,
 } from "./traffic"
-export { TrafficList, defaultTrafficListLabels, type TrafficListLabels, type TrafficListProps } from "./traffic-list"
+export { TrafficList, trafficListLabels, type TrafficListLabels, type TrafficListProps } from "./traffic-list"
 export {
   DnsStats,
-  defaultDnsStatsLabels,
+  dnsStatsLabels,
   type DnsDomainCount,
   type DnsStatsLabels,
   type DnsStatsProps,
@@ -92,13 +88,13 @@ export {
 } from "./routing"
 export {
   RoutingRuleEditor,
-  defaultRoutingRuleEditorLabels,
+  routingRuleEditorLabels,
   type RoutingRuleEditorLabels,
   type RoutingRuleEditorProps,
 } from "./routing-rule-editor"
 export {
   VpnConnectionCard,
-  defaultVpnConnectionCardLabels,
+  vpnConnectionCardLabels,
   type VpnConnectionCardLabels,
   type VpnConnectionCardProps,
   type VpnStatus,

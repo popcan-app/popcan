@@ -8,6 +8,22 @@ import { clipText, maskText } from "./vault"
 
 const maxShown = 4096
 
+export interface SecretValueLabels {
+  hiddenLabel: string
+  revealLabel: string
+  hideLabel: string
+  copyLabel: string
+  copiedLabel: string
+}
+
+export const secretValueLabels: SecretValueLabels = {
+  hiddenLabel: "Hidden",
+  revealLabel: "Reveal",
+  hideLabel: "Hide",
+  copyLabel: "Copy",
+  copiedLabel: "Copied",
+}
+
 export interface SecretValueProps extends Omit<ComponentProps<"div">, "children" | "onCopy" | "title"> {
   value: string
   label: string
@@ -41,11 +57,11 @@ function SecretValue({
   align = "start",
   maskLength = 12,
   disabled = false,
-  hiddenLabel = "Hidden",
-  revealLabel = "Reveal",
-  hideLabel = "Hide",
-  copyLabel = "Copy",
-  copiedLabel = "Copied",
+  hiddenLabel = secretValueLabels.hiddenLabel,
+  revealLabel = secretValueLabels.revealLabel,
+  hideLabel = secretValueLabels.hideLabel,
+  copyLabel = secretValueLabels.copyLabel,
+  copiedLabel = secretValueLabels.copiedLabel,
   className,
   ...props
 }: SecretValueProps) {

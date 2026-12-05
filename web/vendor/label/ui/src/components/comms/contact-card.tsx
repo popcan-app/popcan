@@ -24,7 +24,22 @@ export interface ContactDevice {
   synced: boolean
 }
 
-export const defaultContactCardLabels = {
+export interface ContactCardLabels {
+  call: string
+  message: string
+  email: string
+  edit: string
+  noPhone: string
+  noEmail: string
+  details: string
+  devices: string
+  devicesNote: string
+  note: string
+  copy: (value: string) => string
+  addToDevice: (device: string) => string
+}
+
+export const contactCardLabels: ContactCardLabels = {
   call: "Call",
   message: "Message",
   email: "Email",
@@ -35,11 +50,9 @@ export const defaultContactCardLabels = {
   devices: "On devices",
   devicesNote: "Kept in sync",
   note: "Note",
-  copy: (value: string) => `Copy ${value}`,
-  addToDevice: (device: string) => `Add to ${device}`,
+  copy: (value) => `Copy ${value}`,
+  addToDevice: (device) => `Add to ${device}`,
 }
-
-export type ContactCardLabels = typeof defaultContactCardLabels
 
 export interface ContactCardProps extends Omit<ComponentProps<"article">, "children"> {
   name: string
@@ -134,7 +147,7 @@ function ContactCard({
   className,
   ...props
 }: ContactCardProps) {
-  const labels = { ...defaultContactCardLabels, ...labelOverrides }
+  const labels = { ...contactCardLabels, ...labelOverrides }
   const headingId = useId()
   const devicesId = useId()
   const shownName = previewText(name, 200)

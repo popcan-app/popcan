@@ -36,16 +36,25 @@ export interface DevicePickerProps extends Omit<RadioGroupProps, "children" | "o
 }
 
 const kindIcons = { phone: <Smartphone />, tablet: <Tablet /> }
-const defaultMore = (hidden: number) => `${hidden} more`
+
+export interface DevicePickerLabels {
+  moreLabel: (hidden: number) => string
+  empty: string
+}
+
+export const devicePickerLabels: DevicePickerLabels = {
+  moreLabel: (hidden) => `${hidden} more`,
+  empty: "No devices yet",
+}
 
 function DevicePicker({
   devices,
   label,
   limit = 20,
   onShowMore,
-  moreLabel = defaultMore,
+  moreLabel = devicePickerLabels.moreLabel,
   loading = false,
-  empty = "No devices yet",
+  empty = devicePickerLabels.empty,
   className,
   ...props
 }: DevicePickerProps) {

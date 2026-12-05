@@ -53,7 +53,13 @@ export interface WalletFaceProps extends Omit<ComponentProps<"div">, "children" 
   children?: ReactNode
 }
 
-const defaultNumberLabel = (last: string) => (last ? `Number ending in ${last}` : "Number hidden")
+export interface WalletFaceLabels {
+  numberLabel: (last: string) => string
+}
+
+export const walletFaceLabels: WalletFaceLabels = {
+  numberLabel: (last) => (last ? `Number ending in ${last}` : "Number hidden"),
+}
 
 function firstLetter(name: string): string {
   for (const char of name) {
@@ -70,7 +76,7 @@ function WalletFace({
   logo,
   number,
   revealNumber = false,
-  numberLabel = defaultNumberLabel,
+  numberLabel = walletFaceLabels.numberLabel,
   balance,
   unit,
   compact = false,

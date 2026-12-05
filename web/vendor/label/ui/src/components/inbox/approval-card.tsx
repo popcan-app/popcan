@@ -11,6 +11,22 @@ const riskTones = { low: "neutral", medium: "warn", high: "danger" } as const
 
 export type ApprovalPending = "allow" | "deny" | null
 
+export interface ApprovalCardLabels {
+  expiresLabel: (remaining: string) => string
+  expiredLabel: string
+  expiredReason: string
+  allowLabel: string
+  denyLabel: string
+}
+
+export const approvalCardLabels: ApprovalCardLabels = {
+  expiresLabel: (remaining) => `expires in ${remaining}`,
+  expiredLabel: "Expired",
+  expiredReason: "This request expired before anyone answered.",
+  allowLabel: "Allow once",
+  denyLabel: "Deny",
+}
+
 export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "title"> {
   title: string
   description?: string
@@ -35,10 +51,6 @@ export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "titl
   footnote?: ReactNode
 }
 
-function defaultExpires(remaining: string) {
-  return `expires in ${remaining}`
-}
-
 function ApprovalCard({
   title,
   description,
@@ -50,13 +62,13 @@ function ApprovalCard({
   details,
   expiresAt,
   now,
-  expiresLabel = defaultExpires,
-  expiredLabel = "Expired",
-  expiredReason = "This request expired before anyone answered.",
+  expiresLabel = approvalCardLabels.expiresLabel,
+  expiredLabel = approvalCardLabels.expiredLabel,
+  expiredReason = approvalCardLabels.expiredReason,
   onAllow,
   onDeny,
-  allowLabel = "Allow once",
-  denyLabel = "Deny",
+  allowLabel = approvalCardLabels.allowLabel,
+  denyLabel = approvalCardLabels.denyLabel,
   pending = null,
   disabled = false,
   disabledReason,

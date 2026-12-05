@@ -12,7 +12,6 @@ import {
   toggleGroup,
   toggleId,
   type CapabilityDef,
-  type CapabilityGroup,
   type CapabilityGroupDef,
 } from "./settings"
 
@@ -22,7 +21,15 @@ export interface RiskyPillProps extends Omit<ComponentProps<typeof Pill>, "child
   label?: string
 }
 
-function RiskyPill({ label = "Risky", className, ...props }: RiskyPillProps) {
+export interface RiskyPillLabels {
+  label: string
+}
+
+export const riskyPillLabels: RiskyPillLabels = {
+  label: "Risky",
+}
+
+function RiskyPill({ label = riskyPillLabels.label, className, ...props }: RiskyPillProps) {
   return (
     <Pill data-risky="true" tone="warn" size="sm" className={cn("align-middle", className)} {...props}>
       <TriangleAlert aria-hidden />
@@ -41,20 +48,25 @@ export interface CapabilityPickerProps extends Omit<ComponentProps<"fieldset">, 
   hideLabel?: boolean
   description?: ReactNode
   riskyLabel?: string
-  riskySummary?: (risky: readonly CapabilityDef[]) => ReactNode
-  groupLabel?: (group: CapabilityGroup) => string
+  riskySummary?: (count: number, name: string) => ReactNode
+  groupLabel?: (group: string) => string
   error?: ReactNode
   emptyText?: ReactNode
 }
 
-function defaultRiskySummary(risky: readonly CapabilityDef[]) {
-  return risky.length === 1
-    ? `1 risky capability chosen: ${risky[0]?.label ?? ""}`
-    : `${risky.length} risky capabilities chosen`
+export interface CapabilityPickerLabels {
+  riskyLabel: string
+  riskySummary: (count: number, name: string) => string
+  groupLabel: (group: string) => string
+  emptyText: string
 }
 
-function defaultGroupLabel(group: CapabilityGroup) {
-  return `All of ${group.label}`
+export const capabilityPickerLabels: CapabilityPickerLabels = {
+  riskyLabel: "Risky",
+  riskySummary: (count, name) =>
+    count === 1 ? `1 risky capability chosen: ${name}` : `${count} risky capabilities chosen`,
+  groupLabel: (group) => `All of ${group}`,
+  emptyText: "No capabilities to grant",
 }
 
 function CapabilityPicker({
@@ -66,11 +78,11 @@ function CapabilityPicker({
   label,
   hideLabel = false,
   description,
-  riskyLabel = "Risky",
-  riskySummary = defaultRiskySummary,
-  groupLabel = defaultGroupLabel,
+  riskyLabel = capabilityPickerLabels.riskyLabel,
+  riskySummary = capabilityPickerLabels.riskySummary,
+  groupLabel = capabilityPickerLabels.groupLabel,
   error,
-  emptyText = "No capabilities to grant",
+  emptyText = capabilityPickerLabels.emptyText,
   disabled,
   className,
   ...props
@@ -115,7 +127,7 @@ function CapabilityPicker({
           >
             <div className="flex min-w-0 items-center gap-2.5">
               <Checkbox
-                aria-label={groupLabel(group)}
+                aria-label={groupLabel(group.label)}
                 checked={state}
                 onCheckedChange={() => setSelected(toggleGroup(group, selected))}
               />
@@ -162,7 +174,7 @@ function CapabilityPicker({
             className="flex min-w-0 items-start gap-1.5 rounded-lg bg-warn-soft p-2.5 text-xs text-warn [overflow-wrap:anywhere]"
           >
             <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-            <span className="min-w-0">{riskySummary(risky)}</span>
+            <span className="min-w-0">{riskySummary(risky.length, risky[0]?.label ?? "")}</span>
           </p>
         )}
       </div>

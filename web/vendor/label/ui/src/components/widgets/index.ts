@@ -22,7 +22,7 @@ export {
   type ActionValues,
 } from "./action-form-values"
 export { barcodePath, matrixPath, type ModuleMatrix } from "./code-matrix"
-export { maskNumber, updatedText } from "./format"
+export { maskNumber, updatedText, type UpdatedTextLabels } from "./format"
 export * from "./parse"
 export * from "./schema"
 export * from "./widget-view"

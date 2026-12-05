@@ -26,12 +26,23 @@ export interface CommitListProps extends Omit<ComponentProps<"div">, "children" 
   loadingMore?: boolean
   loading?: boolean
   empty?: ReactNode
+  emptyTitle?: string
   maxItems?: number
   notPushedLabel?: string
   loadMoreLabel?: string
 }
 
-const defaultEmpty = <Empty title="No commits yet" />
+export interface CommitListLabels {
+  emptyTitle: string
+  notPushedLabel: string
+  loadMoreLabel: string
+}
+
+export const commitListLabels: CommitListLabels = {
+  emptyTitle: "No commits yet",
+  notPushedLabel: "not pushed",
+  loadMoreLabel: "Load more",
+}
 
 function CommitList({
   label,
@@ -41,10 +52,11 @@ function CommitList({
   onLoadMore,
   loadingMore = false,
   loading = false,
-  empty = defaultEmpty,
+  empty,
+  emptyTitle = commitListLabels.emptyTitle,
   maxItems = 500,
-  notPushedLabel = "not pushed",
-  loadMoreLabel = "Load more",
+  notPushedLabel = commitListLabels.notPushedLabel,
+  loadMoreLabel = commitListLabels.loadMoreLabel,
   className,
   ...props
 }: CommitListProps) {
@@ -61,7 +73,7 @@ function CommitList({
   return (
     <div data-slot="commit-list" className={cn("grid min-w-0 gap-2", className)} {...props}>
       {shown.length === 0 ? (
-        empty
+        (empty ?? <Empty title={emptyTitle} />)
       ) : (
         <ol aria-label={label} className="grid min-w-0">
           {shown.map((commit, index) => {

@@ -21,19 +21,31 @@ export interface ToolCallData {
   defaultOpen?: boolean
 }
 
-export const defaultToolStatusLabels: Record<ToolCallStatus, string> = {
-  running: "Running",
-  ok: "Done",
-  error: "Failed",
-  waiting: "Waiting",
-}
-
 const statusIcons = {
   running: <LoaderCircle aria-hidden className="text-agent motion-safe:animate-spin" />,
   ok: <CircleCheck aria-hidden className="text-ok" />,
   error: <CircleAlert aria-hidden className="text-danger" />,
   waiting: <Clock aria-hidden className="text-warn" />,
 } as const
+
+export interface ToolCallLabels {
+  argsLabel: string
+  resultLabel: string
+  errorLabel: string
+  statusLabels: Record<ToolCallStatus, string>
+}
+
+export const toolCallLabels: ToolCallLabels = {
+  argsLabel: "Arguments",
+  resultLabel: "Result",
+  errorLabel: "Error",
+  statusLabels: {
+    running: "Running",
+    ok: "Done",
+    error: "Failed",
+    waiting: "Waiting",
+  },
+}
 
 export interface ToolCallProps extends Omit<ComponentProps<"div">, "children">, ToolCallData {
   open?: boolean
@@ -60,9 +72,9 @@ function ToolCall({
   defaultOpen = false,
   onOpenChange,
   statusLabels,
-  argsLabel = "Arguments",
-  resultLabel = "Result",
-  errorLabel = "Error",
+  argsLabel = toolCallLabels.argsLabel,
+  resultLabel = toolCallLabels.resultLabel,
+  errorLabel = toolCallLabels.errorLabel,
   limits,
   maxLines = 200,
   footer,
@@ -71,7 +83,7 @@ function ToolCall({
 }: ToolCallProps) {
   const [open, setOpen] = useControllable(openProp, defaultOpen, onOpenChange)
   const bodyId = useId()
-  const statusLabel = statusLabels?.[status] ?? defaultToolStatusLabels[status]
+  const statusLabel = statusLabels?.[status] ?? toolCallLabels.statusLabels[status]
   const argsText = open && args !== undefined ? toolJson(args, limits).text : ""
   const resultText = open && result !== undefined ? toolJson(result, limits).text : ""
 

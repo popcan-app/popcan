@@ -24,7 +24,7 @@ export interface LineCardLabels {
   release: string
 }
 
-export const defaultLineCardLabels: LineCardLabels = {
+export const lineCardLabels: LineCardLabels = {
   enabled: (label) => `Line ${label}`,
   paused: "Paused",
   routing: "Routing",
@@ -88,7 +88,7 @@ function LineCard({
   className,
   ...props
 }: LineCardProps) {
-  const labels = { ...defaultLineCardLabels, ...labelOverrides }
+  const labels = { ...lineCardLabels, ...labelOverrides }
   const shownNumber = previewText(number, 120)
   const shownLabel = previewText(label, 120)
   const keyedCapabilities = capabilities.map((capability, index) => ({ capability, key: `${index}:${capability}` }))

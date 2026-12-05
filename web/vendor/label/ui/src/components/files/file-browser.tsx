@@ -37,9 +37,15 @@ export interface FileBrowserLabels {
   folder: string
   previousPage: string
   nextPage: string
+  madeByText: (actor: FileActor) => string
+  selectText: (entry: FileEntry) => string
+  empty: string
+  filteredEmpty: string
+  rangeText: (range: { from: string; to: string; total: string }) => string
+  cappedText: (range: { shown: string; total: string }) => string
 }
 
-export const defaultFileBrowserLabels: FileBrowserLabels = {
+export const fileBrowserLabels: FileBrowserLabels = {
   name: "Name",
   size: "Size",
   modified: "Modified",
@@ -48,6 +54,12 @@ export const defaultFileBrowserLabels: FileBrowserLabels = {
   folder: "Folder",
   previousPage: "Previous page",
   nextPage: "Next page",
+  madeByText: (actor) => `Made by ${actor.label}`,
+  selectText: (entry) => `Select ${entry.name}`,
+  empty: "No files",
+  filteredEmpty: "No matches",
+  rangeText: ({ from, to, total }) => `${from}–${to} of ${total}`,
+  cappedText: ({ shown, total }) => `Showing ${shown} of ${total}`,
 }
 
 export interface FilePaging {
@@ -84,14 +96,6 @@ export interface FileListProps extends FileViewProps {
   onSortChange?: (sort: SortState | null) => void
 }
 
-function defaultMadeBy(actor: FileActor) {
-  return `Made by ${actor.label}`
-}
-
-function defaultSelectText(entry: FileEntry) {
-  return `Select ${entry.name}`
-}
-
 function openOnEnter(entry: FileEntry, onOpen: ((entry: FileEntry) => void) | undefined) {
   return (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "Enter" || entry.kind !== "folder" || !onOpen) return
@@ -102,7 +106,7 @@ function openOnEnter(entry: FileEntry, onOpen: ((entry: FileEntry) => void) | un
 
 const sortIcons = { ascending: ArrowUp, descending: ArrowDown, none: ChevronsUpDown } as const
 
-const listColumns: readonly { id: FileSortColumn; label: keyof FileBrowserLabels; end?: boolean }[] = [
+const listColumns: readonly { id: FileSortColumn; label: "name" | "size" | "modified"; end?: boolean }[] = [
   { id: "name", label: "name" },
   { id: "size", label: "size", end: true },
   { id: "modified", label: "modified" },
@@ -122,8 +126,8 @@ function FileList({
   now,
   offsetMinutes,
   formatDate,
-  madeByText = defaultMadeBy,
-  selectText = defaultSelectText,
+  madeByText,
+  selectText,
   actions,
   loading = false,
   labels,
@@ -132,7 +136,9 @@ function FileList({
   className,
   ...props
 }: FileListProps) {
-  const text = { ...defaultFileBrowserLabels, ...labels }
+  const text = { ...fileBrowserLabels, ...labels }
+  const madeBy = madeByText ?? text.madeByText
+  const selectLabel = selectText ?? text.selectText
   const checkable = onCheckedIdsChange !== undefined
   const checked = checkedIds ?? []
   const chosen = new Set(checked)
@@ -235,7 +241,7 @@ function FileList({
                     {checkable && (
                       <td className="h-10 ps-1.5 pe-1 align-middle">
                         <Checkbox
-                          aria-label={selectText(entry)}
+                          aria-label={selectLabel(entry)}
                           checked={isChecked}
                           onCheckedChange={(value) =>
                             onCheckedIdsChange?.(toggleOne(checked, entry.id, value === true))
@@ -261,7 +267,7 @@ function FileList({
                         <span className="min-w-0 truncate" dir="auto" title={entry.name}>
                           {entry.name}
                         </span>
-                        {entry.madeBy && <FileActorIcon actor={entry.madeBy} label={madeByText(entry.madeBy)} />}
+                        {entry.madeBy && <FileActorIcon actor={entry.madeBy} label={madeBy(entry.madeBy)} />}
                         {entry.sensitive && <Tag tone="warn">{text.sensitive}</Tag>}
                       </button>
                     </td>
@@ -298,7 +304,7 @@ function FileGrid({
   offsetMinutes: _offsetMinutes,
   formatDate: _formatDate,
   madeByText: _madeByText,
-  selectText = defaultSelectText,
+  selectText,
   actions,
   loading = false,
   labels,
@@ -309,7 +315,8 @@ function FileGrid({
   onKeyDown,
   ...props
 }: FileGridProps) {
-  const text = { ...defaultFileBrowserLabels, ...labels }
+  const text = { ...fileBrowserLabels, ...labels }
+  const selectLabel = selectText ?? text.selectText
   const checkable = onCheckedIdsChange !== undefined
   const checked = checkedIds ?? []
   const chosen = new Set(checked)
@@ -436,7 +443,7 @@ function FileGrid({
                     )}
                   >
                     <Checkbox
-                      aria-label={selectText(entry)}
+                      aria-label={selectLabel(entry)}
                       checked={isChecked}
                       tabIndex={isActive ? 0 : -1}
                       onCheckedChange={(value) => onCheckedIdsChange?.(toggleOne(checked, entry.id, value === true))}
@@ -469,17 +476,6 @@ export interface FileBrowserProps extends FileListProps {
   cappedText?: (range: { shown: string; total: string }) => string
 }
 
-const defaultEmpty = <Empty title="No files" />
-const defaultFilteredEmpty = <Empty title="No matches" />
-
-function defaultRange({ from, to, total }: { from: string; to: string; total: string }) {
-  return `${from}–${to} of ${total}`
-}
-
-function defaultCapped({ shown, total }: { shown: string; total: string }) {
-  return `Showing ${shown} of ${total}`
-}
-
 function FileBrowser({
   view = "list",
   entries,
@@ -488,20 +484,22 @@ function FileBrowser({
   sort,
   paging,
   maxItems = 500,
-  empty = defaultEmpty,
-  filteredEmpty = defaultFilteredEmpty,
+  empty,
+  filteredEmpty,
   asleep,
   error,
   loading = false,
-  rangeText = defaultRange,
-  cappedText = defaultCapped,
+  rangeText,
+  cappedText,
   labels,
   columns,
   pageRows: gridPageRows,
   className,
   ...props
 }: FileBrowserProps) {
-  const text = { ...defaultFileBrowserLabels, ...labels }
+  const text = { ...fileBrowserLabels, ...labels }
+  const range = rangeText ?? text.rangeText
+  const capped = cappedText ?? text.cappedText
   const visible = filterFiles(entries, { query, showSystem })
   const sorted = sortFiles(visible, sort)
   const cap = Number.isFinite(maxItems) ? Math.max(0, Math.floor(maxItems)) : 500
@@ -539,10 +537,10 @@ function FileBrowser({
         </div>
       ) : state === "filtered" ? (
         <div aria-live="polite" className="min-w-0">
-          {filteredEmpty}
+          {filteredEmpty ?? <Empty title={text.filteredEmpty} />}
         </div>
       ) : state === "empty" ? (
-        <div className="min-w-0">{empty}</div>
+        <div className="min-w-0">{empty ?? <Empty title={text.empty} />}</div>
       ) : view === "grid" ? (
         <FileGrid {...shared} columns={columns} pageRows={gridPageRows} />
       ) : (
@@ -553,7 +551,7 @@ function FileBrowser({
           data-slot="file-browser-capped"
           className="min-h-6 min-w-0 truncate px-1.5 text-xs text-muted-foreground tabular-nums"
         >
-          {cappedText({ shown: formatCount(rows.length), total: formatCount(pageRows.length) })}
+          {capped({ shown: formatCount(rows.length), total: formatCount(pageRows.length) })}
         </p>
       )}
       {info && paging && info.pageCount > 1 && state === "ready" && (
@@ -562,7 +560,7 @@ function FileBrowser({
           className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 px-1.5 text-xs text-muted-foreground"
         >
           <span aria-live="polite" className="min-w-0 flex-1 truncate tabular-nums">
-            {rangeText({ from: formatCount(info.from), to: formatCount(info.to), total: formatCount(info.total) })}
+            {range({ from: formatCount(info.from), to: formatCount(info.to), total: formatCount(info.total) })}
           </span>
           <IconButton
             size="sm"

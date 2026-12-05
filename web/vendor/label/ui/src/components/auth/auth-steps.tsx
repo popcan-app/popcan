@@ -18,12 +18,24 @@ export interface AuthStepsProps extends Omit<ComponentProps<"ol">, "children"> {
   orientation?: "vertical" | "horizontal"
 }
 
+export interface AuthStepsLabels {
+  label: string
+  completeLabel: string
+  currentLabel: string
+}
+
+export const authStepsLabels: AuthStepsLabels = {
+  label: "Progress",
+  completeLabel: "Done",
+  currentLabel: "Current step",
+}
+
 function AuthSteps({
   steps,
   current,
-  label = "Progress",
-  completeLabel = "Done",
-  currentLabel = "Current step",
+  label = authStepsLabels.label,
+  completeLabel = authStepsLabels.completeLabel,
+  currentLabel = authStepsLabels.currentLabel,
   orientation = "vertical",
   className,
   ...props
@@ -94,15 +106,31 @@ function AuthSteps({
   )
 }
 
+export interface SetupStepsLabels {
+  label: string
+}
+
+export const setupStepsLabels: SetupStepsLabels = {
+  label: "Setup progress",
+}
+
 export type SetupStepsProps = AuthStepsProps
 
-function SetupSteps({ label = "Setup progress", ...props }: SetupStepsProps) {
+function SetupSteps({ label = setupStepsLabels.label, ...props }: SetupStepsProps) {
   return <AuthSteps data-flow="setup" label={label} {...props} />
+}
+
+export interface RecoverStepsLabels {
+  label: string
+}
+
+export const recoverStepsLabels: RecoverStepsLabels = {
+  label: "Recovery progress",
 }
 
 export type RecoverStepsProps = AuthStepsProps
 
-function RecoverSteps({ label = "Recovery progress", ...props }: RecoverStepsProps) {
+function RecoverSteps({ label = recoverStepsLabels.label, ...props }: RecoverStepsProps) {
   return <AuthSteps data-flow="recover" label={label} {...props} />
 }
 

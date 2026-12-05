@@ -8,14 +8,6 @@ export const gitStatusLetters: Record<GitFileStatus, string> = {
   untracked: "U",
 }
 
-export const gitStatusLabels: Record<GitFileStatus, string> = {
-  added: "Added",
-  modified: "Modified",
-  deleted: "Deleted",
-  renamed: "Renamed",
-  untracked: "Untracked",
-}
-
 function pad(value: number): string {
   return String(value).padStart(2, "0")
 }
@@ -72,9 +64,15 @@ function safeCount(value: number): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
 }
 
-export function aheadBehindText(ahead: number, behind: number): string {
+export interface SyncLabels {
+  ahead: (count: number) => string
+  behind: (count: number) => string
+  upToDate: string
+}
+
+export function aheadBehindText(ahead: number, behind: number, labels: SyncLabels): string {
   const parts: string[] = []
-  if (safeCount(ahead) > 0) parts.push(`${safeCount(ahead)} ahead`)
-  if (safeCount(behind) > 0) parts.push(`${safeCount(behind)} behind`)
-  return parts.length > 0 ? parts.join(", ") : "up to date"
+  if (safeCount(ahead) > 0) parts.push(labels.ahead(safeCount(ahead)))
+  if (safeCount(behind) > 0) parts.push(labels.behind(safeCount(behind)))
+  return parts.length > 0 ? parts.join(", ") : labels.upToDate
 }

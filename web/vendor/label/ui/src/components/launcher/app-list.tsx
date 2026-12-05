@@ -89,6 +89,14 @@ export interface AppListItemProps extends Omit<ComponentProps<"button">, "childr
   size?: string
 }
 
+export interface AppListItemLabels {
+  runningLabel: string
+}
+
+export const appListItemLabels: AppListItemLabels = {
+  runningLabel: "Running",
+}
+
 function AppListItem({
   name,
   packageName,
@@ -98,7 +106,7 @@ function AppListItem({
   selected = false,
   badges,
   running = false,
-  runningLabel = "Running",
+  runningLabel = appListItemLabels.runningLabel,
   size,
   className,
   ...props

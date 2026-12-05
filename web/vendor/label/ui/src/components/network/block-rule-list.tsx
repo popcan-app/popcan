@@ -28,7 +28,7 @@ export interface BlockRuleListLabels {
   errors: Record<RuleErrorCode, string>
 }
 
-export const defaultBlockRuleListLabels: BlockRuleListLabels = {
+export const blockRuleListLabels: BlockRuleListLabels = {
   list: "Blocked domains",
   pattern: "Domain",
   patternHint: "example.com or *.example.com",
@@ -64,7 +64,7 @@ function BlockRuleList({
   className,
   ...props
 }: BlockRuleListProps) {
-  const labels = { ...defaultBlockRuleListLabels, ...labelOverrides }
+  const labels = { ...blockRuleListLabels, ...labelOverrides }
   const [draft, setDraft] = useState("")
   const [problem, setProblem] = useState<RuleErrorCode | null>(null)
   const cap = Math.max(0, Math.floor(Number.isFinite(maxItems) ? maxItems : 0))

@@ -56,8 +56,20 @@ const itemSelector = '[data-slot="message-list-item"]'
 
 const inboxIcon = <Inbox />
 
-function defaultAttachmentsLabel(count: number): string {
-  return count === 1 ? "1 attachment" : `${count} attachments`
+export interface MessageListLabels {
+  emptyTitle: string
+  unreadLabel: string
+  noSubjectLabel: string
+  loadingLabel: string
+  attachmentsLabel: (count: number) => string
+}
+
+export const messageListLabels: MessageListLabels = {
+  emptyTitle: "No messages",
+  unreadLabel: "Unread",
+  noSubjectLabel: "(no subject)",
+  loadingLabel: "Loading",
+  attachmentsLabel: (count) => (count === 1 ? "1 attachment" : `${count} attachments`),
 }
 
 interface ItemProps {
@@ -176,17 +188,17 @@ function MessageList({
   state = "ready",
   error,
   onRetry,
-  emptyTitle = "No messages",
+  emptyTitle = messageListLabels.emptyTitle,
   emptyDescription,
   hasMore = false,
   onLoadMore,
   loadingMore = false,
   loadMoreLabel,
   summary,
-  unreadLabel = "Unread",
-  noSubjectLabel = "(no subject)",
-  loadingLabel = "Loading",
-  attachmentsLabel = defaultAttachmentsLabel,
+  unreadLabel = messageListLabels.unreadLabel,
+  noSubjectLabel = messageListLabels.noSubjectLabel,
+  loadingLabel = messageListLabels.loadingLabel,
+  attachmentsLabel = messageListLabels.attachmentsLabel,
   leading = "dot",
   showSubject = true,
   maxItems = 200,

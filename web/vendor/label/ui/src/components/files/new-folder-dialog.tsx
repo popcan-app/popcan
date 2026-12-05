@@ -17,7 +17,7 @@ export interface NewFolderDialogLabels {
   exists: string
 }
 
-export const defaultNewFolderDialogLabels: NewFolderDialogLabels = {
+export const newFolderDialogLabels: NewFolderDialogLabels = {
   title: "New folder",
   name: "Name",
   placeholder: "Untitled folder",
@@ -106,7 +106,7 @@ function NewFolderDialog({
   size = "sm",
   ...props
 }: NewFolderDialogProps) {
-  const labels = { ...defaultNewFolderDialogLabels, ...labelOverrides }
+  const labels = { ...newFolderDialogLabels, ...labelOverrides }
   const formId = useId()
   return (
     <Dialog open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>

@@ -17,14 +17,6 @@ export interface TaskStep {
   tool?: ToolCallData
 }
 
-export const defaultTaskStepLabels: Record<TaskStepStatus, string> = {
-  done: "Done",
-  running: "Running",
-  failed: "Failed",
-  pending: "Not started",
-  skipped: "Skipped",
-}
-
 const markers = {
   done: { icon: <Check aria-hidden />, className: "bg-ok-soft text-ok" },
   running: {
@@ -36,6 +28,24 @@ const markers = {
   skipped: { icon: <Minus aria-hidden />, className: "bg-muted text-muted-foreground" },
 } as const
 
+export interface TaskTimelineLabels {
+  label: string
+  earlierLabel: (count: number) => string
+  statusLabels: Record<TaskStepStatus, string>
+}
+
+export const taskTimelineLabels: TaskTimelineLabels = {
+  label: "Steps",
+  earlierLabel: (count) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),
+  statusLabels: {
+    done: "Done",
+    running: "Running",
+    failed: "Failed",
+    pending: "Not started",
+    skipped: "Skipped",
+  },
+}
+
 export interface TaskTimelineProps extends Omit<ComponentProps<"div">, "children"> {
   steps: readonly TaskStep[]
   label?: string
@@ -46,16 +56,12 @@ export interface TaskTimelineProps extends Omit<ComponentProps<"div">, "children
   empty?: ReactNode
 }
 
-function defaultEarlier(count: number) {
-  return count === 1 ? "1 earlier step" : `${count} earlier steps`
-}
-
 function TaskTimeline({
   steps,
-  label = "Steps",
+  label = taskTimelineLabels.label,
   maxSteps = 100,
   onShowEarlier,
-  earlierLabel = defaultEarlier,
+  earlierLabel = taskTimelineLabels.earlierLabel,
   statusLabels,
   empty,
   className,
@@ -84,7 +90,7 @@ function TaskTimeline({
       <ol aria-label={label} className="grid min-w-0">
         {shown.map((step, index) => {
           const marker = markers[step.status]
-          const statusLabel = statusLabels?.[step.status] ?? defaultTaskStepLabels[step.status]
+          const statusLabel = statusLabels?.[step.status] ?? taskTimelineLabels.statusLabels[step.status]
           const lastStep = index === shown.length - 1
           return (
             <li

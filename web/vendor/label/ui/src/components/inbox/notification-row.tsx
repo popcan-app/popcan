@@ -28,6 +28,22 @@ export interface NotificationAction {
 
 const noActions: readonly NotificationAction[] = []
 
+export interface NotificationRowLabels {
+  unreadLabel: string
+  muteLabel: string
+  menuLabel: string
+  expandLabel: string
+  collapseLabel: string
+}
+
+export const notificationRowLabels: NotificationRowLabels = {
+  unreadLabel: "Unread",
+  muteLabel: "Mute this sender",
+  menuLabel: "More actions",
+  expandLabel: "Show more",
+  collapseLabel: "Show less",
+}
+
 export interface NotificationRowProps extends Omit<ComponentProps<"article">, "title" | "onSelect"> {
   title: string
   body?: string
@@ -74,19 +90,19 @@ function NotificationRow({
   level,
   levelLabel,
   unread = false,
-  unreadLabel = "Unread",
+  unreadLabel = notificationRowLabels.unreadLabel,
   selected = false,
   onSelect,
   actions = noActions,
   maxActions = 8,
   onMute,
-  muteLabel = "Mute this sender",
-  menuLabel = "More actions",
+  muteLabel = notificationRowLabels.muteLabel,
+  menuLabel = notificationRowLabels.menuLabel,
   expanded,
   defaultExpanded = false,
   onExpandedChange,
-  expandLabel = "Show more",
-  collapseLabel = "Show less",
+  expandLabel = notificationRowLabels.expandLabel,
+  collapseLabel = notificationRowLabels.collapseLabel,
   clampChars = 180,
   className,
   ...props

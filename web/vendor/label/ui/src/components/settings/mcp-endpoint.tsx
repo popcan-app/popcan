@@ -22,15 +22,25 @@ export interface McpEndpointProps extends Omit<ComponentProps<"section">, "title
   footer?: ReactNode
 }
 
+export interface McpEndpointLabels {
+  urlLabel: string
+  snippetsLabel: string
+}
+
+export const mcpEndpointLabels: McpEndpointLabels = {
+  urlLabel: "Endpoint address",
+  snippetsLabel: "Client setup",
+}
+
 function McpEndpoint({
   url,
-  urlLabel = "Endpoint address",
+  urlLabel = mcpEndpointLabels.urlLabel,
   title,
   description,
   onCopyUrl,
   urlCopied = false,
   snippets = noSnippets,
-  snippetsLabel = "Client setup",
+  snippetsLabel = mcpEndpointLabels.snippetsLabel,
   snippet,
   defaultSnippet,
   onSnippetChange,

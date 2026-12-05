@@ -2,25 +2,32 @@ import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import { backupDays, stripSummary, type BackupAttempt, type BackupDayCell, type BackupDayState } from "./strip"
 
-const stateWords: Record<BackupDayState, string> = {
-  ok: "backed up",
-  failed: "failed",
-  running: "running",
-  missing: "no backup",
+export interface BackupStripLabels {
+  dayName: (daysAgo: number) => string
+  states: Record<BackupDayState, string>
+  weekly: string
+  failedCount: (count: number) => string
 }
 
-function defaultDayLabel(cell: BackupDayCell): string {
-  const when = cell.daysAgo === 0 ? "Today" : cell.daysAgo === 1 ? "Yesterday" : `${cell.daysAgo} days ago`
-  const state = cell.state === "ok" && cell.weekly ? "weekly backup" : stateWords[cell.state]
-  const extra = cell.failed > 0 && cell.state !== "failed" ? `, ${cell.failed} failed` : ""
+export const backupStripLabels: BackupStripLabels = {
+  dayName: (daysAgo) => (daysAgo === 0 ? "Today" : daysAgo === 1 ? "Yesterday" : `${daysAgo} days ago`),
+  states: { ok: "backed up", failed: "failed", running: "running", missing: "no backup" },
+  weekly: "weekly backup",
+  failedCount: (count) => `${count} failed`,
+}
+
+function dayLabelOf(cell: BackupDayCell, labels: BackupStripLabels): string {
+  const when = labels.dayName(cell.daysAgo)
+  const state = cell.state === "ok" && cell.weekly ? labels.weekly : labels.states[cell.state]
+  const extra = cell.failed > 0 && cell.state !== "failed" ? `, ${labels.failedCount(cell.failed)}` : ""
   return `${when}: ${state}${extra}`
 }
 
-function defaultSummary(label: string, cells: readonly BackupDayCell[]): string {
+function summaryOf(label: string, cells: readonly BackupDayCell[], labels: BackupStripLabels): string {
   const counts = stripSummary(cells)
   const parts = (["ok", "failed", "running", "missing"] as const)
     .filter((state) => counts[state] > 0)
-    .map((state) => `${counts[state]} ${stateWords[state]}`)
+    .map((state) => `${counts[state]} ${labels.states[state]}`)
   return parts.length > 0 ? `${label}: ${parts.join(", ")}` : label
 }
 
@@ -47,6 +54,7 @@ export interface BackupStripProps extends Omit<ComponentProps<"div">, "children"
   selectedDay?: number | null
   onDayClick?: (cell: BackupDayCell) => void
   dayLabel?: (cell: BackupDayCell) => string
+  labels?: Partial<BackupStripLabels>
   disabled?: boolean
 }
 
@@ -57,12 +65,15 @@ function BackupStrip({
   days = 30,
   selectedDay,
   onDayClick,
-  dayLabel = defaultDayLabel,
+  dayLabel: dayLabelProp,
+  labels: labelOverrides,
   disabled = false,
   className,
   style,
   ...props
 }: BackupStripProps) {
+  const labels = { ...backupStripLabels, ...labelOverrides }
+  const dayLabel = dayLabelProp ?? ((cell: BackupDayCell) => dayLabelOf(cell, labels))
   const cells = backupDays(attempts, today, days)
   const selectable = selectedDay !== undefined
   const interactive = selectable || onDayClick !== undefined
@@ -73,7 +84,7 @@ function BackupStrip({
       <div
         data-slot="backup-strip"
         role="img"
-        aria-label={defaultSummary(label, cells)}
+        aria-label={summaryOf(label, cells, labels)}
         className={cn("grid h-5.5 min-w-0 items-center gap-0.75", className)}
         style={columns}
         {...props}
@@ -144,7 +155,9 @@ export interface BackupLegendProps extends Omit<ComponentProps<"ul">, "children"
   items?: readonly BackupLegendKey[]
 }
 
-const legendDefaults: Record<BackupLegendKey, string> = {
+export type BackupLegendLabels = Record<BackupLegendKey, string>
+
+export const backupLegendLabels: BackupLegendLabels = {
   ok: "Backed up",
   weekly: "Weekly",
   failed: "Failed",
@@ -172,7 +185,7 @@ function BackupLegend({ labels, items = legendOrder, className, ...props }: Back
       {items.map((key) => (
         <li key={key} data-state={key} className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden className={cn("block w-2.5 shrink-0 rounded-xs", legendMarks[key])} />
-          <span className="truncate">{labels?.[key] ?? legendDefaults[key]}</span>
+          <span className="truncate">{labels?.[key] ?? backupLegendLabels[key]}</span>
         </li>
       ))}
     </ul>

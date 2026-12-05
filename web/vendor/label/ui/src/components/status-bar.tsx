@@ -1,11 +1,19 @@
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../lib/utils"
 
+export interface StatusBarLabels {
+  label: string
+}
+
+export const statusBarLabels: StatusBarLabels = {
+  label: "Status",
+}
+
 export interface StatusBarProps extends ComponentProps<"footer"> {
   label?: string
 }
 
-function StatusBar({ label = "Status", className, ...props }: StatusBarProps) {
+function StatusBar({ label = statusBarLabels.label, className, ...props }: StatusBarProps) {
   return (
     <footer
       data-slot="status-bar"

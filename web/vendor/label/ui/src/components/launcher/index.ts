@@ -3,18 +3,20 @@ export {
   AppList,
   AppListGroup,
   AppListItem,
+  appListItemLabels,
+  type AppListItemLabels,
   type AppListGroupProps,
   type AppListItemProps,
   type AppListProps,
 } from "./app-list"
 export { nextTile, type GridKey, type TileRect } from "./grid-nav"
 export {
-  defaultLauncherEditorLabels,
   LauncherEditor,
+  launcherEditorLabels,
   type LauncherEditorLabels,
   type LauncherEditorProps,
 } from "./launcher-editor"
-export { LauncherGrid, type LauncherGridProps, type LauncherGridVariant } from "./launcher-grid"
+export { LauncherGrid, launcherGridLabels, type LauncherGridProps, type LauncherGridVariant } from "./launcher-grid"
 export {
   canMove,
   capSections,
@@ -39,10 +41,4 @@ export {
   type AppColor,
   type AppTone,
 } from "./tint"
-export {
-  defaultLauncherLabels,
-  tileActions,
-  type LauncherHandlers,
-  type LauncherLabels,
-  type TileAction,
-} from "./tile-actions"
+export { tileActions, type LauncherHandlers, type LauncherLabels, type TileAction } from "./tile-actions"

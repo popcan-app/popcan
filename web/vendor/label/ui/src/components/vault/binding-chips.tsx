@@ -27,12 +27,18 @@ export interface BindingItem {
 
 const maxRendered = 200
 
-function defaultRemoveLabel(label: string) {
-  return `Remove ${label}`
+export interface BindingChipsLabels {
+  empty: string
+  removeLabel: (label: string) => string
+  showMoreLabel: (count: number) => string
+  showLessLabel: string
 }
 
-function defaultShowMoreLabel(hidden: number) {
-  return `${hidden} more`
+export const bindingChipsLabels: BindingChipsLabels = {
+  empty: "No bindings",
+  removeLabel: (label) => `Remove ${label}`,
+  showMoreLabel: (count) => `${count} more`,
+  showLessLabel: "Show less",
 }
 
 export interface BindingChipsProps extends Omit<ComponentProps<"div">, "children"> {
@@ -57,14 +63,14 @@ function BindingChips({
   onRemove,
   disabled = false,
   action,
-  empty = "No bindings",
+  empty = bindingChipsLabels.empty,
   maxItems = 12,
   expanded,
   defaultExpanded = false,
   onExpandedChange,
-  removeLabel = defaultRemoveLabel,
-  showMoreLabel = defaultShowMoreLabel,
-  showLessLabel = "Show less",
+  removeLabel = bindingChipsLabels.removeLabel,
+  showMoreLabel = bindingChipsLabels.showMoreLabel,
+  showLessLabel = bindingChipsLabels.showLessLabel,
   className,
   ...props
 }: BindingChipsProps) {

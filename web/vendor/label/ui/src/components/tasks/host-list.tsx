@@ -3,7 +3,7 @@ import { useId, useState, type ComponentProps, type FormEvent } from "react"
 import { cn } from "../../lib/utils"
 import { Button, IconButton } from "../button"
 import { Input } from "../input"
-import { checkNewHost, defaultHostErrorText, type HostErrorCode } from "./host"
+import { checkNewHost, MAX_HOST_LENGTH, type HostErrorCode } from "./host"
 
 export interface HostListLabels {
   input: string
@@ -12,15 +12,29 @@ export interface HostListLabels {
   remove: (host: string) => string
   empty: string
   count: (count: number, max: number) => string
+  errorText: Record<HostErrorCode, string>
 }
 
-export const defaultHostListLabels: HostListLabels = {
+export const hostListLabels: HostListLabels = {
   input: "Host",
   placeholder: "example.com",
   add: "Add",
   remove: (host) => `Remove ${host}`,
   empty: "No hosts allowed yet.",
   count: (count, max) => `${count} of ${max}`,
+  errorText: {
+    empty: "Enter a host name.",
+    tooLong: `Use at most ${MAX_HOST_LENGTH} characters.`,
+    scheme: "Leave out the scheme: enter example.com, not https://example.com.",
+    path: "Enter only the host name, without a path, query or fragment.",
+    port: "Leave out the port.",
+    userinfo: "Leave out the user name.",
+    characters: "Use only letters, digits, hyphens and dots. Write international names in their xn-- form.",
+    label: "Each part between dots needs 1 to 63 characters and cannot start or end with a hyphen.",
+    ip: "Enter a host name, not an IP address.",
+    duplicate: "This host is already on the list.",
+    limit: "The list is full. Remove a host first.",
+  },
 }
 
 export interface HostListProps extends Omit<ComponentProps<"div">, "children"> {
@@ -48,8 +62,8 @@ function HostList({
   className,
   ...props
 }: HostListProps) {
-  const text = { ...defaultHostListLabels, ...labels }
-  const messages = { ...defaultHostErrorText, ...errorText }
+  const text = { ...hostListLabels, ...labels }
+  const messages = { ...hostListLabels.errorText, ...labels?.errorText, ...errorText }
   const [draft, setDraft] = useState("")
   const [error, setError] = useState<HostErrorCode | null>(null)
   const base = useId()

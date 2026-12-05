@@ -8,15 +8,7 @@ import { InlineConfirm } from "../inline-confirm"
 import { LoadError } from "../load-error"
 import { Skeleton } from "../skeleton"
 import { Tag } from "../tag"
-import {
-  capabilitiesOf,
-  defaultRelativeText,
-  formatAgo,
-  formatExpiry,
-  isExpired,
-  type CapabilityDef,
-  type RelativeText,
-} from "./settings"
+import { capabilitiesOf, formatAgo, formatExpiry, isExpired, type CapabilityDef, type RelativeText } from "./settings"
 import { SettingsIcon } from "./settings-layout"
 
 const keyIcon = <KeyRound />
@@ -62,9 +54,11 @@ export interface TokenListText {
   actions: string
   allDevices: string
   nothing: string
+  label: string
+  relativeText: RelativeText
 }
 
-export const defaultTokenListText: TokenListText = {
+export const tokenListLabels: TokenListText = {
   revoke: "Revoke",
   revokeQuestion: (name) => `Revoke ${name}? It stops working at once.`,
   cancel: "Cancel",
@@ -86,6 +80,19 @@ export const defaultTokenListText: TokenListText = {
   actions: "Actions",
   allDevices: "All",
   nothing: "Nothing",
+  label: "Tokens",
+  relativeText: {
+    never: "Never",
+    justNow: "Just now",
+    minutesAgo: (count) => `${count} min ago`,
+    hoursAgo: (count) => `${count} h ago`,
+    daysAgo: (count) => `${count} d ago`,
+    noExpiry: "Never expires",
+    expired: "Expired",
+    expiresInMinutes: (count) => `Expires in ${count} min`,
+    expiresInHours: (count) => `Expires in ${count} h`,
+    expiresInDays: (count) => `Expires in ${count} d`,
+  },
 }
 
 export type TokenListLayout = "list" | "table"
@@ -149,7 +156,7 @@ function TokenList({
   tokens,
   capabilities,
   now,
-  label = "Tokens",
+  label: labelProp,
   title,
   action,
   layout = "list",
@@ -167,8 +174,9 @@ function TokenList({
   className,
   ...props
 }: TokenListProps) {
-  const text = { ...defaultTokenListText, ...overrides }
-  const relative = { ...defaultRelativeText, ...relativeText }
+  const text = { ...tokenListLabels, ...overrides }
+  const relative = { ...text.relativeText, ...relativeText }
+  const label = labelProp ?? text.label
   const info = paging ? pageInfo(paging.page, paging.pageSize, paging.total) : null
   const cap = Math.max(0, Math.floor(Number.isFinite(maxItems) ? maxItems : 0))
   const rows = tokens.slice(0, info ? Math.min(cap, Math.max(1, Math.floor(paging?.pageSize ?? cap))) : cap)

@@ -29,7 +29,13 @@ export interface DialpadProps extends Omit<ComponentProps<"div">, "children"> {
   label?: string
 }
 
-function Dialpad({ onDigit, disabled = false, label = "Keypad", className, ...props }: DialpadProps) {
+export interface DialpadLabels {
+  label: string
+}
+
+export const dialpadLabels: DialpadLabels = { label: "Keypad" }
+
+function Dialpad({ onDigit, disabled = false, label = dialpadLabels.label, className, ...props }: DialpadProps) {
   return (
     <div
       data-slot="dialpad"
@@ -67,7 +73,25 @@ const icons = {
 
 export type CallStatus = "idle" | "ringing" | "connecting" | "active" | "held" | "ended"
 
-export const defaultCallLabels = {
+export interface CallViewLabels {
+  ringing: string
+  connecting: string
+  active: string
+  held: string
+  ended: string
+  call: string
+  answer: string
+  decline: string
+  hangUp: string
+  mute: string
+  hold: string
+  speaker: string
+  keypad: string
+  number: string
+  erase: string
+}
+
+export const callViewLabels: CallViewLabels = {
   ringing: "Incoming call",
   connecting: "Calling…",
   active: "On call",
@@ -84,8 +108,6 @@ export const defaultCallLabels = {
   number: "Number",
   erase: "Delete last digit",
 }
-
-export type CallLabels = typeof defaultCallLabels
 
 export interface CallViewProps extends Omit<ComponentProps<"section">, "children"> {
   status: CallStatus
@@ -106,7 +128,7 @@ export interface CallViewProps extends Omit<ComponentProps<"section">, "children
   speaker?: boolean
   onSpeakerChange?: (speaker: boolean) => void
   onHeldChange?: (held: boolean) => void
-  labels?: Partial<CallLabels>
+  labels?: Partial<CallViewLabels>
 }
 
 interface ToggleProps {
@@ -133,7 +155,7 @@ function CallToggle({ icon, label, pressed, disabled, onToggle }: ToggleProps) {
   )
 }
 
-function statusText(status: CallStatus, labels: CallLabels): string {
+function statusText(status: CallStatus, labels: CallViewLabels): string {
   return status === "idle" ? "" : labels[status]
 }
 
@@ -160,7 +182,7 @@ function CallView({
   className,
   ...props
 }: CallViewProps) {
-  const labels = { ...defaultCallLabels, ...labelOverrides }
+  const labels = { ...callViewLabels, ...labelOverrides }
   const [keypad, setKeypad] = useState(false)
   const dialId = useId()
   const shownName = name ? previewText(name, 200) : ""

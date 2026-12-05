@@ -40,7 +40,7 @@ export interface CsvImportProps extends Omit<ComponentProps<"div">, "children"> 
   skipLabel?: string
   importLabel?: string
   resetLabel?: string
-  columnLabel?: (index: number) => string
+  columnLabel?: (column: number) => string
   mapLabel?: (column: string) => string
   missingLabel?: (fields: string) => string
   rowsLabel?: (shown: number, total: number) => string
@@ -50,20 +50,30 @@ const noRows: readonly (readonly string[])[] = []
 const noMapping: readonly (string | null)[] = []
 const skipValue = "__skip__"
 
-function defaultColumn(index: number) {
-  return `Column ${index + 1}`
+export interface CsvImportLabels {
+  dropTitle: string
+  previewLabel: string
+  headerLabel: string
+  skipLabel: string
+  importLabel: string
+  resetLabel: string
+  columnLabel: (column: number) => string
+  mapLabel: (column: string) => string
+  missingLabel: (fields: string) => string
+  rowsLabel: (shown: number, total: number) => string
 }
 
-function defaultMap(column: string) {
-  return `Import ${column} as`
-}
-
-function defaultMissing(fields: string) {
-  return `Choose a column for ${fields}`
-}
-
-function defaultRows(shown: number, total: number) {
-  return `First ${shown} of ${total} rows`
+export const csvImportLabels: CsvImportLabels = {
+  dropTitle: "Drop a CSV file here",
+  previewLabel: "Preview",
+  headerLabel: "First row is a header",
+  skipLabel: "Skip",
+  importLabel: "Import",
+  resetLabel: "Choose another file",
+  columnLabel: (column) => `Column ${column}`,
+  mapLabel: (column) => `Import ${column} as`,
+  missingLabel: (fields) => `Choose a column for ${fields}`,
+  rowsLabel: (shown, total) => `First ${shown} of ${total} rows`,
 }
 
 function CsvImport({
@@ -87,23 +97,23 @@ function CsvImport({
   maxSize = 5_000_000,
   maxPreviewRows = 5,
   maxColumns = 32,
-  dropTitle = "Drop a CSV file here",
+  dropTitle = csvImportLabels.dropTitle,
   dropDescription,
-  previewLabel = "Preview",
-  headerLabel = "First row is a header",
-  skipLabel = "Skip",
-  importLabel = "Import",
-  resetLabel = "Choose another file",
-  columnLabel = defaultColumn,
-  mapLabel = defaultMap,
-  missingLabel = defaultMissing,
-  rowsLabel = defaultRows,
+  previewLabel = csvImportLabels.previewLabel,
+  headerLabel = csvImportLabels.headerLabel,
+  skipLabel = csvImportLabels.skipLabel,
+  importLabel = csvImportLabels.importLabel,
+  resetLabel = csvImportLabels.resetLabel,
+  columnLabel = csvImportLabels.columnLabel,
+  mapLabel = csvImportLabels.mapLabel,
+  missingLabel = csvImportLabels.missingLabel,
+  rowsLabel = csvImportLabels.rowsLabel,
   className,
   ...props
 }: CsvImportProps) {
   const missingId = useId()
   const width = Math.min(Math.max(0, columns ?? rows.reduce((most, row) => Math.max(most, row.length), 0)), maxColumns)
-  const headers = columnHeaders(rows, width, hasHeader, columnLabel)
+  const headers = columnHeaders(rows, width, hasHeader, (index) => columnLabel(index + 1))
   const body = rows.slice(hasHeader ? 1 : 0).slice(0, Math.max(0, maxPreviewRows))
   const total = totalRows ?? Math.max(0, rows.length - (hasHeader ? 1 : 0))
   const missing = missingFields(fields, mapping.slice(0, width))

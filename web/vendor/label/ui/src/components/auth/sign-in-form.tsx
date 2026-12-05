@@ -42,6 +42,26 @@ function readCredentials(event: FormEvent<HTMLFormElement>): PasswordCredentials
   }
 }
 
+export interface SignInFormLabels {
+  passkeyLabel: string
+  passwordLabel: string
+  usernameLabel: string
+  submitLabel: string
+  usePasswordLabel: string
+  usePasskeyLabel: string
+}
+
+export const signInFormLabels: SignInFormLabels = {
+  passkeyLabel: "Sign in with a passkey",
+  passwordLabel: "Password",
+  usernameLabel: "Username",
+  submitLabel: "Sign in",
+  usePasswordLabel: "Use a password instead",
+  usePasskeyLabel: "Use a passkey instead",
+}
+
+const { usePasswordLabel: passwordSwitchDefault, usePasskeyLabel: passkeySwitchDefault } = signInFormLabels
+
 function SignInForm({
   onPasskey,
   onPasswordSubmit,
@@ -53,12 +73,12 @@ function SignInForm({
   passkeyUnavailable,
   showUsername = false,
   defaultUsername,
-  passkeyLabel = "Sign in with a passkey",
-  passwordLabel = "Password",
-  usernameLabel = "Username",
-  submitLabel = "Sign in",
-  usePasswordLabel = "Use a password instead",
-  usePasskeyLabel = "Use a passkey instead",
+  passkeyLabel = signInFormLabels.passkeyLabel,
+  passwordLabel = signInFormLabels.passwordLabel,
+  usernameLabel = signInFormLabels.usernameLabel,
+  submitLabel = signInFormLabels.submitLabel,
+  usePasswordLabel: passwordSwitchLabel = passwordSwitchDefault,
+  usePasskeyLabel: passkeySwitchLabel = passkeySwitchDefault,
   className,
   ...props
 }: SignInFormProps) {
@@ -146,7 +166,7 @@ function SignInForm({
           onClick={() => setCurrent(showPassword ? "passkey" : "password")}
         >
           {showPassword ? <Fingerprint aria-hidden /> : <KeyRound aria-hidden />}
-          <span className="truncate">{showPassword ? usePasskeyLabel : usePasswordLabel}</span>
+          <span className="truncate">{showPassword ? passkeySwitchLabel : passwordSwitchLabel}</span>
         </Button>
       )}
     </div>

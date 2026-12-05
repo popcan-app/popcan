@@ -13,7 +13,6 @@ export interface KpiDelta {
   text?: string
 }
 
-const directionWords: Record<DeltaDirection, string> = { up: "Up", down: "Down", flat: "No change" }
 const directionIcons = { up: ArrowUpRight, down: ArrowDownRight, flat: ArrowRight } as const
 
 const toneText: Record<KpiTone, string> = {
@@ -111,9 +110,18 @@ export interface KpiTileProps extends Omit<ComponentProps<"section">, "children"
   delta?: KpiDelta
   trend?: readonly number[]
   trendLabel?: string
+  directionLabels?: Partial<Record<DeltaDirection, string>>
   tone?: KpiTone
   loading?: boolean
   children?: ReactNode
+}
+
+export interface KpiTileLabels {
+  directionLabels: Record<DeltaDirection, string>
+}
+
+export const kpiTileLabels: KpiTileLabels = {
+  directionLabels: { up: "Up", down: "Down", flat: "No change" },
 }
 
 function KpiTile({
@@ -123,6 +131,7 @@ function KpiTile({
   delta,
   trend,
   trendLabel,
+  directionLabels,
   tone = "primary",
   loading = false,
   className,
@@ -172,7 +181,9 @@ function KpiTile({
               )}
             >
               <DeltaIcon aria-hidden className="size-3.5 shrink-0 rtl:-scale-x-100" />
-              <span className="sr-only">{delta.text ?? directionWords[delta.direction]}</span>
+              <span className="sr-only">
+                {delta.text ?? directionLabels?.[delta.direction] ?? kpiTileLabels.directionLabels[delta.direction]}
+              </span>
               <span dir="auto" className="truncate">
                 {delta.value}
               </span>

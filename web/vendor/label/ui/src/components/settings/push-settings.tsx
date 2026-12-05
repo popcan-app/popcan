@@ -31,7 +31,7 @@ export interface PushSettingsText {
   unsupported: string
 }
 
-export const defaultPushSettingsText: PushSettingsText = {
+export const pushSettingsLabels: PushSettingsText = {
   askTitle: "Allow notifications in this browser",
   askDescription: "The browser asks once. You can change it later in its site settings.",
   ask: "Allow",
@@ -60,7 +60,7 @@ function PushSettings({
   className,
   ...props
 }: PushSettingsProps) {
-  const text = { ...defaultPushSettingsText, ...overrides }
+  const text = { ...pushSettingsLabels, ...overrides }
   const blocked = permission === "denied" || permission === "unsupported"
   return (
     <div

@@ -34,13 +34,11 @@ export interface CopyMoveDialogLabels {
   errorTitle: string
 }
 
-function defaultTitle(mode: TransferMode, count: number) {
-  const verb = mode === "copy" ? "Copy" : "Move"
-  return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`
-}
-
-export const defaultCopyMoveDialogLabels: CopyMoveDialogLabels = {
-  title: defaultTitle,
+export const copyMoveDialogLabels: CopyMoveDialogLabels = {
+  title: (mode, count) => {
+    const verb = mode === "copy" ? "Copy" : "Move"
+    return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`
+  },
   destination: "Destination",
   noDestination: "Choose a folder.",
   sameFolder: "The items are already in this folder.",
@@ -135,7 +133,7 @@ function CopyMoveDialog({
   className,
   ...props
 }: CopyMoveDialogProps) {
-  const labels = { ...defaultCopyMoveDialogLabels, ...labelOverrides }
+  const labels = { ...copyMoveDialogLabels, ...labelOverrides }
   const base = useId()
   const hintId = `${base}-hint`
   const [target, setTarget] = useControllable<StorageSelection | null>(destination, defaultDestination, (next) => {

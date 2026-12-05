@@ -39,15 +39,13 @@ export interface StorageCleanupLabels {
   progress: string
 }
 
-const itemWord = (count: number) => (count === 1 ? "item" : "items")
-
-export const defaultStorageCleanupLabels: StorageCleanupLabels = {
+export const storageCleanupLabels: StorageCleanupLabels = {
   list: "What can go",
   selectAll: "Select all",
-  total: (size, count) => `${size} in ${count} ${itemWord(count)}`,
+  total: (size, count) => `${size} in ${count} ${count === 1 ? "item" : "items"}`,
   nothing: "Nothing to clean up.",
   cleanUp: "Clean up",
-  confirm: (count, size) => `Delete ${count} ${itemWord(count)}, ${size}? This cannot be undone.`,
+  confirm: (count, size) => `Delete ${count} ${count === 1 ? "item" : "items"}, ${size}? This cannot be undone.`,
   confirmAction: "Delete",
   cancel: "Cancel",
   running: "Cleaning up…",
@@ -118,7 +116,7 @@ function StorageCleanup({
 }: StorageCleanupProps) {
   const titleId = useId()
   const reasonId = useId()
-  const labels = { ...defaultStorageCleanupLabels, ...labelOverrides }
+  const labels = { ...storageCleanupLabels, ...labelOverrides }
   const cap = Number.isFinite(maxItems) ? Math.max(1, Math.trunc(maxItems)) : defaultMaxCleanupItems
   const shown = items.slice(0, cap)
   const hiddenCount = items.length - shown.length
@@ -317,9 +315,17 @@ export interface CleanupNoticeProps extends Omit<ComponentProps<"button">, "chil
   actionLabel?: string
 }
 
+export interface CleanupNoticeLabels {
+  actionLabel: string
+}
+
+export const cleanupNoticeLabels: CleanupNoticeLabels = {
+  actionLabel: "Clean up",
+}
+
 function CleanupNotice({
   message,
-  actionLabel = "Clean up",
+  actionLabel = cleanupNoticeLabels.actionLabel,
   className,
   type = "button",
   ...props

@@ -142,10 +142,18 @@ export interface WidgetGalleryProps extends Omit<ComponentProps<"div">, "childre
   maxItems?: number
 }
 
+export interface WidgetGalleryLabels {
+  failedLabel: string
+}
+
+export const widgetGalleryLabels: WidgetGalleryLabels = {
+  failedLabel: "Failed",
+}
+
 function WidgetGallery({
   items,
   onOpen,
-  failedLabel = "Failed",
+  failedLabel = widgetGalleryLabels.failedLabel,
   maxItems = 24,
   className,
   ...props

@@ -5,6 +5,30 @@ import { Button } from "../button"
 import { CopyButton } from "../data-display/copy-button"
 import { countdownLabel, groupUserCode, safeHttpUrl } from "./agent-format"
 
+export interface DeviceCodeLabels {
+  instruction: string
+  waitingLabel: string
+  expiresLabel: (remaining: string) => string
+  expiredLabel: string
+  codeLabel: string
+  copyLabel: string
+  copiedLabel: string
+  cancelLabel: string
+  restartLabel: string
+}
+
+export const deviceCodeLabels: DeviceCodeLabels = {
+  instruction: "Open the sign-in page on any device and enter this code",
+  waitingLabel: "Waiting for you to sign in",
+  expiresLabel: (remaining) => `Expires in ${remaining}`,
+  expiredLabel: "The code expired",
+  codeLabel: "Sign-in code",
+  copyLabel: "Copy code",
+  copiedLabel: "Copied",
+  cancelLabel: "Cancel",
+  restartLabel: "Get a new code",
+}
+
 export interface DeviceCodeProps extends Omit<ComponentProps<"div">, "children" | "onCopy"> {
   userCode: string
   verificationUrl: string
@@ -26,29 +50,25 @@ export interface DeviceCodeProps extends Omit<ComponentProps<"div">, "children" 
   restartLabel?: string
 }
 
-function defaultExpires(remaining: string) {
-  return `Expires in ${remaining}`
-}
-
 function DeviceCode({
   userCode,
   verificationUrl,
   expiresAt,
   now,
-  instruction = "Open the sign-in page on any device and enter this code",
+  instruction = deviceCodeLabels.instruction,
   waiting = true,
-  waitingLabel = "Waiting for you to sign in",
-  expiresLabel = defaultExpires,
-  expiredLabel = "The code expired",
-  codeLabel = "Sign-in code",
+  waitingLabel = deviceCodeLabels.waitingLabel,
+  expiresLabel = deviceCodeLabels.expiresLabel,
+  expiredLabel = deviceCodeLabels.expiredLabel,
+  codeLabel = deviceCodeLabels.codeLabel,
   onCopy,
   copied = false,
-  copyLabel = "Copy code",
-  copiedLabel = "Copied",
+  copyLabel = deviceCodeLabels.copyLabel,
+  copiedLabel = deviceCodeLabels.copiedLabel,
   onCancel,
-  cancelLabel = "Cancel",
+  cancelLabel = deviceCodeLabels.cancelLabel,
   onRestart,
-  restartLabel = "Get a new code",
+  restartLabel = deviceCodeLabels.restartLabel,
   className,
   ...props
 }: DeviceCodeProps) {

@@ -6,6 +6,20 @@ import { IconButton } from "../button"
 import { CopyButton } from "./copy-button"
 import { maskValue } from "./text"
 
+export interface CopyFieldLabels {
+  copyLabel: string
+  copiedLabel: string
+  showLabel: string
+  hideLabel: string
+}
+
+export const copyFieldLabels: CopyFieldLabels = {
+  copyLabel: "Copy",
+  copiedLabel: "Copied",
+  showLabel: "Show",
+  hideLabel: "Hide",
+}
+
 export interface CopyFieldProps extends Omit<ComponentProps<"div">, "onCopy" | "children"> {
   value: string
   label: string
@@ -36,10 +50,10 @@ function CopyField({
   visibleChars = 0,
   mono = true,
   disabled = false,
-  copyLabel = "Copy",
-  copiedLabel = "Copied",
-  showLabel = "Show",
-  hideLabel = "Hide",
+  copyLabel = copyFieldLabels.copyLabel,
+  copiedLabel = copyFieldLabels.copiedLabel,
+  showLabel = copyFieldLabels.showLabel,
+  hideLabel = copyFieldLabels.hideLabel,
   className,
   ...props
 }: CopyFieldProps) {

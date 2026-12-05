@@ -27,7 +27,23 @@ export interface AppearancePanelProps extends Omit<ComponentProps<"div">, "child
   currentLabel?: string
 }
 
-const defaultSchemeLabels = { light: "Light", dark: "Dark" } as const
+export interface AppearancePanelLabels {
+  lookLabel: string
+  looksLabel: string
+  glassLabel: string
+  followSystemLabel: string
+  schemeLabels: Record<LookScheme, string>
+  currentLabel: string
+}
+
+export const appearancePanelLabels: AppearancePanelLabels = {
+  lookLabel: "Look",
+  looksLabel: "Look",
+  glassLabel: "Frosted glass",
+  followSystemLabel: "Match system",
+  schemeLabels: { light: "Light", dark: "Dark" },
+  currentLabel: "now",
+}
 
 function AppearancePanel({
   look,
@@ -38,14 +54,14 @@ function AppearancePanel({
   onFollowSystemChange,
   looks = allLooks,
   disabled = false,
-  lookLabel = "Look",
-  looksLabel = "Look",
-  glassLabel = "Frosted glass",
+  lookLabel = appearancePanelLabels.lookLabel,
+  looksLabel = appearancePanelLabels.looksLabel,
+  glassLabel = appearancePanelLabels.glassLabel,
   glassDescription,
-  followSystemLabel = "Match system",
+  followSystemLabel = appearancePanelLabels.followSystemLabel,
   followSystemDescription,
-  schemeLabels = defaultSchemeLabels,
-  currentLabel = "now",
+  schemeLabels = appearancePanelLabels.schemeLabels,
+  currentLabel = appearancePanelLabels.currentLabel,
   className,
   ...props
 }: AppearancePanelProps) {

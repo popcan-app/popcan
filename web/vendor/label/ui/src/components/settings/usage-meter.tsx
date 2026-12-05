@@ -10,7 +10,7 @@ export interface UsageMeterText {
   over: string
 }
 
-export const defaultUsageMeterText: UsageMeterText = {
+export const usageMeterLabels: UsageMeterText = {
   of: (spent, budget) => `${spent} of ${budget}`,
   noBudget: (spent) => `${spent} spent · no limit`,
   percent: (value) => `${value}%`,
@@ -42,7 +42,7 @@ function UsageMeter({
   className,
   ...props
 }: UsageMeterProps) {
-  const text = { ...defaultUsageMeterText, ...overrides }
+  const text = { ...usageMeterLabels, ...overrides }
   const labelId = useId()
   const spentText = formatMoney(spent, money)
   const limited = budget !== null && Number.isFinite(budget) && budget > 0

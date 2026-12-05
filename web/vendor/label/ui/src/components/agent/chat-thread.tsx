@@ -16,6 +16,24 @@ export interface ChatMessage {
   time?: string
 }
 
+export interface ChatThreadLabels {
+  label: string
+  loadEarlierLabel: string
+  typingLabel: string
+  agentLabel: string
+  youLabel: string
+  clippedLabel: string
+}
+
+export const chatThreadLabels: ChatThreadLabels = {
+  label: "Conversation",
+  loadEarlierLabel: "Load earlier messages",
+  typingLabel: "Thinking",
+  agentLabel: "Agent",
+  youLabel: "You",
+  clippedLabel: "message shortened",
+}
+
 export interface ChatThreadProps extends Omit<ComponentProps<"div">, "children"> {
   messages: readonly ChatMessage[]
   label?: string
@@ -151,19 +169,19 @@ function MessageRow({ message, max, clippedLabel, agentLabel, youLabel }: RowPro
 
 function ChatThread({
   messages,
-  label = "Conversation",
+  label = chatThreadLabels.label,
   maxMessages = 200,
   maxTextLength = 20_000,
   hasEarlier = false,
   onLoadEarlier,
   loadingEarlier = false,
-  loadEarlierLabel = "Load earlier messages",
+  loadEarlierLabel = chatThreadLabels.loadEarlierLabel,
   typing = false,
-  typingLabel = "Thinking",
-  agentLabel = "Agent",
-  youLabel = "You",
+  typingLabel = chatThreadLabels.typingLabel,
+  agentLabel = chatThreadLabels.agentLabel,
+  youLabel = chatThreadLabels.youLabel,
   empty,
-  clippedLabel = "message shortened",
+  clippedLabel = chatThreadLabels.clippedLabel,
   className,
   onScroll,
   ...props

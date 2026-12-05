@@ -33,11 +33,23 @@ const directionStyles: Record<CallDirection, { icon: ReactNode; className: strin
   blocked: { icon: <Ban />, className: "text-muted-foreground" },
 }
 
-export const defaultDirectionLabels: Record<CallDirection, string> = {
-  incoming: "Incoming",
-  outgoing: "Outgoing",
-  missed: "Missed",
-  blocked: "Blocked",
+export interface CallListLabels {
+  emptyTitle: string
+  loadingLabel: string
+  callBackLabel: (name: string) => string
+  directionLabels: Record<CallDirection, string>
+}
+
+export const callListLabels: CallListLabels = {
+  emptyTitle: "No calls",
+  loadingLabel: "Loading",
+  callBackLabel: (name) => `Call ${name}`,
+  directionLabels: {
+    incoming: "Incoming",
+    outgoing: "Outgoing",
+    missed: "Missed",
+    blocked: "Blocked",
+  },
 }
 
 const phoneIcon = <Phone />
@@ -67,10 +79,6 @@ export interface CallListProps extends Omit<ComponentProps<"div">, "children" | 
   callBackLabel?: (name: string) => string
   loadingLabel?: string
   maxItems?: number
-}
-
-function defaultCallBackLabel(name: string): string {
-  return `Call ${name}`
 }
 
 export function callMeta(
@@ -218,7 +226,7 @@ function CallList({
   state = "ready",
   error,
   onRetry,
-  emptyTitle = "No calls",
+  emptyTitle = callListLabels.emptyTitle,
   emptyDescription,
   hasMore = false,
   onLoadMore,
@@ -226,13 +234,13 @@ function CallList({
   loadMoreLabel,
   summary,
   directionLabels,
-  callBackLabel = defaultCallBackLabel,
-  loadingLabel = "Loading",
+  callBackLabel = callListLabels.callBackLabel,
+  loadingLabel = callListLabels.loadingLabel,
   maxItems = 200,
   className,
   ...props
 }: CallListProps) {
-  const labels = { ...defaultDirectionLabels, ...directionLabels }
+  const labels = { ...callListLabels.directionLabels, ...directionLabels }
   const shown = calls.slice(0, Math.max(0, Math.floor(maxItems)))
   return (
     <div

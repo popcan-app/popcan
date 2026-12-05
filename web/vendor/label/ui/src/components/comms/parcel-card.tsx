@@ -32,6 +32,14 @@ export interface ParcelCardProps extends Omit<CalloutProps, "title" | "tone" | "
   note?: ReactNode
 }
 
+export interface ParcelCardLabels {
+  stepsLabel: string
+}
+
+export const parcelCardLabels: ParcelCardLabels = {
+  stepsLabel: "Delivery progress",
+}
+
 function ParcelCard({
   carrier,
   trackingId,
@@ -39,7 +47,7 @@ function ParcelCard({
   currentStep,
   status = "moving",
   eta,
-  stepsLabel = "Delivery progress",
+  stepsLabel = parcelCardLabels.stepsLabel,
   note,
   className,
   ...props

@@ -16,6 +16,30 @@ export interface DropZoneItem {
   error?: ReactNode
 }
 
+export interface DropZoneLabels {
+  title: string
+  activeTitle: string
+  buttonLabel: string
+  removeLabel: (name: string) => string
+  retryLabel: (name: string) => string
+  doneLabel: string
+  queuedLabel: string
+  failedLabel: string
+  moreLabel: (count: number) => string
+}
+
+export const dropZoneLabels: DropZoneLabels = {
+  title: "Drop files here",
+  activeTitle: "Release to add files",
+  buttonLabel: "Choose files",
+  removeLabel: (name) => `Remove ${name}`,
+  retryLabel: (name) => `Retry ${name}`,
+  doneLabel: "Done",
+  queuedLabel: "Waiting",
+  failedLabel: "Failed",
+  moreLabel: (count) => (count === 1 ? "1 more file" : `${count} more files`),
+}
+
 export interface DropZoneProps extends Omit<ComponentProps<"div">, "title" | "onDrop"> {
   onFiles: (accepted: File[], rejected: Rejection<File>[]) => void
   accept?: string
@@ -41,18 +65,6 @@ export interface DropZoneProps extends Omit<ComponentProps<"div">, "title" | "on
 }
 
 const noItems: readonly DropZoneItem[] = []
-
-function defaultRemove(name: string) {
-  return `Remove ${name}`
-}
-
-function defaultRetry(name: string) {
-  return `Retry ${name}`
-}
-
-function defaultMore(count: number) {
-  return count === 1 ? "1 more file" : `${count} more files`
-}
 
 function hasFiles(event: DragEvent<HTMLElement>) {
   return [...event.dataTransfer.types].includes("Files")
@@ -144,21 +156,21 @@ function DropZone({
   maxFiles = 20,
   multiple = true,
   disabled = false,
-  title = "Drop files here",
-  activeTitle = "Release to add files",
+  title = dropZoneLabels.title,
+  activeTitle = dropZoneLabels.activeTitle,
   description,
-  buttonLabel = "Choose files",
+  buttonLabel = dropZoneLabels.buttonLabel,
   items = noItems,
   maxItems = 50,
   onRemove,
   onRetry,
   status,
-  removeLabel = defaultRemove,
-  retryLabel = defaultRetry,
-  doneLabel = "Done",
-  queuedLabel = "Waiting",
-  failedLabel = "Failed",
-  moreLabel = defaultMore,
+  removeLabel = dropZoneLabels.removeLabel,
+  retryLabel = dropZoneLabels.retryLabel,
+  doneLabel = dropZoneLabels.doneLabel,
+  queuedLabel = dropZoneLabels.queuedLabel,
+  failedLabel = dropZoneLabels.failedLabel,
+  moreLabel = dropZoneLabels.moreLabel,
   className,
   ...props
 }: DropZoneProps) {

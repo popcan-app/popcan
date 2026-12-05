@@ -10,19 +10,17 @@ export interface BulkBarLabels {
   move: string
   delete: string
   clear: string
+  countText: (count: number) => string
 }
 
-export const defaultBulkBarLabels: BulkBarLabels = {
+export const bulkBarLabels: BulkBarLabels = {
   toolbar: "Selection",
   download: "Download",
   copy: "Copy to…",
   move: "Move to…",
   delete: "Delete",
   clear: "Clear selection",
-}
-
-function defaultCountText(count: number) {
-  return `${count} selected`
+  countText: (count) => `${count} selected`,
 }
 
 export interface BulkBarProps extends Omit<ComponentProps<"div">, "children"> {
@@ -45,14 +43,15 @@ function BulkBar({
   onDelete,
   onClear,
   busy = false,
-  countText = defaultCountText,
+  countText,
   labels,
   className,
   ...props
 }: BulkBarProps) {
   const shown = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
   if (shown === 0) return null
-  const text = { ...defaultBulkBarLabels, ...labels }
+  const text = { ...bulkBarLabels, ...labels }
+  const countLabel = countText ?? text.countText
   return (
     <div
       data-slot="bulk-bar"
@@ -70,7 +69,7 @@ function BulkBar({
         aria-live="polite"
         className="min-w-0 flex-1 truncate text-sm font-bold tabular-nums"
       >
-        {countText(shown)}
+        {countLabel(shown)}
       </span>
       {onDownload && (
         <Button size="sm" disabled={busy} onClick={onDownload}>

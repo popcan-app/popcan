@@ -1,4 +1,4 @@
-export { AiProviderForm, defaultAiProviderText, emptyAiProvider } from "./ai-provider-form"
+export { AiProviderForm, aiProviderFormLabels, emptyAiProvider } from "./ai-provider-form"
 export type {
   AiProviderErrors,
   AiProviderFormProps,
@@ -7,19 +7,28 @@ export type {
   AiProviderText,
   AiProviderValues,
 } from "./ai-provider-form"
-export { CapabilityPicker, RiskyPill, type CapabilityPickerProps, type RiskyPillProps } from "./capability-picker"
-export { defaultDeviceScopeText, DeviceScopePicker } from "./device-scope-picker"
+export {
+  CapabilityPicker,
+  capabilityPickerLabels,
+  RiskyPill,
+  riskyPillLabels,
+  type CapabilityPickerLabels,
+  type CapabilityPickerProps,
+  type RiskyPillLabels,
+  type RiskyPillProps,
+} from "./capability-picker"
+export { deviceScopePickerLabels, DeviceScopePicker } from "./device-scope-picker"
 export type { DeviceScopePickerProps, DeviceScopeText, ScopeDevice } from "./device-scope-picker"
-export { McpEndpoint, type McpEndpointProps } from "./mcp-endpoint"
-export { defaultNewTokenText, emptyNewToken, NewToken } from "./new-token"
+export { McpEndpoint, mcpEndpointLabels, type McpEndpointLabels, type McpEndpointProps } from "./mcp-endpoint"
+export { newTokenLabels, emptyNewToken, NewToken } from "./new-token"
 export type { CreatedToken, ExpiryOption, NewTokenErrors, NewTokenProps, NewTokenText } from "./new-token"
-export { defaultPasskeyListText, PasskeyList } from "./passkey-list"
+export { passkeyListLabels, PasskeyList } from "./passkey-list"
 export type { PasskeyItem, PasskeyListProps, PasskeyListText } from "./passkey-list"
-export { defaultPasswordFormText, PasswordForm } from "./password-form"
+export { passwordFormLabels, PasswordForm } from "./password-form"
 export type { PasswordFormErrors, PasswordFormProps, PasswordFormText } from "./password-form"
-export { defaultPushSettingsText, PushSettings } from "./push-settings"
+export { pushSettingsLabels, PushSettings } from "./push-settings"
 export type { PushGroup, PushPermission, PushSettingsProps, PushSettingsText, PushToggle } from "./push-settings"
-export { ServerFacts, type ServerFactsProps } from "./server-facts"
+export { ServerFacts, serverFactsLabels, type ServerFactsLabels, type ServerFactsProps } from "./server-facts"
 export {
   SettingsSelect,
   settingsSelectOptions,
@@ -31,7 +40,6 @@ export {
   capabilitiesOf,
   checkNewToken,
   checkPassword,
-  defaultRelativeText,
   formatAgo,
   formatDay,
   formatExpiry,
@@ -73,6 +81,7 @@ export {
   SettingsGroup,
   SettingsIcon,
   SettingsLayout,
+  settingsLayoutLabels,
   SettingsNote,
   SettingsRow,
 } from "./settings-layout"
@@ -80,12 +89,13 @@ export type {
   SettingsActionProps,
   SettingsGroupProps,
   SettingsIconProps,
+  SettingsLayoutLabels,
   SettingsLayoutProps,
   SettingsNoteProps,
   SettingsRowProps,
   SettingsSectionItem,
   SettingsTone,
 } from "./settings-layout"
-export { defaultTokenListText, TokenList } from "./token-list"
+export { tokenListLabels, TokenList } from "./token-list"
 export type { TokenItem, TokenListLayout, TokenListPaging, TokenListProps, TokenListText } from "./token-list"
-export { defaultUsageMeterText, UsageMeter, type UsageMeterProps, type UsageMeterText } from "./usage-meter"
+export { usageMeterLabels, UsageMeter, type UsageMeterProps, type UsageMeterText } from "./usage-meter"

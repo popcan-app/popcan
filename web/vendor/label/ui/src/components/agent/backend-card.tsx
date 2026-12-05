@@ -6,14 +6,6 @@ import { Tag } from "../tag"
 
 export type BackendStatus = "connected" | "signin" | "signing" | "off" | "error"
 
-export const defaultBackendStatusLabels: Record<BackendStatus, string> = {
-  connected: "Connected",
-  signin: "Sign in",
-  signing: "Signing in",
-  off: "Off",
-  error: "Error",
-}
-
 const statusTones = {
   connected: "ok",
   signin: "warn",
@@ -27,6 +19,24 @@ export interface BackendUsage {
   max: number
   label: string
   valueText: string
+}
+
+export interface BackendCardLabels {
+  defaultLabel: string
+  modelLabel: string
+  statusLabels: Record<BackendStatus, string>
+}
+
+export const backendCardLabels: BackendCardLabels = {
+  defaultLabel: "Default",
+  modelLabel: "Model",
+  statusLabels: {
+    connected: "Connected",
+    signin: "Sign in",
+    signing: "Signing in",
+    off: "Off",
+    error: "Error",
+  },
 }
 
 export interface BackendCardProps extends Omit<ComponentProps<"article">, "title"> {
@@ -50,10 +60,10 @@ function BackendCard({
   status,
   icon,
   isDefault = false,
-  defaultLabel = "Default",
+  defaultLabel = backendCardLabels.defaultLabel,
   statusLabels,
   model,
-  modelLabel = "Model",
+  modelLabel = backendCardLabels.modelLabel,
   usage,
   note,
   actions,
@@ -102,7 +112,7 @@ function BackendCard({
           )}
         </div>
         <Tag data-slot="backend-card-status" tone={statusTones[status]}>
-          {statusLabels?.[status] ?? defaultBackendStatusLabels[status]}
+          {statusLabels?.[status] ?? backendCardLabels.statusLabels[status]}
         </Tag>
       </div>
       {model && (

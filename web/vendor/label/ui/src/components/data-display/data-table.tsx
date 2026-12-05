@@ -29,6 +29,24 @@ export interface DataTablePaging {
   onPageChange: (page: number) => void
 }
 
+export interface DataTableLabels {
+  empty: string
+  selectAllLabel: string
+  selectRowLabel: (position: number) => string
+  previousLabel: string
+  nextLabel: string
+  rangeText: (range: { from: string; to: string; total: string }) => string
+}
+
+export const dataTableLabels: DataTableLabels = {
+  empty: "No rows",
+  selectAllLabel: "Select all rows",
+  selectRowLabel: (position) => `Select row ${position}`,
+  previousLabel: "Previous page",
+  nextLabel: "Next page",
+  rangeText: ({ from, to, total }) => `${from}–${to} of ${total}`,
+}
+
 export interface DataTableProps<Row> extends Omit<ComponentProps<"div">, "children"> {
   label: string
   columns: readonly DataTableColumn<Row>[]
@@ -39,6 +57,7 @@ export interface DataTableProps<Row> extends Omit<ComponentProps<"div">, "childr
   selectedIds?: readonly string[]
   onSelectedIdsChange?: (ids: string[]) => void
   rowLabel?: (row: Row) => string
+  selectRowLabel?: (position: number) => string
   paging?: DataTablePaging
   layout?: DataTableLayout
   density?: DataTableDensity
@@ -98,11 +117,7 @@ const emptyClass = { auto: "@max-md:block", cards: "block", table: "" } as const
 
 const sortIcons = { ascending: ArrowUp, descending: ArrowDown, none: ChevronsUpDown } as const
 
-const defaultEmpty = <Empty title="No rows" />
-
-function defaultRange({ from, to, total }: { from: string; to: string; total: string }) {
-  return `${from}–${to} of ${total}`
-}
+const defaultEmpty = <Empty title={dataTableLabels.empty} />
 
 function DataTable<Row>({
   label,
@@ -114,16 +129,17 @@ function DataTable<Row>({
   selectedIds,
   onSelectedIdsChange,
   rowLabel,
+  selectRowLabel = dataTableLabels.selectRowLabel,
   paging,
   layout = "auto",
   density = "regular",
   loading = false,
   empty = defaultEmpty,
   locale = "en-US",
-  selectAllLabel = "Select all rows",
-  previousLabel = "Previous page",
-  nextLabel = "Next page",
-  rangeText = defaultRange,
+  selectAllLabel = dataTableLabels.selectAllLabel,
+  previousLabel = dataTableLabels.previousLabel,
+  nextLabel = dataTableLabels.nextLabel,
+  rangeText = dataTableLabels.rangeText,
   className,
   ...props
 }: DataTableProps<Row>) {
@@ -244,7 +260,7 @@ function DataTable<Row>({
                       {selectable && (
                         <td className={cn("border-border align-middle", dense.select, rowDivider(index), look.select)}>
                           <Checkbox
-                            aria-label={rowLabel ? rowLabel(row) : `Select row ${index + 1}`}
+                            aria-label={rowLabel ? rowLabel(row) : selectRowLabel(index + 1)}
                             checked={isSelected}
                             onCheckedChange={(checked) =>
                               onSelectedIdsChange?.(toggleOne(selected, id, checked === true))

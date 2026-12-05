@@ -28,12 +28,14 @@ const layerClass = [
 
 const offsetClass = ["", "mt-1", "mt-2", "mt-3"] as const
 
-function defaultMore(hidden: number) {
-  return `+${hidden} more`
+export interface DatabaseStackLabels {
+  moreText: (hidden: number) => string
+  countLabel: (count: number) => string
 }
 
-function defaultCount(count: number) {
-  return `${count} ${count === 1 ? "database" : "databases"}`
+export const databaseStackLabels: DatabaseStackLabels = {
+  moreText: (hidden) => `+${hidden} more`,
+  countLabel: (count) => `${count} ${count === 1 ? "database" : "databases"}`,
 }
 
 function DatabaseStack({
@@ -42,8 +44,8 @@ function DatabaseStack({
   icon,
   files,
   selected = false,
-  moreText = defaultMore,
-  countLabel = defaultCount,
+  moreText = databaseStackLabels.moreText,
+  countLabel = databaseStackLabels.countLabel,
   className,
   type = "button",
   disabled,

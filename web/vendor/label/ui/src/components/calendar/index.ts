@@ -7,7 +7,7 @@ export {
   dayStart,
   daysFromCivil,
   daysInMonth,
-  defaultEventStatusLabels,
+  eventStatusLabels,
   densityLevel,
   calendarMonths,
   calendarWeekdays,
@@ -49,15 +49,10 @@ export {
   type TimeParts,
   type ZoneOffset,
 } from "./calendar-math"
-export {
-  CalendarList,
-  defaultCalendarListLabels,
-  type CalendarListLabels,
-  type CalendarListProps,
-} from "./calendar-list"
+export { CalendarList, calendarListLabels, type CalendarListLabels, type CalendarListProps } from "./calendar-list"
 export {
   CalendarSourceToggles,
-  defaultCalendarSourceTogglesLabels,
+  calendarSourceTogglesLabels,
   defaultMaxCalendarSources,
   groupSourcesByDevice,
   type CalendarSource,
@@ -69,7 +64,7 @@ export type { EventTone } from "./calendar-tone"
 export { EventCard, type CalendarEvent, type CalendarTimeProps, type EventCardProps } from "./event-card"
 export {
   clipNotes,
-  defaultEventDetailLabels,
+  eventDetailLabels,
   defaultMaxNotesLength,
   EventDetail,
   EventDetailDialog,
@@ -79,7 +74,7 @@ export {
   type EventDetailLabels,
   type EventDetailProps,
 } from "./event-detail-dialog"
-export { MonthGrid, type MonthGridProps } from "./month-grid"
-export { PastDeck, type PastDeckProps } from "./past-deck"
-export { WeekGrid, type WeekGridProps } from "./week-grid"
-export { YearGrid, type YearGridProps } from "./year-grid"
+export { MonthGrid, monthGridLabels, type MonthGridLabels, type MonthGridProps } from "./month-grid"
+export { PastDeck, pastDeckLabels, type PastDeckLabels, type PastDeckProps } from "./past-deck"
+export { WeekGrid, weekGridLabels, type WeekGridLabels, type WeekGridProps } from "./week-grid"
+export { YearGrid, yearGridLabels, type YearGridLabels, type YearGridProps } from "./year-grid"

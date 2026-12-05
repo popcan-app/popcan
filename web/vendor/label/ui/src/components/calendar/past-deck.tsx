@@ -5,11 +5,20 @@ import { cn } from "../../lib/utils"
 import { pastEvents, type EventStatusLabels } from "./calendar-math"
 import { EventCard, type CalendarEvent, type CalendarTimeProps } from "./event-card"
 
-const defaultCollapsed = (count: number) => (count === 1 ? "1 earlier today" : `${count} earlier today`)
-const defaultHidden = (count: number) => (count === 1 ? "1 more not shown" : `${count} more not shown`)
-
 function cap(value: number, fallback: number): number {
   return Number.isFinite(value) && value >= 1 ? Math.trunc(value) : fallback
+}
+
+export interface PastDeckLabels {
+  collapsedLabel: (count: number) => string
+  hideLabel: string
+  hiddenLabel: (count: number) => string
+}
+
+export const pastDeckLabels: PastDeckLabels = {
+  collapsedLabel: (count) => (count === 1 ? "1 earlier today" : `${count} earlier today`),
+  hideLabel: "Hide earlier",
+  hiddenLabel: (count) => (count === 1 ? "1 more not shown" : `${count} more not shown`),
 }
 
 export interface PastDeckProps extends Omit<ComponentProps<"div">, "children" | "onSelect">, CalendarTimeProps {
@@ -39,9 +48,9 @@ function PastDeck({
   onSelect,
   stackSize = 3,
   maxItems = 20,
-  collapsedLabel = defaultCollapsed,
-  hideLabel = "Hide earlier",
-  hiddenLabel = defaultHidden,
+  collapsedLabel = pastDeckLabels.collapsedLabel,
+  hideLabel = pastDeckLabels.hideLabel,
+  hiddenLabel = pastDeckLabels.hiddenLabel,
   labels,
   className,
   ...props

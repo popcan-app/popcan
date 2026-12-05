@@ -21,9 +21,10 @@ export interface ArtifactListProps extends Omit<ComponentProps<"div">, "children
   artifacts: readonly SkillArtifact[]
   onOpen?: (id: string) => void
   onDownload?: (id: string) => void
-  downloadLabel?: (artifact: SkillArtifact) => string
+  downloadLabel?: (name: string) => string
   loading?: boolean
   empty?: ReactNode
+  emptyTitle?: string
   maxItems?: number
   moreItems?: (count: number) => string
 }
@@ -36,14 +37,16 @@ const kindTones: ReadonlyMap<string, string> = new Map([
   ["xml", "bg-warn-soft text-warn"],
 ])
 
-const defaultEmpty = <Empty title="No artifacts" />
-
-function defaultDownload(artifact: SkillArtifact) {
-  return `Download ${artifact.name}`
+export interface ArtifactListLabels {
+  emptyTitle: string
+  downloadLabel: (name: string) => string
+  moreItems: (count: number) => string
 }
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more artifact" : `${count} more artifacts`
+export const artifactListLabels: ArtifactListLabels = {
+  emptyTitle: "No artifacts",
+  downloadLabel: (name) => `Download ${name}`,
+  moreItems: (count) => (count === 1 ? "1 more artifact" : `${count} more artifacts`),
 }
 
 function ArtifactList({
@@ -51,11 +54,12 @@ function ArtifactList({
   artifacts,
   onOpen,
   onDownload,
-  downloadLabel = defaultDownload,
+  downloadLabel = artifactListLabels.downloadLabel,
   loading = false,
-  empty = defaultEmpty,
+  empty,
+  emptyTitle = artifactListLabels.emptyTitle,
   maxItems = 100,
-  moreItems = defaultMore,
+  moreItems = artifactListLabels.moreItems,
   className,
   ...props
 }: ArtifactListProps) {
@@ -72,7 +76,7 @@ function ArtifactList({
   return (
     <div data-slot="artifact-list" className={cn("grid min-w-0 gap-1.5", className)} {...props}>
       {shown.length === 0 ? (
-        empty
+        (empty ?? <Empty title={emptyTitle} />)
       ) : (
         <ul aria-label={label} className="grid min-w-0 gap-1.5">
           {shown.map((artifact) => {
@@ -129,7 +133,7 @@ function ArtifactList({
                   <div className={main}>{body}</div>
                 )}
                 {onDownload && (
-                  <IconButton label={downloadLabel(artifact)} size="sm" onClick={() => onDownload(artifact.id)}>
+                  <IconButton label={downloadLabel(artifact.name)} size="sm" onClick={() => onDownload(artifact.id)}>
                     <Download />
                   </IconButton>
                 )}

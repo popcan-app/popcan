@@ -32,7 +32,7 @@ export interface PlanTableLabels {
   unavailable: string
 }
 
-export const defaultPlanTableLabels: PlanTableLabels = {
+export const planTableLabels: PlanTableLabels = {
   plan: "Plan",
   cpu: "CPU",
   memory: "Memory",
@@ -68,7 +68,7 @@ function PlanTable({
   className,
   ...props
 }: PlanTableProps) {
-  const labels = { ...defaultPlanTableLabels, ...labelOverrides }
+  const labels = { ...planTableLabels, ...labelOverrides }
   const shown = plans.slice(0, Math.max(0, Math.floor(Number.isFinite(maxPlans) ? maxPlans : 50)))
   const reasonId = useId()
   const unavailableId = useId()

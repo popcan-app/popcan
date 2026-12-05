@@ -30,6 +30,26 @@ function readPassword(event: FormEvent<HTMLFormElement>): string {
   return typeof value === "string" ? value : ""
 }
 
+export interface ConfirmItsYouLabels {
+  passkeyLabel: string
+  passwordLabel: string
+  confirmLabel: string
+  cancelLabel: string
+  usePasswordLabel: string
+  usePasskeyLabel: string
+}
+
+export const confirmItsYouLabels: ConfirmItsYouLabels = {
+  passkeyLabel: "Use a passkey",
+  passwordLabel: "Password",
+  confirmLabel: "Confirm",
+  cancelLabel: "Cancel",
+  usePasswordLabel: "Use a password instead",
+  usePasskeyLabel: "Use a passkey instead",
+}
+
+const { usePasswordLabel: passwordSwitchDefault, usePasskeyLabel: passkeySwitchDefault } = confirmItsYouLabels
+
 function ConfirmItsYou({
   action,
   onPasskey,
@@ -40,12 +60,12 @@ function ConfirmItsYou({
   onMethodChange,
   pending = false,
   error,
-  passkeyLabel = "Use a passkey",
-  passwordLabel = "Password",
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
-  usePasswordLabel = "Use a password instead",
-  usePasskeyLabel = "Use a passkey instead",
+  passkeyLabel = confirmItsYouLabels.passkeyLabel,
+  passwordLabel = confirmItsYouLabels.passwordLabel,
+  confirmLabel = confirmItsYouLabels.confirmLabel,
+  cancelLabel = confirmItsYouLabels.cancelLabel,
+  usePasswordLabel: passwordSwitchLabel = passwordSwitchDefault,
+  usePasskeyLabel: passkeySwitchLabel = passkeySwitchDefault,
   className,
   ...props
 }: ConfirmItsYouProps) {
@@ -139,7 +159,7 @@ function ConfirmItsYou({
           disabled={pending}
           onClick={() => setCurrent(usePassword ? "passkey" : "password")}
         >
-          <span className="truncate">{usePassword ? usePasskeyLabel : usePasswordLabel}</span>
+          <span className="truncate">{usePassword ? passkeySwitchLabel : passwordSwitchLabel}</span>
         </Button>
       )}
     </div>

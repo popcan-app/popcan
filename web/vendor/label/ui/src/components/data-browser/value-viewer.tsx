@@ -40,7 +40,7 @@ export interface ValueViewerLabels {
 
 export type JsonView = "tree" | "text"
 
-const defaultLabels: ValueViewerLabels = {
+export const valueViewerLabels: ValueViewerLabels = {
   empty: "Select a cell to see its value.",
   emptyString: "Empty string",
   noPreview: "No preview for this value.",
@@ -236,7 +236,7 @@ function ValueViewer({
   className,
   ...props
 }: ValueViewerProps) {
-  const labels = { ...defaultLabels, ...labelOverrides }
+  const labels = { ...valueViewerLabels, ...labelOverrides }
   const formatTime = useMemo(() => makeTimeFormatter(timeZone), [timeZone])
   const json = useMemo(
     () => (column?.type === "json" && typeof value === "string" ? prettyJson(value, { maxChars }) : null),

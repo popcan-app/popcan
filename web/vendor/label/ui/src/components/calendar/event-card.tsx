@@ -3,7 +3,7 @@ import { useId, type ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import { spring } from "../../motion/tokens"
 import {
-  defaultEventStatusLabels,
+  eventStatusLabels,
   eventProgress,
   eventStatusText,
   formatTimeRange,
@@ -54,7 +54,7 @@ function EventCard({
   const clock = { hour12, am, pm }
   const progress = eventProgress(event.start, event.end, now, soonMs)
   const status = eventStatusText(progress, event, now, timeZone, { ...clock, labels, weekdays })
-  const elapsed = { ...defaultEventStatusLabels, ...labels }.elapsed
+  const elapsed = { ...eventStatusLabels, ...labels }.elapsed
   const origin = [event.source, event.calendar].filter(Boolean).join(" · ")
   const filled = progress.phase === "now" || progress.phase === "soon"
 

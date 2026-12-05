@@ -25,9 +25,11 @@ export interface FilePreviewLabels {
   madeBy: string
   agents: string
   editor: string
+  empty: string
+  kindLabels: Record<FileKind, string>
 }
 
-export const defaultFilePreviewLabels: FilePreviewLabels = {
+export const filePreviewLabels: FilePreviewLabels = {
   edit: "Edit",
   save: "Save",
   cancel: "Cancel",
@@ -42,18 +44,18 @@ export const defaultFilePreviewLabels: FilePreviewLabels = {
   madeBy: "Made by",
   agents: "Agents",
   editor: "File contents",
-}
-
-export const defaultFileKindLabels: Record<FileKind, string> = {
-  folder: "Folder",
-  text: "Text",
-  image: "Image",
-  pdf: "PDF",
-  apk: "Android app",
-  audio: "Audio",
-  video: "Video",
-  archive: "Archive",
-  other: "File",
+  empty: "Nothing selected",
+  kindLabels: {
+    folder: "Folder",
+    text: "Text",
+    image: "Image",
+    pdf: "PDF",
+    apk: "Android app",
+    audio: "Audio",
+    video: "Video",
+    archive: "Archive",
+    other: "File",
+  },
 }
 
 export interface FileTextEditing {
@@ -107,8 +109,6 @@ export interface FilePreviewProps extends Omit<ComponentProps<"div">, "children"
   labels?: Partial<FilePreviewLabels>
 }
 
-const defaultEmpty = <Empty title="Nothing selected" />
-
 const panel =
   "squircle grid min-w-0 justify-items-center gap-1.5 rounded-2xl bg-surface px-3 py-5 text-center inset-ring inset-ring-border"
 
@@ -127,7 +127,7 @@ function FilePreview({
   location,
   agentAccess,
   sensitiveNotice,
-  empty = defaultEmpty,
+  empty,
   text,
   textEditing,
   imageSrc,
@@ -147,15 +147,15 @@ function FilePreview({
 }: FilePreviewProps) {
   const actor = entry?.madeBy
   const madeBy = useMemo(() => (actor ? <FileActorName actor={actor} /> : null), [actor])
+  const copy = { ...filePreviewLabels, ...labels }
   if (!entry) {
     return (
       <div data-slot="file-preview" data-state="empty" className={cn("min-w-0", className)} {...props}>
-        {empty}
+        {empty ?? <Empty title={copy.empty} />}
       </div>
     )
   }
-  const copy = { ...defaultFilePreviewLabels, ...labels }
-  const kinds = { ...defaultFileKindLabels, ...kindLabels }
+  const kinds = { ...filePreviewLabels.kindLabels, ...labels?.kindLabels, ...kindLabels }
   const editing = !loading && entry.kind === "text" && textEditing?.editing === true
   const shownText = (text ?? "").slice(0, maxPreviewChars)
 

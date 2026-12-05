@@ -22,7 +22,7 @@ export interface ScheduleCardLabels {
   cancel: string
 }
 
-export const defaultScheduleCardLabels: ScheduleCardLabels = {
+export const scheduleCardLabels: ScheduleCardLabels = {
   states: { pending: "Needs approval", active: "Active", paused: "Paused" },
   approve: "Approve",
   pause: "Pause",
@@ -71,8 +71,8 @@ function ScheduleCard({
   ...props
 }: ScheduleCardProps) {
   const titleId = useId()
-  const text = { ...defaultScheduleCardLabels, ...labels }
-  const states = { ...defaultScheduleCardLabels.states, ...labels?.states }
+  const text = { ...scheduleCardLabels, ...labels }
+  const states = { ...scheduleCardLabels.states, ...labels?.states }
   const inactive = disabled || busy !== null
   return (
     <article

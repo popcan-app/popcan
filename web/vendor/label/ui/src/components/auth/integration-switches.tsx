@@ -26,8 +26,12 @@ export interface IntegrationSwitchesProps extends Omit<ComponentProps<"section">
 
 const noIds: readonly string[] = []
 
-function defaultMore(count: number) {
-  return count === 1 ? "1 more integration" : `${count} more integrations`
+export interface IntegrationSwitchesLabels {
+  moreLabel: (count: number) => string
+}
+
+export const integrationSwitchesLabels: IntegrationSwitchesLabels = {
+  moreLabel: (count) => (count === 1 ? "1 more integration" : `${count} more integrations`),
 }
 
 function IntegrationSwitches({
@@ -37,7 +41,7 @@ function IntegrationSwitches({
   pendingIds = noIds,
   maxItems = 50,
   empty,
-  moreLabel = defaultMore,
+  moreLabel = integrationSwitchesLabels.moreLabel,
   className,
   ...props
 }: IntegrationSwitchesProps) {

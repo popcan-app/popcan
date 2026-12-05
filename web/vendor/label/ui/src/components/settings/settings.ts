@@ -166,28 +166,11 @@ export interface RelativeText {
   expiresInDays: (count: number) => string
 }
 
-export const defaultRelativeText: RelativeText = {
-  never: "Never",
-  justNow: "Just now",
-  minutesAgo: (count) => `${count} min ago`,
-  hoursAgo: (count) => `${count} h ago`,
-  daysAgo: (count) => `${count} d ago`,
-  noExpiry: "Never expires",
-  expired: "Expired",
-  expiresInMinutes: (count) => `Expires in ${count} min`,
-  expiresInHours: (count) => `Expires in ${count} h`,
-  expiresInDays: (count) => `Expires in ${count} d`,
-}
-
 const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
 
-export function formatAgo(
-  then: number | null | undefined,
-  now: number,
-  text: RelativeText = defaultRelativeText,
-): string {
+export function formatAgo(then: number | null | undefined, now: number, text: RelativeText): string {
   if (then === null || then === undefined || !Number.isFinite(then) || !Number.isFinite(now)) return text.never
   const elapsed = now - then
   if (elapsed < minute) return text.justNow
@@ -196,11 +179,7 @@ export function formatAgo(
   return text.daysAgo(Math.floor(elapsed / day))
 }
 
-export function formatExpiry(
-  expiresAt: number | null | undefined,
-  now: number,
-  text: RelativeText = defaultRelativeText,
-): string {
+export function formatExpiry(expiresAt: number | null | undefined, now: number, text: RelativeText): string {
   if (expiresAt === null || expiresAt === undefined || !Number.isFinite(expiresAt)) return text.noExpiry
   if (!Number.isFinite(now)) return text.expired
   const left = expiresAt - now

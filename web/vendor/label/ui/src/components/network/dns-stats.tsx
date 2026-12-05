@@ -35,7 +35,7 @@ export interface DnsStatsLabels {
   loading: string
 }
 
-export const defaultDnsStatsLabels: DnsStatsLabels = {
+export const dnsStatsLabels: DnsStatsLabels = {
   queries: "queries",
   blocked: (share) => `blocked · ${share}%`,
   average: "average answer",
@@ -94,7 +94,7 @@ function DnsStats({
   className,
   ...props
 }: DnsStatsProps) {
-  const labels = { ...defaultDnsStatsLabels, ...labelOverrides }
+  const labels = { ...dnsStatsLabels, ...labelOverrides }
   const headingId = useId()
   const share = blockedShare(total, blocked)
   const shareText = formatShare(share)

@@ -46,12 +46,20 @@ function Toolbar({ title, subtitle, leading, tabs, actions, className, ...props 
   )
 }
 
+export interface SearchTriggerLabels {
+  label: string
+}
+
+export const searchTriggerLabels: SearchTriggerLabels = {
+  label: "Search",
+}
+
 export interface SearchTriggerProps extends Omit<ComponentProps<"button">, "children"> {
   label?: string
   shortcut?: string
 }
 
-function SearchTrigger({ label = "Search", shortcut, className, ...props }: SearchTriggerProps) {
+function SearchTrigger({ label = searchTriggerLabels.label, shortcut, className, ...props }: SearchTriggerProps) {
   return (
     <button
       type="button"

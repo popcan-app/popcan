@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import { Pill } from "../tag"
-import { defaultTaskStatusLabels, type TaskStatus } from "./task-format"
+import type { TaskStatus, TaskStatusLabels } from "./task-format"
 
 const tones = {
   queued: "neutral",
@@ -16,11 +16,28 @@ const tones = {
 export interface TaskStatusPillProps extends Omit<ComponentProps<"span">, "children"> {
   status: TaskStatus
   label?: string
+  statusLabels?: Partial<TaskStatusLabels>
   size?: "sm" | "md"
 }
 
-function TaskStatusPill({ status, label, size = "md", className, ...props }: TaskStatusPillProps) {
-  const text = label ?? defaultTaskStatusLabels[status] ?? status
+export interface TaskStatusPillLabels {
+  statusLabels: TaskStatusLabels
+}
+
+export const taskStatusPillLabels: TaskStatusPillLabels = {
+  statusLabels: {
+    queued: "Queued",
+    running: "Running",
+    waiting: "Waiting for you",
+    done: "Succeeded",
+    failed: "Failed",
+    cancelled: "Cancelled",
+    skipped: "Skipped",
+  },
+}
+
+function TaskStatusPill({ status, label, statusLabels, size = "md", className, ...props }: TaskStatusPillProps) {
+  const text = label ?? statusLabels?.[status] ?? taskStatusPillLabels.statusLabels[status] ?? status
   return (
     <Pill
       data-slot="task-status-pill"

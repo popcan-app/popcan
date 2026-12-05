@@ -29,7 +29,7 @@ export interface NewsCardLabels {
   unread: string
 }
 
-export const defaultNewsCardLabels: NewsCardLabels = {
+export const newsCardLabels: NewsCardLabels = {
   readMore: "Read more",
   newMarker: "New",
   unread: "Unread",
@@ -56,7 +56,7 @@ function NewsCard({
   className,
   ...props
 }: NewsCardProps) {
-  const labels = { ...defaultNewsCardLabels, ...labelOverrides }
+  const labels = { ...newsCardLabels, ...labelOverrides }
   const shownTitle = previewText(title, 200)
   const shownSummary = summary ? previewText(summary, 600) : ""
   const link = safeHref(href)

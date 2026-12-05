@@ -8,6 +8,26 @@ import { ReplyComposer } from "./reply-composer"
 
 export type OwnerPromptVariant = "choose" | "confirm" | "input"
 
+export interface OwnerPromptCardLabels {
+  expiresLabel: (remaining: string) => string
+  expiredLabel: string
+  expiredReason: string
+  submitLabel: string
+  confirmLabel: string
+  cancelLabel: string
+  inputLabel: string
+}
+
+export const ownerPromptCardLabels: OwnerPromptCardLabels = {
+  expiresLabel: (remaining) => `Expires in ${remaining}`,
+  expiredLabel: "Expired",
+  expiredReason: "This question expired before anyone answered.",
+  submitLabel: "Send answer",
+  confirmLabel: "Confirm",
+  cancelLabel: "Cancel",
+  inputLabel: "Answer",
+}
+
 export interface OwnerPromptCardProps extends Omit<ComponentProps<"section">, "title" | "onSubmit"> {
   variant: OwnerPromptVariant
   title: string
@@ -37,10 +57,6 @@ export interface OwnerPromptCardProps extends Omit<ComponentProps<"section">, "t
 
 const noOptions: readonly PromptOption[] = []
 
-function defaultExpires(remaining: string) {
-  return `Expires in ${remaining}`
-}
-
 function OwnerPromptCard({
   variant,
   title,
@@ -49,19 +65,19 @@ function OwnerPromptCard({
   device,
   expiresAt,
   now,
-  expiresLabel = defaultExpires,
-  expiredLabel = "Expired",
-  expiredReason = "This question expired before anyone answered.",
+  expiresLabel = ownerPromptCardLabels.expiresLabel,
+  expiredLabel = ownerPromptCardLabels.expiredLabel,
+  expiredReason = ownerPromptCardLabels.expiredReason,
   options = noOptions,
   allowCustom = false,
   customLabel,
   onChoose,
-  submitLabel = "Send answer",
+  submitLabel = ownerPromptCardLabels.submitLabel,
   onConfirm,
   onCancel,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
-  inputLabel = "Answer",
+  confirmLabel = ownerPromptCardLabels.confirmLabel,
+  cancelLabel = ownerPromptCardLabels.cancelLabel,
+  inputLabel = ownerPromptCardLabels.inputLabel,
   placeholder,
   onSubmitText,
   pending = false,

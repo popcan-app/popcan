@@ -19,7 +19,7 @@ export interface CalendarSourceTogglesLabels {
   more: (count: number) => string
 }
 
-export const defaultCalendarSourceTogglesLabels: CalendarSourceTogglesLabels = {
+export const calendarSourceTogglesLabels: CalendarSourceTogglesLabels = {
   title: "Calendars",
   summary: (calendars, devices) =>
     `${calendars} ${calendars === 1 ? "calendar" : "calendars"} from ${devices} ${devices === 1 ? "device" : "devices"}`,
@@ -77,7 +77,7 @@ function CalendarSourceToggles({
 }: CalendarSourceTogglesProps) {
   const titleId = useId()
   const reasonId = useId()
-  const labels = { ...defaultCalendarSourceTogglesLabels, ...labelOverrides }
+  const labels = { ...calendarSourceTogglesLabels, ...labelOverrides }
   const hiddenIds: ReadonlySet<string> = hiddenProp instanceof Set ? hiddenProp : new Set(hiddenProp)
   const cap = Number.isFinite(maxItems) ? Math.max(1, Math.trunc(maxItems)) : defaultMaxCalendarSources
   const shown = sources.slice(0, cap)

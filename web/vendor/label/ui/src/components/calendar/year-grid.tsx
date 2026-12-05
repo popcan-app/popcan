@@ -16,9 +16,15 @@ import {
 } from "./calendar-math"
 import type { CalendarTimeProps } from "./event-card"
 
-const defaultCount = (count: number) => (count === 1 ? "1 event" : `${count} events`)
-
 const density = ["", "bg-primary/14", "bg-primary/28", "bg-primary/42", "bg-primary/56"] as const
+
+export interface YearGridLabels {
+  countLabel: (count: number) => string
+}
+
+export const yearGridLabels: YearGridLabels = {
+  countLabel: (count) => (count === 1 ? "1 event" : `${count} events`),
+}
 
 export interface YearGridProps
   extends Omit<ComponentProps<"div">, "children">, Pick<CalendarTimeProps, "now" | "timeZone"> {
@@ -38,7 +44,7 @@ function YearGrid({
   timeZone,
   weekStart = 1,
   names,
-  countLabel = defaultCount,
+  countLabel = yearGridLabels.countLabel,
   onMonthSelect,
   label,
   className,

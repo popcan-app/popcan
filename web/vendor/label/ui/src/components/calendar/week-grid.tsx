@@ -25,7 +25,15 @@ import {
 import { toneBar, toneEdge, toneFill, toneSoft } from "./calendar-tone"
 import type { CalendarEvent, CalendarTimeProps } from "./event-card"
 
-const defaultMore = (count: number) => `+${count} more`
+export interface WeekGridLabels {
+  allDayLabel: string
+  moreLabel: (count: number) => string
+}
+
+export const weekGridLabels: WeekGridLabels = {
+  allDayLabel: "All day",
+  moreLabel: (count) => `+${count} more`,
+}
 
 export interface WeekGridProps extends Omit<ComponentProps<"div">, "children">, CalendarTimeProps {
   events: readonly CalendarEvent[]
@@ -165,8 +173,8 @@ function WeekGrid({
   scrollToHour,
   maxAllDay = 3,
   names,
-  allDayLabel = "All day",
-  moreLabel = defaultMore,
+  allDayLabel = weekGridLabels.allDayLabel,
+  moreLabel = weekGridLabels.moreLabel,
   onEventSelect,
   onDaySelect,
   label,

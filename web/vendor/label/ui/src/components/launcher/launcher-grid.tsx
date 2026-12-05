@@ -21,13 +21,21 @@ import { Skeleton } from "../skeleton"
 import { AppIcon } from "./app-icon"
 import { isGridKey, nextTile } from "./grid-nav"
 import { visibleSections, type LauncherActivityTone, type LauncherApp, type LauncherSection } from "./launcher-order"
-import {
-  defaultLauncherLabels,
-  tileActions,
-  type LauncherHandlers,
-  type LauncherLabels,
-  type TileAction,
-} from "./tile-actions"
+import { tileActions, type LauncherHandlers, type LauncherLabels, type TileAction } from "./tile-actions"
+
+export const launcherGridLabels: LauncherLabels = {
+  open: "Open",
+  stop: "Stop",
+  uninstall: "Uninstall",
+  block: "Block",
+  unblock: "Unblock",
+  running: "Running",
+  blocked: "Blocked",
+  more: (name) => `More for ${name}`,
+  hiddenTiles: (count) => `${count} more`,
+  showAll: "Show all",
+  empty: "No apps",
+}
 
 const tileSelector = '[data-slot="launcher-tile"]'
 
@@ -248,7 +256,7 @@ function LauncherGrid({
 }: LauncherGridProps) {
   const base = useId()
   const [focusedId, setFocusedId] = useState<string | null>(null)
-  const labels = useMemo(() => ({ ...defaultLauncherLabels, ...labelOverrides }), [labelOverrides])
+  const labels = useMemo(() => ({ ...launcherGridLabels, ...labelOverrides }), [labelOverrides])
   const capped = visibleSections(sections, maxTiles)
   const ids = capped.sections.flatMap((section) => section.apps.map((app) => app.id))
   const activeId = focusedId !== null && ids.includes(focusedId) ? focusedId : ids[0]

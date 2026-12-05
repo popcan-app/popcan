@@ -15,13 +15,19 @@ export interface EditorTabsProps extends Omit<ComponentProps<"nav">, "children">
   value?: string
   onValueChange?: (id: string) => void
   onClose?: (id: string) => void
-  closeLabel?: (tab: EditorTab) => string
+  closeLabel?: (name: string) => string
   unsavedLabel?: string
   actions?: ReactNode
 }
 
-function defaultCloseLabel(tab: EditorTab) {
-  return `Close ${tab.label}`
+export interface EditorTabsLabels {
+  closeLabel: (name: string) => string
+  unsavedLabel: string
+}
+
+export const editorTabsLabels: EditorTabsLabels = {
+  closeLabel: (name) => `Close ${name}`,
+  unsavedLabel: "unsaved",
 }
 
 const tabSelector = '[data-slot="editor-tab-button"]'
@@ -47,8 +53,8 @@ function EditorTabs({
   value,
   onValueChange,
   onClose,
-  closeLabel = defaultCloseLabel,
-  unsavedLabel = "unsaved",
+  closeLabel = editorTabsLabels.closeLabel,
+  unsavedLabel = editorTabsLabels.unsavedLabel,
   actions,
   className,
   ...props
@@ -117,8 +123,8 @@ function EditorTabs({
                 <button
                   type="button"
                   data-slot="editor-tab-close"
-                  aria-label={closeLabel(tab)}
-                  title={closeLabel(tab)}
+                  aria-label={closeLabel(tab.label)}
+                  title={closeLabel(tab.label)}
                   className="me-1 grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-3.5"
                   onClick={() => onClose(tab.id)}
                 >

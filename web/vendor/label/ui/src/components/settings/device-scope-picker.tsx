@@ -23,7 +23,7 @@ export interface DeviceScopeText {
   more: (count: number) => string
 }
 
-export const defaultDeviceScopeText: DeviceScopeText = {
+export const deviceScopePickerLabels: DeviceScopeText = {
   all: "All devices",
   allDescription: "Including devices you add later.",
   some: "Chosen devices",
@@ -60,7 +60,7 @@ function DeviceScopePicker({
   className,
   ...props
 }: DeviceScopePickerProps) {
-  const text = { ...defaultDeviceScopeText, ...overrides }
+  const text = { ...deviceScopePickerLabels, ...overrides }
   const baseId = useId()
   const [scope, setScope] = useControllable(value, defaultValue, onValueChange)
   const chosen = scope.mode === "some" ? scope.ids : []

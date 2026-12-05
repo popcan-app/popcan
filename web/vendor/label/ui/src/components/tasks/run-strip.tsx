@@ -28,6 +28,22 @@ export interface RunStripProps extends Omit<ComponentProps<"div">, "children" | 
   statusLabels?: Partial<TaskStatusLabels>
 }
 
+export interface RunStripLabels {
+  statusLabels: TaskStatusLabels
+}
+
+export const runStripLabels: RunStripLabels = {
+  statusLabels: {
+    queued: "Queued",
+    running: "Running",
+    waiting: "Waiting for you",
+    done: "Succeeded",
+    failed: "Failed",
+    cancelled: "Cancelled",
+    skipped: "Skipped",
+  },
+}
+
 function RunStrip({
   runs,
   label,
@@ -41,7 +57,7 @@ function RunStrip({
   const { shown } = keepLast(runs, maxRuns, 30)
   const summary = summarizeTaskStatuses(
     shown.map((run) => run.status),
-    statusLabels,
+    { ...runStripLabels.statusLabels, ...statusLabels },
   )
   const name = summary ? `${label}: ${summary}` : label
 

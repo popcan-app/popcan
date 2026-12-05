@@ -37,7 +37,7 @@ export interface FlowDetailLabels {
   truncated: (shown: number, total: number) => string
 }
 
-export const defaultFlowDetailLabels: FlowDetailLabels = {
+export const flowDetailLabels: FlowDetailLabels = {
   request: "Request",
   response: "Response",
   headers: "Headers",
@@ -144,7 +144,7 @@ function FlowDetail({
   className,
   ...props
 }: FlowDetailProps) {
-  const labels = { ...defaultFlowDetailLabels, ...labelOverrides }
+  const labels = { ...flowDetailLabels, ...labelOverrides }
   const kind = httpStatusClassOf(status, failed)
   const statusLabel = kind === "pending" ? labels.pending : failed || status === null ? labels.failed : String(status)
   const url = sanitizeFlowText(host) + sanitizeFlowText(path)

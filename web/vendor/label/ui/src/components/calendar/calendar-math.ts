@@ -441,7 +441,7 @@ export interface EventStatusLabels {
   elapsed: (percent: number) => string
 }
 
-export const defaultEventStatusLabels: EventStatusLabels = {
+export const eventStatusLabels: EventStatusLabels = {
   now: (remaining) => `Now · ${remaining} left`,
   soon: (until) => `In ${until}`,
   later: (startText) => startText,
@@ -461,7 +461,7 @@ export function eventStatusText(
   zone: ZoneOffset,
   options: StatusTextOptions = {},
 ): string {
-  const labels = { ...defaultEventStatusLabels, ...options.labels }
+  const labels = { ...eventStatusLabels, ...options.labels }
   const span = eventSpan(event)
   if (!span) return ""
   if (progress.phase === "past") return labels.past(formatTimeOf(span.end, zone, options))

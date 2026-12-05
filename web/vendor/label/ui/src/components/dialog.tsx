@@ -18,12 +18,20 @@ export interface DialogContentProps extends Omit<ComponentProps<typeof DialogPri
   showClose?: boolean
 }
 
+export interface DialogContentLabels {
+  closeLabel: string
+}
+
+export const dialogContentLabels: DialogContentLabels = {
+  closeLabel: "Close",
+}
+
 function DialogContent({
   title,
   description,
   footer,
   size = "md",
-  closeLabel = "Close",
+  closeLabel = dialogContentLabels.closeLabel,
   showClose = false,
   className,
   children,

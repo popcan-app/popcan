@@ -34,6 +34,16 @@ export interface ActionFormProps extends Omit<ComponentProps<"form">, "onSubmit"
   disabledReason?: string
 }
 
+export interface ActionFormLabels {
+  submitLabel: string
+  cancelLabel: string
+}
+
+export const actionFormLabels: ActionFormLabels = {
+  submitLabel: "Run",
+  cancelLabel: "Cancel",
+}
+
 const noErrors: Readonly<Record<string, string>> = {}
 
 function ActionForm({
@@ -45,8 +55,8 @@ function ActionForm({
   formError,
   onSubmit,
   onCancel,
-  submitLabel = "Run",
-  cancelLabel = "Cancel",
+  submitLabel = actionFormLabels.submitLabel,
+  cancelLabel = actionFormLabels.cancelLabel,
   submitting = false,
   disabled = false,
   disabledReason,

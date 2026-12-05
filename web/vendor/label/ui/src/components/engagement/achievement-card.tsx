@@ -20,7 +20,7 @@ export interface AchievementLabels {
   progress: (value: number, max: number) => string
 }
 
-export const defaultAchievementLabels: AchievementLabels = {
+export const achievementCardLabels: AchievementLabels = {
   tiers: { bronze: "Bronze", silver: "Silver", gold: "Gold", platinum: "Platinum" },
   locked: "Locked",
   unlocked: "Unlocked",
@@ -113,7 +113,7 @@ function AchievementCard({
   className,
   ...props
 }: AchievementCardProps) {
-  const labels = { ...defaultAchievementLabels, ...labelOverrides }
+  const labels = { ...achievementCardLabels, ...labelOverrides }
   const tierLabel = labels.tiers[tier]
   const hidden = secret && !unlocked
   const stateLabel = hidden ? labels.secret : unlocked ? labels.unlocked : labels.locked

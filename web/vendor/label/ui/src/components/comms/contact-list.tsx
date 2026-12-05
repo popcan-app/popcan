@@ -111,25 +111,37 @@ function ContactGroupSection({
   )
 }
 
+export interface ContactListLabels {
+  favoritesLabel: string
+  emptyTitle: string
+  loadingLabel: string
+}
+
+export const contactListLabels: ContactListLabels = {
+  favoritesLabel: "Favourites",
+  emptyTitle: "No contacts",
+  loadingLabel: "Loading",
+}
+
 function ContactList({
   label,
   contacts,
   selectedId,
   onSelect,
   locale = "en",
-  favoritesLabel = "Favourites",
+  favoritesLabel = contactListLabels.favoritesLabel,
   otherLabel = "#",
   state = "ready",
   error,
   onRetry,
-  emptyTitle = "No contacts",
+  emptyTitle = contactListLabels.emptyTitle,
   emptyDescription,
   hasMore = false,
   onLoadMore,
   loadingMore = false,
   loadMoreLabel,
   summary,
-  loadingLabel = "Loading",
+  loadingLabel = contactListLabels.loadingLabel,
   maxItems = 500,
   className,
   onKeyDown,

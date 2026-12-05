@@ -10,32 +10,64 @@ export {
 } from "./agent-format"
 export {
   AgentStatusStrip,
+  agentStatusStripLabels,
+  type AgentStatusStripLabels,
   type AgentStatusItem,
   type AgentStatusStripProps,
   type AgentUsage,
 } from "./agent-status-strip"
 export {
   BackendCard,
-  defaultBackendStatusLabels,
+  backendCardLabels,
+  type BackendCardLabels,
   type BackendCardProps,
   type BackendStatus,
   type BackendUsage,
 } from "./backend-card"
-export { canSend, ChatComposer, type ChatComposerProps } from "./chat-composer"
-export { ChatThread, type ChatMessage, type ChatRole, type ChatThreadProps } from "./chat-thread"
-export { DeviceCode, type DeviceCodeProps } from "./device-code"
-export { NotesList, orderNotes, type AgentNote, type NotesListProps } from "./notes-list"
-export { ObservationList, type Observation, type ObservationListProps, type ObservationTone } from "./observation-list"
 export {
-  defaultTaskStepLabels,
+  canSend,
+  ChatComposer,
+  chatComposerLabels,
+  type ChatComposerLabels,
+  type ChatComposerProps,
+} from "./chat-composer"
+export {
+  ChatThread,
+  chatThreadLabels,
+  type ChatThreadLabels,
+  type ChatMessage,
+  type ChatRole,
+  type ChatThreadProps,
+} from "./chat-thread"
+export { DeviceCode, deviceCodeLabels, type DeviceCodeLabels, type DeviceCodeProps } from "./device-code"
+export {
+  NotesList,
+  notesListLabels,
+  orderNotes,
+  type NotesListLabels,
+  type AgentNote,
+  type NotesListProps,
+} from "./notes-list"
+export {
+  ObservationList,
+  observationListLabels,
+  type ObservationListLabels,
+  type Observation,
+  type ObservationListProps,
+  type ObservationTone,
+} from "./observation-list"
+export {
   TaskTimeline,
+  taskTimelineLabels,
+  type TaskTimelineLabels,
   type TaskStep,
   type TaskStepStatus,
   type TaskTimelineProps,
 } from "./task-timeline"
 export {
-  defaultToolStatusLabels,
   ToolCall,
+  toolCallLabels,
+  type ToolCallLabels,
   type ToolCallData,
   type ToolCallProps,
   type ToolCallStatus,

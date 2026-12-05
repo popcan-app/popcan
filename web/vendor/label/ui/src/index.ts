@@ -175,8 +175,8 @@ export {
   cleanupTotal,
   CleanupNotice,
   defaultMaxCleanupItems,
-  defaultStorageCleanupLabels,
   StorageCleanup,
+  storageCleanupLabels,
   type CleanupItem,
   type CleanupKind,
   type CleanupNoticeProps,
@@ -185,8 +185,8 @@ export {
   type StorageCleanupProps,
 } from "./components/storage-cleanup"
 export {
-  defaultPermissionsDeltaLabels,
   PermissionsDelta,
+  permissionsDeltaLabels,
   type HeadingLevel,
   type PermissionChange,
   type PermissionItem,
@@ -231,3 +231,17 @@ export * from "./components/auth"
 export * from "./components/comms"
 export * from "./components/network"
 export * from "./components/portal"
+export { alertDialogContentLabels, type AlertDialogContentLabels } from "./components/alert-dialog"
+export { appWindowLabels, type AppWindowLabels } from "./components/app-window"
+export { appearancePanelLabels, type AppearancePanelLabels } from "./components/appearance-panel"
+export { asyncViewLabels, type AsyncViewLabels } from "./components/async-view"
+export { commandPaletteLabels, type CommandPaletteLabels } from "./components/command-palette"
+export { dialogContentLabels, type DialogContentLabels } from "./components/dialog"
+export { inlineConfirmLabels, type InlineConfirmLabels } from "./components/inline-confirm"
+export { loadErrorLabels, type LoadErrorLabels } from "./components/load-error"
+export { phoneLayoutLabels, type PhoneLayoutLabels } from "./components/phone-layout"
+export { sheetContentLabels, type SheetContentLabels } from "./components/sheet"
+export { cleanupNoticeLabels, type CleanupNoticeLabels } from "./components/storage-cleanup"
+export { toastLabels, toastProviderLabels, type ToastLabels, type ToastProviderLabels } from "./components/toast"
+export { statusBarLabels, type StatusBarLabels } from "./components/status-bar"
+export { searchTriggerLabels, type SearchTriggerLabels } from "./components/toolbar"
