@@ -25,11 +25,14 @@ import {
   TaskDetail,
   TaskRow,
   TaskStatusPill,
+  TextButton,
   Textarea,
   formatRunDuration,
   toCron,
+  validateSchedule,
   type DataTableColumn,
   type Schedule,
+  type ScheduleEvent,
   type TaskKind,
 } from "@popcan/ui"
 import { ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
@@ -46,6 +49,7 @@ import {
   tasksList,
   tasksRun,
   tasksUpdate,
+  tasksZone,
   type Input as TaskInput,
   type Skill,
   type Task,
@@ -56,15 +60,28 @@ import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { fromCron, parseParams, runOfChat, runOfSkill, taskStatus, took, type RunView } from "./tasks-model"
+import {
+  describeSchedule,
+  parseParams,
+  runOfChat,
+  runOfSkill,
+  scheduleOf,
+  taskStatus,
+  took,
+  zoneLabel,
+  type RunView,
+} from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | TaskKind
-type Trigger = "schedule" | "server-started" | "device-started" | "apk-installed"
 
-const EVENTS: readonly Trigger[] = ["server-started", "device-started", "apk-installed"]
+const EVENTS = ["server-started", "device-started", "apk-installed"] as const
 const defaultSchedule: Schedule = { kind: "daily", at: 9 * 60 }
-const offsetMinutes = -new Date().getTimezoneOffset()
+const browserOffset = -new Date().getTimezoneOffset()
+
+function scheduleEvents(): ScheduleEvent[] {
+  return EVENTS.map((id) => ({ id, label: t(`tasks.event.${id}`) }))
+}
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
@@ -73,11 +90,6 @@ function approvedRefs(skills: readonly Skill[] | undefined): string[] {
   for (const s of skills ?? [])
     for (const f of s.functions) if (f.status === "approved") out.push(`${s.slug}#${f.name}`)
   return out
-}
-
-function scheduleText(task: Task): string {
-  if (task.event) return t(`tasks.event.${task.event}`)
-  return task.cron ?? ""
 }
 
 function inputOf(task: Task): TaskInput {
@@ -108,21 +120,22 @@ function TaskEditor({
   task,
   refs,
   now,
+  zone,
   onSaved,
 }: {
   task: Task
   refs: string[]
   now: number
+  zone: { offsetMinutes: number; label?: string }
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
   const [params, setParams] = useState(task.params === undefined ? "" : JSON.stringify(task.params, null, 2))
   const [prompt, setPrompt] = useState(task.prompt ?? "")
   const [device, setDevice] = useState(task.device ?? "")
-  const [trigger, setTrigger] = useState<Trigger>(
-    task.event && (EVENTS as readonly string[]).includes(task.event) ? (task.event as Trigger) : "schedule",
-  )
-  const [schedule, setSchedule] = useState<Schedule>(task.cron ? fromCron(task.cron) : defaultSchedule)
+  const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(task))
+  const events = scheduleEvents()
+  const scheduleOk = validateSchedule(schedule, EVENTS).length === 0
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const parsed = parseParams(params)
@@ -137,8 +150,8 @@ function TaskEditor({
       params: task.kind === "script" ? parsed.value : undefined,
       prompt: task.kind === "agent" ? prompt : undefined,
       device: device.trim() || undefined,
-      cron: trigger === "schedule" ? toCron(schedule) : undefined,
-      event: trigger === "schedule" ? undefined : trigger,
+      cron: schedule.kind === "event" ? undefined : toCron(schedule),
+      event: schedule.kind === "event" ? schedule.event : undefined,
     }
     setBusy(true)
     setError(undefined)
@@ -199,33 +212,21 @@ function TaskEditor({
           </Field>
         </Section>
         <Section title={t("tasks.when.title")}>
-          <Field label={t("tasks.when.trigger")}>
-            <Select value={trigger} onValueChange={(v) => setTrigger(v as Trigger)}>
-              <SelectTrigger />
-              <SelectContent>
-                <SelectItem value="schedule">{t("tasks.event.schedule")}</SelectItem>
-                {EVENTS.map((e) => (
-                  <SelectItem key={e} value={e}>
-                    {t(`tasks.event.${e}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          {trigger === "schedule" && (
-            <ScheduleEditor
-              {...kitProps.scheduleEditor}
-              value={schedule}
-              onValueChange={setSchedule}
-              now={now}
-              offsetMinutes={offsetMinutes}
-              previewCount={4}
-            />
-          )}
+          <ScheduleEditor
+            {...kitProps.scheduleEditor}
+            value={schedule}
+            onValueChange={setSchedule}
+            events={events}
+            now={now}
+            offsetMinutes={zone.offsetMinutes}
+            timeZoneLabel={zone.label}
+            previewCount={4}
+            summary={describeSchedule(schedule)}
+          />
         </Section>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy || !parsed.ok} onClick={save}>
+        <Button variant="primary" disabled={busy || !parsed.ok || !scheduleOk} onClick={save}>
           {t("common.action.save")}
         </Button>
         {error && (
@@ -245,15 +246,15 @@ function runColumns(kind: TaskKind, runId: string | undefined, onOpen: (id: stri
       header: t("tasks.runs.column.run"),
       mono: true,
       cell: (run) => (
-        <button
-          type="button"
+        <TextButton
+          tone="inherit"
+          truncate
           aria-label={t("tasks.runs.open", { id: run.id })}
           aria-current={run.id === runId ? "true" : undefined}
           onClick={() => onOpen(run.id)}
-          className="max-w-full truncate rounded-xs underline-offset-2 not-disabled:hover:underline"
         >
           {run.id}
-        </button>
+        </TextButton>
       ),
     },
     {
@@ -289,11 +290,13 @@ const RunsTable = DataTable<RunView>
 function RunInspector({
   run,
   kind,
+  offsetMinutes,
   onStop,
   onAgain,
 }: {
   run: RunView
   kind: TaskKind
+  offsetMinutes: number
   onStop: () => void
   onAgain: () => void
 }) {
@@ -444,6 +447,11 @@ export default function TasksPage() {
   const [actionError, setActionError] = useState<string>()
   const list = useQuery("tasks", () => tasksList(), 15_000)
   const skills = useQuery("skills", () => skillsList())
+  const zoneQuery = useQuery("tasks-zone", () => tasksZone(), 300_000)
+  const zone = {
+    offsetMinutes: zoneQuery.data?.offsetMinutes ?? browserOffset,
+    label: zoneLabel(zoneQuery.data),
+  }
   const refs = approvedRefs(skills.data)
   const all = list.data ?? []
   const shown = all.filter((x) => filter === "all" || x.kind === filter)
@@ -478,6 +486,7 @@ export default function TasksPage() {
       <RunInspector
         run={run}
         kind={task.kind}
+        offsetMinutes={zone.offsetMinutes}
         onStop={() => act(task.kind === "script" ? runsCancel({ id: run.id }) : agentChatCancel({ id: run.id }))}
         onAgain={() => act(tasksRun({ id: task.id }))}
       />
@@ -530,7 +539,7 @@ export default function TasksPage() {
                     {...kitProps.taskRow}
                     name={x.name}
                     kind={x.kind}
-                    schedule={scheduleText(x)}
+                    schedule={describeSchedule(scheduleOf(x))}
                     next={x.nextAt ? when(x.nextAt, now) : undefined}
                     status={taskStatus(x.lastStatus)}
                     enabled={x.enabled}
@@ -596,6 +605,7 @@ export default function TasksPage() {
                 task={task}
                 refs={refs}
                 now={now}
+                zone={zone}
                 onSaved={list.reload}
               />
               <section className="mt-3 grid min-w-0 gap-2">
