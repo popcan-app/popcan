@@ -96,6 +96,11 @@ func TestNetValidation(t *testing.T) {
 			_, e := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.a.b", Decrypt: &bad}})
 			return e
 		}(),
+		"route": func() error {
+			r := "Popcan!"
+			_, e := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.a.b", Route: &r}})
+			return e
+		}(),
 		"window":   c.NetMitmWindow(ctx, []string{"com.a.b"}, 31*60*1000),
 		"empty":    c.NetMitmWindow(ctx, nil, 1000),
 		"owner":    func() error { _, e := c.NetOwner(ctx, netip.AddrPort{}, netip.AddrPort{}); return e }(),

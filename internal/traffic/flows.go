@@ -19,6 +19,7 @@ type Flow struct {
 	Host      string            `json:"host"`
 	Dst       string            `json:"dst"`
 	Decrypted bool              `json:"decrypted"`
+	Exit      string            `json:"exit,omitempty"`
 	Reason    string            `json:"reason"`
 	Method    string            `json:"method,omitempty"`
 	URL       string            `json:"url,omitempty"`

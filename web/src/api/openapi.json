@@ -4523,6 +4523,9 @@
           "error": {
             "type": "string"
           },
+          "exit": {
+            "type": "string"
+          },
           "host": {
             "type": "string"
           },
@@ -4616,6 +4619,9 @@
             "type": "integer"
           },
           "error": {
+            "type": "string"
+          },
+          "exit": {
             "type": "string"
           },
           "host": {

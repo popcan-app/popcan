@@ -45,6 +45,8 @@ type NetState struct {
 
 type NetAppChoice struct {
 	Package string  `json:"package"`
+	UID     int     `json:"uid,omitempty"`
+	Route   *string `json:"route,omitempty"`
 	Mitm    *bool   `json:"mitm"`
 	Decrypt *string `json:"decrypt,omitempty"`
 	DNS     *bool   `json:"dns,omitempty"`
@@ -63,7 +65,10 @@ type CACert struct {
 	Source string `json:"source"`
 }
 
-var packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+var (
+	packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+	routeID     = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+)
 
 func ValidPackage(p string) bool { return len(p) <= 255 && packageName.MatchString(p) }
 
@@ -90,7 +95,8 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 		return NetState{}, ErrInvalid
 	}
 	for _, a := range apps {
-		if !ValidPackage(a.Package) || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") {
+		if !ValidPackage(a.Package) || a.UID < 0 || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") ||
+			(a.Route != nil && !routeID.MatchString(*a.Route)) {
 			return NetState{}, ErrInvalid
 		}
 	}

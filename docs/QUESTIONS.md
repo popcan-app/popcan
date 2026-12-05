@@ -22,9 +22,6 @@ The display stream polls `display.screenshot` and transcodes PNG to JPEG on the 
 
 `devices.provider` is read once when the server starts (`docker` by default, `fake` for development). Recommended: keep it that way and show "restart required" in the panel when it changes.
 
-## 6. Traffic interception in the sidecar
-
-`internal/mitm` is ready but the sidecar does not start it yet: it needs the server's `network.Service` decisions and per-device CA over the sidecar link. Recommended: add a server-to-sidecar control channel (pushed policy and CA leaf material) in the next devices change rather than having the sidecar call the server.
 
 ## 8. Support checkout parameters
 
@@ -50,9 +47,6 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 
 Relay, DDNS and joins over the relay need an iroh client, and iroh is Rust while Popcan is one Go binary. The portal's relay interop test expects a client binary with `--key`, `--socket`, `--bind`, `--relay` and `--relay-token`, which reports over a unix socket (`STATUS`). Recommended: a small Rust helper `popcan-link`, built from a crate in this repository and shipped in `ghcr.io/popcan-app/popcan`, driven by the server over a unix socket, following the CLI and control socket v1 frozen in `contracts/docs/LINK.md` (flags, key and ticket files, `STATUS`, exit codes), so the portal's interop test runs the same binary; connection requests over the socket are still to be designed and added there.
 
-## 12. DNS of apps routed through a VPN exit
-
-On Android 16 netd sends every resolver lookup itself (uid 1051), so a route carries only an app's own DNS sockets and its ordinary lookups go out directly, outside the app's VPN location. The device can send every resolver lookup to a DNS listener in the sidecar (`net.dns.set` with `all:true`), but it cannot tell which app asked. Recommended: turn on `all:true` with Popcan's DNS listener on every device that has a routed app, and have the listener resolve through the device's default exit (or one exit chosen per device in the Internet page); per-app DNS location stays out of reach until Android tells lookups apart.
 
 ## 15. Support page figures and achievement levels
 

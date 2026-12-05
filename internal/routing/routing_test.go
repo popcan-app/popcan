@@ -2,6 +2,7 @@ package routing
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 )
@@ -88,6 +89,8 @@ func TestRules(t *testing.T) {
 		{Request{App: "x", Host: "a.example.com", Time: noon.Add(-6 * time.Hour)}, "gone"},
 		{Request{Device: "d1", Host: "a.example.com", Time: noon}, "wg-1"},
 		{Request{Host: "203.0.113.7", Time: noon}, ExitBlock},
+		{Request{App: "x", Host: "cdn.example.com", Addr: netip.MustParseAddr("203.0.113.9"), Time: noon}, ExitBlock},
+		{Request{App: "x", Host: "cdn.example.com", Addr: netip.MustParseAddr("::ffff:192.168.1.5"), Time: noon}, ExitDirect},
 	}
 	for i, c := range cases {
 		if got := Exit(r, c.q); got != c.want {
