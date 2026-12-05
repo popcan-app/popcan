@@ -1,5 +1,648 @@
-import { Planned } from "./planned"
+import {
+  Button,
+  DataTable,
+  Dialog,
+  DialogContent,
+  Empty,
+  Field,
+  Input,
+  InspectorGroup,
+  KeyValueList,
+  KeyValueRow,
+  KindPicker,
+  LoadError,
+  RunStrip,
+  RunTimeline,
+  ScheduleEditor,
+  SegmentedControl,
+  SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Switch,
+  Tag,
+  TaskDetail,
+  TaskRow,
+  TaskStatusPill,
+  Textarea,
+  formatRunDuration,
+  toCron,
+  type DataTableColumn,
+  type Schedule,
+  type TaskKind,
+} from "@popcan/ui"
+import { ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import {
+  agentChatCancel,
+  agentChats,
+  runsCancel,
+  runsList,
+  skillsList,
+  tasksCreate,
+  tasksDelete,
+  tasksEnable,
+  tasksList,
+  tasksRun,
+  tasksUpdate,
+  type Input as TaskInput,
+  type Skill,
+  type Task,
+} from "../api/api.gen"
+import { t } from "../i18n"
+import { formText } from "../lib/form"
+import { when } from "../lib/format"
+import { useNow } from "../lib/use-now"
+import { useQuery } from "../lib/use-query"
+import { PageShell } from "../shell/page-shell"
+import { fromCron, parseParams, runOfChat, runOfSkill, taskStatus, took, type RunView } from "./tasks-model"
 
-export default function Page() {
-  return <Planned section="tasks" />
+type Filter = "all" | TaskKind
+type Trigger = "schedule" | "server-started" | "device-started" | "apk-installed"
+
+const EVENTS: readonly Trigger[] = ["server-started", "device-started", "apk-installed"]
+const defaultSchedule: Schedule = { kind: "daily", at: 9 * 60 }
+const offsetMinutes = -new Date().getTimezoneOffset()
+
+const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+
+function approvedRefs(skills: readonly Skill[] | undefined): string[] {
+  const out: string[] = []
+  for (const s of skills ?? [])
+    for (const f of s.functions) if (f.status === "approved") out.push(`${s.slug}#${f.name}`)
+  return out
+}
+
+function scheduleText(task: Task): string {
+  if (task.event) return t(`tasks.event.${task.event}`)
+  return task.cron ?? ""
+}
+
+function inputOf(task: Task): TaskInput {
+  return {
+    name: task.name,
+    kind: task.kind,
+    enabled: task.enabled,
+    cron: task.cron,
+    event: task.event,
+    ref: task.ref,
+    params: task.params,
+    prompt: task.prompt,
+    device: task.device,
+    display: task.display,
+  }
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="grid min-w-0 content-start gap-1.5 pt-0.5">
+      <h3 className="truncate text-2xs font-semibold text-muted-foreground">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function TaskEditor({
+  task,
+  refs,
+  now,
+  onSaved,
+}: {
+  task: Task
+  refs: string[]
+  now: number
+  onSaved: (t: Task) => void
+}) {
+  const [ref, setRef] = useState(task.ref ?? "")
+  const [params, setParams] = useState(task.params === undefined ? "" : JSON.stringify(task.params, null, 2))
+  const [prompt, setPrompt] = useState(task.prompt ?? "")
+  const [device, setDevice] = useState(task.device ?? "")
+  const [trigger, setTrigger] = useState<Trigger>(
+    task.event && (EVENTS as readonly string[]).includes(task.event) ? (task.event as Trigger) : "schedule",
+  )
+  const [schedule, setSchedule] = useState<Schedule>(task.cron ? fromCron(task.cron) : defaultSchedule)
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const parsed = parseParams(params)
+  const save = () => {
+    if (!parsed.ok) {
+      setError(t("tasks.edit.badParams"))
+      return
+    }
+    const body: TaskInput = {
+      ...inputOf(task),
+      ref: task.kind === "script" ? ref : undefined,
+      params: task.kind === "script" ? parsed.value : undefined,
+      prompt: task.kind === "agent" ? prompt : undefined,
+      device: device.trim() || undefined,
+      cron: trigger === "schedule" ? toCron(schedule) : undefined,
+      event: trigger === "schedule" ? undefined : trigger,
+    }
+    setBusy(true)
+    setError(undefined)
+    tasksUpdate({ id: task.id }, body)
+      .then(onSaved)
+      .catch((err: unknown) => setError(errText(err)))
+      .finally(() => setBusy(false))
+  }
+  const refOptions = ref && !refs.includes(ref) ? [ref, ...refs] : refs
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16.25rem,100%),1fr))] gap-x-4.5 gap-y-3">
+        <Section title={task.kind === "agent" ? t("tasks.agent.title") : t("tasks.script.title")}>
+          {task.kind === "agent" ? (
+            <>
+              <Textarea
+                aria-label={t("tasks.agent.instructions")}
+                dir="auto"
+                rows={5}
+                maxLength={4000}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+              <KeyValueList className="mt-0.5">
+                <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
+                <KeyValueRow label={t("tasks.agent.risky")} value={t("tasks.agent.riskyValue")} />
+              </KeyValueList>
+            </>
+          ) : (
+            <>
+              <Field label={t("tasks.script.skill")}>
+                <Select value={ref} onValueChange={setRef}>
+                  <SelectTrigger />
+                  <SelectContent>
+                    {refOptions.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        <span className="font-mono">{r}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label={t("tasks.script.parameters")} error={parsed.ok ? undefined : t("tasks.edit.badParams")}>
+                <Textarea
+                  className="font-mono"
+                  rows={4}
+                  maxLength={8000}
+                  value={params}
+                  placeholder="{}"
+                  onChange={(e) => setParams(e.target.value)}
+                />
+              </Field>
+              <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
+            </>
+          )}
+          <Field label={t("tasks.edit.device")} description={t("tasks.edit.deviceHint")}>
+            <Input value={device} maxLength={64} onChange={(e) => setDevice(e.target.value)} />
+          </Field>
+        </Section>
+        <Section title={t("tasks.when.title")}>
+          <Field label={t("tasks.when.trigger")}>
+            <Select value={trigger} onValueChange={(v) => setTrigger(v as Trigger)}>
+              <SelectTrigger />
+              <SelectContent>
+                <SelectItem value="schedule">{t("tasks.event.schedule")}</SelectItem>
+                {EVENTS.map((e) => (
+                  <SelectItem key={e} value={e}>
+                    {t(`tasks.event.${e}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {trigger === "schedule" && (
+            <ScheduleEditor
+              value={schedule}
+              onValueChange={setSchedule}
+              now={now}
+              offsetMinutes={offsetMinutes}
+              previewCount={4}
+            />
+          )}
+        </Section>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={busy || !parsed.ok} onClick={save}>
+          {t("common.action.save")}
+        </Button>
+        {error && (
+          <p role="alert" className="min-w-0 text-sm text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function runColumns(kind: TaskKind, runId: string | undefined, onOpen: (id: string) => void, now: number) {
+  const cols: DataTableColumn<RunView>[] = [
+    {
+      id: "run",
+      header: t("tasks.runs.column.run"),
+      mono: true,
+      cell: (run) => (
+        <button
+          type="button"
+          aria-label={t("tasks.runs.open", { id: run.id })}
+          aria-current={run.id === runId ? "true" : undefined}
+          onClick={() => onOpen(run.id)}
+          className="max-w-full truncate rounded-xs underline-offset-2 not-disabled:hover:underline"
+        >
+          {run.id}
+        </button>
+      ),
+    },
+    {
+      id: "started",
+      header: t("tasks.runs.column.started"),
+      cell: (run) => <span className="tabular-nums">{when(run.startedAt, now)}</span>,
+    },
+    {
+      id: "took",
+      header: t("tasks.runs.column.took"),
+      align: "end",
+      cell: (run) => <span className="tabular-nums">{formatRunDuration(took(run, now))}</span>,
+    },
+  ]
+  if (kind === "agent") {
+    cols.push({
+      id: "tokens",
+      header: t("tasks.run.tokens.title"),
+      align: "end",
+      cell: (run) => <span className="tabular-nums">{((run.input ?? 0) + (run.output ?? 0)).toLocaleString()}</span>,
+    })
+  }
+  cols.push({
+    id: "result",
+    header: t("tasks.runs.column.result"),
+    cell: (run) => <TaskStatusPill status={run.status} />,
+  })
+  return cols
+}
+
+const RunsTable = DataTable<RunView>
+
+function RunInspector({
+  run,
+  kind,
+  onStop,
+  onAgain,
+}: {
+  run: RunView
+  kind: TaskKind
+  onStop: () => void
+  onAgain: () => void
+}) {
+  return (
+    <div className="grid min-w-0 content-start">
+      <div className="sticky top-0 z-10 flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border bg-background/88 px-3 py-1.5 backdrop-blur-sm">
+        <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("tasks.run.title", { id: run.id })}</h2>
+        <TaskStatusPill status={run.status} />
+      </div>
+      {run.steps.length > 0 && (
+        <InspectorGroup>
+          <RunTimeline steps={run.steps} offsetMinutes={offsetMinutes} />
+        </InspectorGroup>
+      )}
+      {run.error && (
+        <InspectorGroup>
+          <p role="status" className="text-sm text-danger" dir="auto">
+            {run.error}
+          </p>
+        </InspectorGroup>
+      )}
+      {kind === "agent" && (
+        <InspectorGroup title={t("tasks.run.tokens.title")}>
+          <KeyValueList>
+            <KeyValueRow label={t("tasks.run.tokens.input")} value={(run.input ?? 0).toLocaleString()} />
+            <KeyValueRow label={t("tasks.run.tokens.output")} value={(run.output ?? 0).toLocaleString()} />
+          </KeyValueList>
+        </InspectorGroup>
+      )}
+      <InspectorGroup>
+        <div className="flex min-w-0 flex-wrap gap-2">
+          {run.status === "running" || run.status === "queued" ? (
+            <Button variant="danger-ghost" onClick={onStop}>
+              <Square aria-hidden />
+              <span className="truncate">{t("common.action.stop")}</span>
+            </Button>
+          ) : (
+            <Button onClick={onAgain}>
+              <RefreshCw aria-hidden />
+              <span className="truncate">{t("tasks.run.runAgain")}</span>
+            </Button>
+          )}
+        </div>
+      </InspectorGroup>
+    </div>
+  )
+}
+
+function NewTaskDialog({
+  open,
+  onOpenChange,
+  refs,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  refs: string[]
+  onCreated: (t: Task) => void
+}) {
+  const [kind, setKind] = useState<TaskKind>("script")
+  const [ref, setRef] = useState("")
+  const [error, setError] = useState<string>()
+  const chosen = ref || refs[0] || ""
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title={t("tasks.new.title")}>
+        <form
+          className="grid min-w-0 gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = new FormData(e.currentTarget)
+            const body: TaskInput = {
+              name: formText(f, "name"),
+              kind,
+              enabled: false,
+              cron: toCron(defaultSchedule),
+              ref: kind === "script" ? chosen : undefined,
+              prompt: kind === "agent" ? formText(f, "prompt") : undefined,
+            }
+            tasksCreate(body)
+              .then((task) => {
+                setError(undefined)
+                onOpenChange(false)
+                onCreated(task)
+              })
+              .catch((err: unknown) => setError(errText(err)))
+          }}
+        >
+          <KindPicker
+            value={kind}
+            onValueChange={setKind}
+            aria-label={t("tasks.new.kind")}
+            descriptions={{ script: t("tasks.new.kindScript"), agent: t("tasks.new.kindAgent") }}
+            disabledKinds={refs.length === 0 ? ["script"] : undefined}
+          />
+          <Field label={t("tasks.new.name")}>
+            <Input name="name" required maxLength={120} placeholder={t("tasks.new.namePlaceholder")} />
+          </Field>
+          {kind === "script" ? (
+            <Field
+              label={t("tasks.script.skill")}
+              description={refs.length === 0 ? t("tasks.new.noSkills") : undefined}
+            >
+              <Select value={chosen} onValueChange={setRef} disabled={refs.length === 0}>
+                <SelectTrigger />
+                <SelectContent>
+                  {refs.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      <span className="font-mono">{r}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : (
+            <Field label={t("tasks.agent.instructions")}>
+              <Textarea name="prompt" required rows={4} maxLength={4000} dir="auto" />
+            </Field>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              {t("common.action.cancel")}
+            </Button>
+            <Button type="submit" variant="primary" disabled={kind === "script" && !chosen}>
+              {t("tasks.new.create")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const listIcon = <ListChecks aria-hidden />
+
+export default function TasksPage() {
+  const now = useNow(15_000)
+  const [filter, setFilter] = useState<Filter>("all")
+  const [selectedId, setSelectedId] = useState<string>()
+  const [runId, setRunId] = useState<string>()
+  const [newOpen, setNewOpen] = useState(false)
+  const [actionError, setActionError] = useState<string>()
+  const list = useQuery("tasks", () => tasksList(), 15_000)
+  const skills = useQuery("skills", () => skillsList())
+  const refs = approvedRefs(skills.data)
+  const all = list.data ?? []
+  const shown = all.filter((x) => filter === "all" || x.kind === filter)
+  const task = all.find((x) => x.id === selectedId) ?? shown[0]
+  const runs = useQuery(
+    `task-runs:${task?.id ?? ""}:${task?.kind ?? ""}`,
+    async (): Promise<RunView[]> => {
+      if (!task) return []
+      if (task.kind === "script") return (await runsList({ task: task.id, limit: 30 })).map(runOfSkill)
+      return (await agentChats({ limit: 200 }))
+        .filter((c) => c.source === "task" && c.taskId === task.id)
+        .slice(0, 30)
+        .map(runOfChat)
+    },
+    5000,
+  )
+  const runList = runs.data ?? []
+  const run = runList.find((r) => r.id === runId) ?? runList[0]
+
+  const act = (p: Promise<unknown>) => {
+    setActionError(undefined)
+    p.then(() => {
+      list.reload()
+      runs.reload()
+    }).catch((err: unknown) => setActionError(errText(err)))
+  }
+
+  const active = all.filter((x) => x.enabled).length
+  const running = all.filter((x) => x.lastStatus === "running").length
+  const inspector =
+    task && run ? (
+      <RunInspector
+        run={run}
+        kind={task.kind}
+        onStop={() => act(task.kind === "script" ? runsCancel({ id: run.id }) : agentChatCancel({ id: run.id }))}
+        onAgain={() => act(tasksRun({ id: task.id }))}
+      />
+    ) : undefined
+
+  return (
+    <PageShell
+      section="tasks"
+      title={t("tasks.page.title")}
+      subtitle={t("tasks.page.subtitle")}
+      tabs={
+        <SegmentedControl
+          aria-label={t("tasks.filter.label")}
+          value={filter}
+          onValueChange={(v) => setFilter(v as Filter)}
+        >
+          <SegmentedControlItem value="all">{t("common.filter.all")}</SegmentedControlItem>
+          <SegmentedControlItem value="script">{t("tasks.filter.scripts")}</SegmentedControlItem>
+          <SegmentedControlItem value="agent">{t("tasks.filter.agents")}</SegmentedControlItem>
+        </SegmentedControl>
+      }
+      actions={
+        <Button variant="primary" onClick={() => setNewOpen(true)}>
+          <Plus aria-hidden />
+          <span className="truncate">{t("tasks.page.new")}</span>
+        </Button>
+      }
+      inspector={inspector}
+      inspectorLabel={t("tasks.page.inspectorLabel")}
+      status={<span className="tabular-nums">{t("tasks.page.status", { active, running })}</span>}
+    >
+      <div className="flex h-full min-h-0 min-w-0">
+        <nav
+          aria-label={t("tasks.list.label")}
+          className="w-80 max-w-[45%] min-w-0 shrink-0 overflow-y-auto border-e border-border bg-background p-1.5"
+        >
+          {list.error && !list.data ? (
+            <LoadError onRetry={list.reload} />
+          ) : shown.length === 0 && !list.loading ? (
+            <Empty
+              icon={listIcon}
+              title={t("tasks.list.empty.title")}
+              description={t("tasks.list.empty.description")}
+            />
+          ) : (
+            <ul className="grid min-w-0 gap-px">
+              {shown.map((x) => (
+                <li key={x.id} className="min-w-0">
+                  <TaskRow
+                    name={x.name}
+                    kind={x.kind}
+                    schedule={scheduleText(x)}
+                    next={x.nextAt ? when(x.nextAt, now) : undefined}
+                    status={taskStatus(x.lastStatus)}
+                    enabled={x.enabled}
+                    selected={x.id === task?.id}
+                    onClick={() => {
+                      setSelectedId(x.id)
+                      setRunId(undefined)
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </nav>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4.5 py-4">
+          {task ? (
+            <TaskDetail
+              name={task.name}
+              kind={task.kind}
+              status={taskStatus(task.lastStatus)}
+              tags={
+                task.device ? (
+                  <Tag>
+                    <Smartphone aria-hidden />
+                    <span className="min-w-0 truncate">{task.device}</span>
+                  </Tag>
+                ) : undefined
+              }
+              actions={
+                <>
+                  <Switch
+                    aria-label={t("tasks.detail.enabled")}
+                    checked={task.enabled}
+                    onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
+                  />
+                  <Button
+                    variant={task.kind === "agent" ? "agent" : "primary"}
+                    onClick={() => act(tasksRun({ id: task.id }))}
+                  >
+                    <Play aria-hidden />
+                    <span className="truncate">{t("tasks.detail.runNow")}</span>
+                  </Button>
+                  <Button
+                    variant="danger-ghost"
+                    onClick={() => {
+                      act(tasksDelete({ id: task.id }))
+                      setSelectedId(undefined)
+                    }}
+                  >
+                    <Trash2 aria-hidden />
+                    <span className="truncate">{t("common.action.delete")}</span>
+                  </Button>
+                </>
+              }
+            >
+              {actionError && (
+                <p role="alert" className="text-sm text-danger">
+                  {actionError}
+                </p>
+              )}
+              <TaskEditor
+                key={`${task.id}:${task.updatedAt}`}
+                task={task}
+                refs={refs}
+                now={now}
+                onSaved={list.reload}
+              />
+              <section className="mt-3 grid min-w-0 gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <h3 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">
+                    {t("tasks.runs.title")}
+                  </h3>
+                  {runList.length > 0 && (
+                    <RunStrip
+                      label={t("tasks.runs.last", { count: runList.length })}
+                      runs={runList.toReversed().map((r, i) => ({
+                        id: r.id,
+                        status: r.status,
+                        label: t("tasks.runs.item", { number: i + 1 }),
+                      }))}
+                      selectedId={run?.id}
+                      onSelect={setRunId}
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+                  <RunsTable
+                    label={t("tasks.runs.title")}
+                    columns={runColumns(task.kind, run?.id, setRunId, now)}
+                    rows={runList}
+                    getRowId={(r) => r.id}
+                    selectedIds={run ? [run.id] : []}
+                    loading={runs.loading && !runs.data}
+                    empty={t("tasks.runs.none")}
+                  />
+                </div>
+              </section>
+            </TaskDetail>
+          ) : (
+            <Empty
+              icon={listIcon}
+              title={t("tasks.detail.empty.title")}
+              description={t("tasks.detail.empty.description")}
+            />
+          )}
+        </div>
+      </div>
+      <NewTaskDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        refs={refs}
+        onCreated={(x) => {
+          list.reload()
+          setSelectedId(x.id)
+        }}
+      />
+    </PageShell>
+  )
 }

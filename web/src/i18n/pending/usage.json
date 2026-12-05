@@ -1,0 +1,20 @@
+{
+  "tokens.title": "Tokens",
+  "tokens.caption": "{period, select, today {today} week {last 7 days} other {last 30 days}}",
+  "tokens.status": "{tokens} tokens · {period, select, today {today} week {last 7 days} other {last 30 days}}",
+  "tokens.budgetTitle": "Daily budget",
+  "tokens.noBudget": "No limit",
+  "tokens.todayCaption": "{tokens} tokens today",
+  "tokens.cacheCaption": "{tokens} tokens read from cache",
+  "tokens.byModel": "Tokens by model",
+  "tokens.chartLabel": "Tokens per day by model",
+  "tokens.none": "Nothing used in this period",
+  "tokens.budgetNote": "The built-in agent and AI tasks stop for the day at the limit. Set it in Settings.",
+  "group.devices": "Devices",
+  "where.other": "Everything else",
+  "where.column.device": "Device",
+  "where.column.failed": "Failed",
+  "where.column.time": "Time",
+  "where.column.minutes": "Minutes",
+  "where.seconds": "{count, plural, one {# second} other {# seconds}}"
+}
