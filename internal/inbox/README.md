@@ -1,0 +1,20 @@
+# inbox
+
+The owner's inbox: approvals for risky agent steps, questions agents ask, notifications from devices, and plain messages. Stored in SQLite (`inbox_items`, `inbox_mutes`, `inbox_grants`), served under `/api/v1/inbox`.
+
+## Producers
+
+- `RequestApproval` (agent platform): creates a pending approval with a TTL (default 10 min, at most 24 h) and a random nonce. When a standing grant (`GrantKey`, created by "allow always") exists, it returns `AllowAlways` at once without creating an item.
+- `Ask`: a question with up to 8 options (and optionally free text).
+- `Notify` (devices, wired by the coordinator): a notification from an app on a device; dropped when the sender is muted.
+- `Post`: a message or info item.
+
+Answers flow back through `Callback`s registered per asker with `OnResolved`; the callback receives the item id, the asker's own `Ref`, the decision (`allow-once`, `allow-always`, `deny`, `answered`, `expired`) and the answer. `Run`/`Sweep` expire pending items and report `expired` (treat it as deny). Reply and action buttons of notifications go to the `Devices` interface; while it is nil they answer 503 (`ErrUnavailable`). `FakeDevices` records calls for tests.
+
+## Guarantees
+
+- Only the owner's own session answers approvals and questions, replies or runs notification actions; API tokens (MCP clients, scripts, the agent) get 403 (SEC-12). The check runs before anything is recorded.
+- An answer is committed with one conditional update: the item must be pending, of the right kind, unexpired, and the request must carry the nonce the panel was shown (SEC-6); a replay, a wrong nonce or a late answer is a 409 and records nothing. `allow-always` needs a grant key and records the grant only after the answer was committed. Callbacks run after the commit.
+- Approvals and questions cannot be muted or dismissed while pending.
+- Limits: 5000 items (oldest answered or done ones pruned first), 200 pending requests at once (`ErrFull`), title 200 runes, body 4000, details 8000, 8 options, 4 actions, 50 thread messages of 2000 runes; control characters are dropped. Text is display-only and never feeds a decision.
+- Lists are newest first (`created_at`, then id, descending) with keyset cursors and at most 200 items per page. Logs carry item ids and asker names only.

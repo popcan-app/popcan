@@ -17,6 +17,82 @@ export type CookieOutBody = {
   ok: boolean
 }
 
+export type InboxActionRequest = {
+  action: string
+}
+
+export type InboxAnswerRequest = {
+  answer: string
+  nonce: string
+}
+
+export type InboxDecideRequest = {
+  decision: "allow-once" | "allow-always" | "deny"
+  nonce: string
+}
+
+export type InboxReplyRequest = {
+  text: string
+}
+
+export type InboxCounts = {
+  needs: number
+  unread: number
+}
+
+export type InboxGrant = {
+  createdAt: number
+  key: string
+  sender: string
+  title: string
+}
+
+export type InboxItem = {
+  actions: string[]
+  allowText: boolean
+  answer?: string
+  body: string
+  canAlways: boolean
+  color?: string
+  createdAt: number
+  details?: string
+  device?: string
+  deviceId?: string
+  expiresAt?: number
+  id: string
+  kind: "approval" | "question" | "notification" | "message" | "info"
+  needsYou: boolean
+  nonce?: string
+  options: string[]
+  reply: boolean
+  sender: string
+  senderKey: string
+  source: "app" | "agent" | "system"
+  status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
+  task?: string
+  thread: InboxMessage[]
+  title: string
+  unread: boolean
+}
+
+export type InboxListOutBody = {
+  counts: InboxCounts
+  items: InboxItem[]
+  next?: string
+}
+
+export type InboxMessage = {
+  out: boolean
+  sender: string
+  text: string
+}
+
+export type InboxMute = {
+  createdAt: number
+  sender: string
+  senderKey: string
+}
+
 export type PasskeyAddBeginRequest = {
   name: string
 }
@@ -134,6 +210,76 @@ export type TokensCreateRequest = {
 export type TokensCreateResponse = {
   id: string
   token: string
+}
+
+/** Run one of the notification's actions (owner session only) */
+export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
+}
+
+/** Answer an agent's question (owner session only) */
+export function inboxAnswer(params: { id: string }, body: InboxAnswerRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
+}
+
+/** Allow or deny a risky step (owner session only) */
+export function inboxDecide(params: { id: string }, body: InboxDecideRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/decision`, undefined, body, options)
+}
+
+/** Mark an item as done */
+export function inboxDone(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/done`, undefined, undefined, options)
+}
+
+/** Get one inbox item */
+export function inboxGet(params: { id: string }, options?: RequestOptions): Promise<InboxItem> {
+  return request<InboxItem>("GET", `/api/v1/inbox/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Revoke a standing approval */
+export function inboxGrantRevoke(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/inbox-grants/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** List standing approvals (allowed always) */
+export function inboxGrantsList(options?: RequestOptions): Promise<InboxGrant[]> {
+  return request<InboxGrant[]>("GET", `/api/v1/inbox-grants`, undefined, undefined, options)
+}
+
+/** List inbox items, newest first */
+export function inboxList(params: { filter?: "all" | "needs" | "app" | "agent"; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<InboxListOutBody> {
+  return request<InboxListOutBody>("GET", `/api/v1/inbox`, { "filter": params.filter, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mute the sender of an item */
+export function inboxMute(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/mute`, undefined, undefined, options)
+}
+
+/** List muted senders */
+export function inboxMutesList(options?: RequestOptions): Promise<InboxMute[]> {
+  return request<InboxMute[]>("GET", `/api/v1/inbox-mutes`, undefined, undefined, options)
+}
+
+/** Mark an item as read */
+export function inboxRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Mark everything as read */
+export function inboxReadAll(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/read`, undefined, undefined, options)
+}
+
+/** Reply through the notification's reply action (owner session only) */
+export function inboxReply(params: { id: string }, body: InboxReplyRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/reply`, undefined, body, options)
+}
+
+/** Unmute a sender */
+export function inboxUnmute(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/inbox-mutes/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
 }
 
 /** Start adding a passkey */

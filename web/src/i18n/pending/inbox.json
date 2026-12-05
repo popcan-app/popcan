@@ -1,0 +1,8 @@
+{
+  "day.earlier": "Earlier",
+  "approval.allowAlways": "Allow always",
+  "approval.allowedAlways": "Allowed always. Steps like this one no longer ask.",
+  "approval.expired": "This request expired. The agent skipped the step.",
+  "answered.noDevices": "Replies and actions reach devices once devices are connected.",
+  "error": "That did not work. Try again."
+}
