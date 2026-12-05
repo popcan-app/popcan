@@ -1,0 +1,21 @@
+# Plan
+
+The living plan of this repository. The workspace `PLAN.md` (with its overrides of 2026-12-05) is the source; this file says what is done here and what is next.
+
+## Goals
+
+Every screen of label's `Pages/*` stories working against a real backend (tracked in `docs/COVERAGE.md`), devices from `device:16` driven only through the device API, parallel agent work on virtual displays, an always-on MITM that decrypts only chosen apps, and an agent platform (MCP, typed TypeScript skills, scripts, widgets, scoped tools).
+
+## Non-goals
+
+Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider sign-ins, Frida, multi-owner use.
+
+## Phases
+
+1. Skeleton: module, `popcan` CLI, config (two env vars), SQLite + goose + sqlc, owner sign-in (password, passkeys, setup and recovery links), API tokens with scopes, settings in the database, huma OpenAPI and the generated TypeScript client, the panel shell on label with routes for every section, translations, the coverage matrix and its test — **done**
+2. Devices through the device API: Docker provider, sidecar, protocol client, screen, input, UI tree, apps, files, notifications — in progress
+3. Displays, slots and leases — planned
+4. Network: MITM with per-app decryption, routes, DNS, VPN exits — planned
+5. Agent platform: MCP, skills, script host, agent tools, web content API, built-in agent — planned
+6. Product surfaces from the Pages stories — planned
+7. popcan.app link: news, achievements, relay/DDNS client, multi-server join — planned

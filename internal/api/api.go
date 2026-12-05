@@ -1,0 +1,191 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/popcan-app/popcan/internal/auth"
+)
+
+const (
+	SessionCookie = "popcan_session"
+	CSRFHeader    = "X-Popcan"
+	Version       = "1"
+)
+
+type ctxKey int
+
+const (
+	principalKey ctxKey = iota
+	requestKey
+)
+
+type Request struct {
+	Host      string
+	Secure    bool
+	UserAgent string
+	Session   string
+}
+
+func (r Request) Origin() string {
+	if r.Secure {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
+}
+
+func (r Request) RP() auth.RP {
+	host := r.Host
+	if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.Contains(host[i:], "]") {
+		host = host[:i]
+	}
+	return auth.RP{ID: strings.Trim(host, "[]"), Origin: r.Origin()}
+}
+
+func PrincipalFrom(ctx context.Context) (auth.Principal, bool) {
+	p, ok := ctx.Value(principalKey).(auth.Principal)
+	return p, ok
+}
+
+func RequestFrom(ctx context.Context) Request {
+	r, _ := ctx.Value(requestKey).(Request)
+	return r
+}
+
+type Authenticator interface {
+	Authenticate(ctx context.Context, token string) (auth.Principal, error)
+}
+
+type Server struct {
+	Mux  *http.ServeMux
+	API  huma.API
+	auth Authenticator
+}
+
+func New(a Authenticator) *Server {
+	huma.DefaultArrayNullable = false
+	mux := http.NewServeMux()
+	cfg := huma.DefaultConfig("Popcan API", Version)
+	cfg.Info.Description = "The API of a Popcan server. The web panel, the CLI and scripts use it."
+	cfg.OpenAPIPath = "/api/openapi"
+	cfg.DocsPath = ""
+	cfg.SchemasPath = "/api/schemas"
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
+		"bearer":  {Type: "http", Scheme: "bearer"},
+	}
+	cfg.CreateHooks = nil
+	h := humago.New(mux, cfg)
+	s := &Server{Mux: mux, API: h, auth: a}
+	h.UseMiddleware(s.middleware)
+	return s
+}
+
+func secure(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
+	r, _ := humago.Unwrap(ctx)
+	req := Request{Host: ctx.Host(), UserAgent: ctx.Header("User-Agent")}
+	if r != nil {
+		req.Secure = secure(r)
+	}
+	token := ""
+	cookieAuth := false
+	if h := ctx.Header("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		token = strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	} else if r != nil {
+		if c, err := r.Cookie(SessionCookie); err == nil {
+			token = c.Value
+			cookieAuth = true
+			req.Session = token
+		}
+	}
+	c := huma.WithValue(ctx, requestKey, req)
+	op := ctx.Operation()
+	public := op != nil && op.Metadata["public"] == true
+	if token != "" {
+		if p, err := s.auth.Authenticate(c.Context(), token); err == nil {
+			if cookieAuth && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead && ctx.Header(CSRFHeader) != "1" {
+				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "missing "+CSRFHeader+" header")
+				return
+			}
+			c = huma.WithValue(c, principalKey, p)
+			if scope, _ := op.Metadata["scope"].(string); scope != "" && !p.Can(scope) {
+				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
+				return
+			}
+			next(c)
+			return
+		}
+	}
+	if public {
+		next(c)
+		return
+	}
+	_ = huma.WriteErr(s.API, c, http.StatusUnauthorized, "sign in first")
+}
+
+func Public(op huma.Operation) huma.Operation {
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata["public"] = true
+	return op
+}
+
+func Scoped(op huma.Operation, scope string) huma.Operation {
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata["scope"] = scope
+	op.Security = []map[string][]string{{"session": {}}, {"bearer": {scope}}}
+	return op
+}
+
+func Register[I, O any](s *Server, op huma.Operation, h func(context.Context, *I) (*O, error)) {
+	huma.Register(s.API, op, h)
+}
+
+var (
+	ErrNotFound   = errors.New("not found")
+	ErrConflict   = errors.New("conflict")
+	ErrBadRequest = errors.New("bad request")
+)
+
+func Err(err error) error {
+	var se huma.StatusError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &se):
+		return err
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, ErrConflict):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, ErrBadRequest):
+		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, auth.ErrUnauthorized), errors.Is(err, auth.ErrBadCredentials):
+		return huma.Error401Unauthorized(err.Error())
+	case errors.Is(err, auth.ErrRateLimited):
+		return huma.Error429TooManyRequests(err.Error())
+	case errors.Is(err, auth.ErrBadToken), errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrPasskey):
+		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, auth.ErrOwnerExists):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, auth.ErrNoOwner):
+		return huma.Error412PreconditionFailed(err.Error())
+	}
+	return huma.Error500InternalServerError("internal error")
+}
+
+func SessionCookieFor(r Request, token string, maxAge int) http.Cookie {
+	return http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.Secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge}
+}

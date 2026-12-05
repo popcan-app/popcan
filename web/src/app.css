@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@popcan/tokens/index.css";
+@import "@popcan/ui/styles.css";
+
+@source "./";
+@source "../vendor/label/*/src/**/*.{ts,tsx}";

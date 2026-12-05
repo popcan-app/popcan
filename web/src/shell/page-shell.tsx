@@ -1,0 +1,216 @@
+import {
+  ActivityPanel,
+  ActivitySection,
+  AppIcon,
+  AppWindow,
+  CountBadge,
+  IconButton,
+  LiveRunCard,
+  LiveRunStack,
+  QueueRow,
+  ScheduleRow,
+  SearchTrigger,
+  Sidebar,
+  SidebarBrand,
+  SourceList,
+  SourceListGroup,
+  SourceListItem,
+  StatusBar,
+  StatusBarItem,
+  StatusBarSpacer,
+  StatusDot,
+  Toolbar,
+} from "@popcan/ui"
+import { Cylinder, Search } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import type { Run } from "../api/api.gen"
+import { t } from "../i18n"
+import { navigate } from "../lib/router"
+import { openCommandPalette } from "./commands"
+import { SECTION_GROUPS, sectionOf, type Section, type SectionId } from "./sections"
+import { useShellStatus } from "./status"
+
+export interface PageShellProps {
+  section: SectionId
+  title?: ReactNode
+  subtitle?: ReactNode
+  leading?: ReactNode
+  tabs?: ReactNode
+  actions?: ReactNode
+  inspector?: ReactNode
+  inspectorLabel?: string
+  status?: ReactNode
+  activity?: boolean
+  children: ReactNode
+}
+
+function NavItem({ section, current, count }: { section: Section; current: boolean; count: number }) {
+  const Icon = section.icon
+  const label = t(`shell.section.${section.id}`)
+  const badge =
+    count > 0 && section.countKey ? (
+      <CountBadge count={count} label={t(section.countKey, { count })} tone={section.agent ? "agent-soft" : "brand"} />
+    ) : undefined
+  return (
+    <SourceListItem
+      icon={<Icon />}
+      label={label}
+      selected={current}
+      badge={badge}
+      onClick={() => navigate(section.path)}
+    />
+  )
+}
+
+function Navigation({ current, counts }: { current: SectionId; counts: Record<string, number> }) {
+  return (
+    <SourceList label={t("shell.nav.label")} highlightOnFocus>
+      {SECTION_GROUPS.map((group, index) => (
+        <SourceListGroup key={group.labelKey ?? index} label={group.labelKey ? t(group.labelKey) : undefined}>
+          {group.sections.map((s) => (
+            <NavItem key={s.id} section={s} current={s.id === current} count={counts[s.id] ?? 0} />
+          ))}
+        </SourceListGroup>
+      ))}
+    </SourceList>
+  )
+}
+
+function runIcon(run: Run) {
+  return <AppIcon name={run.app || run.skill} size="sm" />
+}
+
+function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; scheduled: Run[] }) {
+  return (
+    <ActivityPanel counts={{ live: live.length, queued: queued.length, scheduled: scheduled.length }}>
+      {live.length > 0 ? (
+        <LiveRunStack
+          preview={live.slice(1, 4).map((r) => (
+            <span key={r.id}>{runIcon(r)}</span>
+          ))}
+        >
+          {live.map((r) => (
+            <LiveRunCard
+              key={r.id}
+              skill={r.skill}
+              agent={r.agent}
+              device={r.device}
+              app={r.app ? { name: r.app, icon: runIcon(r) } : undefined}
+              steps={r.steps}
+              totalSteps={r.total || undefined}
+              onWatch={r.deviceId ? () => navigate(`/devices/${r.deviceId}?display=${r.display}`) : undefined}
+            />
+          ))}
+        </LiveRunStack>
+      ) : null}
+      {queued.length + scheduled.length > 0 ? (
+        <ActivitySection label={t("shell.activity.upNext")}>
+          {queued.map((r) => (
+            <QueueRow key={r.id} icon={runIcon(r)} label={r.skill} description={r.device} position={r.position} />
+          ))}
+          {scheduled.map((r) => (
+            <ScheduleRow key={r.id} label={r.skill} description={r.device} time={r.time} />
+          ))}
+        </ActivitySection>
+      ) : null}
+    </ActivityPanel>
+  )
+}
+
+const sidebarHeader = (
+  <>
+    <SidebarBrand logo={<Cylinder />} name="popcan" tagline={t("shell.sidebar.tagline")} />
+    <IconButton label={t("shell.sidebar.search")} onClick={openCommandPalette}>
+      <Search aria-hidden />
+    </IconButton>
+  </>
+)
+
+export function PageShell({
+  section,
+  title,
+  subtitle,
+  leading,
+  tabs,
+  actions,
+  inspector,
+  inspectorLabel,
+  status,
+  activity = true,
+  children,
+}: PageShellProps) {
+  const [sidebarWidth, setSidebarWidth] = useState(276)
+  const [inspectorWidth, setInspectorWidth] = useState(300)
+  const st = useShellStatus().data
+  const counts = st?.counts ?? {}
+  const live = st?.activity.live ?? []
+  const queued = st?.activity.queued ?? []
+  const scheduled = st?.activity.scheduled ?? []
+  const info = sectionOf(section)
+  const sidebar = (
+    <Sidebar
+      header={sidebarHeader}
+      dock={activity ? <Activity live={live} queued={queued} scheduled={scheduled} /> : undefined}
+    >
+      <Navigation current={section} counts={counts} />
+    </Sidebar>
+  )
+  const toolbar = useMemo(
+    () => (
+      <Toolbar
+        title={title ?? t(`shell.section.${info.id}`)}
+        subtitle={subtitle}
+        leading={leading}
+        tabs={tabs}
+        actions={
+          <>
+            <SearchTrigger shortcut="⌘K" onClick={openCommandPalette} />
+            {actions}
+          </>
+        }
+      />
+    ),
+    [title, info.id, subtitle, leading, tabs, actions],
+  )
+  const statusBar = (
+    <StatusBar>
+      <StatusBarItem icon={<StatusDot status={st ? "ok" : "off"} label={null} />}>
+        {t("shell.status.connected", { host: st?.serverName || st?.host || "…" })}
+      </StatusBarItem>
+      <StatusBarItem className="tabular-nums">
+        {t("shell.status.devices", { devices: st?.devices ?? 0, running: st?.running ?? 0 })}
+      </StatusBarItem>
+      {status ? <StatusBarItem>{status}</StatusBarItem> : null}
+      <StatusBarSpacer />
+      {st && st.agents > 0 ? (
+        <StatusBarItem icon={<StatusDot status="busy" label={null} />}>
+          {t("shell.status.agents", { count: st.agents })}
+        </StatusBarItem>
+      ) : null}
+      {st && st.freeBytes > 0 ? (
+        <StatusBarItem className="tabular-nums">
+          {t("shell.status.free", { size: Math.floor(st.freeBytes / 1e9) })}
+        </StatusBarItem>
+      ) : null}
+    </StatusBar>
+  )
+  return (
+    <div className="h-dvh min-h-0">
+      <AppWindow
+        sidebar={sidebar}
+        sidebarSize={{ width: sidebarWidth, onWidthChange: setSidebarWidth, min: 220, max: 380, defaultWidth: 276 }}
+        toolbar={toolbar}
+        inspector={inspector}
+        inspectorLabel={inspectorLabel}
+        inspectorSize={
+          inspector
+            ? { width: inspectorWidth, onWidthChange: setInspectorWidth, min: 260, max: 440, defaultWidth: 300 }
+            : undefined
+        }
+        statusBar={statusBar}
+      >
+        {children}
+      </AppWindow>
+    </div>
+  )
+}

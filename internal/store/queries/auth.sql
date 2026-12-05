@@ -1,0 +1,68 @@
+-- name: GetOwner :one
+SELECT * FROM owner WHERE id = 1;
+
+-- name: CreateOwner :exec
+INSERT INTO owner (id, name, password_hash, webauthn_id, created_at) VALUES (1, ?, ?, ?, ?);
+
+-- name: SetOwnerPassword :exec
+UPDATE owner SET password_hash = ? WHERE id = 1;
+
+-- name: SetOwnerName :exec
+UPDATE owner SET name = ? WHERE id = 1;
+
+-- name: ListPasskeys :many
+SELECT * FROM passkeys ORDER BY created_at, id;
+
+-- name: CreatePasskey :exec
+INSERT INTO passkeys (id, name, credential, created_at) VALUES (?, ?, ?, ?);
+
+-- name: UpdatePasskeyCredential :exec
+UPDATE passkeys SET credential = ?, last_used_at = ? WHERE id = ?;
+
+-- name: RenamePasskey :exec
+UPDATE passkeys SET name = ? WHERE id = ?;
+
+-- name: DeletePasskey :exec
+DELETE FROM passkeys WHERE id = ?;
+
+-- name: CreateSession :exec
+INSERT INTO sessions (token_hash, created_at, expires_at, user_agent) VALUES (?, ?, ?, ?);
+
+-- name: GetSession :one
+SELECT * FROM sessions WHERE token_hash = ?;
+
+-- name: ListSessions :many
+SELECT * FROM sessions WHERE expires_at > ? ORDER BY created_at DESC;
+
+-- name: DeleteSession :exec
+DELETE FROM sessions WHERE token_hash = ?;
+
+-- name: DeleteAllSessions :exec
+DELETE FROM sessions;
+
+-- name: DeleteExpiredSessions :exec
+DELETE FROM sessions WHERE expires_at <= ?;
+
+-- name: CreateSetupToken :exec
+INSERT INTO setup_tokens (token_hash, purpose, expires_at) VALUES (?, ?, ?);
+
+-- name: TakeSetupToken :one
+DELETE FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ? RETURNING *;
+
+-- name: PeekSetupToken :one
+SELECT * FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?;
+
+-- name: CreateAPIToken :exec
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: GetAPITokenByHash :one
+SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL;
+
+-- name: ListAPITokens :many
+SELECT * FROM api_tokens ORDER BY created_at DESC, id;
+
+-- name: TouchAPIToken :exec
+UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
+
+-- name: RevokeAPIToken :exec
+UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL;

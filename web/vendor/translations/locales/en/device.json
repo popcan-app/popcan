@@ -1,0 +1,12 @@
+{
+  "compose.email": "Email",
+  "compose.messages": "Messages",
+  "compose.phone": "Phone",
+  "keyboard.name": "Popcan keyboard",
+  "passkeys.name": "Popcan passkeys",
+  "passkeys.passkey": "Passkey",
+  "permission.fakeSignature.description": "Lets the app make other apps see a signing certificate it names in its fake-signature meta-data. Granted only from the portal.",
+  "permission.fakeSignature.label": "report a different package signature",
+  "recents.clearAll": "Clear all",
+  "recents.empty": "No recent apps"
+}

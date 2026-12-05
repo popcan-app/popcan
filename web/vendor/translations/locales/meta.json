@@ -1,0 +1,17 @@
+{
+  "source": "en",
+  "locales": {
+    "en": {
+      "name": "English",
+      "native": "English",
+      "dir": "ltr",
+      "plural": ["one", "other"],
+      "ordinal": ["one", "two", "few", "other"],
+      "status": "complete"
+    }
+  },
+  "targets": {
+    "ts": ["*"],
+    "android": ["common", "device"]
+  }
+}

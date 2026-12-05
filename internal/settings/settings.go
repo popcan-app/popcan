@@ -1,0 +1,163 @@
+package settings
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+var (
+	ErrUnknown = errors.New("settings: unknown key")
+	ErrInvalid = errors.New("settings: invalid value")
+)
+
+type Kind string
+
+const (
+	String Kind = "string"
+	Bool   Kind = "bool"
+	Int    Kind = "int"
+	Enum   Kind = "enum"
+)
+
+type Def struct {
+	Key     string   `json:"key"`
+	Kind    Kind     `json:"kind"`
+	Default string   `json:"default"`
+	Group   string   `json:"group"`
+	Options []string `json:"options,omitempty"`
+	Min     int      `json:"min,omitempty"`
+	Max     int      `json:"max,omitempty"`
+	Secret  bool     `json:"secret,omitempty"`
+}
+
+func (d Def) Validate(v string) error {
+	switch d.Kind {
+	case Bool:
+		if v != "true" && v != "false" {
+			return ErrInvalid
+		}
+	case Int:
+		n, err := strconv.Atoi(v)
+		if err != nil || (d.Max != 0 && (n < d.Min || n > d.Max)) {
+			return ErrInvalid
+		}
+	case Enum:
+		if !slices.Contains(d.Options, v) {
+			return ErrInvalid
+		}
+	case String:
+		if len(v) > 4096 || strings.ContainsRune(v, 0) {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+type Store struct {
+	q    *db.Queries
+	now  func() time.Time
+	defs map[string]Def
+
+	mu    sync.RWMutex
+	cache map[string]string
+	subs  []func(key, value string)
+}
+
+func New(q *db.Queries, now func() time.Time, defs []Def) *Store {
+	m := make(map[string]Def, len(defs))
+	for _, d := range defs {
+		m[d.Key] = d
+	}
+	return &Store{q: q, now: now, defs: m, cache: map[string]string{}}
+}
+
+func (s *Store) Defs() []Def {
+	out := make([]Def, 0, len(s.defs))
+	for _, d := range s.defs {
+		out = append(out, d)
+	}
+	slices.SortFunc(out, func(a, b Def) int { return strings.Compare(a.Key, b.Key) })
+	return out
+}
+
+func (s *Store) Get(ctx context.Context, key string) string {
+	d, ok := s.defs[key]
+	if !ok {
+		return ""
+	}
+	s.mu.RLock()
+	v, ok := s.cache[key]
+	s.mu.RUnlock()
+	if ok {
+		return v
+	}
+	v, err := s.q.GetSetting(ctx, key)
+	if errors.Is(err, sql.ErrNoRows) || err != nil {
+		v = d.Default
+	}
+	s.mu.Lock()
+	s.cache[key] = v
+	s.mu.Unlock()
+	return v
+}
+
+func (s *Store) Bool(ctx context.Context, key string) bool { return s.Get(ctx, key) == "true" }
+
+func (s *Store) Int(ctx context.Context, key string) int {
+	n, _ := strconv.Atoi(s.Get(ctx, key))
+	return n
+}
+
+func (s *Store) JSON(ctx context.Context, key string, v any) error {
+	return json.Unmarshal([]byte(s.Get(ctx, key)), v)
+}
+
+func (s *Store) Set(ctx context.Context, key, value string) error {
+	d, ok := s.defs[key]
+	if !ok {
+		return ErrUnknown
+	}
+	if err := d.Validate(value); err != nil {
+		return err
+	}
+	if err := s.q.PutSetting(ctx, db.PutSettingParams{Key: key, Value: value, UpdatedAt: s.now().Unix()}); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.cache[key] = value
+	subs := slices.Clone(s.subs)
+	s.mu.Unlock()
+	for _, f := range subs {
+		f(key, value)
+	}
+	return nil
+}
+
+func (s *Store) Reset(ctx context.Context, key string) error {
+	d, ok := s.defs[key]
+	if !ok {
+		return ErrUnknown
+	}
+	if err := s.q.DeleteSetting(ctx, key); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.cache[key] = d.Default
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Store) Subscribe(f func(key, value string)) {
+	s.mu.Lock()
+	s.subs = append(s.subs, f)
+	s.mu.Unlock()
+}

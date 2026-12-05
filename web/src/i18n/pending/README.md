@@ -1,0 +1,1 @@
+Strings the panel needs that `popcan-app/translations` does not have yet, in its format. Vendored translations win on a clash. Each file moves to translations as `locales/en/<file>` and is deleted here.

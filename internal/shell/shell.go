@@ -1,0 +1,106 @@
+package shell
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+)
+
+type Run struct {
+	ID       string   `json:"id"`
+	Skill    string   `json:"skill"`
+	Agent    string   `json:"agent"`
+	Device   string   `json:"device"`
+	DeviceID string   `json:"deviceId,omitempty"`
+	Display  int      `json:"display"`
+	App      string   `json:"app,omitempty"`
+	Steps    []Step   `json:"steps"`
+	Total    int      `json:"total,omitempty"`
+	Status   string   `json:"status" enum:"running,done,failed,waiting"`
+	Position string   `json:"position,omitempty"`
+	Time     string   `json:"time,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
+}
+
+type Step struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type Activity struct {
+	Live      []Run `json:"live"`
+	Queued    []Run `json:"queued"`
+	Scheduled []Run `json:"scheduled"`
+}
+
+type Status struct {
+	ServerName string         `json:"serverName"`
+	Host       string         `json:"host"`
+	Devices    int            `json:"devices"`
+	Running    int            `json:"running"`
+	Agents     int            `json:"agents"`
+	FreeBytes  int64          `json:"freeBytes"`
+	Counts     map[string]int `json:"counts"`
+	Activity   Activity       `json:"activity"`
+	Version    string         `json:"version"`
+}
+
+type Source interface {
+	Contribute(ctx context.Context, s *Status)
+}
+
+type SourceFunc func(ctx context.Context, s *Status)
+
+func (f SourceFunc) Contribute(ctx context.Context, s *Status) { f(ctx, s) }
+
+type Registry struct {
+	mu      sync.Mutex
+	sources []Source
+	dataDir string
+	name    func(context.Context) string
+	version string
+}
+
+func New(dataDir, version string, name func(context.Context) string) *Registry {
+	return &Registry{dataDir: dataDir, name: name, version: version}
+}
+
+func (r *Registry) Add(s Source) {
+	r.mu.Lock()
+	r.sources = append(r.sources, s)
+	r.mu.Unlock()
+}
+
+func (r *Registry) Status(ctx context.Context, host string) Status {
+	st := Status{
+		ServerName: r.name(ctx), Host: host, Counts: map[string]int{}, Version: r.version,
+		Activity: Activity{Live: []Run{}, Queued: []Run{}, Scheduled: []Run{}},
+	}
+	var fs syscall.Statfs_t
+	if r.dataDir != "" && syscall.Statfs(r.dataDir, &fs) == nil {
+		st.FreeBytes = int64(fs.Bavail) * int64(fs.Bsize)
+	}
+	r.mu.Lock()
+	srcs := slices.Clone(r.sources)
+	r.mu.Unlock()
+	for _, s := range srcs {
+		s.Contribute(ctx, &st)
+	}
+	slices.SortStableFunc(st.Activity.Live, func(a, b Run) int { return strings.Compare(a.ID, b.ID) })
+	return st
+}
+
+func Register(s *api.Server, r *Registry) {
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "shell-status", Method: http.MethodGet, Path: "/api/v1/shell", Summary: "Counts, activity and status for the window shell", Tags: []string{"Shell"}}, "shell.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Status }, error) {
+			return &struct{ Body Status }{Body: r.Status(ctx, api.RequestFrom(ctx).Host)}, nil
+		})
+}

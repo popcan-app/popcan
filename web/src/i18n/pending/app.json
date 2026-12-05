@@ -1,0 +1,6 @@
+{
+  "loading": "Loading",
+  "notFound": "This page does not exist.",
+  "planned": "This part of Popcan is being built.",
+  "todoExternal": "This needs an external service that Popcan does not connect to yet."
+}

@@ -1,0 +1,12 @@
+# auth
+
+The single owner's sign-in: password (argon2id, 10–1024 bytes) and passkeys (WebAuthn through go-webauthn; the relying party is the host the panel is opened on). There is no sign-up: the first owner is created through a one-time setup link (`pcu_…`, hashed at rest, single use, expires), and a lost password is reset through a recovery link minted on the server's console (`popcan recover-link`), which also ends every session.
+
+Guarantees:
+
+- Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last 30 days.
+- API tokens carry scopes (`devices.read`, `devices.*`, `*`); the owner session can do everything.
+- At most 20 failed sign-ins per 10 minutes, then every sign-in fails with `ErrRateLimited` until the window passes.
+- Pending WebAuthn ceremonies are kept in memory, at most 64, for 5 minutes, each usable once.
+- The last way in cannot be removed: a passkey cannot be deleted when it is the only one and there is no password.
+- Errors carry no content (SEC-3).

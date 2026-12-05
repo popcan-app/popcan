@@ -1,0 +1,35 @@
+# Agent guide
+
+Read [docs/RULES.md](docs/RULES.md) first: the rules of every popcan-app repository, synced from formula. Then [docs/PLAN.md](docs/PLAN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). [docs/DECISIONS.md](docs/DECISIONS.md) records what was decided and why; [docs/QUESTIONS.md](docs/QUESTIONS.md) lists what the maintainer still has to decide, each with a recommended answer. [docs/COVERAGE.md](docs/COVERAGE.md) maps every screen of the design to a route, an API operation and a status.
+
+Popcan is the single-owner product "Android phones on your own server": one Go binary (`popcan`) with an SQLite database and a web panel built on the `label` kit. It runs devices from the `ghcr.io/popcan-app/device:16` image on the owner's Docker host and drives them only through the device API (never adb, never Frida), and lets AI agents use them through MCP, skills, scripts and widgets. The link to popcan.app (news, achievements, optional relay and DDNS) is light and can be switched off.
+
+Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a change done.
+
+## Layout
+
+- `cmd/popcan`: the binary, the only composition root (`server`, `sidecar`, `doctor`, `setup-link`, `recover-link`, `openapi`, `openapi-ts`)
+- `internal/app`: wiring of `popcan server`
+- `internal/api`: the huma server, auth middleware and error mapping; `internal/api/*`: operations per area
+- `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
+- `internal/*`: one package per job; each has a `README.md`
+- `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
+- `scripts/`: `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`
+- `docs/`: repository documents
+
+Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
+
+## Commands
+
+- `make check`: the gate (generated code fresh, Go lint/vet/tests/cross/build, TS fmt/lint/types/tests, vendored copies intact, `formula check`)
+- `make gen`: sqlc, the OpenAPI document and the TypeScript client
+- `make web`: build the panel into `internal/webui/static`; `make release` builds the panel and the binary
+- `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
+- `make it`: integration tests against Docker and the device image (Lima VM)
+
+## Rules for this repository
+
+- Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML) and `internal/scripthost` (script and model output), with caps.
+- Devices are reached only through the device API over the sidecar; no package runs adb, Frida or a shell string on a device.
+- Environment variables: only `POPCAN_DATA` and `POPCAN_LISTEN`. Every other setting is a definition in `internal/settings` edited in the panel.
+- Every UI string comes from `web/vendor/translations`; strings not there yet live in `web/src/i18n/pending/*.json` until they move to translations.
