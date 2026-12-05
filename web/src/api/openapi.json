@@ -30,6 +30,30 @@
         ],
         "type": "object"
       },
+      "AppPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "package",
+          "mode",
+          "consent"
+        ],
+        "type": "object"
+      },
       "Attempt": {
         "additionalProperties": false,
         "properties": {
@@ -62,6 +86,22 @@
           "id",
           "state",
           "main"
+        ],
+        "type": "object"
+      },
+      "CA": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "pem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pem",
+          "fingerprint"
         ],
         "type": "object"
       },
@@ -174,6 +214,200 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Flow": {
+        "additionalProperties": false,
+        "properties": {
+          "decrypted": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string"
+          },
+          "dst": {
+            "type": "string"
+          },
+          "duration": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reqHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "reqSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "respHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "respSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "uid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "package",
+          "uid",
+          "host",
+          "dst",
+          "decrypted",
+          "reason",
+          "reqSize",
+          "respSize",
+          "truncated",
+          "start",
+          "duration"
+        ],
+        "type": "object"
+      },
+      "FlowDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "binary": {
+            "type": "boolean"
+          },
+          "decrypted": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string"
+          },
+          "dst": {
+            "type": "string"
+          },
+          "duration": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reqHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "reqSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reqText": {
+            "type": "string"
+          },
+          "respHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "respSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "respText": {
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "uid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "binary",
+          "id",
+          "device",
+          "package",
+          "uid",
+          "host",
+          "dst",
+          "decrypted",
+          "reason",
+          "reqSize",
+          "respSize",
+          "truncated",
+          "start",
+          "duration"
+        ],
         "type": "object"
       },
       "Join-decideRequest": {
@@ -323,6 +557,31 @@
           "server",
           "emoji",
           "fingerprint",
+          "since"
+        ],
+        "type": "object"
+      },
+      "Pin": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "package",
+          "host",
           "since"
         ],
         "type": "object"
@@ -757,6 +1016,80 @@
           "token"
         ],
         "type": "object"
+      },
+      "Traffic-policy-putRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "never",
+              "task",
+              "always"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "consent"
+        ],
+        "type": "object"
+      },
+      "Traffic-window-openRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "lease": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "minutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "package": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "minutes"
+        ],
+        "type": "object"
+      },
+      "Window": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lease": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "package",
+          "lease",
+          "until"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -778,6 +1111,713 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/devices/{id}/traffic/ca": {
+      "get": {
+        "operationId": "traffic-ca",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CA"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "The device's interception CA certificate",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "operationId": "traffic-ca-rotate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CA"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Replace the device's interception CA",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/flows": {
+      "delete": {
+        "operationId": "traffic-flows-clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Forget a device's captured connections",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "get": {
+        "operationId": "traffic-flows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "maxLength": 253,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Flow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "Recent connections of a device",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/flows/{flow}": {
+      "get": {
+        "operationId": "traffic-flow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "One connection with its captured bodies",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/pins": {
+      "delete": {
+        "operationId": "traffic-pin-forget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "maxLength": 253,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Try decrypting a pinned host again",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "get": {
+        "operationId": "traffic-pins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pin"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "Hosts passed through because the app pins certificates",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/policies": {
+      "get": {
+        "operationId": "traffic-policies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppPolicy"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "Decrypt policies of a device",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/policies/{package}": {
+      "put": {
+        "operationId": "traffic-policy-put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Traffic-policy-putRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Set when an app's TLS is decrypted",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/windows": {
+      "get": {
+        "operationId": "traffic-windows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Window"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "Open decrypt windows",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "operationId": "traffic-window-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Traffic-window-openRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Window"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Decrypt an app's TLS for a while",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/windows/{window}": {
+      "delete": {
+        "operationId": "traffic-window-close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "window",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.write"
+            ]
+          }
+        ],
+        "summary": "Close a decrypt window",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
     "/api/v1/servers": {
       "get": {
         "operationId": "servers-list",

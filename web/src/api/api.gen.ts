@@ -8,6 +8,13 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AppPolicy = {
+  consent: boolean
+  device: string
+  mode: string
+  package: string
+}
+
 export type Attempt = {
   emoji?: Emoji[]
   fingerprint?: string
@@ -16,6 +23,11 @@ export type Attempt = {
   mainName?: string
   reason?: string
   state: string
+}
+
+export type CA = {
+  fingerprint: string
+  pem: string
 }
 
 export type CeremonyOutBody = {
@@ -30,6 +42,53 @@ export type CookieOutBody = {
 export type Emoji = {
   char: string
   name: string
+}
+
+export type Flow = {
+  decrypted: boolean
+  device: string
+  dst: string
+  duration: number
+  error?: string
+  host: string
+  id: number
+  method?: string
+  package: string
+  reason: string
+  reqHeaders?: Record<string, string>
+  reqSize: number
+  respHeaders?: Record<string, string>
+  respSize: number
+  start: string
+  status?: number
+  truncated: boolean
+  uid: number
+  url?: string
+}
+
+export type FlowDetail = {
+  binary: boolean
+  decrypted: boolean
+  device: string
+  dst: string
+  duration: number
+  error?: string
+  host: string
+  id: number
+  method?: string
+  package: string
+  reason: string
+  reqHeaders?: Record<string, string>
+  reqSize: number
+  reqText?: string
+  respHeaders?: Record<string, string>
+  respSize: number
+  respText?: string
+  start: string
+  status?: number
+  truncated: boolean
+  uid: number
+  url?: string
 }
 
 export type JoinDecideRequest = {
@@ -73,6 +132,13 @@ export type Pending = {
   id: string
   name: string
   server: string
+  since: string
+}
+
+export type Pin = {
+  device: string
+  host: string
+  package: string
   since: string
 }
 
@@ -188,6 +254,25 @@ export type TokensCreateRequest = {
 export type TokensCreateResponse = {
   id: string
   token: string
+}
+
+export type TrafficPolicyPutRequest = {
+  consent: boolean
+  mode: "never" | "task" | "always"
+}
+
+export type TrafficWindowOpenRequest = {
+  lease?: string
+  minutes: number
+  package: string
+}
+
+export type Window = {
+  device: string
+  id: string
+  lease: string
+  package: string
+  until: string
 }
 
 /** State of a join this server started */
@@ -323,5 +408,65 @@ export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions
 /** Revoke an API token */
 export function tokensRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The device's interception CA certificate */
+export function trafficCa(params: { id: string }, options?: RequestOptions): Promise<CA> {
+  return request<CA>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+}
+
+/** Replace the device's interception CA */
+export function trafficCaRotate(params: { id: string }, options?: RequestOptions): Promise<CA> {
+  return request<CA>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+}
+
+/** One connection with its captured bodies */
+export function trafficFlow(params: { id: string; flow: number }, options?: RequestOptions): Promise<FlowDetail> {
+  return request<FlowDetail>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows/${encodeURIComponent(String(params.flow))}`, undefined, undefined, options)
+}
+
+/** Recent connections of a device */
+export function trafficFlows(params: { id: string; package?: string; host?: string; after?: number; limit?: number }, options?: RequestOptions): Promise<Flow[]> {
+  return request<Flow[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, { "package": params.package, "host": params.host, "after": params.after, "limit": params.limit }, undefined, options)
+}
+
+/** Forget a device's captured connections */
+export function trafficFlowsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, undefined, undefined, options)
+}
+
+/** Try decrypting a pinned host again */
+export function trafficPinForget(params: { id: string; package: string; host: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, { "package": params.package, "host": params.host }, undefined, options)
+}
+
+/** Hosts passed through because the app pins certificates */
+export function trafficPins(params: { id: string }, options?: RequestOptions): Promise<Pin[]> {
+  return request<Pin[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, undefined, undefined, options)
+}
+
+/** Decrypt policies of a device */
+export function trafficPolicies(params: { id: string }, options?: RequestOptions): Promise<AppPolicy[]> {
+  return request<AppPolicy[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies`, undefined, undefined, options)
+}
+
+/** Set when an app's TLS is decrypted */
+export function trafficPolicyPut(params: { id: string; package: string }, body: TrafficPolicyPutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+}
+
+/** Close a decrypt window */
+export function trafficWindowClose(params: { id: string; window: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows/${encodeURIComponent(String(params.window))}`, undefined, undefined, options)
+}
+
+/** Decrypt an app's TLS for a while */
+export function trafficWindowOpen(params: { id: string }, body: TrafficWindowOpenRequest, options?: RequestOptions): Promise<Window> {
+  return request<Window>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, body, options)
+}
+
+/** Open decrypt windows */
+export function trafficWindows(params: { id: string }, options?: RequestOptions): Promise<Window[]> {
+  return request<Window[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, undefined, options)
 }
 
