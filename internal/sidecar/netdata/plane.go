@@ -48,7 +48,6 @@ type Plane struct {
 	cur      atomic.Pointer[state]
 	lists    map[string]*Blocklist
 	running  *listeners
-	ports    netplan.Listeners
 	names    *lru[nameKey, string]
 	pinning  *traffic.Pinning
 	misses   misses
@@ -97,7 +96,7 @@ func New(o Options) *Plane {
 		o.Loopback = []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1")}
 	}
 	if o.Owners == nil {
-		o.Owners = newSysOwners(o.Now, o.Proc)
+		o.Owners = newSysOwners(o.Proc)
 	}
 	if o.OrigDst == nil {
 		o.OrigDst = OriginalDst
@@ -135,6 +134,12 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 	if err := s.Validate(); err != nil {
 		return netplan.Applied{}, netplan.ErrConfig
 	}
+	var old *listeners
+	defer func() {
+		if old != nil {
+			old.wait()
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ctx.Err() != nil {
@@ -147,16 +152,17 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 	if err != nil {
 		return netplan.Applied{}, err
 	}
-	old := p.cur.Swap(st)
-	if old == nil || old.cfg.Device != s.Device {
+	prev := p.cur.Swap(st)
+	if prev == nil || prev.cfg.Device != s.Device {
 		p.names.clear()
 	}
-	if p.running == nil || p.ports != s.Listeners {
-		if p.running != nil {
-			p.running.close()
+	if p.running == nil || p.running.ports != s.Listeners {
+		if old = p.running; old != nil {
+			old.shutdown()
 		}
 		p.running = p.listen(s.Listeners)
-		p.ports = s.Listeners
+	} else {
+		p.retry(p.running)
 	}
 	p.emitHealth("config", true, missingErr(st.missing), s.Generation)
 	return netplan.Applied{Generation: s.Generation}, nil
@@ -242,13 +248,25 @@ func (p *Plane) State() netplan.State {
 
 func (p *Plane) Close() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.stop()
-	if p.running != nil {
-		p.running.close()
-		p.running = nil
+	old := p.running
+	p.running = nil
+	if old != nil {
+		old.shutdown()
+	}
+	p.mu.Unlock()
+	if old != nil {
+		old.wait()
 	}
 	return nil
+}
+
+func (p *Plane) retryListeners() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.running != nil && p.ctx.Err() == nil {
+		p.retry(p.running)
+	}
 }
 
 func (p *Plane) self(a netip.Addr) bool {

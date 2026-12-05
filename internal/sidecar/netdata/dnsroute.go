@@ -26,11 +26,7 @@ func (p *Plane) routeDNS(ctx context.Context, dc *dnsCtx) []byte {
 	if dc.q.Type == traffic.DNSTypeAAAA {
 		return p.reply(dc, traffic.RcodeSuccess)
 	}
-	servers := st.exitDNS[d.Exit]
-	if !st.cfg.DNS.VPNDNS || len(servers) == 0 {
-		return p.direct(ctx, dc)
-	}
-	res, err := p.exitDNS(ctx, st, d.Exit, servers, dc.q)
+	res, err := p.exitDNS(ctx, st, d.Exit, dc.q)
 	if err == nil {
 		p.remember(dc, res)
 		return p.relay(dc, res)

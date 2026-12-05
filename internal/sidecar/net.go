@@ -1,6 +1,7 @@
 package sidecar
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -17,6 +18,8 @@ import (
 const (
 	HeaderSHA256 = "Popcan-SHA256"
 	EventQueue   = 4096
+	eventWrite   = 30 * time.Second
+	dropFlush    = 10 * time.Second
 )
 
 type NetPlane interface {
@@ -29,6 +32,8 @@ type eventQueue struct {
 	ch      chan traffic.Event
 	dropped atomic.Int64
 	reader  sync.Mutex
+	mu      sync.Mutex
+	cancel  context.CancelFunc
 }
 
 func (s *Server) Emit(e traffic.Event) {
@@ -120,27 +125,36 @@ func (s *Server) netState(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) netEvents(w http.ResponseWriter, r *http.Request) {
-	if !s.events.reader.TryLock() {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	s.events.mu.Lock()
+	if s.events.cancel != nil {
+		s.events.cancel()
+	}
+	s.events.cancel = cancel
+	s.events.mu.Unlock()
+	s.events.reader.Lock()
+	defer s.events.reader.Unlock()
+	if ctx.Err() != nil {
 		writeErr(w, http.StatusServiceUnavailable, "busy")
 		return
 	}
-	defer s.events.reader.Unlock()
-	fl, _ := w.(http.Flusher)
+	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "application/x-ndjson")
+	_ = rc.SetWriteDeadline(time.Now().Add(eventWrite))
 	w.WriteHeader(http.StatusOK)
-	if fl != nil {
-		fl.Flush()
-	}
+	_ = rc.Flush()
 	write := func(e traffic.Event) bool {
 		line, err := traffic.EncodeEvent(e)
 		if err != nil {
 			return true
 		}
-		if _, err := w.Write(line); err != nil {
-			return false
-		}
-		return true
+		_ = rc.SetWriteDeadline(time.Now().Add(eventWrite))
+		_, err = w.Write(line)
+		return err == nil
 	}
+	tick := time.NewTicker(dropFlush)
+	defer tick.Stop()
 	for {
 		if n := s.events.dropped.Swap(0); n > 0 {
 			gen := uint64(0)
@@ -151,10 +165,12 @@ func (s *Server) netEvents(w http.ResponseWriter, r *http.Request) {
 				s.events.dropped.Add(n)
 				return
 			}
+			_ = rc.Flush()
 		}
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
+		case <-tick.C:
 		case e := <-s.events.ch:
 			if !write(e) {
 				return
@@ -169,9 +185,7 @@ func (s *Server) netEvents(w http.ResponseWriter, r *http.Request) {
 					more = false
 				}
 			}
-			if fl != nil {
-				fl.Flush()
-			}
+			_ = rc.Flush()
 		}
 	}
 }

@@ -85,9 +85,9 @@ func (p *Plane) connect(ctx context.Context, st *state, c netplan.Conn, dst neti
 	return r, up
 }
 
-func (p *Plane) serveTCP(ln net.Listener) { p.accept(ln, p.handleTCP) }
+func (p *Plane) serveTCP(ctx context.Context, ln net.Listener) { p.accept(ctx, ln, p.handleTCP) }
 
-func (p *Plane) handleTCP(c net.Conn) {
+func (p *Plane) handleTCP(hctx context.Context, c net.Conn) {
 	st := p.cur.Load()
 	if st == nil {
 		reset(c)
@@ -106,7 +106,7 @@ func (p *Plane) handleTCP(c net.Conn) {
 	if host == "" {
 		host, _ = p.names.get(nameKey{uid, dst.Addr().Unmap()}, p.now())
 	}
-	ctx, cancel := context.WithTimeout(p.ctx, p.o.Timeout)
+	ctx, cancel := context.WithTimeout(hctx, p.o.Timeout)
 	r, up := p.connect(ctx, st, netplan.Conn{UID: uid, Addr: dst.Addr().Unmap(), Host: host, Time: start}, dst)
 	cancel()
 	f := traffic.Flow{
@@ -123,6 +123,7 @@ func (p *Plane) handleTCP(c net.Conn) {
 	}
 	defer up.Close()
 	defer c.Close()
+	defer context.AfterFunc(hctx, func() { _ = up.Close() })()
 	if len(head) > 0 {
 		if _, err := up.Write(head); err != nil {
 			f.Error = "write"

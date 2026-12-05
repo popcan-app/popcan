@@ -1,8 +1,10 @@
 package netdata
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"sync"
@@ -16,7 +18,7 @@ import (
 
 var errBlocked = errors.New("netdata: connection refused by policy")
 
-func (p *Plane) serveMitm(ln net.Listener) { p.accept(ln, p.handleMitm) }
+func (p *Plane) serveMitm(ctx context.Context, ln net.Listener) { p.accept(ctx, ln, p.handleMitm) }
 
 func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision {
 	if st.ca == nil {
@@ -54,7 +56,7 @@ type mitmConn struct {
 	set  bool
 }
 
-func (p *Plane) handleMitm(c net.Conn) {
+func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 	st := p.cur.Load()
 	if st == nil {
 		reset(c)
@@ -69,8 +71,12 @@ func (p *Plane) handleMitm(c net.Conn) {
 	uid, found := p.o.Owners.TCP(peer, dst)
 	uid = p.owner(uid, found, dst.String())
 	pkgs, _ := st.ix.Packages(uid)
-	cached, _ := p.names.get(nameKey{uid, dst.Addr().Unmap()}, p.now())
-	mc := &mitmConn{host: cached}
+	head, host := p.sniff(c)
+	if host == "" {
+		host, _ = p.names.get(nameKey{uid, dst.Addr().Unmap()}, p.now())
+	}
+	c = &bufConn{Conn: c, r: io.MultiReader(bytes.NewReader(head), c)}
+	mc := &mitmConn{host: host}
 	px := &mitm.Proxy{
 		Device:  st.cfg.Device,
 		OrigDst: func(net.Conn) (string, error) { return dst.String(), nil },
@@ -98,7 +104,7 @@ func (p *Plane) handleMitm(c net.Conn) {
 			if up == nil {
 				return nil, errBlocked
 			}
-			return up, nil
+			return closeOnDone(hctx, up), nil
 		},
 		Record: func(f traffic.Flow) {
 			mc.mu.Lock()

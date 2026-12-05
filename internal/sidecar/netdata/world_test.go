@@ -257,7 +257,7 @@ func (w *world) serveEgress(c net.Conn, reply egressReply) {
 	}
 	_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\n\r\n")
 	rc := &bufConn{Conn: c, r: br}
-	if req.RequestURI == exitDNSSrv {
+	if req.RequestURI == exitDNSSrv || req.RequestURI == resolver {
 		w.serveDNS(rc, true)
 		return
 	}
@@ -357,7 +357,7 @@ func (w *world) tcp(uid int, dst string, send []byte) ([]byte, traffic.Flow) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		w.p.handleTCP(side)
+		w.p.handleTCP(w.t.Context(), side)
 	}()
 	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
 	var got []byte

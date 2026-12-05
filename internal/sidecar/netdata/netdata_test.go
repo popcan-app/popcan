@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -239,11 +241,72 @@ func TestRouteDNS(t *testing.T) {
 	cfg.DNS.VPNDNS = false
 	w2 := newWorld(t, cfg)
 	w2.as(uidBank, "")
-	if h, _ := parseReply(t, w2.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false)); h.RCode != dnsmessage.RCodeSuccess {
+	if h, addrs := parseReply(t, w2.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false)); h.RCode != dnsmessage.RCodeSuccess || len(addrs) != 1 {
 		t.Fatal(h.RCode)
 	}
-	if len(w2.connects()) != 0 || !slices.Equal(w2.dialed(), []string{"udp " + resolver}) {
-		t.Fatal("vpnDns off must use the owner's resolver")
+	if c := w2.connects(); len(c) != 1 || c[0].target != resolver || c[0].exit != "wg-home" {
+		t.Fatalf("vpnDns off must reach the owner's resolver through the exit: %+v", c)
+	}
+	if d := w2.dialed(); !slices.Equal(d, []string{"tcp " + egressAddr}) {
+		t.Fatal("exit lookup left directly", d)
+	}
+}
+
+func TestRouteDNSNeverLeaksAroundExit(t *testing.T) {
+	cases := map[string]func(*netplan.Sidecar){
+		"vpnDns off":       func(c *netplan.Sidecar) { c.DNS.VPNDNS = false },
+		"exit without dns": func(c *netplan.Sidecar) { c.DNS.ExitDNS = []netplan.ExitDNS{} },
+		"dot upstream only": func(c *netplan.Sidecar) {
+			c.DNS.VPNDNS = false
+			c.DNS.Upstreams = []netplan.Upstream{{Protocol: "dot", Addr: "192.0.2.53", ServerName: "dns.example"}}
+		},
+	}
+	for name, mod := range cases {
+		for _, reason := range []string{netplan.ReasonDown, netplan.ReasonExit, netplan.ReasonToken} {
+			cfg := testConfig()
+			mod(&cfg)
+			w := newWorld(t, cfg)
+			w.reply = egressReply{status: http.StatusServiceUnavailable, reason: reason}
+			w.as(uidBank, "")
+			h, addrs := parseReply(t, w.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
+			if h.RCode != dnsmessage.RCodeRefused || len(addrs) != 0 {
+				t.Fatalf("%s %s: kill switch on answered %v", name, reason, h.RCode)
+			}
+			if d := w.dialed(); slices.ContainsFunc(d, func(s string) bool { return s != "tcp "+egressAddr }) {
+				t.Fatalf("%s %s: dialled around the exit: %v", name, reason, d)
+			}
+		}
+	}
+
+	for name, ups := range map[string][]netplan.Upstream{
+		"system only": {{Protocol: "system"}},
+		"doh only":    {{Protocol: "doh", URL: "https://dns.example/dns-query"}},
+	} {
+		cfg := testConfig()
+		cfg.DNS.VPNDNS = false
+		cfg.DNS.Upstreams = ups
+		w := newWorld(t, cfg)
+		w.as(uidBank, "")
+		h, _ := parseReply(t, w.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
+		if h.RCode != dnsmessage.RCodeServerFailure {
+			t.Fatalf("%s: %v", name, h.RCode)
+		}
+		if d := w.dialed(); len(d) != 0 {
+			t.Fatalf("%s: dialled %v", name, d)
+		}
+	}
+
+	cfg := testConfig()
+	cfg.DNS.VPNDNS = false
+	cfg.KillSwitch = false
+	w := newWorld(t, cfg)
+	w.reply = egressReply{status: http.StatusServiceUnavailable, reason: netplan.ReasonDown}
+	w.as(uidBank, "")
+	if h, _ := parseReply(t, w.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false)); h.RCode != dnsmessage.RCodeSuccess {
+		t.Fatal("kill switch off, exit down:", h.RCode)
+	}
+	if d := w.dialed(); !slices.Equal(d, []string{"tcp " + egressAddr, "udp " + resolver}) {
+		t.Fatal(d)
 	}
 }
 
@@ -427,6 +490,108 @@ func TestRealListeners(t *testing.T) {
 	}
 }
 
+func (w *world) lastHealth(part string) (traffic.Health, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, e := range slices.Backward(w.events) {
+		if h := e.Health; h != nil && h.Part == part {
+			return *h, true
+		}
+	}
+	return traffic.Health{}, false
+}
+
+func within(t *testing.T, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); fn() }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal(what + " hung")
+	}
+}
+
+func openSplice(t *testing.T, w *world, port int) net.Conn {
+	t.Helper()
+	w.as(uidFree, "198.51.100.30:443")
+	_ = w.dialed()
+	c, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case <-tick.C:
+			w.mu.Lock()
+			up := slices.Contains(w.dials, "tcp 198.51.100.30:443")
+			w.mu.Unlock()
+			if up {
+				return c
+			}
+		case <-timeout:
+			t.Fatal("connection never reached its upstream")
+		}
+	}
+}
+
+func TestOpenConnectionsNeverHoldShutdown(t *testing.T) {
+	w := newWorld(t, testConfig())
+	c := openSplice(t, w, w.p.State().Listeners.TCP)
+	cfg := testConfig()
+	cfg.Generation = 2
+	cfg.Listeners = freePorts(t)
+	within(t, "a port change with an open connection", func() {
+		if _, err := w.p.Apply(cfg); err != nil {
+			t.Error(err)
+		}
+	})
+	within(t, "state after a port change", func() { _ = w.p.State() })
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 8)); err == nil {
+		t.Fatal("connection of the old listener survived")
+	}
+	openSplice(t, w, cfg.Listeners.TCP)
+	within(t, "close with an open connection", func() { _ = w.p.Close() })
+}
+
+func TestListenerBindFailureReportedAndRetried(t *testing.T) {
+	w := newWorld(t, netplan.Sidecar{})
+	cfg := testConfig()
+	cfg.Listeners = freePorts(t)
+	hold, err := net.ListenPacket("udp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Listeners.RouteDNS)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.p.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := w.lastHealth("dns-route"); !ok || h.Up || h.Error != "listen" {
+		t.Fatalf("udp bind failure hidden: %+v", h)
+	}
+	if h, ok := w.lastHealth("tcp"); !ok || !h.Up {
+		t.Fatalf("%+v", h)
+	}
+	if _, err := w.p.Apply(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := w.lastHealth("dns-route"); h.Up {
+		t.Fatal("still held port reported up")
+	}
+	_ = hold.Close()
+	w.p.retryListeners()
+	if h, _ := w.lastHealth("dns-route"); !h.Up {
+		t.Fatalf("failed bind not retried: %+v", h)
+	}
+	if _, err := net.ListenPacket("udp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Listeners.RouteDNS))); err == nil {
+		t.Fatal("route dns udp port not bound after retry")
+	}
+}
+
 func TestDecrypt(t *testing.T) {
 	cert, key, err := traffic.NewCA("Popcan test CA", func() time.Time { return noon })
 	if err != nil {
@@ -487,7 +652,7 @@ func TestMitmGuard(t *testing.T) {
 	w.as(uidFree, "169.254.169.254:80")
 	app, side := net.Pipe()
 	done := make(chan struct{})
-	go func() { defer close(done); w.p.handleMitm(side) }()
+	go func() { defer close(done); w.p.handleMitm(t.Context(), side) }()
 	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
 	_, _ = app.Write([]byte("GET / HTTP/1.1\r\nHost: free.example\r\n\r\n"))
 	buf := make([]byte, 64)
@@ -503,7 +668,7 @@ func TestMitmGuard(t *testing.T) {
 	w.as(uidFree, "198.51.100.7:80")
 	app, side = net.Pipe()
 	done = make(chan struct{})
-	go func() { defer close(done); w.p.handleMitm(side) }()
+	go func() { defer close(done); w.p.handleMitm(t.Context(), side) }()
 	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
 	_, _ = app.Write([]byte("GET / HTTP/1.1\r\nHost: free.example\r\n\r\n"))
 	n, _ := app.Read(buf)
@@ -511,6 +676,25 @@ func TestMitmGuard(t *testing.T) {
 	<-done
 	if !bytes.HasPrefix(buf[:n], []byte("echo GET")) {
 		t.Fatalf("%q", buf[:n])
+	}
+}
+
+func TestMitmPlainHTTPHostRules(t *testing.T) {
+	w := newWorld(t, testConfig())
+	w.as(uidFree, "198.51.100.7:80")
+	app, side := net.Pipe()
+	done := make(chan struct{})
+	go func() { defer close(done); w.p.handleMitm(t.Context(), side) }()
+	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = app.Write([]byte("GET / HTTP/1.1\r\nHost: tracker.ads.example\r\n\r\n"))
+	if n, _ := app.Read(make([]byte, 64)); n != 0 {
+		t.Fatal("domain-blocked plain HTTP host answered")
+	}
+	_ = app.Close()
+	<-done
+	fl := w.flows()
+	if len(fl) != 1 || fl[0].Exit != routing.ExitBlock || fl[0].Rule != "ads" || len(w.dialed()) != 0 {
+		t.Fatalf("%+v", fl)
 	}
 }
 
@@ -538,9 +722,21 @@ func TestProcOwner(t *testing.T) {
 			t.Fatal("bad proc accepted")
 		}
 	}
-	o := newSysOwners(func() time.Time { return noon }, t.TempDir())
+	dir := t.TempDir()
+	o := newSysOwners(dir)
 	if _, ok := o.TCP(peer, dst); ok {
 		t.Fatal("missing proc matched")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "net"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range []string{"10101", "10103"} {
+		if err := os.WriteFile(filepath.Join(dir, "net", "tcp"), []byte(strings.Replace(tcp, "10101", uid, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := o.TCP(peer, dst); !ok || strconv.Itoa(got) != uid {
+			t.Fatalf("reused tuple decided as uid %d, want %s", got, uid)
+		}
 	}
 	if uid, ok := validUID(overflowUID, true); ok || uid != -1 {
 		t.Fatal("overflow uid accepted")

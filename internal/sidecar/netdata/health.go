@@ -72,6 +72,7 @@ func (p *Plane) flushLoop() {
 			return
 		case <-t.C:
 			p.flushMisses()
+			p.retryListeners()
 		}
 	}
 }

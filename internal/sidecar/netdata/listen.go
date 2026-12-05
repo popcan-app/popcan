@@ -19,15 +19,32 @@ const (
 )
 
 type listeners struct {
-	closers []io.Closer
-	wg      sync.WaitGroup
+	ctx    context.Context
+	cancel context.CancelFunc
+	ports  netplan.Listeners
+	parts  map[string]*listenPart
+	wg     sync.WaitGroup
 }
 
-func (l *listeners) close() {
-	for _, c := range l.closers {
+type listenPart struct {
+	closers []io.Closer
+	ok      bool
+}
+
+func (l *listeners) shutdown() {
+	l.cancel()
+	for _, pt := range l.parts {
+		pt.close()
+	}
+}
+
+func (l *listeners) wait() { l.wg.Wait() }
+
+func (pt *listenPart) close() {
+	for _, c := range pt.closers {
 		_ = c.Close()
 	}
-	l.wg.Wait()
+	pt.closers = nil
 }
 
 func network(a netip.Addr, proto string) string {
@@ -44,13 +61,35 @@ const (
 	dnsRoute
 )
 
+var listenParts = []string{"dns", "dns-route", "tcp", "mitm"}
+
 func (p *Plane) listen(ports netplan.Listeners) *listeners {
-	l := &listeners{}
+	ctx, cancel := context.WithCancel(p.ctx)
+	l := &listeners{ctx: ctx, cancel: cancel, ports: ports, parts: map[string]*listenPart{}}
+	for _, name := range listenParts {
+		l.parts[name] = &listenPart{}
+		p.bind(l, name)
+	}
+	return l
+}
+
+func (p *Plane) retry(l *listeners) {
+	for _, name := range listenParts {
+		if !l.parts[name].ok {
+			p.bind(l, name)
+		}
+	}
+}
+
+func (p *Plane) bind(l *listeners, name string) {
+	pt := l.parts[name]
+	pt.close()
 	lc := net.ListenConfig{}
-	tcp := func(part string, port int, serve func(net.Listener)) {
-		up, code := false, ""
+	code := ""
+	tcp := func(port int, serve func(context.Context, net.Listener)) {
+		up := false
 		for _, a := range p.o.Loopback {
-			ln, err := lc.Listen(p.ctx, network(a, "tcp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
+			ln, err := lc.Listen(l.ctx, network(a, "tcp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
 			if err != nil {
 				if a.Is4() {
 					code = "listen"
@@ -58,38 +97,43 @@ func (p *Plane) listen(ports netplan.Listeners) *listeners {
 				continue
 			}
 			up = true
-			l.closers = append(l.closers, ln)
-			l.wg.Go(func() { serve(ln) })
+			pt.closers = append(pt.closers, ln)
+			l.wg.Go(func() { serve(l.ctx, ln) })
 		}
-		p.setHealth(part, up && code == "", code)
+		if !up {
+			code = "listen"
+		}
 	}
-	udp := func(part string, port int, kind dnsKind) {
-		code := ""
+	udp := func(port int, kind dnsKind) {
 		for _, a := range p.o.Loopback {
-			pc, err := lc.ListenPacket(p.ctx, network(a, "udp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
+			pc, err := lc.ListenPacket(l.ctx, network(a, "udp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
 			if err != nil {
 				if a.Is4() {
 					code = "listen"
 				}
 				continue
 			}
-			l.closers = append(l.closers, pc)
-			l.wg.Go(func() { p.serveUDP(pc, kind) })
-		}
-		if code != "" {
-			p.setHealth(part, false, code)
+			pt.closers = append(pt.closers, pc)
+			l.wg.Go(func() { p.serveUDP(l.ctx, pc, kind) })
 		}
 	}
-	udp("dns", ports.DNS, dnsSteer)
-	tcp("dns", ports.DNS, func(ln net.Listener) { p.serveDNSTCP(ln, dnsSteer) })
-	udp("dns-route", ports.RouteDNS, dnsRoute)
-	tcp("dns-route", ports.RouteDNS, func(ln net.Listener) { p.serveDNSTCP(ln, dnsRoute) })
-	tcp("tcp", ports.TCP, p.serveTCP)
-	tcp("mitm", ports.Mitm, p.serveMitm)
-	return l
+	switch name {
+	case "dns":
+		udp(l.ports.DNS, dnsSteer)
+		tcp(l.ports.DNS, func(ctx context.Context, ln net.Listener) { p.serveDNSTCP(ctx, ln, dnsSteer) })
+	case "dns-route":
+		udp(l.ports.RouteDNS, dnsRoute)
+		tcp(l.ports.RouteDNS, func(ctx context.Context, ln net.Listener) { p.serveDNSTCP(ctx, ln, dnsRoute) })
+	case "tcp":
+		tcp(l.ports.TCP, p.serveTCP)
+	case "mitm":
+		tcp(l.ports.Mitm, p.serveMitm)
+	}
+	pt.ok = code == ""
+	p.setHealth(name, pt.ok, code)
 }
 
-func (p *Plane) accept(ln net.Listener, handle func(net.Conn)) {
+func (p *Plane) accept(ctx context.Context, ln net.Listener, handle func(context.Context, net.Conn)) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
@@ -104,9 +148,29 @@ func (p *Plane) accept(ln net.Listener, handle func(net.Conn)) {
 		wg.Go(func() {
 			defer func() { <-p.conns }()
 			defer func() { _ = recover() }()
-			handle(c)
+			defer context.AfterFunc(ctx, func() { _ = c.Close() })()
+			handle(ctx, c)
 		})
 	}
+}
+
+type ctxConn struct {
+	net.Conn
+	stop func() bool
+}
+
+func closeOnDone(ctx context.Context, c net.Conn) net.Conn {
+	return &ctxConn{Conn: c, stop: context.AfterFunc(ctx, func() { _ = c.Close() })}
+}
+
+func (c *ctxConn) Close() error {
+	c.stop()
+	return c.Conn.Close()
+}
+
+func (c *ctxConn) CloseWrite() error {
+	closeWrite(c.Conn)
+	return nil
 }
 
 func reset(c net.Conn) {
@@ -127,7 +191,7 @@ func addrPort(a net.Addr) netip.AddrPort {
 	return ap
 }
 
-func (p *Plane) serveUDP(pc net.PacketConn, kind dnsKind) {
+func (p *Plane) serveUDP(lctx context.Context, pc net.PacketConn, kind dnsKind) {
 	buf := make([]byte, 4096)
 	for {
 		n, from, err := pc.ReadFrom(buf)
@@ -142,7 +206,7 @@ func (p *Plane) serveUDP(pc net.PacketConn, kind dnsKind) {
 		go func() {
 			defer func() { <-p.queries }()
 			defer func() { _ = recover() }()
-			ctx, cancel := context.WithTimeout(p.ctx, 2*p.o.Timeout)
+			ctx, cancel := context.WithTimeout(lctx, 2*p.o.Timeout)
 			defer cancel()
 			if out := p.answer(ctx, kind, msg, peer, netip.AddrPort{}, false); out != nil {
 				_, _ = pc.WriteTo(out, from)
@@ -151,8 +215,8 @@ func (p *Plane) serveUDP(pc net.PacketConn, kind dnsKind) {
 	}
 }
 
-func (p *Plane) serveDNSTCP(ln net.Listener, kind dnsKind) {
-	p.accept(ln, func(c net.Conn) {
+func (p *Plane) serveDNSTCP(lctx context.Context, ln net.Listener, kind dnsKind) {
+	p.accept(lctx, ln, func(hctx context.Context, c net.Conn) {
 		defer c.Close()
 		peer := addrPort(c.RemoteAddr())
 		var dst netip.AddrPort
@@ -173,7 +237,7 @@ func (p *Plane) serveDNSTCP(ln net.Listener, kind dnsKind) {
 			if _, err := io.ReadFull(c, msg); err != nil {
 				return
 			}
-			ctx, cancel := context.WithTimeout(p.ctx, 2*p.o.Timeout)
+			ctx, cancel := context.WithTimeout(hctx, 2*p.o.Timeout)
 			out := p.answer(ctx, kind, msg, peer, dst, true)
 			cancel()
 			if out == nil {

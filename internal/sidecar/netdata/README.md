@@ -4,7 +4,9 @@ The sidecar's data plane (DECISIONS 53, [docs/INTERNET-PLAN.md](../../../docs/IN
 steers its apps to, deciding each connection and lookup with `netplan.Index` from the config the server pushes.
 
 `New(Options)` builds a `Plane` that holds no config and listens on nothing. `Apply(netplan.Sidecar)` validates the
-config, swaps it in whole and, on the first config or when the listener ports change, (re)starts the listeners;
+config, swaps it in whole and, on the first config or when the listener ports change, (re)starts the listeners
+(closing every connection of the old ones first, and never waiting for them while holding the plane's lock); a part
+whose bind failed is retried on every later `Apply` and every 10 s; `Close` closes every open connection and returns;
 `PutBlocklist` stores a pushed list after checking its SHA-256 and its normalized form (`blocklist.Decode`); a name matches a list when it or any parent domain is on it; `State` is what `GET /v1/net/state` answers. Everything
 is in memory: after a restart the plane holds no config, listens on nothing and the device's covered lookups and steered
 connections fail closed until the server pushes again.
@@ -12,7 +14,8 @@ connections fail closed until the server pushes again.
 ## Listeners
 
 Separate sockets on `127.0.0.1` and `[::1]` (`tcp4`/`udp4` and `tcp6`/`udp6`, so the IPv6 socket is `IPV6_V6ONLY` and
-`SO_ORIGINAL_DST` keeps working); a missing `[::1]` is tolerated, a failed IPv4 bind is reported as an unhealthy part.
+`SO_ORIGINAL_DST` keeps working); a missing `[::1]` is tolerated, a failed IPv4 bind (UDP or TCP of a DNS part) is
+reported as an unhealthy part.
 
 - **tcp** (`Listeners.TCP`, 7310): routed apps' TCP. Original destination (`SO_ORIGINAL_DST` / `IP6T_SO_ORIGINAL_DST`),
   owner uid, a sniff of at most 16 KiB for at most 256 ms (TLS SNI through `traffic.ParseClientHello`, HTTP `Host`
@@ -21,14 +24,17 @@ Separate sockets on `127.0.0.1` and `[::1]` (`tcp4`/`udp4` and `tcp6`/`udp6`, so
 - **dns** (`Listeners.DNS`, 7311): the steering listener for direct apps (and root and the system with `all`): block
   lists, allow list, the owner's resolver. It never calls `Decide` and never uses an exit.
 - **dns-route** (`Listeners.RouteDNS`, 7313): routed apps' lookups: block lists, then `Decide(uid, name)`: `block`
-  (and `uid-unknown`) answers REFUSED; `direct` uses the owner's resolver; an exit with `vpnDns` and exit DNS servers
-  asks them with DNS over TCP through egress, an exit without them uses the owner's resolver. A refused exit follows
-  `AfterRefusal`: REFUSED, or the owner's resolver only for `exit-unknown`, `exit-down` and `exit-missing` with the
-  kill switch off; any other failure answers SERVFAIL and never falls back. AAAA questions decided to an exit get an
+  (and `uid-unknown`) answers REFUSED; `direct` uses the owner's resolver. A lookup decided to an exit never leaves the
+  device directly: with `vpnDns` and exit DNS servers it asks them, otherwise the owner's `plain` and `dot` upstreams
+  (IP literals), always with DNS over TCP (DoT for `dot`) through egress on that exit; with no such upstream (only
+  `system` or `doh`) it answers SERVFAIL. A refused exit follows `AfterRefusal`: REFUSED, or the owner's resolver only
+  for `exit-unknown`, `exit-down` and `exit-missing` with the kill switch off; any other failure answers SERVFAIL and
+  never falls back. AAAA questions decided to an exit get an
   empty answer (the config does not say which exits carry IPv6). Answers fill the per-uid name cache (65536 entries,
   TTL clamped to 30 s - 1 h).
 - **mitm** (`Listeners.Mitm`, 7312): ports 80 and 443 of apps with `mitm`, through `internal/mitm.Proxy`, one proxy per
-  connection so its hooks know the connection's uid and name. It decrypts only when every package of the uid has a
+  connection so its hooks know the connection's uid and name, which comes from the same sniff as the tcp listener (so
+  plain HTTP `Host` matches domain rules) or the route listener's cache. It decrypts only when every package of the uid has a
   decrypt policy, the host is not pinned (pushed pins and two client TLS alerts in ten minutes) and each package is
   `always` or `task` with a window whose `Until` is still ahead; otherwise it splices. The upstream follows the same
   `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
@@ -42,7 +48,7 @@ Separate sockets on `127.0.0.1` and `[::1]` (`tcp4`/`udp4` and `tcp6`/`udp6`, so
 - **Owner.** sock_diag (`NETLINK_INET_DIAG`): TCP by the exact tuple, UDP by a dump matched on the asking socket's
   address and port (both families, so dual-stack sockets are found); `/proc/net/{tcp,udp}{,6}` as the fallback. The
   overflow uid 65534 and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
-  policy exists. TCP results are cached (4096 tuples, one minute); UDP ones are not, since netd's query ports are reused.
+  policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
 - **Kill switch.** Egress refusals map through `Index.AfterRefusal`: only `exit-unknown`, `exit-down` and a missing exit
   go direct, and only with the kill switch off. An unreachable egress listener, `token`, `dial-failed`, `busy`,
   `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
