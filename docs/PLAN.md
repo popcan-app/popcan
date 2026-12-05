@@ -33,3 +33,4 @@ Phone calls (the telephony contract leaves room for them), VPN provider sign-ins
 5. Device API wave 2: logs and app data in the panel; reopen browser windows on `browser.closed`.
 6. The `planned` rows in docs/COVERAGE.md, largest first: Internet, Apps, Devices. Settings still lacks three backends: rotating the server's signing key (Nodes), outgoing webhooks and the skills git remote with its deploy key (Integrations); the Integrations and Updates sections stay hidden until they exist.
 7. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).
+8. Run the Lima e2e `TestITInstallLaunchCopy` (`internal/appdata/it_test.go`, `make it`): it needs `POPCAN_IT_APK`, an open-source APK from a trusted source that keeps an SQLite database; it has not run yet. Also remove a deleted device's app data copies (`appdata.Store.Forget` is not called on delete).
