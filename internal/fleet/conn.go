@@ -2,8 +2,11 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/url"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -36,6 +39,9 @@ type conn struct {
 	connected bool
 	subs      map[int]chan deviceapi.Event
 	nextSub   int
+
+	pinned   func(uid uint32)
+	isolated bool
 }
 
 func newConn(id, endpoint string, cl *sidecar.Client, lim PoolLimits, log *slog.Logger) *conn {
@@ -107,7 +113,64 @@ func (c *conn) take(ctx context.Context) (*deviceapi.Client, error) {
 	defer cancel()
 	stop := context.AfterFunc(c.ctx, cancel)
 	defer stop()
-	return c.client.Dial(dctx)
+	return c.sidecar().Dial(dctx)
+}
+
+func (c *conn) sidecar() *sidecar.Client {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.client
+}
+
+func (c *conn) pin(ctx context.Context, cl *deviceapi.Client) bool {
+	sc := c.sidecar()
+	if _, ok := sc.Peer(); ok || c.pinned == nil {
+		return false
+	}
+	want := cl.Hello().UID
+	if want == nil {
+		return false
+	}
+	hctx, cancel := context.WithTimeout(ctx, dialWait)
+	h, err := sc.Health(hctx)
+	cancel()
+	if err != nil || h.PeerUID == nil || *h.PeerUID != *want {
+		return false
+	}
+	c.pinned(*want)
+	c.mu.Lock()
+	c.client = sc.WithPeer(*want)
+	c.mu.Unlock()
+	return true
+}
+
+func (c *conn) isolate(ctx context.Context, cl *deviceapi.Client) {
+	if c.isolated || !cl.Hello().Has("isolation") {
+		return
+	}
+	port := endpointPort(c.endpoint)
+	if port == 0 {
+		return
+	}
+	ictx, cancel := context.WithTimeout(ctx, dialWait)
+	defer cancel()
+	if _, err := cl.IsolationSet(ictx, []int{port}, nil); err != nil {
+		c.log.Warn("device isolation refused", "device", c.id, "code", deviceapi.Code(err))
+		return
+	}
+	c.isolated = true
+}
+
+func endpointPort(endpoint string) int {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return 0
+	}
+	n, err := strconv.Atoi(u.Port())
+	if err != nil || n < 1 || n > 65535 {
+		return 0
+	}
+	return n
 }
 
 func (c *conn) put(cl *deviceapi.Client) {
@@ -191,9 +254,12 @@ func (c *conn) events() {
 	wait := backoffMin
 	for c.ctx.Err() == nil {
 		dctx, cancel := context.WithTimeout(c.ctx, dialWait)
-		cl, err := c.client.Dial(dctx)
+		cl, err := c.sidecar().Dial(dctx)
 		cancel()
 		if err != nil {
+			if errors.Is(err, sidecar.ErrPeer) {
+				c.log.Warn("device socket served by an unexpected process", "device", c.id)
+			}
 			c.setConnected(false, nil)
 			select {
 			case <-c.ctx.Done():
@@ -204,6 +270,11 @@ func (c *conn) events() {
 			continue
 		}
 		wait = backoffMin
+		if c.pin(c.ctx, cl) {
+			_ = cl.Close()
+			continue
+		}
+		c.isolate(c.ctx, cl)
 		c.setConnected(true, cl.Hello().Features)
 		c.pump(cl)
 		_ = cl.Close()

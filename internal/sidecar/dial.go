@@ -13,7 +13,22 @@ const (
 	SocketPackages Socket = "popcan.packages"
 )
 
-var ErrUnsupported = errors.New("sidecar: abstract unix sockets need linux")
+var (
+	ErrUnsupported = errors.New("sidecar: abstract unix sockets need linux")
+	ErrPeer        = errors.New("sidecar: socket served by an unexpected process")
+)
+
+type PeerConn interface {
+	net.Conn
+	PeerUID() (uint32, bool)
+}
+
+func peerUID(c net.Conn) (uint32, bool) {
+	if p, ok := c.(PeerConn); ok {
+		return p.PeerUID()
+	}
+	return 0, false
+}
 
 type Dialer interface {
 	Dial(ctx context.Context, s Socket) (net.Conn, error)

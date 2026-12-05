@@ -4,15 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type env struct {
@@ -293,5 +298,55 @@ func TestLimit(t *testing.T) {
 	}
 	if _, err := e.m.Create(context.Background(), CreateInput{Name: "x", Kind: devices.Phone}); !errors.Is(err, devices.ErrLimit) {
 		t.Fatal(err)
+	}
+}
+
+func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.create(t)
+	if err := e.m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	var row db.Device
+	for {
+		var err error
+		row, err = e.st.Q.GetDevice(ctx, d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.PeerUid.Valid || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !row.PeerUid.Valid || row.PeerUid.Int64 != 10026 {
+		t.Fatalf("peer uid %+v", row.PeerUid)
+	}
+	pd, err := e.p.Get(ctx, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(pd.Endpoint)
+	port, _ := strconv.Atoi(u.Port())
+	dev := e.p.Device(d.ID)
+	for dev.State().Isolated == nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := dev.State().Isolated; len(got) != 1 || got[0] != port {
+		t.Fatalf("isolated %v, want [%d]", got, port)
+	}
+
+	impostor := uint32(10099)
+	dev.Update(func(s *deviceapitest.State) { s.SocketUID = &impostor })
+	err = e.m.Do(ctx, d.ID, func(*deviceapi.Client) error {
+		return e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil })
+	})
+	if !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("impostor socket: %v", err)
 	}
 }

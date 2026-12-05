@@ -401,3 +401,29 @@ func (s *Selector) validate(depth int) error {
 	}
 	return nil
 }
+
+type Isolation struct {
+	Applied      bool     `json:"applied"`
+	Error        string   `json:"error,omitempty"`
+	Ports        []int    `json:"ports"`
+	ExtraPorts   []int    `json:"extraPorts"`
+	ExtraSubnets []string `json:"extraSubnets"`
+}
+
+func (c *Client) IsolationSet(ctx context.Context, ports []int, subnets []string) (Isolation, error) {
+	if len(ports) > 64 || len(subnets) > 32 {
+		return Isolation{}, ErrInvalid
+	}
+	for _, p := range ports {
+		if p < 1 || p > 65535 {
+			return Isolation{}, ErrInvalid
+		}
+	}
+	params := map[string]any{"ports": ports}
+	if subnets != nil {
+		params["subnets"] = subnets
+	}
+	var out Isolation
+	err := c.Call(ctx, "net.isolation.set", params, &out)
+	return out, err
+}

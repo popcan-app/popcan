@@ -6,12 +6,14 @@
 
 Every request needs `Authorization: Bearer <token>`; the token is read once from `-token-file` (default `/run/popcan/token`, at least 32 characters) and compared in constant time over its SHA-256. A configured token shorter than 32 characters authorizes nothing.
 
-| Route                                |                                                                                                         |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `GET /v1/health`                     | `{ok, device}`: the sidecar is up; `device` when `@popcan.device` answered its hello                    |
-| `GET /v1/hello`                      | the device protocol hello (protocol, version, features)                                                 |
-| `GET /v1/proto`                      | WebSocket byte tunnel to a new `@popcan.device` connection, one per call; binary messages both ways     |
-| `PUT /v1/packages/uploads?id=&name=` | streams the body (exactly `Content-Length` bytes) into `@popcan.packages`; answers `{id, size, sha256}` |
+| Route                                |                                                                                                                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/health`                     | `{ok, device, peerUid}`: the sidecar is up; `device` when `@popcan.device` answered its hello; `peerUid` is the uid serving that socket (SO_PEERCRED) |
+| `GET /v1/hello`                      | the device protocol hello (protocol, version, features)                                                                                               |
+| `GET /v1/proto`                      | WebSocket byte tunnel to a new `@popcan.device` connection, one per call; binary messages both ways                                                   |
+| `PUT /v1/packages/uploads?id=&name=` | streams the body (exactly `Content-Length` bytes) into `@popcan.packages`; answers `{id, size, sha256}`                                               |
+
+Every route takes an optional `peer=<uid>`: the socket it opens must then be served by that uid (SO_PEERCRED), or the request fails with 502 `peer_mismatch` before a byte is sent. The server pins the system app's uid once, on a fresh device, and sends it on every request afterwards; abstract socket names have no owner, so this stops an app that bound the name while the system app restarted. `Client.WithPeer` adds the parameter and `ErrPeer` is the client's error for a mismatch.
 
 Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_large`, 503 `busy` or `device_unavailable`, 502 with the device's own code.
 
@@ -20,10 +22,10 @@ Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_
 - At most 16 tunnels (`MaxTunnels`) and 4 uploads (`MaxUploads`) at once; more answer 503 `busy`.
 - Uploads up to 4 GiB (`MaxUpload`, the device's own cap), never buffered: the body is copied straight into the socket.
 - Messages from the server through a tunnel are capped at 1 MiB; the device's output is not parsed here, the server's `deviceapi` client parses it (SEC-2).
-- The sidecar holds no policy and no state besides the token.
+- The sidecar holds no policy and no state besides the token; the pinned uid comes from the server with each request.
 
 ## Platform
 
-`AbstractDialer` dials `@popcan.device` and `@popcan.packages` (nothing else) on Linux through `net.Dial("unix", "@…")`; elsewhere it returns `ErrUnsupported`. Tests use a `DialerFunc` over `deviceapitest`.
+`AbstractDialer` dials `@popcan.device` and `@popcan.packages` (nothing else) on Linux through `net.Dial("unix", "@…")` and reads the server's uid with SO_PEERCRED (a connection whose credentials cannot be read is refused); elsewhere it returns `ErrUnsupported`. Tests use a `DialerFunc` over `deviceapitest`.
 
 `popcan sidecar copy [-clean] SRC DST` (package `volcopy`) is the snapshot helper and runs in a separate short-lived container.

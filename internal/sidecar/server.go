@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -98,32 +99,83 @@ func writeErr(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code}})
 }
 
-func (s *Server) dialDevice(ctx context.Context) (*deviceapi.Client, error) {
-	conn, err := s.Dialer.Dial(ctx, SocketDevice)
+func wantPeer(r *http.Request) (uint32, bool, error) {
+	v := r.URL.Query().Get("peer")
+	if v == "" {
+		return 0, false, nil
+	}
+	n, err := strconv.ParseUint(v, 10, 32)
+	if err != nil {
+		return 0, false, deviceapi.ErrInvalid
+	}
+	return uint32(n), true, nil
+}
+
+func (s *Server) dial(ctx context.Context, r *http.Request, sock Socket) (net.Conn, error) {
+	want, pinned, err := wantPeer(r)
 	if err != nil {
 		return nil, err
 	}
-	return deviceapi.New(ctx, conn, deviceapi.Options{HelloTimeout: 5 * time.Second})
+	conn, err := s.Dialer.Dial(ctx, sock)
+	if err != nil {
+		return nil, err
+	}
+	if pinned {
+		if uid, ok := peerUID(conn); !ok || uid != want {
+			_ = conn.Close()
+			s.Log.Warn("socket peer mismatch", "socket", string(sock))
+			return nil, ErrPeer
+		}
+	}
+	return conn, nil
+}
+
+func (s *Server) dialFailed(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrPeer):
+		writeErr(w, http.StatusBadGateway, "peer_mismatch")
+	case errors.Is(err, deviceapi.ErrInvalid):
+		writeErr(w, http.StatusBadRequest, "bad_params")
+	default:
+		writeErr(w, http.StatusServiceUnavailable, "device_unavailable")
+	}
+}
+
+func (s *Server) dialDevice(ctx context.Context, r *http.Request) (*deviceapi.Client, *uint32, error) {
+	conn, err := s.dial(ctx, r, SocketDevice)
+	if err != nil {
+		return nil, nil, err
+	}
+	var seen *uint32
+	if uid, ok := peerUID(conn); ok {
+		seen = &uid
+	}
+	c, err := deviceapi.New(ctx, conn, deviceapi.Options{HelloTimeout: 5 * time.Second})
+	return c, seen, err
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	c, err := s.dialDevice(ctx)
+	c, seen, err := s.dialDevice(ctx, r)
+	if errors.Is(err, ErrPeer) || errors.Is(err, deviceapi.ErrInvalid) {
+		s.dialFailed(w, err)
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusOK, Health{OK: true})
 		return
 	}
 	_ = c.Close()
-	writeJSON(w, http.StatusOK, Health{OK: true, Device: true})
+	writeJSON(w, http.StatusOK, Health{OK: true, Device: true, PeerUID: seen})
 }
 
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	c, err := s.dialDevice(ctx)
+	c, _, err := s.dialDevice(ctx, r)
 	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "device_unavailable")
+		s.dialFailed(w, err)
 		return
 	}
 	defer c.Close()
@@ -139,10 +191,10 @@ func (s *Server) proto(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { <-s.tunnels }()
 	dctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	dev, err := s.Dialer.Dial(dctx, SocketDevice)
+	dev, err := s.dial(dctx, r, SocketDevice)
 	cancel()
 	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "device_unavailable")
+		s.dialFailed(w, err)
 		return
 	}
 	defer dev.Close()
@@ -193,9 +245,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-s.uploads }()
-	conn, err := s.Dialer.Dial(r.Context(), SocketPackages)
+	conn, err := s.dial(r.Context(), r, SocketPackages)
 	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "device_unavailable")
+		s.dialFailed(w, err)
 		return
 	}
 	defer conn.Close()
@@ -212,6 +264,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 }
 
 type Health struct {
-	OK     bool `json:"ok"`
-	Device bool `json:"device"`
+	OK      bool    `json:"ok"`
+	Device  bool    `json:"device"`
+	PeerUID *uint32 `json:"peerUid,omitempty"`
 }

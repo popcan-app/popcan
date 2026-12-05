@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,20 @@ type Client struct {
 	base  *url.URL
 	token string
 	http  *http.Client
+	peer  *uint32
+}
+
+func (c *Client) WithPeer(uid uint32) *Client {
+	n := *c
+	n.peer = &uid
+	return &n
+}
+
+func (c *Client) Peer() (uint32, bool) {
+	if c.peer == nil {
+		return 0, false
+	}
+	return *c.peer, true
 }
 
 func NewClient(endpoint, token string, hc *http.Client) (*Client, error) {
@@ -45,6 +60,12 @@ func NewClient(endpoint, token string, hc *http.Client) (*Client, error) {
 func (c *Client) url(path string, q url.Values) string {
 	u := *c.base
 	u.Path = strings.TrimRight(u.Path, "/") + path
+	if c.peer != nil {
+		if q == nil {
+			q = url.Values{}
+		}
+		q.Set("peer", strconv.FormatUint(uint64(*c.peer), 10))
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }
@@ -90,6 +111,8 @@ func statusErr(status int, data []byte) error {
 	switch {
 	case status == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case e.Error.Code == "peer_mismatch" && status == http.StatusBadGateway:
+		return ErrPeer
 	case e.Error.Code == "busy" && status == http.StatusServiceUnavailable:
 		return ErrBusy
 	case status == http.StatusBadGateway && e.Error.Code != "" && len(e.Error.Code) <= 64:

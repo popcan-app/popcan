@@ -22,3 +22,6 @@ UPDATE devices SET state = ?, updated_at = ? WHERE id = ?;
 
 -- name: DeleteDevice :exec
 DELETE FROM devices WHERE id = ?;
+
+-- name: SetDevicePeerUID :exec
+UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL;

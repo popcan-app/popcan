@@ -26,6 +26,21 @@ type State struct {
 	Notifications []deviceapi.Notification
 	Device        deviceapi.DeviceState
 	Tasks         []deviceapi.Task
+	UID           *uint32
+	SocketUID     *uint32
+	Isolated      []int
+}
+
+type PeerPipe struct {
+	net.Conn
+	uid *uint32
+}
+
+func (p *PeerPipe) PeerUID() (uint32, bool) {
+	if p.uid == nil {
+		return 0, false
+	}
+	return *p.uid, true
 }
 
 type Call struct {
@@ -76,9 +91,12 @@ func New(st State) *Server {
 
 func Default() State {
 	t := true
+	uid := uint32(10026)
 	return State{
-		Features: []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages"},
-		Displays: []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
+		UID:       &uid,
+		SocketUID: &uid,
+		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid"},
+		Displays:  []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
 		Windows: []deviceapi.Window{{
 			WindowID: 1, Display: 0, Type: "application", Layer: 1, Bounds: []int{0, 0, 1080, 2400}, Package: "app.popcan.device", Focused: true, Active: true,
 			Nodes: []deviceapi.Node{{Ref: "w1:0", Role: "group", Class: "android.widget.FrameLayout", Package: "app.popcan.device", Bounds: []int{0, 0, 1080, 2400}, Children: []deviceapi.Node{
@@ -153,16 +171,26 @@ func (s *Server) Emit(name string, data any) {
 	}
 }
 
+func (s *Server) socketUID() *uint32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.st.SocketUID == nil {
+		return nil
+	}
+	u := *s.st.SocketUID
+	return &u
+}
+
 func (s *Server) Pipe() net.Conn {
 	a, b := net.Pipe()
 	go s.Serve(b)
-	return a
+	return &PeerPipe{Conn: a, uid: s.socketUID()}
 }
 
 func (s *Server) UploadPipe() net.Conn {
 	a, b := net.Pipe()
 	go s.ServeUpload(b)
-	return a
+	return &PeerPipe{Conn: a, uid: s.socketUID()}
 }
 
 func (s *Server) Serve(rwc io.ReadWriteCloser) {
@@ -170,6 +198,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	defer rwc.Close()
 	s.mu.Lock()
 	features := slices.Clone(s.st.Features)
+	uid := s.st.UID
 	s.conns[c] = struct{}{}
 	s.mu.Unlock()
 	defer func() {
@@ -177,7 +206,11 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 		delete(s.conns, c)
 		s.mu.Unlock()
 	}()
-	if c.send(map[string]any{"event": "hello", "data": map[string]any{"protocol": deviceapi.Protocol, "version": deviceapi.Version, "features": features}}) != nil {
+	hello := map[string]any{"protocol": deviceapi.Protocol, "version": deviceapi.Version, "features": features}
+	if uid != nil {
+		hello["uid"] = *uid
+	}
+	if c.send(map[string]any{"event": "hello", "data": hello}) != nil {
 		return
 	}
 	br := bufio.NewReaderSize(rwc, 1<<20)
@@ -571,6 +604,18 @@ func (s *Server) builtin() {
 			return nil, nil
 		}
 		return removeNotification(c, p.Key, 2)
+	}
+	s.handlers["net.isolation.set"] = func(c *Call) (any, error) {
+		var p struct {
+			Ports []int `json:"ports"`
+		}
+		if err := decode(c, &p); err != nil || len(p.Ports) > 64 {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.Isolated = slices.Clone(p.Ports)
+		return deviceapi.Isolation{Applied: true, Ports: append([]int{5555}, p.Ports...), ExtraPorts: p.Ports}, nil
 	}
 	s.handlers["device.state"] = func(*Call) (any, error) {
 		s.mu.Lock()
