@@ -87,6 +87,17 @@ func (q *Queries) InboxCounts(ctx context.Context) (InboxCountsRow, error) {
 	return i, err
 }
 
+const inboxDeviceMuted = `-- name: InboxDeviceMuted :one
+SELECT COUNT(*) FROM inbox_device_mutes WHERE device_id = ?
+`
+
+func (q *Queries) InboxDeviceMuted(ctx context.Context, deviceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, inboxDeviceMuted, deviceID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const inboxDoneBySender = `-- name: InboxDoneBySender :exec
 UPDATE inbox_items SET done_at = ? WHERE sender_key = ? AND done_at = 0 AND status != 'pending'
 `
@@ -472,6 +483,20 @@ func (q *Queries) InboxMute(ctx context.Context, arg InboxMuteParams) error {
 	return err
 }
 
+const inboxMuteDevice = `-- name: InboxMuteDevice :exec
+INSERT INTO inbox_device_mutes (device_id, created_at) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING
+`
+
+type InboxMuteDeviceParams struct {
+	DeviceID  string
+	CreatedAt int64
+}
+
+func (q *Queries) InboxMuteDevice(ctx context.Context, arg InboxMuteDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, inboxMuteDevice, arg.DeviceID, arg.CreatedAt)
+	return err
+}
+
 const inboxMuted = `-- name: InboxMuted :one
 SELECT COUNT(*) FROM inbox_mutes WHERE sender_key = ?
 `
@@ -591,5 +616,14 @@ DELETE FROM inbox_mutes WHERE sender_key = ?
 
 func (q *Queries) InboxUnmute(ctx context.Context, senderKey string) error {
 	_, err := q.db.ExecContext(ctx, inboxUnmute, senderKey)
+	return err
+}
+
+const inboxUnmuteDevice = `-- name: InboxUnmuteDevice :exec
+DELETE FROM inbox_device_mutes WHERE device_id = ?
+`
+
+func (q *Queries) InboxUnmuteDevice(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, inboxUnmuteDevice, deviceID)
 	return err
 }

@@ -15,9 +15,10 @@ const (
 	SocketFiles    Socket = "popcan.files"
 	SocketLogs     Socket = "popcan.logs"
 	SocketAppData  Socket = "popcan.appdata"
+	SocketCamera   Socket = "popcan.camera.feed"
 )
 
-var sideSockets = map[string]Socket{"screen": SocketScreen, "files": SocketFiles, "logs": SocketLogs, "appdata": SocketAppData}
+var sideSockets = map[string]Socket{"screen": SocketScreen, "files": SocketFiles, "logs": SocketLogs, "appdata": SocketAppData, "camera.feed": SocketCamera}
 
 func SideSocket(name string) (Socket, bool) {
 	s, ok := sideSockets[name]

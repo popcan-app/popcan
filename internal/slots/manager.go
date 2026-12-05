@@ -211,10 +211,15 @@ func (m *Manager) OwnerAction(device string, display int, a Action) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d := m.dev(device)
+	pin := a == ActionTakeover || a == ActionRelease
+	if pin && display == 0 {
+		d.core.PinOwner(a == ActionTakeover)
+	}
 	l := m.leaseOn(d, display)
 	if l == nil {
-		if a == ActionTakeover || a == ActionRelease {
+		if pin {
 			d.core.PinOwner(a == ActionTakeover)
+			m.deliver(device, d, d.core.Pump(m.now()))
 			return nil
 		}
 		return ErrUnknown

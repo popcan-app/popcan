@@ -54,6 +54,7 @@ type Device struct {
 	Resources Resources
 	Identity  map[string]string
 	Image     string
+	ImageID   string
 	Endpoint  string
 	Created   time.Time
 }
@@ -83,4 +84,18 @@ type Provider interface {
 	RestoreSnapshot(ctx context.Context, id, snapshot string) error
 	DeleteSnapshot(ctx context.Context, id, snapshot string) error
 	Events(ctx context.Context) (<-chan Event, error)
+}
+
+type ImageChange struct {
+	From    string
+	To      string
+	Changed bool
+}
+
+type ImageUpdater interface {
+	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
+}
+
+type StorageReader interface {
+	DataUsage(ctx context.Context, id string) (int64, error)
 }

@@ -25,3 +25,20 @@ DELETE FROM devices WHERE id = ?;
 
 -- name: SetDevicePeerUID :exec
 UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL;
+
+-- name: GetDevicePrefs :one
+SELECT * FROM device_prefs WHERE device_id = ?;
+
+-- name: UpsertDevicePrefs :exec
+INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET
+  mode = excluded.mode,
+  idle_minutes = excluded.idle_minutes,
+  keyboard_mode = excluded.keyboard_mode,
+  camera = excluded.camera,
+  camera_mode = excluded.camera_mode,
+  updated_at = excluded.updated_at;
+
+-- name: ListDevicePrefs :many
+SELECT * FROM device_prefs ORDER BY device_id;
