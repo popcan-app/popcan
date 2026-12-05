@@ -26,6 +26,7 @@ type fakeFetch struct {
 	assetErr      error
 	assetGate     chan struct{}
 	since         int64
+	onState       func()
 }
 
 func (f *fakeFetch) Bundle(_ context.Context, _ string, since int64) ([]byte, error) {
@@ -35,6 +36,9 @@ func (f *fakeFetch) Bundle(_ context.Context, _ string, since int64) ([]byte, er
 
 func (f *fakeFetch) State(_ context.Context, _ string, _ sign.Signer) ([]byte, error) {
 	f.stateCalls++
+	if f.onState != nil {
+		f.onState()
+	}
 	return f.state, f.err
 }
 

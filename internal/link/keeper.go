@@ -16,7 +16,10 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-var ErrHasIdentity = errors.New("link: this server already has a popcan.app ID")
+var (
+	ErrHasIdentity = errors.New("link: this server already has a popcan.app ID")
+	errDamaged     = errors.New("link: the ID's Stash entry is gone or no longer matches")
+)
 
 const (
 	PhraseWordCount   = "wordCount"
@@ -59,7 +62,6 @@ type Keeper struct {
 
 	mu     sync.Mutex
 	cached *id.Identity
-	broken bool
 }
 
 func NewKeeper(q *db.Queries, sec secrets.Store, r io.Reader, now func() time.Time) *Keeper {
@@ -78,26 +80,30 @@ func (k *Keeper) Signer(ctx context.Context) (sign.Signer, error) {
 	if k.cached != nil {
 		return k.cached, nil
 	}
-	if k.broken {
-		return nil, ErrNoIdentity
-	}
 	row, err := k.q.LinkIdentityGet(ctx)
 	if err != nil {
 		return nil, ErrNoIdentity
 	}
-	phrase, err := k.sec.Value(ctx, row.SecretID, keeperReader)
+	ident, err := k.open(ctx, row)
 	if err != nil {
-		if errors.Is(err, secrets.ErrNotFound) {
-			k.broken = true
-		}
+		return nil, ErrNoIdentity
+	}
+	k.cached = ident
+	return ident, nil
+}
+
+func (k *Keeper) open(ctx context.Context, row db.LinkIdentity) (*id.Identity, error) {
+	phrase, err := k.sec.Value(ctx, row.SecretID, keeperReader)
+	if errors.Is(err, secrets.ErrNotFound) {
+		return nil, errDamaged
+	}
+	if err != nil {
 		return nil, ErrNoIdentity
 	}
 	ident, err := id.FromMnemonic(phrase)
 	if err != nil || ident.ID() != row.PopID {
-		k.broken = true
-		return nil, ErrNoIdentity
+		return nil, errDamaged
 	}
-	k.cached = ident
 	return ident, nil
 }
 
@@ -139,7 +145,7 @@ func (k *Keeper) Restore(ctx context.Context, phrase string, replace bool) (stri
 func (k *Keeper) Forget(ctx context.Context) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.cached, k.broken = nil, false
+	k.cached = nil
 	row, err := k.q.LinkIdentityGet(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -157,14 +163,20 @@ func (k *Keeper) vacant(ctx context.Context, replace bool) error {
 	if replace {
 		return nil
 	}
-	_, err := k.q.LinkIdentityGet(ctx)
+	row, err := k.q.LinkIdentityGet(ctx)
 	switch {
-	case err == nil:
-		return ErrHasIdentity
 	case errors.Is(err, sql.ErrNoRows):
 		return nil
+	case err != nil:
+		return err
 	}
-	return err
+	switch _, err := k.open(ctx, row); {
+	case errors.Is(err, errDamaged):
+		return nil
+	case err != nil:
+		return err
+	}
+	return ErrHasIdentity
 }
 
 func (k *Keeper) keep(ctx context.Context, ident *id.Identity) error {
@@ -183,7 +195,7 @@ func (k *Keeper) keep(ctx context.Context, ident *id.Identity) error {
 		_ = k.sec.Delete(ctx, secretID)
 		return err
 	}
-	k.cached, k.broken = ident, false
+	k.cached = ident
 	if oldErr == nil && old.SecretID != secretID {
 		_ = k.sec.Delete(ctx, old.SecretID)
 	}
