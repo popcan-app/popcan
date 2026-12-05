@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exits/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
@@ -77,9 +80,17 @@ type fakeSidecar struct {
 	blocklists []netplan.BlocklistRef
 	put        chan struct{}
 	fail       bool
+	eventsErr  bool
+	onPut      func()
 }
 
 func (s *fakeSidecar) PutNet(_ context.Context, c netplan.Sidecar) (netplan.Applied, error) {
+	s.mu.Lock()
+	hook := s.onPut
+	s.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail {
@@ -125,8 +136,20 @@ func (s *fakeSidecar) NetState(context.Context) (netplan.State, error) {
 }
 
 func (s *fakeSidecar) NetEvents(ctx context.Context, _ func(traffic.Event)) error {
+	s.mu.Lock()
+	fail := s.eventsErr
+	s.mu.Unlock()
+	if fail {
+		return errors.New("dropped")
+	}
 	<-ctx.Done()
 	return ctx.Err()
+}
+
+func (s *fakeSidecar) setGeneration(g uint64) {
+	s.mu.Lock()
+	s.state.Generation = g
+	s.mu.Unlock()
 }
 
 func (s *fakeSidecar) count() int {
@@ -241,6 +264,12 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 	}
 	if !slices.Contains(e.sc.last().Guard, netip.MustParsePrefix("172.30.0.0/16")) {
 		t.Fatal("guard")
+	}
+	if routes := e.srv().State().Net.Routes; len(routes) != 1 || routes[0].ID != netplan.RouteID {
+		t.Fatal("no route for routed apps", routes)
+	}
+	if eff, steered, err := e.a.Steered(ctx, "d1", "com.example.tv"); err != nil || !steered || eff != ex {
+		t.Fatal("routed app not on the route", eff, steered, err)
 	}
 	for _, r := range e.srv().State().Net.Routes {
 		if r.UDP != 0 {
@@ -525,6 +554,7 @@ func TestBlocklistsPushedByHash(t *testing.T) {
 	if err := e.n.RecordBlocklist(ctx, "ads", sha, 1); err != nil {
 		t.Fatal(err)
 	}
+	e.fleet.devs["d1"].net.SetSubnets("172.31.0.0/16")
 	a := netapply.New(netapply.Options{
 		Network: e.n, Fleet: e.fleet, Blocklists: lists{"ads": body},
 		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
@@ -538,5 +568,226 @@ func TestBlocklistsPushedByHash(t *testing.T) {
 	}
 	if len(e.sc.last().DNS.Blocklists) != 1 {
 		t.Fatal(e.sc.last().DNS.Blocklists)
+	}
+}
+
+func waitPut(t *testing.T, sc *fakeSidecar, what string) {
+	t.Helper()
+	select {
+	case <-sc.put:
+	case <-time.After(10 * time.Second):
+		t.Fatal(what)
+	}
+}
+
+func runEnv(t *testing.T, e *env) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.a.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
+func TestGuardComesFromTheDeviceAndIsRequired(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	opts := netapply.Options{
+		Network: e.n, Fleet: e.fleet,
+		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
+		Egress:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
+	}
+	a := netapply.New(opts)
+	if err := a.Apply(ctx, "d1"); !errors.Is(err, netapply.ErrNoGuard) {
+		t.Fatal(err)
+	}
+	if e.sc.count() != 0 || len(mutating(e.srv().Calls())) != 0 {
+		t.Fatal("pushed or steered without a guard")
+	}
+	if st, _ := a.Status(ctx, "d1"); st.Error != "guard" {
+		t.Fatal(st)
+	}
+	e.fleet.devs["d1"].net.SetSubnets("172.31.0.0/16", "169.254.0.0/16")
+	a = netapply.New(opts)
+	if err := a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	pushed := e.sc.last()
+	if !slices.Contains(pushed.Guard, netip.MustParsePrefix("172.31.0.0/16")) {
+		t.Fatal(pushed.Guard)
+	}
+	if !pushed.Guarded(netip.MustParseAddr("172.31.0.1")) || !pushed.Guarded(netip.MustParseAddr("172.31.4.9")) {
+		t.Fatal("devices bridge and its gateway reachable through the sidecar")
+	}
+	if pushed.Guarded(netip.MustParseAddr("203.0.113.5")) {
+		t.Fatal("internet guarded")
+	}
+}
+
+func TestPinnedHostRecompiles(t *testing.T) {
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Always, Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	runEnv(t, e)
+	waitPut(t, e.sc, "no apply on connect")
+	for range 3 {
+		e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.example.shop", Host: "pinned.example.com", Code: 48}})
+	}
+	waitPut(t, e.sc, "pin did not recompile")
+	if !slices.ContainsFunc(e.sc.last().Mitm.Pins, func(p netplan.Pin) bool { return p.Host == "pinned.example.com" }) {
+		t.Fatal(e.sc.last().Mitm.Pins)
+	}
+}
+
+func waitCall(t *testing.T, e *env, from int, calls ...string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got := e.srv().Calls()[from:]
+		if !slices.ContainsFunc(calls, func(c string) bool { return !slices.Contains(got, c) }) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("missing calls", calls, got)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestNetChangedTurnsOnKernelDNS(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true})
+	runEnv(t, e)
+	waitPut(t, e.sc, "no apply on connect")
+	if slices.Contains(e.srv().Calls(), "net.dns.set") {
+		t.Fatal("dns steered before popcan-net is ready")
+	}
+	e.fleet.devs["d1"].events <- deviceapi.Event{Name: deviceapi.EventNetChanged, Data: []byte(`{"available":{"redirect":true,"dns":true},"routes":[]}`)}
+	waitCall(t, e, 0, "net.dns.set")
+}
+
+func TestSidecarReconnectPollsAtOnce(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	e.sc.mu.Lock()
+	e.sc.eventsErr = true
+	e.sc.mu.Unlock()
+	runEnv(t, e)
+	waitPut(t, e.sc, "no apply on connect")
+	e.sc.setGeneration(0)
+	waitPut(t, e.sc, "restarted sidecar not pushed on reconnect")
+}
+
+func TestForceDuringApplyIsKept(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	var once sync.Once
+	e.sc.mu.Lock()
+	e.sc.onPut = func() { once.Do(func() { e.a.Force("d1") }) }
+	e.sc.mu.Unlock()
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if e.sc.count() != 2 {
+		t.Fatal("force during apply lost", e.sc.count())
+	}
+}
+
+func TestUIDEventDuringLoadIsKept(t *testing.T) {
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.notes"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	nd := e.fleet.devs["d1"].net
+	var once sync.Once
+	nd.AfterUIDs(func() {
+		once.Do(func() {
+			nd.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
+			e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
+		})
+	})
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(e.sc.last().UIDs, func(u netplan.UID) bool { return u.UID == 10200 }) {
+		t.Fatal("uid event during load lost")
+	}
+}
+
+func TestDeviceReadyReloads(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	runEnv(t, e)
+	waitPut(t, e.sc, "no apply on connect")
+	waitCall(t, e, 0, "net.routes.set")
+	before := len(e.srv().Calls())
+	e.fleet.devs["d1"].events <- deviceapi.Event{Name: deviceapi.EventDeviceReady, Data: []byte(`{}`)}
+	waitCall(t, e, before, "net.uids", "net.routes.set")
+}
+
+func TestMissingBlocklistStillSteers(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	h := sha256.Sum256([]byte("ads.example.com\n"))
+	if err := e.n.RecordBlocklist(ctx, "ads", hex.EncodeToString(h[:]), 1); err != nil {
+		t.Fatal(err)
+	}
+	dns := routing.DefaultDNS()
+	dns.Blocks.Ads = true
+	if _, err := e.n.SetDNS(ctx, dns); err != nil {
+		t.Fatal(err)
+	}
+	a := netapply.New(netapply.Options{
+		Network: e.n, Fleet: e.fleet, Blocklists: lists{},
+		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
+		Egress:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
+		Guard:   func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} },
+	})
+	if err := a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sc.last().DNS.Blocklists) != 0 || !slices.Contains(e.srv().Calls(), "net.routes.set") {
+		t.Fatal("missing list blocked the apply or was referenced")
+	}
+	if st, _ := a.Status(ctx, "d1"); st.Error != "" || !slices.Contains(st.Warnings, netapply.WarnBlocklist) {
+		t.Fatal(st)
+	}
+	if err := a.Apply(ctx, "d1"); err != nil || e.sc.count() != 2 {
+		t.Fatal("degraded apply not retried", err, e.sc.count())
+	}
+}
+
+type countingPool struct {
+	*fake.Pool
+	applied chan struct{}
+}
+
+func (p *countingPool) Apply(ctx context.Context, specs []exits.Spec) error {
+	select {
+	case p.applied <- struct{}{}:
+	default:
+	}
+	return p.Pool.Apply(ctx, specs)
+}
+
+func TestKicksCoalesceAndNeverDropAGlobalChange(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	pool := &countingPool{Pool: fake.New(), applied: make(chan struct{}, 8)}
+	a := netapply.New(netapply.Options{Network: e.n, Fleet: e.fleet, Pool: pool})
+	for i := range 5000 {
+		a.Kick("dev" + strconv.Itoa(i))
+	}
+	a.Kick("")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { a.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	for i := range 2 {
+		select {
+		case <-pool.applied:
+		case <-time.After(10 * time.Second):
+			t.Fatal("exit pool apply missing", i)
+		}
 	}
 }

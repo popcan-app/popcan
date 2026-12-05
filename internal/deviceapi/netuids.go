@@ -1,15 +1,20 @@
 package deviceapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"net/netip"
 	"slices"
 )
 
 const (
-	EventNetUIDs   = "net.uids"
-	MaxNetUIDs     = 4096
-	MaxUIDPackages = 64
+	EventNetUIDs    = "net.uids"
+	EventNetChanged = "net.changed"
+	EventNetHelper  = "net.helper"
+	MaxNetUIDs      = 4096
+	MaxUIDPackages  = 64
+	MaxSubnets      = 64
 )
 
 type NetUID struct {
@@ -105,6 +110,51 @@ func DecodeNetAvailable(b []byte) (NetAvailable, error) {
 		return NetAvailable{}, ErrProtocol
 	}
 	return w.Available, nil
+}
+
+func DecodeIsolationSubnets(b []byte) ([]netip.Prefix, error) {
+	var w struct {
+		Subnets []string `json:"subnets"`
+	}
+	if len(b) > DefaultMaxLine || json.Unmarshal(b, &w) != nil {
+		return nil, ErrProtocol
+	}
+	out := []netip.Prefix{}
+	for _, s := range w.Subnets {
+		if len(out) >= MaxSubnets {
+			break
+		}
+		if len(s) > 64 {
+			continue
+		}
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			continue
+		}
+		out = append(out, p.Masked())
+	}
+	slices.SortFunc(out, func(a, b netip.Prefix) int {
+		return cmp.Or(a.Addr().Compare(b.Addr()), cmp.Compare(a.Bits(), b.Bits()))
+	})
+	return slices.Compact(out), nil
+}
+
+func DecodeNetHelper(b []byte) (bool, error) {
+	var w struct {
+		Connected bool `json:"connected"`
+	}
+	if len(b) > DefaultMaxLine || json.Unmarshal(b, &w) != nil {
+		return false, ErrProtocol
+	}
+	return w.Connected, nil
+}
+
+func (c *Client) NetIsolationSubnets(ctx context.Context) ([]netip.Prefix, error) {
+	var raw json.RawMessage
+	if err := c.Call(ctx, "net.isolation.state", nil, &raw); err != nil {
+		return nil, err
+	}
+	return DecodeIsolationSubnets(raw)
 }
 
 func (c *Client) NetUIDs(ctx context.Context) ([]NetUID, error) {

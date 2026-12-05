@@ -139,9 +139,13 @@ type DNSLogEntry struct {
 
 type plane struct {
 	rulesMu sync.Mutex
+	exitsMu sync.Mutex
+	flushMu sync.Mutex
 
 	mu      sync.Mutex
 	zone    func(context.Context) *time.Location
+	zoneLoc *time.Location
+	epoch   uint64
 	tokens  map[[32]byte]string
 	loaded  bool
 	allowed map[string]map[string]bool
@@ -164,25 +168,41 @@ func newPlane() *plane {
 func (p *plane) invalidate() {
 	p.mu.Lock()
 	clear(p.allowed)
+	p.epoch++
 	p.mu.Unlock()
 }
 
 func (s *Service) SetZone(f func(context.Context) *time.Location) {
 	s.np.mu.Lock()
-	s.np.zone = f
+	s.np.zone, s.np.zoneLoc = f, nil
+	s.np.mu.Unlock()
+}
+
+func (s *Service) ZoneChanged() {
+	s.np.mu.Lock()
+	s.np.zoneLoc = nil
 	s.np.mu.Unlock()
 }
 
 func (s *Service) loc(ctx context.Context) *time.Location {
 	s.np.mu.Lock()
-	f := s.np.zone
+	f, l := s.np.zone, s.np.zoneLoc
 	s.np.mu.Unlock()
+	if l != nil {
+		return l
+	}
+	l = time.UTC
 	if f != nil {
-		if l := f(ctx); l != nil {
-			return l
+		if z := f(ctx); z != nil {
+			l = z
 		}
 	}
-	return time.UTC
+	s.np.mu.Lock()
+	if s.np.zoneLoc == nil {
+		s.np.zoneLoc = l
+	}
+	s.np.mu.Unlock()
+	return l
 }
 
 func (s *Service) Zone(ctx context.Context) *time.Location { return s.loc(ctx) }
@@ -560,6 +580,7 @@ func (s *Service) Allowed(device, exit string) bool {
 	}
 	s.np.mu.Lock()
 	set, ok := s.np.allowed[device]
+	epoch := s.np.epoch
 	s.np.mu.Unlock()
 	if !ok {
 		var err error
@@ -567,7 +588,7 @@ func (s *Service) Allowed(device, exit string) bool {
 			return false
 		}
 		s.np.mu.Lock()
-		if len(s.np.allowed) < maxLogDevices {
+		if s.np.epoch == epoch && len(s.np.allowed) < maxLogDevices {
 			s.np.allowed[device] = set
 		}
 		s.np.mu.Unlock()
@@ -652,19 +673,33 @@ func (s *Service) DNSLog(device string, blocked bool, after uint64, limit int) [
 	limit = min(limit, DNSLogMax)
 	s.np.mu.Lock()
 	defer s.np.mu.Unlock()
-	var all []DNSLogEntry
+	var rings [][]DNSLogEntry
 	for dev, l := range s.np.logs {
 		if device == "" || dev == device {
-			all = append(all, l...)
+			rings = append(rings, l)
 		}
 	}
-	slices.SortFunc(all, func(a, b DNSLogEntry) int { return cmp.Compare(b.ID, a.ID) })
+	heads := make([]int, len(rings))
+	for i, l := range rings {
+		heads[i] = len(l) - 1
+	}
 	out := []DNSLogEntry{}
-	for _, e := range all {
-		if len(out) >= limit {
+	for len(out) < limit {
+		best := -1
+		for i, l := range rings {
+			if heads[i] >= 0 && (best < 0 || l[heads[i]].ID > rings[best][heads[best]].ID) {
+				best = i
+			}
+		}
+		if best < 0 {
 			break
 		}
-		if e.ID > after && (!blocked || e.Blocked) {
+		e := rings[best][heads[best]]
+		heads[best]--
+		if e.ID <= after {
+			break
+		}
+		if !blocked || e.Blocked {
 			out = append(out, e)
 		}
 	}
@@ -721,11 +756,22 @@ func (s *Service) Add(device, exit string, n uint64) {
 
 func (s *Service) Flush(ctx context.Context) error {
 	p := s.np
+	p.flushMu.Lock()
+	defer p.flushMu.Unlock()
 	p.mu.Lock()
 	dns, hours, nets, rules := p.dns, p.hours, p.net, p.rules
 	p.dns, p.hours, p.net, p.rules = map[dnsKey][2]int64{}, map[hourKey]hourAgg{}, map[netKey]netAgg{}, map[ruleKey]int64{}
 	p.mu.Unlock()
 	var errs []error
+	keep := func(err error, back func()) {
+		if err == nil {
+			return
+		}
+		errs = append(errs, err)
+		p.mu.Lock()
+		back()
+		p.mu.Unlock()
+	}
 	keys := make([]dnsKey, 0, len(dns))
 	for k := range dns {
 		keys = append(keys, k)
@@ -736,6 +782,11 @@ func (s *Service) Flush(ctx context.Context) error {
 	counts := map[[2]string]int64{}
 	for _, k := range keys {
 		v := dns[k]
+		orig := k
+		requeue := func() {
+			w := p.dns[orig]
+			p.dns[orig] = [2]int64{w[0] + v[0], w[1] + v[1]}
+		}
 		if k.domain != OtherDomain {
 			has, err := s.q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: k.device, Domain: k.domain})
 			if err == nil && has == 0 {
@@ -751,20 +802,26 @@ func (s *Service) Flush(ctx context.Context) error {
 				}
 			}
 			if err != nil {
-				errs = append(errs, err)
+				keep(err, requeue)
 				continue
 			}
 		}
-		errs = append(errs, s.q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: k.device, Domain: k.domain, Queries: v[0], Blocked: v[1]}))
+		keep(s.q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: k.device, Domain: k.domain, Queries: v[0], Blocked: v[1]}), requeue)
 	}
 	for k, v := range hours {
-		errs = append(errs, s.q.AddDNSHourly(ctx, db.AddDNSHourlyParams{Day: k.day, Hour: int64(k.hour), Device: k.device, Queries: v.queries, Blocked: v.blocked, TotalMs: v.ms}))
+		keep(s.q.AddDNSHourly(ctx, db.AddDNSHourlyParams{Day: k.day, Hour: int64(k.hour), Device: k.device, Queries: v.queries, Blocked: v.blocked, TotalMs: v.ms}), func() {
+			w := p.hours[k]
+			p.hours[k] = hourAgg{queries: w.queries + v.queries, blocked: w.blocked + v.blocked, ms: w.ms + v.ms}
+		})
 	}
 	for k, v := range nets {
-		errs = append(errs, s.q.AddNetDaily(ctx, db.AddNetDailyParams{Day: k.day, Device: k.device, Exit: k.exit, Bytes: v.bytes, Connections: v.conns}))
+		keep(s.q.AddNetDaily(ctx, db.AddNetDailyParams{Day: k.day, Device: k.device, Exit: k.exit, Bytes: v.bytes, Connections: v.conns}), func() {
+			w := p.net[k]
+			p.net[k] = netAgg{bytes: w.bytes + v.bytes, conns: w.conns + v.conns}
+		})
 	}
 	for k, v := range rules {
-		errs = append(errs, s.q.AddRuleHits(ctx, db.AddRuleHitsParams{Day: k.day, Rule: k.rule, Hits: v}))
+		keep(s.q.AddRuleHits(ctx, db.AddRuleHitsParams{Day: k.day, Rule: k.rule, Hits: v}), func() { p.rules[k] += v })
 	}
 	cut := s.now().In(s.loc(ctx)).AddDate(0, 0, -(StatsDays - 1)).Format(time.DateOnly)
 	p.mu.Lock()

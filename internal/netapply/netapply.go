@@ -27,6 +27,7 @@ var (
 	ErrNoSidecar    = errors.New("netapply: no sidecar client")
 	ErrNoEgress     = errors.New("netapply: no egress address")
 	ErrNoPool       = errors.New("netapply: no exit pool")
+	ErrNoGuard      = errors.New("netapply: no guard subnets")
 )
 
 const (
@@ -36,10 +37,12 @@ const (
 	RetryMax       = 30 * time.Second
 	PollEvery      = 30 * time.Second
 	ScanEvery      = 10 * time.Second
+	MaxPending     = 4096
 
 	WarnNoDNSSteering = "no-dns-steering"
 	WarnLookupsDirect = "routed-lookups-direct"
 	WarnUDPBlocked    = "udp-blocked-for-routed"
+	WarnBlocklist     = "blocklist-unavailable"
 )
 
 var placeholderEgress = netip.MustParseAddr("192.0.2.1")
@@ -85,7 +88,10 @@ type device struct {
 	dmu       sync.Mutex
 	loaded    bool
 	uids      []netplan.UID
+	uidSeq    uint64
+	subnets   []netip.Prefix
 	available deviceapi.NetAvailable
+	force     uint64
 	fp        string
 	caSHA     string
 	failures  int
@@ -96,9 +102,13 @@ type device struct {
 }
 
 type Applier struct {
-	o     Options
-	sem   chan struct{}
-	kicks chan string
+	o      Options
+	sem    chan struct{}
+	signal chan struct{}
+
+	kmu     sync.Mutex
+	pending map[string]bool
+	global  bool
 
 	mu      sync.Mutex
 	devs    map[string]*device
@@ -115,16 +125,40 @@ func New(o Options) *Applier {
 	if o.APIPort == 0 {
 		o.APIPort = DefaultAPIPort
 	}
-	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), kicks: make(chan string, 256), devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
+	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
 	o.Network.Watch(a.Kick)
 	return a
 }
 
 func (a *Applier) Kick(dev string) {
+	a.kmu.Lock()
+	switch {
+	case dev == "":
+		a.global = true
+	case len(a.pending) < MaxPending:
+		a.pending[dev] = true
+	default:
+		a.global = true
+	}
+	a.kmu.Unlock()
 	select {
-	case a.kicks <- dev:
+	case a.signal <- struct{}{}:
 	default:
 	}
+}
+
+func (a *Applier) takeKicks() (bool, []string) {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	global := a.global
+	ids := make([]string, 0, len(a.pending))
+	for id := range a.pending {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	a.global = false
+	clear(a.pending)
+	return global, ids
 }
 
 func (a *Applier) dev(id string) *device {
@@ -173,19 +207,29 @@ func toUIDs(in []deviceapi.NetUID) []netplan.UID {
 func (a *Applier) load(ctx context.Context, id string, features []string, d *device) error {
 	var uids []deviceapi.NetUID
 	var av deviceapi.NetAvailable
+	subnets := []netip.Prefix{}
+	d.dmu.Lock()
+	seq := d.uidSeq
+	d.dmu.Unlock()
 	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
 		var err error
 		if uids, err = c.NetUIDs(ctx); err != nil {
 			return err
 		}
-		av, err = c.NetAvailable(ctx)
+		if av, err = c.NetAvailable(ctx); err != nil {
+			return err
+		}
+		if has(features, "isolation") {
+			subnets, err = c.NetIsolationSubnets(ctx)
+		}
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	d.dmu.Lock()
-	d.uids, d.available, d.loaded = toUIDs(uids), av, true
+	d.uids, d.available, d.subnets = toUIDs(uids), av, subnets
+	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
 	return nil
 }
@@ -251,10 +295,26 @@ func (a *Applier) input(ctx context.Context, id string, d *device, token string,
 		}
 	}
 	d.dmu.Lock()
+	in.Guard = append(in.Guard, d.subnets...)
 	in.UIDs = slices.Clone(d.uids)
 	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS}
 	d.dmu.Unlock()
+	if !dry {
+		if g := guardSet(in.Guard); len(g) == 0 || len(g) > netplan.MaxGuard {
+			return in, ErrNoGuard
+		}
+	}
 	return in, nil
+}
+
+func guardSet(in []netip.Prefix) []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, p := range in {
+		if p.IsValid() && !slices.Contains(out, p.Masked()) {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
 }
 
 func compile(in netplan.Input) (netplan.Plan, error) {
@@ -335,6 +395,8 @@ func ErrorCode(err error) string {
 		return "egress"
 	case errors.Is(err, ErrNoSidecar):
 		return "sidecar"
+	case errors.Is(err, ErrNoGuard):
+		return "guard"
 	case errors.Is(err, netplan.ErrConfig):
 		return "compile"
 	case err == nil:
@@ -386,7 +448,7 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 		return fail(&stepError{code: "unsupported"})
 	}
 	d.dmu.Lock()
-	loaded := d.loaded
+	loaded, force := d.loaded, d.force
 	d.dmu.Unlock()
 	if !loaded {
 		if err := a.load(ctx, id, features, d); err != nil {
@@ -410,56 +472,69 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 		return nil
 	}
 	gen := rec.Generation + 1
-	if err := a.push(ctx, id, &plan, gen); err != nil {
+	degraded, err := a.push(ctx, id, &plan, gen)
+	if err != nil {
 		return fail(err)
 	}
 	if err := a.callDevice(ctx, id, features, d, plan); err != nil {
 		return fail(err)
 	}
-	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, "", warnings(features, av, plan)); err != nil {
+	warn := warnings(features, av, plan)
+	if degraded {
+		warn = append(warn, WarnBlocklist)
+	}
+	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, "", warn); err != nil {
 		return err
 	}
 	d.dmu.Lock()
-	d.fp = fp
+	if d.force == force && !degraded {
+		d.fp = fp
+	}
 	d.dmu.Unlock()
 	return nil
 }
 
-func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) error {
+func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) (bool, error) {
 	if a.o.Sidecar == nil {
-		return ErrNoSidecar
+		return false, ErrNoSidecar
 	}
 	c, err := a.o.Sidecar(ctx, id)
 	if err != nil {
-		return ErrNoSidecar
+		return false, ErrNoSidecar
 	}
 	st, err := c.NetState(ctx)
 	if err != nil {
-		return step("sidecar-state", err)
+		return false, step("sidecar-state", err)
 	}
 	if st.Generation >= gen {
 		gen = st.Generation + 1
 	}
+	degraded := false
+	refs := []netplan.BlocklistRef{}
 	for _, ref := range plan.Sidecar.DNS.Blocklists {
 		if slices.Contains(st.Blocklists, ref) {
+			refs = append(refs, ref)
 			continue
 		}
-		if a.o.Blocklists == nil {
-			return &stepError{code: "blocklist"}
+		var body io.ReadCloser
+		if a.o.Blocklists != nil {
+			body, err = a.o.Blocklists.Open(ctx, ref)
 		}
-		body, err := a.o.Blocklists.Open(ctx, ref)
-		if err != nil {
-			return &stepError{code: "blocklist"}
+		if a.o.Blocklists == nil || err != nil {
+			degraded = true
+			continue
 		}
 		err = c.PutBlocklist(ctx, ref, body)
 		_ = body.Close()
 		if err != nil {
-			return &stepError{code: "blocklist"}
+			return false, &stepError{code: "blocklist"}
 		}
+		refs = append(refs, ref)
 	}
+	plan.Sidecar.DNS.Blocklists = refs
 	for range 2 {
 		if err := a.o.Network.SetGeneration(ctx, id, gen); err != nil {
-			return err
+			return false, err
 		}
 		plan.Sidecar.Generation = gen
 		_, err = c.PutNet(ctx, plan.Sidecar)
@@ -473,12 +548,12 @@ func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen u
 		}
 	}
 	if errors.Is(err, netplan.ErrStale) {
-		return &stepError{code: "sidecar-stale"}
+		return false, &stepError{code: "sidecar-stale"}
 	}
 	if err != nil {
-		return &stepError{code: "sidecar"}
+		return false, &stepError{code: "sidecar"}
 	}
-	return nil
+	return degraded, nil
 }
 
 func (a *Applier) callDevice(ctx context.Context, id string, features []string, d *device, plan netplan.Plan) error {
@@ -626,7 +701,9 @@ func (a *Applier) Ingest(id string, ev traffic.Event) {
 	case ev.DNS != nil:
 		n.RecordDNS(id, *ev.DNS)
 	case ev.Alert != nil:
-		n.Pins.Alert(id, ev.Alert.Package, ev.Alert.Host, ev.Alert.Code)
+		if n.Pins.Alert(id, ev.Alert.Package, ev.Alert.Host, ev.Alert.Code) {
+			a.Kick(id)
+		}
 	case ev.Health != nil:
 		if ev.Health.Part == "config" && (!ev.Health.Up || ev.Health.Generation == 0) {
 			a.Force(id)
@@ -638,8 +715,26 @@ func (a *Applier) Force(id string) {
 	d := a.dev(id)
 	d.dmu.Lock()
 	d.fp = ""
+	d.force++
 	d.dmu.Unlock()
 	a.Kick(id)
+}
+
+func (a *Applier) Available(id string, data json.RawMessage) {
+	av, err := deviceapi.DecodeNetAvailable(data)
+	if err != nil {
+		return
+	}
+	d := a.dev(id)
+	d.dmu.Lock()
+	changed := d.loaded && d.available != av
+	if changed {
+		d.available = av
+	}
+	d.dmu.Unlock()
+	if changed {
+		a.Force(id)
+	}
 }
 
 func (a *Applier) UIDs(id string, data json.RawMessage) {
@@ -649,6 +744,7 @@ func (a *Applier) UIDs(id string, data json.RawMessage) {
 	}
 	d := a.dev(id)
 	d.dmu.Lock()
+	d.uidSeq++
 	removed := map[int]bool{}
 	for _, u := range e.Removed {
 		removed[u] = true
@@ -680,6 +776,7 @@ func (a *Applier) Connected(id string) {
 	d := a.dev(id)
 	d.dmu.Lock()
 	d.loaded, d.fp, d.caSHA = false, "", ""
+	d.force++
 	d.dmu.Unlock()
 	a.Kick(id)
 }
