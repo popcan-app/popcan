@@ -1,5 +1,5 @@
 import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type { Chat, SkillRun } from "../api/api.gen"
+import type { Chat, SkillRun, UsageReport } from "../api/api.gen"
 import { has, locale, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -203,4 +203,32 @@ export function parseParams(text: string): { ok: true; value: unknown } | { ok: 
   } catch {
     return { ok: false }
   }
+}
+
+export interface TaskBudget {
+  taskCost: number
+  taskTokens: number
+  tokensToday: number
+  dailyBudget: number
+}
+
+export function budgetOf(
+  report: Pick<UsageReport, "rows" | "tokensToday" | "dailyBudget"> | undefined,
+  taskId: string,
+) {
+  if (!report) return undefined
+  let taskCost = 0
+  let taskTokens = 0
+  for (const r of report.rows) {
+    if (r.kind !== "task" || r.subject !== taskId) continue
+    taskCost += Math.max(0, r.cost)
+    taskTokens += Math.max(0, r.input) + Math.max(0, r.output)
+  }
+  const out: TaskBudget = {
+    taskCost,
+    taskTokens,
+    tokensToday: Math.max(0, report.tokensToday),
+    dailyBudget: Math.max(0, report.dailyBudget),
+  }
+  return out
 }

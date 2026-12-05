@@ -11,6 +11,7 @@ import {
   KeyValueRow,
   KindPicker,
   LoadError,
+  Meter,
   RunStrip,
   RunTimeline,
   ScheduleEditor,
@@ -50,6 +51,7 @@ import {
   tasksRun,
   tasksUpdate,
   tasksZone,
+  usageGet,
   type Input as TaskInput,
   type Skill,
   type Task,
@@ -60,7 +62,9 @@ import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { money, tokens } from "./usage-model"
 import {
+  budgetOf,
   describeSchedule,
   parseParams,
   runOfChat,
@@ -70,6 +74,7 @@ import {
   took,
   zoneLabel,
   type RunView,
+  type TaskBudget,
 } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -116,17 +121,38 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function BudgetRow({ budget }: { budget: TaskBudget }) {
+  const text = t("tasks.budget.tokens", { used: tokens(budget.tokensToday), max: tokens(budget.dailyBudget) })
+  return (
+    <div className="grid min-w-0 gap-1.5 border-t border-border p-2.5 text-sm">
+      <div className="flex min-w-0 justify-between gap-2.5">
+        <span className="min-w-0 truncate">{t("tasks.budget.today")}</span>
+        <span className="min-w-0 truncate tabular-nums">{text}</span>
+      </div>
+      <Meter
+        label={t("tasks.budget.today")}
+        value={Math.min(budget.tokensToday, budget.dailyBudget)}
+        max={budget.dailyBudget}
+        valueText={text}
+        tone="agent"
+      />
+    </div>
+  )
+}
+
 function TaskEditor({
   task,
   refs,
   now,
   zone,
+  budget,
   onSaved,
 }: {
   task: Task
   refs: string[]
   now: number
   zone: { offsetMinutes: number; label?: string }
+  budget?: TaskBudget
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
@@ -178,6 +204,16 @@ function TaskEditor({
               <KeyValueList className="mt-0.5">
                 <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
                 <KeyValueRow label={t("tasks.agent.risky")} value={t("tasks.agent.riskyValue")} />
+                {budget && (
+                  <KeyValueRow
+                    label={t("tasks.budget.task")}
+                    value={t("tasks.budget.taskValue", {
+                      cost: money(budget.taskCost),
+                      tokens: tokens(budget.taskTokens),
+                    })}
+                  />
+                )}
+                {budget && budget.dailyBudget > 0 && <BudgetRow budget={budget} />}
               </KeyValueList>
             </>
           ) : (
@@ -448,6 +484,7 @@ export default function TasksPage() {
   const list = useQuery("tasks", () => tasksList(), 15_000)
   const skills = useQuery("skills", () => skillsList())
   const zoneQuery = useQuery("tasks-zone", () => tasksZone(), 300_000)
+  const usage = useQuery("tasks-usage", () => usageGet({ days: 1 }), 60_000)
   const zone = {
     offsetMinutes: zoneQuery.data?.offsetMinutes ?? browserOffset,
     label: zoneLabel(zoneQuery.data),
@@ -606,6 +643,7 @@ export default function TasksPage() {
                 refs={refs}
                 now={now}
                 zone={zone}
+                budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
                 onSaved={list.reload}
               />
               <section className="mt-3 grid min-w-0 gap-2">

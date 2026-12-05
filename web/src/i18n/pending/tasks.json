@@ -1,5 +1,8 @@
 {
   "agent.builtIn": "Built-in agent",
+  "budget.task": "This task today",
+  "budget.taskValue": "{cost} · {tokens} tokens",
+  "budget.tokens": "{used} of {max} tokens, all agents",
   "edit.badParams": "Parameters must be a JSON object.",
   "edit.device": "Device",
   "edit.deviceHint": "Leave empty to let the skill or the agent pick one.",

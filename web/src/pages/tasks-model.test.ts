@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
-import type { SkillRun } from "../api/api.gen"
+import type { SkillRun, UsageRow } from "../api/api.gen"
 import {
+  budgetOf,
   describeSchedule,
   fromCron,
   parseParams,
@@ -147,4 +148,34 @@ test("params must be a JSON object", () => {
   expect(parseParams("")).toEqual({ ok: true, value: undefined })
   expect(parseParams('{"a":1}')).toEqual({ ok: true, value: { a: 1 } })
   for (const bad of ["[1]", "null", "3", "{", "x".repeat(9000)]) expect(parseParams(bad).ok).toBe(false)
+})
+
+const row = (kind: UsageRow["kind"], subject: string, cost: number, input: number, output: number): UsageRow => ({
+  kind,
+  subject,
+  cost,
+  input,
+  output,
+  cached: 0,
+  failed: 0,
+  requests: 1,
+  saved: 0,
+  seconds: 0,
+  written: 0,
+})
+
+test("budgetOf sums the task's rows and clamps bad numbers", () => {
+  expect(budgetOf(undefined, "t1")).toBeUndefined()
+  const report = {
+    rows: [
+      row("task", "t1", 420_000, 1000, 200),
+      row("task", "t1", 10_000, 10, 5),
+      row("task", "t2", 999_000, 1, 1),
+      row("chat", "t1", 999_000, 1, 1),
+      row("task", "t1", -5, -100, -100),
+    ],
+    tokensToday: 1500,
+    dailyBudget: -1,
+  }
+  expect(budgetOf(report, "t1")).toEqual({ taskCost: 430_000, taskTokens: 1215, tokensToday: 1500, dailyBudget: 0 })
 })
