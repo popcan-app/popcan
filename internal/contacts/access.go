@@ -31,11 +31,7 @@ var Levels = []string{LevelNone, LevelSome, LevelAll}
 
 var accessKeys = map[string]string{
 	KindToken: "contacts.access.token",
-	KindAgent: "contacts.access.agent",
-	KindTask:  "contacts.access.task",
 }
-
-func AccessSetting(kind string) string { return accessKeys[kind] }
 
 type Scope struct {
 	Level  string

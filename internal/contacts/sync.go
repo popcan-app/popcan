@@ -82,6 +82,7 @@ type DeviceAck struct {
 	LocalVersion string
 	ID           string
 	Version      string
+	Delete       bool
 }
 
 type DeviceEntry struct {
@@ -129,9 +130,9 @@ func (s *Service) SetListed(ctx context.Context, device string, listed bool) err
 	return s.st.Q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: b2i(listed), Device: cleanDevice(device)})
 }
 
-func (s *Service) FinishSync(ctx context.Context, device, errCode string) {
+func (s *Service) FinishSync(ctx context.Context, device, errCode string, seenDirty int64) {
 	_ = s.st.Q.ContactSyncDeviceEnsure(ctx, cleanDevice(device))
-	_ = s.st.Q.ContactSyncDeviceDone(ctx, db.ContactSyncDeviceDoneParams{SyncedAt: s.now().Unix(), Error: textcap.Line(errCode, 40), Device: cleanDevice(device)})
+	_ = s.st.Q.ContactSyncDeviceDone(ctx, db.ContactSyncDeviceDoneParams{SyncedAt: s.now().Unix(), Error: textcap.Line(errCode, 40), Seen: seenDirty, Device: cleanDevice(device)})
 }
 
 func (s *Service) SetDeviceSync(ctx context.Context, device string, enabled bool) error {
@@ -227,12 +228,32 @@ func (s *Service) conflictRule(ctx context.Context) string {
 	return r
 }
 
+func (s *Service) SyncedCount(ctx context.Context, device string) (int, error) {
+	n, err := s.st.Q.ContactSyncCount(ctx, cleanDevice(device))
+	return int(n), err
+}
+
+type pullRun struct {
+	device  string
+	rule    string
+	dirtyAt int64
+	shared  []string
+}
+
+func (r pullRun) narrow(labels, had []string) []string {
+	out := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if !slices.Contains(r.shared, l) || slices.Contains(had, l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 func (s *Service) ApplyPulled(ctx context.Context, device string, changes []DeviceChange) ([]DeviceAck, ContactSyncResult, error) {
-	device = cleanDevice(device)
-	rule := s.conflictRule(ctx)
-	dirtyAt := s.now().Unix()
-	if st, err := s.st.Q.ContactSyncDeviceGet(ctx, device); err == nil && st.DirtyAt > 0 {
-		dirtyAt = st.DirtyAt
+	run := pullRun{device: cleanDevice(device), rule: s.conflictRule(ctx), shared: SharedLabels(s.setting(ctx, SettingLabels))}
+	if st, err := s.st.Q.ContactSyncDeviceGet(ctx, run.device); err == nil {
+		run.dirtyAt = st.DirtyAt
 	}
 	var acks []DeviceAck
 	var res ContactSyncResult
@@ -243,7 +264,7 @@ func (s *Service) ApplyPulled(ctx context.Context, device string, changes []Devi
 			return err
 		}
 		for _, c := range changes {
-			a, err := s.applyOne(ctx, q, device, rule, dirtyAt, c, &res, &total)
+			a, err := s.applyOne(ctx, q, run, c, &res, &total)
 			if err != nil {
 				return err
 			}
@@ -259,7 +280,8 @@ func (s *Service) ApplyPulled(ctx context.Context, device string, changes []Devi
 	return acks, res, nil
 }
 
-func (s *Service) applyOne(ctx context.Context, q *db.Queries, device, rule string, dirtyAt int64, c DeviceChange, res *ContactSyncResult, total *int64) (*DeviceAck, error) {
+func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c DeviceChange, res *ContactSyncResult, total *int64) (*DeviceAck, error) {
+	device := run.device
 	ack := func(id, version string) *DeviceAck {
 		return &DeviceAck{LocalID: c.LocalID, LocalVersion: c.LocalVersion, ID: id, Version: version}
 	}
@@ -280,6 +302,8 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, device, rule stri
 		if err != nil {
 			return ack("", ""), nil //nolint:nilerr // a contact Popcan cannot keep is acknowledged so it stops coming back
 		}
+		in.Favorite = false
+		in.Labels = run.narrow(in.Labels, nil)
 		newID, err := s.insertCounted(ctx, q, in, "", "device", device, total)
 		if errors.Is(err, ErrFull) {
 			return nil, nil
@@ -296,7 +320,9 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, device, rule stri
 			return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: device, ContactID: id})
 		}
 		res.Kept++
-		return ack(id, c.Version), put(id, 0)
+		a := ack(id, c.Version)
+		a.Delete = true
+		return a, nil
 	}
 	if err != nil {
 		return nil, err
@@ -307,7 +333,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, device, rule stri
 	}
 	devVer, _ := strconv.ParseInt(c.Version, 10, 64)
 	conflict := devVer != cur.Version && known.Version != cur.Version
-	deviceWins := !conflict || rule == RuleDevice || (rule == RuleNewest && dirtyAt >= cur.UpdatedAt)
+	deviceWins := !conflict || run.rule == RuleDevice || (run.rule == RuleNewest && run.dirtyAt > 0 && run.dirtyAt >= cur.UpdatedAt)
 	current := strconv.FormatInt(cur.Version, 10)
 	if c.Deleted {
 		if !deviceWins {
@@ -326,9 +352,13 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, device, rule stri
 		res.Kept++
 		return ack(id, current), put(id, 0)
 	}
-	if !c.HasGroups {
-		in.Labels = labelsOf(cur.Labels)
+	had := labelsOf(cur.Labels)
+	if c.HasGroups {
+		in.Labels = run.narrow(in.Labels, had)
+	} else {
+		in.Labels = had
 	}
+	in.Favorite = in.Favorite && cur.Favorite == 1
 	in.Birthday = cur.Birthday
 	if err := s.update(ctx, q, id, in); err != nil {
 		return nil, err

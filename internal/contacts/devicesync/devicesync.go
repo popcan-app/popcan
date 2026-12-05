@@ -203,6 +203,7 @@ func (e *Engine) SyncNow(ctx context.Context) (contacts.ContactSyncResult, error
 	var res contacts.ContactSyncResult
 	var active []fleet.Device
 	failed := map[string]error{}
+	seen := map[string]int64{}
 	for _, d := range list {
 		if !eligible(d) {
 			continue
@@ -212,6 +213,7 @@ func (e *Engine) SyncNow(ctx context.Context) (contacts.ContactSyncResult, error
 			continue
 		}
 		active = append(active, d)
+		seen[d.ID] = st.DirtyAt
 		res.Devices++
 		r, err := e.pull(ctx, d, st)
 		add(&res, r)
@@ -230,7 +232,7 @@ func (e *Engine) SyncNow(ctx context.Context) (contacts.ContactSyncResult, error
 		if err != nil {
 			e.log.Warn("contacts sync failed", "device", d.ID, "error", code(err))
 		}
-		e.c.FinishSync(ctx, d.ID, code(err))
+		e.c.FinishSync(ctx, d.ID, code(err), seen[d.ID])
 	}
 	return res, nil
 }
@@ -245,30 +247,74 @@ func (e *Engine) pull(ctx context.Context, d fleet.Device, st contacts.DeviceSta
 				return err
 			}
 		}
-		for range maxRounds {
-			r, err := cl.ContactsPull(ctx, lim)
-			if err != nil {
-				return err
-			}
-			changes := make([]contacts.DeviceChange, 0, len(r.Changes))
-			for _, ch := range r.Changes {
-				changes = append(changes, changeOf(ch, groups))
-			}
-			acks, got, err := e.c.ApplyPulled(ctx, d.ID, changes)
-			if err != nil {
-				return err
-			}
-			add(&res, got)
-			if err := ack(ctx, cl, acks); err != nil {
-				return err
-			}
-			if !r.More || len(r.Changes) == 0 {
-				return nil
-			}
+		if err := e.pullRounds(ctx, cl, d.ID, lim, groups, &res); err != nil {
+			return err
+		}
+		if st.Listed {
+			return e.relistIfWiped(ctx, cl, d.ID, lim)
 		}
 		return nil
 	})
 	return res, err
+}
+
+func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, device string, lim int, groups bool, res *contacts.ContactSyncResult) error {
+	for range maxRounds {
+		r, err := cl.ContactsPull(ctx, lim)
+		if err != nil {
+			return err
+		}
+		changes := make([]contacts.DeviceChange, 0, len(r.Changes))
+		for _, ch := range r.Changes {
+			changes = append(changes, changeOf(ch, groups))
+		}
+		acks, got, err := e.c.ApplyPulled(ctx, device, changes)
+		if err != nil {
+			return err
+		}
+		add(res, got)
+		if err := ack(ctx, cl, acks); err != nil {
+			return err
+		}
+		if err := e.dropUnknown(ctx, cl, device, acks); err != nil {
+			return err
+		}
+		if !r.More || len(r.Changes) == 0 {
+			return nil
+		}
+	}
+	return nil
+}
+
+func (e *Engine) dropUnknown(ctx context.Context, cl *deviceapi.Client, device string, acks []contacts.DeviceAck) error {
+	var del []deviceapi.Contact
+	for _, a := range acks {
+		if a.Delete && deviceapi.ValidContactID(a.ID) {
+			del = append(del, deviceapi.Contact{ID: a.ID, Deleted: true})
+		}
+	}
+	for chunk := range slices.Chunk(del, Batch) {
+		done, err := e.send(ctx, cl, chunk, nil)
+		if err != nil {
+			return err
+		}
+		if err := e.c.RecordPushed(ctx, device, done); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) relistIfWiped(ctx context.Context, cl *deviceapi.Client, device string, lim int) error {
+	r, err := cl.ContactsList(ctx, 0, 1)
+	if err != nil {
+		return err
+	}
+	n, err := e.c.SyncedCount(ctx, device)
+	if err != nil || r.Total >= n {
+		return err
+	}
+	return e.reconcile(ctx, cl, device, lim)
 }
 
 func ack(ctx context.Context, cl *deviceapi.Client, acks []contacts.DeviceAck) error {

@@ -317,6 +317,59 @@ func TestHostileDevice(t *testing.T) {
 	}
 }
 
+func TestHostileIDsDoNotGrowSyncState(t *testing.T) {
+	e, svc, fl, _ := setup(t)
+	ctx := t.Context()
+	d := fl.add(t, "d1", FeatureContacts)
+	n := 0
+	d.srv.Handle("contacts.pull", func(*deviceapitest.Call) (any, error) {
+		changes := make([]any, 0, Batch)
+		for range Batch {
+			n++
+			changes = append(changes, map[string]any{"localId": n, "localVersion": 1, "id": fmt.Sprintf("ct_rand%d", n), "version": "1", "contact": map[string]any{"name": map[string]any{"display": "x"}}})
+		}
+		return map[string]any{"changes": changes, "more": true}, nil
+	})
+	d.srv.Handle("contacts.push", func(*deviceapitest.Call) (any, error) {
+		return map[string]any{"upserted": 0, "deleted": 0, "items": []any{}}, nil
+	})
+	for range 2 {
+		if _, err := e.SyncNow(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, gone, _ := svc.Outgoing(ctx, "d1", 1<<20); len(gone) != 0 {
+		t.Fatalf("a device grew sync state by %d rows", len(gone))
+	}
+	if count(d.srv.Calls(), "contacts.push") == 0 {
+		t.Fatal("unknown ids were not deleted on the device")
+	}
+}
+
+func TestWipedDeviceGetsTheBookBack(t *testing.T) {
+	e, svc, fl, _ := setup(t)
+	ctx := t.Context()
+	d := fl.add(t, "d1", FeatureContacts)
+	for _, n := range []string{"Ann", "Bob", "Cid"} {
+		_, _ = svc.Create(ctx, contacts.ContactInput{Name: n})
+	}
+	if _, err := e.SyncNow(ctx); err != nil || len(d.srv.DeviceContacts()) != 3 {
+		t.Fatal(len(d.srv.DeviceContacts()), err)
+	}
+	if _, err := d.cl.ContactsReset(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SyncNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.srv.DeviceContacts(); len(got) != 3 {
+		t.Fatalf("wiped device has %d contacts", len(got))
+	}
+	if svc.Count(ctx) != 3 {
+		t.Fatal("wipe changed the book")
+	}
+}
+
 func TestTooLargeShrinksTheBatch(t *testing.T) {
 	e, _, _, _ := setup(t)
 	e.shrink("d1", deviceapi.ErrTooLarge)

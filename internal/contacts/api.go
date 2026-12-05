@@ -143,6 +143,9 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*struct{ Body ContactImportResult }, error) {
+			if kind, _ := caller(ctx); svc.ScopeFor(ctx, kind).Level != LevelAll {
+				return nil, apiErr(ErrForbidden)
+			}
 			r, err := svc.Import(ctx, []byte(in.Body.VCF))
 			if err != nil {
 				return nil, apiErr(err)

@@ -142,7 +142,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: AgentAnswers | /contacts |  | todo-external |
 | story: Calls | /contacts |  | todo-external |
 | story: Access | /contacts | contacts-devices, contacts-device-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
-| control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | done |
+| control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | partial |
 | control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
 | control: Button.onClick: Merge | /contacts | contacts-merge | done |
 | control: Button.onClick: Open audit log | /contacts | contacts-audit | done |

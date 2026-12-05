@@ -20,6 +20,39 @@ export const conflictRules: readonly ConflictRule[] = ["popcan", "newest", "devi
 export const clientKinds: readonly ClientKind[] = ["agent", "token", "task"]
 
 export const accessSetting = (k: ClientKind) => `contacts.access.${k}`
+
+export function clientSettable(k: string): k is "token" {
+  return k === "token"
+}
+
+const phoneLabels = new Set([
+  "mobile",
+  "home",
+  "work",
+  "fax",
+  "pager",
+  "main",
+  "other",
+  "work_mobile",
+  "work_pager",
+  "callback",
+  "car",
+  "company_main",
+  "isdn",
+  "radio",
+  "telex",
+  "tty_tdd",
+  "assistant",
+  "mms",
+])
+
+export function phoneLabelKey(label: string): string | undefined {
+  return phoneLabels.has(label) ? `contacts.label.${label}` : undefined
+}
+
+export function callsBlocked(phones: readonly { value: string }[]): boolean {
+  return Boolean(phones[0]?.value)
+}
 export const labelsSetting = "contacts.access.labels"
 export const conflictSetting = "contacts.conflictRule"
 

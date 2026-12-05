@@ -50,8 +50,6 @@ var Builtin = []Def{
 	{Key: "backups.keep", Kind: Int, Default: "7", Min: 1, Max: 365, Group: "backups"},
 	{Key: "contacts.conflictRule", Kind: Enum, Default: "newest", Options: []string{"popcan", "device", "newest"}, Group: "contacts", Owner: true},
 	{Key: "contacts.access.token", Kind: Enum, Default: "all", Options: []string{"none", "some", "all"}, Group: "contacts", Owner: true},
-	{Key: "contacts.access.agent", Kind: Enum, Default: "none", Options: []string{"none", "some", "all"}, Group: "contacts", Owner: true},
-	{Key: "contacts.access.task", Kind: Enum, Default: "none", Options: []string{"none", "some", "all"}, Group: "contacts", Owner: true},
 	{Key: "contacts.access.labels", Kind: String, Default: "", Group: "contacts", Owner: true},
 	{Key: "stash.revealMinutes", Kind: Int, Default: "10", Min: 1, Max: 120, Group: "security"},
 	{Key: "security.sessionDays", Kind: Enum, Default: "30", Options: []string{"1", "7", "30", "90"}, Group: "security", Owner: true},

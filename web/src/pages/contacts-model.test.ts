@@ -3,7 +3,9 @@ import type { ContactDeviceApps, ContactSyncDevice } from "../api/api.gen"
 import {
   appRows,
   auditAction,
+  callsBlocked,
   cardDevices,
+  clientSettable,
   conflictRule,
   deviceName,
   duplicatesOf,
@@ -11,6 +13,7 @@ import {
   joinLabels,
   notReady,
   parseLabels,
+  phoneLabelKey,
   readLevel,
   rowId,
   splitRowId,
@@ -161,5 +164,33 @@ describe("calls", () => {
     expect(filterCalls(calls, "agent")).toHaveLength(1)
     expect(filterCalls(calls, "missed")).toHaveLength(1)
     expect(filterCalls([], "blocked")).toEqual([])
+  })
+})
+
+describe("phoneLabelKey", () => {
+  test("known labels, device types and custom labels", () => {
+    expect(phoneLabelKey("mobile")).toBe("contacts.label.mobile")
+    expect(phoneLabelKey("work_mobile")).toBe("contacts.label.work_mobile")
+    expect(phoneLabelKey("assistant")).toBe("contacts.label.assistant")
+    expect(phoneLabelKey("Boat")).toBeUndefined()
+    expect(phoneLabelKey("toString")).toBeUndefined()
+    expect(phoneLabelKey("")).toBeUndefined()
+  })
+})
+
+describe("clientSettable", () => {
+  test("only tokens read contacts today", () => {
+    expect(clientSettable("token")).toBe(true)
+    expect(clientSettable("agent")).toBe(false)
+    expect(clientSettable("task")).toBe(false)
+    expect(clientSettable("stranger")).toBe(false)
+  })
+})
+
+describe("callsBlocked", () => {
+  test("a reason is needed only when the kit gives none", () => {
+    expect(callsBlocked([{ value: "+1 555 0100" }])).toBe(true)
+    expect(callsBlocked([{ value: "" }])).toBe(false)
+    expect(callsBlocked([])).toBe(false)
   })
 })

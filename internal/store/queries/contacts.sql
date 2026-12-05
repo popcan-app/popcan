@@ -78,6 +78,9 @@ SELECT device FROM contact_sync WHERE contact_id = ? AND local_id != '' ORDER BY
 -- name: ContactSyncCounts :many
 SELECT device, COUNT(*) AS n FROM contact_sync WHERE local_id != '' GROUP BY device ORDER BY device;
 
+-- name: ContactSyncCount :one
+SELECT COUNT(*) FROM contact_sync WHERE device = ? AND local_id != '';
+
 -- name: ContactSyncDeviceGet :one
 SELECT * FROM contact_sync_devices WHERE device = ?;
 
@@ -94,10 +97,10 @@ UPDATE contact_sync_devices SET enabled = ? WHERE device = ?;
 UPDATE contact_sync_devices SET listed = ? WHERE device = ?;
 
 -- name: ContactSyncDeviceDirty :exec
-UPDATE contact_sync_devices SET dirty_at = ? WHERE device = ? AND dirty_at = 0;
+UPDATE contact_sync_devices SET dirty_at = MAX(dirty_at, sqlc.arg(dirty_at)) WHERE device = sqlc.arg(device);
 
 -- name: ContactSyncDeviceDone :exec
-UPDATE contact_sync_devices SET synced_at = sqlc.arg(synced_at), error = sqlc.arg(error), dirty_at = CASE WHEN sqlc.arg(error) = '' THEN 0 ELSE dirty_at END WHERE device = sqlc.arg(device);
+UPDATE contact_sync_devices SET synced_at = sqlc.arg(synced_at), error = sqlc.arg(error), dirty_at = CASE WHEN sqlc.arg(error) = '' AND dirty_at = sqlc.arg(seen) THEN 0 ELSE dirty_at END WHERE device = sqlc.arg(device);
 
 -- name: ContactAuditAdd :exec
 INSERT INTO contact_audit (at, actor_kind, actor_id, action, target, count) VALUES (?, ?, ?, ?, ?, ?);
