@@ -337,6 +337,60 @@ export type FlowDetail = {
   url?: string
 }
 
+export type HomeLayoutEntry = {
+  hidden?: boolean
+  id: string
+  size?: "s" | "m" | "l" | "w"
+  tone?: "plain" | "tint" | "solid"
+}
+
+export type HomeLayoutRequest = {
+  widgets: HomeLayoutEntry[]
+}
+
+export type HomeWidget = {
+  accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  body: HomeWidgetBody
+  builtin: boolean
+  by: string
+  hidden: boolean
+  icon: string
+  id: string
+  size: "s" | "m" | "l" | "w"
+  source: string
+  title: string
+  tone: "plain" | "tint" | "solid"
+  updatedAt?: number
+}
+
+export type HomeWidgetBody = {
+  args?: Record<string, string>
+  caption?: string
+  current?: number
+  delta?: string
+  items?: HomeWidgetItem[]
+  kind: "stat" | "list" | "text" | "progress" | "chart"
+  link?: string
+  max?: number
+  text?: string
+  unit?: string
+  value?: string
+  values?: number[]
+}
+
+export type HomeWidgetItem = {
+  detail?: string
+  id: string
+  status?: "ok" | "warn" | "off" | "error" | "busy"
+  title: string
+  value?: string
+}
+
+export type HomeWidgets = {
+  hidden: HomeWidget[]
+  items: HomeWidget[]
+}
+
 export type InboxActionRequest = {
   action: string
 }
@@ -420,6 +474,89 @@ export type JoinDecideRequest = {
 export type JoinStartRequest = {
   address?: string
   token: string
+}
+
+export type LinkAchievement = {
+  category: string
+  current: number
+  description: string
+  hidden: boolean
+  points: number
+  rarityBp: number
+  rarityNew: boolean
+  series?: string
+  slug: string
+  source?: string
+  tabIcon: string
+  target: number
+  tier: "bronze" | "silver" | "gold" | "platinum"
+  title: string
+  unit?: string
+  unlocked: boolean
+  unlockedAt?: string
+}
+
+export type LinkAchievements = {
+  identity: boolean
+  instances: number
+  items: LinkAchievement[]
+  maxPoints: number
+  off: boolean
+  points: number
+  shortId?: string
+  unlocked: number
+}
+
+export type LinkBanner = {
+  severity: "info" | "warning" | "critical"
+  text: string
+  url?: string
+}
+
+export type LinkNews = {
+  banner?: LinkBanner
+  items: LinkNewsItem[]
+  off: boolean
+  unread: number
+}
+
+export type LinkNewsItem = {
+  body: string
+  expiresAt?: number
+  id: string
+  pinned: boolean
+  publishAt: number
+  read: boolean
+  severity: "info" | "warning" | "critical"
+  title: string
+}
+
+export type LinkStatus = {
+  achievements: boolean
+  bundleVersion: number
+  enabled: boolean
+  fetchedAt?: number
+  identity: boolean
+  lastError?: "rollback" | "document" | "unreachable" | "failed"
+  lastTry?: number
+  news: boolean
+  pinned: boolean
+}
+
+export type LinkSupport = {
+  months: number
+  off: boolean
+  oneTimeAt?: string
+  regions: LinkSupportRegion[]
+  siteUrl?: string
+  subscription?: "active" | "inactive"
+}
+
+export type LinkSupportRegion = {
+  currency: string
+  monthly: number[]
+  oneTime: number[]
+  region: string
 }
 
 export type NetExitConfigResponse = {
@@ -1014,6 +1151,21 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Save the order, sizes, tones and hidden widgets */
+export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
+}
+
+/** Forget the layout and show every widget again */
+export function homeLayoutReset(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/home/layout`, undefined, undefined, options)
+}
+
+/** Widgets in the owner's order, hidden ones apart */
+export function homeWidgets(options?: RequestOptions): Promise<HomeWidgets> {
+  return request<HomeWidgets>("GET", `/api/v1/home/widgets`, undefined, undefined, options)
+}
+
 /** Run one of the notification's actions (owner session only) */
 export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
@@ -1112,6 +1264,36 @@ export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
 /** Revoke a sync token */
 export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Achievements from the signed catalog and this ID's state */
+export function linkAchievements(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkAchievements> {
+  return request<LinkAchievements>("GET", `/api/v1/link/achievements`, { "locale": params.locale }, undefined, options)
+}
+
+/** News from popcan.app, pinned first, newest first */
+export function linkNews(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale }, undefined, options)
+}
+
+/** Mark a news item read */
+export function linkNewsRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/news/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Fetch news and achievements from popcan.app now */
+export function linkRefresh(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("POST", `/api/v1/link/refresh`, undefined, undefined, options)
+}
+
+/** State of the popcan.app link */
+export function linkStatus(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("GET", `/api/v1/link`, undefined, undefined, options)
+}
+
+/** Support amounts and this ID's support status */
+export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
+  return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
 }
 
 /** DNS settings */

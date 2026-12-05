@@ -17,6 +17,7 @@ func TestClean(t *testing.T) {
 		{"abcdef", "abc", 3},
 		{"\xff\xfe", "�", 5},
 		{"ééé", "éé", 2},
+		{"a\u202eb\u2066c\u2069", "abc", 10},
 	} {
 		if got := Clean(c.in, c.n); got != c.want {
 			t.Errorf("Clean(%q,%d)=%q want %q", c.in, c.n, got, c.want)

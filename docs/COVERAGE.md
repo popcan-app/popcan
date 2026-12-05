@@ -6,10 +6,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Skills |  |  | planned |
-| control: CategoryTabs.onValueChange |  |  | planned |
-| control: SegmentedControl.onValueChange: Category |  |  | planned |
+| story: Default | /achievements | link-achievements, link-status, link-refresh | partial |
+| story: Skills | /achievements | link-achievements | partial |
+| control: CategoryTabs.onValueChange | /achievements | client | done |
+| control: SegmentedControl.onValueChange: Category | /achievements | client | done |
 
 ## Pages/Agent
 
@@ -230,25 +230,25 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Arranging |  |  | planned |
-| story: NoWidgets |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Calendar |  |  | planned |
+| story: Default | / | home-widgets, shell-status, inbox-list, servers-list, calendar-range | partial |
+| story: Arranging | / | home-widgets, home-layout-put, home-layout-reset | done |
+| story: NoWidgets | / | home-widgets | done |
+| control: Button.onClick | / | home-layout-put | done |
+| control: Button.onClick: Calendar | / | client | done |
 | control: Camera.onAction |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: DropdownMenuRadioGroup.onValueChange |  |  | planned |
-| control: EventCard.onSelect |  |  | planned |
-| control: HomeWidget.onLook |  |  | planned |
-| control: HomeWidget.onRemove |  |  | planned |
-| control: IconButton.onClick |  |  | planned |
+| control: DropdownMenuItem.onSelect | / | home-layout-put | done |
+| control: DropdownMenuRadioGroup.onValueChange | / | home-layout-put | done |
+| control: EventCard.onSelect | / | client | done |
+| control: HomeWidget.onLook | / | home-layout-put | done |
+| control: HomeWidget.onRemove | / | home-layout-put | done |
+| control: IconButton.onClick | / | home-layout-put | done |
 | control: WidgetGallery.onOpen |  |  | planned |
-| control: WidgetMenu.onLook |  |  | planned |
-| control: WidgetMenu.onRemove |  |  | planned |
+| control: WidgetMenu.onLook | / | home-layout-put | done |
+| control: WidgetMenu.onRemove | / | home-layout-put | done |
 | control: WidgetShortcuts.onRun |  |  | planned |
-| control: WidgetSummary.onClick |  |  | planned |
-| control: button.onClick |  |  | planned |
-| control: button.onClick: Open Inbox |  |  | planned |
+| control: WidgetSummary.onClick | / | client | done |
+| control: button.onClick | / | client | done |
+| control: button.onClick: Open Inbox | / | client | done |
 
 ## Pages/Inbox
 
@@ -454,11 +454,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: OneTime |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: SegmentedControl.onValueChange |  |  | planned |
-| control: SupportAmounts.onValueChange: Amount |  |  | planned |
+| story: Default | /support | link-support | partial |
+| story: OneTime | /support | link-support | partial |
+| control: Button.onClick | /support | client | partial |
+| control: SegmentedControl.onValueChange | /support | client | done |
+| control: SupportAmounts.onValueChange: Amount | /support | client | done |
 
 ## Pages/Tasks
 

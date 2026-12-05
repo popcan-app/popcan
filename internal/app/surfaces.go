@@ -11,7 +11,10 @@ import (
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/link"
+	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -25,6 +28,8 @@ type Surfaces struct {
 	Admin    *admin.Service
 	Contacts *contacts.Service
 	Calendar *calendar.Service
+	Link     *link.Service
+	Home     *home.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -68,8 +73,31 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 
 	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys()})
+	a.Surfaces.Link = link.New(link.Options{
+		Q:     a.Store.Q,
+		Fetch: portal.New(now),
+		Switches: func(ctx context.Context) link.Switches {
+			return link.Switches{
+				Enabled:      a.Settings.Bool(ctx, "link.enabled"),
+				News:         a.Settings.Bool(ctx, "link.news"),
+				Achievements: a.Settings.Bool(ctx, "link.achievements"),
+				Portal:       a.Settings.Get(ctx, "link.portal"),
+			}
+		},
+		Now: now,
+		Log: a.Log,
+	})
+	link.Register(a.API, a.Surfaces.Link)
+	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
+	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
+		s.Counts["news"] = a.Surfaces.Link.News(ctx, "").Unread
+	}))
+
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
+		if err := a.Surfaces.Link.Forget(ctx); err != nil {
+			return err
+		}
 		if err := keyring.Forget(); err != nil {
 			return err
 		}
@@ -78,6 +106,30 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Look = a.Settings.Get(ctx, "appearance.look") }))
+
+	a.Surfaces.Home = home.New(a.Store, a.Log)
+	a.Surfaces.Home.AddBuiltin(home.InboxSource(func(ctx context.Context) home.InboxCounts {
+		c := a.Surfaces.Inbox.Counts(ctx)
+		return home.InboxCounts{Needs: c.Needs, Unread: c.Unread}
+	}))
+	a.Surfaces.Home.AddBuiltin(home.BackupSource(func(ctx context.Context) home.BackupFacts {
+		st := a.Surfaces.Backups.Status(ctx, backupCfg.Schedule(ctx), backupCfg.Keep(ctx))
+		f := home.BackupFacts{Count: st.Count}
+		if st.Last != nil {
+			f.LastFinished, f.LastOK = max(st.Last.Finished, st.Last.Created), st.Last.Status == "done"
+		}
+		return f
+	}))
+	a.Surfaces.Home.AddBuiltin(home.WalletSource(a.Surfaces.Wallet.NeedsCount))
+	a.Surfaces.Home.AddBuiltin(home.NewsSource(func(ctx context.Context) home.NewsFacts {
+		n := a.Surfaces.Link.News(ctx, "")
+		f := home.NewsFacts{Off: n.Off, Unread: n.Unread}
+		if len(n.Items) > 0 {
+			f.Title, f.At = n.Items[0].Title, n.Items[0].PublishAt
+		}
+		return f
+	}))
+	home.Register(a.API, a.Surfaces.Home)
 
 	a.Surfaces.Contacts = contacts.New(a.Store, now)
 	contacts.Register(a.API, a.Surfaces.Contacts)
