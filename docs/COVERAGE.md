@@ -296,7 +296,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /hosting | link-hosting, link-status, link-asset | partial |
+| story: Default | /hosting | link-hosting, link-status, link-asset | done |
 | story: IntegrationOff | /hosting | link-hosting | done |
 | control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link | /hosting | client | done |
 | control: SegmentedControl.onValueChange: Sort providers | /hosting | link-hosting | done |
@@ -430,7 +430,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off | /news | client | done |
 | control: NewsList.onOpen: News | /news | link-news-read | done |
 | control: NewsList.onRetry: News | /news | link-refresh | done |
-| control: SegmentedControl.onValueChange: News filter | /news | link-news | partial |
+| control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
 | control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: Relay with DDNS |  |  | todo-external |

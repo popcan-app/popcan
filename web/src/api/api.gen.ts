@@ -1480,6 +1480,7 @@ export type LinkHostingPlan = {
   href?: string
   id: string
   location: string
+  name: string
   period: string
   priceMinor: number
   ramMb: number
@@ -1492,8 +1493,11 @@ export type LinkHostingProvider = {
   href?: string
   locations: string[]
   logo?: string
+  name: string
   plans: LinkHostingPlan[]
   promoCode?: string
+  promoText?: string
+  promoTitle?: string
   region: string
   slug: string
 }
@@ -1515,6 +1519,7 @@ export type LinkNewsItem = {
   publishAt: number
   read: boolean
   severity: "info" | "warning" | "critical"
+  tag?: "release" | "image" | "tip" | "product"
   title: string
 }
 
@@ -3496,7 +3501,7 @@ export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions):
 }
 
 /** News from popcan.app, pinned first, newest first */
-export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" } = {}, options?: RequestOptions): Promise<LinkNews> {
+export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" | "release" | "image" | "tip" | "product" } = {}, options?: RequestOptions): Promise<LinkNews> {
   return request<LinkNews>("GET", `/api/v1/link/news`, { "filter": params.filter }, undefined, options)
 }
 
