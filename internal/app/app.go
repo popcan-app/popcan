@@ -84,6 +84,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
+	a.wireNetApply(ctx)
 	return a, nil
 }
 

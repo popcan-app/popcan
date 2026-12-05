@@ -74,11 +74,29 @@ export type AgentStatus = {
   tools: string[]
 }
 
+export type AppExit = {
+  effective: string
+  /** default, direct, block or an exit id */
+  exit: string
+  /** The app's traffic can go through a VPN, so it has no UDP other than DNS */
+  steered: boolean
+}
+
 export type AppPolicy = {
   consent: boolean
   device: string
   mode: string
   package: string
+}
+
+export type ApplyStatus = {
+  applied: number
+  appliedAt: string
+  error: string
+  features: string[]
+  generation: number
+  /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed */
+  warnings: string[]
 }
 
 export type AppsUpdateSourcesAddRequest = {
@@ -204,6 +222,14 @@ export type Block = {
   unit?: string
   value?: string
   values?: number[]
+}
+
+export type Blocklist = {
+  domains: number
+  enabled: boolean
+  error?: string
+  id: string
+  updatedAt: string
 }
 
 export type CA = {
@@ -526,7 +552,14 @@ export type CreatedTokenOut = {
   token: string
 }
 
-export type DNS = {
+export type DNSBlocks = {
+  ads: boolean
+  adult: boolean
+  malware: boolean
+}
+
+export type DNSInput = {
+  all: boolean
   allow: string[]
   blocks: DNSBlocks
   custom: string[]
@@ -536,10 +569,39 @@ export type DNS = {
   resolver: string
 }
 
-export type DNSBlocks = {
-  ads: boolean
-  adult: boolean
-  malware: boolean
+export type DNSLogEntry = {
+  blocked: boolean
+  device: string
+  exit: string
+  id: number
+  name: string
+  package: string
+  time: string
+}
+
+export type DNSSettings = {
+  all: boolean
+  allow: string[]
+  blocks: DNSBlocks
+  custom: string[]
+  devices: Record<string, string>
+  fallback: boolean
+  lists: Blocklist[]
+  protocol: "plain" | "doh" | "dot"
+  resolver: string
+}
+
+export type DNSStats = {
+  averageMs: number
+  blocked: number
+  domains: DomainCount[]
+  domainsTotal: number
+  page: number
+  pageSize: number
+  resolverAddress: string
+  resolverName: string
+  total: number
+  trend: number[]
 }
 
 export type Device = {
@@ -1013,6 +1075,12 @@ export type Display = {
   idleSince?: string
 }
 
+export type DomainCount = {
+  blocked: number
+  domain: string
+  queries: number
+}
+
 export type Emoji = {
   char: string
   name: string
@@ -1032,6 +1100,31 @@ export type Exit = {
   kind: string
   name: string
   status: string
+}
+
+export type ExitRoute = {
+  device?: string
+  kind: "default" | "rule" | "app"
+  package?: string
+  rule?: string
+}
+
+export type ExitView = {
+  addresses: string[]
+  dns: string[]
+  enabled: boolean
+  endpoint: string
+  error?: string
+  handshakeAt?: string
+  id: string
+  kind: string
+  latencyMs: number
+  name: string
+  routes: ExitRoute[]
+  rx: number
+  state: "off" | "connecting" | "up" | "down"
+  status: string
+  tx: number
 }
 
 export type File = {
@@ -1874,6 +1967,14 @@ export type Meta = {
   version?: string
 }
 
+export type NetAppExitPutRequest = {
+  exit: string
+}
+
+export type NetDnsAllowRequest = {
+  domain: string
+}
+
 export type NetExitConfigResponse = {
   config: string
 }
@@ -1883,7 +1984,12 @@ export type NetExitImportRequest = {
   name: string
 }
 
+export type NetExitProbeResponse = {
+  latencyMs: number
+}
+
 export type NetExitUpdateRequest = {
+  config?: string
   enabled?: boolean
   name?: string
 }
@@ -1892,6 +1998,7 @@ export type NetRulesTestRequest = {
   app: string
   device: string
   host: string
+  time?: string
 }
 
 export type NumbersBlockRequest = {
@@ -2157,15 +2264,18 @@ export type Rule = {
   note?: string
 }
 
-export type Rules = {
+export type RulesInput = {
   default: string
   rules: Rule[]
+  version: number
 }
 
 export type RulesView = {
   default: string
+  hits: Record<string, number>
   problems: Record<string, string>
   rules: Rule[]
+  version: number
 }
 
 export type Run = {
@@ -2616,8 +2726,11 @@ export type TestOutcome = {
 
 export type TestResult = {
   exit: string
-  rule: number
-  ruleId?: string
+  index: number
+  reason?: string
+  rule?: string
+  source: "rule" | "app" | "default" | "uid"
+  wanted: string
 }
 
 export type TestRun = {
@@ -2649,6 +2762,18 @@ export type TrafficWindowOpenRequest = {
   lease?: string
   minutes: number
   package: string
+}
+
+export type TrafficItem = {
+  bytes: number
+  connections: number
+  exit: string
+}
+
+export type TrafficToday = {
+  items: TrafficItem[]
+  measuredDirectOnlyForRouted: boolean
+  total: number
 }
 
 export type Update = {
@@ -3838,14 +3963,44 @@ export function mailSend(body: MailSendInput, options?: RequestOptions): Promise
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
 }
 
+/** Where an app's traffic goes */
+export function netAppExitGet(params: { device: string; package: string }, options?: RequestOptions): Promise<AppExit> {
+  return request<AppExit>("GET", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, undefined, options)
+}
+
+/** Choose where an app's traffic goes */
+export function netAppExitPut(params: { device: string; package: string }, body: NetAppExitPutRequest, options?: RequestOptions): Promise<AppExit> {
+  return request<AppExit>("PUT", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, body, options)
+}
+
+/** Whether a device runs the current network plan */
+export function netApplyStatus(params: { device: string }, options?: RequestOptions): Promise<ApplyStatus> {
+  return request<ApplyStatus>("GET", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/status`, undefined, undefined, options)
+}
+
+/** Always allow a domain */
+export function netDnsAllow(body: NetDnsAllowRequest, options?: RequestOptions): Promise<DNSSettings> {
+  return request<DNSSettings>("POST", `/api/v1/network/dns/allow`, undefined, body, options)
+}
+
 /** DNS settings */
-export function netDnsGet(options?: RequestOptions): Promise<DNS> {
-  return request<DNS>("GET", `/api/v1/network/dns`, undefined, undefined, options)
+export function netDnsGet(options?: RequestOptions): Promise<DNSSettings> {
+  return request<DNSSettings>("GET", `/api/v1/network/dns`, undefined, undefined, options)
+}
+
+/** Recent DNS lookups, newest first */
+export function netDnsLog(params: { device?: string; blocked?: boolean; after?: number; limit?: number } = {}, options?: RequestOptions): Promise<DNSLogEntry[]> {
+  return request<DNSLogEntry[]>("GET", `/api/v1/network/dns/log`, { "device": params.device, "blocked": params.blocked, "after": params.after, "limit": params.limit }, undefined, options)
 }
 
 /** Change DNS settings */
-export function netDnsPut(body: DNS, options?: RequestOptions): Promise<DNS> {
-  return request<DNS>("PUT", `/api/v1/network/dns`, undefined, body, options)
+export function netDnsPut(body: DNSInput, options?: RequestOptions): Promise<DNSSettings> {
+  return request<DNSSettings>("PUT", `/api/v1/network/dns`, undefined, body, options)
+}
+
+/** Today's DNS lookups */
+export function netDnsStats(params: { device?: string; page?: number; pageSize?: number } = {}, options?: RequestOptions): Promise<DNSStats> {
+  return request<DNSStats>("GET", `/api/v1/network/dns/stats`, { "device": params.device, "page": params.page, "pageSize": params.pageSize }, undefined, options)
 }
 
 /** A VPN connection's config without its keys */
@@ -3858,19 +4013,24 @@ export function netExitImport(body: NetExitImportRequest, options?: RequestOptio
   return request<Exit>("POST", `/api/v1/network/exits`, undefined, body, options)
 }
 
+/** Measure a VPN connection's latency */
+export function netExitProbe(params: { id: string }, options?: RequestOptions): Promise<NetExitProbeResponse> {
+  return request<NetExitProbeResponse>("POST", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}/probe`, undefined, undefined, options)
+}
+
 /** Remove a VPN connection */
 export function netExitRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Rename, connect or disconnect a VPN connection */
+/** Rename, reconfigure, connect or disconnect a VPN connection */
 export function netExitUpdate(params: { id: string }, body: NetExitUpdateRequest, options?: RequestOptions): Promise<Exit> {
   return request<Exit>("PATCH", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** VPN connections */
-export function netExits(options?: RequestOptions): Promise<Exit[]> {
-  return request<Exit[]>("GET", `/api/v1/network/exits`, undefined, undefined, options)
+/** VPN connections with their health */
+export function netExits(options?: RequestOptions): Promise<ExitView[]> {
+  return request<ExitView[]>("GET", `/api/v1/network/exits`, undefined, undefined, options)
 }
 
 /** DNS resolver presets */
@@ -3884,11 +4044,11 @@ export function netRulesGet(options?: RequestOptions): Promise<RulesView> {
 }
 
 /** Replace the routing rules */
-export function netRulesPut(body: Rules, options?: RequestOptions): Promise<RulesView> {
+export function netRulesPut(body: RulesInput, options?: RequestOptions): Promise<RulesView> {
   return request<RulesView>("PUT", `/api/v1/network/rules`, undefined, body, options)
 }
 
-/** Which exit a request would take */
+/** Which exit a connection would take */
 export function netRulesTest(body: NetRulesTestRequest, options?: RequestOptions): Promise<TestResult> {
   return request<TestResult>("POST", `/api/v1/network/rules/test`, undefined, body, options)
 }
@@ -3901,6 +4061,11 @@ export function netSafetyGet(options?: RequestOptions): Promise<Safety> {
 /** Change VPN safety settings */
 export function netSafetyPut(body: Safety, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/network/safety`, undefined, body, options)
+}
+
+/** Where traffic went today */
+export function netTrafficToday(params: { device?: string } = {}, options?: RequestOptions): Promise<TrafficToday> {
+  return request<TrafficToday>("GET", `/api/v1/network/traffic/today`, { "device": params.device }, undefined, options)
 }
 
 /** Connect a provider account and import its numbers */

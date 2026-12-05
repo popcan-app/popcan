@@ -1,0 +1,236 @@
+package netapply
+
+import (
+	"context"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+func (a *Applier) schedule(ctx context.Context, id string) {
+	d := a.dev(id)
+	d.dmu.Lock()
+	if d.running {
+		d.dirty = true
+		d.dmu.Unlock()
+		return
+	}
+	d.running = true
+	d.dmu.Unlock()
+	go func() {
+		defer func() {
+			if recover() != nil {
+				d.dmu.Lock()
+				d.running = false
+				d.dmu.Unlock()
+			}
+		}()
+		for {
+			_ = a.Apply(ctx, id)
+			d.dmu.Lock()
+			if !d.dirty || ctx.Err() != nil {
+				d.running = false
+				d.dmu.Unlock()
+				return
+			}
+			d.dirty = false
+			d.dmu.Unlock()
+		}
+	}()
+}
+
+func (a *Applier) Run(ctx context.Context) {
+	scan := time.NewTicker(ScanEvery)
+	poll := time.NewTicker(PollEvery)
+	defer scan.Stop()
+	defer poll.Stop()
+	defer a.stopWatches()
+	_ = a.ApplyExits(ctx)
+	a.scan(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			_ = a.o.Network.Flush(context.WithoutCancel(ctx))
+			return
+		case id := <-a.kicks:
+			if id == "" {
+				_ = a.ApplyExits(ctx)
+				for _, w := range a.connectedIDs() {
+					a.schedule(ctx, w)
+				}
+			} else if a.isWatched(id) {
+				a.schedule(ctx, id)
+			}
+		case <-scan.C:
+			a.scan(ctx)
+			a.retry(ctx)
+		case <-poll.C:
+			a.poll(ctx)
+			_ = a.o.Network.Flush(ctx)
+		}
+	}
+}
+
+func (a *Applier) isWatched(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.watched[id]
+	return ok
+}
+
+func (a *Applier) connectedIDs() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]string, 0, len(a.watched))
+	for id := range a.watched {
+		out = append(out, id)
+	}
+	return out
+}
+
+func (a *Applier) stopWatches() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for id, cancel := range a.watched {
+		cancel()
+		delete(a.watched, id)
+	}
+}
+
+func (a *Applier) scan(ctx context.Context) {
+	list, err := a.o.Fleet.List(ctx)
+	if err != nil {
+		return
+	}
+	for _, fd := range list {
+		if !fd.Connected || !has(fd.Features, "net") {
+			continue
+		}
+		d := a.dev(fd.ID)
+		d.dmu.Lock()
+		was := d.connected
+		d.connected = true
+		d.dmu.Unlock()
+		a.mu.Lock()
+		_, ok := a.watched[fd.ID]
+		var wctx context.Context
+		if !ok {
+			var cancel context.CancelFunc
+			wctx, cancel = context.WithCancel(ctx)
+			a.watched[fd.ID] = cancel
+		}
+		a.mu.Unlock()
+		if !ok {
+			go a.watch(wctx, fd.ID)
+		} else if !was {
+			a.Connected(fd.ID)
+		}
+	}
+	for _, fd := range list {
+		if !fd.Connected {
+			d := a.dev(fd.ID)
+			d.dmu.Lock()
+			d.connected = false
+			d.dmu.Unlock()
+		}
+	}
+}
+
+func (a *Applier) unwatch(id string) {
+	a.mu.Lock()
+	if cancel, ok := a.watched[id]; ok {
+		cancel()
+		delete(a.watched, id)
+	}
+	a.mu.Unlock()
+}
+
+func (a *Applier) watch(ctx context.Context, id string) {
+	defer a.unwatch(id)
+	ch, cancel, err := a.o.Fleet.Subscribe(ctx, id)
+	if err != nil {
+		return
+	}
+	defer cancel()
+	a.Connected(id)
+	a.schedule(ctx, id)
+	go a.events(ctx, id)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			if ev.Name == deviceapi.EventNetUIDs {
+				a.UIDs(id, ev.Data)
+				a.schedule(ctx, id)
+			}
+		}
+	}
+}
+
+func (a *Applier) events(ctx context.Context, id string) {
+	if a.o.Sidecar == nil {
+		return
+	}
+	wait := time.Second
+	for ctx.Err() == nil {
+		c, err := a.o.Sidecar(ctx, id)
+		if err == nil {
+			err = c.NetEvents(ctx, func(ev traffic.Event) { a.Ingest(id, ev) })
+			if err == nil {
+				wait = time.Second
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, RetryMax)
+	}
+}
+
+func (a *Applier) retry(ctx context.Context) {
+	now := a.o.Now()
+	for _, id := range a.connectedIDs() {
+		d := a.dev(id)
+		d.dmu.Lock()
+		due := d.failures > 0 && !d.retryAt.After(now)
+		d.dmu.Unlock()
+		if due {
+			a.schedule(ctx, id)
+		}
+	}
+}
+
+func (a *Applier) poll(ctx context.Context) {
+	if a.o.Sidecar == nil {
+		return
+	}
+	for _, id := range a.connectedIDs() {
+		a.PollOne(ctx, id)
+	}
+}
+
+func (a *Applier) PollOne(ctx context.Context, id string) {
+	c, err := a.o.Sidecar(ctx, id)
+	if err != nil {
+		return
+	}
+	st, err := c.NetState(ctx)
+	if err != nil {
+		return
+	}
+	rec, err := a.o.Network.NetRecord(ctx, id)
+	if err != nil {
+		return
+	}
+	if st.Generation == 0 || st.Generation != rec.Applied {
+		a.Force(id)
+		a.schedule(ctx, id)
+	}
+}

@@ -1,0 +1,157 @@
+package netapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/netapply"
+	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/network"
+)
+
+type TestResult struct {
+	Exit   string `json:"exit"`
+	Wanted string `json:"wanted"`
+	Rule   string `json:"rule,omitempty"`
+	Index  int    `json:"index"`
+	Source string `json:"source" enum:"rule,app,default,uid"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type ApplyStatus struct {
+	Generation uint64    `json:"generation"`
+	Applied    uint64    `json:"applied"`
+	Error      string    `json:"error"`
+	Features   []string  `json:"features"`
+	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed"`
+	AppliedAt  time.Time `json:"appliedAt"`
+}
+
+type ExitView struct {
+	network.Exit
+	State       string              `json:"state" enum:"off,connecting,up,down"`
+	HandshakeAt *time.Time          `json:"handshakeAt,omitempty"`
+	RX          uint64              `json:"rx"`
+	TX          uint64              `json:"tx"`
+	LatencyMs   int64               `json:"latencyMs"`
+	Error       string              `json:"error,omitempty"`
+	Routes      []network.ExitRoute `json:"routes"`
+}
+
+func applyErr(err error) error {
+	switch {
+	case errors.Is(err, netapply.ErrNoPool), errors.Is(err, exits.ErrDown):
+		return huma.Error503ServiceUnavailable("exit-unavailable")
+	case errors.Is(err, exits.ErrUnknown):
+		return huma.Error404NotFound("no such connection")
+	case errors.Is(err, netplan.ErrConfig):
+		return huma.Error422UnprocessableEntity("the network plan cannot be compiled")
+	}
+	return invalid(err)
+}
+
+func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
+	op := operation
+	api.Register(s, op("net-rules-test", http.MethodPost, "/rules/test", "Which exit a connection would take", "network.read"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Device string     `json:"device" minLength:"1" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$"`
+				App    string     `json:"app" maxLength:"255"`
+				Host   string     `json:"host" maxLength:"253"`
+				Time   *time.Time `json:"time,omitempty"`
+			}
+		},
+		) (*struct{ Body TestResult }, error) {
+			c := netplan.Conn{UID: -1, Host: in.Body.Host}
+			if in.Body.App != "" {
+				c.Packages = []string{in.Body.App}
+			}
+			if addr, err := netip.ParseAddr(in.Body.Host); err == nil {
+				c.Addr, c.Host = addr, ""
+			}
+			if in.Body.Time != nil {
+				c.Time = *in.Body.Time
+			}
+			d, err := a.Test(ctx, in.Body.Device, c)
+			if err != nil {
+				return nil, applyErr(err)
+			}
+			return &struct{ Body TestResult }{Body: TestResult{Exit: d.Exit, Wanted: d.Wanted, Rule: d.Rule, Index: d.Index, Source: d.Source, Reason: d.Reason}}, nil
+		})
+	api.Register(s, op("net-exits", http.MethodGet, "/exits", "VPN connections with their health", "network.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []ExitView }, error) {
+			list, err := n.Exits(ctx)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			routes, err := n.ExitRoutes(ctx)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			health := map[string]exits.Health{}
+			for _, h := range a.Health() {
+				health[h.ID] = h
+			}
+			out := make([]ExitView, 0, len(list))
+			for _, e := range list {
+				v := ExitView{Exit: e, State: string(exits.Off), Routes: routes[e.ID]}
+				if v.Routes == nil {
+					v.Routes = []network.ExitRoute{}
+				}
+				if h, ok := health[e.ID]; ok {
+					v.State, v.RX, v.TX, v.LatencyMs, v.Error = string(h.State), h.RX, h.TX, h.Latency.Milliseconds(), h.Error
+					if !h.LastHandshake.IsZero() {
+						t := h.LastHandshake.UTC()
+						v.HandshakeAt = &t
+					}
+				}
+				v.Status = v.State
+				out = append(out, v)
+			}
+			return &struct{ Body []ExitView }{Body: out}, nil
+		})
+	api.Register(s, op("net-exit-probe", http.MethodPost, "/exits/{id}/probe", "Measure a VPN connection's latency", "network.write"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"64"`
+		},
+		) (*struct {
+			Body struct {
+				LatencyMs int64 `json:"latencyMs"`
+			}
+		}, error,
+		) {
+			if !exits.ValidID(in.ID) {
+				return nil, huma.Error404NotFound("no such connection")
+			}
+			d, err := a.Probe(ctx, in.ID)
+			if err != nil {
+				return nil, applyErr(err)
+			}
+			out := &struct {
+				Body struct {
+					LatencyMs int64 `json:"latencyMs"`
+				}
+			}{}
+			out.Body.LatencyMs = d.Milliseconds()
+			return out, nil
+		})
+	api.Register(s, op("net-apply-status", http.MethodGet, "/devices/{device}/status", "Whether a device runs the current network plan", "network.read"),
+		func(ctx context.Context, in *struct {
+			Device string `path:"device" maxLength:"64"`
+		},
+		) (*struct{ Body ApplyStatus }, error) {
+			st, err := a.Status(ctx, in.Device)
+			if err != nil {
+				return nil, applyErr(err)
+			}
+			return &struct{ Body ApplyStatus }{Body: ApplyStatus(st)}, nil
+		})
+	registerAppExit(s, n, a)
+}

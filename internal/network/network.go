@@ -26,11 +26,12 @@ type Service struct {
 	mu       sync.Mutex
 	cas      map[string]*traffic.CA
 	watchers []func(device string)
+	np       *plane
 }
 
 func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {
 	pins := traffic.NewPinning(now)
-	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), cas: map[string]*traffic.CA{}}
+	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), cas: map[string]*traffic.CA{}, np: newPlane()}
 	rows, err := q.ListTrafficPolicies(ctx)
 	if err != nil {
 		return nil, err
@@ -48,6 +49,7 @@ func (s *Service) Watch(f func(device string)) {
 }
 
 func (s *Service) changed(device string) {
+	s.np.invalidate()
 	s.mu.Lock()
 	ws := append([]func(string){}, s.watchers...)
 	s.mu.Unlock()

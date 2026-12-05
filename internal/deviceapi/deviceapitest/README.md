@@ -11,3 +11,4 @@ An in-process device protocol server with scripted state, used by tests and by t
 - Replies on one connection come in request order, as on a device.
 - Sound: the `audio` side socket answers an Opus request with a header (`OpusHead` as `deviceapitest.OpusHead`) and `State.AudioPackets` packets (5 by default) with growing timestamps, only when `audioOut` is in the features.
 - App settings: `apps.permissions[.set]`, `apps.enabled.set`, `apps.sizes`, `apps.access[.set]` behind their features; `SystemApp` (`app.popcan.system`) is refused like on a real device, fixed groups are `rejected`, levels outside `levels` are `bad_params`, overlay and unknown sources are `rejected` unless requested.
+- Network: `ServeNet(server, uids, available)` adds `net.uids`, `net.default.set` and a `net.state` with `available` and `default`; `Install` and `Remove` change the uid map and emit `net.uids`.
