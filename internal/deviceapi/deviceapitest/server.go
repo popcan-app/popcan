@@ -28,6 +28,7 @@ type State struct {
 	Tasks         []deviceapi.Task
 	UID           *uint32
 	SocketUID     *uint32
+	Ready         *bool
 	Isolated      []int
 }
 
@@ -95,7 +96,8 @@ func Default() State {
 	return State{
 		UID:       &uid,
 		SocketUID: &uid,
-		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid"},
+		Ready:     &t,
+		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready"},
 		Displays:  []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
 		Windows: []deviceapi.Window{{
 			WindowID: 1, Display: 0, Type: "application", Layer: 1, Bounds: []int{0, 0, 1080, 2400}, Package: "app.popcan.device", Focused: true, Active: true,
@@ -199,6 +201,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	s.mu.Lock()
 	features := slices.Clone(s.st.Features)
 	uid := s.st.UID
+	ready := s.st.Ready
 	s.conns[c] = struct{}{}
 	s.mu.Unlock()
 	defer func() {
@@ -209,6 +212,9 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	hello := map[string]any{"protocol": deviceapi.Protocol, "version": deviceapi.Version, "features": features}
 	if uid != nil {
 		hello["uid"] = *uid
+	}
+	if ready != nil {
+		hello["ready"] = *ready
 	}
 	if c.send(map[string]any{"event": "hello", "data": hello}) != nil {
 		return

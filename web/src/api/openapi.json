@@ -1462,6 +1462,9 @@
           "name": {
             "type": "string"
           },
+          "ready": {
+            "type": "boolean"
+          },
           "resources": {
             "$ref": "#/components/schemas/Resources"
           },
@@ -1486,6 +1489,7 @@
           "identity",
           "created",
           "connected",
+          "ready",
           "features"
         ],
         "type": "object"
@@ -1713,6 +1717,9 @@
           "location": {
             "$ref": "#/components/schemas/DeviceLocation"
           },
+          "ready": {
+            "type": "boolean"
+          },
           "rotation": {
             "type": "string"
           },
@@ -1784,11 +1791,16 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "ready": {
+            "description": "The device finished booting: apps, packages, contacts, calendar and display launches answer at once",
+            "type": "boolean"
           }
         },
         "required": [
           "connected",
-          "features"
+          "features",
+          "ready"
         ],
         "type": "object"
       },

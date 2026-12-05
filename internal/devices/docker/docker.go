@@ -56,6 +56,7 @@ type Config struct {
 	Image        string
 	SidecarImage string
 	Network      string
+	Uplink       string
 	ProcDevices  string
 	Self         string
 	SidecarPort  int
@@ -85,6 +86,9 @@ func (p *Provider) config(ctx context.Context) (Config, *engine) {
 	}
 	if c.Network == "" {
 		c.Network = "popcan-devices"
+	}
+	if c.Uplink == "" {
+		c.Uplink = "popcan-uplink"
 	}
 	if c.ProcDevices == "" {
 		c.ProcDevices = "/proc/devices"
@@ -286,21 +290,47 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 }
 
 func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error {
-	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, nil)
-	if errors.Is(err, errMissing) {
-		body := map[string]any{"Name": c.Network, "Driver": "bridge", "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
-		err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
-		if errors.Is(err, errConflict) {
-			err = nil
-		}
+	if err := p.network(ctx, e, c.Network, c.Network != c.Uplink); err != nil {
+		return err
 	}
-	if err != nil {
-		return mapErr(err)
+	if c.Uplink != c.Network {
+		if err := p.network(ctx, e, c.Uplink, false); err != nil {
+			return err
+		}
 	}
 	if c.Self != "" {
 		_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)
 	}
 	return nil
+}
+
+func (p *Provider) network(ctx context.Context, e *engine, name string, internal bool) error {
+	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(name), nil, nil, nil)
+	if errors.Is(err, errMissing) {
+		body := map[string]any{"Name": name, "Driver": "bridge", "Internal": internal, "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
+		err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
+		if errors.Is(err, errConflict) {
+			err = nil
+		}
+	}
+	return mapErr(err)
+}
+
+func (p *Provider) connectUplink(ctx context.Context, c Config, e *engine, a containerInfo) error {
+	if c.Uplink == c.Network {
+		return nil
+	}
+	if _, ok := a.NetworkSettings.Networks[c.Uplink]; ok {
+		return nil
+	}
+	if err := p.network(ctx, e, c.Uplink, false); err != nil {
+		return err
+	}
+	err := e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Uplink)+"/connect", nil, map[string]string{"Container": a.Name}, nil)
+	if errors.Is(err, errConflict) {
+		return nil
+	}
+	return mapErr(err)
 }
 
 func (p *Provider) createVolume(ctx context.Context, e *engine, name string, labels map[string]string) error {
@@ -342,6 +372,9 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 		return err
 	}
 	if err := p.createContainer(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder)); err != nil {
+		return err
+	}
+	if err := p.connectUplink(ctx, c, e, containerInfo{Name: androidName(m.ID)}); err != nil {
 		return err
 	}
 	return p.createContainer(ctx, e, sidecarName(m.ID), p.sidecarConfig(c, image, m))
@@ -520,6 +553,12 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	if a.State.Running {
 		if s, err := p.inspect(ctx, e, sidecarName(id)); err == nil && s.State.Running {
 			return nil
+		}
+	}
+	if !a.State.Running {
+		a.Name = androidName(id)
+		if err := p.connectUplink(ctx, c, e, a); err != nil {
+			return err
 		}
 	}
 	err = p.startContainer(ctx, e, androidName(id))

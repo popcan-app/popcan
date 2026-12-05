@@ -17,7 +17,12 @@ type Hello struct {
 	Version  int      `json:"version"`
 	Features []string `json:"features"`
 	UID      *uint32  `json:"uid,omitempty"`
+	Ready    *bool    `json:"ready,omitempty"`
 }
+
+const EventDeviceReady = "device.ready"
+
+func (h Hello) IsReady() bool { return h.Ready == nil || *h.Ready }
 
 func (h Hello) Has(feature string) bool { return slices.Contains(h.Features, feature) }
 

@@ -14,6 +14,7 @@ The device manager of `popcan server`. It keeps the `devices` table (migration `
 - `Counts` (total from the table, running from the last provider listing) feeds the shell status.
 - The system app's uid is pinned on the first connection where `hello.uid` equals the uid the sidecar saw serving `@popcan.device` (column `peer_uid`, migration `00063_device_peer.sql`, written once and never replaced). From then on every sidecar request carries it, and a socket served by any other uid is refused (`sidecar.ErrPeer`, logged without content); the events connection keeps retrying with backoff. Devices on images without `hello.uid` stay unpinned.
 - Once per connection, on devices with the `isolation` feature, the sidecar's port is registered with `net.isolation.set` so app uids cannot reach it; extra subnets are not set yet (docs/QUESTIONS.md).
+- `Device.Ready` is the device's `ready` flag: from the events connection's hello (images without the flag count as ready) and set by the `device.ready` event; calls to apps, packages, contacts, calendar and display launches before it are held by the device for up to 60 s.
 - `Device.Connected` and `Device.Features` come from the events connection's hello; callers gate optional device features on them.
 
 ## Tests

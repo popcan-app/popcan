@@ -22,14 +22,14 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 
 ## Verified end to end
 
-`go test -tags it ./internal/devices/docker/` against `ghcr.io/popcan-app/device:16` in a Linux VM with binderfs (2026-12-05): provider conformance (create, hostile specs, lifecycle with events and snapshots, update, delete) and a boot test that reaches the device API through the sidecar, creates a display, lists apps, launches one, takes screenshots and taps. One earlier run timed out waiting for the device API and did not reproduce in two later runs. Against device image 7c7b5ff the boot test also checks that the sidecar sees the system app's uid through SO_PEERCRED, that a pinned dial works and a wrong pin is refused, and that `net.isolation.set` guards the sidecar port.
+`go test -tags it ./internal/devices/docker/` against `ghcr.io/popcan-app/device:16` in a Linux VM with binderfs (2026-12-05): provider conformance (create, hostile specs, lifecycle with events and snapshots, update, delete) and a boot test that reaches the device API through the sidecar, creates a display, lists apps, launches one, takes screenshots and taps. One earlier run timed out waiting for the device API and did not reproduce in two later runs. Against device image 7c7b5ff the boot test also checks that the sidecar sees the system app's uid through SO_PEERCRED, that a pinned dial works and a wrong pin is refused, and that `net.isolation.set` guards the sidecar port. Against ad357a8 it runs with the internal management network plus the uplink, waits for `device.ready`, and taps with `wait:true` on a Popcan display showing Chromium.
 
 ## Next
 
-1. Use `ready` and `device.ready` from the device API instead of polling once the device image ships them; drop the `wait:false` fallback for taps on Popcan displays when the device fix lands.
-2. Translations: the pending namespaces in `web/src/i18n/pending` move to translations (it has none of their keys yet); then `t` can take the typed `MessageKey`.
-3. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
-4. Wire the agent's web content and sandbox backends in `internal/app/agent.go`.
-5. Use the kit pieces label 8e4de9a added instead of page-local markup: the Wallet views (LoyaltyCardStack, OfferCard, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, OrderDetail, PromoCodesPane), Home's ServerCard, WidgetLookMenu and AddWidgetTile, Panel, IconTile, DeviceChip, NotificationDetailHeader, AccessMatrix, RouteTestForm, and the Files dialogs.
+1. Translations: the pending namespaces in `web/src/i18n/pending` move to translations (it has none of their keys yet); then `t` can take the typed `MessageKey`.
+2. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
+3. Wire the agent's web content and sandbox backends in `internal/app/agent.go`.
+4. Use the kit pieces label 8e4de9a added instead of page-local markup: the Wallet views (LoyaltyCardStack, OfferCard, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, OrderDetail, PromoCodesPane), Home's ServerCard, WidgetLookMenu and AddWidgetTile, Panel, IconTile, DeviceChip, NotificationDetailHeader, AccessMatrix, RouteTestForm, and the Files dialogs.
+5. Device API wave 2: the `@popcan.screen` H.264 stream instead of screenshot polling, files, logs, app data and `web.*` page content for the agent; reopen browser windows on `browser.closed`.
 6. The `planned` rows in docs/COVERAGE.md, largest first: Files, Internet, Settings, Apps, Devices.
 7. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).

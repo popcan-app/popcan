@@ -9,6 +9,7 @@ var Builtin = []Def{
 	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices"},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices"},
 	{Key: "devices.network", Kind: String, Default: "popcan-devices", Group: "devices"},
+	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices"},
 	{Key: "devices.idleSleepMinutes", Kind: Int, Default: "30", Min: 0, Max: 1440, Group: "devices"},
 	{Key: "devices.cpuBudget", Kind: Int, Default: "0", Min: 0, Max: 1024, Group: "devices"},
 	{Key: "devices.memoryBudgetMiB", Kind: Int, Default: "0", Min: 0, Max: 1 << 20, Group: "devices"},

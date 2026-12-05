@@ -1,6 +1,6 @@
 # devices/docker
 
-The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`), so changes apply without a restart.
+The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`, `devices.uplinkNetwork`), so changes apply without a restart.
 
 ## What a device is
 
@@ -14,7 +14,7 @@ The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer) on
 
 Everything carries the labels `app.popcan.device` and `app.popcan.role`; the Android container also keeps the name, kind, creation time and identity, so the provider holds no state of its own.
 
-- The network `popcan-devices` is a plain bridge with a route out: it is the device's only interface, so it is also its uplink. When the server runs in a container, it connects itself to it (`Self`, the server's container id). `Device.Endpoint` is `http://<android IP on popcan-devices>:7300`.
+- Two networks per device (the device image's `managementNetworks`): `popcan-devices` is created as an internal bridge and carries the sidecar's port, and `popcan-uplink` is a routable bridge connected before the Android container first starts; Android takes the interface holding the default route as its uplink and treats every other network as management, guarded from app uids. A device created before the uplink existed is connected to it on its next start. Setting both to the same name keeps one routable bridge (the older layout). An existing `popcan-devices` created as a plain bridge stays as it is. When the server runs in a container, it connects itself to the management network (`Self`). `Device.Endpoint` is `http://<android IP on popcan-devices>:7300`.
 - When `devices.sidecarImage` is empty the sidecar uses the server's own image (read from the server's container); outside a container the setting is required.
 - Images are pulled on first use (`Create` can take minutes then).
 - If the host has no `/dev/dma_heap/system`, the first start fails; the provider then recreates the containers without it (label `app.popcan.dmaheap=off`) and starts again.
@@ -35,4 +35,4 @@ docker build -f images/popcan/Dockerfile -t popcan:it .
 POPCAN_IT_SIDECAR_IMAGE=popcan:it go test -tags it -count=1 -run IT -v ./internal/devices/docker/
 ```
 
-`POPCAN_IT_DEVICE_IMAGE` (default `ghcr.io/popcan-app/device:16`) and `POPCAN_IT_DOCKER_SOCKET` (default `/var/run/docker.sock`) override the defaults. The tests run on the host, which reaches the device network's addresses directly; they use the network `popcan-it` and ids starting with `it`.
+`POPCAN_IT_DEVICE_IMAGE` (default `ghcr.io/popcan-app/device:16`) and `POPCAN_IT_DOCKER_SOCKET` (default `/var/run/docker.sock`) override the defaults. The tests run on the host, which reaches the device network's addresses directly; they use the networks `popcan-it` (management) and `popcan-it-uplink` and ids starting with `it`.

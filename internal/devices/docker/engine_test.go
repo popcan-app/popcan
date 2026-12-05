@@ -30,6 +30,7 @@ type fakeEngine struct {
 	mu          sync.Mutex
 	images      map[string]bool
 	networks    map[string]bool
+	internal    map[string]bool
 	volumes     map[string]map[string]string
 	content     map[string]map[string]string
 	containers  map[string]*fakeContainer
@@ -41,7 +42,7 @@ type fakeEngine struct {
 }
 
 func newFakeEngine() *fakeEngine {
-	return &fakeEngine{images: map[string]bool{}, networks: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+	return &fakeEngine{images: map[string]bool{}, networks: map[string]bool{}, internal: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
 }
 
 func (f *fakeEngine) emit(c *fakeContainer, action string) {
@@ -121,11 +122,8 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Internal bool
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
-		if b.Internal {
-			fail(w, 500, "test: devices need egress on their only network")
-			return
-		}
 		f.networks[b.Name] = true
+		f.internal[b.Name] = b.Internal
 		writeJSON(w, 201, map[string]string{"Id": b.Name})
 	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/connect"):
 		n := strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/connect")
@@ -248,6 +246,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		}
 		if f.failDMAHeap && slices.ContainsFunc(c.Config.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {
 			fail(w, 500, `error gathering device information while adding custom device "/dev/dma_heap/system": no such file or directory`)
+			return
+		}
+		if c.Config.Labels[labelRole] == roleAndroid && !slices.ContainsFunc(slices.Collect(maps.Keys(c.IPs)), func(n string) bool { return !f.internal[n] }) {
+			fail(w, 500, "test: devices need a routable network for egress")
 			return
 		}
 		if target, ok := strings.CutPrefix(c.Config.HostConfig.NetworkMode, "container:"); ok {

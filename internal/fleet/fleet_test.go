@@ -350,3 +350,38 @@ func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {
 		t.Fatalf("impostor socket: %v", err)
 	}
 }
+
+func TestReadyFollowsHelloAndEvent(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.p.SetInitial(func() deviceapitest.State {
+		st := deviceapitest.Default()
+		f := false
+		st.Ready = &f
+		return st
+	})
+	d := e.create(t)
+	if err := e.m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.m.Get(ctx, d.ID)
+	for wait := time.Now().Add(5 * time.Second); !got.Connected && time.Now().Before(wait); {
+		time.Sleep(10 * time.Millisecond)
+		got, _ = e.m.Get(ctx, d.ID)
+	}
+	if !got.Connected || got.Ready {
+		t.Fatalf("booting device: %+v", got)
+	}
+	e.p.Device(d.ID).Emit(deviceapi.EventDeviceReady, map[string]any{})
+	deadline := time.Now().Add(5 * time.Second)
+	for !got.Ready && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		got, _ = e.m.Get(ctx, d.ID)
+	}
+	if !got.Ready {
+		t.Fatal("device.ready did not mark the device ready")
+	}
+}

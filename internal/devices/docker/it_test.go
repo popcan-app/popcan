@@ -31,7 +31,7 @@ func itProvider(t *testing.T) *Provider {
 	}
 	sock := os.Getenv("POPCAN_IT_DOCKER_SOCKET")
 	return New(func(context.Context) Config {
-		return Config{Socket: sock, Image: img, SidecarImage: sc, Network: "popcan-it"}
+		return Config{Socket: sock, Image: img, SidecarImage: sc, Network: "popcan-it", Uplink: "popcan-it-uplink"}
 	}, nil)
 }
 
@@ -102,32 +102,22 @@ func TestITBootAndDrive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var apps []deviceapi.App
-	for {
-		apps, err = dc.Apps(ctx, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(apps) > 0 {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal("no apps after boot")
-		case <-time.After(3 * time.Second):
+	if !dc.Hello().IsReady() {
+		for ready := false; !ready; {
+			select {
+			case ev := <-dc.Events():
+				ready = ev.Name == deviceapi.EventDeviceReady
+			case <-ctx.Done():
+				t.Fatal("no device.ready")
+			}
 		}
 	}
-	launch := ""
-	for _, a := range apps {
-		if a.Activity != "" && (launch == "" || a.Package == "com.android.settings") {
-			launch = a.Package
-		}
+	apps, err := dc.Apps(ctx, true)
+	if err != nil || len(apps) == 0 {
+		t.Fatalf("apps after ready: %d %v", len(apps), err)
 	}
-	t.Logf("apps: %d, launching %q", len(apps), launch)
-	if launch == "" {
-		launch = "com.android.settings"
-	}
-	if _, err := dc.Launch(ctx, deviceapi.LaunchRequest{Display: disp.ID, Package: launch}); err != nil {
+	t.Logf("apps: %d", len(apps))
+	if _, err := dc.Launch(ctx, deviceapi.LaunchRequest{Display: disp.ID, Package: "org.chromium.chrome", URL: "about:blank"}); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(3 * time.Second)
@@ -142,10 +132,7 @@ func TestITBootAndDrive(t *testing.T) {
 		t.Logf("display 0 screenshot: %s (D-11)", deviceapi.Code(err))
 	}
 	if err := dc.Tap(ctx, disp.ID, 360, 640, true); err != nil {
-		t.Logf("tap with wait on a Popcan display: %s", deviceapi.Code(err))
-		if err := dc.Tap(ctx, disp.ID, 360, 640, false); err != nil {
-			t.Fatal(err)
-		}
+		t.Fatalf("tap with wait on a Popcan display: %s", deviceapi.Code(err))
 	}
 	if _, err := dc.Tree(ctx, &disp.ID, true); err != nil {
 		t.Fatal(err)

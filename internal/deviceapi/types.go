@@ -235,6 +235,7 @@ type BatteryState struct {
 }
 
 type DeviceState struct {
+	Ready    *bool         `json:"ready,omitempty"`
 	Location *Location     `json:"location,omitempty"`
 	Battery  *BatteryState `json:"battery,omitempty"`
 	Rotation Rotation      `json:"rotation,omitempty"`

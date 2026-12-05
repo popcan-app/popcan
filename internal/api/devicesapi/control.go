@@ -36,6 +36,7 @@ type NotificationPath struct {
 type Health struct {
 	Connected bool     `json:"connected"`
 	Features  []string `json:"features"`
+	Ready     bool     `json:"ready" doc:"The device finished booting: apps, packages, contacts, calendar and display launches answer at once"`
 }
 
 func unsupportedMain(display int, err error) error {
@@ -115,7 +116,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			return &struct{ Body Health }{Body: Health{Connected: d.Connected, Features: d.Features}}, nil
+			return &struct{ Body Health }{Body: Health{Connected: d.Connected, Ready: d.Ready, Features: d.Features}}, nil
 		})
 
 	registerList(s, h, "devices-displays-list", "/api/v1/devices/{id}/displays", "List displays", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Display, error) {
