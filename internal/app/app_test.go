@@ -57,14 +57,14 @@ func TestSetupFlowOverHTTP(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("settings: %d", res.StatusCode)
 	}
-	req, _ = http.NewRequest(http.MethodPut, srv.URL+"/api/v1/settings/appearance.theme", strings.NewReader(`{"value":"dark"}`))
+	req, _ = http.NewRequest(http.MethodPut, srv.URL+"/api/v1/settings/appearance.look", strings.NewReader(`{"value":"grape"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(cookie)
 	res, _ = c.Do(req)
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("cookie write without csrf header: %d", res.StatusCode)
 	}
-	req, _ = http.NewRequest(http.MethodPut, srv.URL+"/api/v1/settings/appearance.theme", strings.NewReader(`{"value":"dark"}`))
+	req, _ = http.NewRequest(http.MethodPut, srv.URL+"/api/v1/settings/appearance.look", strings.NewReader(`{"value":"grape"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Popcan", "1")
 	req.AddCookie(cookie)

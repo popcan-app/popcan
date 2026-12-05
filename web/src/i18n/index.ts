@@ -1,20 +1,43 @@
 import { IntlMessageFormat, type PrimitiveType } from "intl-messageformat"
 import vendored from "../../vendor/translations/messages.json"
 import meta from "../../vendor/translations/locales/meta.json"
+import achievements from "./pending/achievements.json"
 import app from "./pending/app.json"
 import apps from "./pending/apps.json"
 import auth from "./pending/auth.json"
+import backups from "./pending/backups.json"
+import calendar from "./pending/calendar.json"
 import commands from "./pending/commands.json"
+import contacts from "./pending/contacts.json"
 import devices from "./pending/devices.json"
+import home from "./pending/home.json"
 import inbox from "./pending/inbox.json"
+import settings from "./pending/settings.json"
 import stash from "./pending/stash.json"
+import support from "./pending/support.json"
 import wallet from "./pending/wallet.json"
 
 type Messages = Record<string, string>
 
 export const locale: string = meta.source
 
-const pending: Record<string, Messages> = { app, apps, auth, commands, devices, inbox, stash, wallet }
+const pending: Record<string, Messages> = {
+  achievements,
+  app,
+  apps,
+  auth,
+  backups,
+  calendar,
+  commands,
+  contacts,
+  devices,
+  home,
+  inbox,
+  settings,
+  stash,
+  support,
+  wallet,
+}
 
 const messages: Messages = {}
 for (const [ns, file] of Object.entries(pending)) {
