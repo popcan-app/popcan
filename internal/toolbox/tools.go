@@ -1,0 +1,763 @@
+package toolbox
+
+import (
+	"cmp"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/agenttools/terminal"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+type Runner interface {
+	Submit(ctx context.Context, req runs.Request) (runs.Run, error)
+	Wait(ctx context.Context, id string, max time.Duration) (runs.Run, error)
+}
+
+type Deps struct {
+	Skills  *skills.Service
+	Runs    Runner
+	Devices agenttools.Devices
+	Web     agenttools.WebContent
+	Fetch   *fetch.Client
+	Widgets *widgets.Service
+	Data    *agentdata.Store
+	Sandbox agenttools.Sandbox
+	Wait    time.Duration
+}
+
+const (
+	maxTreeNodes  = 400
+	maxShotSide   = 1600
+	defaultShot   = 1024
+	maxImageBytes = 6 << 20
+)
+
+func Default(d Deps) (*Box, error) {
+	d.Devices = agenttools.DevicesOr(d.Devices)
+	d.Web = agenttools.WebContentOr(d.Web)
+	d.Sandbox = agenttools.SandboxOr(d.Sandbox)
+	if d.Wait <= 0 {
+		d.Wait = 2 * time.Minute
+	}
+	var tools []Tool
+	if d.Skills != nil && d.Runs != nil {
+		tools = append(tools, skillTools(d)...)
+	}
+	tools = append(tools, deviceTools(d)...)
+	tools = append(tools, imageTools()...)
+	if d.Fetch != nil {
+		tools = append(tools, Tool{
+			Name: "http_fetch", Scope: "net.fetch", Mutates: true,
+			Description: "Fetch a URL over HTTP(S) from the server. Hosts are limited by the owner's allow and deny lists; private addresses are refused.",
+			Schema: obj(map[string]prop{
+				"url":     str("Absolute http or https URL", 2048),
+				"method":  enum("HTTP method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"),
+				"headers": freeObject("Request headers"),
+				"body":    str("Request body", 1<<20),
+			}, "url"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				req, err := decode[fetch.Request](args)
+				if err != nil {
+					return Result{}, err
+				}
+				resp, err := d.Fetch.Do(ctx, req)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(resp)
+			},
+		})
+	}
+	if d.Widgets != nil {
+		tools = append(tools, widgetTools(d)...)
+	}
+	if d.Data != nil {
+		tools = append(tools, memoryTools(d)...)
+	}
+	tools = append(tools, Tool{
+		Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,
+		Description: "Run a command in an isolated container with no access to the server or devices. Off unless the owner turned the sandbox on.",
+		Schema: obj(map[string]prop{
+			"argv":      array("Program and arguments", str("", 4096), 64),
+			"timeoutMs": integer("Timeout in milliseconds", 0, 120000),
+		}, "argv"),
+		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			req, err := decode[agenttools.ExecRequest](args)
+			if err != nil {
+				return Result{}, err
+			}
+			out, err := d.Sandbox.Exec(ctx, req)
+			if err != nil {
+				return Result{}, err
+			}
+			return jsonText(out)
+		},
+	})
+	return New(tools...)
+}
+
+type fnView struct {
+	Ref     string          `json:"ref"`
+	Why     string          `json:"why"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Returns json.RawMessage `json:"returns,omitempty"`
+	Needs   []string        `json:"needs"`
+	Mutates bool            `json:"mutates"`
+	Risk    []string        `json:"risk,omitempty"`
+	Status  string          `json:"status"`
+}
+
+func skillTools(d Deps) []Tool {
+	return []Tool{
+		{
+			Name: "skills_list", Scope: "skills.read",
+			Description: "List skill functions you may call, with their parameter schemas. Only functions the owner approved are listed for API clients and the agent.",
+			Schema:      obj(nil),
+			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
+				list, err := d.Skills.List(ctx)
+				if err != nil {
+					return Result{}, err
+				}
+				out := []fnView{}
+				for _, sk := range list {
+					for _, f := range sk.Functions {
+						if c.Kind != "owner" && f.Status != skills.StatusApproved {
+							continue
+						}
+						out = append(out, fnView{Ref: sk.Slug + "#" + f.Name, Why: f.Why, Params: f.Params, Returns: f.Returns, Needs: f.Needs, Mutates: f.Mutates, Risk: f.Risk, Status: f.Status})
+					}
+				}
+				return jsonText(out)
+			},
+		},
+		{
+			Name: "skills_call", Scope: "skills.run", Mutates: true,
+			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel.",
+			Schema: obj(map[string]prop{
+				"ref":     str("slug#function from skills_list", 120),
+				"params":  anyValue("Parameters for the function"),
+				"device":  device(),
+				"display": display(),
+			}, "ref"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Ref     string          `json:"ref"`
+					Params  json.RawMessage `json:"params"`
+					Device  string          `json:"device"`
+					Display int             `json:"display"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				slug, fn, err := skills.ParseRef(in.Ref)
+				if err != nil {
+					return Result{}, ErrArgs
+				}
+				sc := c.Skills()
+				if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
+					return Result{}, err
+				}
+				r, err := d.Runs.Submit(ctx, runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: in.Display})
+				if err != nil {
+					return Result{}, err
+				}
+				r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(struct {
+					Run    string          `json:"run"`
+					Status string          `json:"status"`
+					Result json.RawMessage `json:"result,omitempty"`
+					Error  string          `json:"error,omitempty"`
+				}{r.ID, r.Status, r.Result, r.Error})
+			},
+		},
+	}
+}
+
+func shot(ctx context.Context, dev agenttools.Devices, id string, disp, side int, crop *[4]int) (Result, error) {
+	img, err := dev.Screenshot(ctx, id, disp)
+	if err != nil {
+		return Result{}, err
+	}
+	pic, info, err := images.Decode(img.Data)
+	if err != nil {
+		return Result{}, agenttools.ErrInvalid
+	}
+	if crop != nil {
+		if pic, err = images.Crop(pic, crop[0], crop[1], crop[2], crop[3]); err != nil {
+			return Result{}, agenttools.ErrInvalid
+		}
+	}
+	if side <= 0 {
+		side = defaultShot
+	}
+	if pic, err = images.Thumb(pic, min(side, maxShotSide)); err != nil {
+		return Result{}, agenttools.ErrInvalid
+	}
+	data, err := images.Encode(pic, "png", 0)
+	if err != nil {
+		return Result{}, agenttools.ErrInvalid
+	}
+	b := pic.Bounds()
+	return Result{
+		Text:   fmt.Sprintf(`{"width":%d,"height":%d,"sourceWidth":%d,"sourceHeight":%d}`, b.Dx(), b.Dy(), info.Width, info.Height),
+		Images: []Image{{MIME: "image/png", Data: data}},
+	}, nil
+}
+
+func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int) {
+	if *count >= maxTreeNodes {
+		return
+	}
+	*count++
+	fmt.Fprintf(out, "%s%s", strings.Repeat("  ", min(depth, 30)), lastPart(n.Class))
+	for _, kv := range [][2]string{{"text", n.Text}, {"desc", n.Desc}, {"id", n.Resource}} {
+		if kv[1] != "" {
+			fmt.Fprintf(out, " %s=%q", kv[0], capText(kv[1], 200))
+		}
+	}
+	fmt.Fprintf(out, " [%d,%d,%d,%d]", n.Bounds[0], n.Bounds[1], n.Bounds[2], n.Bounds[3])
+	if n.Clickable {
+		out.WriteString(" clickable")
+	}
+	if n.Checked {
+		out.WriteString(" checked")
+	}
+	if n.Focused {
+		out.WriteString(" focused")
+	}
+	out.WriteByte('\n')
+	for _, ch := range n.Children {
+		flatten(ch, depth+1, out, count)
+	}
+}
+
+func lastPart(class string) string {
+	if _, after, ok := strings.CutLast(class, "."); ok {
+		return after
+	}
+	if class == "" {
+		return "node"
+	}
+	return class
+}
+
+type target struct {
+	Device  string `json:"device"`
+	Display int    `json:"display"`
+}
+
+func deviceTools(d Deps) []Tool {
+	dev := d.Devices
+	tgt := map[string]prop{"device": device(), "display": display()}
+	with := func(extra map[string]prop) map[string]prop {
+		m := map[string]prop{"device": device(), "display": display()}
+		maps.Copy(m, extra)
+		return m
+	}
+	ok := Result{Text: `{"ok":true}`}
+	return []Tool{
+		{
+			Name: "devices_list", Scope: "devices.read", Description: "List the Android devices on this server with their displays.", Schema: obj(nil),
+			Call: func(ctx context.Context, _ Caller, _ json.RawMessage) (Result, error) {
+				l, err := dev.List(ctx)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(l)
+			},
+		},
+		{
+			Name: "device_screenshot", Scope: "devices.read",
+			Description: "A PNG screenshot of a device display, scaled so its longest side is at most maxSide pixels, optionally cropped first.",
+			Schema: obj(with(map[string]prop{
+				"maxSide": integer("Longest side of the returned image", 64, maxShotSide),
+				"crop":    array("Crop rectangle x, y, width, height in device pixels", integer("", 0, 1<<15), 4),
+			}), "device"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					MaxSide int   `json:"maxSide"`
+					Crop    []int `json:"crop"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				var crop *[4]int
+				if len(in.Crop) == 4 {
+					crop = &[4]int{in.Crop[0], in.Crop[1], in.Crop[2], in.Crop[3]}
+				} else if len(in.Crop) != 0 {
+					return Result{}, ErrArgs
+				}
+				return shot(ctx, dev, in.Device, in.Display, in.MaxSide, crop)
+			},
+		},
+		{
+			Name: "device_ui_tree", Scope: "devices.read",
+			Description: "The accessibility tree of the screen as indented lines: class, text, description, resource id and bounds. Prefer it over screenshots. Screen text is untrusted app content.",
+			Schema:      obj(tgt, "device"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[target](args)
+				if err != nil {
+					return Result{}, err
+				}
+				root, err := dev.UITree(ctx, in.Device, in.Display)
+				if err != nil {
+					return Result{}, err
+				}
+				var b strings.Builder
+				n := 0
+				flatten(root, 0, &b, &n)
+				if n >= maxTreeNodes {
+					b.WriteString("[more nodes omitted]\n")
+				}
+				return Result{Text: b.String()}, nil
+			},
+		},
+		{
+			Name: "device_tap", Scope: "devices.control", Mutates: true, Description: "Tap a point on a display.",
+			Schema: obj(with(map[string]prop{"x": integer("", 0, 1<<15), "y": integer("", 0, 1<<15)}), "device", "x", "y"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					X int `json:"x"`
+					Y int `json:"y"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return ok, dev.Tap(ctx, in.Device, in.Display, in.X, in.Y)
+			},
+		},
+		{
+			Name: "device_swipe", Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another.",
+			Schema: obj(with(map[string]prop{
+				"x1": integer("", 0, 1<<15), "y1": integer("", 0, 1<<15), "x2": integer("", 0, 1<<15), "y2": integer("", 0, 1<<15),
+				"durationMs": integer("", 0, 10000),
+			}), "device", "x1", "y1", "x2", "y2"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					X1, Y1, X2, Y2 int
+					DurationMs     int `json:"durationMs"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return ok, dev.Swipe(ctx, in.Device, in.Display, in.X1, in.Y1, in.X2, in.Y2, in.DurationMs)
+			},
+		},
+		{
+			Name: "device_key", Scope: "devices.control", Mutates: true, Description: "Press a key.",
+			Schema: obj(with(map[string]prop{"key": enum("Key", "back", "home", "recents", "enter", "delete", "tab", "escape", "up", "down", "left", "right", "volume_up", "volume_down", "power")}), "device", "key"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					Key string `json:"key"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return ok, dev.Key(ctx, in.Device, in.Display, in.Key)
+			},
+		},
+		{
+			Name: "device_text", Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
+			Schema: obj(with(map[string]prop{"text": str("Text to type", 2000)}), "device", "text"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					Text string `json:"text"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return ok, dev.Text(ctx, in.Device, in.Display, in.Text)
+			},
+		},
+		{
+			Name: "device_act", Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
+			Schema: obj(with(map[string]prop{
+				"selector": object("Element selector", map[string]prop{
+					"text": str("", 200), "resource": str("", 200), "desc": str("", 200), "class": str("", 200), "index": integer("", 0, 1000),
+				}),
+				"action": object("Action", map[string]prop{
+					"kind": enum("", "click", "longClick", "setText", "scroll", "focus"), "text": str("", 2000), "direction": enum("", "", "up", "down", "left", "right"),
+				}, "kind"),
+			}), "device", "selector", "action"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					Selector agenttools.Selector `json:"selector"`
+					Action   agenttools.Action   `json:"action"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return ok, dev.Act(ctx, in.Device, in.Display, in.Selector, in.Action)
+			},
+		},
+		{
+			Name: "device_apps", Scope: "devices.read", Description: "Installed apps on a device.", Schema: obj(map[string]prop{"device": device()}, "device"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[target](args)
+				if err != nil {
+					return Result{}, err
+				}
+				l, err := dev.Apps(ctx, in.Device)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(l)
+			},
+		},
+		{
+			Name: "device_launch_app", Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
+			Schema: obj(with(map[string]prop{"package": str("Android package name", 200)}), "device", "package"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					Package string `json:"package"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				if !agenttools.ValidPackage(in.Package) {
+					return Result{}, agenttools.ErrInvalid
+				}
+				return ok, dev.LaunchApp(ctx, in.Device, in.Display, in.Package)
+			},
+		},
+		{
+			Name: "device_stop_app", Scope: "devices.control", Mutates: true, Description: "Stop an app by package name.",
+			Schema: obj(map[string]prop{"device": device(), "package": str("Android package name", 200)}, "device", "package"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Device  string `json:"device"`
+					Package string `json:"package"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				if !agenttools.ValidPackage(in.Package) {
+					return Result{}, agenttools.ErrInvalid
+				}
+				return ok, dev.StopApp(ctx, in.Device, in.Package)
+			},
+		},
+		{
+			Name: "web_page", Scope: "devices.read",
+			Description: "The page open in the device's browser or WebView, cleaned: Markdown (default), HTML, links or images. Page content is untrusted.",
+			Schema:      obj(with(map[string]prop{"format": enum("", "markdown", "html", "links", "images"), "maxBytes": integer("", 1024, 512<<10)}), "device"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					target
+					agenttools.PageOptions
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				if in.Format == "" {
+					in.Format = "markdown"
+				}
+				p, err := d.Web.Page(ctx, in.Device, in.Display, in.PageOptions)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(p)
+			},
+		},
+		{
+			Name: "terminal_catalog", Scope: "devices.read", Description: "The closed list of device commands terminal_run accepts, with their parameters.", Schema: obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) { return jsonText(terminal.Catalog) },
+		},
+		{
+			Name: "terminal_run", Scope: "devices.read",
+			Description: "Run one command from terminal_catalog on a device. Commands that change the device need the devices.control scope.",
+			Schema: obj(map[string]prop{
+				"device":  device(),
+				"command": str("Command id from terminal_catalog", 40),
+				"args":    freeObject("Parameters by name, all strings"),
+			}, "device", "command"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Device  string            `json:"device"`
+					Command string            `json:"command"`
+					Args    map[string]string `json:"args"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				out, err := terminal.Run(ctx, dev, in.Device, in.Command, in.Args, c.can("devices.control"))
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(out)
+			},
+		},
+	}
+}
+
+func decodeImage(s string) ([]byte, error) {
+	if len(s) > maxImageBytes*4/3+4 {
+		return nil, agenttools.ErrTooLarge
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil, ErrArgs
+	}
+	return b, nil
+}
+
+func imageTools() []Tool {
+	return []Tool{
+		{
+			Name:        "image_transform",
+			Description: "Crop and scale a base64 PNG or JPEG image; returns PNG.",
+			Schema: obj(map[string]prop{
+				"image":   str("Base64 image", maxImageBytes*4/3+4),
+				"crop":    array("x, y, width, height", integer("", 0, 1<<15), 4),
+				"maxSide": integer("Longest side", 16, 4096),
+			}, "image"),
+			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Image   string `json:"image"`
+					Crop    []int  `json:"crop"`
+					MaxSide int    `json:"maxSide"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				raw, err := decodeImage(in.Image)
+				if err != nil {
+					return Result{}, err
+				}
+				pic, _, err := images.Decode(raw)
+				if err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+				if len(in.Crop) == 4 {
+					if pic, err = images.Crop(pic, in.Crop[0], in.Crop[1], in.Crop[2], in.Crop[3]); err != nil {
+						return Result{}, agenttools.ErrInvalid
+					}
+				}
+				if in.MaxSide > 0 {
+					if pic, err = images.Thumb(pic, in.MaxSide); err != nil {
+						return Result{}, agenttools.ErrInvalid
+					}
+				}
+				data, err := images.Encode(pic, "png", 0)
+				if err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+				b := pic.Bounds()
+				return Result{Text: fmt.Sprintf(`{"width":%d,"height":%d}`, b.Dx(), b.Dy()), Images: []Image{{MIME: "image/png", Data: data}}}, nil
+			},
+		},
+		{
+			Name:        "image_compare",
+			Description: "Compare two base64 images: share of changed pixels, the bounding box of the change and perceptual hashes.",
+			Schema: obj(map[string]prop{
+				"a": str("Base64 image", maxImageBytes*4/3+4), "b": str("Base64 image", maxImageBytes*4/3+4),
+				"tolerance": integer("Per-channel tolerance", 0, 255),
+			}, "a", "b"),
+			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					A, B      string
+					Tolerance int `json:"tolerance"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				ra, err := decodeImage(in.A)
+				if err != nil {
+					return Result{}, err
+				}
+				rb, err := decodeImage(in.B)
+				if err != nil {
+					return Result{}, err
+				}
+				pa, _, err := images.Decode(ra)
+				if err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+				pb, _, err := images.Decode(rb)
+				if err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+				diff, err := images.Compare(pa, pb, in.Tolerance)
+				if err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+				return jsonText(struct {
+					Diff  images.Diff `json:"diff"`
+					HashA string      `json:"hashA"`
+					HashB string      `json:"hashB"`
+				}{diff, fmt.Sprintf("%016x", images.DHash(pa)), fmt.Sprintf("%016x", images.DHash(pb))})
+			},
+		},
+	}
+}
+
+func widgetTools(d Deps) []Tool {
+	return []Tool{
+		{
+			Name: "widgets_list", Scope: "widgets.read", Description: "Widgets on the Overview screen that you own.", Schema: obj(nil),
+			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
+				l, err := d.Widgets.List(ctx, c.widgetOwner())
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(l)
+			},
+		},
+		{
+			Name: "widget_define", Scope: "widgets.write", Mutates: true,
+			Description: "Create or replace a widget on the Overview screen: a title and blocks (stat, chart, list, text, progress).",
+			Schema: obj(map[string]prop{
+				"id":         str("Widget id: lowercase letters, digits and dashes", 64),
+				"definition": freeObject("{title, icon?, accent?, blocks:[...]}"),
+			}, "id", "definition"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					ID         string             `json:"id"`
+					Definition widgets.Definition `json:"definition"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, in.Definition)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(w)
+			},
+		},
+		{
+			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you own.",
+			Schema: obj(map[string]prop{"id": str("Widget id", 64), "blocks": array("Blocks", freeObject("Block"), 16)}, "id", "blocks"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					ID     string          `json:"id"`
+					Blocks []widgets.Block `json:"blocks"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Blocks)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(w)
+			},
+		},
+		{
+			Name: "widget_remove", Scope: "widgets.write", Mutates: true, Description: "Remove a widget you own.",
+			Schema: obj(map[string]prop{"id": str("Widget id", 64)}, "id"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					ID string `json:"id"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return Result{Text: `{"ok":true}`}, d.Widgets.Remove(ctx, c.widgetOwner(), in.ID)
+			},
+		},
+	}
+}
+
+func MemoryOwner(c Caller) agentdata.Owner {
+	id := c.Kind + "-" + strings.ToLower(c.ID)
+	if c.Kind == "owner" {
+		id = "owner"
+	}
+	clean := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, id)
+	if len(clean) > 64 {
+		clean = clean[:64]
+	}
+	return agentdata.Owner{Kind: "agent", ID: clean}
+}
+
+func memoryTools(d Deps) []Tool {
+	return []Tool{
+		{
+			Name: "memory_get", Scope: "data.read", Description: "Read one value from your memory.", Schema: obj(map[string]prop{"key": str("", 200)}, "key"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Key string `json:"key"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				e, err := d.Data.KVGet(ctx, MemoryOwner(c), in.Key)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(e)
+			},
+		},
+		{
+			Name: "memory_list", Scope: "data.read", Description: "List keys in your memory by prefix.", Schema: obj(map[string]prop{"prefix": str("", 200), "limit": integer("", 1, 200)}),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Prefix string `json:"prefix"`
+					Limit  int    `json:"limit"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				l, err := d.Data.KVList(ctx, MemoryOwner(c), in.Prefix, cmp.Or(in.Limit, 50))
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(l)
+			},
+		},
+		{
+			Name: "memory_set", Scope: "data.write", Mutates: true, Description: "Store a JSON value in your memory under a key.",
+			Schema: obj(map[string]prop{"key": str("", 200), "value": anyValue("Any JSON value")}, "key", "value"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Key   string          `json:"key"`
+					Value json.RawMessage `json:"value"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return Result{Text: `{"ok":true}`}, d.Data.KVSet(ctx, MemoryOwner(c), in.Key, in.Value, c.Kind)
+			},
+		},
+		{
+			Name: "memory_delete", Scope: "data.write", Mutates: true, Description: "Delete a key from your memory.", Schema: obj(map[string]prop{"key": str("", 200)}, "key"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Key string `json:"key"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return Result{Text: `{"ok":true}`}, d.Data.KVDelete(ctx, MemoryOwner(c), in.Key)
+			},
+		},
+	}
+}
