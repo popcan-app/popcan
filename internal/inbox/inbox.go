@@ -382,7 +382,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 			_ = json.Unmarshal([]byte(prev.Thread), &old)
 			merged := mergeThread(old, thread, title, body, n.Reply)
 			reopen := int64(0)
-			if len(merged) == 0 || !merged[len(merged)-1].Out {
+			if gainedIncoming(old, merged) || (len(merged) == 0 && (prev.Title != title || prev.Body != body)) {
 				reopen = 1
 			}
 			return prev.ID, s.q.InboxUpdateNotification(ctx, db.InboxUpdateNotificationParams{
@@ -419,6 +419,14 @@ func cleanThread(in []InboxMessage) []InboxMessage {
 		out = append(out, InboxMessage{Out: m.Out, Sender: textcap.Line(m.Sender, maxTitle), Text: text})
 	}
 	return out
+}
+
+func gainedIncoming(old, merged []InboxMessage) bool {
+	if len(merged) == 0 {
+		return false
+	}
+	last := merged[len(merged)-1]
+	return !last.Out && (len(old) == 0 || old[len(old)-1] != last)
 }
 
 func mergeThread(old, fresh []InboxMessage, title, body string, reply bool) []InboxMessage {

@@ -384,11 +384,12 @@ func TestNotificationUpdatesInPlace(t *testing.T) {
 		{"echo of the reply keeps it answered", withThread(base, msg(false, "Mira", "Dinner tonight?"), msg(true, "", "Yes, 19:00")), true, 2, false, false},
 		{"a new incoming message reopens it", withThread(base, msg(false, "Mira", "Dinner tonight?"), msg(true, "", "Yes, 19:00"), msg(false, "Mira", "Great!")), true, 3, true, true},
 		{"no device thread appends the body", withBody(base, "See you"), true, 4, true, true},
-		{"the same body again adds nothing", withBody(base, "See you"), true, 4, true, true},
+		{"the same body again adds nothing and keeps it read", withBody(base, "See you"), true, 4, true, false},
 		{"another device is its own item", Notification{DeviceID: "d2", App: "net.example.chat", Key: "k1", Title: "Mira", Body: "Hi", Reply: true}, false, 1, true, true},
 	}
 	for _, tc := range cases {
 		c.add(time.Second)
+		_ = s.MarkRead(ctx, id)
 		got, err := s.Notify(ctx, tc.n)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
@@ -399,6 +400,20 @@ func TestNotificationUpdatesInPlace(t *testing.T) {
 		it, _ := s.Get(ctx, got)
 		if len(it.Thread) != tc.thread || it.NeedsYou != tc.needsYou || it.Unread != tc.unread {
 			t.Fatalf("%s: thread %d needs %v unread %v", tc.name, len(it.Thread), it.NeedsYou, it.Unread)
+		}
+	}
+	plain := Notification{DeviceID: "d1", App: "net.example.parcel", Key: "p1", Title: "Parcel", Body: "Out for delivery"}
+	pid, _ := s.Notify(ctx, plain)
+	for _, step := range []struct {
+		body   string
+		unread bool
+	}{{"Out for delivery", false}, {"Delivered", true}} {
+		_ = s.MarkRead(ctx, pid)
+		if got, _ := s.Notify(ctx, withBody(plain, step.body)); got != pid {
+			t.Fatal("plain notification not updated in place")
+		}
+		if it, _ := s.Get(ctx, pid); it.Unread != step.unread || it.Body != step.body {
+			t.Fatalf("plain update %q: unread %v", step.body, it.Unread)
 		}
 	}
 	if err := s.MarkDone(ctx, id); err != nil {
