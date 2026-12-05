@@ -20,8 +20,15 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 6. Product surfaces from the Pages stories — server and pages done for Inbox (`internal/inbox`), Stash (`internal/vault`), Wallet (`internal/wallet`), Backups (`internal/backup`), Settings (`internal/admin`, settings, sessions, tokens, looks, export, reset), Overview (`internal/home`: widget sources and the owner's layout), Contacts and Calendar (`internal/contacts`, `internal/calendar`, vCard and iCalendar import); Mail and Numbers show that they need an external integration. Device-side parts wait for the device platform behind interfaces: notifications into the Inbox and replies, device snapshots, contact and calendar sync, Wallet actions; agent-made widgets wait for phase 5. See docs/COVERAGE.md
 7. popcan.app link: news, achievements, relay/DDNS client, multi-server join — server join done over pinned TLS 1.3 (`internal/peers`, `peersapi`, `contracts/join`); relay and DDNS wait for the portal's relay; news, achievements and support read from signed `contracts/bundle` documents with rollback refused (`internal/link`, `link/portal`), switchable off, waiting for the production root key and the server's popcan.app ID (docs/QUESTIONS.md)
 
-## Next after the agent branches merge
+## Verified end to end
 
-1. Re-vendor label at 4ab2bc4 or later and regenerate the coverage rows.
-2. Switch translations to its `scripts/vendor.sh` with the typed `gen/ts` target at 9e3583a or later; move `web/src/i18n/pending` into new `auth` and `commands` namespaces there; pass kit `labels` from `ui.*` once that namespace exists.
-3. Build the Internet page on `netapi` and `trafficapi`.
+`go test -tags it ./internal/devices/docker/` against `ghcr.io/popcan-app/device:16` in a Linux VM with binderfs (2026-12-05): provider conformance (create, hostile specs, lifecycle with events and snapshots, update, delete) and a boot test that reaches the device API through the sidecar, creates a display, lists apps, launches one, takes screenshots and taps. One earlier run timed out waiting for the device API and did not reproduce in two later runs.
+
+## Next
+
+1. Use `ready` and `device.ready` from the device API instead of polling once the device image ships them; drop the `wait:false` fallback for taps on Popcan displays when the device fix lands.
+2. Translations: switch to its `scripts/vendor.sh` with the typed `gen/ts` target; move `web/src/i18n/pending` into `auth` and `commands` namespaces; build kit `labels` from `ui.<component>.<prop>` using the `<component>Labels` consts label 5916b13 exports.
+3. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
+4. Wire the agent's web content and sandbox backends in `internal/app/agent.go`.
+5. The `planned` rows in docs/COVERAGE.md, largest first: Files, Internet, Settings, Apps, Devices.
+6. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).
