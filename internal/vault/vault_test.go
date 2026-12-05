@@ -241,3 +241,29 @@ func TestSlugify(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyringForget(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "stash.key")
+	k := NewKeyring(p)
+	a, err := k.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := bytes.Clone(a)
+	if err := k.Forget(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("key file kept")
+	}
+	b, _ := k.Load()
+	if bytes.Equal(first, b) {
+		t.Fatal("same key after Forget")
+	}
+	if err := k.Forget(); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Forget(); err != nil {
+		t.Fatal("second forget")
+	}
+}

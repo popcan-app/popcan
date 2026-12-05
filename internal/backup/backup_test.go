@@ -193,7 +193,7 @@ func TestScheduleAndPrune(t *testing.T) {
 		t.Fatal("invalid schedule ran")
 	}
 	st := svc.Status(ctx, "0 18 * * *", 2)
-	if !st.ScheduleValid || st.Count != 2 || st.Next != time.Date(2026, 12, 9, 18, 0, 0, 0, time.UTC).UnixMilli() || st.Last == nil {
+	if !st.ScheduleValid || st.Count != 2 || st.Next != time.Date(2026, 12, 9, 18, 0, 0, 0, time.UTC).Unix() || st.Last == nil {
 		t.Fatalf("%+v", st)
 	}
 }

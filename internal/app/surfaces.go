@@ -5,7 +5,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -17,6 +20,7 @@ type Surfaces struct {
 	Stash   *vault.Service
 	Wallet  *wallet.Service
 	Backups *backup.Service
+	Admin   *admin.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -29,7 +33,8 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}))
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Inbox.Run(ctx, 30*time.Second) })
 
-	a.Surfaces.Stash = vault.New(a.Store, vault.NewKeyring(vault.KeyPath(a.Config.DataDir)), now, os.Getenv)
+	keyring := vault.NewKeyring(vault.KeyPath(a.Config.DataDir))
+	a.Surfaces.Stash = vault.New(a.Store, keyring, now, os.Getenv)
 	vault.Register(a.API, a.Surfaces.Stash, a.Auth, func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)
@@ -57,6 +62,18 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.background(ctx, func(ctx context.Context) {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})
+
+	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys()})
+	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
+		a.Settings.Forget()
+		if err := keyring.Forget(); err != nil {
+			return err
+		}
+		a.Log.Info("popcan was reset; open the new setup link")
+		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
+	})
+	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
+	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Look = a.Settings.Get(ctx, "appearance.look") }))
 	return nil
 }
 

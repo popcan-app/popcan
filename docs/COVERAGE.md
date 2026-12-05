@@ -353,43 +353,43 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: SignInAndSecurity |  |  | planned |
-| story: ApiAndMcpAccess |  |  | planned |
-| story: StorageAndRetention |  |  | planned |
-| story: NothingMatches |  |  | planned |
-| control: AppearancePanel.onFollowSystemChange |  |  | planned |
-| control: AppearancePanel.onLookChange |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| story: Default | /settings | settings-list, settings-put | done |
+| story: SignInAndSecurity | /settings/:tab | passkeys-list, passkey-add-begin, passkey-add-finish, passkey-delete, password-change, sessions-list, session-revoke, sessions-revoke-others | done |
+| story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke | partial |
+| story: StorageAndRetention | /settings/:tab | system-about, settings-list | partial |
+| story: NothingMatches | /settings | client | done |
+| control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
+| control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
+| control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | planned |
 | control: Button.onClick: Clean up |  |  | planned |
 | control: Button.onClick: Connect |  |  | planned |
 | control: Button.onClick: Edit |  |  | planned |
 | control: Button.onClick: Edit list |  |  | planned |
-| control: Button.onClick: Open |  |  | planned |
+| control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet |  |  | planned |
 | control: Button.onClick: Open log |  |  | planned |
 | control: Button.onClick: Reset appearance |  |  | planned |
-| control: Button.onClick: Reset… |  |  | planned |
+| control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
 | control: Button.onClick: Rotate now |  |  | planned |
 | control: Button.onClick: Show |  |  | planned |
 | control: Button.onClick: Show new codes |  |  | planned |
 | control: Button.onClick: Show public key |  |  | planned |
-| control: Button.onClick: Sign out everywhere else |  |  | planned |
+| control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
 | control: DropdownMenuItem.onSelect |  |  | planned |
 | control: InlineConfirm.onConfirm: Forget |  |  | planned |
-| control: InlineConfirm.onConfirm: Revoke |  |  | planned |
-| control: Input.onChange: Find a setting |  |  | planned |
-| control: PasskeyList.onAdd |  |  | planned |
-| control: PasskeyList.onRemove |  |  | planned |
+| control: InlineConfirm.onConfirm: Revoke | /settings/:tab | session-revoke | done |
+| control: Input.onChange: Find a setting | /settings | client | done |
+| control: PasskeyList.onAdd | /settings/:tab | passkey-add-begin, passkey-add-finish | done |
+| control: PasskeyList.onRemove | /settings/:tab | passkey-delete | done |
 | control: SegmentedControl.onValueChange |  |  | planned |
-| control: Select.onValueChange |  |  | planned |
-| control: SettingsLayout.onLinkClick |  |  | planned |
-| control: SettingsLayout.onValueChange |  |  | planned |
+| control: Select.onValueChange | /settings/:tab | settings-put | done |
+| control: SettingsLayout.onLinkClick | /settings | client | done |
+| control: SettingsLayout.onValueChange | /settings/:tab | client | done |
 | control: Slider.onValueChange |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
+| control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Frosted glass |  |  | planned |
-| control: TokenList.onRevoke |  |  | planned |
+| control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients |  |  | planned |
 
 ## Pages/Numbers

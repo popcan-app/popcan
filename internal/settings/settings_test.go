@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,16 +18,16 @@ func TestSettings(t *testing.T) {
 	}
 	defer st.Close()
 	s := New(st.Q, time.Now, Builtin)
-	if s.Get(ctx, "appearance.theme") != "system" {
+	if s.Get(ctx, "appearance.look") != "system" {
 		t.Fatal("default")
 	}
 	var seen string
 	s.Subscribe(func(k, v string) { seen = k + "=" + v })
-	if err := s.Set(ctx, "appearance.theme", "dark"); err != nil || seen != "appearance.theme=dark" {
+	if err := s.Set(ctx, "appearance.look", "grape"); err != nil || seen != "appearance.look=grape" {
 		t.Fatalf("set: %v %q", err, seen)
 	}
 	tests := []struct{ key, val string }{
-		{"appearance.theme", "pink"}, {"link.news", "yes"}, {"backups.keep", "0"}, {"backups.keep", "x"},
+		{"appearance.look", "pink"}, {"link.news", "yes"}, {"backups.keep", "0"}, {"backups.keep", "x"},
 	}
 	for _, tt := range tests {
 		if err := s.Set(ctx, tt.key, tt.val); !errors.Is(err, ErrInvalid) {
@@ -37,11 +38,37 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := New(st.Q, time.Now, Builtin)
-	if s2.Get(ctx, "appearance.theme") != "dark" {
+	if s2.Get(ctx, "appearance.look") != "grape" {
 		t.Fatal("not persisted")
 	}
-	_ = s2.Reset(ctx, "appearance.theme")
-	if s2.Get(ctx, "appearance.theme") != "system" {
+	_ = s2.Reset(ctx, "appearance.look")
+	if s2.Get(ctx, "appearance.look") != "system" {
 		t.Fatal("reset")
+	}
+}
+
+func TestForget(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := New(st.Q, time.Now, Builtin)
+	if err := s.Set(ctx, "server.name", "Lab"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.ExecContext(ctx, "DELETE FROM settings"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Get(ctx, "server.name") != "Lab" {
+		t.Fatal("cache expected")
+	}
+	s.Forget()
+	if s.Get(ctx, "server.name") != "Popcan" {
+		t.Fatal("cache kept after Forget")
+	}
+	if keys := s.SecretKeys(); len(keys) == 0 || !slices.Contains(keys, "agent.apiKey") {
+		t.Fatalf("secret keys %v", keys)
 	}
 }

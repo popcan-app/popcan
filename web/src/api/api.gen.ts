@@ -8,6 +8,40 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AdminAbout = {
+  arch: string
+  dataDir: string
+  dbBytes: number
+  go: string
+  migration: number
+  os: string
+  started: number
+  version: string
+}
+
+export type AdminCheck = {
+  detail: string
+  id: string
+  status: "ok" | "warn" | "fail"
+}
+
+export type AdminSession = {
+  created: number
+  current: boolean
+  expires: number
+  id: string
+  userAgent: string
+}
+
+export type AdminToken = {
+  created: number
+  id: string
+  lastUsed?: number
+  name: string
+  revoked?: number
+  scopes: string[]
+}
+
 export type AppPolicy = {
   consent: boolean
   device: string
@@ -382,6 +416,10 @@ export type Server = {
   short: string
 }
 
+export type SessionsRevokeOthersResponse = {
+  revoked: number
+}
+
 export type Setting = {
   default: string
   group: string
@@ -553,6 +591,7 @@ export type Status = {
   devices: number
   freeBytes: number
   host: string
+  look: string
   running: number
   serverName: string
   version: string
@@ -562,6 +601,10 @@ export type Step = {
   detail?: string
   id: string
   label: string
+}
+
+export type SystemResetRequest = {
+  confirm: string
 }
 
 export type TestResult = {
@@ -953,9 +996,24 @@ export function serversRemove(params: { id: string }, options?: RequestOptions):
   return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Sign out another browser */
+export function sessionRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/sessions/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Sign-in state */
 export function sessionState(options?: RequestOptions): Promise<StateOutBody> {
   return request<StateOutBody>("GET", `/api/v1/session`, undefined, undefined, options)
+}
+
+/** Signed-in browsers, the current one first */
+export function sessionsList(options?: RequestOptions): Promise<AdminSession[]> {
+  return request<AdminSession[]>("GET", `/api/v1/sessions`, undefined, undefined, options)
+}
+
+/** Sign out every other browser */
+export function sessionsRevokeOthers(options?: RequestOptions): Promise<SessionsRevokeOthersResponse> {
+  return request<SessionsRevokeOthersResponse>("DELETE", `/api/v1/sessions`, undefined, undefined, options)
 }
 
 /** List settings */
@@ -1038,9 +1096,34 @@ export function stashUpdate(params: { id: string }, body: StashInput, options?: 
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Version and runtime facts */
+export function systemAbout(options?: RequestOptions): Promise<AdminAbout> {
+  return request<AdminAbout>("GET", `/api/v1/system/about`, undefined, undefined, options)
+}
+
+/** Host checks for running devices */
+export function systemDoctor(options?: RequestOptions): Promise<AdminCheck[]> {
+  return request<AdminCheck[]>("GET", `/api/v1/system/doctor`, undefined, undefined, options)
+}
+
+/** Download an export without secrets (owner session signed in recently) */
+export function systemExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/system/export`, undefined, undefined, options)
+}
+
+/** Erase every setting, secret and record and start over (owner session signed in recently) */
+export function systemReset(body: SystemResetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/reset`, undefined, body, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
   return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
+}
+
+/** API tokens, newest first (never their values) */
+export function tokensList(options?: RequestOptions): Promise<AdminToken[]> {
+  return request<AdminToken[]>("GET", `/api/v1/tokens`, undefined, undefined, options)
 }
 
 /** Revoke an API token */
