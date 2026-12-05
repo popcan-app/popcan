@@ -14,6 +14,8 @@ type Net struct {
 	available deviceapi.NetAvailable
 	def       string
 	defMitm   bool
+	subnets   []string
+	afterUIDs func()
 }
 
 type netState struct {
@@ -26,10 +28,20 @@ func ServeNet(s *Server, uids []deviceapi.NetUID, available deviceapi.NetAvailab
 	n := &Net{s: s, uids: slices.Clone(uids), available: available, def: "direct"}
 	s.Handle("net.uids", func(*Call) (any, error) {
 		n.mu.Lock()
-		defer n.mu.Unlock()
-		return map[string]any{"uids": slices.Clone(n.uids)}, nil
+		out := map[string]any{"uids": slices.Clone(n.uids)}
+		hook := n.afterUIDs
+		n.mu.Unlock()
+		if hook != nil {
+			hook()
+		}
+		return out, nil
 	})
 	s.Handle("net.state", func(*Call) (any, error) { return n.state(), nil })
+	s.Handle("net.isolation.state", func(*Call) (any, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return map[string]any{"applied": true, "subnets": slices.Clone(n.subnets)}, nil
+	})
 	s.Handle("net.default.set", func(c *Call) (any, error) {
 		var p struct {
 			Route string `json:"route"`
@@ -72,4 +84,23 @@ func (n *Net) Remove(uid int) {
 	n.uids = slices.DeleteFunc(n.uids, func(x deviceapi.NetUID) bool { return x.UID == uid })
 	n.mu.Unlock()
 	n.s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{}, Removed: []int{uid}})
+}
+
+func (n *Net) SetSubnets(subnets ...string) {
+	n.mu.Lock()
+	n.subnets = slices.Clone(subnets)
+	n.mu.Unlock()
+}
+
+func (n *Net) SetAvailable(av deviceapi.NetAvailable) {
+	n.mu.Lock()
+	n.available = av
+	n.mu.Unlock()
+	n.s.Emit(deviceapi.EventNetChanged, n.state())
+}
+
+func (n *Net) AfterUIDs(f func()) {
+	n.mu.Lock()
+	n.afterUIDs = f
+	n.mu.Unlock()
 }

@@ -312,3 +312,103 @@ func TestTraffic(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestConcurrentImportsKeepOneKeyLive(t *testing.T) {
+	s, _ := newService(t)
+	ctx := context.Background()
+	var wgr sync.WaitGroup
+	var mu sync.Mutex
+	ok := 0
+	for i := range 8 {
+		wgr.Go(func() {
+			if _, err := s.ImportWireGuard(ctx, "E"+strconv.Itoa(i), wg(testKey)); err == nil {
+				mu.Lock()
+				ok++
+				mu.Unlock()
+			}
+		})
+	}
+	wgr.Wait()
+	if ok != 1 {
+		t.Fatal("same key imported", ok)
+	}
+}
+
+func TestDNSLogMergesDevicesNewestFirst(t *testing.T) {
+	s, _ := newService(t)
+	for i := range 30 {
+		dev := "d" + strconv.Itoa(i%3)
+		s.RecordDNS(dev, traffic.DNSQuery{Name: "h.example.com", Blocked: map[bool]string{true: "ads"}[i%2 == 0]})
+	}
+	all := s.DNSLog("", false, 0, 1000)
+	if len(all) != 30 {
+		t.Fatal(len(all))
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i-1].ID <= all[i].ID {
+			t.Fatal("not newest first")
+		}
+	}
+	page := s.DNSLog("", true, all[10].ID, 3)
+	if len(page) != 3 || page[0].ID != all[1].ID {
+		t.Fatal(page)
+	}
+	for _, e := range page {
+		if !e.Blocked || e.ID <= all[10].ID {
+			t.Fatal(e)
+		}
+	}
+	if l := s.DNSLog("d1", false, 0, 50); len(l) != 10 || l[0].Device != "d1" {
+		t.Fatal(len(l))
+	}
+}
+
+func TestZoneIsCachedUntilChanged(t *testing.T) {
+	s, _ := newService(t)
+	var mu sync.Mutex
+	calls := 0
+	s.SetZone(func(context.Context) *time.Location {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		return time.UTC
+	})
+	for range 100 {
+		s.RecordDNS("d1", traffic.DNSQuery{Name: "h.example.com"})
+	}
+	if calls != 1 {
+		t.Fatal("zone looked up per event", calls)
+	}
+	s.ZoneChanged()
+	s.RecordDNS("d1", traffic.DNSQuery{Name: "h.example.com"})
+	if calls != 2 {
+		t.Fatal("zone change ignored", calls)
+	}
+}
+
+func TestFailedFlushKeepsCounts(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(ctx, st.Q, func() time.Time { return time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.RecordDNS("d1", traffic.DNSQuery{Name: "h.example.com", Ms: 3})
+	s.RecordFlow("d1", traffic.Flow{Exit: "direct", Rule: "r1", ReqSize: 5})
+	s.Add("d1", "wg-1", 7)
+	_ = st.Close()
+	if err := s.Flush(ctx); err == nil {
+		t.Fatal("flush on a closed store succeeded")
+	}
+	s.np.mu.Lock()
+	defer s.np.mu.Unlock()
+	if len(s.np.dns) != 1 || len(s.np.hours) != 1 || len(s.np.net) != 2 || len(s.np.rules) != 1 {
+		t.Fatal("counts dropped on a failed flush", len(s.np.dns), len(s.np.hours), len(s.np.net), len(s.np.rules))
+	}
+	if s.np.net[netKey{day: "2026-12-05", device: "d1", exit: "wg-1"}].bytes != 7 {
+		t.Fatal("bytes lost")
+	}
+}

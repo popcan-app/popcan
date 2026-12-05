@@ -171,7 +171,7 @@ func (s *Service) SetRules(ctx context.Context, r routing.Rules, version int64) 
 	s.changed("")
 	hits, err := s.RuleHits(ctx)
 	if err != nil {
-		return RulesView{}, err
+		hits = map[string]int64{}
 	}
 	return RulesView{Rules: r, Version: cur + 1, Problems: problems, Hits: hits}, nil
 }
@@ -218,6 +218,8 @@ func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit,
 	if err != nil {
 		return Exit{}, err
 	}
+	s.np.exitsMu.Lock()
+	defer s.np.exitsMu.Unlock()
 	if err := s.keyInUse(ctx, w.PrivateKey, ""); err != nil {
 		return Exit{}, err
 	}
@@ -246,6 +248,8 @@ func (s *Service) findExit(ctx context.Context, id string) (db.VpnExit, error) {
 }
 
 func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabled *bool, config *string) (Exit, error) {
+	s.np.exitsMu.Lock()
+	defer s.np.exitsMu.Unlock()
 	r, err := s.findExit(ctx, id)
 	if err != nil {
 		return Exit{}, err

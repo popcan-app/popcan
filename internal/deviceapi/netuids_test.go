@@ -2,6 +2,7 @@ package deviceapi_test
 
 import (
 	"errors"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,11 @@ func TestNetUIDsAgainstFake(t *testing.T) {
 	}
 	if _, err := c.NetDefaultSet(t.Context(), "Bad Route", false); !errors.Is(err, deviceapi.ErrInvalid) {
 		t.Fatal(err)
+	}
+	n.SetSubnets("172.30.0.0/16", "169.254.0.0/16")
+	subnets, err := c.NetIsolationSubnets(t.Context())
+	if err != nil || len(subnets) != 2 || subnets[1] != netip.MustParsePrefix("172.30.0.0/16") {
+		t.Fatal(subnets, err)
 	}
 	n.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
 	select {
@@ -118,4 +124,64 @@ func FuzzDecodeNetUIDsEvent(f *testing.F) {
 func FuzzDecodeNetAvailable(f *testing.F) {
 	f.Add([]byte(`{"available":{"redirect":true,"tproxy":false,"ipv6":true,"dns":true},"routes":[]}`))
 	f.Fuzz(func(t *testing.T, b []byte) { _, _ = deviceapi.DecodeNetAvailable(b) })
+}
+
+func TestDecodeIsolationSubnetsHostile(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"subnets":["10.1.2.3/8","nonsense","` + strings.Repeat("1", 100) + `","fd00::1/64"`)
+	for i := range 200 {
+		b.WriteString(`,"10.` + strconv.Itoa(i) + `.0.0/16"`)
+	}
+	b.WriteString(`]}`)
+	got, err := deviceapi.DecodeIsolationSubnets([]byte(b.String()))
+	if err != nil || len(got) > deviceapi.MaxSubnets || len(got) == 0 {
+		t.Fatal(len(got), err)
+	}
+	for _, p := range got {
+		if p != p.Masked() {
+			t.Fatal("not masked", p)
+		}
+	}
+	if !slices.Contains(got, netip.MustParsePrefix("10.0.0.0/8")) {
+		t.Fatal(got)
+	}
+	if _, err := deviceapi.DecodeIsolationSubnets([]byte(`{"subnets":7}`)); err == nil {
+		t.Fatal("bad shape accepted")
+	}
+}
+
+func FuzzDecodeIsolationSubnets(f *testing.F) {
+	f.Add([]byte(`{"applied":true,"ports":[5555],"subnets":["172.30.0.0/16","169.254.0.0/16","fd00::/64"]}`))
+	f.Add([]byte(`{"subnets":["1.2.3.4/33",""]}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		got, err := deviceapi.DecodeIsolationSubnets(b)
+		if err != nil {
+			return
+		}
+		if len(got) > deviceapi.MaxSubnets {
+			t.Fatal("too many")
+		}
+		for _, p := range got {
+			if !p.IsValid() || p != p.Masked() {
+				t.Fatal(p)
+			}
+		}
+	})
+}
+
+func FuzzDecodeNetHelper(f *testing.F) {
+	f.Add([]byte(`{"connected":true}`))
+	f.Add([]byte(`{"connected":"yes"}`))
+	f.Fuzz(func(t *testing.T, b []byte) { _, _ = deviceapi.DecodeNetHelper(b) })
+}
+
+func TestDecodeNetHelper(t *testing.T) {
+	for in, want := range map[string]bool{`{"connected":true}`: true, `{"connected":false}`: false, `{}`: false} {
+		if got, err := deviceapi.DecodeNetHelper([]byte(in)); err != nil || got != want {
+			t.Fatal(in, got, err)
+		}
+	}
+	if _, err := deviceapi.DecodeNetHelper([]byte(`[`)); err == nil {
+		t.Fatal("junk accepted")
+	}
 }

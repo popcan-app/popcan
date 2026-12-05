@@ -34,7 +34,9 @@ Per device, on device connect and on every relevant change (DNS, safety, exits a
 decrypt policies and consent, windows, pins, `net.uids` events; exit health does not recompile), the server:
 
 1. builds `netplan.Input` from the database, the device's `net.uids`, `hello` features, `net.state.available` and the
-   guard subnets it knows (the management and `popcan-devices` networks, the extra subnets it registers);
+   guard subnets it knows (the container subnets the device reports in `net.isolation.state`, which are the
+   `popcan-devices`, uplink and management networks, plus the server's own subnet holding the egress address); without
+   any guard prefix nothing is pushed;
 2. runs `netplan.Compile` (pure);
 3. pushes block lists the sidecar lacks (`State.Blocklists`), then `PUT /v1/net` with `plan.Sidecar`;
 4. calls the device, in this order so no app is steered to a listener that is not configured yet:
@@ -150,7 +152,8 @@ Files:
   (implements `exits.Tokens` by SHA-256 digest), DNS statistics ingest and paging, the DNS query ring (last 2000 per
   device, memory only), traffic and rule-hit ingest (implements `exits.Meter`), `SetRules` with `version` (409 on a
   stale version), `UpdateExit` with a replacement config (refusing a private key another exit uses), `routing.Check`
-  problems with field paths.
+  problems with field paths. Stream C also owns `internal/network/network.go` and `routing.go` (`changed`, `SetRules`,
+  `UpdateExit`, `ImportWireGuard`), which no other stream changes.
 - `internal/netapply/` (new): builds `netplan.Input`, compiles, pushes and calls the device as in "Control plane" over a
   `netplan.Client`; reads events and feeds `network` and the flow ring; serialized per device; polls `NetState`;
   `Applier.Apply(ctx, device)`, `Applier.Test(ctx, device, netplan.Conn)` for the route test, and `Watch` hooks.

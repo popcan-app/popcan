@@ -2,6 +2,7 @@ package netapply
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -53,14 +54,16 @@ func (a *Applier) Run(ctx context.Context) {
 		case <-ctx.Done():
 			_ = a.o.Network.Flush(context.WithoutCancel(ctx))
 			return
-		case id := <-a.kicks:
-			if id == "" {
+		case <-a.signal:
+			global, ids := a.takeKicks()
+			if global {
 				_ = a.ApplyExits(ctx)
-				for _, w := range a.connectedIDs() {
-					a.schedule(ctx, w)
+				ids = a.connectedIDs()
+			}
+			for _, id := range ids {
+				if a.isWatched(id) {
+					a.schedule(ctx, id)
 				}
-			} else if a.isWatched(id) {
-				a.schedule(ctx, id)
 			}
 		case <-scan.C:
 			a.scan(ctx)
@@ -86,6 +89,7 @@ func (a *Applier) connectedIDs() []string {
 	for id := range a.watched {
 		out = append(out, id)
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -164,10 +168,21 @@ func (a *Applier) watch(ctx context.Context, id string) {
 			if !ok {
 				return
 			}
-			if ev.Name == deviceapi.EventNetUIDs {
+			switch ev.Name {
+			case deviceapi.EventNetUIDs:
 				a.UIDs(id, ev.Data)
-				a.schedule(ctx, id)
+			case deviceapi.EventNetChanged:
+				a.Available(id, ev.Data)
+			case deviceapi.EventDeviceReady:
+				a.Connected(id)
+			case deviceapi.EventNetHelper:
+				if up, err := deviceapi.DecodeNetHelper(ev.Data); err == nil && up {
+					a.Connected(id)
+				}
+			default:
+				continue
 			}
+			a.schedule(ctx, id)
 		}
 	}
 }
@@ -180,6 +195,7 @@ func (a *Applier) events(ctx context.Context, id string) {
 	for ctx.Err() == nil {
 		c, err := a.o.Sidecar(ctx, id)
 		if err == nil {
+			a.PollOne(ctx, id)
 			err = c.NetEvents(ctx, func(ev traffic.Event) { a.Ingest(id, ev) })
 			if err == nil {
 				wait = time.Second
