@@ -464,31 +464,31 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: FailedScript |  |  | planned |
-| story: NewTask |  |  | planned |
-| story: NoTasks |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Cancel |  |  | planned |
-| control: Button.onClick: Create |  |  | planned |
-| control: Dialog.onOpenChange |  |  | planned |
-| control: NewTaskDialog.onOpenChange |  |  | planned |
-| control: RunsTable.onOpen |  |  | planned |
-| control: ScheduleEditor.onValueChange |  |  | planned |
-| control: SegmentedControl.onValueChange: Filter tasks |  |  | planned |
-| control: TaskRow.onClick |  |  | planned |
-| control: button.onClick |  |  | planned |
+| story: Default | /tasks | tasks-list, runs-list, agent-chats, skills-list | partial |
+| story: FailedScript | /tasks | runs-list, runs-cancel | done |
+| story: NewTask | /tasks | tasks-create | done |
+| story: NoTasks | /tasks | tasks-list | done |
+| control: Button.onClick | /tasks | tasks-run, tasks-delete, tasks-update | done |
+| control: Button.onClick: Cancel | /tasks | client | done |
+| control: Button.onClick: Create | /tasks | tasks-create | done |
+| control: Dialog.onOpenChange | /tasks | client | done |
+| control: NewTaskDialog.onOpenChange | /tasks | client | done |
+| control: RunsTable.onOpen | /tasks | runs-list, agent-chats | done |
+| control: ScheduleEditor.onValueChange | /tasks | tasks-update | done |
+| control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
+| control: TaskRow.onClick | /tasks | tasks-list | done |
+| control: button.onClick | /tasks | client | done |
 
 ## Pages/Usage
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: TodayByChat |  |  | planned |
-| story: McpClients |  |  | planned |
+| story: Default | /usage | usage-get | partial |
+| story: TodayByChat | /usage | usage-get | partial |
+| story: McpClients | /usage | usage-get | partial |
 | control: SegmentedControl.onValueChange: Cache lifetime |  |  | planned |
-| control: SegmentedControl.onValueChange: Group by |  |  | planned |
-| control: SegmentedControl.onValueChange: Period |  |  | planned |
+| control: SegmentedControl.onValueChange: Group by | /usage | client | done |
+| control: SegmentedControl.onValueChange: Period | /usage | usage-get | done |
 | control: Select.onValueChange |  |  | planned |
 
 ## Pages/Stash
