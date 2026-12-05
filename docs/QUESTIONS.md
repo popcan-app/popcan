@@ -65,3 +65,7 @@ The Hosting design shows a provider name, plan names and a promo title and text;
 ## 14. Where the server's popcan.app ID lives
 
 Identity actions (pay link, merge, delete, export) and the state read all need `Options.Identity`, which nothing implements yet, so they answer 409 "no popcan.app ID". Recommended (as in 7): the owner creates or restores the 12-word phrase in Settings → popcan.app, stored sealed in Stash; merge takes the other ID's phrase once and never stores it.
+
+## 15. Support page figures and achievement levels
+
+The Support design shows where the money goes (percentages), a monthly goal with supporters and days left, and a short project timeline; the Achievements design shows a named level. The bundle carries none of these, so the panel leaves the first three out and derives levels from the catalog's maximum points (DECISIONS 43). Recommended: add to `contracts/bundle` an optional `support.spending` (closed list of slugs with integer percentages summing to 100), `support.goal` (per-locale title, goal and current in minor units, supporters, end date) and per-locale `support.story` entries, and a `levels` list (points threshold and per-locale title) next to the catalog, all filled by the portal admin.
