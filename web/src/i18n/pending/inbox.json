@@ -1,10 +1,15 @@
 {
-  "answered.noDevices": "Replies and actions reach devices once devices are connected.",
+  "action.sent": "“{action}” sent to {device}.",
   "approval.allowAlways": "Allow always",
   "approval.allowedAlways": "Allowed always. Steps like this one no longer ask.",
   "approval.expired": "This request expired. The agent skipped the step.",
   "day.earlier": "Earlier",
-  "detail.done": "Mark as done",
-  "detail.mute": "Mute this sender",
-  "error": "That did not work. Try again."
+  "error": "That did not work. Try again.",
+  "settings.always.none": "No steps are allowed always.",
+  "settings.always.title": "Allowed always",
+  "settings.muted.none": "No muted senders.",
+  "settings.muted.title": "Muted senders",
+  "settings.revoke": "Ask again",
+  "settings.since": "Since {date}",
+  "settings.unmute": "Unmute"
 }
