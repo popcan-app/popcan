@@ -39,18 +39,39 @@ type Provider struct {
 	now     func() time.Time
 	seq     int
 	initial func() deviceapitest.State
+	images  map[string]string
+	broken  map[string]bool
+	usage   map[string]int64
 }
+
+const (
+	DefaultImage   = "fake"
+	DefaultImageID = "sha256:fake0001"
+)
 
 func New(now func() time.Time) *Provider {
 	if now == nil {
 		now = time.Now
 	}
-	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default}
+	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default, images: map[string]string{DefaultImage: DefaultImageID}, broken: map[string]bool{DefaultImageID: false}, usage: map[string]int64{}}
 }
 
 func (p *Provider) SetInitial(f func() deviceapitest.State) {
 	p.mu.Lock()
 	p.initial = f
+	p.mu.Unlock()
+}
+
+func (p *Provider) PublishImage(ref, imageID string, healthy bool) {
+	p.mu.Lock()
+	p.images[ref] = imageID
+	p.broken[imageID] = !healthy
+	p.mu.Unlock()
+}
+
+func (p *Provider) SetDataUsage(id string, bytes int64) {
+	p.mu.Lock()
+	p.usage[id] = bytes
 	p.mu.Unlock()
 }
 
@@ -104,7 +125,7 @@ func (p *Provider) Create(_ context.Context, spec devices.Spec) (devices.Device,
 		return devices.Device{}, devices.ErrLimit
 	}
 	d := &device{
-		d:     devices.Device{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, State: devices.Stopped, Resources: spec.Resources, Identity: maps.Clone(spec.Identity), Image: "fake", Created: p.now()},
+		d:     devices.Device{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, State: devices.Stopped, Resources: spec.Resources, Identity: maps.Clone(spec.Identity), Image: DefaultImage, ImageID: p.images[DefaultImage], Created: p.now()},
 		token: spec.SidecarToken,
 		data:  p.initial(),
 		snaps: map[string]snapshot{},
@@ -145,6 +166,10 @@ func (p *Provider) Start(_ context.Context, id string) error {
 	}
 	if d.d.State == devices.Running {
 		return nil
+	}
+	if p.broken[d.d.ImageID] {
+		d.d.State = devices.Failed
+		return devices.ErrUnavailable
 	}
 	d.dev = deviceapitest.New(d.data)
 	dev := d.dev
@@ -288,6 +313,45 @@ func (p *Provider) DeleteSnapshot(_ context.Context, id, snap string) error {
 	}
 	delete(d.snaps, snap)
 	return nil
+}
+
+func (p *Provider) UpdateImage(_ context.Context, id, ref string) (devices.ImageChange, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	if d.d.State == devices.Running {
+		return devices.ImageChange{}, devices.ErrState
+	}
+	if ref == "" {
+		ref = DefaultImage
+	}
+	to, ok := p.images[ref]
+	if _, known := p.broken[ref]; !ok && known {
+		to, ok = ref, true
+	}
+	if !ok {
+		return devices.ImageChange{}, devices.ErrUnavailable
+	}
+	ch := devices.ImageChange{From: d.d.ImageID, To: to, Changed: to != d.d.ImageID}
+	if ch.Changed {
+		d.d.Image, d.d.ImageID, d.d.State = ref, to, devices.Stopped
+	}
+	return ch, nil
+}
+
+func (p *Provider) DataUsage(_ context.Context, id string) (int64, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, err := p.get(id); err != nil {
+		return 0, err
+	}
+	if n, ok := p.usage[id]; ok {
+		return n, nil
+	}
+	return 1 << 30, nil
 }
 
 func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {

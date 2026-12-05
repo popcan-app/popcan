@@ -372,6 +372,8 @@ export type Device = {
   id: string
   identity: Record<string, string>
   image?: string
+  /** Content digest of the image the device runs */
+  imageId?: string
   kind: "phone" | "tablet"
   name: string
   ready: boolean
@@ -432,6 +434,15 @@ export type DeviceBattery = {
 export type DeviceBatteryState = {
   level: number
   plugged?: string
+}
+
+export type DeviceCamera = {
+  camera: string
+  fps?: number
+  height?: number
+  open: boolean
+  source: string
+  width?: number
 }
 
 export type DeviceDeviceState = {
@@ -551,6 +562,25 @@ export type DevicePackage = {
   versionName?: string
 }
 
+export type DevicePrefs = {
+  camera: "back" | "front" | "both"
+  cameraMode: "test-card" | "none" | "file" | "live"
+  /** Whether this device's app notifications reach the Inbox */
+  forwardNotifications: boolean
+  idleMinutes: number
+  keyboardMode: "device" | "passthrough"
+  mode: "eco" | "always-on" | "on-demand"
+}
+
+export type DevicePrefsPatch = {
+  camera?: "back" | "front" | "both"
+  cameraMode?: "test-card" | "none" | "file" | "live"
+  forwardNotifications?: boolean
+  idleMinutes?: number
+  keyboardMode?: "device" | "passthrough"
+  mode?: "eco" | "always-on" | "on-demand"
+}
+
 export type DeviceProcess = {
   importance: number
   packages: string[]
@@ -603,6 +633,14 @@ export type DeviceSnapshot = {
   name: string
 }
 
+export type DeviceStorage = {
+  dataBytes: number
+  /** Capacity of the data partition; only the device reports it */
+  dataTotal?: number
+  /** device: the image's own report; provider: the data volume's size on the host; none: nothing can tell */
+  source: "device" | "provider" | "none"
+}
+
 export type DeviceTheme = {
   accent?: string
   dark?: boolean
@@ -635,6 +673,13 @@ export type DevicesAppsLaunchRequest = {
 
 export type DevicesAppsLaunchResponse = {
   component: string
+}
+
+export type DevicesCameraSetRequest = {
+  camera: "back" | "front" | "both"
+  /** JPEG, PNG or WebP, at most 8 MiB; only for source image */
+  data?: string
+  source: "bars" | "black" | "image"
 }
 
 export type DevicesCreateRequest = {
@@ -967,6 +1012,14 @@ export type HomeWidgetItem = {
 export type HomeWidgets = {
   hidden: HomeWidget[]
   items: HomeWidget[]
+}
+
+export type ImageUpdate = {
+  changed: boolean
+  from: string
+  rolledBack: boolean
+  snapshot?: string
+  to: string
 }
 
 export type InboxActionRequest = {
@@ -1724,6 +1777,8 @@ export type Snapshot = {
   displays: Display[]
   leases: Lease[]
   maxDisplays: number
+  /** The owner took over display 0 and keeps it until released */
+  ownerPinned: boolean
   ownerPresent: boolean
   queue: Waiter[]
 }
@@ -2360,6 +2415,16 @@ export function devicesAppsStop(params: { id: string; package: string }, options
   return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/stop`, undefined, undefined, options)
 }
 
+/** What each camera shows */
+export function devicesCameraGet(params: { id: string }, options?: RequestOptions): Promise<DeviceCamera[]> {
+  return request<DeviceCamera[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/camera`, undefined, undefined, options)
+}
+
+/** Show colour bars, a black frame or a picture on a camera */
+export function devicesCameraSet(params: { id: string }, body: DevicesCameraSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/camera`, undefined, body, options)
+}
+
 /** Create a device */
 export function devicesCreate(body: DevicesCreateRequest, options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/devices`, undefined, body, options)
@@ -2393,6 +2458,11 @@ export function devicesGet(params: { id: string }, options?: RequestOptions): Pr
 /** Whether the server holds a live connection to the device */
 export function devicesHealth(params: { id: string }, options?: RequestOptions): Promise<DeviceHealth> {
   return request<DeviceHealth>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/health`, undefined, undefined, options)
+}
+
+/** Snapshot the device, pull the configured image, recreate it on the same data and roll back if it does not come up */
+export function devicesImageUpdate(params: { id: string }, options?: RequestOptions): Promise<ImageUpdate> {
+  return request<ImageUpdate>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/image/update`, undefined, undefined, options)
 }
 
 /** Press a key */
@@ -2460,6 +2530,16 @@ export function devicesPackagesUninstall(params: { id: string; package: string; 
   return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
 }
 
+/** Read the inspector settings of a device */
+export function devicesPrefsGet(params: { id: string }, options?: RequestOptions): Promise<DevicePrefs> {
+  return request<DevicePrefs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, undefined, options)
+}
+
+/** Change the mode, idle timeout, keyboard, camera and notification settings of a device */
+export function devicesPrefsUpdate(params: { id: string }, body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
+  return request<DevicePrefs>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, body, options)
+}
+
 /** Restart a device */
 export function devicesRestart(params: { id: string }, options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/restart`, undefined, undefined, options)
@@ -2508,6 +2588,11 @@ export function devicesState(params: { id: string }, options?: RequestOptions): 
 /** Stop a device */
 export function devicesStop(params: { id: string }, options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** How much data the device holds */
+export function devicesStorage(params: { id: string }, options?: RequestOptions): Promise<DeviceStorage> {
+  return request<DeviceStorage>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/storage`, undefined, undefined, options)
 }
 
 /** Act on an element */

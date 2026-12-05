@@ -33,6 +33,11 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, Options{MaxStreams: 1})
+}
+
+func newEnvWith(t *testing.T, o Options) *env {
+	t.Helper()
 	e := apitest.New(t)
 	p := fake.New(func() time.Time { return time.Unix(1_700_000_000, 0) })
 	m := fleet.New(fleet.Options{Provider: p, Queries: e.Store.Q})
@@ -40,7 +45,7 @@ func newEnv(t *testing.T) *env {
 		_ = m.Close()
 		_ = p.Close()
 	})
-	Register(e.API, m, Options{MaxStreams: 1})
+	Register(e.API, m, o)
 	e.Start()
 	e.Owner()
 	return &env{Env: e, p: p, m: m}

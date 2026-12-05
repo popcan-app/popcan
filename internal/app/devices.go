@@ -45,7 +45,11 @@ func (a *App) wireDevices(ctx context.Context) error {
 	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: now, Log: a.Log})
 	a.closers = append(a.closers, m.Close)
 	a.Fleet = m
-	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log})
+	o := devicesapi.Options{Log: a.Log}
+	if a.Surfaces.Inbox != nil {
+		o.Forwarding = a.Surfaces.Inbox
+	}
+	devicesapi.Register(a.API, m, o)
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		total, running := m.Counts(ctx)

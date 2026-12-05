@@ -79,3 +79,12 @@ SELECT * FROM inbox_grants ORDER BY created_at, grant_key LIMIT ?;
 
 -- name: InboxRevokeGrant :exec
 DELETE FROM inbox_grants WHERE grant_key = ?;
+
+-- name: InboxMuteDevice :exec
+INSERT INTO inbox_device_mutes (device_id, created_at) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING;
+
+-- name: InboxUnmuteDevice :exec
+DELETE FROM inbox_device_mutes WHERE device_id = ?;
+
+-- name: InboxDeviceMuted :one
+SELECT COUNT(*) FROM inbox_device_mutes WHERE device_id = ?;

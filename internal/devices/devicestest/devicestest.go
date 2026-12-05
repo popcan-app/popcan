@@ -237,4 +237,46 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 			t.Fatal(err)
 		}
 	})
+
+	t.Run("image and storage", func(t *testing.T) {
+		p := factory(t)
+		c := ctx(t)
+		s := spec("img")
+		d, err := p.Create(c, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u, ok := p.(devices.ImageUpdater); ok {
+			if d.ImageID == "" {
+				t.Fatal("no image id")
+			}
+			ch, err := u.UpdateImage(c, s.ID, "")
+			if err != nil || ch.Changed || ch.From != d.ImageID || ch.To != d.ImageID {
+				t.Fatalf("same image: %+v %v", ch, err)
+			}
+			if _, err := u.UpdateImage(c, o.Prefix+"nosuch", ""); !errors.Is(err, devices.ErrNotFound) {
+				t.Fatalf("unknown: %v", err)
+			}
+			if err := p.Start(c, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			waitState(t, p, s.ID, devices.Running)
+			if _, err := u.UpdateImage(c, s.ID, ""); !errors.Is(err, devices.ErrState) {
+				t.Fatalf("running: %v", err)
+			}
+			if err := p.Stop(c, s.ID); err != nil {
+				t.Fatal(err)
+			}
+			waitState(t, p, s.ID, devices.Stopped)
+		}
+		if r, ok := p.(devices.StorageReader); ok {
+			n, err := r.DataUsage(c, s.ID)
+			if (err != nil && !errors.Is(err, devices.ErrUnavailable)) || n < 0 {
+				t.Fatalf("usage: %d %v", n, err)
+			}
+			if _, err := r.DataUsage(c, o.Prefix+"nosuch"); !errors.Is(err, devices.ErrNotFound) {
+				t.Fatalf("unknown: %v", err)
+			}
+		}
+	})
 }

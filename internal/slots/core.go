@@ -557,11 +557,12 @@ type Snapshot struct {
 	Leases       []Lease   `json:"leases"`
 	Queue        []Waiter  `json:"queue"`
 	OwnerPresent bool      `json:"ownerPresent"`
+	OwnerPinned  bool      `json:"ownerPinned" doc:"The owner took over display 0 and keeps it until released"`
 	MaxDisplays  int       `json:"maxDisplays"`
 }
 
 func (c *Core) Snapshot(now time.Time) Snapshot {
-	s := Snapshot{OwnerPresent: c.ownerPresent(now), MaxDisplays: c.MaxDisplays, Displays: []Display{}, Leases: []Lease{}, Queue: []Waiter{}}
+	s := Snapshot{OwnerPresent: c.ownerPresent(now), OwnerPinned: c.ownerPinned, MaxDisplays: c.MaxDisplays, Displays: []Display{}, Leases: []Lease{}, Queue: []Waiter{}}
 	for _, d := range c.displays {
 		s.Displays = append(s.Displays, *d)
 	}

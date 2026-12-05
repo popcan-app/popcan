@@ -273,6 +273,10 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 	} else if !errors.Is(err, errMissing) {
 		return mapErr(err)
 	}
+	return p.pull(ctx, e, ref)
+}
+
+func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
 	failed := false
 	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, func(line []byte) error {
 		var m struct {
@@ -287,6 +291,95 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 		return devices.ErrUnavailable
 	}
 	return nil
+}
+
+func (p *Provider) imageID(ctx context.Context, e *engine, ref string) (string, error) {
+	var out struct {
+		ID string `json:"Id"`
+	}
+	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &out); err != nil || out.ID == "" {
+		return "", devices.ErrUnavailable
+	}
+	return out.ID, nil
+}
+
+func validImageRef(ref string) bool {
+	if ref == "" || len(ref) > 255 || strings.Contains(ref, "..") {
+		return false
+	}
+	for _, r := range ref {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/:@", r)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Provider) UpdateImage(ctx context.Context, id, ref string) (devices.ImageChange, error) {
+	if !devices.ValidID(id) {
+		return devices.ImageChange{}, devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	if a.State.Running {
+		return devices.ImageChange{}, devices.ErrState
+	}
+	if ref == "" {
+		ref = c.Image
+	}
+	if !validImageRef(ref) {
+		return devices.ImageChange{}, devices.ErrInvalid
+	}
+	if !strings.HasPrefix(ref, "sha256:") {
+		if err := p.pull(ctx, e, ref); err != nil {
+			return devices.ImageChange{}, err
+		}
+	}
+	to, err := p.imageID(ctx, e, ref)
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	ch := devices.ImageChange{From: a.ImageID, To: to, Changed: to != a.ImageID}
+	if !ch.Changed {
+		return ch, nil
+	}
+	c.Image = ref
+	if err := p.recreate(ctx, c, e, metaFrom(a), a); err != nil {
+		return devices.ImageChange{}, err
+	}
+	c.Log.Info("device image changed", "device", id)
+	return ch, nil
+}
+
+func (p *Provider) DataUsage(ctx context.Context, id string) (int64, error) {
+	if !devices.ValidID(id) {
+		return 0, devices.ErrNotFound
+	}
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return 0, err
+	}
+	var df struct {
+		Volumes []struct {
+			Name      string `json:"Name"`
+			UsageData struct {
+				Size int64 `json:"Size"`
+			} `json:"UsageData"`
+		} `json:"Volumes"`
+	}
+	if err := e.do(ctx, http.MethodGet, "/system/df", url.Values{"type": {"volume"}}, nil, &df); err != nil {
+		return 0, mapErr(err)
+	}
+	for _, v := range df.Volumes {
+		if v.Name == dataVolume(id) && v.UsageData.Size >= 0 {
+			return v.UsageData.Size, nil
+		}
+	}
+	return 0, devices.ErrUnavailable
 }
 
 func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error {
@@ -455,7 +548,7 @@ func (p *Provider) inspect(ctx context.Context, e *engine, name string) (contain
 
 func (p *Provider) device(c Config, android containerInfo, sidecar *containerInfo) devices.Device {
 	m := metaFrom(android)
-	d := devices.Device{ID: m.ID, Name: m.Name, Kind: m.Kind, Resources: m.Res, Identity: m.Identity, Image: android.Config.Image, Created: m.Created}
+	d := devices.Device{ID: m.ID, Name: m.Name, Kind: m.Kind, Resources: m.Res, Identity: m.Identity, Image: android.Config.Image, ImageID: android.ImageID, Created: m.Created}
 	switch android.State.Status {
 	case "running":
 		d.State = devices.Starting
