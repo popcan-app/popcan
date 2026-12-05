@@ -15,26 +15,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Connections |  |  | planned |
-| story: SigningIn |  |  | planned |
-| story: Settings |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
+| story: Connections | /agent | agent-status, tokens-create | partial |
+| story: SigningIn |  |  | todo-external |
+| story: Settings | /agent | settings-list, settings-put | partial |
+| control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
 | control: Button.onClick: Disconnect |  |  | planned |
 | control: Button.onClick: Make default |  |  | planned |
 | control: Button.onClick: Reset |  |  | planned |
-| control: Button.onClick: Set up |  |  | planned |
-| control: Button.onClick: Sign in |  |  | planned |
+| control: Button.onClick: Set up | /agent | client | done |
+| control: Button.onClick: Sign in |  |  | todo-external |
 | control: Button.onClick: Test |  |  | planned |
-| control: ChatComposer.onSend |  |  | planned |
+| control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
 | control: Chip.onClick |  |  | planned |
-| control: DeviceCode.onCancel |  |  | planned |
-| control: DeviceCode.onCopy |  |  | planned |
-| control: IconButton.onClick: New chat |  |  | planned |
-| control: SegmentedControl.onValueChange: Agent view |  |  | planned |
+| control: DeviceCode.onCancel |  |  | todo-external |
+| control: DeviceCode.onCopy |  |  | todo-external |
+| control: IconButton.onClick: New chat | /agent | client | done |
+| control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
 | control: SegmentedControl.onValueChange: Ask me |  |  | planned |
-| control: SourceListItem.onClick |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
+| control: SourceListItem.onClick | /agent | agent-chat-get | done |
+| control: Switch.onCheckedChange | /agent | settings-put | done |
 | control: Textarea.onChange |  |  | planned |
 | control: TokenList.onRevoke: MCP clients |  |  | planned |
 

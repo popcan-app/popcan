@@ -1,5 +1,493 @@
-import { Planned } from "./planned"
+import {
+  BackendCard,
+  Button,
+  ChatComposer,
+  ChatThread,
+  CopyButton,
+  Empty,
+  IconButton,
+  Input,
+  InspectorGroup,
+  KeyValueList,
+  KeyValueRow,
+  LoadError,
+  ScrollArea,
+  SegmentedControl,
+  SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SettingsGroup,
+  SettingsRow,
+  SourceList,
+  SourceListItem,
+  StatusDot,
+  Switch,
+  Tag,
+} from "@popcan/ui"
+import { Bot, KeyRound, MessageSquare, Plus, Square, Trash2 } from "lucide-react"
+import { useState } from "react"
+import {
+  agentChatCancel,
+  agentChatCreate,
+  agentChatDelete,
+  agentChatGet,
+  agentChatSend,
+  agentChats,
+  agentStatus,
+  settingsList,
+  settingsPut,
+  tokensCreate,
+  type AgentStatus,
+  type Chat,
+  type Setting,
+} from "../api/api.gen"
+import { t } from "../i18n"
+import { clock, when } from "../lib/format"
+import { useNow } from "../lib/use-now"
+import { useQuery } from "../lib/use-query"
+import { PageShell } from "../shell/page-shell"
+import { backendStatus, MCP_SCOPES, parseBudget, problemOf, settingMap, toMessages } from "./agent-model"
 
-export default function Page() {
-  return <Planned section="agent" />
+type AgentTab = "chats" | "conn" | "set"
+
+const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+
+function ProblemNote({ status, onFix }: { status: AgentStatus | undefined; onFix: () => void }) {
+  const p = status ? problemOf(status) : undefined
+  if (!p) return null
+  return (
+    <div className="mx-4.5 mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1">{t(`agentp.problem.${p}`)}</span>
+      <Button size="sm" onClick={onFix}>
+        {t("agentp.problem.fix")}
+      </Button>
+    </div>
+  )
+}
+
+function ChatInspector({ chat, toolCalls, onStop }: { chat: Chat; toolCalls: number; onStop: () => void }) {
+  return (
+    <>
+      <InspectorGroup title={t("agent.inspector.chat.title")}>
+        <KeyValueList>
+          {chat.device && <KeyValueRow label={t("agentp.chat.device")} value={chat.device} />}
+          <KeyValueRow label={t("agent.inspector.chat.agent")} value={t("agentp.builtIn")} />
+          <KeyValueRow label={t("agentp.chat.toolCalls")} value={toolCalls.toLocaleString()} />
+          <KeyValueRow
+            label={t("agentp.chat.tokens")}
+            value={t("agentp.chat.tokensValue", { input: chat.inputTokens, output: chat.outputTokens })}
+          />
+          {chat.source === "task" && <KeyValueRow label={t("agentp.chat.source")} value={t("agentp.chat.fromTask")} />}
+        </KeyValueList>
+      </InspectorGroup>
+      {chat.error && (
+        <InspectorGroup>
+          <p role="status" className="text-sm text-danger">
+            {chat.error}
+          </p>
+        </InspectorGroup>
+      )}
+      {chat.status === "running" && (
+        <InspectorGroup>
+          <Button variant="danger-ghost" onClick={onStop}>
+            <Square aria-hidden />
+            {t("common.action.stop")}
+          </Button>
+        </InspectorGroup>
+      )}
+    </>
+  )
+}
+
+function useChats(status: AgentStatus | undefined, onError: (e: string | undefined) => void) {
+  const list = useQuery("agent-chats", () => agentChats({ limit: 100 }), 5000)
+  const [selected, setSelected] = useState<string>()
+  const id = selected ?? list.data?.[0]?.id
+  const running = list.data?.find((c) => c.id === id)?.status === "running"
+  const view = useQuery(
+    `agent-chat:${id ?? ""}`,
+    () => (id ? agentChatGet({ id }) : Promise.resolve(undefined)),
+    running ? 1500 : 0,
+  )
+  const reload = () => {
+    list.reload()
+    view.reload()
+  }
+  const send = (text: string) => {
+    onError(undefined)
+    const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text })
+    p.then((c) => {
+      setSelected(c.id)
+      reload()
+    }).catch((err: unknown) => onError(errText(err)))
+  }
+  const act = (p: Promise<unknown>) => {
+    onError(undefined)
+    p.then(reload).catch((err: unknown) => onError(errText(err)))
+  }
+  return { list, view, id, setSelected, send, act, ready: status?.ready ?? false }
+}
+
+function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: string | undefined }) {
+  const now = useNow(60_000)
+  const { list, view, id } = chats
+  const chat = view.data?.chat
+  const live = chat?.status === "running"
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
+      <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
+        <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+          <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("agent.chats.title")}</h2>
+          <IconButton label={t("agent.chats.new")} size="sm" onClick={() => chats.setSelected("")}>
+            <Plus aria-hidden />
+          </IconButton>
+        </div>
+        <ScrollArea label={t("agent.chats.title")} className="min-h-0 flex-1">
+          <div className="p-1.5">
+            {list.error && !list.data ? (
+              <LoadError onRetry={list.reload} />
+            ) : (
+              <SourceList label={t("agent.chats.title")}>
+                {(list.data ?? []).map((c) => (
+                  <SourceListItem
+                    key={c.id}
+                    size="lg"
+                    iconTone="agent"
+                    icon={<MessageSquare />}
+                    label={c.title || t("agent.chats.new")}
+                    description={[c.device, when(c.updatedAt, now)].filter(Boolean).join(" · ")}
+                    selected={c.id === id}
+                    badge={
+                      c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
+                    }
+                    onClick={() => chats.setSelected(c.id)}
+                  />
+                ))}
+              </SourceList>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {id && view.error && !view.data ? (
+          <LoadError onRetry={view.reload} />
+        ) : (
+          <ChatThread
+            className="min-h-0 flex-1"
+            messages={view.data && id ? toMessages(view.data.items, clock) : []}
+            typing={live}
+            agentLabel={t("agentp.builtIn")}
+            empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
+          />
+        )}
+        <div className="grid gap-1.5 px-4.5 pb-3.5">
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <ChatComposer
+            placeholder={t("agent.chats.placeholder")}
+            onSend={chats.send}
+            running={live}
+            onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
+            disabled={!chats.ready}
+            busyReason={chats.ready ? undefined : t("agentp.chat.notReady")}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Copy({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <CopyButton
+      copied={copied}
+      copyLabel={t("common.action.copy")}
+      onClick={() => {
+        void navigator.clipboard.writeText(value).then(() => setCopied(true))
+      }}
+    />
+  )
+}
+
+function McpClients() {
+  const [name, setName] = useState("")
+  const [scopes, setScopes] = useState<string[]>(["skills.read", "skills.run", "devices.read"])
+  const [token, setToken] = useState<string>()
+  const [error, setError] = useState<string>()
+  const endpoint = `${location.origin}/mcp`
+  return (
+    <SettingsGroup title={t("agent.data.access.mcp")}>
+      <SettingsRow label={t("agentp.mcp.endpoint")} description={t("agentp.mcp.endpointHint")}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-mono text-sm">{endpoint}</span>
+          <Copy value={endpoint} />
+        </span>
+      </SettingsRow>
+      <SettingsRow label={t("agentp.mcp.scopes")} description={t("agentp.mcp.scopesHint")}>
+        <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
+          {MCP_SCOPES.map((s) => {
+            const on = scopes.includes(s)
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setScopes(on ? scopes.filter((x) => x !== s) : [...scopes, s])}
+                className="rounded-full"
+              >
+                <Tag tone={on ? "primary" : undefined}>
+                  <span className="font-mono">{s}</span>
+                </Tag>
+              </button>
+            )
+          })}
+        </span>
+      </SettingsRow>
+      <SettingsRow label={t("agentp.mcp.newToken")}>
+        <form
+          className="flex min-w-0 items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setError(undefined)
+            tokensCreate({ name: name.trim(), scopes })
+              .then((r) => {
+                setToken(r.token)
+                setName("")
+              })
+              .catch((err: unknown) => setError(errText(err)))
+          }}
+        >
+          <Input
+            aria-label={t("agentp.mcp.tokenName")}
+            placeholder={t("agentp.mcp.tokenName")}
+            value={name}
+            maxLength={80}
+            required
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button type="submit" variant="primary" disabled={!name.trim() || scopes.length === 0}>
+            <KeyRound aria-hidden />
+            {t("agentp.mcp.create")}
+          </Button>
+        </form>
+      </SettingsRow>
+      {token && (
+        <SettingsRow label={t("agentp.mcp.tokenOnce")}>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-mono text-sm">{token}</span>
+            <Copy value={token} />
+          </span>
+        </SettingsRow>
+      )}
+      {error && (
+        <p role="alert" className="px-3 pb-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </SettingsGroup>
+  )
+}
+
+function ConnectionsView({ status, onSetUp }: { status: AgentStatus | undefined; onSetUp: () => void }) {
+  const b = backendStatus(status)
+  const budget = status?.dailyBudget ?? 0
+  return (
+    <ScrollArea label={t("agent.connections.label")} className="h-full min-h-0">
+      <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
+        <p className="max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("agentp.connections.intro")}</p>
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,16.25rem),1fr))] gap-2.5">
+          <BackendCard
+            name={
+              status?.provider === "openai-compatible" ? t("agentp.provider.openai") : t("agentp.provider.anthropic")
+            }
+            via={t("agent.backend.via.apiKey")}
+            status={b}
+            icon={<Bot />}
+            isDefault
+            model={status?.model}
+            usage={
+              budget > 0
+                ? {
+                    value: status?.tokensToday ?? 0,
+                    max: budget,
+                    label: t("agentp.tokensToday"),
+                    valueText: `${(status?.tokensToday ?? 0).toLocaleString()} / ${budget.toLocaleString()}`,
+                  }
+                : undefined
+            }
+            note={status && problemOf(status) ? t(`agentp.problem.${problemOf(status)}`) : undefined}
+            actions={
+              <Button size="sm" onClick={onSetUp}>
+                {b === "connected" ? t("common.action.manage") : t("agent.backend.setUp")}
+              </Button>
+            }
+          />
+        </div>
+        <McpClients />
+      </div>
+    </ScrollArea>
+  )
+}
+
+function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
+  const [draft, setDraft] = useState(s.secret ? "" : s.value)
+  const [error, setError] = useState<string>()
+  const put = (value: string) => {
+    setError(undefined)
+    settingsPut({ key: s.key }, { value })
+      .then(onSaved)
+      .catch((err: unknown) => setError(errText(err)))
+  }
+  const label = t(`agentp.setting.${s.key}`)
+  let control
+  if (s.kind === "bool") {
+    control = <Switch aria-label={label} checked={s.value === "true"} onCheckedChange={(v) => put(String(v))} />
+  } else if (s.kind === "enum") {
+    control = (
+      <Select value={s.value} onValueChange={put}>
+        <SelectTrigger aria-label={label} className="w-48" />
+        <SelectContent>
+          {(s.options ?? []).map((o) => (
+            <SelectItem key={o} value={o}>
+              {t(`agentp.option.${o}`)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    )
+  } else {
+    const valid = s.kind !== "int" || parseBudget(draft) !== undefined
+    control = (
+      <form
+        className="flex min-w-0 items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (valid) put(draft.trim())
+        }}
+      >
+        <Input
+          aria-label={label}
+          type={s.secret ? "password" : "text"}
+          inputMode={s.kind === "int" ? "numeric" : undefined}
+          autoComplete="off"
+          placeholder={s.secret && s.isSet ? t("agentp.secretSet") : undefined}
+          value={draft}
+          maxLength={2000}
+          onChange={(e) => setDraft(e.target.value)}
+          className="w-56"
+        />
+        <Button type="submit" size="sm" disabled={!valid || (!s.secret && draft === s.value) || (s.secret && !draft)}>
+          {t("common.action.save")}
+        </Button>
+      </form>
+    )
+  }
+  return (
+    <SettingsRow label={label} description={error ?? t(`agentp.settingHint.${s.key}`)}>
+      {control}
+    </SettingsRow>
+  )
+}
+
+const GROUPS: readonly { title: string; keys: readonly string[] }[] = [
+  {
+    title: "agentp.group.model",
+    keys: ["agent.enabled", "agent.consent", "agent.provider", "agent.model", "agent.apiKey", "agent.baseUrl"],
+  },
+  {
+    title: "agentp.group.may",
+    keys: [
+      "agent.deviceControl",
+      "agent.httpFetch",
+      "agent.httpAllow",
+      "agent.httpDeny",
+      "sandbox.enabled",
+      "mcp.enabled",
+    ],
+  },
+  { title: "agent.budget.title", keys: ["agent.dailyTokenBudget"] },
+]
+
+function SettingsView() {
+  const q = useQuery("agent-settings", () => settingsList())
+  const map = settingMap(q.data)
+  if (q.error && !q.data) return <LoadError onRetry={q.reload} />
+  return (
+    <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
+      <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
+        {GROUPS.map((g) => (
+          <SettingsGroup key={g.title} title={t(g.title)}>
+            {g.keys.map((k) => {
+              const s = map.get(k)
+              return s ? <SettingControl key={`${k}:${s.value}`} s={s} onSaved={q.reload} /> : null
+            })}
+          </SettingsGroup>
+        ))}
+        <p className="text-xs text-muted-foreground">{t("agentp.consentNote")}</p>
+      </div>
+    </ScrollArea>
+  )
+}
+
+export default function AgentPage() {
+  const [tab, setTab] = useState<AgentTab>("chats")
+  const [error, setError] = useState<string>()
+  const status = useQuery("agent-status", () => agentStatus(), 10_000)
+  const chats = useChats(status.data, setError)
+  const chat = chats.view.data?.chat
+  const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
+  const s = status.data
+  return (
+    <PageShell
+      section="agent"
+      title={t("agentp.title")}
+      subtitle={t("agentp.subtitle")}
+      tabs={
+        <SegmentedControl aria-label={t("agentp.view")} value={tab} onValueChange={(v) => setTab(v as AgentTab)}>
+          <SegmentedControlItem value="chats">{t("agent.chats.title")}</SegmentedControlItem>
+          <SegmentedControlItem value="conn">{t("agent.connections.label")}</SegmentedControlItem>
+          <SegmentedControlItem value="set">{t("agentp.settings")}</SegmentedControlItem>
+        </SegmentedControl>
+      }
+      inspector={
+        tab === "chats" && chat ? (
+          <ChatInspector chat={chat} toolCalls={toolCalls} onStop={() => chats.act(agentChatCancel({ id: chat.id }))} />
+        ) : undefined
+      }
+      inspectorLabel={tab === "chats" ? t("agent.inspector.chat.title") : undefined}
+      status={s ? t("agentp.status", { ready: s.ready ? "yes" : "no", model: s.model, running: s.running }) : undefined}
+      actions={
+        tab === "chats" && chat ? (
+          <IconButton
+            label={t("common.action.delete")}
+            onClick={() => {
+              chats.act(agentChatDelete({ id: chat.id }))
+              chats.setSelected(undefined)
+            }}
+          >
+            <Trash2 aria-hidden />
+          </IconButton>
+        ) : undefined
+      }
+    >
+      {tab === "chats" ? (
+        <div className="flex h-full min-h-0 flex-col">
+          <ProblemNote status={s} onFix={() => setTab("set")} />
+          <div className="min-h-0 flex-1">
+            <Chats chats={chats} error={error} />
+          </div>
+        </div>
+      ) : tab === "conn" ? (
+        <ConnectionsView status={s} onSetUp={() => setTab("set")} />
+      ) : (
+        <SettingsView />
+      )}
+    </PageShell>
+  )
 }
