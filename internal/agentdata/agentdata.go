@@ -13,39 +13,42 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/sqlview"
 	"github.com/popcan-app/popcan/internal/store/db"
-
-	"modernc.org/sqlite"
 )
 
 var (
-	ErrInvalid  = errors.New("agentdata: invalid request")
-	ErrDenied   = errors.New("agentdata: statement not allowed")
-	ErrTooLarge = errors.New("agentdata: limit exceeded")
-	ErrNotFound = errors.New("agentdata: not found")
-	ErrFailed   = errors.New("agentdata: statement failed")
+	ErrInvalid  = sqlview.ErrInvalid
+	ErrDenied   = sqlview.ErrDenied
+	ErrTooLarge = sqlview.ErrTooLarge
+	ErrNotFound = sqlview.ErrNotFound
+	ErrFailed   = sqlview.ErrFailed
 )
 
 const (
 	MaxOwnerBytes  = 64 << 20
 	MaxFiles       = 16
-	MaxRows        = 1000
-	MaxCellBytes   = 64 << 10
-	MaxResultBytes = 4 << 20
-	MaxSQLBytes    = 100_000
+	MaxRows        = sqlview.MaxRows
+	MaxCellBytes   = sqlview.MaxCellBytes
+	MaxResultBytes = sqlview.MaxResultBytes
+	MaxSQLBytes    = sqlview.MaxSQLBytes
 	MaxOpen        = 32
-	StmtTimeout    = 5 * time.Second
+	StmtTimeout    = sqlview.StmtTimeout
 	pageCount      = MaxOwnerBytes / 4096
 )
 
-type Mode int32
+type Mode = sqlview.Mode
 
 const (
-	ModeRead Mode = iota
-	ModeWrite
-	ModeData
+	ModeRead  = sqlview.ModeRead
+	ModeWrite = sqlview.ModeWrite
+	ModeData  = sqlview.ModeData
+)
+
+type (
+	Result = sqlview.Result
+	Blob   = sqlview.Blob
 )
 
 type Owner struct {
@@ -123,40 +126,6 @@ func (s *Store) path(o Owner, file string) string {
 	return filepath.Join(s.dir, o.Kind, o.ID, file+".db")
 }
 
-func authorizer(c *conn) sqlite.AuthorizerFn {
-	return func(action sqlite.AuthorizerActionCode, arg1, _, _, _ string) sqlite.AuthorizerReturnCode {
-		mode := Mode(c.mode.Load())
-		switch action {
-		case sqlite.AuthSelect, sqlite.AuthRead, sqlite.AuthRecursive:
-			return sqlite.AuthorizerOK
-		case sqlite.AuthFunction:
-			if strings.EqualFold(arg1, "load_extension") || strings.HasPrefix(strings.ToLower(arg1), "fts3_tokenizer") {
-				return sqlite.AuthorizerDeny
-			}
-			return sqlite.AuthorizerOK
-		case sqlite.AuthPragma:
-			switch strings.ToLower(arg1) {
-			case "table_info", "table_xinfo", "index_list", "index_info", "table_list", "foreign_key_list":
-				return sqlite.AuthorizerOK
-			}
-			return sqlite.AuthorizerDeny
-		case sqlite.AuthInsert, sqlite.AuthUpdate, sqlite.AuthDelete:
-			if mode == ModeRead {
-				return sqlite.AuthorizerDeny
-			}
-			return sqlite.AuthorizerOK
-		case sqlite.AuthCreateTable, sqlite.AuthCreateIndex, sqlite.AuthDropTable, sqlite.AuthDropIndex,
-			sqlite.AuthAlterTable, sqlite.AuthCreateView, sqlite.AuthDropView, sqlite.AuthCreateTrigger, sqlite.AuthDropTrigger,
-			sqlite.AuthReindex, sqlite.AuthAnalyze:
-			if mode == ModeWrite {
-				return sqlite.AuthorizerOK
-			}
-			return sqlite.AuthorizerDeny
-		}
-		return sqlite.AuthorizerDeny
-	}
-}
-
 func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*conn, error) {
 	if !o.Valid() || !ValidFile(file) {
 		return nil, ErrInvalid
@@ -203,17 +172,7 @@ func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*c
 		return nil, ErrFailed
 	}
 	c := &conn{db: db, c: sc, used: s.now()}
-	_, _ = sqlite.Limit(sc, 7, 0)
-	_, _ = sqlite.Limit(sc, 0, MaxCellBytes*16)
-	_, _ = sqlite.Limit(sc, 1, MaxSQLBytes)
-	err = sc.Raw(func(dc any) error {
-		r, ok := dc.(sqlite.AuthorizerRegisterer)
-		if !ok {
-			return ErrFailed
-		}
-		return r.RegisterAuthorizer(authorizer(c))
-	})
-	if err != nil {
+	if err := sqlview.Configure(sc, func() Mode { return Mode(c.mode.Load()) }); err != nil {
 		_ = sc.Close()
 		_ = db.Close()
 		return nil, ErrFailed
@@ -227,51 +186,8 @@ type ExecResult struct {
 	LastInsertID int64 `json:"lastInsertId"`
 }
 
-type Result struct {
-	Columns   []string `json:"columns"`
-	Rows      [][]any  `json:"rows"`
-	Truncated bool     `json:"truncated"`
-}
-
-func checkSQL(q string, args []any) error {
-	if q == "" || len(q) > MaxSQLBytes || !utf8.ValidString(q) || len(args) > 100 {
-		return ErrInvalid
-	}
-	if strings.Contains(strings.ToUpper(q), "VACUUM") {
-		return ErrDenied
-	}
-	for _, a := range args {
-		switch v := a.(type) {
-		case nil, bool, int, int64, float64:
-		case string:
-			if len(v) > MaxCellBytes*16 {
-				return ErrTooLarge
-			}
-		default:
-			return ErrInvalid
-		}
-	}
-	return nil
-}
-
-func normArgs(args []any) []any {
-	out := make([]any, len(args))
-	for i, a := range args {
-		if b, ok := a.(bool); ok {
-			if b {
-				out[i] = int64(1)
-			} else {
-				out[i] = int64(0)
-			}
-			continue
-		}
-		out[i] = a
-	}
-	return out
-}
-
 func (s *Store) Exec(ctx context.Context, o Owner, file, q string, args []any, mode Mode) (ExecResult, error) {
-	if err := checkSQL(q, args); err != nil {
+	if err := sqlview.CheckSQL(q, args); err != nil {
 		return ExecResult{}, err
 	}
 	mode, err := s.allowed(ctx, o, mode)
@@ -296,30 +212,17 @@ func (s *Store) exec(ctx context.Context, o Owner, file, q string, args []any, m
 	c.mode.Store(int32(mode))
 	ctx, cancel := context.WithTimeout(ctx, StmtTimeout)
 	defer cancel()
-	r, err := c.c.ExecContext(ctx, q, normArgs(args)...)
+	r, err := c.c.ExecContext(ctx, q, sqlview.NormArgs(args)...)
 	if err != nil {
-		return ExecResult{}, mapErr(err)
+		return ExecResult{}, sqlview.MapErr(err)
 	}
 	ra, _ := r.RowsAffected()
 	id, _ := r.LastInsertId()
 	return ExecResult{RowsAffected: ra, LastInsertID: id}, nil
 }
 
-func mapErr(err error) error {
-	msg := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(msg, "not authorized"):
-		return ErrDenied
-	case strings.Contains(msg, "full") || strings.Contains(msg, "too big"):
-		return ErrTooLarge
-	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "interrupt"):
-		return fmt.Errorf("%w: time limit", ErrTooLarge)
-	}
-	return ErrFailed
-}
-
 func (s *Store) Query(ctx context.Context, o Owner, file, q string, args []any, mode Mode) (Result, error) {
-	if err := checkSQL(q, args); err != nil {
+	if err := sqlview.CheckSQL(q, args); err != nil {
 		return Result{}, err
 	}
 	mode, err := s.allowed(ctx, o, mode)
@@ -333,57 +236,7 @@ func (s *Store) Query(ctx context.Context, o Owner, file, q string, args []any, 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.mode.Store(int32(mode))
-	ctx, cancel := context.WithTimeout(ctx, StmtTimeout)
-	defer cancel()
-	rows, err := c.c.QueryContext(ctx, q, normArgs(args)...)
-	if err != nil {
-		return Result{}, mapErr(err)
-	}
-	defer rows.Close()
-	cols, _ := rows.Columns()
-	res := Result{Columns: cols, Rows: [][]any{}}
-	total := 0
-	for rows.Next() {
-		if len(res.Rows) >= MaxRows || total > MaxResultBytes {
-			res.Truncated = true
-			break
-		}
-		vals := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return Result{}, ErrFailed
-		}
-		for i, v := range vals {
-			vals[i], total = cell(v, total)
-		}
-		res.Rows = append(res.Rows, vals)
-	}
-	if err := rows.Err(); err != nil {
-		return Result{}, mapErr(err)
-	}
-	return res, nil
-}
-
-type Blob struct {
-	Blob int `json:"$blob"`
-}
-
-func cell(v any, total int) (any, int) {
-	switch x := v.(type) {
-	case []byte:
-		return Blob{Blob: len(x)}, total + 16
-	case string:
-		if len(x) > MaxCellBytes {
-			x = strings.ToValidUTF8(x[:MaxCellBytes], "")
-		}
-		return x, total + len(x)
-	case time.Time:
-		return x.Unix(), total + 8
-	}
-	return v, total + 8
+	return sqlview.Query(ctx, c.c, q, args, sqlview.Options{})
 }
 
 type FileInfo struct {

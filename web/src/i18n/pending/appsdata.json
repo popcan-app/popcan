@@ -1,0 +1,21 @@
+{
+  "download": "Download",
+  "asleepNote": "Asleep · read from the {time} copy",
+  "asleepNoCopy": "Asleep · no copy yet",
+  "liveError": "Live list unavailable · showing copies",
+  "empty.title": "No app databases",
+  "empty.description": "SQLite databases of installed apps show up here while a device is running.",
+  "noCopy.title": "No copy yet",
+  "noCopy.description": "Refresh the copy to read this database. The app is stopped while it is copied.",
+  "noCopy.asleep": "Wake the device to take a copy.",
+  "refreshing": "Copying…",
+  "refreshAsleep": "Wake the device to refresh its copy.",
+  "copied": "Copied {time}",
+  "skipped": "{count, plural, one {# file skipped} other {# files skipped}}",
+  "never": "Not yet",
+  "journal.wal": "WAL",
+  "journal.rollback": "Rollback",
+  "noTables": "No tables",
+  "noRows": "No rows",
+  "noColumn": "Pick a cell"
+}

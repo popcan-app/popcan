@@ -21,7 +21,7 @@ browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock �
 ## Trust boundaries
 
 - The panel holds no secrets; the session cookie is HttpOnly, SameSite=Strict, and cookie-authenticated writes need the `X-Popcan: 1` header.
-- Everything a device sends is untrusted (SEC-2): parsed in `internal/deviceapi` with line and message caps. Screenshots are re-encoded on the server before they reach a browser; icons are checked to be PNGs.
+- Everything a device sends is untrusted (SEC-2): parsed in `internal/deviceapi` with line and message caps. App data archives and the databases in them are parsed in `internal/appdata`, which keeps only SQLite files and opens copies read-only. Screenshots are re-encoded on the server before they reach a browser; icons are checked to be PNGs.
 - The sidecar admits only its own device's token (constant-time compare); the token lives in a per-device volume, never in the container's environment or labels, and is never logged.
 - The display streams (`video`: the device's H.264 from `@popcan.screen`, decoded in the panel with WebCodecs; `stream`: polled JPEG screenshots, the fallback) and the package upload are raw handlers: a bearer token, or the session cookie with a same-origin `Origin` (and `X-Popcan: 1` for writes); both need `devices.write`.
 - Model and script output never grants anything (SEC-12).

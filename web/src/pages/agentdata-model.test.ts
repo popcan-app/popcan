@@ -10,6 +10,13 @@ test("cells decode blobs and never pass objects through", () => {
   expect(toCell({ $blob: -1 })).toBe('{"$blob":-1}')
   expect(toCell({ $blob: "x" })).toBe('{"$blob":"x"}')
   expect(toCell([1, 2])).toBe("[1,2]")
+  expect(toCell({ $blob: 3, $mime: "image/png", $head: "iVBO" })).toEqual({
+    type: "blob",
+    size: 3,
+    mime: "image/png",
+    bytes: new Uint8Array([0x89, 0x50, 0x4e]),
+  })
+  expect(toCell({ $blob: 3, $mime: "<b>", $head: "%%%" })).toEqual({ type: "blob", size: 3 })
   expect(toRows([[1, null, { $blob: 0 }]])).toEqual([[1, null, { type: "blob", size: 0 }]])
 })
 

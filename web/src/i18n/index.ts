@@ -6,6 +6,7 @@ import agentdata from "./pending/agentdata.json"
 import agentp from "./pending/agentp.json"
 import app from "./pending/app.json"
 import apps from "./pending/apps.json"
+import appsdata from "./pending/appsdata.json"
 import auth from "./pending/auth.json"
 import backups from "./pending/backups.json"
 import calendar from "./pending/calendar.json"
@@ -36,6 +37,7 @@ const pending: Record<string, Messages> = {
   agentp,
   app,
   apps,
+  appsdata,
   auth,
   backups,
   calendar,
