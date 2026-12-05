@@ -332,6 +332,99 @@ export type TokensCreateResponse = {
   token: string
 }
 
+export type WalletStatusRequest = {
+  status: "active" | "done" | "later" | "expired" | "archived"
+}
+
+export type WalletActor = {
+  kind: "you" | "agent" | "skill" | "task" | "mcp"
+  name?: string
+}
+
+export type WalletData = {
+  fields?: WalletPair[]
+  lines?: WalletPair[]
+  note?: string
+  period?: "month" | "year" | ""
+  price?: string
+  progress?: number
+  stamps?: number[]
+  step?: number
+  steps?: string[]
+  terms?: string[]
+  tier?: string
+  tierNext?: string
+  total?: string
+}
+
+export type WalletInput = {
+  action?: string
+  actionRef?: string
+  app?: string
+  balance?: string
+  codeFormat?: "none" | "barcode" | "qr" | ""
+  color?: string
+  data: WalletData
+  deadline?: number
+  device?: string
+  kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  number?: string
+  parentId?: string
+  stashSlug?: string
+  status?: "active" | "done" | "later" | "expired" | "archived" | ""
+  subtitle?: string
+  title: string
+  unit?: string
+}
+
+export type WalletItem = {
+  action?: string
+  app?: string
+  balance?: string
+  by: WalletActor
+  codeFormat: "none" | "barcode" | "qr"
+  color?: string
+  createdAt: number
+  data: WalletData
+  deadline?: number
+  device?: string
+  hasAction: boolean
+  id: string
+  kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  number?: string
+  parentId?: string
+  stashSlug?: string
+  status: "active" | "done" | "later" | "expired" | "archived"
+  subtitle?: string
+  title: string
+  unit?: string
+  updatedAt: number
+}
+
+export type WalletListResult = {
+  items: WalletItem[]
+  next?: string
+}
+
+export type WalletPair = {
+  label: string
+  value: string
+}
+
+export type WalletSummary = {
+  counts: Record<string, number>
+  needs: WalletItem[]
+  total: number
+}
+
+export type WalletTx = {
+  amount?: string
+  at: number
+  id: number
+  kind?: string
+  what: string
+}
+
 /** Run one of the notification's actions (owner session only) */
 export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
@@ -535,5 +628,55 @@ export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions
 /** Revoke an API token */
 export function tokensRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Run the item's action (a skill function, owner session only) */
+export function walletAct(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, undefined, options)
+}
+
+/** Add an item */
+export function walletCreate(body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("POST", `/api/v1/wallet/items`, undefined, body, options)
+}
+
+/** Delete an item (and a card's offers) */
+export function walletDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get an item */
+export function walletGet(params: { id: string }, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("GET", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List items of one kind, newest first */
+export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<WalletListResult> {
+  return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mark an item done, for later, expired or archived */
+export function walletStatus(params: { id: string }, body: WalletStatusRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/status`, undefined, body, options)
+}
+
+/** Counts per kind and what needs action, soonest first */
+export function walletSummary(options?: RequestOptions): Promise<WalletSummary> {
+  return request<WalletSummary>("GET", `/api/v1/wallet`, undefined, undefined, options)
+}
+
+/** Record a transaction */
+export function walletTxAdd(params: { id: string }, body: WalletTx, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/transactions`, undefined, body, options)
+}
+
+/** Transactions of an item, newest first */
+export function walletTxList(params: { id: string; limit?: number }, options?: RequestOptions): Promise<WalletTx[]> {
+  return request<WalletTx[]>("GET", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/transactions`, { "limit": params.limit }, undefined, options)
+}
+
+/** Change an item */
+export function walletUpdate(params: { id: string }, body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 

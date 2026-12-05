@@ -519,37 +519,37 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: NoOffers |  |  | planned |
-| story: ParcelInLocker |  |  | planned |
-| story: TrialEnding |  |  | planned |
-| story: PromoCodes |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Activate |  |  | planned |
-| control: Button.onClick: Cancel subscription |  |  | planned |
-| control: Button.onClick: Cancel the trial |  |  | planned |
-| control: Button.onClick: Details |  |  | planned |
-| control: Button.onClick: Keep it |  |  | planned |
+| story: Default | /wallet | wallet-summary, wallet-list, wallet-get | partial |
+| story: NoOffers | /wallet | wallet-list | partial |
+| story: ParcelInLocker | /wallet | wallet-get | partial |
+| story: TrialEnding | /wallet | wallet-get, wallet-act | partial |
+| story: PromoCodes | /wallet | wallet-list | partial |
+| control: Button.onClick | /wallet | wallet-status, wallet-act | partial |
+| control: Button.onClick: Activate | /wallet | wallet-act | partial |
+| control: Button.onClick: Cancel subscription | /wallet | wallet-act | partial |
+| control: Button.onClick: Cancel the trial | /wallet | wallet-act | partial |
+| control: Button.onClick: Details | /wallet | wallet-get | partial |
+| control: Button.onClick: Keep it | /wallet | wallet-status | partial |
 | control: Button.onClick: Open in the app |  |  | planned |
 | control: Button.onClick: Reveal |  |  | planned |
-| control: Button.onClick: Stop parking |  |  | planned |
+| control: Button.onClick: Stop parking | /wallet | wallet-act | partial |
 | control: Button.onClick: Use in the app |  |  | planned |
-| control: CardMain.onActivate |  |  | planned |
-| control: CardStack.onSelect |  |  | planned |
+| control: CardMain.onActivate | /wallet | wallet-act | partial |
+| control: CardStack.onSelect | /wallet | wallet-get | done |
 | control: Chip.onClick |  |  | planned |
-| control: CodesMain.onSelect |  |  | planned |
+| control: CodesMain.onSelect | /wallet | wallet-get | done |
 | control: CopyButton.onClick |  |  | planned |
-| control: Detail.onActivate |  |  | planned |
-| control: Detail.onSelect |  |  | planned |
-| control: Dialog.onOpenChange |  |  | planned |
-| control: IconButton.onClick: Add a card |  |  | planned |
-| control: NeedsLane.onOpen |  |  | planned |
-| control: OfferAction.onActivate |  |  | planned |
+| control: Detail.onActivate | /wallet | wallet-act | partial |
+| control: Detail.onSelect | /wallet | wallet-get | done |
+| control: Dialog.onOpenChange | /wallet | client | done |
+| control: IconButton.onClick: Add a card | /wallet | wallet-create | done |
+| control: NeedsLane.onOpen | /wallet | wallet-summary, wallet-get | done |
+| control: OfferAction.onActivate | /wallet | wallet-act | partial |
 | control: OfferAction.onOpen |  |  | planned |
-| control: OfferCard.onActivate |  |  | planned |
+| control: OfferCard.onActivate | /wallet | wallet-act | partial |
 | control: OfferCard.onOpen |  |  | planned |
 | control: OfferDialog.onActivate |  |  | planned |
 | control: OfferDialog.onClose |  |  | planned |
 | control: SegmentedControl.onValueChange: Codes |  |  | planned |
-| control: SourceListItem.onClick |  |  | planned |
-| control: button.onClick |  |  | planned |
+| control: SourceListItem.onClick | /wallet | wallet-list | done |
+| control: button.onClick | /wallet | wallet-get | done |
