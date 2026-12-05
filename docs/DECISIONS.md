@@ -41,3 +41,35 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 ## 10. Server joins over direct TLS 1.3 until the relay lands (2026-12-05)
 
 `contracts/join` assumes a transport that authenticates both Ed25519 endpoint keys. Until the relay exists, `internal/peers` uses a plain TLS 1.3 connection: each server presents a self-signed certificate for its endpoint key (kept in the database), the main server requires a client certificate, and the joiner pins the token's main key. The listener (`link.joinListen`, default `:7443`) is open only while a sync token or a pending join is live. Address hints come from `link.joinAddress`; the joiner may also type an address. The relay will carry the same frames later.
+
+## 11. Product surfaces use the vendored kit as it is (2026-12-05)
+
+The surfaces are built on `web/vendor/label` at `3608812`. Where a story uses a component that commit does not export (`LevelCard`, `NeedsYouItem`, `MoreMenu`, `SectionHeading`, `GoalMeter` data, the Wallet face variants), the page composes the closest exported parts (`LevelRing`, plain list buttons, `DropdownMenu`, headings) instead of growing its own copy of the component (RULES MOD-10). Re-vendoring label replaces the substitutes.
+
+## 12. Stash: XChaCha20-Poly1305 under a key file created on first use (2026-12-05)
+
+Stash values are sealed with XChaCha20-Poly1305 (random 24-byte nonce, the entry id as associated data, a version byte) under a random 32-byte key in `$POPCAN_DATA/stash.key` (mode 0600). The key is created lazily on the first seal, so `popcan openapi` and tests write nothing to disk. The key is in backups (so a restore can open the Stash) and never in an export. Losing the key loses the values; that is the documented trade-off of not deriving it from the owner's password, which can be reset by a recovery link.
+
+## 13. A recent sign-in gates secrets, set by `stash.revealMinutes` (2026-12-05)
+
+Revealing a Stash value, downloading or restoring a backup, exporting and resetting need an owner session (never an API token) whose sign-in is newer than `stash.revealMinutes` (default 5). Otherwise the API answers `428 Precondition Required` and the panel asks for the password or a passkey again (`web/src/shell/reauth.tsx`). Sessions carry their sign-in time; a bearer session token is handled like the cookie.
+
+## 14. What an export holds (2026-12-05)
+
+Settings → Export writes a gzip tar with `popcan.db` and `manifest.json`. The database is a `VACUUM INTO` copy scrubbed of sessions, setup links, API tokens, passkeys, the password hash and every secret setting, then vacuumed again. Stash values stay sealed and the Stash key is left out, so an export is safe to hand over; moving secrets is what backups are for. Device data is not exported.
+
+## 15. Inbox approvals are bound to a nonce and decided once (2026-12-05)
+
+Every approval or question carries a random nonce shown to the panel. Deciding checks status, nonce and expiry in one conditional `UPDATE` (RULES SEC-6) and runs the asker's callback only after the commit; a replayed or stale decision changes nothing. Only owner sessions decide; API tokens and agents can ask but never answer (SEC-12).
+
+## 16. popcan.app link reads the `contracts/bundle` documents, with no pinned root yet (2026-12-05)
+
+`internal/link` uses `github.com/popcan-app/contracts/bundle` as it is: the signed bundle (news, catalog, support amounts, banner) and the per-ID state (unlocks, progress, rarity, support status), opened with `OpenBundle`/`OpenState` against a pinned root key, with rollback refused. The packages fit, so no local interface was needed for the documents; fetching sits behind `link.Fetcher` (`link/portal` over HTTPS). No production root key exists yet, so `Options.Root` is empty and the link fetches nothing (`ErrUnpinned`) until one is compiled in (docs/QUESTIONS.md). Achievement points (bronze 10, silver 25, gold 50, platinum 100) are a display rule of this server; the contract has none. The support button opens the bundle's `siteUrl` with `amount`, `currency` and `period` query parameters; payment never happens inside Popcan.
+
+## 17. Overview widgets come from sources with a closed vocabulary (2026-12-05)
+
+`internal/home` collects widgets from registered `WidgetSource`s and cleans each one: closed lists for icon, accent, size, tone, body kind, list status and link; capped text without control or bidi characters; finite numbers. Built-in sources (Inbox, Backups, Wallet, popcan.app news) carry translation keys; only sources registered with `AddBuiltin` may. Agent-made widgets will plug in as another source and go through the same cleaning. The owner's layout (order, size, tone, hidden) is one table replaced as a whole. The story's camera, gallery and shortcut widgets need the skills platform and are not built.
+
+## 18. Contacts and calendars: Popcan is the store, devices sync through an interface (2026-12-05)
+
+The address book and calendars live in Popcan's database; vCard 3/4 and iCalendar import are parsed in `internal/vcard`, `internal/ical` and `internal/contentline` with caps and fuzz targets, and recurring events expand with a bounded RRULE subset. Devices are a sync source (`contacts.Sync`, `calendar.Sync`), wired by the coordinator; until then the pages say device sync is not available. Mail and Numbers need an external integration and show that, nothing more.
