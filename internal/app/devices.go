@@ -32,6 +32,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 				Image:        a.Settings.Get(ctx, "devices.image"),
 				SidecarImage: a.Settings.Get(ctx, "devices.sidecarImage"),
 				Network:      a.Settings.Get(ctx, "devices.network"),
+				Uplink:       a.Settings.Get(ctx, "devices.uplinkNetwork"),
 				Self:         self,
 				Log:          a.Log,
 			}

@@ -94,7 +94,7 @@ Every approval or question carries a random nonce shown to the panel. Deciding c
 
 The address book and calendars live in Popcan's database; vCard 3/4 and iCalendar import are parsed in `internal/vcard`, `internal/ical` and `internal/contentline` with caps and fuzz targets, and recurring events expand with a bounded RRULE subset. Devices are a sync source (`contacts.Sync`, `calendar.Sync`), wired by the coordinator; until then the pages say device sync is not available. Mail and Numbers need an external integration and show that, nothing more.
 
-## 24. One network per device until Android brings up a second interface (2026-12-05)
+## 24. One network per device until Android brings up a second interface (2026-12-05, superseded by 34)
 
 The first end-to-end run showed Android inside `device:16` configures only `eth0`; a second interface on the internal `popcan-devices` network never comes up, so the sidecar was unreachable there. Devices now attach only to `popcan-devices`, a plain bridge with a route out. The sidecar still requires its per-device bearer token, so a neighbour device on the same bridge reaches the port but not the API. The device image's D-10 firewall rejects app uids on loopback, the container's local subnets and a configurable port list (the sidecar's 7300 goes there), so apps on the device cannot reach the sidecar or the server either. A second internal interface for the sidecar is on the device repo's list.
 
@@ -137,3 +137,7 @@ Translations are vendored as its typed `gen/ts` target (`scripts/translations.sh
 ## 33. The server pins each device's system app uid and registers the sidecar port with app isolation (2026-12-05)
 
 Abstract socket names have no owner, so an app could bind `@popcan.device` while the system app restarts. The sidecar reads the serving uid with SO_PEERCRED and refuses a socket whose uid differs from the `peer` the server sends; the server pins that uid in `devices.peer_uid` on the first connection where `hello.uid` matches what the sidecar saw (a fresh device has no user apps), and never replaces it. The pin lives in the server rather than the sidecar so the sidecar stays stateless. The server also registers the sidecar's port with `net.isolation.set` on every connection, after the device answers; the device keeps that list across boots, so only the first boot has a short window before it is set, and the sidecar's bearer token still guards the port.
+
+## 34. Devices get an internal management network and a separate uplink (2026-12-05)
+
+Device image ad357a8 (`managementNetworks`) brings up every container network: the one holding the default route is the uplink, NATed for Android's Wi-Fi, and every other carries the sidecar's port, guarded from app uids. The provider now creates `popcan-devices` as an internal bridge for the server-to-sidecar link and `popcan-uplink` as the routable one, connected before the first start, so devices no longer share a routable bridge with the server's API traffic and apps cannot reach the server through it. Existing installs keep a plain `popcan-devices` (Docker cannot change a network to internal in place) and still work; older devices join the uplink on their next start. The fake engine refuses to start an Android container with no routable network, the regression that decision 24 recorded.

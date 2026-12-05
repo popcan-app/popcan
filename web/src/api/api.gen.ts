@@ -374,6 +374,7 @@ export type Device = {
   image?: string
   kind: "phone" | "tablet"
   name: string
+  ready: boolean
   resources: Resources
   state: "stopped" | "starting" | "running" | "failed" | "missing"
 }
@@ -440,6 +441,7 @@ export type DeviceDeviceState = {
   hour24: boolean
   locales?: string
   location?: DeviceLocation
+  ready?: boolean
   rotation?: string
   style?: string
   timezone?: string
@@ -459,6 +461,8 @@ export type DeviceDisplay = {
 export type DeviceHealth = {
   connected: boolean
   features: string[]
+  /** The device finished booting: apps, packages, contacts, calendar and display launches answer at once */
+  ready: boolean
 }
 
 export type DeviceInstallResult = {

@@ -48,6 +48,12 @@ func New(now func() time.Time) *Provider {
 	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default}
 }
 
+func (p *Provider) SetInitial(f func() deviceapitest.State) {
+	p.mu.Lock()
+	p.initial = f
+	p.mu.Unlock()
+}
+
 func (p *Provider) Device(id string) *deviceapitest.Server {
 	p.mu.Lock()
 	defer p.mu.Unlock()

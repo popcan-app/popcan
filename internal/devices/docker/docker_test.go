@@ -53,8 +53,11 @@ func TestContainerSpec(t *testing.T) {
 	if !slices.Equal(a.Config.Env, []string{"POPCAN_BRAND=example", "POPCAN_MODEL=Pixel Test"}) {
 		t.Fatal(a.Config.Env)
 	}
-	if a.IPs["popcan-devices"] == "" || !f.networks["popcan-devices"] {
-		t.Fatal("android not on the device network")
+	if a.IPs["popcan-devices"] == "" || !f.networks["popcan-devices"] || !f.internal["popcan-devices"] {
+		t.Fatal("android not on the internal management network")
+	}
+	if a.IPs["popcan-uplink"] == "" || f.internal["popcan-uplink"] {
+		t.Fatal("android not on the routable uplink")
 	}
 	sh := s.Config.HostConfig
 	if s.Config.User != "0:0" || !sh.ReadonlyRootfs || !slices.Equal(sh.CapDrop, []string{"ALL"}) || len(sh.CapAdd) != 0 || sh.NetworkMode != "container:popcan-dspec" || sh.PidsLimit == 0 || sh.Memory == 0 || sh.Tmpfs["/tmp"] == "" {
@@ -76,8 +79,39 @@ func TestContainerSpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := p.Get(ctx, "dspec")
-	if d.State != devices.Running || !strings.HasPrefix(d.Endpoint, "http://172.30.0.") || !strings.HasSuffix(d.Endpoint, ":7300") {
+	if d.State != devices.Running || !strings.HasPrefix(d.Endpoint, "http://"+a.IPs["popcan-devices"]+":") || !strings.HasSuffix(d.Endpoint, ":7300") {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestUplinkJoinsOlderDevicesAndSingleNetworkMode(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	single := provider(hs.URL, func(c *Config) { c.Network, c.Uplink = "popcan-flat", "popcan-flat" })
+	spec := devices.Spec{ID: "dflat", Name: "Flat", Kind: devices.Phone, SidecarToken: testToken}
+	if _, err := single.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	a := f.containers["popcan-dflat"]
+	if len(a.IPs) != 1 || f.internal["popcan-flat"] {
+		t.Fatalf("single network mode: %v internal=%v", a.IPs, f.internal["popcan-flat"])
+	}
+	if err := single.Start(ctx, "dflat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := single.Stop(ctx, "dflat"); err != nil {
+		t.Fatal(err)
+	}
+	split := provider(hs.URL, func(c *Config) { c.Network = "popcan-flat" })
+	if err := split.Start(ctx, "dflat"); err != nil {
+		t.Fatal(err)
+	}
+	if a.IPs["popcan-uplink"] == "" || a.IPs["popcan-flat"] == "" {
+		t.Fatalf("older device not joined to the uplink: %v", a.IPs)
+	}
+	d, _ := split.Get(ctx, "dflat")
+	if !strings.HasPrefix(d.Endpoint, "http://"+a.IPs["popcan-flat"]+":") {
+		t.Fatalf("endpoint %s", d.Endpoint)
 	}
 }
 

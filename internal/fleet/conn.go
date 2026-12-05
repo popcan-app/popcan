@@ -37,6 +37,7 @@ type conn struct {
 	idle      []*deviceapi.Client
 	features  []string
 	connected bool
+	ready     bool
 	subs      map[int]chan deviceapi.Event
 	nextSub   int
 
@@ -73,6 +74,12 @@ func (c *conn) status() (bool, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.connected, slices.Clone(c.features)
+}
+
+func (c *conn) isReady() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.connected && c.ready
 }
 
 func (c *conn) acquire(ctx context.Context) (*deviceapi.Client, func(), error) {
@@ -241,9 +248,10 @@ func (c *conn) publish(ev deviceapi.Event) {
 	}
 }
 
-func (c *conn) setConnected(ok bool, features []string) {
+func (c *conn) setConnected(ok bool, features []string, ready bool) {
 	c.mu.Lock()
 	c.connected = ok
+	c.ready = ok && ready
 	if ok {
 		c.features = slices.Sorted(slices.Values(features))
 	}
@@ -260,7 +268,7 @@ func (c *conn) events() {
 			if errors.Is(err, sidecar.ErrPeer) {
 				c.log.Warn("device socket served by an unexpected process", "device", c.id)
 			}
-			c.setConnected(false, nil)
+			c.setConnected(false, nil, false)
 			select {
 			case <-c.ctx.Done():
 				return
@@ -275,10 +283,10 @@ func (c *conn) events() {
 			continue
 		}
 		c.isolate(c.ctx, cl)
-		c.setConnected(true, cl.Hello().Features)
+		c.setConnected(true, cl.Hello().Features, cl.Hello().IsReady())
 		c.pump(cl)
 		_ = cl.Close()
-		c.setConnected(false, nil)
+		c.setConnected(false, nil, false)
 	}
 }
 
@@ -290,6 +298,11 @@ func (c *conn) pump(cl *deviceapi.Client) {
 		case ev, ok := <-cl.Events():
 			if !ok {
 				return
+			}
+			if ev.Name == deviceapi.EventDeviceReady {
+				c.mu.Lock()
+				c.ready = c.connected
+				c.mu.Unlock()
 			}
 			c.publish(ev)
 		}

@@ -43,6 +43,7 @@ type Device struct {
 	Image     string            `json:"image,omitempty"`
 	Created   time.Time         `json:"created"`
 	Connected bool              `json:"connected"`
+	Ready     bool              `json:"ready"`
 	Features  []string          `json:"features"`
 }
 
@@ -153,6 +154,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	m.mu.Lock()
 	if c, ok := m.conns[r.ID]; ok {
 		out.Connected, out.Features = c.status()
+		out.Ready = c.isReady()
 	}
 	m.mu.Unlock()
 	return out
