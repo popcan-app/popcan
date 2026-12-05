@@ -83,7 +83,7 @@ describe("links and hostile ids", () => {
     expect(parcelSource("mail_01J9")).toBe("mail:mail_01J9")
     expect(parcelSource("")).toBeUndefined()
     expect(parcelSource("a b")).toBeUndefined()
-    expect(parcelSource("x‮")).toBeUndefined()
+    expect(parcelSource("x\u202e")).toBeUndefined()
     expect(parcelSource("a".repeat(151))).toBeUndefined()
   })
   test("colors outside the kit's palette are dropped", () => {

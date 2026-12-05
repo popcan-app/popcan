@@ -14,8 +14,6 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-func ptr(s string) *string { return &s }
-
 func TestActionsValidated(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
@@ -60,7 +58,7 @@ func TestPackageAndSourceValidated(t *testing.T) {
 		{SourceRef: "ftp:abc"},
 		{SourceRef: "mail:abc def"},
 		{SourceRef: "mail:" + strings.Repeat("a", 151)},
-		{SourceRef: "mail:a‮b"},
+		{SourceRef: "mail:a\u202eb"},
 	}
 	for i, in := range bad {
 		in.Kind, in.Title = KindOrder, "Parcel"
@@ -121,20 +119,20 @@ func TestSecretsAreSealedAndRevealed(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
 	const code = "GIFT-7731-0042-SECRET"
-	if _, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: ptr(code)}, agent); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: new(code)}, agent); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("stored a secret with no store: %v", err)
 	}
 	mem := memory.New()
 	s.SetSecrets(mem)
-	for _, hostile := range []string{"a\x00b", "line\nbreak", "bidi‮code", strings.Repeat("x", maxSecret+1), "\xff\xfe"} {
-		if _, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: ptr(hostile)}, agent); !errors.Is(err, ErrInvalid) {
+	for _, hostile := range []string{"a\x00b", "line\nbreak", "bidi\u202ecode", strings.Repeat("x", maxSecret+1), "\xff\xfe"} {
+		if _, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: new(hostile)}, agent); !errors.Is(err, ErrInvalid) {
 			t.Errorf("hostile secret %q: %v", hostile, err)
 		}
 	}
 	if mem.Len() != 0 {
 		t.Fatal("a rejected secret was stored")
 	}
-	g, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Number: "6012 0000 1111", Secret: ptr(code)}, agent)
+	g, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Number: "6012 0000 1111", Secret: new(code)}, agent)
 	if err != nil || !g.HasSecret {
 		t.Fatalf("create %+v %v", g, err)
 	}
@@ -149,7 +147,7 @@ func TestSecretsAreSealedAndRevealed(t *testing.T) {
 	if v, err := s.Reveal(ctx, g.ID); err != nil || v != code {
 		t.Fatalf("reveal %v", err)
 	}
-	upd, err := s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: ptr("NEW-CODE")})
+	upd, err := s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("NEW-CODE")})
 	if err != nil || !upd.HasSecret || mem.Len() != 1 {
 		t.Fatalf("replace %v %d", err, mem.Len())
 	}
@@ -159,14 +157,14 @@ func TestSecretsAreSealedAndRevealed(t *testing.T) {
 	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop"}); err != nil || !upd.HasSecret {
 		t.Fatal("update without secret dropped it")
 	}
-	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: ptr("")}); err != nil || upd.HasSecret || mem.Len() != 0 {
+	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("")}); err != nil || upd.HasSecret || mem.Len() != 0 {
 		t.Fatalf("clear %v %d", err, mem.Len())
 	}
 	if _, err := s.Reveal(ctx, g.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("revealed a cleared secret")
 	}
-	card, _ := s.Create(ctx, WalletInput{Kind: KindCard, Title: "Greenleaf", Secret: ptr("1234")}, agent)
-	_, _ = s.Create(ctx, WalletInput{Kind: KindOffer, ParentID: card.ID, Title: "Coupon", Secret: ptr("COUPON")}, agent)
+	card, _ := s.Create(ctx, WalletInput{Kind: KindCard, Title: "Greenleaf", Secret: new("1234")}, agent)
+	_, _ = s.Create(ctx, WalletInput{Kind: KindOffer, ParentID: card.ID, Title: "Coupon", Secret: new("COUPON")}, agent)
 	if mem.Len() != 2 {
 		t.Fatal(mem.Len())
 	}
@@ -241,8 +239,8 @@ func TestAPIRevealNeedsRecentOwner(t *testing.T) {
 	e.Start()
 	e.Owner()
 	ctx := context.Background()
-	gift, _ := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: ptr("GIFT-1")}, agent)
-	order, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Secret: ptr("LOCKER-7")}, agent)
+	gift, _ := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Bookshop", Secret: new("GIFT-1")}, agent)
+	order, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Secret: new("LOCKER-7")}, agent)
 	if c, b := e.Do(http.MethodPost, "/api/v1/wallet/items/"+gift.ID+"/secret", ""); c != 200 || !strings.Contains(b, "GIFT-1") {
 		t.Fatalf("recent reveal %d", c)
 	}
@@ -273,7 +271,7 @@ func TestAPIRevealNeedsRecentOwner(t *testing.T) {
 
 func FuzzNormalize(f *testing.F) {
 	f.Add("Parcel", "com.example.app", "mail:msg_1", "stop", "parkly#stop", "code", 3, 1.5)
-	f.Add("‮", "a.b", "sms:+1", "wire", "x", "\x00", -1, -2.0)
+	f.Add("\u202e", "a.b", "sms:+1", "wire", "x", "\x00", -1, -2.0)
 	f.Fuzz(func(t *testing.T, title, pkg, src, name, ref, secret string, n int, amt float64) {
 		in := WalletInput{
 			Kind: KindOrder, Title: title, Package: pkg, SourceRef: src, Actions: map[string]string{name: ref}, Secret: &secret,
