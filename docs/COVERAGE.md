@@ -254,23 +254,23 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Reply |  |  | planned |
-| story: AgentQuestion |  |  | planned |
-| story: AllCaughtUp |  |  | planned |
-| control: ApprovalCard.onAllow |  |  | planned |
-| control: ApprovalCard.onDeny |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Detail.onAnswer |  |  | planned |
-| control: Detail.onDone |  |  | planned |
-| control: IconButton.onClick: Mark all as read |  |  | planned |
-| control: IconButton.onClick: Mark as done |  |  | planned |
-| control: IconButton.onClick: Mute this sender |  |  | planned |
-| control: IconButton.onClick: Notification settings |  |  | planned |
-| control: KeyRound.onSubmit |  |  | planned |
-| control: NotificationRow.onSelect |  |  | planned |
-| control: ReplyComposer.onSend: Reply |  |  | planned |
-| control: SegmentedControl.onValueChange: Filter |  |  | planned |
+| story: Default | /inbox | inbox-list | done |
+| story: Reply | /inbox/:id | inbox-get, inbox-reply | partial |
+| story: AgentQuestion | /inbox/:id | inbox-answer | done |
+| story: AllCaughtUp | /inbox | inbox-list | done |
+| control: ApprovalCard.onAllow | /inbox/:id | inbox-decide | done |
+| control: ApprovalCard.onDeny | /inbox/:id | inbox-decide | done |
+| control: Button.onClick | /inbox/:id | inbox-action | partial |
+| control: Detail.onAnswer | /inbox/:id | inbox-answer, inbox-decide, inbox-reply | done |
+| control: Detail.onDone | /inbox/:id | inbox-done | done |
+| control: IconButton.onClick: Mark all as read | /inbox | inbox-read-all | done |
+| control: IconButton.onClick: Mark as done | /inbox/:id | inbox-done | done |
+| control: IconButton.onClick: Mute this sender | /inbox/:id | inbox-mute | done |
+| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list | partial |
+| control: KeyRound.onSubmit | /inbox/:id | inbox-answer | done |
+| control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
+| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | partial |
+| control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
 
 ## Pages/Mail
 

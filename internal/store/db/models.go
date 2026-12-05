@@ -27,6 +27,49 @@ type Audit struct {
 	Detail string
 }
 
+type InboxGrant struct {
+	GrantKey  string
+	Sender    string
+	Title     string
+	CreatedAt int64
+}
+
+type InboxItem struct {
+	ID         string
+	Kind       string
+	Source     string
+	Sender     string
+	SenderKey  string
+	Task       string
+	Device     string
+	DeviceID   string
+	Ref        string
+	Asker      string
+	GrantKey   string
+	Nonce      string
+	Title      string
+	Body       string
+	Details    string
+	Options    string
+	Actions    string
+	Thread     string
+	Color      string
+	Reply      int64
+	Status     string
+	Answer     string
+	CreatedAt  int64
+	ExpiresAt  int64
+	ReadAt     int64
+	DoneAt     int64
+	AnsweredAt int64
+}
+
+type InboxMute struct {
+	SenderKey string
+	Sender    string
+	CreatedAt int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string

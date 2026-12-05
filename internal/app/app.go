@@ -32,6 +32,7 @@ type App struct {
 	API      *api.Server
 	Log      *slog.Logger
 	Shell    *shell.Registry
+	Surfaces Surfaces
 	closers  []func() error
 }
 

@@ -1,0 +1,300 @@
+package inbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time      { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
+
+type recorder struct {
+	mu  sync.Mutex
+	got []Resolution
+}
+
+func (r *recorder) Resolved(_ context.Context, res Resolution) error {
+	r.mu.Lock()
+	r.got = append(r.got, res)
+	r.mu.Unlock()
+	return nil
+}
+
+func newSvc(t *testing.T) (*Service, *clock) {
+	t.Helper()
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	return New(st.Q, c.now, store.NopLogger()), c
+}
+
+func TestApprovalFlow(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	rec := &recorder{}
+	s.OnResolved("agent", rec)
+	tk, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "agent", Ref: "run-1", Sender: "Built-in agent", Title: "Allow a payment step?", GrantKey: "pay:net.example.parcelo"})
+	if err != nil || tk.ID == "" || tk.Decision != "" {
+		t.Fatalf("request: %v %+v", err, tk)
+	}
+	it, _ := s.Get(ctx, tk.ID)
+	if !it.NeedsYou || it.Nonce == "" || it.Status != StatusPending {
+		t.Fatalf("item: %+v", it)
+	}
+	cases := []struct {
+		name  string
+		nonce string
+		d     Decision
+		want  error
+	}{
+		{"wrong nonce", "nope", AllowOnce, ErrNotPending},
+		{"unknown decision", it.Nonce, "allow", ErrInvalid},
+		{"allow always", it.Nonce, AllowAlways, nil},
+		{"replay", it.Nonce, Deny, ErrNotPending},
+	}
+	for _, tc := range cases {
+		if err := s.Decide(ctx, tk.ID, tc.nonce, tc.d); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+	}
+	if len(rec.got) != 1 || rec.got[0].Decision != AllowAlways || rec.got[0].Ref != "run-1" {
+		t.Fatalf("callbacks: %+v", rec.got)
+	}
+	tk2, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "agent", Ref: "run-2", Title: "Again", GrantKey: "pay:net.example.parcelo"})
+	if err != nil || tk2.ID != "" || tk2.Decision != AllowAlways {
+		t.Fatalf("standing grant not applied: %+v", tk2)
+	}
+	if g, _ := s.Grants(ctx); len(g) != 1 {
+		t.Fatal("grant list")
+	}
+	_ = s.RevokeGrant(ctx, "pay:net.example.parcelo")
+	tk3, _ := s.RequestApproval(ctx, ApprovalRequest{Asker: "agent", Ref: "run-3", Title: "Again", TTL: time.Minute})
+	if tk3.ID == "" {
+		t.Fatal("revoked grant still applies")
+	}
+	it3, _ := s.Get(ctx, tk3.ID)
+	if err := s.Decide(ctx, tk3.ID, it3.Nonce, AllowAlways); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("allow always without a grant key: %v", err)
+	}
+	c.add(2 * time.Minute)
+	if err := s.Decide(ctx, tk3.ID, it3.Nonce, AllowOnce); !errors.Is(err, ErrNotPending) {
+		t.Fatalf("expired approval accepted: %v", err)
+	}
+	if n := s.Sweep(ctx); n != 1 {
+		t.Fatalf("sweep: %d", n)
+	}
+	if last := rec.got[len(rec.got)-1]; last.Decision != Expired || last.Ref != "run-3" {
+		t.Fatalf("expiry callback: %+v", last)
+	}
+}
+
+func TestQuestion(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	rec := &recorder{}
+	s.OnResolved("mcp", rec)
+	if _, err := s.Ask(ctx, QuestionRequest{Asker: "mcp", Title: "Which?"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("question without options or text accepted")
+	}
+	id, err := s.Ask(ctx, QuestionRequest{Asker: "mcp", Ref: "q1", Title: "Which coupon code?", Options: []string{"SPRING24", "BREAD20"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, _ := s.Get(ctx, id)
+	if err := s.Answer(ctx, id, it.Nonce, "OTHER"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("answer outside the options accepted")
+	}
+	if err := s.Answer(ctx, id, it.Nonce, "BREAD20"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.got) != 1 || rec.got[0].Answer != "BREAD20" || rec.got[0].Ref != "q1" {
+		t.Fatalf("callback: %+v", rec.got)
+	}
+	if err := s.Decide(ctx, id, it.Nonce, Deny); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a question decided as an approval")
+	}
+}
+
+func TestNotificationsMuteAndCaps(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	long := strings.Repeat("x", 10_000)
+	id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira\x1b[31m", Body: long, Reply: true, Actions: []string{"Track", "", "a", "b", "c", "d"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, _ := s.Get(ctx, id)
+	if strings.ContainsRune(it.Title, 0x1b) || len([]rune(it.Body)) != maxBody || len(it.Actions) != maxActions || !it.NeedsYou {
+		t.Fatalf("caps: %q %d %v", it.Title, len(it.Body), it.Actions)
+	}
+	if err := s.Reply(ctx, id, "on my way"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("reply without devices: %v", err)
+	}
+	fd := &FakeDevices{}
+	s.SetDevices(fd)
+	if err := s.Reply(ctx, id, "on my way"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Act(ctx, id, "Nope"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("unknown action accepted")
+	}
+	if err := s.Act(ctx, id, "Track"); err != nil || len(fd.Actions) != 1 || len(fd.Replies) != 1 {
+		t.Fatalf("act: %v %v", err, fd.Actions)
+	}
+	it, _ = s.Get(ctx, id)
+	if it.NeedsYou || len(it.Thread) != 1 {
+		t.Fatalf("after reply: %+v", it)
+	}
+	c.add(time.Second)
+	if err := s.Mute(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if id2, _ := s.Notify(ctx, Notification{App: "net.example.chat", Title: "Again"}); id2 != "" {
+		t.Fatal("muted sender still delivered")
+	}
+	if m, _ := s.Mutes(ctx); len(m) != 1 {
+		t.Fatal("mutes")
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	items, _, _ := s.List(ctx, FilterAll, "", 0)
+	if len(items) != 0 {
+		t.Fatalf("muted items still listed: %d", len(items))
+	}
+	tk, _ := s.RequestApproval(ctx, ApprovalRequest{Asker: "a", Title: "x"})
+	if err := s.Mute(ctx, tk.ID); !errors.Is(err, ErrInvalid) {
+		t.Fatal("approvals must not be mutable")
+	}
+	if err := s.MarkDone(ctx, tk.ID); !errors.Is(err, ErrNotPending) {
+		t.Fatal("a pending approval was dismissed")
+	}
+}
+
+func TestListPagingAndFilters(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	for i := range 7 {
+		c.add(time.Second)
+		if i%2 == 0 {
+			_, _ = s.Post(ctx, Message{Kind: KindInfo, Source: "agent", Sender: "Built-in agent", Title: "Digest"})
+		} else {
+			_, _ = s.Notify(ctx, Notification{App: "net.example.fit", Title: "Run"})
+		}
+	}
+	seen := map[string]bool{}
+	cursor := ""
+	var last int64 = 1 << 62
+	for {
+		items, next, err := s.List(ctx, FilterAll, cursor, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if seen[it.ID] || it.CreatedAt > last {
+				t.Fatal("duplicate or out of order")
+			}
+			seen[it.ID], last = true, it.CreatedAt
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if len(seen) != 7 {
+		t.Fatalf("paged %d", len(seen))
+	}
+	for f, want := range map[Filter]int{FilterApp: 3, FilterAgent: 4, FilterNeeds: 0} {
+		items, _, _ := s.List(ctx, f, "", 50)
+		if len(items) != want {
+			t.Errorf("%s: %d", f, len(items))
+		}
+	}
+	if _, _, err := s.List(ctx, "weird", "", 1); !errors.Is(err, ErrInvalid) {
+		t.Fatal("unknown filter")
+	}
+	if cn := s.Counts(ctx); cn.Unread != 7 {
+		t.Fatalf("counts %+v", cn)
+	}
+	_ = s.MarkAllRead(ctx)
+	if cn := s.Counts(ctx); cn.Unread != 0 {
+		t.Fatalf("counts after read %+v", cn)
+	}
+}
+
+func TestPendingCap(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	for range maxPending {
+		if _, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "a", Title: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "a", Title: "x"}); !errors.Is(err, ErrFull) {
+		t.Fatalf("flood not capped: %v", err)
+	}
+}
+
+func TestAPIOnlyOwnerApproves(t *testing.T) {
+	e := apitest.New(t)
+	s := New(e.Store.Q, time.Now, store.NopLogger())
+	Register(e.API, s)
+	e.Start()
+	e.Owner()
+	ctx := context.Background()
+	tk, _ := s.RequestApproval(ctx, ApprovalRequest{Asker: "agent", Title: "Pay?"})
+	_, tok, err := e.Auth.CreateAPIToken(ctx, "mcp", []string{"inbox.*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := e.Do(http.MethodGet, "/api/v1/inbox?filter=needs", "")
+	var out struct {
+		Items  []InboxItem `json:"items"`
+		Counts InboxCounts `json:"counts"`
+	}
+	if code != 200 || json.Unmarshal([]byte(body), &out) != nil || len(out.Items) != 1 || out.Counts.Needs != 1 {
+		t.Fatalf("list %d %s", code, body)
+	}
+	nonce := out.Items[0].Nonce
+	owner := e.Token
+	e.Token = tok
+	if c, _ := e.Do(http.MethodPost, "/api/v1/inbox/"+tk.ID+"/decision", `{"decision":"allow-once","nonce":"`+nonce+`"}`); c != 403 {
+		t.Fatalf("token approved a risky step: %d", c)
+	}
+	if c, _ := e.Do(http.MethodGet, "/api/v1/inbox", ""); c != 200 {
+		t.Fatalf("token read: %d", c)
+	}
+	e.Token = owner
+	if c, _ := e.Do(http.MethodPost, "/api/v1/inbox/"+tk.ID+"/decision", `{"decision":"allow-once","nonce":"bad"}`); c != 409 {
+		t.Fatalf("bad nonce: %d", c)
+	}
+	if c, _ := e.Do(http.MethodPost, "/api/v1/inbox/"+tk.ID+"/decision", `{"decision":"allow-once","nonce":"`+nonce+`"}`); c != 204 {
+		t.Fatalf("owner decision: %d", c)
+	}
+	if c, _ := e.Do(http.MethodPost, "/api/v1/inbox/"+tk.ID+"/done", ""); c != 204 {
+		t.Fatalf("done: %d", c)
+	}
+	if c, _ := e.Do(http.MethodGet, "/api/v1/inbox/inb_missing", ""); c != 404 {
+		t.Fatalf("missing: %d", c)
+	}
+	if c, _ := e.Do(http.MethodGet, "/api/v1/inbox?cursor=bad", ""); c != 422 {
+		t.Fatalf("bad cursor: %d", c)
+	}
+}
