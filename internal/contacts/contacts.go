@@ -30,11 +30,12 @@ var (
 )
 
 const (
-	MaxContacts = 20000
-	MaxLabels   = 50
-	idPrefix    = "ct_"
-	maxValues   = 20
-	maxLabel    = 60
+	MaxContacts    = 20000
+	MaxLabels      = 50
+	FavoritesGroup = "Favorites"
+	idPrefix       = "ct_"
+	maxValues      = 20
+	maxLabel       = 60
 )
 
 type ContactValue struct {
