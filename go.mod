@@ -6,6 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/go-webauthn/webauthn v0.18.2
+	github.com/popcan-app/contracts v0.0.0-20261205051941-2311f43fb48b
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sys v0.50.0

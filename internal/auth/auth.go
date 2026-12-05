@@ -466,3 +466,14 @@ func (s *Service) DeletePasskey(ctx context.Context, id string) error {
 	}
 	return s.q.DeletePasskey(ctx, id)
 }
+
+func (s *Service) SignedInAt(ctx context.Context, token string) (time.Time, error) {
+	if !strings.HasPrefix(token, SessionPrefix) {
+		return time.Time{}, ErrUnauthorized
+	}
+	ss, err := s.q.GetSession(ctx, HashToken(token))
+	if err != nil || ss.ExpiresAt <= s.now().Unix() {
+		return time.Time{}, ErrUnauthorized
+	}
+	return time.Unix(ss.CreatedAt, 0), nil
+}

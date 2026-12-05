@@ -14,8 +14,8 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 
 1. Skeleton: module, `popcan` CLI, config (two env vars), SQLite + goose + sqlc, owner sign-in (password, passkeys, setup and recovery links), API tokens with scopes, settings in the database, huma OpenAPI and the generated TypeScript client, the panel shell on label with routes for every section, translations, the coverage matrix and its test — **done**
 2. Devices through the device API: Docker provider, sidecar, protocol client, screen, input, UI tree, apps, files, notifications — in progress
-3. Displays, slots and leases — planned
-4. Network: MITM with per-app decryption, routes, DNS, VPN exits — planned
+3. Displays, slots and leases — core and API done (`internal/slots`, `slotsapi`); wiring to the fleet's display ops is next
+4. Network: MITM with per-app decryption, routes, DNS, VPN exits — server core done (`internal/traffic`: CA and leaves, ClientHello reader, policies with task windows, pinning evidence, flow ring; `internal/network` and `trafficapi`); `internal/mitm` is the transparent proxy the sidecar runs (`SO_ORIGINAL_DST`, splice or terminate, HTTP/1.1 capture, pinning evidence); `internal/routing` and `netapi` hold DNS, WireGuard exits and routing rules. Next: start `mitm` in the sidecar, compile rules to `net.routes.set`, the sidecar DNS resolver and WireGuard exits, and the Internet page once label commits its network components (`RoutingRuleEditor`, `VpnConnectionCard`, `DnsStats`)
 5. Agent platform: MCP, skills, script host, agent tools, web content API, built-in agent — planned
 6. Product surfaces from the Pages stories — planned
-7. popcan.app link: news, achievements, relay/DDNS client, multi-server join — planned
+7. popcan.app link: news, achievements, relay/DDNS client, multi-server join — server join done over pinned TLS 1.3 (`internal/peers`, `peersapi`, `contracts/join`); relay and DDNS wait for the portal's relay
