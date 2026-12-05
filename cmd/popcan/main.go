@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,13 +17,18 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/volcopy"
 )
 
 const usage = `popcan: Android phones on your own server
 
 Usage:
   popcan [server]        run the server (POPCAN_DATA, POPCAN_LISTEN)
+  popcan sidecar         serve a device's sockets (inside its sidecar container)
+  popcan sidecar copy [-clean] SRC DST
+                         copy a data volume as root (snapshots)
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -74,6 +81,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	case "doctor":
 		return doctor.Run(ctx, doctor.Host(), stdout)
+	case "sidecar":
+		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -100,4 +109,28 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	_, _ = fmt.Fprint(stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)
+}
+
+func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, log *slog.Logger) error {
+	if len(args) > 0 && args[0] == "copy" {
+		fs := flag.NewFlagSet("copy", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		clean := fs.Bool("clean", false, "empty the destination first")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 2 {
+			return errors.New("usage: popcan sidecar copy [-clean] SRC DST")
+		}
+		st, err := volcopy.Copy(fs.Arg(0), fs.Arg(1), *clean)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(st)
+	}
+	cfg, err := sidecar.ParseFlags(args, stderr)
+	if err != nil {
+		return err
+	}
+	return sidecar.Run(ctx, cfg, sidecar.AbstractDialer{}, log)
 }

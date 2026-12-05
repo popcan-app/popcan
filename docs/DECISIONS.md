@@ -33,3 +33,7 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 ## 8. JSX in props allowed in the panel (2026-12-05)
 
 `react-perf/jsx-no-jsx-as-prop` is off for `web/src/**/*.tsx` only (an `overrides` entry). The kit's API takes icons and slots as JSX props everywhere; memoizing each one by hand in an app adds noise the React Compiler era does not need.
+
+## 9. coder/websocket for WebSockets (2026-12-05)
+
+The sidecar tunnels (`/v1/proto`) and the panel's screen stream need WebSockets, which the standard library lacks. `github.com/coder/websocket` (ISC, no dependencies, maintained, context-aware, `NetConn` for byte tunnels) is used instead of writing a frame parser for untrusted input ourselves or `gorilla/websocket`, which needs more glue for contexts and read limits.
