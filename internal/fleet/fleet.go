@@ -42,6 +42,7 @@ type Device struct {
 	Resources devices.Resources `json:"resources"`
 	Identity  map[string]string `json:"identity"`
 	Image     string            `json:"image,omitempty"`
+	ImageID   string            `json:"imageId,omitempty" doc:"Content digest of the image the device runs"`
 	Created   time.Time         `json:"created"`
 	Connected bool              `json:"connected"`
 	Ready     bool              `json:"ready"`
@@ -83,6 +84,10 @@ type Manager struct {
 	mu    sync.Mutex
 	conns map[string]*conn
 	cache map[string]devices.Device
+
+	act      sync.Mutex
+	activity map[string]activity
+	updating sync.Map
 }
 
 func New(o Options) *Manager {
@@ -107,7 +112,7 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}}
+	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}}
 }
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
@@ -147,7 +152,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	}
 	_ = json.Unmarshal([]byte(r.Identity), &out.Identity)
 	if d != nil {
-		out.State, out.Image = d.State, d.Image
+		out.State, out.Image, out.ImageID = d.State, d.Image, d.ImageID
 		if d.Resources != (devices.Resources{}) || out.Resources == (devices.Resources{}) {
 			out.Resources = d.Resources
 		}

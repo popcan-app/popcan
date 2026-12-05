@@ -359,6 +359,9 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if title == "" {
 		return "", ErrInvalid
 	}
+	if !s.DeviceForwarding(ctx, n.DeviceID) {
+		return "", nil
+	}
 	key := senderKey("", "app", textcap.Line(n.App, maxRef))
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
@@ -670,6 +673,24 @@ func (s *Service) SetAppForwarding(ctx context.Context, pkg, label string, on bo
 		sender = textcap.Line(pkg, maxTitle)
 	}
 	return s.q.InboxMuteSender(ctx, db.InboxMuteSenderParams{SenderKey: key, Sender: sender, CreatedAt: s.now().Unix()})
+}
+
+func (s *Service) DeviceForwarding(ctx context.Context, deviceID string) bool {
+	if deviceID == "" {
+		return true
+	}
+	n, err := s.q.InboxDeviceMuted(ctx, deviceID)
+	return err == nil && n == 0
+}
+
+func (s *Service) SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error {
+	if deviceID == "" || len(deviceID) > maxRef {
+		return ErrInvalid
+	}
+	if on {
+		return s.q.InboxUnmuteDevice(ctx, deviceID)
+	}
+	return s.q.InboxMuteDevice(ctx, db.InboxMuteDeviceParams{DeviceID: deviceID, CreatedAt: s.now().Unix()})
 }
 
 func (s *Service) Unmute(ctx context.Context, key string) error { return s.q.InboxUnmute(ctx, key) }

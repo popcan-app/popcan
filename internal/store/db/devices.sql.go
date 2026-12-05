@@ -87,6 +87,60 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 	return i, err
 }
 
+const getDevicePrefs = `-- name: GetDevicePrefs :one
+SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at FROM device_prefs WHERE device_id = ?
+`
+
+func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePref, error) {
+	row := q.db.QueryRowContext(ctx, getDevicePrefs, deviceID)
+	var i DevicePref
+	err := row.Scan(
+		&i.DeviceID,
+		&i.Mode,
+		&i.IdleMinutes,
+		&i.KeyboardMode,
+		&i.Camera,
+		&i.CameraMode,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listDevicePrefs = `-- name: ListDevicePrefs :many
+SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at FROM device_prefs ORDER BY device_id
+`
+
+func (q *Queries) ListDevicePrefs(ctx context.Context) ([]DevicePref, error) {
+	rows, err := q.db.QueryContext(ctx, listDevicePrefs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DevicePref{}
+	for rows.Next() {
+		var i DevicePref
+		if err := rows.Scan(
+			&i.DeviceID,
+			&i.Mode,
+			&i.IdleMinutes,
+			&i.KeyboardMode,
+			&i.Camera,
+			&i.CameraMode,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDevices = `-- name: ListDevices :many
 SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid FROM devices ORDER BY created_at, id
 `
@@ -188,5 +242,40 @@ type SetDeviceStateParams struct {
 
 func (q *Queries) SetDeviceState(ctx context.Context, arg SetDeviceStateParams) error {
 	_, err := q.db.ExecContext(ctx, setDeviceState, arg.State, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const upsertDevicePrefs = `-- name: UpsertDevicePrefs :exec
+INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET
+  mode = excluded.mode,
+  idle_minutes = excluded.idle_minutes,
+  keyboard_mode = excluded.keyboard_mode,
+  camera = excluded.camera,
+  camera_mode = excluded.camera_mode,
+  updated_at = excluded.updated_at
+`
+
+type UpsertDevicePrefsParams struct {
+	DeviceID     string
+	Mode         string
+	IdleMinutes  int64
+	KeyboardMode string
+	Camera       string
+	CameraMode   string
+	UpdatedAt    int64
+}
+
+func (q *Queries) UpsertDevicePrefs(ctx context.Context, arg UpsertDevicePrefsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDevicePrefs,
+		arg.DeviceID,
+		arg.Mode,
+		arg.IdleMinutes,
+		arg.KeyboardMode,
+		arg.Camera,
+		arg.CameraMode,
+		arg.UpdatedAt,
+	)
 	return err
 }

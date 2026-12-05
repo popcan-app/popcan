@@ -1473,6 +1473,10 @@
           "image": {
             "type": "string"
           },
+          "imageId": {
+            "description": "Content digest of the image the device runs",
+            "type": "string"
+          },
           "kind": {
             "enum": [
               "phone",
@@ -1811,6 +1815,38 @@
         },
         "required": [
           "level"
+        ],
+        "type": "object"
+      },
+      "DeviceCamera": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "type": "string"
+          },
+          "fps": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "camera",
+          "open",
+          "source"
         ],
         "type": "object"
       },
@@ -2230,6 +2266,107 @@
         ],
         "type": "object"
       },
+      "DevicePrefs": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "enum": [
+              "back",
+              "front",
+              "both"
+            ],
+            "type": "string"
+          },
+          "cameraMode": {
+            "enum": [
+              "test-card",
+              "none",
+              "file",
+              "live"
+            ],
+            "type": "string"
+          },
+          "forwardNotifications": {
+            "description": "Whether this device's app notifications reach the Inbox",
+            "type": "boolean"
+          },
+          "idleMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keyboardMode": {
+            "enum": [
+              "device",
+              "passthrough"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "eco",
+              "always-on",
+              "on-demand"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "idleMinutes",
+          "keyboardMode",
+          "camera",
+          "cameraMode",
+          "forwardNotifications"
+        ],
+        "type": "object"
+      },
+      "DevicePrefsPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "enum": [
+              "back",
+              "front",
+              "both"
+            ],
+            "type": "string"
+          },
+          "cameraMode": {
+            "enum": [
+              "test-card",
+              "none",
+              "file",
+              "live"
+            ],
+            "type": "string"
+          },
+          "forwardNotifications": {
+            "type": "boolean"
+          },
+          "idleMinutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keyboardMode": {
+            "enum": [
+              "device",
+              "passthrough"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "eco",
+              "always-on",
+              "on-demand"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DeviceProcess": {
         "additionalProperties": false,
         "properties": {
@@ -2426,6 +2563,34 @@
         ],
         "type": "object"
       },
+      "DeviceStorage": {
+        "additionalProperties": false,
+        "properties": {
+          "dataBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dataTotal": {
+            "description": "Capacity of the data partition; only the device reports it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "device: the image's own report; provider: the data volume's size on the host; none: nothing can tell",
+            "enum": [
+              "device",
+              "provider",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "dataBytes"
+        ],
+        "type": "object"
+      },
       "DeviceTheme": {
         "additionalProperties": false,
         "properties": {
@@ -2555,6 +2720,37 @@
         },
         "required": [
           "component"
+        ],
+        "type": "object"
+      },
+      "Devices-camera-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "enum": [
+              "back",
+              "front",
+              "both"
+            ],
+            "type": "string"
+          },
+          "data": {
+            "contentEncoding": "base64",
+            "description": "JPEG, PNG or WebP, at most 8 MiB; only for source image",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "bars",
+              "black",
+              "image"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "camera",
+          "source"
         ],
         "type": "object"
       },
@@ -3955,6 +4151,33 @@
         "required": [
           "items",
           "hidden"
+        ],
+        "type": "object"
+      },
+      "ImageUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "rolledBack": {
+            "type": "boolean"
+          },
+          "snapshot": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "changed",
+          "rolledBack"
         ],
         "type": "object"
       },
@@ -7018,6 +7241,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "ownerPinned": {
+            "description": "The owner took over display 0 and keeps it until released",
+            "type": "boolean"
+          },
           "ownerPresent": {
             "type": "boolean"
           },
@@ -7033,6 +7260,7 @@
           "leases",
           "queue",
           "ownerPresent",
+          "ownerPinned",
           "maxDisplays"
         ],
         "type": "object"
@@ -12219,6 +12447,118 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/camera": {
+      "get": {
+        "operationId": "devices-camera-get",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceCamera"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "What each camera shows",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "post": {
+        "operationId": "devices-camera-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-camera-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Show colour bars, a black frame or a picture on a camera",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/displays": {
       "get": {
         "operationId": "devices-displays-list",
@@ -13385,6 +13725,60 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/image/update": {
+      "post": {
+        "operationId": "devices-image-update",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpdate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Snapshot the device, pull the configured image, recreate it on the same data and roll back if it does not come up",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/notifications": {
       "delete": {
         "operationId": "devices-notifications-clear",
@@ -13855,6 +14249,122 @@
           }
         ],
         "summary": "Uninstall a package",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/prefs": {
+      "get": {
+        "operationId": "devices-prefs-get",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePrefs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Read the inspector settings of a device",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "patch": {
+        "operationId": "devices-prefs-update",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePrefsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePrefs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Change the mode, idle timeout, keyboard, camera and notification settings of a device",
         "tags": [
           "Devices"
         ]
@@ -14527,6 +15037,60 @@
           }
         ],
         "summary": "Stop a device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/storage": {
+      "get": {
+        "operationId": "devices-storage",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStorage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "How much data the device holds",
         "tags": [
           "Devices"
         ]

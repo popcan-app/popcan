@@ -24,23 +24,32 @@ const (
 	callWait   = 30 * time.Second
 )
 
+type Forwarding interface {
+	DeviceForwarding(ctx context.Context, deviceID string) bool
+	SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error
+}
+
 type Handler struct {
 	m          *fleet.Manager
+	fwd        Forwarding
+	health     time.Duration
 	log        *slog.Logger
 	streams    *limiter
 	uploads    *limiter
 	policy     Policy
-	forwarding Forwarding
+	forwarding AppForwarding
 	updates    Updates
 }
 
 type Options struct {
-	MaxStreams int
+	Forwarding   Forwarding
+	UpdateHealth time.Duration
+	MaxStreams   int
 	MaxUploads int
 	Log        *slog.Logger
-	Policy     Policy
-	Forwarding Forwarding
-	Updates    Updates
+	Policy        Policy
+	AppForwarding AppForwarding
+	Updates       Updates
 }
 
 func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
@@ -55,15 +64,17 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.Forwarding, updates: o.Updates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
+	h.registerInspector(s)
 	h.registerContacts(s)
 	h.registerPolicy(s)
 	h.registerUpdate(s)
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/video", s.Raw(scopeWrite, h.video))
+	s.Mux.Handle("GET /api/v1/devices/{id}/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
 	s.Mux.Handle("PUT /api/v1/devices/{id}/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
 	return h
 }
@@ -116,6 +127,10 @@ func Err(err error) error {
 		return huma.Error409Conflict("limit reached")
 	case errors.Is(err, fleet.ErrNotRunning):
 		return huma.Error409Conflict("device is not running")
+	case errors.Is(err, fleet.ErrUnsupported):
+		return huma.Error501NotImplemented("the devices provider cannot do this")
+	case errors.Is(err, fleet.ErrUpdateFailed):
+		return huma.Error502BadGateway("the new image did not start; the device was rolled back")
 	case errors.Is(err, fleet.ErrBusy), errors.Is(err, sidecar.ErrBusy):
 		return huma.Error503ServiceUnavailable("device is busy")
 	case errors.Is(err, devices.ErrUnavailable), errors.Is(err, sidecar.ErrUnavailable):
@@ -130,6 +145,7 @@ func Err(err error) error {
 }
 
 func (h *Handler) do(ctx context.Context, id string, f func(context.Context, *deviceapi.Client) error) error {
+	h.m.Touch(id)
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 	return Err(h.m.Do(ctx, id, func(c *deviceapi.Client) error { return f(ctx, c) }))

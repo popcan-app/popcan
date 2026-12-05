@@ -146,6 +146,16 @@ type DeviceCa struct {
 	CreatedAt int64
 }
 
+type DevicePref struct {
+	DeviceID     string
+	Mode         string
+	IdleMinutes  int64
+	KeyboardMode string
+	Camera       string
+	CameraMode   string
+	UpdatedAt    int64
+}
+
 type Endpoint struct {
 	ID        int64
 	Seed      []byte
@@ -158,6 +168,11 @@ type HomeLayout struct {
 	Size     string
 	Tone     string
 	Hidden   int64
+}
+
+type InboxDeviceMute struct {
+	DeviceID  string
+	CreatedAt int64
 }
 
 type InboxGrant struct {

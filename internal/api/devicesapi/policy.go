@@ -15,7 +15,7 @@ type Policy interface {
 	SetAgentsAllowed(ctx context.Context, device, pkg string, allowed bool) error
 }
 
-type Forwarding interface {
+type AppForwarding interface {
 	AppForwarding(ctx context.Context, pkg string) (bool, error)
 	SetAppForwarding(ctx context.Context, pkg, label string, on bool) error
 }

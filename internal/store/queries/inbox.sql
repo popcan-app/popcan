@@ -82,3 +82,12 @@ DELETE FROM inbox_grants WHERE grant_key = ?;
 
 -- name: InboxMuteSender :exec
 INSERT INTO inbox_mutes (sender_key, sender, created_at) VALUES (?, ?, ?) ON CONFLICT (sender_key) DO UPDATE SET sender = excluded.sender;
+
+-- name: InboxMuteDevice :exec
+INSERT INTO inbox_device_mutes (device_id, created_at) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING;
+
+-- name: InboxUnmuteDevice :exec
+DELETE FROM inbox_device_mutes WHERE device_id = ?;
+
+-- name: InboxDeviceMuted :one
+SELECT COUNT(*) FROM inbox_device_mutes WHERE device_id = ?;

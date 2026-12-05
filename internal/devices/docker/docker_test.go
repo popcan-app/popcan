@@ -209,6 +209,62 @@ func TestSnapshotCopiesData(t *testing.T) {
 	}
 }
 
+func TestImageUpdateAndUsage(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	d, err := p.Create(ctx, devices.Spec{ID: "dimg", Name: "Img", Kind: devices.Phone, SidecarToken: testToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := d.ImageID
+	f.mu.Lock()
+	f.published["ghcr.io/popcan-app/device:16"] = "sha256:new"
+	f.mu.Unlock()
+	for _, tc := range []struct {
+		name    string
+		ref     string
+		wantTo  string
+		changed bool
+		wantErr error
+	}{
+		{"pulls and recreates", "", "sha256:new", true, nil},
+		{"same image again", "", "sha256:new", false, nil},
+		{"rolls back by id", old, old, true, nil},
+		{"hostile ref", "../../containers/x", "", false, devices.ErrInvalid},
+		{"missing image", "example.test/missing:1", "", false, devices.ErrUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch, err := p.UpdateImage(ctx, "dimg", tc.ref)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err %v", err)
+				}
+				return
+			}
+			if err != nil || ch.To != tc.wantTo || ch.Changed != tc.changed {
+				t.Fatalf("%+v %v", ch, err)
+			}
+			got, _ := p.Get(ctx, "dimg")
+			if got.ImageID != tc.wantTo {
+				t.Fatalf("container image %s", got.ImageID)
+			}
+		})
+	}
+	f.mu.Lock()
+	f.content["popcan-dimg-data"]["a"] = "x"
+	f.mu.Unlock()
+	if n, err := p.DataUsage(ctx, "dimg"); err != nil || n != 1024 {
+		t.Fatal(n, err)
+	}
+	f.mu.Lock()
+	f.dfMissing = true
+	f.mu.Unlock()
+	if _, err := p.DataUsage(ctx, "dimg"); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
 func TestBinderMajor(t *testing.T) {
 	tests := map[string]int{
 		"Character devices:\n511 binder\n":                          511,

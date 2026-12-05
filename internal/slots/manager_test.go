@@ -120,6 +120,50 @@ func TestOwnerActions(t *testing.T) {
 	}
 }
 
+func TestTakeOverMainDisplay(t *testing.T) {
+	m := NewManager(&fakeOps{}, (&clock{t: t0}).now)
+	m.SetBudget("d", DefaultProfile(0, 0))
+	for _, tc := range []struct {
+		name   string
+		action Action
+		pinned bool
+	}{
+		{"take over without a lease pins", ActionTakeover, true},
+		{"release unpins", ActionRelease, false},
+		{"take over again", ActionTakeover, true},
+		{"release again", ActionRelease, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := m.OwnerAction("d", 0, tc.action); err != nil {
+				t.Fatal(err)
+			}
+			if s := m.Snapshot("d"); s.OwnerPinned != tc.pinned {
+				t.Fatalf("pinned %v", s.OwnerPinned)
+			}
+		})
+	}
+	h, err := m.Acquire(context.Background(), "d", req(KindMCP, "agent", SurfaceMain))
+	if err != nil || h.Display() != 0 {
+		t.Fatalf("main lease: %v", err)
+	}
+	if err := m.OwnerAction("d", 0, ActionTakeover); err != nil {
+		t.Fatal(err)
+	}
+	s := m.Snapshot("d")
+	if !s.OwnerPinned || !s.Leases[0].Paused {
+		t.Fatalf("take over over a lease: %+v", s)
+	}
+	if err := m.OwnerAction("d", 0, ActionRelease); err != nil {
+		t.Fatal(err)
+	}
+	if s := m.Snapshot("d"); s.OwnerPinned || s.Leases[0].Paused {
+		t.Fatalf("release over a lease: %+v", s)
+	}
+	if err := m.OwnerAction("d", 0, Action("explode")); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

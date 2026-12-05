@@ -29,6 +29,9 @@ type fakeContainer struct {
 type fakeEngine struct {
 	mu          sync.Mutex
 	images      map[string]bool
+	imageIDs    map[string]string
+	published   map[string]string
+	dfMissing   bool
 	networks    map[string]bool
 	internal    map[string]bool
 	volumes     map[string]map[string]string
@@ -42,7 +45,17 @@ type fakeEngine struct {
 }
 
 func newFakeEngine() *fakeEngine {
-	return &fakeEngine{images: map[string]bool{}, networks: map[string]bool{}, internal: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+	return &fakeEngine{images: map[string]bool{}, imageIDs: map[string]string{}, published: map[string]string{}, networks: map[string]bool{}, internal: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+}
+
+func (f *fakeEngine) idOf(ref string) string {
+	if strings.HasPrefix(ref, "sha256:") {
+		return ref
+	}
+	if id, ok := f.imageIDs[ref]; ok {
+		return id
+	}
+	return "sha256:" + fmt.Sprintf("%x", len(ref)) + strings.ReplaceAll(ref, "/", "-")
 }
 
 func (f *fakeEngine) emit(c *fakeContainer, action string) {
@@ -107,7 +120,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "no such image")
 			return
 		}
-		writeJSON(w, 200, map[string]string{})
+		writeJSON(w, 200, map[string]string{"Id": f.idOf(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json"))})
 	case path == "/images/create":
 		ref := q.Get("fromImage")
 		if strings.Contains(ref, "missing") {
@@ -115,7 +128,20 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.images[ref] = true
+		f.images[f.idOf(ref)] = true
+		if id, ok := f.published[ref]; ok {
+			f.imageIDs[ref] = id
+			f.images[id] = true
+		}
 		_, _ = io.WriteString(w, `{"status":"done"}`+"\n")
+	case path == "/system/df":
+		vols := []map[string]any{}
+		if !f.dfMissing {
+			for _, n := range slices.Sorted(maps.Keys(f.volumes)) {
+				vols = append(vols, map[string]any{"Name": n, "UsageData": map[string]int64{"Size": int64(len(f.content[n])) * 1024}})
+			}
+		}
+		writeJSON(w, 200, map[string]any{"Volumes": vols})
 	case path == "/networks/create":
 		var b struct {
 			Name     string
@@ -226,7 +252,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 	switch op {
 	case "json":
 		var ci containerInfo
-		ci.ID, ci.Name = c.ID, "/"+c.Name
+		ci.ID, ci.Name, ci.ImageID = c.ID, "/"+c.Name, f.idOf(c.Config.Image)
 		ci.State.Status, ci.State.Running, ci.State.ExitCode = c.Status, c.Status == "running", c.Exit
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory

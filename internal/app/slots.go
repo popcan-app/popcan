@@ -72,4 +72,5 @@ func (a *App) syncSlots(ctx context.Context) {
 		}
 	}
 	a.Slots.Sweep(ctx)
+	a.Fleet.SleepIdle(ctx, func(id string) int { return len(a.Slots.Snapshot(id).Leases) })
 }
