@@ -70,6 +70,7 @@ import {
   splitAddresses,
 } from "./mail-model"
 import { accountError, copy, errText, mailIcon, searchIcon, warnIcon } from "./mail-shared"
+import { WalletParcelCard } from "./wallet-parcel"
 
 type Tab = "mail" | "aliases" | "accounts"
 
@@ -347,6 +348,7 @@ function Reader({
             />
           )
         )}
+        <WalletParcelCard messageId={m.id} />
         {m.images > 0 && !showImages && (
           <p className="text-xs text-muted-foreground">{t("mailp.images.blocked", { count: m.images })}</p>
         )}
