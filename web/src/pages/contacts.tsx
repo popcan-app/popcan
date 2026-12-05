@@ -1,6 +1,9 @@
 import {
+  AccessMatrix,
+  AppIcon,
   Button,
   CallList,
+  Checkbox,
   ContactCard,
   ContactList,
   Dialog,
@@ -13,37 +16,91 @@ import {
   SegmentedControlItem,
   SettingsGroup,
   SettingsRow,
+  SettingsSelect,
+  Switch,
+  Tag,
   Textarea,
+  type AccessCapability,
+  type AccessRow,
+  type CallEntry,
   type ContactSummary,
+  type LevelOption,
 } from "@popcan/ui"
-import { Download, Phone, Plus, RefreshCw, Search, Smartphone, Upload } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Bot, Code, Download, Plug, Plus, RefreshCw, Search, TriangleExclamationPoint, Upload } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
 import {
+  contactsApps,
+  contactsAudit,
   contactsCreate,
   contactsDelete,
   contactsDevices,
+  contactsDeviceSet,
+  contactsDuplicates,
   contactsGet,
   contactsImport,
+  contactsLabels,
   contactsList,
+  contactsMerge,
+  contactsPush,
   contactsSync,
   contactsUpdate,
+  contactsVisibilitySet,
+  type ContactAuditEntry,
+  type ContactDeviceApps,
   type ContactInput,
   type ContactItem,
+  type ContactSyncDevice,
   type ContactValue,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
+import { dateTime } from "../lib/format"
 import { formText } from "../lib/form"
+import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { kitProps } from "../i18n/kit.gen"
+import {
+  accessSetting,
+  appRows,
+  auditAction,
+  cardDevices,
+  clientKinds,
+  conflictRule,
+  conflictSetting,
+  deviceName,
+  duplicatesOf,
+  filterCalls,
+  joinLabels,
+  labelsSetting,
+  notReady,
+  parseLabels,
+  readLevel,
+  splitRowId,
+  syncedDevices,
+  updateApp,
+  visibilityDevices,
+  visibilityInput,
+  type AppMode,
+  type AppRow,
+  type CallFilter,
+  type ClientKind,
+  type ReadLevel,
+  type Tab,
+} from "./contacts-model"
 
-type Tab = "people" | "calls" | "sync"
+const searchIcon = <Search aria-hidden />
+const warnIcon = <TriangleExclamationPoint aria-hidden className="size-3.5 shrink-0" />
+const noCalls: CallEntry[] = []
 
 function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
   return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
+}
+
+function useDevices() {
+  return useQuery("contacts-devices", () => contactsDevices())
 }
 
 function Editor({
@@ -65,6 +122,7 @@ function Editor({
       title: formText(form, "title").trim(),
       phones: keepLabels(splitLines(formText(form, "phones"), 20), contact?.phones ?? []),
       emails: keepLabels(splitLines(formText(form, "emails"), 20), contact?.emails ?? []),
+      labels: parseLabels(formText(form, "labels")),
       note: formText(form, "note"),
       addresses: contact?.addresses,
       birthday: contact?.birthday,
@@ -105,6 +163,9 @@ function Editor({
           <Field label={t("contacts.field.emails")} description={t("contacts.field.onePerLine")}>
             <Textarea name="emails" rows={2} defaultValue={contact?.emails.map((p) => p.value).join("\n")} />
           </Field>
+          <Field label={t("contacts.field.labels")} description={t("contacts.field.commaSeparated")}>
+            <Input name="labels" maxLength={3000} defaultValue={joinLabels(contact?.labels ?? [])} />
+          </Field>
           <Field label={t("contacts.field.note")}>
             <Textarea name="note" rows={3} maxLength={4000} defaultValue={contact?.note} />
           </Field>
@@ -122,12 +183,29 @@ function Editor({
   )
 }
 
-function People() {
+function DuplicateNotice({ other, onMerge }: { other: ContactItem; onMerge: () => void }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-warn-soft px-2.5 py-2 text-xs text-warn">
+      {warnIcon}
+      <span className="min-w-0 flex-1 truncate">
+        <bdi>{t("contacts.dup.notice", { name: other.name })}</bdi>
+      </span>
+      <Button size="sm" onClick={onMerge}>
+        {t("inbox.contacts.people.merge")}
+      </Button>
+    </div>
+  )
+}
+
+function PeopleTab({ devices }: { devices: ContactSyncDevice[] }) {
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
   const [more, setMore] = useState<{ q: string; items: ContactItem[]; next?: string }>({ q: "", items: [] })
   const [editing, setEditing] = useState<ContactItem | null | undefined>(undefined)
+  const [note, setNote] = useState<string>()
   const list = useQuery(`contacts:${query}`, () => contactsList({ q: query, limit: 100 }))
+  const dups = useQuery("contacts-duplicates", () => contactsDuplicates())
+  const dupOf = useMemo(() => duplicatesOf(dups.data ?? []), [dups.data])
   const extra = more.q === query ? more.items : []
   const items = [...(list.data?.items ?? []), ...extra]
   const next = more.q === query && more.items.length ? more.next : list.data?.next
@@ -135,17 +213,27 @@ function People() {
   const detail = useQuery(`contact:${current ?? ""}`, () =>
     current ? contactsGet({ id: current }) : Promise.resolve(null),
   )
+  const otherId = current ? dupOf.get(current) : undefined
+  const other = useQuery(`contact-dup:${otherId ?? ""}`, () =>
+    otherId ? contactsGet({ id: otherId }).catch(() => null) : Promise.resolve(null),
+  )
   const person = detail.data ?? null
   const summaries: ContactSummary[] = items.map((c) => ({
     id: c.id,
     name: c.name,
     detail: c.org || c.phones[0]?.value || c.emails[0]?.value,
     favorite: c.favorite,
+    badge: dupOf.has(c.id) ? (
+      <Tag size="sm" tone="warn">
+        {t("inbox.contacts.people.duplicate")}
+      </Tag>
+    ) : undefined,
   }))
   const reload = () => {
     setMore({ q: "", items: [] })
     list.reload()
     detail.reload()
+    dups.reload()
   }
   const loadMore = () => {
     if (!next) return
@@ -153,34 +241,49 @@ function People() {
       setMore({ q: query, items: [...extra, ...r.items], next: r.next }),
     )
   }
+  const merge = (keep: ContactItem, drop: ContactItem) =>
+    void contactsMerge({ keep: keep.id, drop: drop.id })
+      .then((m) => {
+        setNote(t("contacts.dup.merged", { name: m.name }))
+        setSelected(m.id)
+        reload()
+      })
+      .catch(() => setNote(t("contacts.dup.failed")))
+  const addToDevice = (id: string, device: string) =>
+    void contactsPush({ id }, { device })
+      .then(() => {
+        setNote(t("contacts.push.done", { device: deviceName(devices, device) }))
+        detail.reload()
+      })
+      .catch(() => setNote(t("contacts.push.failed", { device: deviceName(devices, device) })))
   return (
     <div className="grid h-full min-h-0 grid-cols-[19rem_minmax(0,1fr)]">
       <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-e border-border bg-background">
         <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
           <Input
             variant="search"
-            aria-label={t("contacts.search")}
-            placeholder={t("contacts.searchCount", { count: list.data?.total ?? 0 })}
-            start={<Search aria-hidden />}
+            aria-label={t("inbox.contacts.people.search.label")}
+            placeholder={t("inbox.contacts.people.search.placeholder", { count: list.data?.total ?? 0 })}
+            start={searchIcon}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1"
           />
-          <IconButton label={t("contacts.new.title")} onClick={() => setEditing(null)}>
+          <IconButton label={t("inbox.contacts.people.new")} onClick={() => setEditing(null)}>
             <Plus aria-hidden />
           </IconButton>
         </div>
         <div className="min-h-0 overflow-y-auto">
           <ContactList
             {...kitProps.contactList}
-            label={t("contacts.list")}
+            label={t("inbox.contacts.people.list.label")}
             contacts={summaries}
             selectedId={current}
             onSelect={setSelected}
             state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
             onRetry={list.reload}
-            emptyTitle={query ? t("contacts.empty.match") : t("contacts.empty.title")}
-            emptyDescription={query ? t("contacts.empty.matchHint") : t("contacts.empty.description")}
+            emptyTitle={query ? t("inbox.contacts.people.empty.title") : t("contacts.empty.title")}
+            emptyDescription={query ? t("inbox.contacts.people.empty.description") : t("contacts.empty.description")}
             hasMore={Boolean(next)}
             onLoadMore={loadMore}
             loadMoreLabel={t("app.loadMore")}
@@ -190,6 +293,11 @@ function People() {
       <div className="min-h-0 overflow-y-auto">
         {person ? (
           <div className="mx-auto grid w-full max-w-140 min-w-0 content-start pb-8">
+            {note ? (
+              <p role="status" className="px-5.5 pt-3 text-sm text-muted-foreground">
+                {note}
+              </p>
+            ) : null}
             <ContactCard
               {...kitProps.contactCard}
               className="pb-0"
@@ -201,12 +309,35 @@ function People() {
                 value: p.value,
               }))}
               emails={person.emails.map((e) => ({ value: e.value }))}
-              devices={person.device ? [{ id: person.device, name: person.device, synced: true }] : []}
+              devices={cardDevices(devices, person)}
               note={person.note || undefined}
+              notice={
+                other.data && other.data.id === otherId ? (
+                  <DuplicateNotice other={other.data} onMerge={() => other.data && merge(person, other.data)} />
+                ) : undefined
+              }
               onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
               onEdit={() => setEditing(person)}
               onCopyValue={(v) => void navigator.clipboard.writeText(v)}
+              onAddToDevice={(device) => addToDevice(person.id, device)}
             />
+            {person.labels.length > 0 ? (
+              <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 px-5.5">
+                {person.labels.map((l) => (
+                  <Tag key={l} size="sm">
+                    <bdi>{l}</bdi>
+                  </Tag>
+                ))}
+              </div>
+            ) : null}
+            <section className="mt-4.5 grid min-w-0 gap-1.5 px-5.5">
+              <h2 className="px-1 text-label font-semibold text-muted-foreground">
+                {t("inbox.contacts.people.recentCalls.title")}
+              </h2>
+              <p className="px-1 text-xs text-muted-foreground">
+                {t("inbox.contacts.people.recentCalls.empty")} {t("contacts.calls.unavailable")}
+              </p>
+            </section>
             <div className="mt-4 flex justify-end px-5.5">
               <Button
                 size="sm"
@@ -242,59 +373,445 @@ function People() {
   )
 }
 
-function Calls() {
+function CallsTab() {
+  const [filter, setFilter] = useState<CallFilter>("all")
+  const shown = filterCalls(noCalls, filter)
+  const reason = t("contacts.calls.unavailable")
   return (
-    <div className="grid h-full place-items-center p-6">
-      <CallList
-        {...kitProps.callList}
-        label={t("contacts.calls.title")}
-        calls={[]}
-        emptyTitle={t("contacts.calls.empty")}
-        emptyDescription={t("contacts.calls.emptyHint")}
-      />
+    <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
+      <div className="-mb-2.5 flex min-w-0 flex-wrap items-center gap-2.5">
+        <SegmentedControl
+          aria-label={t("inbox.contacts.calls.filter.label")}
+          value={filter}
+          onValueChange={(v) => setFilter(v as CallFilter)}
+        >
+          <SegmentedControlItem value="all">{t("inbox.contacts.access.device.all")}</SegmentedControlItem>
+          <SegmentedControlItem value="missed">{t("inbox.contacts.calls.filter.missed")}</SegmentedControlItem>
+          <SegmentedControlItem value="agent">{t("inbox.contacts.calls.filter.agent")}</SegmentedControlItem>
+          <SegmentedControlItem value="blocked">{t("inbox.contacts.calls.filter.blocked")}</SegmentedControlItem>
+        </SegmentedControl>
+        <span className="ms-auto text-xs text-muted-foreground tabular-nums">
+          {t("inbox.contacts.calls.missedToday", { count: 0 })}
+        </span>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-border bg-surface">
+        <CallList
+          {...kitProps.callList}
+          label={t("inbox.contacts.calls.list.label")}
+          calls={shown}
+          emptyTitle={t("inbox.contacts.calls.empty.title")}
+          emptyDescription={reason}
+        />
+      </div>
+      <SettingsGroup title={t("inbox.contacts.screening.title")}>
+        <SettingsRow label={t("inbox.contacts.screening.answer.label")} description={reason}>
+          <Switch aria-label={t("inbox.contacts.screening.answer.label")} checked={false} disabled />
+        </SettingsRow>
+        <SettingsRow label={t("inbox.contacts.screening.spam")} description={reason}>
+          <Switch aria-label={t("inbox.contacts.screening.spam")} checked={false} disabled />
+        </SettingsRow>
+        <SettingsRow label={t("inbox.contacts.screening.place.label")} description={reason}>
+          <SettingsSelect
+            label={t("inbox.contacts.screening.place.label")}
+            value="never"
+            options={[
+              { value: "never", label: t("inbox.contacts.screening.place.never") },
+              { value: "ask", label: t("inbox.contacts.screening.place.ask") },
+              { value: "saved", label: t("inbox.contacts.screening.place.saved") },
+            ]}
+            disabled
+          />
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   )
 }
 
-function SyncTab() {
-  const devices = useQuery("contacts-devices", () => contactsDevices())
+type Level = ReadLevel | AppMode
+
+const iconChip = (tone: string, icon: ReactNode) => (
+  <span aria-hidden className={`squircle grid size-7.5 place-items-center rounded-lg [&_svg]:size-3.5 ${tone}`}>
+    {icon}
+  </span>
+)
+
+const clientIcons: Record<ClientKind, ReactNode> = {
+  agent: iconChip("bg-agent-soft text-agent", <Bot />),
+  token: iconChip("bg-primary-soft text-primary", <Plug />),
+  task: iconChip("bg-muted text-muted-foreground", <Code />),
+}
+
+function levelOptions() {
+  const none: LevelOption<Level> = { value: "none", label: t("inbox.contacts.access.level.none"), tone: "neutral" }
+  const notYet: LevelOption<Level> = { value: "none", label: t("contacts.access.notAvailable"), tone: "neutral" }
+  return {
+    client: [
+      none,
+      { value: "some", label: t("contacts.access.level.some"), tone: "primary" },
+      { value: "all", label: t("contacts.access.level.all"), tone: "agent" },
+    ] satisfies LevelOption<Level>[],
+    app: [
+      { value: "all", label: t("contacts.access.level.allApp"), tone: "ok" },
+      { value: "some", label: t("contacts.access.level.someApp"), tone: "primary" },
+      none,
+    ] satisfies LevelOption<Level>[],
+    notYet: [notYet],
+  }
+}
+
+function capabilities(levels: LevelOption<Level>[], notYet: LevelOption<Level>[]): AccessCapability<Level>[] {
+  return [
+    { id: "contacts", label: t("inbox.contacts.access.cap.contacts"), levels },
+    { id: "calls", label: t("inbox.contacts.access.cap.callLog"), levels: notYet },
+    { id: "place", label: t("inbox.contacts.access.cap.placeCalls"), levels: notYet },
+  ]
+}
+
+const clientNames: Record<ClientKind, string> = {
+  agent: "inbox.contacts.access.client.builtIn.name",
+  token: "contacts.access.client.token.name",
+  task: "inbox.contacts.access.client.skills.name",
+}
+
+function Picker({
+  row,
+  onClose,
+  onSaved,
+}: {
+  row: AppRow
+  onClose: () => void
+  onSaved: (groups: string[], contacts: string[]) => void
+}) {
+  const labels = useQuery("contacts-labels", () => contactsLabels())
+  const [groups, setGroups] = useState<string[]>(row.app.groups)
+  const [favorites, setFavorites] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    const ids = [...row.app.contacts]
+    if (favorites) {
+      let cursor: string | undefined
+      for (let i = 0; i < 50; i++) {
+        const page = await contactsList({ favorites: true, limit: 200, cursor })
+        ids.push(...page.items.map((c) => c.id))
+        cursor = page.next
+        if (!cursor) break
+      }
+    }
+    onSaved(groups, ids)
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("contacts.pick.title", { app: row.app.label })}
+        description={t("contacts.pick.description", { device: row.deviceName })}
+      >
+        <div className="grid gap-3">
+          <SettingsGroup title={t("contacts.pick.labels")}>
+            {(labels.data ?? []).length === 0 ? (
+              <SettingsRow label={t("contacts.pick.noLabels")} />
+            ) : (
+              (labels.data ?? []).map((l) => (
+                <SettingsRow key={l} label={<bdi>{l}</bdi>}>
+                  <Checkbox
+                    aria-label={l}
+                    checked={groups.includes(l)}
+                    onCheckedChange={(c) => setGroups((g) => (c === true ? [...g, l] : g.filter((x) => x !== l)))}
+                  />
+                </SettingsRow>
+              ))
+            )}
+            <SettingsRow label={t("contacts.pick.favorites")} description={t("contacts.pick.favoritesHint")}>
+              <Checkbox
+                aria-label={t("contacts.pick.favorites")}
+                checked={favorites}
+                onCheckedChange={(c) => setFavorites(c === true)}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+          <div className="flex justify-end gap-2">
+            <Button type="button" onClick={onClose}>
+              {t("common.action.cancel")}
+            </Button>
+            <Button type="button" variant="primary" disabled={busy} onClick={() => void save()}>
+              {t("common.action.save")}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function useApps(devices: ContactSyncDevice[]) {
+  const ids = devices.map((d) => d.id)
+  const q = useQuery(`contacts-apps:${ids.join(",")}`, () =>
+    Promise.all(
+      ids.map((device) =>
+        contactsApps({ device }).catch((): ContactDeviceApps => ({ device, supported: false, ready: false, apps: [] })),
+      ),
+    ),
+  )
+  const [local, setLocal] = useState<{ key: unknown; apps: ContactDeviceApps[] }>({ key: undefined, apps: [] })
+  const apps = local.key === q.data ? local.apps : (q.data ?? [])
+  return { apps, set: (next: ContactDeviceApps[]) => setLocal({ key: q.data, apps: next }), reload: q.reload }
+}
+
+function auditText(e: ContactAuditEntry): string {
+  const who =
+    e.kind === "owner"
+      ? t("contacts.audit.owner")
+      : e.kind === "agent"
+        ? t("contacts.audit.agent")
+        : e.kind === "task"
+          ? t("contacts.audit.task", { id: e.actor ?? "" })
+          : t("contacts.audit.token", { id: e.actor ?? "" })
+  const a = auditAction({ action: e.action, target: e.target ?? "" })
+  const what =
+    a.kind === "read"
+      ? t(`contacts.audit.read.${a.what}`, { count: e.count, target: e.target ?? "" })
+      : a.kind === "visibility"
+        ? t("contacts.audit.visibility", {
+            pkg: a.pkg,
+            device: a.device,
+            mode:
+              a.mode === "all"
+                ? t("contacts.access.level.allApp")
+                : a.mode === "some"
+                  ? t("contacts.access.level.someApp")
+                  : t("inbox.contacts.access.level.none"),
+          })
+        : a.kind === "merge"
+          ? t("contacts.audit.merge", { keep: a.keep, drop: a.drop })
+          : t("contacts.audit.other", { action: e.action })
+  return `${who} · ${what}`
+}
+
+function AuditLog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [before, setBefore] = useState(0)
+  const q = useQuery(`contacts-audit:${open ? before : "closed"}`, () =>
+    open ? contactsAudit({ before, limit: 100 }) : Promise.resolve(null),
+  )
+  const items = q.data?.items ?? []
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("contacts.audit.title")}
+        description={t("inbox.contacts.log.description")}
+      >
+        {items.length === 0 ? (
+          <Empty title={t("contacts.audit.empty")} />
+        ) : (
+          <ol className="grid max-h-120 min-w-0 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            {items.map((e) => (
+              <li key={e.id} className="grid min-w-0 gap-0.5 px-3 py-2 text-sm">
+                <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+                  {auditText(e)}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">{dateTime(e.at)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="flex justify-end gap-2">
+          {before !== 0 ? (
+            <Button size="sm" onClick={() => setBefore(0)}>
+              {t("common.action.back")}
+            </Button>
+          ) : null}
+          {q.data?.next ? (
+            <Button size="sm" onClick={() => setBefore(q.data?.next ?? 0)}>
+              {t("app.loadMore")}
+            </Button>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AccessTab({
+  devices,
+  available,
+  reload,
+}: {
+  devices: ContactSyncDevice[]
+  available: boolean
+  reload: () => void
+}) {
+  const settings = useSettings()
+  const [device, setDevice] = useState("all")
   const [note, setNote] = useState<string>()
-  const run = (p: Promise<unknown>, ok: (v: unknown) => string) =>
-    p
-      .then((v) => {
-        setNote(ok(v))
-        devices.reload()
+  const [picking, setPicking] = useState<AppRow>()
+  const [audit, setAudit] = useState(false)
+  const visible = visibilityDevices(devices)
+  const { apps, set: setApps, reload: reloadApps } = useApps(visible)
+  const opts = levelOptions()
+  const filter = visible.some((d) => d.id === device) ? device : "all"
+  const rows = appRows(devices, apps, filter)
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const clientRows: AccessRow<Level>[] = clientKinds.map((k) => ({
+    id: k,
+    name: t(clientNames[k]),
+    description: t(`contacts.access.client.${k}.description`),
+    icon: clientIcons[k],
+    levels: { contacts: readLevel(settings.get(accessSetting(k))), calls: "none", place: "none" },
+    disabled: !settings.ready,
+  }))
+  const appMatrixRows: AccessRow<Level>[] = rows.map((r) => ({
+    id: r.id,
+    name: r.app.label,
+    description:
+      r.app.mode === "some"
+        ? t("contacts.access.apps.chosen", {
+            device: r.deviceName,
+            labels: r.app.groups.length,
+            contacts: r.app.contacts.length,
+          })
+        : r.app.visible !== undefined && r.app.mode !== "all"
+          ? t("contacts.access.apps.visible", { device: r.deviceName, count: r.app.visible })
+          : r.deviceName,
+    icon: <AppIcon name={r.app.label} />,
+    levels: { contacts: r.app.mode, calls: "none", place: "none" },
+  }))
+  const setVisibility = (row: AppRow, mode: AppMode, groups: string[] = [], ids: string[] = []) =>
+    void contactsVisibilitySet({ device: row.device, package: row.app.package }, visibilityInput(mode, groups, ids))
+      .then((next) => {
+        setApps(updateApp(apps, row.device, next))
+        setNote(undefined)
+      })
+      .catch(() => setNote(t("contacts.access.apps.failed")))
+  const sync = () =>
+    void contactsSync()
+      .then((r) => {
+        setNote(t("contacts.sync.done", { devices: r.devices, added: r.added, updated: r.updated, pushed: r.pushed }))
+        reload()
       })
       .catch((e: unknown) =>
         setNote(e instanceof ApiError && e.status === 503 ? t("contacts.sync.unavailable") : t("app.error")),
       )
+  const rule = conflictRule(settings.get(conflictSetting))
   return (
-    <div className="mx-auto grid w-full max-w-180 min-w-0 content-start gap-4 px-4.5 py-4">
+    <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
+      <p className="text-sm text-muted-foreground">{t("inbox.contacts.access.intro")}</p>
       {note ? (
         <p role="status" className="text-sm text-muted-foreground">
           {note}
         </p>
       ) : null}
-      <SettingsGroup title={t("contacts.sync.devices")}>
-        {(devices.data?.devices ?? []).map((d) => (
-          <SettingsRow
-            key={d.device}
-            icon={<Smartphone />}
-            label={<bdi>{d.device}</bdi>}
-            description={t("contacts.count", { count: d.count })}
+      <section className="grid min-w-0 gap-1.5">
+        <h2 className="px-1 text-label font-semibold text-muted-foreground">
+          {t("inbox.contacts.access.clients.title")}
+        </h2>
+        <AccessMatrix
+          {...kitProps.accessMatrix}
+          label={t("inbox.contacts.access.clients.title")}
+          capabilities={capabilities(opts.client, opts.notYet)}
+          rows={clientRows}
+          onLevelChange={(rowId, capId, level) => {
+            if (capId !== "contacts" || !clientKinds.includes(rowId as ClientKind)) return
+            void settings.put(accessSetting(rowId as ClientKind), level)
+          }}
+        />
+        <SettingsGroup>
+          <SettingsRow label={t("contacts.access.labels.label")} description={t("contacts.access.labels.description")}>
+            <Input
+              key={settings.get(labelsSetting)}
+              aria-label={t("contacts.access.labels.label")}
+              defaultValue={settings.get(labelsSetting)}
+              maxLength={3000}
+              disabled={!settings.ready}
+              onBlur={(e) => {
+                const v = joinLabels(parseLabels(e.target.value))
+                if (v !== settings.get(labelsSetting)) void settings.put(labelsSetting, v)
+              }}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+      </section>
+      <section className="grid min-w-0 gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 ps-1">
+          <h2 className="min-w-0 flex-1 truncate text-label font-semibold text-muted-foreground">
+            {t("inbox.contacts.access.apps.title")}
+          </h2>
+          <SegmentedControl
+            aria-label={t("inbox.contacts.access.device.label")}
+            value={filter}
+            onValueChange={setDevice}
+          >
+            <SegmentedControlItem value="all">{t("inbox.contacts.access.device.all")}</SegmentedControlItem>
+            {visible.map((d) => (
+              <SegmentedControlItem key={d.id} value={d.id}>
+                <bdi>{d.name || d.id}</bdi>
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+        {notReady(apps, filter) ? (
+          <p role="status" className="px-1 text-xs text-warn">
+            {t("contacts.access.apps.notReady")}
+          </p>
+        ) : null}
+        <AccessMatrix
+          {...kitProps.accessMatrix}
+          label={t("inbox.contacts.access.apps.title")}
+          capabilities={capabilities(opts.app, opts.notYet)}
+          rows={appMatrixRows}
+          empty={visible.length ? t("inbox.contacts.access.apps.empty") : t("contacts.access.apps.unsupported")}
+          onLevelChange={(rowId, capId, level) => {
+            const row = byId.get(rowId)
+            if (capId !== "contacts" || !row || !splitRowId(rowId)) return
+            if (level === "some") setPicking(row)
+            else setVisibility(row, level)
+          }}
+        />
+      </section>
+      <SettingsGroup title={t("inbox.contacts.sync.title")}>
+        {devices.length === 0 ? <SettingsRow label={t("contacts.sync.noDevices")} /> : null}
+        {devices.map((d) => {
+          const name = d.name || d.id
+          const status = !d.supported
+            ? t("contacts.sync.unsupported")
+            : d.error
+              ? t("contacts.sync.failed", { code: d.error })
+              : d.syncedAt
+                ? t("contacts.sync.lastAt", { count: d.count, at: dateTime(d.syncedAt) })
+                : d.connected
+                  ? d.enabled
+                    ? t("inbox.contacts.sync.shared")
+                    : t("inbox.contacts.sync.own")
+                  : t("contacts.sync.offline")
+          return (
+            <SettingsRow key={d.id} label={<bdi>{name}</bdi>} description={status}>
+              <Switch
+                aria-label={t("inbox.contacts.sync.toggle", { device: name })}
+                checked={d.supported && d.enabled}
+                disabled={!d.supported}
+                onCheckedChange={(on) => void contactsDeviceSet({ device: d.id }, { enabled: on }).then(reload)}
+              />
+            </SettingsRow>
+          )
+        })}
+        <SettingsRow label={t("inbox.contacts.sync.conflict.label")}>
+          <SettingsSelect
+            label={t("inbox.contacts.sync.conflict.aria")}
+            value={rule}
+            disabled={!settings.ready}
+            options={[
+              { value: "popcan", label: t("contacts.sync.conflict.popcan") },
+              { value: "newest", label: t("inbox.contacts.sync.conflict.newest") },
+              { value: "device", label: t("contacts.sync.conflict.devices") },
+            ]}
+            onValueChange={(v) => void settings.put(conflictSetting, conflictRule(v))}
           />
-        ))}
+        </SettingsRow>
         <SettingsRow
           label={t("contacts.sync.now")}
-          description={devices.data?.available ? t("contacts.sync.mirror") : t("contacts.sync.unavailable")}
+          description={available ? t("contacts.sync.nowHint") : t("contacts.sync.unavailable")}
         >
-          <Button
-            size="sm"
-            disabled={!devices.data?.available}
-            onClick={() =>
-              void run(contactsSync(), (v) => t("contacts.sync.done", { added: (v as { added: number }).added }))
-            }
-          >
+          <Button size="sm" disabled={!available} onClick={sync}>
             <RefreshCw aria-hidden />
             {t("contacts.sync.button")}
           </Button>
@@ -308,10 +825,9 @@ function SyncTab() {
               void pickText(".vcf,text/vcard", 2 << 20).then((text) => {
                 if (text === null) setNote(t("contacts.files.tooLarge"))
                 else
-                  void run(contactsImport({ vcf: text }), (v) => {
-                    const r = v as { added: number; updated: number }
-                    return t("contacts.files.imported", { added: r.added, updated: r.updated })
-                  })
+                  void contactsImport({ vcf: text })
+                    .then((r) => setNote(t("contacts.files.imported", { added: r.added, updated: r.updated })))
+                    .catch(() => setNote(t("app.error")))
               })
             }
           >
@@ -326,6 +842,26 @@ function SyncTab() {
           </Button>
         </SettingsRow>
       </SettingsGroup>
+      <SettingsGroup title={t("inbox.contacts.log.title")}>
+        <SettingsRow label={t("inbox.contacts.log.label")} description={t("inbox.contacts.log.description")}>
+          <Button size="sm" onClick={() => setAudit(true)}>
+            {t("inbox.contacts.log.open")}
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+      {picking ? (
+        <Picker
+          key={picking.id}
+          row={picking}
+          onClose={() => setPicking(undefined)}
+          onSaved={(groups, ids) => {
+            setVisibility(picking, "some", groups, ids)
+            setPicking(undefined)
+            reloadApps()
+          }}
+        />
+      ) : null}
+      <AuditLog open={audit} onOpenChange={setAudit} />
     </div>
   )
 }
@@ -333,15 +869,14 @@ function SyncTab() {
 export default function Page() {
   const [tab, setTab] = useState<Tab>("people")
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
+  const devs = useDevices()
+  const devices = devs.data?.devices ?? []
   const tabs = useMemo(
     () => (
-      <SegmentedControl aria-label={t("contacts.view")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <SegmentedControlItem value="people">{t("contacts.tab.people")}</SegmentedControlItem>
-        <SegmentedControlItem value="calls">
-          <Phone aria-hidden />
-          {t("contacts.tab.calls")}
-        </SegmentedControlItem>
-        <SegmentedControlItem value="sync">{t("contacts.tab.sync")}</SegmentedControlItem>
+      <SegmentedControl aria-label={t("inbox.contacts.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <SegmentedControlItem value="people">{t("inbox.contacts.tabs.people")}</SegmentedControlItem>
+        <SegmentedControlItem value="calls">{t("inbox.contacts.tabs.calls")}</SegmentedControlItem>
+        <SegmentedControlItem value="access">{t("inbox.contacts.tabs.access")}</SegmentedControlItem>
       </SegmentedControl>
     ),
     [tab],
@@ -349,12 +884,22 @@ export default function Page() {
   return (
     <PageShell
       section="contacts"
-      title={t("contacts.page.title")}
-      subtitle={t("contacts.page.subtitle")}
+      title={t("inbox.contacts.title")}
+      subtitle={t("inbox.contacts.subtitle")}
       tabs={tabs}
-      status={t("contacts.count", { count: count.data?.total ?? 0 })}
+      status={t("inbox.contacts.status", {
+        contacts: count.data?.total ?? 0,
+        devices: syncedDevices(devices),
+        calls: 0,
+      })}
     >
-      {tab === "people" ? <People /> : tab === "calls" ? <Calls /> : <SyncTab />}
+      {tab === "people" ? (
+        <PeopleTab devices={devices} />
+      ) : tab === "calls" ? (
+        <CallsTab />
+      ) : (
+        <AccessTab devices={devices} available={devs.data?.available ?? false} reload={devs.reload} />
+      )}
     </PageShell>
   )
 }

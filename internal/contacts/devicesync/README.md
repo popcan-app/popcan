@@ -1,0 +1,9 @@
+# devicesync
+
+`contacts.Sync` over the device API (`contacts.push`, `contacts.pull`, `contacts.ack`, `contacts.list`, `contacts.visibility.*`; device `docs/PROTOCOL.md`, "Contacts and calendar sync" and "Contacts visibility"). It never decodes device output itself: `internal/deviceapi` caps and validates it, `internal/contacts` cleans what it stores.
+
+- Devices take part when they are running, connected, report feature `contacts` and are not turned off in the panel. Labels travel as `groups` only to devices with `contactsVisibility`.
+- `Run` syncs every `DefaultTick` (5 minutes), after `Kick` (every book change) and after a `contacts.changed` event from a device (one `fleet.Manager.Subscribe` per device). `SyncNow` runs one pass at a time: for each device, a first listing (`contacts.list`) when its sync state is unknown, then `contacts.pull` until `more` is false, applying and acking each page; then for each device that pulled cleanly, `contacts.push` of what it lacks and deletions of what Popcan removed. Pages are at most 500 items and about 4 MiB; a reply over the line cap shrinks that device's page tenfold. Loops are bounded (`2 × 20000 / 500 + 4` rounds), so a device that always answers `more` cannot hold the pass. Stale acks are left: the change comes back in the next pull and is matched by its local id.
+- A failure on one device never stops the others; it is stored as an error code (`not_running`, `protocol`, `too_large`, the device's code) and shown in the panel.
+- `Apps` lists the device's non-system apps (at most 2000) with their rules from `contacts.visibility.list` and `ready`; `SetVisibility` checks the package and sends `contacts.visibility.set`. Both need feature `contactsVisibility`.
+- `PushOne` pushes one contact to one device now, whether or not sync is on for it.

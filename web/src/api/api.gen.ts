@@ -375,9 +375,47 @@ export type Condition = {
   value: string
 }
 
-export type ContactDevice = {
+export type ContactAppAccess = {
+  contacts: string[]
+  groups: string[]
+  installed: boolean
+  label: string
+  mode: "all" | "none" | "some"
+  package: string
+  visible?: number
+}
+
+export type ContactAuditEntry = {
+  action: string
+  actor?: string
+  at: number
   count: number
+  id: number
+  kind: "owner" | "token" | "agent" | "task"
+  target?: string
+}
+
+export type ContactAuditPage = {
+  items: ContactAuditEntry[]
+  next?: number
+}
+
+export type ContactDeviceApps = {
+  apps: ContactAppAccess[]
   device: string
+  ready: boolean
+  supported: boolean
+}
+
+export type ContactDevicesResult = {
+  available: boolean
+  devices: ContactSyncDevice[]
+}
+
+export type ContactDuplicate = {
+  id: string
+  other: string
+  reason: "phone" | "email" | "name"
 }
 
 export type ContactImportResult = {
@@ -392,6 +430,7 @@ export type ContactInput = {
   family?: string
   favorite?: boolean
   given?: string
+  labels?: string[]
   name: string
   note?: string
   org?: string
@@ -404,11 +443,13 @@ export type ContactItem = {
   birthday?: string
   created: number
   device?: string
+  devices: string[]
   emails: ContactValue[]
   family?: string
   favorite: boolean
   given?: string
   id: string
+  labels: string[]
   name: string
   note?: string
   org?: string
@@ -416,6 +457,7 @@ export type ContactItem = {
   source: "local" | "import" | "device"
   title?: string
   updated: number
+  version: number
 }
 
 export type ContactListResult = {
@@ -424,9 +466,29 @@ export type ContactListResult = {
   total: number
 }
 
+export type ContactMergeInput = {
+  drop: string
+  keep: string
+}
+
+export type ContactSyncDevice = {
+  connected: boolean
+  count: number
+  enabled: boolean
+  error?: string
+  id: string
+  kind: string
+  name: string
+  supported: boolean
+  syncedAt: number
+  visibility: boolean
+}
+
 export type ContactSyncResult = {
   added: number
   devices: number
+  kept: number
+  pushed: number
   removed: number
   updated: number
 }
@@ -436,9 +498,14 @@ export type ContactValue = {
   value: string
 }
 
-export type ContactsDevicesResponse = {
-  available: boolean
-  devices: ContactDevice[]
+export type ContactVisibilityInput = {
+  contacts?: string[]
+  groups?: string[]
+  mode: "all" | "none" | "some"
+}
+
+export type ContactsDeviceSetRequest = {
+  enabled: boolean
 }
 
 export type ContactsImportRequest = {
@@ -2883,6 +2950,16 @@ export function codesList(options?: RequestOptions): Promise<CodeList> {
   return request<CodeList>("GET", `/api/v1/codes`, undefined, undefined, options)
 }
 
+/** Apps on a device and which contacts each can read */
+export function contactsApps(params: { device: string }, options?: RequestOptions): Promise<ContactDeviceApps> {
+  return request<ContactDeviceApps>("GET", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps`, undefined, undefined, options)
+}
+
+/** Reads of contacts by tokens and changes to app access, newest first */
+export function contactsAudit(params: { before?: number; limit?: number } = {}, options?: RequestOptions): Promise<ContactAuditPage> {
+  return request<ContactAuditPage>("GET", `/api/v1/contacts-audit`, { "before": params.before, "limit": params.limit }, undefined, options)
+}
+
 /** Create a contact */
 export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
@@ -2893,9 +2970,19 @@ export function contactsDelete(params: { id: string }, options?: RequestOptions)
   return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Devices whose address books are synced, with counts */
-export function contactsDevices(options?: RequestOptions): Promise<ContactsDevicesResponse> {
-  return request<ContactsDevicesResponse>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+/** Turn address book sync on or off for a device */
+export function contactsDeviceSet(params: { device: string }, body: ContactsDeviceSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}`, undefined, body, options)
+}
+
+/** Devices that can share the address book, with their sync state */
+export function contactsDevices(options?: RequestOptions): Promise<ContactDevicesResult> {
+  return request<ContactDevicesResult>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+}
+
+/** Likely duplicate contacts */
+export function contactsDuplicates(options?: RequestOptions): Promise<ContactDuplicate[]> {
+  return request<ContactDuplicate[]>("GET", `/api/v1/contacts-duplicates`, undefined, undefined, options)
 }
 
 /** Download every contact as a vCard file */
@@ -2913,17 +3000,27 @@ export function contactsImport(body: ContactsImportRequest, options?: RequestOpt
   return request<ContactImportResult>("POST", `/api/v1/contacts-import`, undefined, body, options)
 }
 
+/** Every label used in the address book */
+export function contactsLabels(options?: RequestOptions): Promise<string[]> {
+  return request<string[]>("GET", `/api/v1/contacts-labels`, undefined, undefined, options)
+}
+
 /** List contacts by name */
 export function contactsList(params: { q?: string; favorites?: boolean; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ContactListResult> {
   return request<ContactListResult>("GET", `/api/v1/contacts`, { "q": params.q, "favorites": params.favorites, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
-/** Add a contact to a device's address book */
+/** Merge two contacts into one */
+export function contactsMerge(body: ContactMergeInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("POST", `/api/v1/contacts-merge`, undefined, body, options)
+}
+
+/** Add a contact to a device's address book now */
 export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
 }
 
-/** Pull address books from devices now */
+/** Sync address books with devices now */
 export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
   return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
 }
@@ -2931,6 +3028,11 @@ export function contactsSync(options?: RequestOptions): Promise<ContactSyncResul
 /** Change a contact */
 export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Choose which contacts an app on a device can read */
+export function contactsVisibilitySet(params: { device: string; package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
+  return request<ContactAppAccess>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
 }
 
 /** Delete an app's cache */

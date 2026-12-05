@@ -155,6 +155,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	home.Register(a.API, a.Surfaces.Home)
 
 	a.Surfaces.Contacts = contacts.New(a.Store, now)
+	a.Surfaces.Contacts.SetSettings(a.Settings.Get)
 	contacts.Register(a.API, a.Surfaces.Contacts)
 	a.Surfaces.Calendar = calendar.New(a.Store, now, time.LoadLocation)
 	calendar.Register(a.API, a.Surfaces.Calendar)

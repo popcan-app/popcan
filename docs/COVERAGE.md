@@ -138,32 +138,32 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /contacts | contacts-list, contacts-get | done |
-| story: Duplicate |  |  | planned |
-| story: AgentAnswers |  |  | planned |
+| story: Duplicate | /contacts | contacts-duplicates, contacts-merge | done |
+| story: AgentAnswers | /contacts |  | todo-external |
 | story: Calls | /contacts |  | todo-external |
-| story: Access | /contacts | contacts-devices, contacts-sync, contacts-import, contacts-export | partial |
-| control: AccessMatrix.onLevelChange: Agents and clients |  |  | planned |
-| control: AccessMatrix.onLevelChange: Apps on devices |  |  | planned |
-| control: Button.onClick: Merge |  |  | planned |
-| control: Button.onClick: Open audit log |  |  | planned |
+| story: Access | /contacts | contacts-devices, contacts-device-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
+| control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | done |
+| control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
+| control: Button.onClick: Merge | /contacts | contacts-merge | done |
+| control: Button.onClick: Open audit log | /contacts | contacts-audit | done |
 | control: CallList.onSelect: Calls | /contacts |  | todo-external |
-| control: ContactCard.onAddToDevice |  | contacts-push | planned |
-| control: ContactCard.onCall |  |  | todo-external |
+| control: ContactCard.onAddToDevice | /contacts | contacts-push | done |
+| control: ContactCard.onCall | /contacts |  | todo-external |
 | control: ContactCard.onCopyValue | /contacts | client | done |
 | control: ContactCard.onEdit | /contacts | contacts-update | done |
 | control: ContactCard.onEmail | /contacts | client | done |
-| control: ContactCard.onMessage |  |  | todo-external |
+| control: ContactCard.onMessage | /contacts |  | todo-external |
 | control: ContactList.onSelect: Contacts | /contacts | contacts-get | done |
 | control: IconButton.onClick: New contact | /contacts | contacts-create | done |
 | control: Input.onChange: Search contacts | /contacts | contacts-list | done |
 | control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
-| control: SegmentedControl.onValueChange: Device |  |  | planned |
+| control: SegmentedControl.onValueChange: Device | /contacts | contacts-apps | done |
 | control: SegmentedControl.onValueChange: Filter calls | /contacts |  | todo-external |
-| control: SettingsSelect.onValueChange: Agents may place calls |  |  | planned |
-| control: SettingsSelect.onValueChange: Conflict rule |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
-| control: Switch.onCheckedChange: Block likely spam |  |  | todo-external |
-| control: Switch.onCheckedChange: Let agents answer unknown numbers |  |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may place calls | /contacts |  | todo-external |
+| control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
+| control: Switch.onCheckedChange | /contacts | contacts-device-set | done |
+| control: Switch.onCheckedChange: Block likely spam | /contacts |  | todo-external |
+| control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts |  | todo-external |
 
 ## Pages/Apps data
 
