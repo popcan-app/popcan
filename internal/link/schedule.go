@@ -33,13 +33,14 @@ func backoff(fails int) time.Duration {
 func (s *Service) Run(ctx context.Context, every time.Duration) {
 	fails := 0
 	for {
+		s.prune(ctx)
 		err := s.Refresh(ctx)
 		if err == nil || errors.Is(err, ErrOff) || errors.Is(err, ErrUnpinned) {
 			fails = 0
 		} else {
 			fails++
 		}
-		t := time.NewTimer(NextDelay(every, err, fails))
+		t := time.NewTimer(s.wake(ctx, NextDelay(every, err, fails)))
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -47,4 +48,16 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 		case <-t.C:
 		}
 	}
+}
+
+func (s *Service) prune(ctx context.Context) {
+	_ = s.opt.Q.LinkExportPrune(ctx, s.opt.Now().Add(-exportLifetime).Unix())
+}
+
+func (s *Service) wake(ctx context.Context, delay time.Duration) time.Duration {
+	at, err := s.opt.Q.LinkExportOldest(ctx)
+	if err != nil {
+		return delay
+	}
+	return min(delay, max(time.Unix(at, 0).Add(exportLifetime).Sub(s.opt.Now()), time.Second))
 }

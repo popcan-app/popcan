@@ -29,7 +29,8 @@ const text: HostingText = {
   cpu: (count) => t("hostingp.plan.cpu", { count }),
   size: (size) => t("hostingp.plan.size", { size }),
   disk: (size, kind) => (kind ? t("hostingp.plan.disk", { size, kind }) : t("hostingp.plan.size", { size })),
-  period: (price, period) => t("hostingp.plan.period", { price, period }),
+  perHour: (price) => t("hostingp.plan.perHour", { price }),
+  perYear: (price) => t("hostingp.plan.perYear", { price }),
   promo: t("hostingp.promo"),
 }
 

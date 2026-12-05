@@ -2,7 +2,6 @@ package link
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -16,6 +15,7 @@ const (
 	assetRoute      = "/api/v1/link/assets/"
 	failureCooldown = 5 * time.Minute
 	maxFailures     = 256
+	assetTimeout    = 30 * time.Second
 )
 
 var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
@@ -27,10 +27,15 @@ func AssetPath(sha string) string {
 	return assetRoute + sha
 }
 
+type failure struct {
+	at  time.Time
+	err error
+}
+
 type fetches struct {
 	mu       sync.Mutex
 	inflight map[string]chan struct{}
-	failed   map[string]time.Time
+	failed   map[string]failure
 }
 
 func referenced(b *bundle.Bundle) map[string]bundle.Asset {
@@ -105,26 +110,30 @@ func (s *Service) Asset(ctx context.Context, sha string) ([]byte, string, error)
 		if raw, err := s.opt.Assets.Get(sha); err == nil {
 			return typed(raw)
 		}
+		if err := s.gate(); err != nil {
+			return nil, "", err
+		}
 		wait, leader, err := s.claim(sha)
 		if err != nil {
 			return nil, "", err
 		}
-		if !leader {
-			select {
-			case <-wait:
-				continue
-			case <-ctx.Done():
-				return nil, "", ErrFetch
-			}
+		if leader {
+			go s.fill(ref)
 		}
-		raw, err := s.download(ctx, ref)
-		s.release(sha, err)
-		if err != nil {
-			return nil, "", err
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return nil, "", ErrFetch
 		}
-		return typed(raw)
 	}
 	return nil, "", ErrFetch
+}
+
+func (s *Service) fill(ref bundle.Asset) {
+	ctx, cancel := context.WithTimeout(context.Background(), assetTimeout)
+	defer cancel()
+	_, err := s.download(ctx, ref)
+	s.release(ref.SHA256, err)
 }
 
 func typed(raw []byte) ([]byte, string, error) {
@@ -144,10 +153,7 @@ func (s *Service) download(ctx context.Context, ref bundle.Asset) ([]byte, error
 	}
 	raw, err := s.opt.Fetch.Asset(ctx, ref, s.opt.Assets.MaxItem())
 	if err != nil {
-		if errors.Is(err, ErrDocument) {
-			return nil, ErrDocument
-		}
-		return nil, ErrFetch
+		return nil, s.remote(err)
 	}
 	if _, _, err := typed(raw); err != nil {
 		return nil, err
@@ -162,8 +168,8 @@ func (s *Service) claim(sha string) (chan struct{}, bool, error) {
 	f := &s.fetches
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if at, ok := f.failed[sha]; ok && s.opt.Now().Sub(at) < failureCooldown {
-		return nil, false, ErrFetch
+	if fail, ok := f.failed[sha]; ok && s.opt.Now().Sub(fail.at) < failureCooldown {
+		return nil, false, fail.err
 	}
 	if ch, ok := f.inflight[sha]; ok {
 		return ch, false, nil
@@ -187,15 +193,15 @@ func (s *Service) release(sha string, err error) {
 		return
 	}
 	if f.failed == nil {
-		f.failed = map[string]time.Time{}
+		f.failed = map[string]failure{}
 	}
 	now := s.opt.Now()
-	for k, at := range f.failed {
-		if now.Sub(at) >= failureCooldown {
+	for k, fail := range f.failed {
+		if now.Sub(fail.at) >= failureCooldown {
 			delete(f.failed, k)
 		}
 	}
 	if len(f.failed) < maxFailures {
-		f.failed[sha] = now
+		f.failed[sha] = failure{at: now, err: err}
 	}
 }
