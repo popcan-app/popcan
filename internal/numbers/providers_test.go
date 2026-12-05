@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/settings"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/plivo"
 	"github.com/popcan-app/popcan/internal/telephony/vonage"
@@ -33,6 +34,8 @@ func newProviderEnv(t *testing.T) (*testEnv, *memory.Store) {
 				return
 			}
 			_, _ = io.WriteString(w, `{"count":1,"numbers":[{"country":"GB","msisdn":"447700900123","features":["SMS"]}]}`)
+		case r.URL.Path == "/sms/json":
+			_, _ = io.WriteString(w, `{"messages":[{"status":"0","message-id":"p1","message-price":"0.0333"},{"status":"5","error-text":"Internal error"}]}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/Account/"+plAuthID+"/Number/"):
 			if u, p, _ := r.BasicAuth(); u != plAuthID || p != "pl-token" {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -153,5 +156,29 @@ func TestSettingsDefsMatchAndAreOwnerOnly(t *testing.T) {
 	}
 	if found != len(defaults) {
 		t.Fatalf("settings defines %d of %d numbers keys", found, len(defaults))
+	}
+}
+
+func TestVonagePartialSendIsBooked(t *testing.T) {
+	e, _ := newProviderEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.Connect(ctx, NumbersAccountInput{Provider: "vonage", Name: "Vonage", Account: "vn-key", Secret: "vn-secret", SigSecret: "sig"}); err != nil {
+		t.Fatal(err)
+	}
+	ov, _ := e.svc.Overview(ctx)
+	if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: ov.Lines[0].ID, To: "+15550142", Text: strings.Repeat("long ", 80)}); !errors.Is(err, ErrPartial) {
+		t.Fatalf("partial send: %v", err)
+	}
+	if c, _ := e.a.Do(http.MethodPost, "/api/v1/numbers/send", `{"line":"`+ov.Lines[0].ID+`","to":"+15550143","text":"x"}`); c != 502 {
+		t.Fatalf("api %d", c)
+	}
+	th, _ := e.a.Store.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: ov.Lines[0].ID, Peer: "+15550142"})
+	d, _ := e.svc.Thread(ctx, ownerView, th.ID)
+	if len(d.Messages) != 1 || d.Messages[0].Status != StatusPartial {
+		t.Fatalf("partial message not stored %+v", d.Messages)
+	}
+	u, _ := e.svc.Usage(ctx)
+	if u.Sent != 2 || len(u.Spend) != 1 || u.Spend[0] != (NumbersMoney{Micros: 66_600, Currency: "EUR"}) || u.Accounts[0].PriceUnknown {
+		t.Fatalf("partial cost not booked %+v", u)
 	}
 }

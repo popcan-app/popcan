@@ -25,6 +25,7 @@ const (
 	maxBody     = 64 << 10
 	maxParams   = 64
 	maxSigs     = 8
+	currency    = "USD"
 )
 
 type Provider struct {
@@ -150,6 +151,35 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	return m, nil
 }
 
+func validUUID(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Provider) Price(ctx context.Context, cred telephony.Credentials, remoteID string) (telephony.Money, bool, error) {
+	if !validUUID(remoteID) {
+		return telephony.Money{}, false, telephony.ErrInvalid
+	}
+	var out struct {
+		Total telephony.Amount `json:"total_amount"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, "/Message/"+remoteID+"/", nil, &out); err != nil {
+		return telephony.Money{}, false, err
+	}
+	c, ok := telephony.ParseMoney(string(out.Total), currency)
+	if !ok || c.Micros == 0 {
+		return telephony.Money{}, false, nil
+	}
+	return c.Abs(), true, nil
+}
+
 type cdr struct {
 	UUID       string  `json:"call_uuid"`
 	From       string  `json:"from_number"`
@@ -223,7 +253,7 @@ func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ ti
 	if err := p.do(ctx, cred, http.MethodGet, "/", nil, &out); err != nil {
 		return telephony.Balance{}, err
 	}
-	b, ok := telephony.ParseMoney(out.Cash, "USD")
+	b, ok := telephony.ParseMoney(out.Cash, currency)
 	if !ok {
 		return telephony.Balance{}, telephony.ErrProvider
 	}

@@ -93,6 +93,7 @@ import {
   normalizePeer,
   policyValue,
   preview,
+  priceUnknownNames,
   providers,
   releaseMatches,
   shortLabel,
@@ -186,6 +187,13 @@ function ThreadView({
           <>
             <Ban aria-hidden />
             <span className="min-w-0">{t("numbersp.thread.blockedNote")}</span>
+          </>
+        ) : m.status ? (
+          <>
+            <TriangleExclamationPoint aria-hidden />
+            <span className="min-w-0">
+              {m.status === "partial" ? t("numbersp.thread.partialNote") : t("numbersp.thread.failedNote")}
+            </span>
           </>
         ) : undefined,
       })),
@@ -961,7 +969,15 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
   )
 }
 
-function SpendingGroup({ usage, onChanged }: { usage: NumbersUsage | undefined; onChanged: () => void }) {
+function SpendingGroup({
+  usage,
+  accounts,
+  onChanged,
+}: {
+  usage: NumbersUsage | undefined
+  accounts: readonly NumbersAccount[]
+  onChanged: () => void
+}) {
   const settings = useSettings()
   const [cents, setCents] = useState<string>()
   const [msgs, setMsgs] = useState<string>()
@@ -991,8 +1007,20 @@ function SpendingGroup({ usage, onChanged }: { usage: NumbersUsage | undefined; 
       .catch((e: unknown) => setError(errText(e)))
   }
   const spend = usage ? monthSpend(usage, locale) : undefined
+  const unpriced = priceUnknownNames(usage, accounts)
   return (
     <SettingsGroup title={t("inbox.calls.spending.title")}>
+      {unpriced.length > 0 && (
+        <SettingsRow
+          label={t("numbersp.spending.priceUnknown.label")}
+          description={t("numbersp.spending.priceUnknown.description", {
+            services: unpriced.join(", "),
+            count: unpriced.length,
+          })}
+        >
+          <Tag tone="warn">{t("numbersp.spending.priceUnknown.tag")}</Tag>
+        </SettingsRow>
+      )}
       <SettingsRow
         label={t("inbox.calls.spending.month.label")}
         description={
@@ -1224,7 +1252,7 @@ function LinesTab({
         </SettingsRow>
       </SettingsGroup>
       <AgentsGroup overview={overview} />
-      <SpendingGroup usage={usage} onChanged={onChanged} />
+      <SpendingGroup usage={usage} accounts={overview.accounts} onChanged={onChanged} />
       {editing && (
         <AccountEditor
           key={editing.account?.id ?? editing.provider}

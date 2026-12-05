@@ -1,8 +1,6 @@
 -- +goose Up
-ALTER TABLE tel_messages ADD COLUMN cost INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE tel_messages ADD COLUMN currency TEXT NOT NULL DEFAULT '';
 ALTER TABLE tel_messages ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
-CREATE INDEX tel_messages_sent ON tel_messages (source, at);
+ALTER TABLE tel_messages ADD COLUMN status TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE tel_lines ADD COLUMN sms INTEGER NOT NULL DEFAULT 1;
 
@@ -39,7 +37,5 @@ ALTER TABLE tel_accounts DROP COLUMN month_spend;
 ALTER TABLE tel_accounts DROP COLUMN balance_currency;
 ALTER TABLE tel_accounts DROP COLUMN balance;
 ALTER TABLE tel_lines DROP COLUMN sms;
-DROP INDEX tel_messages_sent;
+ALTER TABLE tel_messages DROP COLUMN status;
 ALTER TABLE tel_messages DROP COLUMN blocked;
-ALTER TABLE tel_messages DROP COLUMN currency;
-ALTER TABLE tel_messages DROP COLUMN cost;

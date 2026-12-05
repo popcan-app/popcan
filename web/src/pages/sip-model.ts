@@ -162,6 +162,17 @@ export function policyValue<T extends string>(value: string | undefined, allowed
   return allowed.find((v) => v === value) ?? fallback
 }
 
+export function priceUnknownNames(
+  u: Pick<NumbersUsage, "accounts"> | undefined,
+  accounts: readonly Pick<NumbersAccount, "id" | "name">[],
+): string[] {
+  if (!u) return []
+  return u.accounts
+    .filter((a) => a.priceUnknown)
+    .map((a) => accounts.find((x) => x.id === a.account)?.name.trim() ?? "")
+    .filter((n) => n !== "")
+}
+
 export interface LineUsageView {
   sent: number
   cost?: string

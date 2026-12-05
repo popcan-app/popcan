@@ -44,6 +44,12 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("turn on the built-in agent and allow an external model first")
 	case errors.Is(err, ErrDraft):
 		return huma.Error502BadGateway("the agent wrote no draft")
+	case errors.Is(err, ErrPriceUnknown):
+		return huma.Error409Conflict("the price of an SMS on this service is not known yet, so the money limit cannot be enforced; remove the money limit and use the message limit")
+	case errors.Is(err, ErrPartial):
+		return huma.Error502BadGateway("the provider sent only part of the message")
+	case errors.Is(err, ErrTooMany):
+		return huma.Error429TooManyRequests("too many messages already wait for the owner's approval")
 	}
 	return api.Err(err)
 }

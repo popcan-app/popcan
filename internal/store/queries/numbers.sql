@@ -85,8 +85,8 @@ SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads;
 SELECT COUNT(*) FROM tel_threads;
 
 -- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, cost, currency, blocked)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: TelMessages :many
@@ -137,19 +137,47 @@ UPDATE tel_accounts SET balance = ?, balance_currency = ?, month_spend = ?, spen
 -- name: TelAccountSetCallsAt :exec
 UPDATE tel_accounts SET calls_at = ? WHERE id = ?;
 
--- name: TelSpendSince :many
-SELECT m.currency, CAST(COALESCE(SUM(m.cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
-FROM tel_messages m
-WHERE m.source = 'sent' AND m.at >= sqlc.arg(since)
-GROUP BY m.currency
-ORDER BY m.currency;
+-- name: TelSpendReserve :exec
+INSERT INTO tel_spend (id, account_id, line_id, at, cost, currency, estimated) VALUES (?, ?, ?, ?, ?, ?, 1);
 
--- name: TelLineSpendSince :many
-SELECT t.line_id, m.currency, CAST(COALESCE(SUM(m.cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
-FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
-WHERE m.source = 'sent' AND m.at >= sqlc.arg(since)
-GROUP BY t.line_id, m.currency
-ORDER BY t.line_id, m.currency;
+-- name: TelSpendSettle :exec
+UPDATE tel_spend SET cost = ?, currency = ?, estimated = ?, remote_id = ? WHERE id = ?;
+
+-- name: TelSpendCancel :exec
+DELETE FROM tel_spend WHERE id = ?;
+
+-- name: TelSpendByAccount :many
+SELECT account_id, currency, CAST(COALESCE(SUM(cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
+FROM tel_spend WHERE at >= sqlc.arg(since)
+GROUP BY account_id, currency
+ORDER BY account_id, currency;
+
+-- name: TelSpendByLine :many
+SELECT line_id, currency, CAST(COALESCE(SUM(cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
+FROM tel_spend WHERE at >= sqlc.arg(since)
+GROUP BY line_id, currency
+ORDER BY line_id, currency;
+
+-- name: TelSpendTopPrice :one
+SELECT currency, cost FROM tel_spend
+WHERE account_id = sqlc.arg(account_id) AND estimated = 0 AND currency != '' AND at >= sqlc.arg(since)
+ORDER BY cost DESC, id
+LIMIT 1;
+
+-- name: TelSpendUnpriced :many
+SELECT * FROM tel_spend
+WHERE estimated = 1 AND remote_id != '' AND at >= sqlc.arg(since)
+ORDER BY at, id
+LIMIT sqlc.arg(lim);
+
+-- name: TelSpendPrice :exec
+UPDATE tel_spend SET cost = ?, currency = ?, estimated = 0 WHERE id = ? AND estimated = 1;
+
+-- name: TelSpendSweep :exec
+DELETE FROM tel_spend WHERE at < ?;
+
+-- name: TelPendingCountByToken :one
+SELECT COUNT(*) FROM tel_pending WHERE token_id = ?;
 
 -- name: TelHasOutgoing :one
 SELECT COUNT(*) FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
@@ -176,3 +204,6 @@ SELECT COUNT(*) FROM tel_pending;
 
 -- name: TelPendingPrune :exec
 DELETE FROM tel_pending WHERE created_at < ?;
+
+-- name: TelSpendGet :one
+SELECT * FROM tel_spend WHERE id = ?;

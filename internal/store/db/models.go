@@ -602,9 +602,8 @@ type TelMessage struct {
 	Source    string
 	At        int64
 	CreatedAt int64
-	Cost      int64
-	Currency  string
 	Blocked   int64
+	Status    string
 }
 
 type TelPending struct {
@@ -614,6 +613,17 @@ type TelPending struct {
 	Text      string
 	TokenID   string
 	CreatedAt int64
+}
+
+type TelSpend struct {
+	ID        string
+	AccountID string
+	LineID    string
+	At        int64
+	Cost      int64
+	Currency  string
+	Estimated int64
+	RemoteID  string
 }
 
 type TelThread struct {
