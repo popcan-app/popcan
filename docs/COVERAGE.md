@@ -42,13 +42,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: AgentMemory |  |  | planned |
-| story: Sql |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: SwitchRow.onCheckedChange: Other agents read |  |  | planned |
-| control: SwitchRow.onCheckedChange: Owner changes the schema |  |  | planned |
-| control: SwitchRow.onCheckedChange: Owner writes |  |  | planned |
+| story: Default | /agent-data | agentdata-owners, agentdata-tables, agentdata-rows | done |
+| story: AgentMemory | /agent-data | agentdata-owners, agentdata-rows | done |
+| story: Sql | /agent-data | agentdata-query | partial |
+| control: Button.onClick | /agent-data | agentdata-reset | partial |
+| control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
+| control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
+| control: SwitchRow.onCheckedChange: Owner writes | /agent-data | agentdata-policy, agentdata-policy-set | done |
 
 ## Pages/Apps
 

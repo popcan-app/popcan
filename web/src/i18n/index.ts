@@ -1,6 +1,7 @@
 import { IntlMessageFormat, type PrimitiveType } from "intl-messageformat"
 import vendored from "../../vendor/translations/messages.json"
 import meta from "../../vendor/translations/locales/meta.json"
+import agentdata from "./pending/agentdata.json"
 import app from "./pending/app.json"
 import auth from "./pending/auth.json"
 import commands from "./pending/commands.json"
@@ -14,7 +15,7 @@ type Messages = Record<string, string>
 
 export const locale: string = meta.source
 
-const pending: Record<string, Messages> = { app, auth, commands, inbox, stash, tasks, usage, wallet }
+const pending: Record<string, Messages> = { agentdata, app, auth, commands, inbox, stash, tasks, usage, wallet }
 
 const messages: Messages = {}
 for (const [ns, file] of Object.entries(pending)) {
