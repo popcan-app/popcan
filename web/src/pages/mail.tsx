@@ -1,5 +1,5 @@
-import { Planned } from "./planned"
+import { NeedsIntegration } from "./external"
 
 export default function Page() {
-  return <Planned section="mail" />
+  return <NeedsIntegration section="mail" what="mail" />
 }

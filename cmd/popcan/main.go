@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata"
 
 	"github.com/popcan-app/popcan/internal/apigen"
 	"github.com/popcan-app/popcan/internal/app"
