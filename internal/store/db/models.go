@@ -249,6 +249,20 @@ type TrafficPolicy struct {
 	UpdatedAt int64
 }
 
+type Usage struct {
+	Day      string
+	Kind     string
+	Subject  string
+	Model    string
+	Label    string
+	Requests int64
+	Failed   int64
+	Input    int64
+	Output   int64
+	Cached   int64
+	Seconds  int64
+}
+
 type VpnExit struct {
 	ID        string
 	Name      string
