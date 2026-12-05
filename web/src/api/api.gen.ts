@@ -2846,30 +2846,56 @@ export type WalletStatusRequest = {
   status: "active" | "done" | "later" | "expired" | "archived"
 }
 
+export type WalletActInput = {
+  action?: "activate" | "cancel" | "cancelTrial" | "checkout" | "extend" | "redeem" | "refresh" | "return" | "stop" | "topUp" | "track" | "keepTrial" | ""
+}
+
 export type WalletActor = {
   kind: "you" | "agent" | "skill" | "task" | "mcp"
   name?: string
 }
 
 export type WalletData = {
+  badge?: string
+  carrier?: string
   fields?: WalletPair[]
+  found?: string
+  headline?: string
+  idleDays?: number
+  left?: number
   lines?: WalletPair[]
+  live?: boolean
+  locker?: string
   note?: string
+  of?: number
+  offerKind?: "activate" | "code" | "coupon" | "info" | ""
   period?: "month" | "year" | ""
+  pickupDays?: number
   price?: string
   progress?: number
+  returnDays?: number
+  spent?: string
   stamps?: number[]
   step?: number
   steps?: string[]
   terms?: string[]
   tier?: string
   tierNext?: string
+  tone?: "neutral" | "primary" | "agent" | "ok" | "warn" | "danger" | ""
   total?: string
+  tracking?: string
+  trial?: boolean
+  trialKept?: boolean
+  usage?: string
+  warranty?: string
+  warrantyUntil?: number
+  yearTotal?: string
 }
 
 export type WalletInput = {
   action?: string
   actionRef?: string
+  actions?: Record<string, string>
   app?: string
   balance?: string
   codeFormat?: "none" | "barcode" | "qr" | ""
@@ -2879,7 +2905,10 @@ export type WalletInput = {
   device?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
   number?: string
+  package?: string
   parentId?: string
+  secret?: string
+  sourceRef?: string
   stashSlug?: string
   status?: "active" | "done" | "later" | "expired" | "archived" | ""
   subtitle?: string
@@ -2889,6 +2918,7 @@ export type WalletInput = {
 
 export type WalletItem = {
   action?: string
+  actions: string[]
   app?: string
   balance?: string
   by: WalletActor
@@ -2899,10 +2929,13 @@ export type WalletItem = {
   deadline?: number
   device?: string
   hasAction: boolean
+  hasSecret: boolean
   id: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
   number?: string
+  package?: string
   parentId?: string
+  sourceRef?: string
   stashSlug?: string
   status: "active" | "done" | "later" | "expired" | "archived"
   subtitle?: string
@@ -2918,6 +2951,22 @@ export type WalletListResult = {
 
 export type WalletPair = {
   label: string
+  qty?: string
+  value: string
+}
+
+export type WalletParcel = {
+  carrier?: string
+  eta?: number
+  itemId: string
+  status: "moving" | "delivered" | "problem"
+  step: number
+  steps: string[]
+  title: string
+  tracking?: string
+}
+
+export type WalletSecret = {
   value: string
 }
 
@@ -4563,9 +4612,9 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }
 
-/** Run the item's action (a skill function, owner session only) */
-export function walletAct(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, undefined, options)
+/** Run one of the item's actions (a skill function, owner session only); keepTrial is handled here */
+export function walletAct(params: { id: string }, body: WalletActInput, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, body, options)
 }
 
 /** Add an item */
@@ -4586,6 +4635,21 @@ export function walletGet(params: { id: string }, options?: RequestOptions): Pro
 /** List items of one kind, newest first */
 export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<WalletListResult> {
   return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Open the item's app on the device it came from (owner session only) */
+export function walletOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
+}
+
+/** The parcel an order was read from, by its source (for example mail:<message id>) */
+export function walletParcel(params: { source: string }, options?: RequestOptions): Promise<WalletParcel> {
+  return request<WalletParcel>("GET", `/api/v1/wallet/parcel`, { "source": params.source }, undefined, options)
+}
+
+/** Reveal the item's sealed code (owner session; a recent sign-in for gift cards, cards and passes) */
+export function walletSecretReveal(params: { id: string }, options?: RequestOptions): Promise<WalletSecret> {
+  return request<WalletSecret>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/secret`, undefined, undefined, options)
 }
 
 /** Mark an item done, for later, expired or archived */

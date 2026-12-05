@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -21,7 +22,7 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many items")
 	case errors.Is(err, ErrUnavailable):
-		return huma.Error503ServiceUnavailable("skill actions are not connected yet")
+		return huma.Error503ServiceUnavailable("not connected yet")
 	}
 	return api.Err(err)
 }
@@ -44,7 +45,35 @@ type idIn struct {
 
 type itemOut struct{ Body WalletItem }
 
-func Register(s *api.Server, svc *Service) {
+type Auth struct {
+	SignIns api.SignIns
+	Window  func(context.Context) time.Duration
+	Now     func() time.Time
+}
+
+func (a Auth) recent(ctx context.Context) error {
+	if a.SignIns == nil || a.Window == nil || a.Now == nil {
+		return huma.Error403Forbidden("only the owner's own session can do this")
+	}
+	return api.RecentOwner(ctx, a.SignIns, a.Window(ctx), a.Now())
+}
+
+func ownerOnly(ctx context.Context) error {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+		return huma.Error403Forbidden("owner only")
+	}
+	return nil
+}
+
+type WalletActInput struct {
+	Action string `json:"action,omitempty" enum:"activate,cancel,cancelTrial,checkout,extend,redeem,refresh,return,stop,topUp,track,keepTrial,"`
+}
+
+type WalletSecret struct {
+	Value string `json:"value"`
+}
+
+func Register(s *api.Server, svc *Service, auth Auth) {
 	api.Register(s, op("wallet-summary", http.MethodGet, "/api/v1/wallet", "Counts per kind and what needs action, soonest first", "wallet.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body WalletSummary }, error) {
 			r, err := svc.Summary(ctx)
@@ -129,11 +158,57 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.AddTx(ctx, in.ID, in.Body))
 		})
-	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run the item's action (a skill function, owner session only)", "wallet.write"),
-		func(ctx context.Context, in *idIn) (*struct{}, error) {
-			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
-				return nil, huma.Error403Forbidden("owner only")
+	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run one of the item's actions (a skill function, owner session only); keepTrial is handled here", "wallet.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body *WalletActInput
+		},
+		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.RunAction(ctx, in.ID))
+			action := ""
+			if in.Body != nil {
+				action = in.Body.Action
+			}
+			return &struct{}{}, apiErr(svc.RunAction(ctx, in.ID, action))
+		})
+	api.Register(s, op("wallet-open", http.MethodPost, "/api/v1/wallet/items/{id}/open", "Open the item's app on the device it came from (owner session only)", "wallet.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Open(ctx, in.ID))
+		})
+	api.Register(s, op("wallet-secret-reveal", http.MethodPost, "/api/v1/wallet/items/{id}/secret", "Reveal the item's sealed code (owner session; a recent sign-in for gift cards, cards and passes)", "wallet.read"),
+		func(ctx context.Context, in *idIn) (*struct{ Body WalletSecret }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			it, err := svc.Get(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			if MoneyLike(it.Kind) {
+				if err := auth.recent(ctx); err != nil {
+					return nil, err
+				}
+			}
+			v, err := svc.Reveal(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body WalletSecret }{Body: WalletSecret{Value: v}}, nil
+		})
+	api.Register(s, op("wallet-parcel", http.MethodGet, "/api/v1/wallet/parcel", "The parcel an order was read from, by its source (for example mail:<message id>)", "wallet.read"),
+		func(ctx context.Context, in *struct {
+			Source string `query:"source" maxLength:"160" required:"true"`
+		},
+		) (*struct{ Body WalletParcel }, error) {
+			p, err := svc.ParcelBySource(ctx, in.Source)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body WalletParcel }{Body: p}, nil
 		})
 }

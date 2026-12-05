@@ -11421,6 +11421,30 @@
         ],
         "type": "object"
       },
+      "WalletActInput": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "activate",
+              "cancel",
+              "cancelTrial",
+              "checkout",
+              "extend",
+              "redeem",
+              "refresh",
+              "return",
+              "stop",
+              "topUp",
+              "track",
+              "keepTrial",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "WalletActor": {
         "additionalProperties": false,
         "properties": {
@@ -11446,11 +11470,31 @@
       "WalletData": {
         "additionalProperties": false,
         "properties": {
+          "badge": {
+            "type": "string"
+          },
+          "carrier": {
+            "type": "string"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/WalletPair"
             },
             "type": "array"
+          },
+          "found": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "idleDays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "left": {
+            "format": "double",
+            "type": "number"
           },
           "lines": {
             "items": {
@@ -11458,7 +11502,27 @@
             },
             "type": "array"
           },
+          "live": {
+            "type": "boolean"
+          },
+          "locker": {
+            "type": "string"
+          },
           "note": {
+            "type": "string"
+          },
+          "of": {
+            "format": "double",
+            "type": "number"
+          },
+          "offerKind": {
+            "enum": [
+              "activate",
+              "code",
+              "coupon",
+              "info",
+              ""
+            ],
             "type": "string"
           },
           "period": {
@@ -11469,12 +11533,23 @@
             ],
             "type": "string"
           },
+          "pickupDays": {
+            "format": "int64",
+            "type": "integer"
+          },
           "price": {
             "type": "string"
           },
           "progress": {
             "format": "int64",
             "type": "integer"
+          },
+          "returnDays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "spent": {
+            "type": "string"
           },
           "stamps": {
             "items": {
@@ -11505,7 +11580,41 @@
           "tierNext": {
             "type": "string"
           },
+          "tone": {
+            "enum": [
+              "neutral",
+              "primary",
+              "agent",
+              "ok",
+              "warn",
+              "danger",
+              ""
+            ],
+            "type": "string"
+          },
           "total": {
+            "type": "string"
+          },
+          "tracking": {
+            "type": "string"
+          },
+          "trial": {
+            "type": "boolean"
+          },
+          "trialKept": {
+            "type": "boolean"
+          },
+          "usage": {
+            "type": "string"
+          },
+          "warranty": {
+            "type": "string"
+          },
+          "warrantyUntil": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "yearTotal": {
             "type": "string"
           }
         },
@@ -11521,6 +11630,13 @@
           "actionRef": {
             "maxLength": 200,
             "type": "string"
+          },
+          "actions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 11,
+            "type": "object"
           },
           "app": {
             "maxLength": 120,
@@ -11573,8 +11689,20 @@
             "maxLength": 128,
             "type": "string"
           },
+          "package": {
+            "maxLength": 200,
+            "type": "string"
+          },
           "parentId": {
             "maxLength": 40,
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "sourceRef": {
+            "maxLength": 160,
             "type": "string"
           },
           "stashSlug": {
@@ -11618,6 +11746,12 @@
           "action": {
             "type": "string"
           },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "app": {
             "type": "string"
           },
@@ -11655,6 +11789,9 @@
           "hasAction": {
             "type": "boolean"
           },
+          "hasSecret": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -11675,7 +11812,13 @@
           "number": {
             "type": "string"
           },
+          "package": {
+            "type": "string"
+          },
           "parentId": {
+            "type": "string"
+          },
+          "sourceRef": {
             "type": "string"
           },
           "stashSlug": {
@@ -11712,6 +11855,8 @@
           "codeFormat",
           "status",
           "hasAction",
+          "actions",
+          "hasSecret",
           "data",
           "by",
           "createdAt",
@@ -11743,12 +11888,74 @@
           "label": {
             "type": "string"
           },
+          "qty": {
+            "type": "string"
+          },
           "value": {
             "type": "string"
           }
         },
         "required": [
           "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "WalletParcel": {
+        "additionalProperties": false,
+        "properties": {
+          "carrier": {
+            "type": "string"
+          },
+          "eta": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "moving",
+              "delivered",
+              "problem"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tracking": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "title",
+          "steps",
+          "step",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WalletSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
           "value"
         ],
         "type": "object"
@@ -29506,6 +29713,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletActInput"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -29531,7 +29747,104 @@
             ]
           }
         ],
-        "summary": "Run the item's action (a skill function, owner session only)",
+        "summary": "Run one of the item's actions (a skill function, owner session only); keepTrial is handled here",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/open": {
+      "post": {
+        "operationId": "wallet-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Open the item's app on the device it came from (owner session only)",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/secret": {
+      "post": {
+        "operationId": "wallet-secret-reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSecret"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "Reveal the item's sealed code (owner session; a recent sign-in for gift cards, cards and passes)",
         "tags": [
           "Wallet"
         ]
@@ -29706,6 +30019,59 @@
           }
         ],
         "summary": "Record a transaction",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/parcel": {
+      "get": {
+        "operationId": "wallet-parcel",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletParcel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "The parcel an order was read from, by its source (for example mail:\u003cmessage id\u003e)",
         "tags": [
           "Wallet"
         ]

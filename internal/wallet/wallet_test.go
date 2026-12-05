@@ -108,19 +108,19 @@ func TestNeedsOrderAndTx(t *testing.T) {
 	if err := s.AddTx(ctx, late.ID, WalletTx{What: " "}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("empty tx")
 	}
-	if err := s.RunAction(ctx, late.ID); !errors.Is(err, ErrInvalid) {
+	if err := s.RunAction(ctx, late.ID, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("action without a skill ref ran")
 	}
 	upd, err := s.Update(ctx, late.ID, WalletInput{Title: "Trial ends", Action: "Cancel trial", ActionRef: "cloudnotes#cancel", Deadline: late.Deadline})
 	if err != nil || !upd.HasAction || upd.Kind != KindPass {
 		t.Fatalf("update %+v %v", upd, err)
 	}
-	if err := s.RunAction(ctx, late.ID); !errors.Is(err, ErrUnavailable) {
+	if err := s.RunAction(ctx, late.ID, ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("ran without a runner")
 	}
 	fr := &FakeRunner{}
 	s.SetRunner(fr)
-	if err := s.RunAction(ctx, late.ID); err != nil || fr.Runs[0] != "cloudnotes#cancel@"+late.ID {
+	if err := s.RunAction(ctx, late.ID, ""); err != nil || fr.Runs[0] != "cloudnotes#cancel@"+late.ID {
 		t.Fatalf("runner %v %v", err, fr.Runs)
 	}
 }
@@ -158,7 +158,7 @@ func TestListPaging(t *testing.T) {
 func TestAPI(t *testing.T) {
 	e := apitest.New(t)
 	s := New(e.Store, time.Now)
-	Register(e.API, s)
+	Register(e.API, s, Auth{})
 	e.Start()
 	e.Owner()
 	c, b := e.Do(http.MethodPost, "/api/v1/wallet/items", `{"kind":"ticket","title":"Café Example","deadline":1900000000,"action":"Show booking","data":{"fields":[{"label":"Table","value":"2"}]}}`)

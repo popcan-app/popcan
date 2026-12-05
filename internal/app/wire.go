@@ -21,6 +21,9 @@ func (a *App) wire(ctx context.Context) error {
 		return err
 	}
 	a.Agents.Devices = agentDevices{m: a.Fleet, slots: a.Slots, policy: a.Apps}
+	if a.Surfaces.Wallet != nil && a.Fleet != nil {
+		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})
+	}
 	a.Agents.WebContent = webcontent.New(a.Fleet)
 	a.Agents.Logs = agentLogs{m: a.Fleet}
 	if err := a.wireAgent(ctx); err != nil {
