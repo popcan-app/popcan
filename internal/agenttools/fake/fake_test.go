@@ -11,6 +11,17 @@ import (
 
 func TestConformance(t *testing.T) {
 	agenttoolstest.Run(t, func(*testing.T) agenttools.Devices { return fake.New() })
+	agenttoolstest.RunWeb(t, func(*testing.T) (agenttools.WebContent, string) { return fake.WebContent{}, "pixel-1" })
+}
+
+func TestFakeLogs(t *testing.T) {
+	l, err := fake.Logs{}.Read(t.Context(), "pixel-1", agenttools.LogQuery{Max: 1})
+	if err != nil || len(l.Entries) != 1 || !l.Truncated {
+		t.Fatal(err, l)
+	}
+	if _, err := (fake.Logs{}).Read(t.Context(), "nope", agenttools.LogQuery{}); !errors.Is(err, agenttools.ErrNotFound) {
+		t.Fatal(err)
+	}
 }
 
 func TestFake(t *testing.T) {

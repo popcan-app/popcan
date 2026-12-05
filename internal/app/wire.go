@@ -1,6 +1,10 @@
 package app
 
-import "context"
+import (
+	"context"
+
+	"github.com/popcan-app/popcan/internal/webcontent"
+)
 
 func (a *App) wire(ctx context.Context) error {
 	if err := a.wireSurfaces(ctx); err != nil {
@@ -14,5 +18,7 @@ func (a *App) wire(ctx context.Context) error {
 		return err
 	}
 	a.Agents.Devices = agentDevices{m: a.Fleet, slots: a.Slots}
+	a.Agents.WebContent = webcontent.New(a.Fleet)
+	a.Agents.Logs = agentLogs{m: a.Fleet}
 	return a.wireAgent(ctx)
 }
