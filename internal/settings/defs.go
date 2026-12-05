@@ -15,6 +15,8 @@ var Builtin = []Def{
 	{Key: "link.news", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.achievements", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.relay", Kind: Bool, Default: "false", Group: "link"},
+	{Key: "link.joinListen", Kind: String, Default: ":7443", Group: "link"},
+	{Key: "link.joinAddress", Kind: String, Default: "", Group: "link"},
 	{Key: "link.portal", Kind: String, Default: "https://popcan.app", Group: "link"},
 	{Key: "network.mitm", Kind: Bool, Default: "true", Group: "network"},
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},

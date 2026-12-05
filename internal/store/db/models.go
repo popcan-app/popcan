@@ -27,6 +27,12 @@ type Audit struct {
 	Detail string
 }
 
+type Endpoint struct {
+	ID        int64
+	Seed      []byte
+	CreatedAt int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string
@@ -41,6 +47,15 @@ type Passkey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type Server struct {
+	PublicKey []byte
+	Name      string
+	Role      string
+	Epoch     int64
+	Address   string
+	AddedAt   int64
 }
 
 type Session struct {
