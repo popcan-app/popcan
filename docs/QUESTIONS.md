@@ -76,3 +76,7 @@ The Support design shows where the money goes (percentages), a monthly goal with
 - **Default level for tokens.** `contacts.access.token` ships as `all`, so tokens that already hold a contacts scope keep reading the whole book. Recommended: keep `all`, since the scope is already the owner's explicit choice.
 - **Per-token levels.** The story lists individual tokens in the access matrix. Recommended: add a contacts level per token (a column owned by the auth stream), with the per-kind level as the default.
 - **Stars and groups from devices.** Should they be accepted after an owner approval, for example through a per-device "trust stars and groups" switch? Recommended: no for now; favourites and shared labels are set in Popcan only.
+
+## 18. SMS money limit on a service with no price yet
+
+While a money limit is set, a newly connected service sends nothing until Popcan has seen one real price for it, because SMS prices depend on the destination and Popcan invents none. The owner has to send one message with the money limit off; Zadarma and Vonage then learn the price at once, and Twilio, Plivo and Telnyx after the next price lookup. Recommended: keep this conservative rule, and later let the owner enter a per-service price ceiling in the Spending group to be used until a real price is known.
