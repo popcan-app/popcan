@@ -14,8 +14,10 @@ import contacts from "./pending/contacts.json"
 import devices from "./pending/devices.json"
 import files from "./pending/files.json"
 import home from "./pending/home.json"
+import hostingp from "./pending/hostingp.json"
 import inbox from "./pending/inbox.json"
 import mailp from "./pending/mailp.json"
+import newsp from "./pending/newsp.json"
 import numbersp from "./pending/numbersp.json"
 import settings from "./pending/settings.json"
 import skillsp from "./pending/skillsp.json"
@@ -44,8 +46,10 @@ const pending: Record<string, Messages> = {
   devices,
   files,
   home,
+  hostingp,
   inbox,
   mailp,
+  newsp,
   numbersp,
   settings,
   skillsp,

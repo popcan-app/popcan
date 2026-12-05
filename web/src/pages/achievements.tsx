@@ -1,26 +1,31 @@
 import {
   AchievementCard,
+  AsyncView,
   Button,
   Empty,
-  LevelRing,
+  IntegrationOffNotice,
+  LevelCard,
   LoadError,
   SegmentedControl,
   SegmentedControlItem,
+  Tag,
 } from "@popcan/ui"
-import { RefreshCw, Settings, Trophy } from "lucide-react"
+import { RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkAchievements, linkRefresh, linkStatus, type LinkAchievement } from "../api/api.gen"
 import { has, locale, t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
+import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { kitProps } from "../i18n/kit.gen"
-
-const ALL = "all"
+import { ALL, categoryTabs, freshOnes, inTab, levelOf, unlockedMs } from "./achievements-model"
+import { assetSrc, emptyReason, humanize, viewStatus } from "./link-model"
 
 function categoryLabel(c: string) {
+  if (c === ALL) return t("achievements.category.all")
   const key = `achievements.category.${c}`
-  return has(key) ? t(key) : c
+  return has(key) ? t(key) : humanize(c)
 }
 
 function TabIcon({ d }: { d: string }) {
@@ -31,36 +36,26 @@ function TabIcon({ d }: { d: string }) {
   )
 }
 
+function Badge({ a }: { a: LinkAchievement }) {
+  const src = assetSrc(a.preview)
+  if (src) return <img src={src} alt="" loading="lazy" decoding="async" className="size-10 object-contain" />
+  return a.tabIcon ? <TabIcon d={a.tabIcon} /> : null
+}
+
 function Card({ a }: { a: LinkAchievement }) {
-  const labels = useMemo(
-    () => ({
-      ...kitProps.achievementCard.labels,
-      tiers: {
-        bronze: t("achievements.tier.bronze"),
-        silver: t("achievements.tier.silver"),
-        gold: t("achievements.tier.gold"),
-        platinum: t("achievements.tier.platinum"),
-      },
-      locked: t("achievements.locked"),
-      unlocked: t("achievements.unlocked"),
-      hidden: t("achievements.hidden"),
-      points: (points: number) => t("achievements.points", { points }),
-      progress: (value: number, max: number) => t("achievements.progress", { value, max }),
-    }),
-    [],
-  )
   return (
     <AchievementCard
       {...kitProps.achievementCard}
-      name={a.hidden ? t("achievements.hiddenName") : a.title}
-      description={a.hidden ? undefined : a.description}
+      name={a.title}
+      description={a.description || undefined}
       tier={a.tier}
       unlocked={a.unlocked}
-      icon={<TabIcon d={a.tabIcon} />}
+      secret={a.secret}
+      icon={<Badge a={a} />}
       points={a.points}
-      unlockedText={a.unlockedAt}
+      unlockedAt={unlockedMs(a)}
+      locale={locale}
       progress={!a.unlocked && a.target > 0 ? { value: a.current, max: a.target } : undefined}
-      labels={labels}
     />
   )
 }
@@ -68,13 +63,16 @@ function Card({ a }: { a: LinkAchievement }) {
 export default function Page() {
   const list = useQuery("link-achievements", () => linkAchievements({ locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
+  const now = useNow(60_000)
   const [category, setCategory] = useState(ALL)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const data = list.data
-  const items = data?.items ?? []
-  const categories = [...new Set(items.map((a) => a.category))].toSorted()
-  const shown = items.filter((a) => category === ALL || a.category === category)
+  const items = useMemo(() => data?.items ?? [], [data])
+  const tabsList = useMemo(() => categoryTabs(items), [items])
+  const tab = tabsList.includes(category) ? category : ALL
+  const shown = items.filter((a) => inTab(a, tab))
+  const fresh = freshOnes(items, now)
 
   const refresh = async () => {
     setBusy(true)
@@ -89,77 +87,91 @@ export default function Page() {
     status.reload()
   }
 
-  const tabs =
-    categories.length > 1 ? (
-      <SegmentedControl aria-label={t("achievements.category.label")} value={category} onValueChange={setCategory}>
-        <SegmentedControlItem value={ALL}>{t("achievements.category.all")}</SegmentedControlItem>
-        {categories.map((c) => (
-          <SegmentedControlItem key={c} value={c}>
-            {categoryLabel(c)}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    ) : undefined
+  const tabs = useMemo(
+    () =>
+      tabsList.length > 2 ? (
+        <SegmentedControl aria-label={t("achievements.category.label")} value={tab} onValueChange={setCategory}>
+          {tabsList.map((c) => (
+            <SegmentedControlItem key={c} value={c}>
+              {categoryLabel(c)}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      ) : undefined,
+    [tabsList, tab],
+  )
 
-  const refreshButton = (
+  const refreshButton = status.data?.pinned ? (
     <Button size="sm" variant="flat" disabled={busy || data?.off} onClick={() => void refresh()}>
       <RefreshCw aria-hidden />
       {t("achievements.refresh")}
     </Button>
-  )
+  ) : undefined
+
+  const why = emptyReason(status.data)
+  const lv = data ? levelOf(data.points, data.maxPoints) : undefined
 
   let body
-  if (list.error && !data) {
-    body = <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={list.reload} />
-  } else if (data?.off) {
+  if (data?.off) {
     body = (
-      <Empty
-        icon={<Trophy />}
-        title={t("achievements.off.title")}
-        description={t("achievements.off.description")}
-        action={
-          <Button size="sm" onClick={() => navigate("/settings/link")}>
-            <Settings aria-hidden />
-            {t("achievements.off.action")}
-          </Button>
-        }
-      />
+      <div className="grid max-w-220 min-w-0 px-4.5 py-4">
+        <IntegrationOffNotice
+          title={t("achievements.off.title")}
+          description={t("achievements.off.description")}
+          actionLabel={t("achievements.off.action")}
+          onOpenSettings={() => navigate("/settings/link")}
+        />
+      </div>
     )
-  } else if (data && items.length === 0) {
+  } else {
     body = (
-      <Empty
-        icon={<Trophy />}
-        title={t("achievements.empty.title")}
-        description={
-          status.data && !status.data.pinned ? t("achievements.empty.unpinned") : t("achievements.empty.description")
-        }
-        action={status.data?.pinned ? refreshButton : undefined}
-      />
-    )
-  } else if (data) {
-    body = (
-      <div className="grid min-w-0 gap-4 px-4.5 py-4">
-        <section className="flex min-w-0 flex-wrap items-center gap-4">
-          <LevelRing
-            level={data.unlocked}
-            value={data.points}
-            max={Math.max(1, data.maxPoints)}
-            label={t("achievements.ring", { points: data.points, max: data.maxPoints })}
-            caption={t("achievements.ringCaption")}
-            tone="brand"
+      <AsyncView
+        {...kitProps.asyncView}
+        status={viewStatus({ error: list.error, hasData: !!data, empty: items.length === 0 })}
+        error={<LoadError {...kitProps.loadError} title={t("app.error")} onRetry={list.reload} />}
+        empty={
+          <Empty
+            icon={<Trophy />}
+            title={t("achievements.empty.title")}
+            description={
+              why === "unpinned"
+                ? t("achievements.empty.unpinned")
+                : why === "portal"
+                  ? t("achievements.refreshFailed")
+                  : t("achievements.empty.description")
+            }
+            action={refreshButton}
           />
-          <div className="grid min-w-0 flex-1 basis-64 gap-0.5">
-            <p className="text-sm font-semibold">
-              {t("achievements.summary", { unlocked: data.unlocked, total: items.length })}
-            </p>
-            <p className="max-w-[64ch] text-sm text-muted-foreground">
-              {data.identity
-                ? t("achievements.identity", { id: data.shortId ?? "", instances: data.instances })
-                : t("achievements.noIdentity")}
-            </p>
-            {failed && <p className="text-sm text-danger">{t("achievements.refreshFailed")}</p>}
-          </div>
-        </section>
+        }
+        className="grid min-w-0 gap-4 px-4.5 py-4"
+      >
+        {data && lv ? (
+          <LevelCard
+            {...kitProps.levelCard}
+            level={lv.level}
+            title={t(`achievements.levelName.${lv.level}`)}
+            points={data.points}
+            nextLevelPoints={lv.next}
+            description={t("achievements.level.text", {
+              earned: data.unlocked,
+              total: items.length,
+              points: lv.toNext,
+            })}
+          >
+            {fresh.map((a) => (
+              <div key={a.slug} className="grid w-80 max-w-full min-w-0 justify-items-start gap-1.5">
+                <div className="w-full min-w-0">
+                  <Card a={a} />
+                </div>
+                <Tag tone="agent">{t("achievements.fresh")}</Tag>
+              </div>
+            ))}
+          </LevelCard>
+        ) : null}
+        {data && !data.identity ? (
+          <p className="text-sm text-muted-foreground">{t("achievements.noIdentity")}</p>
+        ) : null}
+        {failed ? <p className="text-sm text-danger">{t("achievements.refreshFailed")}</p> : null}
         <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))] gap-2.5">
           {shown.map((a) => (
             <li key={a.slug} className="min-w-0">
@@ -167,17 +179,18 @@ export default function Page() {
             </li>
           ))}
         </ul>
-      </div>
+      </AsyncView>
     )
   }
 
   return (
     <PageShell
       section="achievements"
+      title={t("achievements.page.title")}
       subtitle={
-        data && !data.off ? t("achievements.subtitle", { points: data.points, max: data.maxPoints }) : undefined
+        data && !data.off ? t("achievements.page.subtitle", { points: data.points, max: data.maxPoints }) : undefined
       }
-      tabs={tabs}
+      tabs={data?.off ? undefined : tabs}
       actions={data && !data.off && items.length > 0 ? refreshButton : undefined}
     >
       {body}

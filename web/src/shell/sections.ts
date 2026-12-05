@@ -15,7 +15,9 @@ import {
   ListChecks,
   Mail,
   MessageSquare,
+  Newspaper,
   Phone,
+  Server,
   Settings,
   Smartphone,
   Trophy,
@@ -45,6 +47,8 @@ export type SectionId =
   | "usage"
   | "settings"
   | "achievements"
+  | "news"
+  | "hosting"
   | "support"
 
 export interface Section {
@@ -109,6 +113,8 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
     sections: [
       { id: "settings", path: "/settings", icon: Settings },
       { id: "achievements", path: "/achievements", icon: Trophy, countKey: "shell.count.achievements" },
+      { id: "news", path: "/news", icon: Newspaper, countKey: "shell.count.news" },
+      { id: "hosting", path: "/hosting", icon: Server },
       { id: "support", path: "/support", icon: Heart },
     ],
   },
