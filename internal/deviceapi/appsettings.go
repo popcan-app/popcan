@@ -1,0 +1,201 @@
+package deviceapi
+
+import (
+	"context"
+	"slices"
+)
+
+const (
+	FeatureAppPermissions = "appPermissions"
+	FeatureAppEnabled     = "appEnabled"
+	FeatureAppSizes       = "appSizes"
+	FeatureAppAccess      = "appAccess"
+	maxDomains            = 64
+)
+
+var (
+	PermissionGroups = []string{"contacts", "phone", "sms", "calendar", "camera", "mic", "location", "files", "notifications", "nearby"}
+	PermissionLevels = []string{"allow", "use", "ask", "deny"}
+	BatteryModes     = []string{"unrestricted", "optimized", "restricted"}
+)
+
+type PermissionLevel struct {
+	Group  string   `json:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby"`
+	Level  string   `json:"level" enum:"allow,use,ask,deny"`
+	Levels []string `json:"levels"`
+	Fixed  bool     `json:"fixed,omitempty"`
+}
+
+type AppPermissions struct {
+	Package      string            `json:"package"`
+	Permissions  []PermissionLevel `json:"permissions"`
+	NotRequested []string          `json:"notRequested"`
+}
+
+type AppSize struct {
+	Package string `json:"package"`
+	App     int64  `json:"app"`
+	Data    int64  `json:"data"`
+	Cache   int64  `json:"cache"`
+}
+
+type AppAccess struct {
+	Package                 string   `json:"package"`
+	Battery                 string   `json:"battery" enum:"unrestricted,optimized,restricted"`
+	BackgroundData          bool     `json:"backgroundData"`
+	Overlay                 bool     `json:"overlay"`
+	InstallUnknown          bool     `json:"installUnknown"`
+	OpenLinks               bool     `json:"openLinks"`
+	VerifiedDomains         []string `json:"verifiedDomains"`
+	OverlayRequested        bool     `json:"overlayRequested"`
+	InstallUnknownRequested bool     `json:"installUnknownRequested"`
+}
+
+type AppAccessSet struct {
+	Battery        string `json:"battery,omitempty" enum:"unrestricted,optimized,restricted"`
+	BackgroundData *bool  `json:"backgroundData,omitempty"`
+	Overlay        *bool  `json:"overlay,omitempty"`
+	InstallUnknown *bool  `json:"installUnknown,omitempty"`
+	OpenLinks      *bool  `json:"openLinks,omitempty"`
+}
+
+func CleanPermissions(p AppPermissions, pkg string) (AppPermissions, error) {
+	if p.Package != pkg {
+		return AppPermissions{}, ErrProtocol
+	}
+	out := AppPermissions{Package: pkg, Permissions: []PermissionLevel{}, NotRequested: []string{}}
+	seen := map[string]bool{}
+	for _, e := range capSlice(p.Permissions, len(PermissionGroups)) {
+		if !slices.Contains(PermissionGroups, e.Group) || !slices.Contains(PermissionLevels, e.Level) || seen[e.Group] {
+			continue
+		}
+		seen[e.Group] = true
+		levels := []string{}
+		for _, l := range PermissionLevels {
+			if slices.Contains(e.Levels, l) {
+				levels = append(levels, l)
+			}
+		}
+		out.Permissions = append(out.Permissions, PermissionLevel{Group: e.Group, Level: e.Level, Levels: levels, Fixed: e.Fixed})
+	}
+	for _, g := range PermissionGroups {
+		if !seen[g] && slices.Contains(p.NotRequested, g) {
+			out.NotRequested = append(out.NotRequested, g)
+		}
+	}
+	slices.SortFunc(out.Permissions, func(a, b PermissionLevel) int {
+		return slices.Index(PermissionGroups, a.Group) - slices.Index(PermissionGroups, b.Group)
+	})
+	return out, nil
+}
+
+func CleanAccess(a AppAccess, pkg string) (AppAccess, error) {
+	if a.Package != pkg || !slices.Contains(BatteryModes, a.Battery) {
+		return AppAccess{}, ErrProtocol
+	}
+	domains := []string{}
+	for _, d := range capSlice(a.VerifiedDomains, maxDomains) {
+		if validHost(d) {
+			domains = append(domains, d)
+		}
+	}
+	a.VerifiedDomains = domains
+	return a, nil
+}
+
+func validHost(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '-' && c != '*' {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Client) AppPermissions(ctx context.Context, pkg string) (AppPermissions, error) {
+	if !ValidPackage(pkg) {
+		return AppPermissions{}, ErrInvalid
+	}
+	var out AppPermissions
+	if err := c.Call(ctx, "apps.permissions", map[string]string{"package": pkg}, &out); err != nil {
+		return AppPermissions{}, err
+	}
+	return CleanPermissions(out, pkg)
+}
+
+func (c *Client) SetAppPermission(ctx context.Context, pkg, group, level string) (AppPermissions, error) {
+	if !ValidPackage(pkg) || !slices.Contains(PermissionGroups, group) || !slices.Contains(PermissionLevels, level) {
+		return AppPermissions{}, ErrInvalid
+	}
+	var out AppPermissions
+	if err := c.Call(ctx, "apps.permissions.set", map[string]string{"package": pkg, "group": group, "level": level}, &out); err != nil {
+		return AppPermissions{}, err
+	}
+	return CleanPermissions(out, pkg)
+}
+
+func (c *Client) SetAppEnabled(ctx context.Context, pkg string, enabled bool) error {
+	if !ValidPackage(pkg) {
+		return ErrInvalid
+	}
+	return c.Call(ctx, "apps.enabled.set", map[string]any{"package": pkg, "enabled": enabled}, nil)
+}
+
+func (c *Client) AppSize(ctx context.Context, pkg string) (AppSize, error) {
+	if !ValidPackage(pkg) {
+		return AppSize{}, ErrInvalid
+	}
+	var out struct {
+		Sizes []AppSize `json:"sizes"`
+	}
+	if err := c.Call(ctx, "apps.sizes", map[string][]string{"packages": {pkg}}, &out); err != nil {
+		return AppSize{}, err
+	}
+	for _, s := range capSlice(out.Sizes, 16) {
+		if s.Package == pkg {
+			if s.App < 0 || s.Data < 0 || s.Cache < 0 {
+				return AppSize{}, ErrProtocol
+			}
+			return s, nil
+		}
+	}
+	return AppSize{}, &Error{Code: "not_found"}
+}
+
+func (c *Client) AppAccess(ctx context.Context, pkg string) (AppAccess, error) {
+	if !ValidPackage(pkg) {
+		return AppAccess{}, ErrInvalid
+	}
+	var out AppAccess
+	if err := c.Call(ctx, "apps.access", map[string]string{"package": pkg}, &out); err != nil {
+		return AppAccess{}, err
+	}
+	return CleanAccess(out, pkg)
+}
+
+func (c *Client) SetAppAccess(ctx context.Context, pkg string, s AppAccessSet) (AppAccess, error) {
+	if !ValidPackage(pkg) || (s.Battery != "" && !slices.Contains(BatteryModes, s.Battery)) {
+		return AppAccess{}, ErrInvalid
+	}
+	p := map[string]any{"package": pkg}
+	if s.Battery != "" {
+		p["battery"] = s.Battery
+	}
+	for k, v := range map[string]*bool{"backgroundData": s.BackgroundData, "overlay": s.Overlay, "installUnknown": s.InstallUnknown, "openLinks": s.OpenLinks} {
+		if v != nil {
+			p[k] = *v
+		}
+	}
+	if len(p) == 1 {
+		return AppAccess{}, ErrInvalid
+	}
+	var out AppAccess
+	if err := c.Call(ctx, "apps.access.set", p, &out); err != nil {
+		return AppAccess{}, err
+	}
+	return CleanAccess(out, pkg)
+}

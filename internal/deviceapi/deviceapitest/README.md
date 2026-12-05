@@ -9,3 +9,4 @@ An in-process device protocol server with scripted state, used by tests and by t
 - `Handle` replaces any method (for errors such as `unsupported`), `Emit` sends an event to every connection, `Calls` lists the methods received (capped at 10000), `State` and `SetState` read and replace the state (deep copies).
 - Replies on one connection come in request order, as on a device.
 - Sound: the `audio` side socket answers an Opus request with a header (`OpusHead` as `deviceapitest.OpusHead`) and `State.AudioPackets` packets (5 by default) with growing timestamps, only when `audioOut` is in the features.
+- App settings: `apps.permissions[.set]`, `apps.enabled.set`, `apps.sizes`, `apps.access[.set]` behind their features; `SystemApp` (`app.popcan.system`) is refused like on a real device, fixed groups are `rejected`, levels outside `levels` are `bad_params`, overlay and unknown sources are `rejected` unless requested.

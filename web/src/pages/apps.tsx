@@ -34,6 +34,7 @@ import {
   devicesAppsClearData,
   devicesAppsContacts,
   devicesAppsContactsSet,
+  devicesAppsEnabledSet,
   devicesAppsLaunch,
   devicesAppsList,
   devicesAppsPolicy,
@@ -56,6 +57,7 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { AppSizeBreakdown, PermissionsGroup, SpecialAccessGroup } from "./app-settings"
 import { kitProps } from "../i18n/kit.gen"
 
 type ContactsMode = DeviceAppContactsInput["mode"]
@@ -302,35 +304,50 @@ function Extras({ entry, device }: { entry: Entry; device: Device | undefined })
   )
 }
 
-function StorageGroup({ entry, onChanged }: { entry: Entry; onChanged: () => void }) {
+function StorageGroup({ entry, sizes, onChanged }: { entry: Entry; sizes: boolean; onChanged: () => void }) {
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState<string>()
-  const run = (p: Promise<unknown>) => p.then(onChanged).catch((err: unknown) => setError(errorText(err)))
+  const [version, setVersion] = useState(0)
+  const run = (p: Promise<unknown>) =>
+    p
+      .then(() => {
+        setVersion((v) => v + 1)
+        onChanged()
+      })
+      .catch((err: unknown) => setError(errorText(err)))
+  const clearData = () => {
+    if (!confirm) {
+      setConfirm(true)
+      return
+    }
+    setConfirm(false)
+    void run(devicesAppsClearData({ id: entry.device, package: entry.pkg }))
+  }
+  const clearCache = () => void run(devicesAppsClearCache({ id: entry.device, package: entry.pkg }))
   const link = t("apps.storage.databasesNote").split(/<link>|<\/link>/)
   return (
     <SettingsGroup title={t("apps.storage.title")}>
       <div className="grid min-w-0 gap-3 p-3.5">
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="danger-ghost"
-            disabled={entry.system}
-            title={entry.system ? t("apps.action.uninstallDisabledReason") : undefined}
-            onClick={() => {
-              if (!confirm) {
-                setConfirm(true)
-                return
-              }
-              setConfirm(false)
-              void run(devicesAppsClearData({ id: entry.device, package: entry.pkg }))
-            }}
-          >
-            {confirm ? t("apps.storage.clearDataConfirm") : t("apps.storage.clearData")}
-          </Button>
-          <Button size="sm" onClick={() => run(devicesAppsClearCache({ id: entry.device, package: entry.pkg }))}>
-            {t("apps.storage.clearCache")}
-          </Button>
-        </div>
+        {sizes ? (
+          <AppSizeBreakdown entry={entry} version={version} onClearData={clearData} onClearCache={clearCache} />
+        ) : null}
+        {confirm && sizes ? <p className="text-sm text-danger">{t("apps.storage.clearDataConfirm")}</p> : null}
+        {sizes ? null : (
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="danger-ghost"
+              disabled={entry.system}
+              title={entry.system ? t("apps.action.uninstallDisabledReason") : undefined}
+              onClick={clearData}
+            >
+              {confirm ? t("apps.storage.clearDataConfirm") : t("apps.storage.clearData")}
+            </Button>
+            <Button size="sm" onClick={clearCache}>
+              {t("apps.storage.clearCache")}
+            </Button>
+          </div>
+        )}
         <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
           <Database aria-hidden />
           <span className="min-w-0">
@@ -371,6 +388,8 @@ function Detail({
   const [error, setError] = useState<string>()
   const noApi = t("apps.action.noApi")
   const control = device?.features.includes("appsControl") ?? false
+  const has = (f: string) => device?.features.includes(f) ?? false
+  const key = `${entry.device}:${entry.pkg}`
   const act = (p: Promise<unknown>) => p.then(onChanged).catch((err: unknown) => setError(errorText(err)))
   const updates = useQuery("apps-updates", () => appsUpdates())
   const update = updates.data?.find((u) => u.device === entry.device && u.package === entry.pkg)
@@ -435,7 +454,10 @@ function Detail({
         <ActionTile
           icon={<Power aria-hidden />}
           label={entry.enabled ? t("apps.action.disable") : t("apps.action.enable")}
-          disabledReason={noApi}
+          disabledReason={has("appEnabled") ? undefined : noApi}
+          onClick={() =>
+            act(devicesAppsEnabledSet({ id: entry.device, package: entry.pkg }, { enabled: !entry.enabled }))
+          }
         />
         <ActionTile
           icon={<RefreshCw aria-hidden />}
@@ -470,8 +492,10 @@ function Detail({
           {error}
         </p>
       ) : null}
-      {control ? <StorageGroup entry={entry} onChanged={onChanged} /> : null}
+      {control ? <StorageGroup entry={entry} sizes={has("appSizes")} onChanged={onChanged} /> : null}
+      {has("appPermissions") ? <PermissionsGroup key={key} entry={entry} /> : null}
       <Extras entry={entry} device={device} />
+      {has("appAccess") ? <SpecialAccessGroup key={key} entry={entry} /> : null}
       {others}
     </div>
   )
