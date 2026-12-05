@@ -106,8 +106,8 @@ func TestFileMethods(t *testing.T) {
 	if _, err := c.DeleteFile(ctx, "/Download", false); deviceapi.Code(err) != "conflict" {
 		t.Fatal(err)
 	}
-	if ok, err := c.DeleteFile(ctx, "/Download", true); err != nil || !ok {
-		t.Fatal(ok, err)
+	if n, err := c.DeleteFile(ctx, "/Download", true); err != nil || n < 2 {
+		t.Fatal(n, err)
 	}
 	for _, bad := range []error{
 		func() error { _, err := c.Files(ctx, "/../etc", 0, 0); return err }(),

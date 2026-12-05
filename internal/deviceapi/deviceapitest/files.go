@@ -273,10 +273,11 @@ func (s *Server) fileHandlers() {
 		if n.dir && !p.Recursive && len(st.children(fp)) > 0 {
 			return nil, conflict()
 		}
-		for _, k := range st.subtree(fp) {
+		gone := st.subtree(fp)
+		for _, k := range gone {
 			delete(st.nodes, k)
 		}
-		return map[string]any{"path": fp, "deleted": true}, nil
+		return map[string]any{"path": fp, "deleted": len(gone)}, nil
 	}
 	s.sockets["files"] = s.serveFiles
 }
