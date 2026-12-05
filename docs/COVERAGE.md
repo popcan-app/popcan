@@ -88,17 +88,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Restoring |  |  | planned |
-| story: NoBackups |  |  | planned |
-| story: Loading |  |  | planned |
-| control: BackupDeviceRow.onSelect |  |  | planned |
-| control: BackupTable.onDelete |  |  | planned |
-| control: BackupTable.onDownload |  |  | planned |
+| story: Default | /backups | backups-status, backups-list | done |
+| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | partial |
+| story: NoBackups | /backups | backups-status, backups-list | done |
+| story: Loading | /backups | backups-status, backups-list | done |
+| control: BackupDeviceRow.onSelect | /backups | client | partial |
+| control: BackupTable.onDelete | /backups | backups-delete | done |
+| control: BackupTable.onDownload | /backups | backups-download | done |
 | control: BackupTable.onPin |  |  | planned |
-| control: BackupTable.onRestore |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Switch.onCheckedChange: Automatic backups |  |  | planned |
+| control: BackupTable.onRestore | /backups | backups-restore | partial |
+| control: Button.onClick | /backups | backups-create | done |
+| control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates |  |  | planned |
 | control: Switch.onCheckedChange: Encrypt copies |  |  | planned |
 
