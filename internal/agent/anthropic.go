@@ -88,6 +88,7 @@ type anthropicMessage struct {
 
 type cacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
 }
 
 type anthropicRequest struct {
@@ -114,6 +115,9 @@ type anthropicResponse struct {
 
 func (a *Anthropic) body(req Request) ([]byte, bool, error) {
 	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages)), CacheControl: &cacheControl{Type: "ephemeral"}}
+	if req.CacheTTL == "1h" {
+		ar.CacheControl.TTL = "1h"
+	}
 	if ar.MaxTokens <= 0 {
 		ar.MaxTokens = 16000
 	}

@@ -3115,6 +3115,24 @@
         },
         "type": "object"
       },
+      "ExecResult": {
+        "additionalProperties": false,
+        "properties": {
+          "lastInsertId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rowsAffected": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rowsAffected",
+          "lastInsertId"
+        ],
+        "type": "object"
+      },
       "Exit": {
         "additionalProperties": false,
         "properties": {
@@ -3207,8 +3225,16 @@
       "FileInfo": {
         "additionalProperties": false,
         "properties": {
+          "modTime": {
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "schemaVersion": {
+            "format": "int64",
+            "type": "integer"
           },
           "size": {
             "format": "int64",
@@ -3217,7 +3243,9 @@
         },
         "required": [
           "name",
-          "size"
+          "size",
+          "modTime",
+          "schemaVersion"
         ],
         "type": "object"
       },
@@ -6122,7 +6150,8 @@
             "enum": [
               "skill",
               "task",
-              "agent"
+              "agent",
+              "upload"
             ],
             "type": "string"
           }
@@ -6345,6 +6374,50 @@
         "required": [
           "cron",
           "next"
+        ],
+        "type": "object"
+      },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "cacheRead": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWrite1h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWrite5m": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "input": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "input",
+          "output",
+          "cacheRead",
+          "cacheWrite5m",
+          "cacheWrite1h",
+          "custom"
         ],
         "type": "object"
       },
@@ -8475,6 +8548,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
           "day": {
             "type": "string"
           },
@@ -8500,7 +8577,8 @@
           "requests",
           "input",
           "output",
-          "cached"
+          "cached",
+          "cost"
         ],
         "type": "object"
       },
@@ -8519,6 +8597,26 @@
           },
           "from": {
             "type": "string"
+          },
+          "monthCost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "monthFrom": {
+            "type": "string"
+          },
+          "monthlyBudget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            },
+            "type": "array"
+          },
+          "pricesInvalid": {
+            "type": "boolean"
           },
           "rows": {
             "items": {
@@ -8540,7 +8638,12 @@
           "rows",
           "daily",
           "tokensToday",
-          "dailyBudget"
+          "dailyBudget",
+          "monthFrom",
+          "monthCost",
+          "monthlyBudget",
+          "prices",
+          "pricesInvalid"
         ],
         "type": "object"
       },
@@ -8548,6 +8651,10 @@
         "additionalProperties": false,
         "properties": {
           "cached": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
             "format": "int64",
             "type": "integer"
           },
@@ -8584,12 +8691,20 @@
             "format": "int64",
             "type": "integer"
           },
+          "saved": {
+            "format": "int64",
+            "type": "integer"
+          },
           "seconds": {
             "format": "int64",
             "type": "integer"
           },
           "subject": {
             "type": "string"
+          },
+          "written": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -8600,6 +8715,9 @@
           "input",
           "output",
           "cached",
+          "written",
+          "cost",
+          "saved",
           "seconds"
         ],
         "type": "object"
@@ -9571,6 +9689,53 @@
         ]
       }
     },
+    "/api/v1/agentdata/upload": {
+      "put": {
+        "operationId": "agentdata-upload",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInfo"
+                }
+              }
+            },
+            "description": "Added"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Add an SQLite database; the body is the raw file and Content-Length is required",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}": {
       "delete": {
         "operationId": "agentdata-reset",
@@ -9583,7 +9748,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9629,6 +9795,162 @@
         ]
       }
     },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/exec": {
+      "post": {
+        "operationId": "agentdata-exec",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Run a statement that changes data or schema, approved by the owner",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/export": {
+      "get": {
+        "operationId": "agentdata-export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.sqlite3": {}
+            },
+            "description": "SQLite database bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "Download a consistent copy of a data file",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}/files/{file}/query": {
       "post": {
         "operationId": "agentdata-query",
@@ -9641,7 +9963,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9713,6 +10036,81 @@
         ]
       }
     },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/snapshot": {
+      "post": {
+        "operationId": "agentdata-snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Save a consistent copy of a data file next to it",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}/files/{file}/tables": {
       "get": {
         "operationId": "agentdata-tables",
@@ -9725,7 +10123,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9802,7 +10201,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9907,7 +10307,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9970,7 +10371,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }

@@ -501,6 +501,9 @@ type Usage struct {
 	Output   int64
 	Cached   int64
 	Seconds  int64
+	Written  int64
+	Cost     int64
+	Saved    int64
 }
 
 type VpnExit struct {

@@ -13,7 +13,7 @@ The built-in agent: chats stored in SQLite, a provider interface, an Anthropic M
 
 ## Anthropic
 
-`POST {base}/v1/messages` with `anthropic-version: 2026-10-21`, `x-api-key` from the secret setting `agent.apiKey`, `max_tokens` 16000, automatic prompt caching (`cache_control` at the top level) and, for models that support it, server-side refusal fallbacks (`fallbacks: "default"` with beta `server-side-fallback-2026-07-01`). No sampling parameters are sent. 401/403 map to `ErrAuth`, 429/5xx/529 are retried twice (honouring `retry-after` up to 30 s), other statuses map to `ErrRequest`; responses over 16 MiB are refused. `FuzzDecodeResponse` covers the response decoder.
+`POST {base}/v1/messages` with `anthropic-version: 2026-10-21`, `x-api-key` from the secret setting `agent.apiKey`, `max_tokens` 16000, automatic prompt caching (`cache_control` at the top level, with `ttl: "1h"` when `agent.cacheTtl` is `1h` and the default five minutes otherwise; usage records cache writes with that lifetime so their price is right) and, for models that support it, server-side refusal fallbacks (`fallbacks: "default"` with beta `server-side-fallback-2026-07-01`). No sampling parameters are sent. 401/403 map to `ErrAuth`, 429/5xx/529 are retried twice (honouring `retry-after` up to 30 s), other statuses map to `ErrRequest`; responses over 16 MiB are refused. `FuzzDecodeResponse` covers the response decoder.
 
 ## API
 

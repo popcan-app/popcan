@@ -130,3 +130,74 @@ func TestAPI(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestCostAndBudget(t *testing.T) {
+	svc, c := setup(t)
+	ctx := t.Context()
+	prices := "claude-opus-5-5 4 20\nlocal 0 0\nbroken"
+	svc.Configure(usage.Config{
+		Prices:        func(context.Context) string { return prices },
+		MonthlyBudget: func(context.Context) int64 { return 25_000_000 },
+	})
+	r, _ := svc.Report(ctx, 1, 0)
+	if !r.PricesInvalid || len(r.Prices) != len(usage.BuiltinPrices()) {
+		t.Fatalf("invalid list must fall back to the built-in table: %v %d", r.PricesInvalid, len(r.Prices))
+	}
+	prices = "local 0 0\n# comment"
+	c.t = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	record := func(tok usage.Tokens) {
+		t.Helper()
+		if err := svc.RecordTokens(ctx, tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(usage.Tokens{Provider: "anthropic", Model: "claude-opus-5-5", Source: usage.KindChat, SourceID: "c1", Input: 1_000_000})
+	c.t = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	record(usage.Tokens{Provider: "anthropic", Model: "claude-opus-5-5", Source: usage.KindTask, SourceID: "t1", Input: 1_000_000, Cached: 1_000_000, Written: 1_000_000, TTL: usage.TTL1h})
+	record(usage.Tokens{Provider: "lab", Model: "local", Input: 5_000_000, Output: 1_000_000})
+	record(usage.Tokens{Provider: "lab", Model: "unknown-model", Input: 5_000_000})
+	r, err := svc.Report(ctx, 30, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.PricesInvalid || r.MonthFrom != "2026-12-01" || r.MonthlyBudget != 25_000_000 {
+		t.Fatalf("%+v", r)
+	}
+	if r.MonthCost != 4_000_000+200_000+8_000_000 {
+		t.Fatalf("month cost %d", r.MonthCost)
+	}
+	task, _ := find(r.Rows, usage.KindTask, "t1")
+	if task.Cost != 12_200_000 || task.Written != 1_000_000 || task.Input != 2_000_000 || task.Saved != 3_800_000-4_000_000 {
+		t.Fatalf("task %+v", task)
+	}
+	for _, row := range r.Rows {
+		if row.Subject == "lab" && row.Cost != 0 {
+			t.Fatalf("free or unpriced model got a cost: %+v", row)
+		}
+	}
+	var daily int64
+	for _, d := range r.Daily {
+		daily += d.Cost
+	}
+	if daily != 4_000_000+12_200_000 {
+		t.Fatalf("daily cost %d", daily)
+	}
+}
+
+func TestHostileTokenCounts(t *testing.T) {
+	svc, _ := setup(t)
+	ctx := t.Context()
+	for range 3 {
+		if err := svc.RecordTokens(ctx, usage.Tokens{Provider: "anthropic", Model: "claude-opus-5-5", Input: 1 << 62, Output: 1 << 62, Cached: -1, Written: 1 << 62, TTL: "forever"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := svc.Report(ctx, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, _ := find(r.Rows, usage.KindModel, "anthropic")
+	if row.Cost <= 0 || row.Input <= 0 || row.Output <= 0 || row.Cached != 0 {
+		t.Fatalf("overflow or negative: %+v", row)
+	}
+}

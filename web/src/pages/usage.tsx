@@ -1,26 +1,66 @@
 import {
+  Button,
   DataTable,
   Empty,
+  Input,
   KeyValueGrid,
   LoadError,
   Meter,
+  Panel,
+  SectionHeading,
   SegmentedControl,
   SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SettingsGroup,
+  SettingsRow,
   SpendBreakdown,
+  Textarea,
+  UsageMeter,
   WidgetCard,
+  WidgetChart,
   WidgetProgress,
   WidgetStat,
   type DataTableColumn,
   type SpendTone,
 } from "@popcan/ui"
-import { Bot, Code, ListChecks, MessageCircle, Plug, RefreshCw, ShieldCheck, Smartphone, Zap } from "lucide-react"
+import {
+  Bot,
+  Code,
+  ListChecks,
+  MessageCircle,
+  Plug,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  TriangleAlert,
+  Zap,
+} from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { usageGet, type UsageReport, type UsageRow } from "../api/api.gen"
+import { usageGet, type Price, type UsageReport, type UsageRow } from "../api/api.gen"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { dailySeries, dayRange, hitRate, modelTotals, tokens, type ModelTotal } from "./usage-model"
-import { kitProps } from "../i18n/kit.gen"
+import {
+  budgetPercent,
+  cachedPerRequest,
+  cacheWarning,
+  dailySeries,
+  dayRange,
+  hitRate,
+  metricOf,
+  modelTotals,
+  money,
+  perRun,
+  tokens,
+  valueOf,
+  type Metric,
+  type ModelTotal,
+} from "./usage-model"
 
 type Period = "1" | "7" | "30"
 type Group = "tasks" | "chats" | "skills" | "clients" | "devices"
@@ -44,42 +84,29 @@ const barTones: Record<SpendTone, string> = {
 }
 
 const count = (v: number) => v.toLocaleString()
+const fmt = (metric: Metric) => (v: number) => (metric === "cost" ? money(v) : tokens(v))
 
-function TokenChart({ report, models }: { report: UsageReport; models: ModelTotal[] }) {
+function SpendChart({ report, models, metric }: { report: UsageReport; models: ModelTotal[]; metric: Metric }) {
   const days = dayRange(report.from, report.today)
-  const series = dailySeries(report.daily, models, days)
-  const max = Math.max(1, ...series.map((d) => d.reduce((a, b) => a + b, 0)))
+  const series = dailySeries(report.daily, models, days, metric)
   return (
-    <div className="grid min-w-0 gap-1.5">
-      <div role="img" aria-label={t("usage.tokens.chartLabel")} className="flex h-37.5 min-w-0 items-end gap-0.75">
-        {series.map((d, i) => {
-          const day = days[i] ?? ""
-          const total = d.reduce((a, b) => a + b, 0)
-          return (
-            <span
-              key={day}
-              title={t("usage.spend.point", { when: day, amount: tokens(total) })}
-              className="flex h-full min-w-0.75 flex-1 flex-col-reverse gap-px hover:brightness-110"
-            >
-              {d.map((v, k) => {
-                const m = models[k]
-                return m && v > 0 ? (
-                  <i
-                    key={m.id}
-                    className={`block rounded-xs ${barTones[m.tone]}`}
-                    style={{ height: `${((v / max) * 100).toFixed(1)}%` }}
-                  />
-                ) : null
-              })}
-            </span>
-          )
-        })}
-      </div>
-      <div className="flex justify-between text-2xs text-muted-foreground tabular-nums">
-        <span>{days.length > 1 ? t("usage.spend.daysAgo", { count: days.length - 1 }) : t("usage.period.today")}</span>
-        <span>{t("usage.spend.todayEnd")}</span>
-      </div>
-    </div>
+    <WidgetChart
+      {...kitProps.widgetChart}
+      kind="stacked-bar"
+      series={models.map((m, k) => ({
+        id: m.id,
+        label: m.name || m.provider,
+        tone: m.tone,
+        values: series.map((d) => d[k] ?? 0),
+      }))}
+      labels={days}
+      label={metric === "cost" ? t("usage.spend.chartLabel", { unit: "day" }) : t("usage.tokens.chartLabel")}
+      format={fmt(metric)}
+      startLabel={days.length > 1 ? t("usage.spend.daysAgo", { count: days.length - 1 }) : t("usage.period.today")}
+      endLabel={t("usage.spend.todayEnd")}
+      legend={false}
+      className="h-37.5 flex-none"
+    />
   )
 }
 
@@ -97,10 +124,10 @@ function nameOf(r: UsageRow): string {
   return r.label || r.subject
 }
 
-function whereColumns(group: Group): DataTableColumn<UsageRow>[] {
+function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<UsageRow>[] {
   const name: DataTableColumn<UsageRow> = {
     id: "name",
-    header: t(`usage.where.column.${group === "devices" ? "device" : groupKind[group]}`),
+    header: t(group === "devices" ? "usage.where.column.device" : `usage.where.column.${groupKind[group]}`),
     mono: group === "skills",
     cell: (r) => (
       <span className="flex min-w-0 items-center gap-2.5">
@@ -151,6 +178,7 @@ function whereColumns(group: Group): DataTableColumn<UsageRow>[] {
       },
     ]
   }
+  const ownModel = (r: UsageRow) => group === "clients" && !r.input && !r.output
   return [
     name,
     {
@@ -158,7 +186,7 @@ function whereColumns(group: Group): DataTableColumn<UsageRow>[] {
       header: t("usage.where.column.model"),
       cell: (r) => (
         <span className="text-muted-foreground">
-          {group === "clients" && !r.input ? t("usage.where.ownModel") : r.model || "—"}
+          {ownModel(r) ? t("usage.where.ownModel") : prices.find((p) => p.model === r.model)?.name || r.model || "—"}
         </span>
       ),
     },
@@ -175,10 +203,27 @@ function whereColumns(group: Group): DataTableColumn<UsageRow>[] {
       align: "end",
       cell: (r) => <span className="tabular-nums">{r.cached ? `${hitRate(r.input, r.cached).toFixed(0)}%` : "—"}</span>,
     },
+    {
+      id: "cost",
+      header: t("usage.where.column.cost"),
+      align: "end",
+      cell: (r) => (
+        <b className="tabular-nums">{r.cost ? money(r.cost) : ownModel(r) ? t("usage.where.notBilled") : "—"}</b>
+      ),
+    },
+    {
+      id: "per",
+      header: t("usage.where.column.perRun"),
+      align: "end",
+      cell: (r) => {
+        const v = perRun(r.cost, r.requests)
+        return <span className="text-muted-foreground tabular-nums">{v === undefined ? "—" : money(v)}</span>
+      },
+    },
   ]
 }
 
-function modelColumns(total: number): DataTableColumn<ModelTotal>[] {
+function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal>[] {
   return [
     {
       id: "model",
@@ -187,10 +232,12 @@ function modelColumns(total: number): DataTableColumn<ModelTotal>[] {
         <span className="flex min-w-0 items-center gap-2.5">
           <span aria-hidden className={`size-2.5 shrink-0 rounded-xs ${barTones[m.tone]}`} />
           <span className="grid min-w-0 leading-tight">
-            <span className="truncate font-medium" title={m.model}>
-              {m.model || "—"}
+            <span className="truncate font-medium" title={m.name}>
+              {m.name || "—"}
             </span>
-            <span className="truncate text-xs text-muted-foreground">{m.provider}</span>
+            <span className="truncate text-xs text-muted-foreground" title={m.provider}>
+              {m.provider}
+            </span>
           </span>
         </span>
       ),
@@ -220,14 +267,28 @@ function modelColumns(total: number): DataTableColumn<ModelTotal>[] {
       cell: (m) => <span className="tabular-nums">{tokens(m.output)}</span>,
     },
     {
+      id: "cost",
+      header: t("usage.models.column.cost"),
+      align: "end",
+      cell: (m) => (
+        <b className="tabular-nums">
+          {m.price === "free"
+            ? t("usage.models.free")
+            : m.price === "unpriced"
+              ? t("usage.models.unpriced")
+              : money(m.cost)}
+        </b>
+      ),
+    },
+    {
       id: "share",
       header: t("usage.models.column.share"),
       className: "w-28",
       cell: (m) => (
         <Meter
-          value={total > 0 ? (m.input + m.output) / total : 0}
+          value={total > 0 ? valueOf(m, metric) / total : 0}
           max={1}
-          label={t("usage.models.shareLabel", { name: m.model })}
+          label={t("usage.models.shareLabel", { name: m.name })}
           tone={m.tone === "muted" || m.tone === "brand" ? "primary" : m.tone}
         />
       ),
@@ -235,47 +296,174 @@ function modelColumns(total: number): DataTableColumn<ModelTotal>[] {
   ]
 }
 
-function Heading({ children, side }: { children: ReactNode; side?: ReactNode }) {
+const perMTok = (micro: number) => money(micro)
+
+const priceColumns = (): DataTableColumn<Price>[] => [
+  {
+    id: "model",
+    header: t("usage.prices.column.model"),
+    mono: true,
+    cell: (p) => (
+      <span className="truncate" title={p.model}>
+        {p.model}
+      </span>
+    ),
+  },
+  {
+    id: "input",
+    header: t("usage.prices.column.input"),
+    align: "end",
+    cell: (p) => <span className="tabular-nums">{perMTok(p.input)}</span>,
+  },
+  {
+    id: "output",
+    header: t("usage.prices.column.output"),
+    align: "end",
+    cell: (p) => <span className="tabular-nums">{perMTok(p.output)}</span>,
+  },
+  {
+    id: "read",
+    header: t("usage.prices.column.cacheRead"),
+    align: "end",
+    cell: (p) => <span className="tabular-nums">{perMTok(p.cacheRead)}</span>,
+  },
+  {
+    id: "write",
+    header: t("usage.prices.column.cacheWrite"),
+    align: "end",
+    cell: (p) => (
+      <span className="tabular-nums">
+        {perMTok(p.cacheWrite5m)} / {perMTok(p.cacheWrite1h)}
+      </span>
+    ),
+  },
+  {
+    id: "source",
+    header: t("usage.prices.column.source"),
+    cell: (p) => (
+      <span className="text-muted-foreground">{p.custom ? t("usage.prices.custom") : t("usage.prices.builtin")}</span>
+    ),
+  },
+]
+
+function Heading({ children, side }: { children: string; side?: ReactNode }) {
+  return <SectionHeading as="h2" title={children} action={side} className="mt-2" />
+}
+
+function BudgetInput({ settings }: { settings: Settings }) {
+  const stored = settings.get("usage.monthlyBudgetUsd")
+  const [draft, setDraft] = useState<string>()
+  const value = draft ?? (stored === "0" ? "" : stored)
+  const commit = () => {
+    if (draft === undefined) return
+    const n = draft.trim() === "" ? 0 : Math.round(Number(draft))
+    setDraft(undefined)
+    if (Number.isFinite(n) && n >= 0 && String(n) !== stored) void settings.put("usage.monthlyBudgetUsd", String(n))
+  }
   return (
-    <div className="mx-1 mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <h2 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">{children}</h2>
-      {side}
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={0}
+      max={1_000_000}
+      aria-label={t("usage.budget.aria")}
+      placeholder={t("usage.budget.none")}
+      className="w-28 tabular-nums"
+      value={value}
+      disabled={!settings.ready}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit()
+      }}
+    />
+  )
+}
+
+function PricesEditor({ settings, invalid, onSaved }: { settings: Settings; invalid: boolean; onSaved: () => void }) {
+  const stored = settings.get("usage.prices")
+  const [draft, setDraft] = useState<string>()
+  const [error, setError] = useState(false)
+  const value = draft ?? stored
+  return (
+    <div className="grid min-w-0 gap-2 p-3">
+      <p className="text-xs text-muted-foreground">{t("usage.prices.description")}</p>
+      <Textarea
+        aria-label={t("usage.prices.aria")}
+        className="min-h-20 font-mono text-xs"
+        spellCheck={false}
+        maxLength={4096}
+        placeholder={"claude-opus-5-5 4 20\nlocal-model 0 0"}
+        value={value}
+        disabled={!settings.ready}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {(invalid || error) && (
+        <p role="alert" className="text-xs text-danger">
+          {error ? t("app.error") : t("usage.prices.invalid")}
+        </p>
+      )}
+      <div>
+        <Button
+          disabled={draft === undefined || draft === stored}
+          onClick={() => {
+            setError(false)
+            settings
+              .put("usage.prices", value)
+              .then(() => {
+                setDraft(undefined)
+                onSaved()
+              })
+              .catch(() => setError(true))
+          }}
+        >
+          {t("usage.prices.save")}
+        </Button>
+      </div>
     </div>
   )
 }
 
-const Box = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <div className={`squircle min-w-0 rounded-lg bg-surface p-3 inset-ring inset-ring-border ${className}`}>
-    {children}
-  </div>
-)
-
 const ModelTable = DataTable<ModelTotal>
 const WhereTable = DataTable<UsageRow>
+const PriceTable = DataTable<Price>
 
 export default function UsagePage() {
   const [period, setPeriod] = useState<Period>("30")
   const [group, setGroup] = useState<Group>("tasks")
   const q = useQuery(`usage:${period}`, () => usageGet({ days: Number(period) }), 60_000)
+  const settings = useSettings()
   const r = q.data
-  const models = r ? modelTotals(r.rows) : []
+  const prices = r?.prices ?? []
+  const models = r ? modelTotals(r.rows, prices) : []
+  const metric = metricOf(models)
   const sum = (pick: (m: ModelTotal) => number) => models.reduce((n, m) => n + pick(m), 0)
   const input = sum((m) => m.input)
   const output = sum((m) => m.output)
   const cached = sum((m) => m.cached)
+  const written = sum((m) => m.written)
+  const cost = sum((m) => m.cost)
+  const saved = sum((m) => m.saved)
   const requests = sum((m) => m.requests)
   const hit = hitRate(input, cached)
-  const budget = r?.dailyBudget ?? 0
+  const dayBudget = r?.dailyBudget ?? 0
   const today = r?.tokensToday ?? 0
-  const budgetPercent = budget > 0 ? Math.min(100, Math.round((today / budget) * 100)) : 0
+  const monthBudget = r?.monthlyBudget ?? 0
+  const monthCost = r?.monthCost ?? 0
+  const monthPercent = budgetPercent(monthCost, monthBudget)
   const where = r ? r.rows.filter((x) => x.kind === groupKind[group]) : []
   const periodName = periodSelect[period]
+  const warnAt = cacheWarning(settings.get("usage.cacheWarnBelow"), hit, input, cached)
+  const hasFree = models.some((m) => m.price === "free" && m.requests > 0)
+  const total = sum((m) => valueOf(m, metric))
+  const ttl = settings.get("agent.cacheTtl") || "1h"
+  const warn = settings.get("usage.cacheWarnBelow") || "40"
   return (
     <PageShell
       section="usage"
       title={t("usage.page.title")}
       subtitle={t("usage.page.subtitle")}
-      status={t("usage.tokens.status", { tokens: tokens(input + output), period: periodName })}
+      status={t("usage.page.status", { cost: money(cost), period: periodName })}
     >
       <div className="grid max-w-245 min-w-0 gap-2 px-4.5 py-4">
         {q.error && !r ? (
@@ -285,7 +473,7 @@ export default function UsagePage() {
             <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-3.5">
               <WidgetCard
                 {...kitProps.widgetCard}
-                title={t("usage.tokens.title")}
+                title={t("usage.card.spent.title")}
                 icon={<Zap />}
                 accent="agent"
                 tone="solid"
@@ -293,13 +481,13 @@ export default function UsagePage() {
               >
                 <WidgetStat
                   variant="tile"
-                  value={tokens(input + output)}
-                  caption={t("usage.tokens.caption", { period: periodName })}
+                  value={money(cost)}
+                  caption={t("usage.card.spent.caption", { period: periodName })}
                 />
               </WidgetCard>
               <WidgetCard
                 {...kitProps.widgetCard}
-                title={t("usage.tokens.budgetTitle")}
+                title={t("usage.card.budget.title")}
                 icon={<ShieldCheck />}
                 accent="primary"
                 tone="tint"
@@ -307,15 +495,15 @@ export default function UsagePage() {
               >
                 <WidgetStat
                   variant="tile"
-                  value={budget > 0 ? `${budgetPercent}%` : t("usage.tokens.noBudget")}
+                  value={monthBudget > 0 ? `${monthPercent}%` : money(monthCost)}
                   caption={
-                    budget > 0
-                      ? t("usage.card.budget.caption", { spent: tokens(today), budget: tokens(budget) })
-                      : t("usage.tokens.todayCaption", { tokens: tokens(today) })
+                    monthBudget > 0
+                      ? t("usage.card.budget.caption", { spent: money(monthCost), budget: money(monthBudget) })
+                      : t("usage.budget.monthCaption", { spent: money(monthCost) })
                   }
                   aside={
-                    budget > 0 ? (
-                      <WidgetProgress variant="mini" value={budgetPercent} label={t("usage.limits.budgetToday")} />
+                    monthBudget > 0 ? (
+                      <WidgetProgress variant="mini" value={monthPercent} label={t("usage.card.budget.ring")} />
                     ) : undefined
                   }
                 />
@@ -331,7 +519,7 @@ export default function UsagePage() {
                 <WidgetStat
                   variant="tile"
                   value={`${hit.toFixed(0)}%`}
-                  caption={t("usage.tokens.cacheCaption", { tokens: tokens(cached) })}
+                  caption={t("usage.card.cache.caption", { saved: money(saved) })}
                 />
               </WidgetCard>
               <WidgetCard
@@ -339,6 +527,7 @@ export default function UsagePage() {
                 title={t("usage.card.requests.title")}
                 icon={<MessageCircle />}
                 accent="primary"
+                tone="plain"
                 tile
               >
                 <WidgetStat
@@ -362,34 +551,33 @@ export default function UsagePage() {
                 </SegmentedControl>
               }
             >
-              {t("usage.tokens.byModel")}
+              {metric === "cost" ? t("usage.spend.title") : t("usage.tokens.byModel")}
             </Heading>
-            <Box className="grid gap-2.5 p-3.5">
+            <Panel padding="lg" className="gap-2.5">
               {r && models.length > 0 ? (
                 <>
-                  <TokenChart report={r} models={models} />
+                  <SpendChart report={r} models={models} metric={metric} />
                   <SpendBreakdown
                     {...kitProps.spendBreakdown}
-                    label={t("usage.tokens.byModel")}
-                    format={tokens}
-                    items={models.map((m) => ({
-                      id: m.id,
-                      label: m.model || m.provider,
-                      value: m.input + m.output,
-                      tone: m.tone,
-                    }))}
+                    label={metric === "cost" ? t("usage.spend.title") : t("usage.tokens.byModel")}
+                    format={fmt(metric)}
+                    items={models
+                      .filter((m) => m.price !== "free")
+                      .map((m) => ({ id: m.id, label: m.name || m.provider, value: valueOf(m, metric), tone: m.tone }))}
                   />
+                  {hasFree && <p className="text-xs text-muted-foreground">{t("usage.spend.localFree")}</p>}
                 </>
               ) : (
                 <Empty title={q.loading ? t("app.loading") : t("usage.tokens.none")} />
               )}
-            </Box>
+            </Panel>
 
             <Heading>{t("usage.models.title")}</Heading>
-            <Box className="overflow-x-auto p-0">
+            <Panel padding="none" className="overflow-x-auto">
               <ModelTable
+                {...kitProps.dataTable}
                 label={t("usage.models.title")}
-                columns={modelColumns(input + output)}
+                columns={modelColumns(total, metric)}
                 rows={models}
                 getRowId={(m) => m.id}
                 layout="table"
@@ -397,29 +585,39 @@ export default function UsagePage() {
                 loading={q.loading && !r}
                 empty={t("usage.tokens.none")}
               />
-            </Box>
+            </Panel>
 
             <Heading>{t("usage.limits.title")}</Heading>
-            <Box className="grid gap-2 px-3.5 text-xs">
-              <div className="flex min-w-0 items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate font-semibold">{t("usage.limits.budgetToday")}</span>
-                <span className="shrink-0 tabular-nums">
-                  {budget > 0
-                    ? t("usage.card.budget.caption", { spent: tokens(today), budget: tokens(budget) })
-                    : t("usage.tokens.todayCaption", { tokens: tokens(today) })}
-                </span>
-              </div>
-              {budget > 0 && (
-                <Meter
-                  value={today}
-                  max={budget}
-                  label={t("usage.limits.budgetToday")}
-                  valueText={`${budgetPercent}%`}
-                  thresholds={{ warn: 0.8, danger: 1 }}
+            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(13.125rem,1fr))] gap-2.5">
+              <Panel className="text-xs">
+                <div className="flex min-w-0 items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate font-semibold">{t("usage.limits.tokensToday")}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {dayBudget > 0
+                      ? t("usage.card.budget.caption", { spent: tokens(today), budget: tokens(dayBudget) })
+                      : t("usage.tokens.todayCaption", { tokens: tokens(today) })}
+                  </span>
+                </div>
+                {dayBudget > 0 && (
+                  <Meter
+                    value={today}
+                    max={dayBudget}
+                    label={t("usage.limits.tokensToday")}
+                    valueText={`${budgetPercent(today, dayBudget)}%`}
+                    thresholds={{ warn: 0.8, danger: 1 }}
+                  />
+                )}
+                <p className="text-xs text-muted-foreground">{t("usage.limits.pauseNote")}</p>
+              </Panel>
+              <Panel>
+                <UsageMeter
+                  {...kitProps.usageMeter}
+                  label={t("usage.limits.budgetMonth")}
+                  spent={monthCost / 1_000_000}
+                  budget={monthBudget > 0 ? monthBudget / 1_000_000 : null}
                 />
-              )}
-              <p className="text-muted-foreground">{t("usage.tokens.budgetNote")}</p>
-            </Box>
+              </Panel>
+            </div>
 
             <Heading
               side={
@@ -438,10 +636,11 @@ export default function UsagePage() {
             >
               {t("usage.where.title")}
             </Heading>
-            <Box className="grid gap-2 overflow-x-auto p-0">
+            <Panel padding="none" className="overflow-x-auto">
               <WhereTable
-                label={t("usage.where.title")}
-                columns={whereColumns(group)}
+                {...kitProps.dataTable}
+                label={group === "devices" ? t("usage.group.devices") : t("usage.where.label", { group: group })}
+                columns={whereColumns(group, prices)}
                 rows={where}
                 getRowId={(x) => `${x.kind}/${x.subject}/${x.model ?? ""}`}
                 layout="table"
@@ -455,10 +654,19 @@ export default function UsagePage() {
                   {t("usage.where.clientsNote")}
                 </p>
               )}
-            </Box>
+            </Panel>
 
             <Heading>{t("usage.cache.title")}</Heading>
-            <Box className="flex flex-wrap items-center gap-5 p-4">
+            {warnAt !== undefined && (
+              <p
+                role="status"
+                className="flex items-start gap-1.5 text-xs text-warn [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0"
+              >
+                <TriangleAlert aria-hidden />
+                <span className="min-w-0">{t("usage.cache.warning", { hit: hit.toFixed(0), threshold: warnAt })}</span>
+              </p>
+            )}
+            <Panel padding="lg" className="flex flex-wrap items-center gap-5">
               <div className="grid w-27.5 justify-items-center gap-1">
                 <WidgetProgress
                   value={hit}
@@ -472,11 +680,78 @@ export default function UsagePage() {
                 className="min-w-0 flex-1 basis-80"
                 items={[
                   { id: "read", label: t("usage.cache.read"), value: tokens(cached), hint: t("usage.cache.readHint") },
-                  { id: "input", label: t("usage.models.column.input"), value: tokens(input) },
-                  { id: "output", label: t("usage.models.column.output"), value: tokens(output) },
+                  {
+                    id: "written",
+                    label: t("usage.cache.written"),
+                    value: tokens(written),
+                    hint: t("usage.cache.writtenHint"),
+                  },
+                  {
+                    id: "saved",
+                    label: t("usage.cache.saved"),
+                    value: `~${money(saved)}`,
+                    hint: t("usage.cache.savedHint"),
+                  },
                 ]}
               />
-            </Box>
+            </Panel>
+            <SettingsGroup>
+              <SettingsRow label={t("usage.cache.biggest.label")} description={t("usage.cache.biggest.description")}>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("usage.cache.biggest.value", { tokens: tokens(cachedPerRequest(models)) })}
+                </span>
+              </SettingsRow>
+              <SettingsRow label={t("usage.cache.keep.label")} description={t("usage.cache.keep.description")}>
+                <SegmentedControl
+                  aria-label={t("usage.cache.keep.aria")}
+                  value={ttl}
+                  disabled={!settings.ready}
+                  onValueChange={(v) => {
+                    if (v === "5m" || v === "1h") void settings.put("agent.cacheTtl", v)
+                  }}
+                >
+                  <SegmentedControlItem value="5m">{t("usage.cache.keep.short")}</SegmentedControlItem>
+                  <SegmentedControlItem value="1h">{t("usage.cache.keep.long")}</SegmentedControlItem>
+                </SegmentedControl>
+              </SettingsRow>
+              <SettingsRow label={t("usage.cache.warn.label")}>
+                <Select
+                  value={warn}
+                  disabled={!settings.ready}
+                  onValueChange={(v) => void settings.put("usage.cacheWarnBelow", v)}
+                >
+                  <SelectTrigger aria-label={t("usage.cache.warn.aria")} className="w-28" />
+                  <SelectContent>
+                    <SelectItem value="30">30%</SelectItem>
+                    <SelectItem value="40">40%</SelectItem>
+                    <SelectItem value="50">50%</SelectItem>
+                    <SelectItem value="never">{t("usage.cache.warn.never")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+              <SettingsRow label={t("usage.budget.label")} description={t("usage.budget.description")}>
+                <BudgetInput settings={settings} />
+              </SettingsRow>
+            </SettingsGroup>
+
+            <Heading>{t("usage.prices.title")}</Heading>
+            <Panel padding="none" className="overflow-x-auto">
+              <PriceTable
+                {...kitProps.dataTable}
+                label={t("usage.prices.title")}
+                columns={priceColumns()}
+                rows={prices}
+                getRowId={(p) => p.model}
+                layout="table"
+                density="compact"
+                loading={q.loading && !r}
+              />
+              <PricesEditor settings={settings} invalid={r?.pricesInvalid ?? false} onSaved={q.reload} />
+            </Panel>
+            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
+              <TriangleAlert aria-hidden />
+              <span className="min-w-0">{t("usage.disclaimer")}</span>
+            </p>
           </>
         )}
       </div>

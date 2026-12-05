@@ -34,12 +34,20 @@ type Tokens struct {
 	Input    int64
 	Output   int64
 	Cached   int64
+	Written  int64
+	TTL      string
+}
+
+type Config struct {
+	Prices        func(ctx context.Context) string
+	MonthlyBudget func(ctx context.Context) int64
 }
 
 type Service struct {
 	q   *db.Queries
 	now func() time.Time
 	loc *time.Location
+	cfg Config
 }
 
 func New(q *db.Queries, now func() time.Time, loc *time.Location) *Service {
@@ -47,6 +55,22 @@ func New(q *db.Queries, now func() time.Time, loc *time.Location) *Service {
 		loc = time.UTC
 	}
 	return &Service{q: q, now: now, loc: loc}
+}
+
+func (s *Service) Configure(c Config) *Service {
+	s.cfg = c
+	return s
+}
+
+func (s *Service) Prices(ctx context.Context) ([]Price, error) {
+	if s.cfg.Prices == nil {
+		return MergePrices(nil), nil
+	}
+	custom, err := ParsePrices(s.cfg.Prices(ctx))
+	if err != nil {
+		return MergePrices(nil), err
+	}
+	return MergePrices(custom), nil
 }
 
 func (s *Service) day(t time.Time) string { return t.In(s.loc).Format(time.DateOnly) }
@@ -78,16 +102,23 @@ func (s *Service) add(ctx context.Context, p db.AddUsageParams) error {
 	return nil
 }
 
-func nonNeg(v int64) int64 { return max(v, 0) }
+func nonNeg(v int64) int64 { return min(max(v, 0), MaxTokens) }
 
 func (s *Service) RecordTokens(ctx context.Context, t Tokens) error {
-	in, out, cached := nonNeg(t.Input), nonNeg(t.Output), nonNeg(t.Cached)
-	if err := s.add(ctx, db.AddUsageParams{Kind: KindModel, Subject: t.Provider, Model: t.Model, Requests: 1, Input: in, Output: out, Cached: cached}); err != nil {
+	in, out, cached, written := nonNeg(t.Input), nonNeg(t.Output), nonNeg(t.Cached), nonNeg(t.Written)
+	var cost, saved int64
+	prices, _ := s.Prices(ctx)
+	if p, ok := lookup(prices, t.Model); ok {
+		cost, saved = p.Cost(in, out, cached, written, t.TTL)
+	}
+	row := db.AddUsageParams{Kind: KindModel, Subject: t.Provider, Model: t.Model, Requests: 1, Input: in + written, Output: out, Cached: cached, Written: written, Cost: cost, Saved: saved}
+	if err := s.add(ctx, row); err != nil {
 		return err
 	}
 	switch t.Source {
 	case KindTask, KindChat, KindClient:
-		return s.add(ctx, db.AddUsageParams{Kind: t.Source, Subject: t.SourceID, Model: t.Model, Label: t.Label, Requests: 1, Input: in, Output: out, Cached: cached})
+		row.Kind, row.Subject, row.Label = t.Source, t.SourceID, t.Label
+		return s.add(ctx, row)
 	}
 	return nil
 }
@@ -133,6 +164,9 @@ type UsageRow struct {
 	Input    int64  `json:"input"`
 	Output   int64  `json:"output"`
 	Cached   int64  `json:"cached"`
+	Written  int64  `json:"written"`
+	Cost     int64  `json:"cost"`
+	Saved    int64  `json:"saved"`
 	Seconds  int64  `json:"seconds"`
 }
 
@@ -143,15 +177,21 @@ type UsageDay struct {
 	Input    int64  `json:"input"`
 	Output   int64  `json:"output"`
 	Cached   int64  `json:"cached"`
+	Cost     int64  `json:"cost"`
 }
 
 type UsageReport struct {
-	From        string     `json:"from"`
-	Today       string     `json:"today"`
-	Rows        []UsageRow `json:"rows"`
-	Daily       []UsageDay `json:"daily"`
-	TokensToday int64      `json:"tokensToday"`
-	DailyBudget int64      `json:"dailyBudget"`
+	From          string     `json:"from"`
+	Today         string     `json:"today"`
+	Rows          []UsageRow `json:"rows"`
+	Daily         []UsageDay `json:"daily"`
+	TokensToday   int64      `json:"tokensToday"`
+	DailyBudget   int64      `json:"dailyBudget"`
+	MonthFrom     string     `json:"monthFrom"`
+	MonthCost     int64      `json:"monthCost"`
+	MonthlyBudget int64      `json:"monthlyBudget"`
+	Prices        []Price    `json:"prices"`
+	PricesInvalid bool       `json:"pricesInvalid"`
 }
 
 func (s *Service) Report(ctx context.Context, days int, budget int64) (UsageReport, error) {
@@ -170,12 +210,25 @@ func (s *Service) Report(ctx context.Context, days int, budget int64) (UsageRepo
 	if err != nil {
 		return UsageReport{}, err
 	}
-	r := UsageReport{From: from, Today: s.day(now), Rows: make([]UsageRow, 0, len(sums)), Daily: make([]UsageDay, 0, len(daily)), TokensToday: today, DailyBudget: budget}
+	local := now.In(s.loc)
+	monthFrom := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, s.loc).Format(time.DateOnly)
+	monthCost, err := s.q.CostSince(ctx, monthFrom)
+	if err != nil {
+		return UsageReport{}, ErrStorage
+	}
+	prices, perr := s.Prices(ctx)
+	r := UsageReport{
+		From: from, Today: s.day(now), Rows: make([]UsageRow, 0, len(sums)), Daily: make([]UsageDay, 0, len(daily)), TokensToday: today, DailyBudget: budget,
+		MonthFrom: monthFrom, MonthCost: monthCost, Prices: prices, PricesInvalid: perr != nil,
+	}
+	if s.cfg.MonthlyBudget != nil {
+		r.MonthlyBudget = max(s.cfg.MonthlyBudget(ctx), 0)
+	}
 	for _, v := range sums {
-		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Seconds: v.Seconds})
+		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Written: v.Written, Cost: v.Cost, Saved: v.Saved, Seconds: v.Seconds})
 	}
 	for _, v := range daily {
-		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached})
+		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached, Cost: v.Cost})
 	}
 	return r, nil
 }

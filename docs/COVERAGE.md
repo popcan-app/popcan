@@ -45,11 +45,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /agent-data | agentdata-owners, agentdata-tables, agentdata-rows | done |
 | story: AgentMemory | /agent-data | agentdata-owners, agentdata-rows | done |
-| story: Sql | /agent-data | agentdata-query | partial |
-| story: AddDatabase |  |  | planned |
-| story: DropOverlay |  |  | planned |
-| story: NotSqlite |  |  | planned |
-| control: Button.onClick | /agent-data | agentdata-reset | partial |
+| story: Sql | /agent-data | agentdata-query, agentdata-exec | done |
+| story: AddDatabase | /agent-data | agentdata-upload | done |
+| story: DropOverlay | /agent-data | agentdata-upload | done |
+| story: NotSqlite | /agent-data | agentdata-upload | done |
+| control: Button.onClick | /agent-data | agentdata-export, agentdata-snapshot, agentdata-reset | done |
 | control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner writes | /agent-data | agentdata-policy, agentdata-policy-set | done |
@@ -598,13 +598,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /usage | usage-get | partial |
-| story: TodayByChat | /usage | usage-get | partial |
-| story: McpClients | /usage | usage-get | partial |
-| control: SegmentedControl.onValueChange: Cache lifetime |  |  | planned |
+| story: Default | /usage | usage-get, settings-list, settings-put | done |
+| story: TodayByChat | /usage | usage-get, settings-list, settings-put | done |
+| story: McpClients | /usage | usage-get, settings-list, settings-put | done |
+| control: SegmentedControl.onValueChange: Cache lifetime | /usage | settings-put | done |
 | control: SegmentedControl.onValueChange: Group by | /usage | client | done |
 | control: SegmentedControl.onValueChange: Period | /usage | usage-get | done |
-| control: Select.onValueChange |  |  | planned |
+| control: Select.onValueChange | /usage | settings-put | done |
 
 ## Pages/Stash
 
