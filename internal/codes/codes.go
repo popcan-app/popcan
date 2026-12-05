@@ -57,9 +57,11 @@ type Notification struct {
 }
 
 type Access struct {
-	Agent     bool
-	Allowed   bool
-	Mailboxes []string
+	Agent         bool
+	Allowed       bool
+	Mailboxes     []string
+	SMS           bool
+	Notifications bool
 }
 
 type Options struct {
@@ -149,16 +151,20 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		}
 		out.Items = append(out.Items, s.finish(Code{ID: "mail:" + m.ID, Code: m.Code, Source: SourceMail, Ref: m.ID, Sender: sender, Mailbox: m.AccountID, At: m.CreatedAt}, now.Unix()))
 	}
-	sms, err := s.q.CodeSMSRecent(ctx, db.CodeSMSRecentParams{CreatedAt: since, Limit: MaxList})
-	if err != nil {
-		return out, err
+	var sms []db.CodeSMSRecentRow
+	if !a.Agent || a.SMS {
+		if sms, err = s.q.CodeSMSRecent(ctx, db.CodeSMSRecentParams{CreatedAt: since, Limit: MaxList}); err != nil {
+			return out, err
+		}
 	}
 	for _, m := range sms {
 		out.Items = append(out.Items, s.finish(Code{ID: "sms:" + m.ID, Code: m.Code, Source: SourceSMS, Ref: m.ID, Sender: m.Peer, Device: m.Number, At: m.CreatedAt}, now.Unix()))
 	}
-	stored, err := s.q.CodeListStored(ctx, db.CodeListStoredParams{ExpiresAt: now.Unix(), Limit: MaxList})
-	if err != nil {
-		return out, err
+	var stored []db.Code
+	if !a.Agent || a.Notifications {
+		if stored, err = s.q.CodeListStored(ctx, db.CodeListStoredParams{ExpiresAt: now.Unix(), Limit: MaxList}); err != nil {
+			return out, err
+		}
 	}
 	for _, c := range stored {
 		out.Items = append(out.Items, s.finish(Code{ID: c.ID, Code: c.Code, Source: c.Source, Ref: c.Ref, Sender: c.Sender, App: c.App, Device: c.Device, At: c.At, ExpiresAt: c.ExpiresAt}, now.Unix()))
@@ -198,6 +204,9 @@ func Register(srv *api.Server, s *Service) {
 		Summary: "One-time codes from mail, SMS and device notifications that have not expired, newest first",
 	}, "mail.read"), func(ctx context.Context, _ *struct{}) (*struct{ Body CodeList }, error) {
 		a := s.access(ctx)
+		p, ok := api.PrincipalFrom(ctx)
+		a.SMS = !ok || p.Can("numbers.read")
+		a.Notifications = !ok || p.Can("inbox.read")
 		if a.Agent && !a.Allowed {
 			return nil, huma.Error403Forbidden("the owner does not let agents use codes")
 		}

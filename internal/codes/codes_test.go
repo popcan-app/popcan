@@ -133,8 +133,39 @@ func TestAPIAccess(t *testing.T) {
 		t.Fatalf("agent without permission: %d", c)
 	}
 	allow = true
-	if c, _ := a.Do(http.MethodGet, "/api/v1/codes", ""); c != 200 {
-		t.Fatalf("agent with permission: %d", c)
+	svc.FromNotification(context.Background(), Notification{DeviceID: "d1", Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"})
+	sources := func() string {
+		t.Helper()
+		c, body := a.Do(http.MethodGet, "/api/v1/codes", "")
+		if c != 200 {
+			t.Fatalf("agent with permission: %d %s", c, body)
+		}
+		var l CodeList
+		_ = json.Unmarshal([]byte(body), &l)
+		seen := map[string]bool{}
+		for _, it := range l.Items {
+			seen[it.Source] = true
+		}
+		var out []string
+		for _, s := range []string{SourceMail, SourceSMS, SourceNotified} {
+			if seen[s] {
+				out = append(out, s)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	if got := sources(); got != "mail" {
+		t.Fatalf("mail.read token saw sources %q", got)
+	}
+	_, tok, _ = a.Auth.CreateAPIToken(context.Background(), "agent-sms", []string{"mail.read", "numbers.read"})
+	a.Token = tok
+	if got := sources(); got != "mail,sms" {
+		t.Fatalf("mail.read+numbers.read token saw sources %q", got)
+	}
+	_, tok, _ = a.Auth.CreateAPIToken(context.Background(), "agent-inbox", []string{"mail.read", "inbox.read"})
+	a.Token = tok
+	if got := sources(); got != "mail,notification" {
+		t.Fatalf("mail.read+inbox.read token saw sources %q", got)
 	}
 	_, tok, _ = a.Auth.CreateAPIToken(context.Background(), "other", []string{"contacts.read"})
 	a.Token = tok

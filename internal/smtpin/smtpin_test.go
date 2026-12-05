@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -184,6 +186,49 @@ func TestRateAndConnectionLimits(t *testing.T) {
 	mu.Unlock()
 	if err := send(c, "a@example.org", []string{"x@alias.example"}, msg); err != nil {
 		t.Fatalf("after the window: %v", err)
+	}
+}
+
+func TestRateSurvivesAddressRotation(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	l := New(Options{Sink: &sink{}, PerMinute: 2, GlobalPerMinute: maxPeers + 100, Now: func() time.Time { return now }})
+	busy := netip.MustParseAddr("192.0.2.1")
+	for range 2 {
+		if !l.allow(busy) {
+			t.Fatal("busy peer refused under its limit")
+		}
+	}
+	for i := range 3 {
+		if l.allow(netip.MustParseAddr("2001:db8::"+strconv.Itoa(i+1))) != (i < 2) {
+			t.Fatalf("addresses of one IPv6 /64 counted apart at %d", i)
+		}
+	}
+	for i := range maxPeers + 10 {
+		l.allow(netip.AddrFrom4([4]byte{198, 18, byte(i >> 8), byte(i)}))
+	}
+	if l.allow(busy) {
+		t.Fatal("a full peer table reset the busy peer's count")
+	}
+	if l.allow(netip.MustParseAddr("2001:db8:0:1::1")) {
+		t.Fatal("a new peer was admitted while the table is full")
+	}
+	now = now.Add(time.Minute)
+	if !l.allow(busy) {
+		t.Fatal("busy peer refused in a new window")
+	}
+}
+
+func TestGlobalRate(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	l := New(Options{Sink: &sink{}, PerMinute: 5, GlobalPerMinute: 10, Now: func() time.Time { return now }})
+	ok := 0
+	for i := range 50 {
+		if l.allow(netip.AddrFrom4([4]byte{198, 51, 100, byte(i)})) {
+			ok++
+		}
+	}
+	if ok != 10 {
+		t.Fatalf("admitted %d messages, global cap is 10", ok)
 	}
 }
 
