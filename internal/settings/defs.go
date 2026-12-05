@@ -26,6 +26,7 @@ var Builtin = []Def{
 	{Key: "link.enabled", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.news", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.achievements", Kind: Bool, Default: "true", Group: "link"},
+	{Key: "link.hosting", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.relay", Kind: Bool, Default: "false", Group: "link"},
 	{Key: "link.joinListen", Kind: String, Default: ":7443", Group: "link"},
 	{Key: "link.joinAddress", Kind: String, Default: "", Group: "link"},

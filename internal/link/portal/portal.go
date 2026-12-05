@@ -1,23 +1,32 @@
 package portal
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
+	"github.com/popcan-app/contracts/export"
+	"github.com/popcan-app/contracts/ingest"
 	"github.com/popcan-app/contracts/sign"
+
+	"github.com/popcan-app/popcan/internal/link"
 )
 
 var (
-	ErrOrigin   = errors.New("portal: invalid origin")
+	ErrOrigin   = link.ErrOrigin
 	ErrStatus   = errors.New("portal: unexpected status")
 	ErrTooLarge = errors.New("portal: response too large")
 	ErrFetch    = errors.New("portal: request failed")
+	ErrAsset    = fmt.Errorf("portal: asset does not match its reference: %w", link.ErrDocument)
 )
 
 type Client struct {
@@ -26,65 +35,234 @@ type Client struct {
 }
 
 func New(now func() time.Time) *Client {
-	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second}, Now: now}
+	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second, CheckRedirect: noRedirect}, Now: now}
 }
 
-func origin(portal string) (string, error) {
-	u, err := url.Parse(portal)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return "", ErrOrigin
-	}
-	if u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname())) {
-		return "", ErrOrigin
-	}
-	return u.Scheme + "://" + u.Host, nil
-}
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-func loopback(host string) bool {
-	return host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".test")
-}
+func origin(portal string) (string, error) { return link.Origin(portal) }
 
-func (c *Client) get(ctx context.Context, portal, path string, signer sign.Signer) ([]byte, error) {
-	o, err := origin(portal)
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o+path, nil)
-	if err != nil {
-		return nil, ErrOrigin
-	}
-	req.Header.Set("Accept", "application/json")
-	if signer != nil {
-		sign.SignRequest(req, signer, nil, c.Now())
-	}
+func (c *Client) do(req *http.Request) (*http.Response, error) {
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, ErrFetch
 	}
-	defer res.Body.Close()
-	if res.StatusCode == http.StatusNotFound && signer != nil {
-		return nil, nil
-	}
-	if res.StatusCode != http.StatusOK {
-		return nil, ErrStatus
-	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, bundle.MaxEnvelope+1))
+	return res, nil
+}
+
+func readCapped(r io.Reader, limit int64) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, ErrFetch
 	}
-	if len(raw) > bundle.MaxEnvelope {
+	if int64(len(raw)) > limit {
 		return nil, ErrTooLarge
 	}
 	return raw, nil
 }
 
-func (c *Client) Bundle(ctx context.Context, portal string) ([]byte, error) {
-	return c.get(ctx, portal, bundle.PathBundle, nil)
+func refusal(res *http.Response) error {
+	body, _ := readCapped(res.Body, ingest.MaxAnswer)
+	ans, err := ingest.DecodeAnswer(res.StatusCode, body)
+	if err == nil {
+		switch ans.Error {
+		case ingest.KindMerged:
+			return link.ErrMerged
+		case ingest.KindDeleted:
+			return link.ErrDeleted
+		case ingest.KindRateLimited, ingest.KindUnavailable:
+			return &link.Busy{After: max(ans.RetryAfter, retryHeader(res.Header))}
+		}
+		return ErrStatus
+	}
+	switch res.StatusCode {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return &link.Busy{After: retryHeader(res.Header)}
+	case http.StatusConflict:
+		return link.ErrMerged
+	case http.StatusGone:
+		return link.ErrDeleted
+	}
+	return ErrStatus
+}
+
+func retryHeader(h http.Header) time.Duration {
+	v := h.Get("Retry-After")
+	if v == "" || len(v) > 7 {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return time.Duration(min(n, ingest.MaxRetryAfter)) * time.Second
+}
+
+func (c *Client) get(ctx context.Context, portal, target string, signer sign.Signer, readCtx bool) ([]byte, int, error) {
+	o, err := origin(portal)
+	if err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o+target, nil)
+	if err != nil {
+		return nil, 0, ErrOrigin
+	}
+	req.Header.Set("Accept", "application/json")
+	if signer != nil {
+		if readCtx {
+			if err := export.SignRead(req, signer, c.Now()); err != nil {
+				return nil, 0, ErrFetch
+			}
+		} else {
+			sign.SignRequest(req, signer, nil, c.Now())
+		}
+	}
+	res, err := c.do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotModified, http.StatusNotFound:
+		return nil, res.StatusCode, nil
+	default:
+		return nil, res.StatusCode, refusal(res)
+	}
+	raw, err := readCapped(res.Body, bundle.MaxEnvelope)
+	return raw, res.StatusCode, err
+}
+
+func (c *Client) Bundle(ctx context.Context, portal string, since int64) ([]byte, error) {
+	target := bundle.PathBundle
+	if since > 0 {
+		target += "?since=" + strconv.FormatInt(since, 10)
+	}
+	raw, status, err := c.get(ctx, portal, target, nil, false)
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusNotFound:
+		return nil, ErrStatus
+	}
+	return raw, nil
 }
 
 func (c *Client) State(ctx context.Context, portal string, signer sign.Signer) ([]byte, error) {
 	if signer == nil {
 		return nil, ErrFetch
 	}
-	return c.get(ctx, portal, bundle.PathState(signer.ID()), signer)
+	raw, status, err := c.get(ctx, portal, bundle.PathState(signer.ID()), signer, false)
+	if err != nil || status != http.StatusOK {
+		return nil, err
+	}
+	return raw, nil
+}
+
+func (c *Client) ExportRead(ctx context.Context, portal string, signer sign.Signer) ([]byte, error) {
+	if signer == nil {
+		return nil, ErrFetch
+	}
+	raw, status, err := c.get(ctx, portal, export.Path(signer.ID()), signer, true)
+	if err != nil || status != http.StatusOK {
+		return nil, err
+	}
+	if len(raw) > export.MaxDocument {
+		return nil, ErrTooLarge
+	}
+	return raw, nil
+}
+
+func (c *Client) post(ctx context.Context, portal, target string, body []byte, signReq func(*http.Request)) error {
+	o, err := origin(portal)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o+target, bytes.NewReader(body))
+	if err != nil {
+		return ErrOrigin
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	signReq(req)
+	res, err := c.do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusAccepted {
+		return refusal(res)
+	}
+	raw, err := readCapped(res.Body, ingest.MaxAnswer)
+	if err != nil {
+		return err
+	}
+	if _, err := ingest.DecodeAnswer(res.StatusCode, raw); err != nil {
+		return ErrStatus
+	}
+	return nil
+}
+
+func (c *Client) Delete(ctx context.Context, portal string, signer sign.Signer) error {
+	if signer == nil {
+		return ErrFetch
+	}
+	return c.post(ctx, portal, ingest.PathDelete(signer.ID()), nil, func(r *http.Request) {
+		sign.SignRequest(r, signer, nil, c.Now())
+	})
+}
+
+func (c *Client) Export(ctx context.Context, portal string, signer sign.Signer, body []byte) error {
+	if signer == nil {
+		return ErrFetch
+	}
+	return c.post(ctx, portal, export.Path(signer.ID()), body, func(r *http.Request) {
+		sign.SignRequest(r, signer, body, c.Now())
+	})
+}
+
+func (c *Client) Merge(ctx context.Context, portal string, from, into sign.Signer, body []byte) error {
+	if from == nil || into == nil {
+		return ErrFetch
+	}
+	return c.post(ctx, portal, ingest.PathMerges, body, func(r *http.Request) {
+		sign.SignMerge(r, from, into, body, c.Now())
+	})
+}
+
+func (c *Client) Asset(ctx context.Context, a bundle.Asset, limit int64) ([]byte, error) {
+	if a.Size < 1 || a.Size > limit || len(a.SHA256) != sha256.Size*2 {
+		return nil, ErrTooLarge
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, ErrOrigin
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, ErrOrigin
+	}
+	res, err := c.do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, refusal(res)
+	}
+	if res.ContentLength > a.Size {
+		return nil, ErrAsset
+	}
+	raw, err := readCapped(res.Body, a.Size)
+	if err != nil {
+		if errors.Is(err, ErrTooLarge) {
+			return nil, ErrAsset
+		}
+		return nil, err
+	}
+	sum := sha256.Sum256(raw)
+	if int64(len(raw)) != a.Size || hex.EncodeToString(sum[:]) != a.SHA256 {
+		return nil, ErrAsset
+	}
+	return raw, nil
 }
