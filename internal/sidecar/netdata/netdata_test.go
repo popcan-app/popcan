@@ -1,0 +1,579 @@
+package netdata
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
+
+	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+func TestDirectAppGoesDirect(t *testing.T) {
+	w := newWorld(t, testConfig())
+	got, f := w.tcp(uidFree, "198.51.100.7:443", []byte("hello\n"))
+	if string(got) != "echo hello\n" || f.Exit != routing.ExitDirect || f.Package != "com.example.free" || f.UID != uidFree {
+		t.Fatalf("%q %+v", got, f)
+	}
+	if d := w.dialed(); !slices.Equal(d, []string{"tcp 198.51.100.7:443"}) {
+		t.Fatal(d)
+	}
+	if f.ReqSize != 6 || f.RespSize != 11 {
+		t.Fatal(f.ReqSize, f.RespSize)
+	}
+}
+
+func TestGuardRefusesProtectedDestinations(t *testing.T) {
+	w := newWorld(t, testConfig())
+	for _, dst := range []string{
+		"127.0.0.1:7300", "[::1]:7300", "169.254.169.254:80", egressAddr, "172.30.1.5:443", "172.17.0.2:5555",
+		"[::ffff:127.0.0.1]:7300", "[fe80::1]:80", "0.0.0.0:80", "224.0.0.1:80",
+	} {
+		for _, uid := range []int{uidFree, uidBank} {
+			got, f := w.tcp(uid, dst, []byte("GET / HTTP/1.1\r\nHost: free.example\r\n\r\n"))
+			if len(got) != 0 || f.Exit != routing.ExitBlock || f.Reason != ReasonSelf {
+				t.Fatalf("%s uid %d: %q %+v", dst, uid, got, f)
+			}
+		}
+	}
+	if d := w.dialed(); len(d) != 0 {
+		t.Fatalf("dialled %v", d)
+	}
+}
+
+func TestUnknownUIDBlockedWhilePolicyExists(t *testing.T) {
+	w := newWorld(t, testConfig())
+	for _, uid := range []int{-1, 10999, 20999, 1000} {
+		got, f := w.tcp(uid, "198.51.100.7:443", []byte("x\n"))
+		if len(got) != 0 || f.Exit != routing.ExitBlock || f.Reason != netplan.ReasonUID {
+			t.Fatalf("uid %d: %+v", uid, f)
+		}
+	}
+	if d := w.dialed(); len(d) != 0 {
+		t.Fatal(d)
+	}
+	cfg := testConfig()
+	cfg.Apps = nil
+	cfg.Rules.Rules = cfg.Rules.Rules[1:]
+	w2 := newWorld(t, cfg)
+	if _, f := w2.tcp(-1, "198.51.100.7:443", []byte("x\n")); f.Exit != routing.ExitDirect {
+		t.Fatalf("no app policy: %+v", f)
+	}
+	w2.p.flushMisses()
+	if !w2.has(func(e traffic.Event) bool { return e.Miss != nil && e.Miss.Kind == "owner" }) {
+		t.Fatal("owner miss not reported")
+	}
+}
+
+func TestExitThroughEgress(t *testing.T) {
+	w := newWorld(t, testConfig())
+	got, f := w.tcp(uidBank, "[2001:db8::7]:443", []byte("hello\n"))
+	if string(got) != "echo hello\n" || f.Exit != "wg-home" || f.Rule != "bank" {
+		t.Fatalf("%q %+v", got, f)
+	}
+	c := w.connects()
+	if len(c) != 1 || c[0].target != "[2001:db8::7]:443" || c[0].exit != "wg-home" || c[0].auth != "Bearer "+token {
+		t.Fatalf("%+v", c)
+	}
+	if d := w.dialed(); !slices.Equal(d, []string{"tcp " + egressAddr}) {
+		t.Fatal(d)
+	}
+}
+
+func TestKillSwitch(t *testing.T) {
+	cases := []struct {
+		kill   bool
+		status int
+		reason string
+		exit   string
+	}{
+		{true, http.StatusServiceUnavailable, netplan.ReasonDown, routing.ExitBlock},
+		{true, http.StatusForbidden, netplan.ReasonExit, routing.ExitBlock},
+		{false, http.StatusServiceUnavailable, netplan.ReasonDown, routing.ExitDirect},
+		{false, http.StatusForbidden, netplan.ReasonExit, routing.ExitDirect},
+		{false, http.StatusForbidden, netplan.ReasonToken, routing.ExitBlock},
+		{false, http.StatusBadGateway, netplan.ReasonDial, routing.ExitBlock},
+		{false, http.StatusServiceUnavailable, netplan.ReasonBusy, routing.ExitBlock},
+		{false, http.StatusBadRequest, "something-else", routing.ExitBlock},
+	}
+	for _, c := range cases {
+		cfg := testConfig()
+		cfg.KillSwitch = c.kill
+		w := newWorld(t, cfg)
+		w.reply = egressReply{status: c.status, reason: c.reason}
+		got, f := w.tcp(uidBank, "198.51.100.7:443", []byte("hello\n"))
+		if f.Exit != c.exit {
+			t.Fatalf("%+v: %+v", c, f)
+		}
+		direct := slices.Contains(w.dialed(), "tcp 198.51.100.7:443")
+		if direct != (c.exit == routing.ExitDirect) || (c.exit == routing.ExitBlock) != (len(got) == 0) {
+			t.Fatalf("%+v: direct %v got %q", c, direct, got)
+		}
+		q := query(t, "bank.example", traffic.DNSTypeA)
+		w.as(uidBank, "")
+		h, _ := parseReply(t, w.p.answer(t.Context(), dnsRoute, q, netip.AddrPort{}, netip.AddrPort{}, false))
+		want := dnsmessage.RCodeSuccess
+		if c.exit == routing.ExitBlock {
+			want = dnsmessage.RCodeRefused
+		}
+		if h.RCode != want {
+			t.Fatalf("%+v: dns %v", c, h.RCode)
+		}
+	}
+}
+
+func TestEgressUnreachableNeverFallsBack(t *testing.T) {
+	cfg := testConfig()
+	cfg.KillSwitch = false
+	cfg.Egress.Addr = "192.0.2.99:7320"
+	w := newWorld(t, cfg)
+	if _, f := w.tcp(uidBank, "198.51.100.7:443", []byte("x\n")); f.Exit != routing.ExitBlock || f.Reason != reasonEgress {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func clientHello(t *testing.T, sni string) []byte {
+	t.Helper()
+	a, b := net.Pipe()
+	go func() {
+		c := tls.Client(a, &tls.Config{ServerName: sni, MinVersion: tls.VersionTLS12})
+		_ = c.HandshakeContext(context.Background())
+		_ = a.Close()
+	}()
+	buf := make([]byte, 16<<10)
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	n, err := b.Read(buf)
+	_ = b.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf[:n]
+}
+
+func TestDomainRulesFromSNIHostAndLookups(t *testing.T) {
+	w := newWorld(t, testConfig())
+	got, f := w.tcp(uidFree, "198.51.100.40:443", clientHello(t, "tracker.ads.example"))
+	if len(got) != 0 || f.Exit != routing.ExitBlock || f.Host != "tracker.ads.example" || f.Rule != "ads" {
+		t.Fatalf("sni: %+v", f)
+	}
+	_, f = w.tcp(uidFree, "198.51.100.40:80", []byte("GET / HTTP/1.1\r\nHost: Tracker.Ads.Example\r\n\r\n"))
+	if f.Exit != routing.ExitBlock || f.Rule != "ads" {
+		t.Fatalf("host: %+v", f)
+	}
+	_, f = w.tcp(uidFree, "198.51.100.40:443", []byte("\x00\x01binary\n"))
+	if f.Exit != routing.ExitDirect || f.Host != "" {
+		t.Fatalf("no name yet: %+v", f)
+	}
+	w.as(uidFree, "")
+	h, addrs := parseReply(t, w.p.answer(t.Context(), dnsRoute, query(t, "tracker.ads.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
+	if h.RCode != dnsmessage.RCodeRefused || len(addrs) != 0 {
+		t.Fatalf("route dns for a blocked domain: %v", h.RCode)
+	}
+	w.p.names.put(nameKey{uidFree, netip.MustParseAddr("198.51.100.40")}, "tracker.ads.example", noon.Add(time.Minute))
+	_, f = w.tcp(uidFree, "198.51.100.40:443", []byte("\x00\x01binary\n"))
+	if f.Exit != routing.ExitBlock || f.Host != "tracker.ads.example" {
+		t.Fatalf("cached name: %+v", f)
+	}
+	_, f = w.tcp(uidShop, "198.51.100.40:443", []byte("\x00\x01binary\n"))
+	if f.Exit != routing.ExitDirect {
+		t.Fatalf("another uid must not see the name: %+v", f)
+	}
+}
+
+func TestRouteDNS(t *testing.T) {
+	w := newWorld(t, testConfig())
+	ask := func(uid int, name string, qtype uint16) (dnsmessage.Header, []netip.Addr) {
+		w.as(uid, "")
+		return parseReply(t, w.p.answer(t.Context(), dnsRoute, query(t, name, qtype), netip.AddrPort{}, netip.AddrPort{}, false))
+	}
+	if h, _ := ask(uidBlocked, "free.example", traffic.DNSTypeA); h.RCode != dnsmessage.RCodeRefused {
+		t.Fatal("blocked app resolved", h.RCode)
+	}
+	if h, _ := ask(-1, "free.example", traffic.DNSTypeA); h.RCode != dnsmessage.RCodeRefused {
+		t.Fatal("unknown uid resolved", h.RCode)
+	}
+	if d := w.dialed(); len(d) != 0 {
+		t.Fatal(d)
+	}
+	h, addrs := ask(uidBank, "bank.example", traffic.DNSTypeA)
+	if h.RCode != dnsmessage.RCodeSuccess || h.ID != 0x4242 || len(addrs) != 1 {
+		t.Fatal(h, addrs)
+	}
+	if c := w.connects(); len(c) != 1 || c[0].target != exitDNSSrv || c[0].exit != "wg-home" {
+		t.Fatalf("exit dns not over egress: %+v", c)
+	}
+	if d := w.dialed(); slices.Contains(d, "udp "+resolver) {
+		t.Fatal("exit lookup used the direct resolver")
+	}
+	if n, ok := w.p.names.get(nameKey{uidBank, addrs[0]}, noon); !ok || n != "bank.example" {
+		t.Fatal("name not cached", n)
+	}
+	if h, addrs := ask(uidBank, "bank.example", traffic.DNSTypeAAAA); h.RCode != dnsmessage.RCodeSuccess || len(addrs) != 0 || len(w.connects()) != 0 {
+		t.Fatal("AAAA through an exit", h.RCode)
+	}
+	if h, addrs := ask(uidFree, "free.example", traffic.DNSTypeA); h.RCode != dnsmessage.RCodeSuccess || len(addrs) != 1 {
+		t.Fatal("direct lookup", h.RCode)
+	}
+	if d := w.dialed(); !slices.Equal(d, []string{"udp " + resolver}) {
+		t.Fatal(d)
+	}
+	ev := w.dnsEvents()
+	if len(ev) != 5 || ev[0].Exit != routing.ExitBlock || ev[0].Package != "com.example.blocked" || ev[1].UID != -1 || ev[2].Exit != "wg-home" {
+		t.Fatalf("%+v", ev)
+	}
+
+	cfg := testConfig()
+	cfg.DNS.VPNDNS = false
+	w2 := newWorld(t, cfg)
+	w2.as(uidBank, "")
+	if h, _ := parseReply(t, w2.p.answer(t.Context(), dnsRoute, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false)); h.RCode != dnsmessage.RCodeSuccess {
+		t.Fatal(h.RCode)
+	}
+	if len(w2.connects()) != 0 || !slices.Equal(w2.dialed(), []string{"udp " + resolver}) {
+		t.Fatal("vpnDns off must use the owner's resolver")
+	}
+}
+
+func TestSteeringNeverDecides(t *testing.T) {
+	w := newWorld(t, testConfig())
+	for _, uid := range []int{uidBlocked, uidBank, -1} {
+		w.as(uid, "")
+		h, addrs := parseReply(t, w.p.answer(t.Context(), dnsSteer, query(t, "bank.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
+		if h.RCode != dnsmessage.RCodeSuccess || len(addrs) != 1 {
+			t.Fatal(uid, h.RCode)
+		}
+	}
+	if len(w.connects()) != 0 {
+		t.Fatal("steering used an exit")
+	}
+}
+
+func TestBlocklistsAndAllow(t *testing.T) {
+	cfg := testConfig()
+	body := []byte("ads.example\ntracker.example\n")
+	cfg.DNS.Blocklists = []netplan.BlocklistRef{{ID: "ads", SHA256: sha(body)}}
+	cfg.DNS.Allow = []string{"ok.tracker.example"}
+	w := newWorld(t, cfg)
+	if err := w.p.PutBlocklist(netplan.BlocklistRef{ID: "ads", SHA256: strings.Repeat("0", 64)}, body); !errors.Is(err, ErrBlocklist) {
+		t.Fatal("hash mismatch accepted")
+	}
+	if err := w.p.PutBlocklist(netplan.BlocklistRef{ID: "porn", SHA256: sha(body)}, body); err == nil {
+		t.Fatal("unknown list accepted")
+	}
+	if err := w.p.PutBlocklist(netplan.BlocklistRef{ID: "ads", SHA256: sha([]byte("a b\n"))}, []byte("a b\n")); err == nil {
+		t.Fatal("bad domain accepted")
+	}
+	w.as(uidFree, "")
+	if h, _ := parseReply(t, w.p.answer(t.Context(), dnsSteer, query(t, "x.ads.example", traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false)); h.RCode != dnsmessage.RCodeSuccess {
+		t.Fatal("list missing must not block", h.RCode)
+	}
+	if err := w.p.PutBlocklist(netplan.BlocklistRef{ID: "ads", SHA256: sha(body)}, body); err != nil {
+		t.Fatal(err)
+	}
+	if st := w.p.State(); len(st.Blocklists) != 1 || st.Blocklists[0].SHA256 != sha(body) {
+		t.Fatal(st)
+	}
+	for _, kind := range []dnsKind{dnsSteer, dnsRoute} {
+		for name, want := range map[string]dnsmessage.RCode{
+			"x.ads.example": dnsmessage.RCodeNameError, "ads.example": dnsmessage.RCodeNameError,
+			"badads.example": dnsmessage.RCodeSuccess, "ok.tracker.example": dnsmessage.RCodeSuccess,
+			"a.ok.tracker.example": dnsmessage.RCodeSuccess, "tracker.example": dnsmessage.RCodeNameError,
+		} {
+			h, _ := parseReply(t, w.p.answer(t.Context(), kind, query(t, name, traffic.DNSTypeA), netip.AddrPort{}, netip.AddrPort{}, false))
+			if h.RCode != want {
+				t.Fatalf("%d %s: %v", kind, name, h.RCode)
+			}
+		}
+	}
+}
+
+func TestHostileDNS(t *testing.T) {
+	w := newWorld(t, testConfig())
+	w.as(uidFree, "")
+	ok := query(t, "free.example", traffic.DNSTypeA)
+	resp := bytes.Clone(ok)
+	resp[2] |= 0x80
+	two := bytes.Clone(ok)
+	two[5] = 2
+	big := append(bytes.Clone(ok), make([]byte, 600)...)
+	for name, msg := range map[string][]byte{"empty": nil, "short": ok[:5], "response": resp, "two questions": two, "oversized udp": big, "garbage": []byte(strings.Repeat("\xff", 40))} {
+		for _, kind := range []dnsKind{dnsSteer, dnsRoute} {
+			if out := w.p.answer(t.Context(), kind, msg, netip.AddrPort{}, netip.AddrPort{}, false); out != nil {
+				t.Fatalf("%s answered", name)
+			}
+		}
+	}
+	if len(w.dialed()) != 0 {
+		t.Fatal("hostile query reached an upstream")
+	}
+	w.answers["huge.example"] = netip.MustParseAddr("198.51.100.1")
+	if out := w.p.answer(t.Context(), dnsSteer, big[:len(ok)], netip.AddrPort{}, netip.AddrPort{}, true); out == nil {
+		t.Fatal("tcp query not answered")
+	}
+}
+
+func TestHostileUpstream(t *testing.T) {
+	w := newWorld(t, testConfig())
+	st := w.p.cur.Load()
+	q := traffic.DNSQuestion{ID: 1, Name: "free.example", Type: traffic.DNSTypeA, Class: 1}
+	for name, srv := range map[string]func(net.Conn){
+		"wrong id": func(c net.Conn) {
+			buf := make([]byte, 512)
+			n, _ := c.Read(buf)
+			out := bytes.Clone(buf[:n])
+			out[2] |= 0x80
+			out[0]++
+			_, _ = c.Write(out)
+		},
+		"silence": func(c net.Conn) { buf := make([]byte, 512); _, _ = c.Read(buf) },
+		"huge":    func(c net.Conn) { buf := make([]byte, 512); _, _ = c.Read(buf); _, _ = c.Write(make([]byte, 513)) },
+	} {
+		p := New(Options{Dial: func(context.Context, string, string) (net.Conn, error) {
+			a, b := net.Pipe()
+			go func() { srv(b); _ = b.Close() }()
+			return a, nil
+		}, Timeout: 200 * time.Millisecond})
+		if _, err := p.plain(t.Context(), netip.MustParseAddrPort(resolver), q); err == nil {
+			t.Fatal(name, "accepted")
+		}
+		_ = p.Close()
+	}
+	_ = st
+}
+
+func TestApplyStaleAndInvalid(t *testing.T) {
+	w := newWorld(t, netplan.Sidecar{})
+	if st := w.p.State(); st.Generation != 0 {
+		t.Fatal(st)
+	}
+	cfg := testConfig()
+	cfg.Listeners = freePorts(t)
+	cfg.Generation = 5
+	if a, err := w.p.Apply(cfg); err != nil || a.Generation != 5 {
+		t.Fatal(a, err)
+	}
+	if _, err := w.p.Apply(cfg); err != nil {
+		t.Fatal("same generation must re-apply", err)
+	}
+	cfg.Generation = 4
+	if _, err := w.p.Apply(cfg); !errors.Is(err, netplan.ErrStale) {
+		t.Fatal(err)
+	}
+	bad := testConfig()
+	bad.Generation = 9
+	bad.Listeners.DNS = bad.Listeners.RouteDNS
+	if _, err := w.p.Apply(bad); !errors.Is(err, netplan.ErrConfig) {
+		t.Fatal(err)
+	}
+	if w.p.State().Generation != 5 {
+		t.Fatal("invalid config replaced the applied one")
+	}
+}
+
+func TestRealListeners(t *testing.T) {
+	w := newWorld(t, testConfig())
+	ports := w.p.State().Listeners
+	w.as(uidBlocked, "169.254.169.254:80")
+	c, err := net.Dial("udp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(ports.RouteDNS)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = c.Write(query(t, "free.example", traffic.DNSTypeA))
+	buf := make([]byte, 512)
+	n, err := c.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := parseReply(t, buf[:n]); h.RCode != dnsmessage.RCodeRefused {
+		t.Fatal(h.RCode)
+	}
+	tc, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(ports.RouteDNS)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tc.Close()
+	_ = tc.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = tc.Write(frame(query(t, "free.example", traffic.DNSTypeA)))
+	hdr := make([]byte, 2)
+	if _, err := tc.Read(hdr); err != nil {
+		t.Fatal(err)
+	}
+	tcp, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(ports.TCP)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = tcp.SetDeadline(time.Now().Add(5 * time.Second))
+	if n, _ := tcp.Read(buf); n != 0 {
+		t.Fatal("guarded destination answered")
+	}
+	_ = tcp.Close()
+	if !w.has(func(e traffic.Event) bool { return e.Health != nil && e.Health.Part == "dns-route" && e.Health.Up }) {
+		t.Fatal("no listener health")
+	}
+}
+
+func TestDecrypt(t *testing.T) {
+	cert, key, err := traffic.NewCA("Popcan test CA", func() time.Time { return noon })
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig()
+	cfg.Mitm = netplan.Mitm{
+		CertPEM: cert, KeyPEM: key,
+		Apps: []netplan.Decrypt{
+			{Package: "com.example.free", Mode: traffic.Always},
+			{Package: "com.example.shop", Mode: traffic.Task},
+			{Package: "com.example.bank", Mode: traffic.Task},
+			{Package: "com.example.shared.a", Mode: traffic.Always},
+		},
+		Windows: []netplan.Window{{Package: "com.example.shop", Until: noon.Add(time.Minute)}, {Package: "com.example.bank", Until: noon.Add(-time.Second)}},
+		Pins:    []netplan.Pin{{Package: "com.example.free", Host: "pinned.example"}},
+	}
+	w := newWorld(t, cfg)
+	st := w.p.cur.Load()
+	pk := func(uid int) []string { p, _ := st.ix.Packages(uid); return p }
+	for _, c := range []struct {
+		uid    int
+		host   string
+		want   bool
+		reason string
+	}{
+		{uidFree, "a.example", true, "always"},
+		{uidFree, "pinned.example", false, "pinned"},
+		{uidShop, "a.example", true, "window"},
+		{uidBank, "a.example", false, "no-window"},
+		{uidBlocked, "a.example", false, "policy"},
+		{uidShared, "a.example", false, "policy"},
+		{-1, "a.example", false, "uid"},
+	} {
+		d := w.p.decrypt(st, pk(c.uid), c.host)
+		if d.Decrypt != c.want || d.Reason != c.reason {
+			t.Fatalf("%+v: %+v", c, d)
+		}
+	}
+	w.p.pinning.Alert("d1", "com.example.free", "learned.example", 48)
+	w.p.pinning.Alert("d1", "com.example.free", "learned.example", 48)
+	if d := w.p.decrypt(st, pk(uidFree), "learned.example"); d.Decrypt {
+		t.Fatal("decrypting a host that pinned")
+	}
+	if d := newWorld(t, testConfig()).p.decrypt(st2(t), []string{"com.example.free"}, "a.example"); d.Decrypt {
+		t.Fatal("decrypt without a CA")
+	}
+}
+
+func st2(t *testing.T) *state {
+	t.Helper()
+	cfg := testConfig()
+	return &state{cfg: &cfg, ix: netplan.NewIndex(&cfg), decrypt: map[string]traffic.Mode{"com.example.free": traffic.Always}}
+}
+
+func TestMitmGuard(t *testing.T) {
+	w := newWorld(t, testConfig())
+	w.as(uidFree, "169.254.169.254:80")
+	app, side := net.Pipe()
+	done := make(chan struct{})
+	go func() { defer close(done); w.p.handleMitm(side) }()
+	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = app.Write([]byte("GET / HTTP/1.1\r\nHost: free.example\r\n\r\n"))
+	buf := make([]byte, 64)
+	if n, _ := app.Read(buf); n != 0 {
+		t.Fatal("guarded mitm upstream answered")
+	}
+	_ = app.Close()
+	<-done
+	fl := w.flows()
+	if len(fl) != 1 || fl[0].Exit != routing.ExitBlock || !strings.HasPrefix(fl[0].Reason, ReasonSelf) || len(w.dialed()) != 0 {
+		t.Fatalf("%+v", fl)
+	}
+	w.as(uidFree, "198.51.100.7:80")
+	app, side = net.Pipe()
+	done = make(chan struct{})
+	go func() { defer close(done); w.p.handleMitm(side) }()
+	_ = app.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = app.Write([]byte("GET / HTTP/1.1\r\nHost: free.example\r\n\r\n"))
+	n, _ := app.Read(buf)
+	_ = app.Close()
+	<-done
+	if !bytes.HasPrefix(buf[:n], []byte("echo GET")) {
+		t.Fatalf("%q", buf[:n])
+	}
+}
+
+func TestProcOwner(t *testing.T) {
+	tcp := `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0F02000A:D431 0C6433C6:01BB 01 00000000:00000000 00:00000000 00000000 10101        0 1 1 0000000000000000 100 0 0 10 0
+   1: 0100007F:1C8E 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 2 1 0000000000000000 100 0 0 10 0
+`
+	peer := netip.MustParseAddrPort("10.0.2.15:54321")
+	dst := netip.MustParseAddrPort("198.51.100.12:443")
+	if uid, ok := procOwner(strings.NewReader(tcp), peer, dst); !ok || uid != uidBank {
+		t.Fatal(uid, ok)
+	}
+	if _, ok := procOwner(strings.NewReader(tcp), peer, netip.MustParseAddrPort("198.51.100.12:80")); ok {
+		t.Fatal("wrong remote matched")
+	}
+	udp6 := `  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 00000000000000000000000000000000:D431 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000 10102        0 3 2 0000000000000000 0
+`
+	if uid, ok := procOwner(strings.NewReader(udp6), peer, netip.AddrPort{}); !ok || uid != uidBlocked {
+		t.Fatal(uid, ok)
+	}
+	for _, bad := range []string{"", "x\n0: zz:zz", "h\n 0: 0F02000A:D431 0C6433C6:01BB 01 0 0 0 notanumber"} {
+		if _, ok := procOwner(strings.NewReader(bad), peer, dst); ok {
+			t.Fatal("bad proc accepted")
+		}
+	}
+	o := newSysOwners(func() time.Time { return noon }, t.TempDir())
+	if _, ok := o.TCP(peer, dst); ok {
+		t.Fatal("missing proc matched")
+	}
+	if uid, ok := validUID(overflowUID, true); ok || uid != -1 {
+		t.Fatal("overflow uid accepted")
+	}
+}
+
+func TestDiagWire(t *testing.T) {
+	peer := netip.MustParseAddrPort("10.0.2.15:54321")
+	dst := netip.MustParseAddrPort("198.51.100.12:443")
+	req := diagRequest(6, peer, dst, false, 7)
+	if len(req) != diagReqLen || req[16] != 2 || req[17] != 6 || req[24] != 0xd4 || req[25] != 0x31 || req[28] != 10 {
+		t.Fatalf("% x", req)
+	}
+	msg := make([]byte, 16+72)
+	binary.NativeEndian.PutUint32(msg[0:], uint32(len(msg)))
+	binary.NativeEndian.PutUint16(msg[4:], 20)
+	binary.NativeEndian.PutUint32(msg[8:], 7)
+	msg[16] = 2
+	msg[20], msg[21] = 0xd4, 0x31
+	copy(msg[24:], []byte{10, 0, 2, 15})
+	binary.NativeEndian.PutUint32(msg[diagMsgUID:], uidShop)
+	if uid, res := diagParse(msg, 7, peer); res != diagFound || uid != uidShop {
+		t.Fatal(uid, res)
+	}
+	if _, res := diagParse(msg, 8, peer); res == diagFound {
+		t.Fatal("other sequence matched")
+	}
+	if _, res := diagParse(msg, 7, netip.MustParseAddrPort("10.0.2.15:1")); res == diagFound {
+		t.Fatal("other port matched")
+	}
+	for _, n := range []int{0, 5, 16, 40} {
+		if _, res := diagParse(msg[:n], 7, peer); res == diagFound {
+			t.Fatal("truncated message matched")
+		}
+	}
+}

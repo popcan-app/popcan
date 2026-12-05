@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/sidecar/netdata"
 )
 
 const (
@@ -60,6 +62,9 @@ func Run(ctx context.Context, cfg Config, d Dialer, log *slog.Logger) error {
 		return err
 	}
 	s := &Server{Token: tok, Dialer: d, Log: log}
+	plane := netdata.New(netdata.Options{Emit: s.Emit, Log: log})
+	defer plane.Close()
+	s.Net = plane
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {

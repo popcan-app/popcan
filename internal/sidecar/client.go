@@ -15,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/netplan"
 )
 
 const MinTokenLen = 32
@@ -111,6 +112,8 @@ func statusErr(status int, data []byte) error {
 	switch {
 	case status == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case status == http.StatusConflict && e.Error.Code == "stale":
+		return netplan.ErrStale
 	case e.Error.Code == "peer_mismatch" && status == http.StatusBadGateway:
 		return ErrPeer
 	case e.Error.Code == "busy" && status == http.StatusServiceUnavailable:
