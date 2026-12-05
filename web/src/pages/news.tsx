@@ -43,7 +43,7 @@ const labels: NewsLabels = {
 
 export default function Page() {
   const [filter, setFilter] = useState<NewsFilter>("all")
-  const q = useQuery(`link-news-${filter}`, () => linkNews({ filter }), 60_000)
+  const q = useQuery(`link-news-${filter}`, () => linkNews({ filter, locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
   const now = useNow(60_000)
   const [selected, setSelected] = useState<string>()

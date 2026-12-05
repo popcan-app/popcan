@@ -151,10 +151,9 @@ func rankProvider(p bundle.Provider, locale, base, primary string) rankedProvide
 		Slug: p.Slug, Region: p.Region,
 		Name:        field(p.Texts, locale, p.Slug, func(t bundle.ProviderText) string { return t.Name }),
 		Description: field(p.Texts, locale, "", func(t bundle.ProviderText) string { return t.Description }),
-		PromoTitle:  field(p.Texts, locale, "", func(t bundle.ProviderText) string { return t.PromoTitle }),
-		PromoText:   field(p.Texts, locale, "", func(t bundle.ProviderText) string { return t.PromoText }),
 		Badges:      nonNil(p.Badges), PromoCode: p.PromoCode, Locations: []string{}, Plans: []LinkHostingPlan{},
 	}
+	out.PromoTitle, out.PromoText = promo(p.Texts, locale)
 	if p.Logo != nil {
 		out.Logo = AssetPath(p.Logo.SHA256)
 	}
@@ -195,4 +194,12 @@ func nonNil(v []string) []string {
 		return []string{}
 	}
 	return slices.Clone(v)
+}
+
+func promo(m map[string]bundle.ProviderText, locale string) (title, text string) {
+	if t, ok := m[locale]; ok && (t.PromoTitle != "" || t.PromoText != "") {
+		return t.PromoTitle, t.PromoText
+	}
+	t := m[fallbackLocale]
+	return t.PromoTitle, t.PromoText
 }

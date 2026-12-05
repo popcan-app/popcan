@@ -169,7 +169,7 @@ function ProviderCard({
           className={cn(disabled && "opacity-55")}
           actions={promoActions}
         >
-          {promo.text}
+          {promo.text && <span className="whitespace-pre-line">{promo.text}</span>}
         </Callout>
       )}
       {children && <div className={cn("grid min-w-0", disabled && "opacity-55")}>{children}</div>}

@@ -3541,8 +3541,8 @@ export function linkAsset(params: { sha256: string }, options?: RequestOptions):
 }
 
 /** Hosting providers and plans from popcan.app */
-export function linkHosting(params: { sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
-  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "sort": params.sort }, undefined, options)
+export function linkHosting(params: { locale?: string; sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
+  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "locale": params.locale, "sort": params.sort }, undefined, options)
 }
 
 /** Ask popcan.app to delete this server's ID and its data */
@@ -3566,8 +3566,8 @@ export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions):
 }
 
 /** News from popcan.app, pinned first, newest first */
-export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" | "release" | "image" | "tip" | "product" } = {}, options?: RequestOptions): Promise<LinkNews> {
-  return request<LinkNews>("GET", `/api/v1/link/news`, { "filter": params.filter }, undefined, options)
+export function linkNews(params: { locale?: string; filter?: "all" | "unread" | "info" | "warning" | "critical" | "release" | "image" | "tip" | "product" } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale, "filter": params.filter }, undefined, options)
 }
 
 /** Mark a news item read */

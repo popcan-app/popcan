@@ -379,3 +379,24 @@ func TestBusyGatesEveryCall(t *testing.T) {
 		t.Fatalf("status %+v", s)
 	}
 }
+
+func TestHostingPromoFallsBackAsOne(t *testing.T) {
+	p := bundle.Provider{Slug: "zeta", Texts: map[string]bundle.ProviderText{
+		"en":    {PromoTitle: "First month free", PromoText: "Use the code at checkout."},
+		"pt-BR": {PromoTitle: "Primeiro mês grátis"},
+		"de":    {PromoText: "Nur für neue Konten."},
+		"fr":    {Name: "Zeta FR"},
+	}}
+	for _, tc := range []struct{ locale, title, text string }{
+		{"en", "First month free", "Use the code at checkout."},
+		{"pt-BR", "Primeiro mês grátis", ""},
+		{"de", "", "Nur für neue Konten."},
+		{"fr", "First month free", "Use the code at checkout."},
+		{"es", "First month free", "Use the code at checkout."},
+	} {
+		got := rankProvider(p, tc.locale, "", "").p
+		if got.PromoTitle != tc.title || got.PromoText != tc.text {
+			t.Errorf("locale %q: %q / %q", tc.locale, got.PromoTitle, got.PromoText)
+		}
+	}
+}

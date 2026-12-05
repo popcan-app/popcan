@@ -20409,6 +20409,15 @@
           {
             "explode": false,
             "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
             "name": "sort",
             "schema": {
               "default": "popular",
@@ -20613,6 +20622,15 @@
       "get": {
         "operationId": "link-news",
         "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",
