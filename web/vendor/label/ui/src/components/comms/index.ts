@@ -111,7 +111,7 @@ export {
   type VoicemailPlayerProps,
 } from "./voicemail-player"
 export { AliasCard, aliasCardLabels, type AliasCardLabels, type AliasCardProps } from "./alias-card"
-export { checkAliasDraft, clampStep, formatCountdown, type AliasDraftError } from "./cards-format"
+export { checkAliasDraft, formatCountdown, type AliasDraftError } from "./cards-format"
 export { CodeCard, codeCardLabels, type CodeCardLabels, type CodeCardProps } from "./code-card"
 export {
   LineSettings,

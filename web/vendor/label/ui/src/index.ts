@@ -36,6 +36,16 @@ export { LoadError, type LoadErrorProps } from "./components/load-error"
 export { Meter, Progress, type MeterProps, type MeterTone, type ProgressProps } from "./components/meter"
 export { Skeleton, type SkeletonProps } from "./components/skeleton"
 export { StatusDot, type Status, type StatusDotProps } from "./components/status-dot"
+export {
+  clampStep,
+  maxSteps,
+  StepTrack,
+  stepTrackLabels,
+  type StepTrackLabels,
+  type StepTrackProps,
+  type StepTrackStep,
+  type StepTrackVariant,
+} from "./components/step-track"
 export { Chip, Pill, Tag, tagVariants, type ChipProps, type PillProps, type TagProps } from "./components/tag"
 export {
   AlertDialog,
@@ -194,6 +204,15 @@ export {
   type PermissionsDeltaProps,
 } from "./components/permissions-delta"
 export { SectionHeading, type SectionHeadingProps, type SectionHeadingVariant } from "./components/section-heading"
+export { Panel, type PanelPadding, type PanelProps } from "./components/panel"
+export {
+  IconTile,
+  type IconTileProps,
+  type IconTileSize,
+  type IconTileTone,
+  type IconTileVariant,
+} from "./components/icon-tile"
+export { DeviceChip, deviceChipLabels, type DeviceChipLabels, type DeviceChipProps } from "./components/device-chip"
 export {
   Sheet,
   SheetClose,
@@ -225,12 +244,14 @@ export * from "./components/agent"
 export * from "./components/backups"
 export * from "./components/inbox"
 export * from "./components/engagement"
+export * from "./components/home"
 export * from "./components/widgets"
 export * from "./components/settings"
 export * from "./components/auth"
 export * from "./components/comms"
 export * from "./components/network"
 export * from "./components/portal"
+export * from "./components/wallet"
 export { alertDialogContentLabels, type AlertDialogContentLabels } from "./components/alert-dialog"
 export { appWindowLabels, type AppWindowLabels } from "./components/app-window"
 export { appearancePanelLabels, type AppearancePanelLabels } from "./components/appearance-panel"

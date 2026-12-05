@@ -117,3 +117,34 @@ export function ringDash(ratio: number, radius: number): { length: number; fille
   const clamped = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0
   return { length, filled: length * clamped }
 }
+
+export const maxStackedBars = 96
+export const maxStackedSeries = 8
+
+export interface StackedColumns {
+  totals: number[]
+  heights: number[][]
+}
+
+function stackValue(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? Math.min(value, 1e15) : 0
+}
+
+export function stackedColumns(
+  series: readonly (readonly number[])[],
+  maxBars = maxStackedBars,
+  maxSeries = maxStackedSeries,
+): StackedColumns {
+  const capBars = Math.max(0, Math.trunc(Number.isFinite(maxBars) ? Math.min(maxBars, maxStackedBars) : 0))
+  const capSeries = Math.max(0, Math.trunc(Number.isFinite(maxSeries) ? Math.min(maxSeries, maxStackedSeries) : 0))
+  const kept = series.slice(0, capSeries)
+  const count = Math.min(
+    capBars,
+    kept.reduce((most, values) => Math.max(most, values.length), 0),
+  )
+  const columns = Array.from({ length: count }, (_, bar) => kept.map((values) => stackValue(values[bar])))
+  const totals = columns.map((parts) => parts.reduce((sum, part) => sum + part, 0))
+  const top = totals.reduce((most, total) => Math.max(most, total), 0)
+  const heights = columns.map((parts) => parts.map((part) => (top > 0 ? Number(fmt((part / top) * 100)) : 0)))
+  return { totals, heights }
+}

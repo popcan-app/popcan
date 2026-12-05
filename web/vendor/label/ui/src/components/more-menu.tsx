@@ -28,6 +28,7 @@ export interface MoreMenuProps extends Omit<IconButtonProps, "children" | "onSel
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  onCloseAutoFocus?: DropdownMenuContentProps["onCloseAutoFocus"]
   children?: ReactNode
 }
 
@@ -42,6 +43,7 @@ function MoreMenu({
   open,
   defaultOpen,
   onOpenChange,
+  onCloseAutoFocus,
   size = "sm",
   variant = "ghost",
   children,
@@ -54,7 +56,7 @@ function MoreMenu({
           {icon}
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align}>
+      <DropdownMenuContent align={align} onCloseAutoFocus={onCloseAutoFocus}>
         {items.map((item, index) => (
           <Fragment key={item.id}>
             {item.separated && index > 0 && <DropdownMenuSeparator />}

@@ -169,6 +169,18 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
         />
       )
     case "chart":
+      if (block.kind === "stacked-bar")
+        return (
+          <WidgetChart
+            kind="stacked-bar"
+            series={block.series}
+            labels={block.labels}
+            label={block.label}
+            empty={block.empty}
+            startLabel={block.startLabel}
+            endLabel={block.endLabel}
+          />
+        )
       return (
         <WidgetChart
           kind={block.kind}

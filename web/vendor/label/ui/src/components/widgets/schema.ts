@@ -4,6 +4,7 @@ import type { Status } from "../status-dot"
 import type { WidgetAccent, WidgetTone } from "./accent"
 import type { WalletTone } from "./wallet-face"
 import type { WidgetSize } from "./widget-card"
+import type { WidgetChartKind, WidgetChartTone } from "./widget-chart"
 
 export const widgetSchemaVersion = 1
 
@@ -37,7 +38,9 @@ export const walletColors = every<AppColor>()([
 ])
 export const meterTones = every<MeterTone>()(["primary", "agent", "ok", "warn", "danger"])
 export const widgetButtonVariants = ["primary", "secondary", "brand", "agent", "danger", "ghost"] as const
-export const widgetChartKinds = ["line", "spark", "bar"] as const
+export const widgetValueChartKinds = ["line", "spark", "bar"] as const
+export const widgetChartKinds = every<WidgetChartKind>()(["line", "spark", "bar", "stacked-bar"])
+export const widgetChartTones = every<WidgetChartTone>()(["primary", "agent", "ok", "warn", "brand", "danger", "muted"])
 export const widgetStatVariants = ["widget", "tile"] as const
 export const widgetProgressVariants = ["ring", "mini"] as const
 export const widgetIcons = [
@@ -75,6 +78,8 @@ export const actionFieldKinds = ["text", "number", "select", "switch"] as const
 export type WidgetIconName = (typeof widgetIcons)[number]
 export type WidgetButtonVariant = (typeof widgetButtonVariants)[number]
 export type WidgetChartKindName = (typeof widgetChartKinds)[number]
+export type WidgetValueChartKindName = (typeof widgetValueChartKinds)[number]
+export type WidgetChartToneName = (typeof widgetChartTones)[number]
 
 export interface WidgetFieldOptionDef {
   value: string
@@ -155,15 +160,35 @@ export interface WidgetListBlock {
   mono?: boolean
 }
 
-export interface WidgetChartBlock {
+export interface WidgetValueChartBlock {
   type: "chart"
-  kind: WidgetChartKindName
+  kind: WidgetValueChartKindName
   values: number[]
   labels?: string[]
   label: string
   bleed?: boolean
   empty?: string
 }
+
+export interface WidgetChartSeriesDef {
+  id: string
+  label: string
+  tone?: WidgetChartToneName
+  values: number[]
+}
+
+export interface WidgetStackedChartBlock {
+  type: "chart"
+  kind: "stacked-bar"
+  series: WidgetChartSeriesDef[]
+  labels?: string[]
+  label: string
+  empty?: string
+  startLabel?: string
+  endLabel?: string
+}
+
+export type WidgetChartBlock = WidgetValueChartBlock | WidgetStackedChartBlock
 
 export interface WidgetQrDef {
   kind: "qr"

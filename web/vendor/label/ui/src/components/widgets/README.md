@@ -14,9 +14,10 @@ generate from.
 - The root carries `"version": 1`, an `id` and a `title`. Card options: `icon`, `accent`, `tone`, `size`,
   `hideHeader`, `flush`, `mono`, `maker`, `updatedAt` (epoch milliseconds).
 - `blocks` is a list discriminated by `type`: `text`, `stat` (optional `ring`), `progress`, `tier`, `list`, `chart`
-  (`kind` line, spark or bar), `code` (`kind` qr with `modules` as rows of `"0"`/`"1"`, or barcode with `bars`),
-  `image`, `button`, `row` (nested `blocks`), `divider`, `updated`, `caption`, `ring`, `cta`, `shortcuts`, `gallery`
-  and `wallet` (a pass without `version`).
+  (`kind` line, spark or bar with `values`; `kind` stacked-bar with `series` of `id`, `label`, `tone` from
+  `widgetChartTones` and non-negative `values`, plus `labels`, `startLabel` and `endLabel`), `code` (`kind` qr with
+  `modules` as rows of `"0"`/`"1"`, or barcode with `bars`), `image`, `button`, `row` (nested `blocks`), `divider`,
+  `updated`, `caption`, `ring`, `cta`, `shortcuts`, `gallery` and `wallet` (a pass without `version`).
 - Colours are never sent: accents, tones, statuses, wallet tones and app colours are the kit's enum names; icons are
   names from `widgetIcons`.
 - Buttons, calls to action, shortcuts and gallery items carry an `action` id, never code. A button or call to action
@@ -58,6 +59,8 @@ Guarantees:
   `name`) fails. Everything else degrades: an unknown, malformed or throwing block is dropped with an error and the
   rest of the widget renders; a bad optional field is dropped; a bad list item is dropped; duplicate item ids and
   field names keep the first.
+- A stacked-bar series value that is negative, non-finite or not a number becomes 0 with a `range` error, so the
+  series stay aligned bar for bar; a stacked-bar chart without a valid series is dropped.
 - Only known keys are read (own properties only) and the output is built from fresh object literals, so
   `__proto__`, `constructor` and other unknown keys never reach it.
 - Strings lose control, bidi embedding and override, isolate, mark and lone surrogate characters, then are cut at
@@ -77,6 +80,7 @@ Caps, exported from `parse.ts`:
 | `maxRowDepth`                           | 3      | rows nested inside rows                      |
 | `maxListItems`                          | 50     | list items                                   |
 | `maxChartPoints` / `maxChartLabelCount` | 512/24 | chart values and bar labels                  |
+| `maxChartBars` / `maxChartSeries`       | 96/8   | stacked bars (values and labels) and series  |
 | `maxQrSize`                             | 177    | QR rows and row length                       |
 | `maxBarcodeBars`                        | 1024   | barcode bar widths (each 0 to 8)             |
 | `maxShortcuts` / `maxGalleryItems`      | 8/24   | shortcuts and gallery items                  |

@@ -23,6 +23,12 @@ export {
   type DisplayText,
 } from "./inbox-format"
 export {
+  NotificationDetailHeader,
+  notificationDetailHeaderLabels,
+  type NotificationDetailHeaderLabels,
+  type NotificationDetailHeaderProps,
+} from "./notification-detail-header"
+export {
   NotificationRow,
   notificationRowLabels,
   type NotificationRowLabels,

@@ -61,6 +61,10 @@ export function selectionOf(rowIds: readonly string[], selected: readonly string
 export function toggleAll(rowIds: readonly string[], selected: readonly string[]): string[] {
   const onPage = new Set(rowIds)
   if (selectionOf(rowIds, selected) === true) return selected.filter((id) => !onPage.has(id))
+  return selectAll(rowIds, selected)
+}
+
+export function selectAll(rowIds: readonly string[], selected: readonly string[]): string[] {
   const kept = new Set(selected)
   return [...selected, ...rowIds.filter((id) => !kept.has(id))]
 }

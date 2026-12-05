@@ -1,17 +1,12 @@
-import { Check, Package } from "lucide-react"
+import { Package } from "lucide-react"
 import { useMemo, type ReactNode } from "react"
-import { cn } from "../../lib/utils"
 import { Callout, type CalloutProps, type CalloutTone } from "../callout"
-import { clampStep } from "./cards-format"
+import { StepTrack, type StepTrackStep } from "../step-track"
 import { previewText } from "./comms-format"
 
 export type ParcelStatus = "moving" | "delivered" | "problem"
 
-export interface ParcelStep {
-  id: string
-  label: string
-  time?: string
-}
+export type ParcelStep = StepTrackStep
 
 const toneOf: Record<ParcelStatus, CalloutTone> = {
   moving: "warn",
@@ -53,7 +48,6 @@ function ParcelCard({
   ...props
 }: ParcelCardProps) {
   const id = previewText(trackingId, 80)
-  const current = clampStep(currentStep, steps.length)
   const title = useMemo(
     () => (
       <span dir="ltr" className="block truncate" title={id}>
@@ -87,45 +81,13 @@ function ParcelCard({
             </>
           )}
         </span>
-        {steps.length > 0 && (
-          <ol aria-label={stepsLabel} className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
-            {steps.map((step, index) => {
-              const done = index < current || (status === "delivered" && index === current)
-              const here = index === current
-              return (
-                <li
-                  key={step.id}
-                  data-slot="parcel-card-step"
-                  data-done={done || undefined}
-                  aria-current={here ? "step" : undefined}
-                  className="flex min-w-0 items-center gap-1"
-                >
-                  {index > 0 && (
-                    <span
-                      aria-hidden
-                      className={cn("h-px w-3 shrink-0", index <= current ? "bg-current" : "bg-border")}
-                    />
-                  )}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "grid size-3.5 shrink-0 place-items-center rounded-full [&_svg]:size-2.5",
-                      done ? "bg-current" : here ? "ring-2 ring-current" : "ring-1 ring-border",
-                    )}
-                  >
-                    {done && <Check className="text-surface" />}
-                  </span>
-                  <span
-                    className={cn("min-w-0 truncate", here ? "font-semibold text-foreground" : "text-muted-foreground")}
-                    title={step.time ? `${step.label} · ${step.time}` : step.label}
-                  >
-                    {step.label}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
-        )}
+        <StepTrack
+          steps={steps}
+          current={currentStep}
+          complete={status === "delivered"}
+          variant="dots"
+          label={stepsLabel}
+        />
         {note}
       </span>
     </Callout>

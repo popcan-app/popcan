@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react"
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react"
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { IconButton } from "../button"
 import { Checkbox } from "../checkbox"
@@ -12,10 +12,12 @@ import {
   nextSort,
   pageInfo,
   selectionOf,
+  selectAll,
   toggleAll,
   toggleOne,
   type SortState,
 } from "../data-display/table"
+import { FileActionsMenu, type FileAction, type FileActionsMenuLabels } from "./file-actions-menu"
 import { FileActorIcon, FileIcon, FileThumb } from "./file-icon"
 import {
   filterFiles,
@@ -43,6 +45,7 @@ export interface FileBrowserLabels {
   filteredEmpty: string
   rangeText: (range: { from: string; to: string; total: string }) => string
   cappedText: (range: { shown: string; total: string }) => string
+  itemCount: (count: number) => string
 }
 
 export const fileBrowserLabels: FileBrowserLabels = {
@@ -60,6 +63,7 @@ export const fileBrowserLabels: FileBrowserLabels = {
   filteredEmpty: "No matches",
   rangeText: ({ from, to, total }) => `${from}–${to} of ${total}`,
   cappedText: ({ shown, total }) => `Showing ${shown} of ${total}`,
+  itemCount: (count) => (count === 1 ? "1 item" : `${count} items`),
 }
 
 export interface FilePaging {
@@ -81,12 +85,29 @@ export interface FileViewProps extends Omit<ComponentProps<"div">, "children" | 
   formatDate?: (at: number | undefined) => string
   madeByText?: (actor: FileActor) => string
   selectText?: (entry: FileEntry) => string
-  actions?: (entry: FileEntry) => ReactNode
+  fileActions?: readonly FileAction[] | ((entry: FileEntry) => readonly FileAction[])
+  onAction?: (action: FileAction, entryId: string) => void
+  actionLabels?: Partial<FileActionsMenuLabels>
   loading?: boolean
   labels?: Partial<FileBrowserLabels>
 }
 
-export interface FileGridProps extends FileViewProps {
+const folderActions: readonly FileAction[] = ["open", "rename", "copy", "move", "delete"]
+const itemActions: readonly FileAction[] = ["download", "rename", "copy", "move", "delete"]
+
+export function entryActions(
+  entry: FileEntry,
+  actions: FileViewProps["fileActions"],
+  onAction: FileViewProps["onAction"],
+): readonly FileAction[] {
+  if (!onAction) return []
+  if (typeof actions === "function") return actions(entry)
+  return actions ?? (entry.kind === "folder" ? folderActions : itemActions)
+}
+
+type ListOnlyProps = "now" | "offsetMinutes" | "formatDate" | "madeByText" | "selectText"
+
+export interface FileGridProps extends Omit<FileViewProps, ListOnlyProps> {
   columns?: number
   pageRows?: number
 }
@@ -128,7 +149,9 @@ function FileList({
   formatDate,
   madeByText,
   selectText,
-  actions,
+  fileActions,
+  onAction,
+  actionLabels,
   loading = false,
   labels,
   sort,
@@ -145,6 +168,7 @@ function FileList({
   const ids = entries.map((entry) => entry.id)
   const allState = selectionOf(ids, checked)
   const dateOf = formatDate ?? ((at: number | undefined) => formatModified(at, { now, offsetMinutes }))
+  const actions = onAction !== undefined
 
   return (
     <div data-slot="file-list" className={cn("min-w-0", className)} {...props}>
@@ -275,7 +299,17 @@ function FileList({
                       {entry.kind === "folder" ? "—" : formatSize(entry.size)}
                     </td>
                     <td className="truncate px-1 text-muted-foreground tabular-nums">{dateOf(entry.modifiedAt)}</td>
-                    {actions && <td className="pe-1.5 text-end align-middle">{actions(entry)}</td>}
+                    {actions && (
+                      <td className="pe-1.5 text-end align-middle">
+                        <FileActionsMenu
+                          entryId={entry.id}
+                          name={entry.name}
+                          actions={entryActions(entry, fileActions, onAction)}
+                          onAction={onAction}
+                          labels={actionLabels}
+                        />
+                      </td>
+                    )}
                   </tr>
                 )
               })}
@@ -285,11 +319,39 @@ function FileList({
   )
 }
 
-const gridOpen = '[data-slot="file-grid-open"]'
+const gridOption = '[data-slot="file-grid-cell"][role="option"]'
 
 function measuredColumns(grid: HTMLElement): number {
-  const cells = [...grid.querySelectorAll<HTMLElement>('[data-slot="file-grid-cell"]')]
+  const cells = [...grid.querySelectorAll<HTMLElement>(gridOption)]
   return columnsFromTops(cells.map((cell) => cell.offsetTop))
+}
+
+function options(grid: HTMLElement): HTMLElement[] {
+  return [...grid.querySelectorAll<HTMLElement>(gridOption)]
+}
+
+function fromInside(event: MouseEvent<HTMLElement>): boolean {
+  return event.target instanceof Node && event.currentTarget.contains(event.target)
+}
+
+export function gridKeyShortcuts(actions: readonly FileAction[]): string | undefined {
+  const keys = [
+    ...(actions.length > 0 ? ["Shift+F10"] : []),
+    ...(actions.includes("rename") ? ["F2"] : []),
+    ...(actions.includes("delete") ? ["Delete"] : []),
+  ]
+  return keys.length > 0 ? keys.join(" ") : undefined
+}
+
+function gridProps({
+  now: _now,
+  offsetMinutes: _offsetMinutes,
+  formatDate: _formatDate,
+  madeByText: _madeByText,
+  selectText: _selectText,
+  ...rest
+}: FileViewProps): Omit<FileViewProps, ListOnlyProps> {
+  return rest
 }
 
 function FileGrid({
@@ -300,12 +362,9 @@ function FileGrid({
   onOpen,
   checkedIds,
   onCheckedIdsChange,
-  now: _now,
-  offsetMinutes: _offsetMinutes,
-  formatDate: _formatDate,
-  madeByText: _madeByText,
-  selectText,
-  actions,
+  fileActions,
+  onAction,
+  actionLabels,
   loading = false,
   labels,
   columns,
@@ -316,11 +375,12 @@ function FileGrid({
   ...props
 }: FileGridProps) {
   const text = { ...fileBrowserLabels, ...labels }
-  const selectLabel = selectText ?? text.selectText
   const checkable = onCheckedIdsChange !== undefined
   const checked = checkedIds ?? []
   const chosen = new Set(checked)
+  const gridRef = useRef<HTMLDivElement>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
   const fixedColumns =
     columns !== undefined && Number.isFinite(columns) && columns >= 1 ? Math.min(24, Math.floor(columns)) : undefined
   const activeId =
@@ -328,14 +388,58 @@ function FileGrid({
     entries.find((entry) => entry.id === selectedId)?.id ??
     entries[0]?.id
 
-  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
+  const focusEntry = (grid: HTMLElement, index: number) => {
+    const target = options(grid)[index]
+    const entry = entries[index]
+    if (!target || !entry) return
+    setFocusedId(entry.id)
+    target.focus()
+    target.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
+
+  const toggle = (entry: FileEntry) => onCheckedIdsChange?.(toggleOne(checked, entry.id, !chosen.has(entry.id)))
+
+  const activate = (entry: FileEntry) => {
+    if (entry.kind === "folder" && onOpen) onOpen(entry)
+    else onSelect?.(entry)
+  }
+
+  const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event)
     if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return
-    if (event.target.dataset.slot !== "file-grid-open") return
+    if (event.target.getAttribute("role") !== "option") return
     const grid = event.currentTarget
-    const buttons = [...grid.querySelectorAll<HTMLElement>(gridOpen)]
-    const index = buttons.indexOf(event.target)
-    if (index === -1) return
+    const index = options(grid).indexOf(event.target)
+    const entry = entries[index]
+    if (index === -1 || !entry) return
+    const actions = entryActions(entry, fileActions, onAction)
+    const command = (() => {
+      if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+        return actions.length > 0 ? () => setMenuId(entry.id) : null
+      }
+      if (event.key === "F2") return actions.includes("rename") ? () => onAction?.("rename", entry.id) : null
+      if (event.key === "Delete") return actions.includes("delete") ? () => onAction?.("delete", entry.id) : null
+      if (event.key === "Enter") return () => activate(entry)
+      if (event.key === " ") return () => (checkable ? toggle(entry) : onSelect?.(entry))
+      if (event.key === "Escape") return checkable && checked.length > 0 ? () => onCheckedIdsChange?.([]) : null
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+        return checkable
+          ? () =>
+              onCheckedIdsChange?.(
+                selectAll(
+                  entries.map((item) => item.id),
+                  checked,
+                ),
+              )
+          : null
+      }
+      return null
+    })()
+    if (command) {
+      event.preventDefault()
+      command()
+      return
+    }
     const next = moveGridIndex(
       index,
       {
@@ -344,26 +448,23 @@ function FileGrid({
         metaKey: event.metaKey,
         rtl: getComputedStyle(grid).direction === "rtl",
       },
-      { count: buttons.length, columns: fixedColumns ?? measuredColumns(grid), pageRows },
+      { count: entries.length, columns: fixedColumns ?? measuredColumns(grid), pageRows },
     )
     if (next === null) return
     event.preventDefault()
-    const target = buttons[next]
-    const entry = entries[next]
-    if (!target || !entry) return
-    setFocusedId(entry.id)
-    target.focus()
-    target.scrollIntoView({ block: "nearest", inline: "nearest" })
+    focusEntry(grid, next)
   }
 
   return (
     <div
+      ref={gridRef}
       data-slot="file-grid"
-      role="list"
+      role="listbox"
       aria-label={label}
+      aria-multiselectable={checkable || undefined}
       aria-busy={loading || undefined}
       data-columns={fixedColumns}
-      onKeyDown={navigate}
+      onKeyDown={handleKey}
       className={cn(
         "grid min-w-0 gap-2.5 py-1",
         fixedColumns === undefined && "grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]",
@@ -378,79 +479,102 @@ function FileGrid({
     >
       {loading
         ? Array.from({ length: 8 }, (_, index) => (
-            <div
-              key={index}
-              role="listitem"
-              data-slot="file-grid-cell"
-              data-state="loading"
-              className="grid gap-1.5 p-2"
-            >
+            <div key={index} aria-hidden data-slot="file-grid-cell" data-state="loading" className="grid gap-1.5 p-2">
               <Skeleton className="aspect-square h-auto w-full rounded-lg-plus" />
               <Skeleton className="w-3/4" />
             </div>
           ))
-        : entries.map((entry) => {
+        : entries.map((entry, index) => {
             const isChecked = chosen.has(entry.id)
             const isSelected = entry.id === selectedId
             const isActive = entry.id === activeId
+            const actions = entryActions(entry, fileActions, onAction)
             return (
               <div
                 key={entry.id}
-                role="listitem"
+                role="option"
                 data-slot="file-grid-cell"
                 data-kind={entry.kind}
                 data-state={isChecked ? "checked" : isSelected ? "selected" : undefined}
-                className="group/cell relative min-w-0 rounded-xl hover:bg-hover data-[state=checked]:bg-primary-soft data-[state=selected]:bg-selected"
+                aria-selected={checkable ? isChecked : isSelected}
+                aria-current={(checkable && isSelected) || undefined}
+                aria-keyshortcuts={gridKeyShortcuts(actions)}
+                tabIndex={isActive ? 0 : -1}
+                onFocus={(event) => {
+                  if (event.target === event.currentTarget && focusedId !== entry.id) setFocusedId(entry.id)
+                }}
+                onClick={(event) => {
+                  if (!fromInside(event)) return
+                  setFocusedId(entry.id)
+                  onSelect?.(entry)
+                }}
+                onDoubleClick={(event) => {
+                  if (fromInside(event) && entry.kind === "folder") onOpen?.(entry)
+                }}
+                onContextMenu={(event) => {
+                  if (!fromInside(event) || actions.length === 0) return
+                  event.preventDefault()
+                  setFocusedId(entry.id)
+                  setMenuId(entry.id)
+                }}
+                className="group/cell relative grid min-w-0 gap-1 rounded-xl p-2 text-start text-sm outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[state=checked]:bg-primary-soft data-[state=selected]:bg-selected"
               >
-                <button
-                  type="button"
-                  data-slot="file-grid-open"
-                  aria-current={isSelected || undefined}
-                  tabIndex={isActive ? 0 : -1}
-                  onFocus={() => {
-                    if (focusedId !== entry.id) setFocusedId(entry.id)
-                  }}
-                  onClick={() => onSelect?.(entry)}
-                  onDoubleClick={() => entry.kind === "folder" && onOpen?.(entry)}
-                  onKeyDown={openOnEnter(entry, onOpen)}
-                  className="grid w-full min-w-0 gap-1 rounded-xl p-2 text-start text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {entry.kind === "image" ? (
-                    <FileThumb name={entry.name} src={entry.thumbnailSrc} shape="wide" />
-                  ) : (
-                    <FileIcon
-                      name={entry.name}
-                      kind={entry.kind}
-                      size="lg"
-                      className="aspect-4/3 h-auto w-full rounded-lg-plus"
-                    />
-                  )}
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span className="min-w-0 truncate" dir="auto" title={entry.name}>
-                      {entry.name}
-                    </span>
-                    {entry.sensitive && <Tag tone="warn">{text.sensitive}</Tag>}
+                {entry.kind === "image" ? (
+                  <FileThumb name={entry.name} src={entry.thumbnailSrc} shape="wide" />
+                ) : (
+                  <FileIcon
+                    name={entry.name}
+                    kind={entry.kind}
+                    size="lg"
+                    className="aspect-4/3 h-auto w-full rounded-lg-plus"
+                  />
+                )}
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="min-w-0 truncate" dir="auto" title={entry.name}>
+                    {entry.name}
                   </span>
-                  <span className="truncate text-muted-foreground tabular-nums">
-                    {entry.kind === "folder" ? text.folder : formatSize(entry.size)}
-                  </span>
-                </button>
+                  {entry.sensitive && <Tag tone="warn">{text.sensitive}</Tag>}
+                </span>
+                <span className="truncate text-muted-foreground tabular-nums">
+                  {entry.kind === "folder" ? text.folder : formatSize(entry.size)}
+                </span>
                 {checkable && (
                   <span
+                    aria-hidden
                     className={cn(
-                      "absolute start-2.5 top-2.5 grid size-6 place-items-center opacity-0 group-hover/cell:opacity-100 focus-within:opacity-100",
+                      "absolute start-2.5 top-2.5 grid size-6 place-items-center opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100",
                       isChecked && "opacity-100",
                     )}
                   >
                     <Checkbox
-                      aria-label={selectLabel(entry)}
+                      tabIndex={-1}
                       checked={isChecked}
-                      tabIndex={isActive ? 0 : -1}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) => event.stopPropagation()}
                       onCheckedChange={(value) => onCheckedIdsChange?.(toggleOne(checked, entry.id, value === true))}
                     />
                   </span>
                 )}
-                {actions && <span className="absolute end-2 top-2">{actions(entry)}</span>}
+                {actions.length > 0 && onAction && (
+                  <span className="absolute end-2 top-2">
+                    <FileActionsMenu
+                      aria-hidden
+                      tabIndex={-1}
+                      entryId={entry.id}
+                      name={entry.name}
+                      actions={actions}
+                      onAction={onAction}
+                      labels={actionLabels}
+                      open={menuId === entry.id}
+                      onOpenChange={(open) => setMenuId(open ? entry.id : null)}
+                      onCloseAutoFocus={(event) => {
+                        event.preventDefault()
+                        const grid = gridRef.current
+                        if (grid) options(grid)[index]?.focus()
+                      }}
+                    />
+                  </span>
+                )}
               </div>
             )
           })}
@@ -542,7 +666,7 @@ function FileBrowser({
       ) : state === "empty" ? (
         <div className="min-w-0">{empty ?? <Empty title={text.empty} />}</div>
       ) : view === "grid" ? (
-        <FileGrid {...shared} columns={columns} pageRows={gridPageRows} />
+        <FileGrid {...gridProps(shared)} columns={columns} pageRows={gridPageRows} />
       ) : (
         <FileList {...shared} sort={sort} />
       )}
