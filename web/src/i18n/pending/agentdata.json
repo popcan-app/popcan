@@ -1,0 +1,21 @@
+{
+  "kind": "Kind",
+  "used": "{size} in {files, plural, one {# file} other {# files}}",
+  "cap": "cap {size}",
+  "resetConfirm": "Delete every file",
+  "resetHint": "Click again to delete these databases. This cannot be undone.",
+  "sqlNote": "Read-only. Statements that write or change the schema are refused.",
+  "result": "Query result",
+  "noRows": "No rows",
+  "noTables": "No tables yet",
+  "tables": "Tables",
+  "rows": "{table} rows",
+  "view": "Database view",
+  "view.data": "Data",
+  "view.schema": "Schema",
+  "view.sql": "SQL",
+  "files": "Database files",
+  "fileCount": "{count, plural, one {# file} other {# files}}",
+  "empty.title": "No agent data yet",
+  "empty.description": "Skills, tasks and the built-in agent create databases here when they store something."
+}
