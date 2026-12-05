@@ -306,22 +306,22 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /inbox | inbox-list | done |
-| story: Reply | /inbox/:id | inbox-get, inbox-reply | partial |
+| story: Reply | /inbox/:id | inbox-list, inbox-read, inbox-reply | done |
 | story: AgentQuestion | /inbox/:id | inbox-answer | done |
 | story: AllCaughtUp | /inbox | inbox-list | done |
 | control: ApprovalCard.onAllow | /inbox/:id | inbox-decide | done |
 | control: ApprovalCard.onDeny | /inbox/:id | inbox-decide | done |
-| control: Button.onClick | /inbox/:id | inbox-action | partial |
+| control: Button.onClick | /inbox/:id | inbox-action | done |
 | control: Detail.onAnswer | /inbox/:id | inbox-answer, inbox-decide, inbox-reply | done |
 | control: Detail.onDone | /inbox/:id | inbox-done | done |
-| control: DetailHeader.onDone |  |  | planned |
+| control: DetailHeader.onDone | /inbox/:id | inbox-done | done |
 | control: IconButton.onClick: Mark all as read | /inbox | inbox-read-all | done |
-| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list | partial |
+| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list, settings-put, inbox-mutes-list, inbox-unmute, inbox-grants-list, inbox-grant-revoke | done |
 | control: KeyRound.onSubmit | /inbox/:id | inbox-answer | done |
-| control: NotificationDetailHeader.onDone |  |  | planned |
-| control: NotificationDetailHeader.onMute |  |  | planned |
+| control: NotificationDetailHeader.onDone | /inbox/:id | inbox-done | done |
+| control: NotificationDetailHeader.onMute | /inbox/:id | inbox-mute | done |
 | control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
-| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | partial |
+| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | done |
 | control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
 
 ## Pages/Mail
@@ -586,7 +586,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /tasks | tasks-list, runs-list, agent-chats, skills-list | partial |
+| story: Default | /tasks | tasks-list, tasks-zone, tasks-update, runs-list, agent-chats, skills-list, usage-get | done |
 | story: FailedScript | /tasks | runs-list, runs-cancel | done |
 | story: NewTask | /tasks | tasks-create | done |
 | story: NoTasks | /tasks | tasks-list | done |
@@ -599,7 +599,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ScheduleEditor.onValueChange | /tasks | tasks-update | done |
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
-| control: TextButton.onClick |  |  | planned |
+| control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
 
 ## Pages/Usage
 
