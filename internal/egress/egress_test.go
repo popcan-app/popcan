@@ -146,12 +146,20 @@ func (e *env) send(t *testing.T, raw string) (net.Conn, *http.Response) {
 	if _, err := io.WriteString(c, raw); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.ReadResponse(bufio.NewReaderSize(c, 1), &http.Request{Method: http.MethodConnect})
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c, resp
+	return &bufConn{TCPConn: c.(*net.TCPConn), r: br}, resp
 }
+
+type bufConn struct {
+	*net.TCPConn
+	r *bufio.Reader
+}
+
+func (c *bufConn) Read(b []byte) (int, error) { return c.r.Read(b) }
 
 func expect(t *testing.T, resp *http.Response, code int, reason string) {
 	t.Helper()
@@ -169,16 +177,12 @@ func TestSpliceAndMeter(t *testing.T) {
 		t.Fatalf("early data %q %v", b, err)
 	}
 	exitstest.Echo(t, c)
-	_ = c.(*net.TCPConn).CloseWrite()
+	_ = c.(*bufConn).CloseWrite()
 	if _, err := io.ReadAll(c); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for e.m.get("dev-a/wg") < 18 {
-		if time.Now().After(deadline) {
-			t.Fatalf("meter %d", e.m.get("dev-a/wg"))
-		}
-		time.Sleep(5 * time.Millisecond)
+	if n := e.m.get("dev-a/wg"); n != 18 {
+		t.Fatalf("meter %d", n)
 	}
 	if strings.Contains(e.log.String(), tokenA) {
 		t.Fatal("token logged")
@@ -471,7 +475,7 @@ func TestSplicePanicDoesNotKillTheServer(t *testing.T) {
 		c, resp := e.send(t, head(target, tokenA, "wg"))
 		expect(t, resp, 200, "")
 		exitstest.Echo(t, c)
-		_ = c.(*net.TCPConn).CloseWrite()
+		_ = c.(*bufConn).CloseWrite()
 		_, _ = io.ReadAll(c)
 	}
 	deadline := time.Now().Add(5 * time.Second)
