@@ -1,0 +1,403 @@
+package deviceapi
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+)
+
+type Rotation string
+
+func (r *Rotation) UnmarshalJSON(b []byte) error {
+	var n int
+	if json.Unmarshal(b, &n) == nil && n >= 0 && n <= 3 {
+		*r = Rotation(strconv.Itoa(n))
+		return nil
+	}
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		if _, err := Rotation(s).param(); err == nil {
+			*r = Rotation(s)
+			return nil
+		}
+	}
+	*r = ""
+	return nil
+}
+
+func (r Rotation) MarshalJSON() ([]byte, error) {
+	if r == "" {
+		return []byte(`""`), nil
+	}
+	v, err := r.param()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
+func (r Rotation) param() (any, error) {
+	switch r {
+	case "auto":
+		return "auto", nil
+	case "0", "1", "2", "3":
+		n, _ := strconv.Atoi(string(r))
+		return n, nil
+	}
+	return nil, ErrInvalid
+}
+
+func (c *Client) Ping(ctx context.Context) (int, error) {
+	var out struct {
+		Version int `json:"version"`
+	}
+	err := c.Call(ctx, "ping", nil, &out)
+	return out.Version, err
+}
+
+func (c *Client) Displays(ctx context.Context) ([]Display, error) {
+	var out struct {
+		Displays []Display `json:"displays"`
+	}
+	err := c.Call(ctx, "display.list", nil, &out)
+	return capSlice(out.Displays, 64), err
+}
+
+func (c *Client) CreateDisplay(ctx context.Context, spec DisplaySpec) (Display, error) {
+	var out Display
+	err := c.Call(ctx, "display.create", spec, &out)
+	return out, err
+}
+
+func (c *Client) RemoveDisplay(ctx context.Context, id int) error {
+	return c.Call(ctx, "display.remove", map[string]int{"id": id}, nil)
+}
+
+func (c *Client) Screenshot(ctx context.Context, id, maxSize int) (Frame, error) {
+	p := map[string]int{"id": id}
+	if maxSize > 0 {
+		p["maxSize"] = maxSize
+	}
+	var out Frame
+	err := c.Call(ctx, "display.screenshot", p, &out)
+	if err == nil && len(out.PNG) == 0 {
+		err = ErrProtocol
+	}
+	return out, err
+}
+
+func (c *Client) Tap(ctx context.Context, display, x, y int, wait bool) error {
+	return c.Call(ctx, "input.tap", map[string]any{"display": display, "x": x, "y": y, "wait": wait}, nil)
+}
+
+func (c *Client) Swipe(ctx context.Context, s Swipe) error {
+	return c.Call(ctx, "input.swipe", s, nil)
+}
+
+func (c *Client) Touch(ctx context.Context, display int, events []TouchEvent, wait bool) error {
+	return c.Call(ctx, "input.touch", map[string]any{"display": display, "events": events, "wait": wait}, nil)
+}
+
+func (c *Client) Key(ctx context.Context, display, code, meta int, wait bool) error {
+	return c.Call(ctx, "input.key", map[string]any{"display": display, "code": code, "meta": meta, "wait": wait}, nil)
+}
+
+func (c *Client) Commit(ctx context.Context, text string) error {
+	return c.Call(ctx, "ime.commit", map[string]string{"text": text}, nil)
+}
+
+func (c *Client) RecentsShow(ctx context.Context) error {
+	return c.Call(ctx, "recents.show", nil, nil)
+}
+
+func (c *Client) Tree(ctx context.Context, display *int, compact bool) (Tree, error) {
+	p := map[string]any{"compact": compact}
+	if display != nil {
+		p["display"] = *display
+	}
+	var out Tree
+	err := c.Call(ctx, "ui.tree", p, &out)
+	return out, err
+}
+
+func (c *Client) Find(ctx context.Context, sel Selector, limit int) ([]Node, error) {
+	p := struct {
+		Selector
+		Limit int `json:"limit,omitempty"`
+	}{sel, limit}
+	var out struct {
+		Matches []Node `json:"matches"`
+	}
+	err := c.Call(ctx, "ui.find", p, &out)
+	return capSlice(out.Matches, 1000), err
+}
+
+func (c *Client) Act(ctx context.Context, req ActRequest) (ActResult, error) {
+	var out ActResult
+	err := c.Call(ctx, "ui.act", req, &out)
+	return out, err
+}
+
+func (c *Client) Apps(ctx context.Context, includeHidden bool) ([]App, error) {
+	var out struct {
+		Apps []App `json:"apps"`
+	}
+	err := c.Call(ctx, "apps.list", map[string]bool{"includeHidden": includeHidden}, &out)
+	return capSlice(out.Apps, 2000), err
+}
+
+func (c *Client) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
+	var out struct {
+		PNG []byte `json:"png"`
+	}
+	err := c.Call(ctx, "apps.icon", map[string]string{"package": pkg}, &out)
+	return out.PNG, err
+}
+
+func (c *Client) Launch(ctx context.Context, req LaunchRequest) (string, error) {
+	var out struct {
+		Component string `json:"component"`
+	}
+	err := c.Call(ctx, "display.launch", req, &out)
+	return out.Component, err
+}
+
+func (c *Client) Tasks(ctx context.Context, display *int) ([]Task, error) {
+	p := map[string]int{}
+	if display != nil {
+		p["display"] = *display
+	}
+	var out struct {
+		Tasks []Task `json:"tasks"`
+	}
+	err := c.Call(ctx, "tasks.list", p, &out)
+	return capSlice(out.Tasks, 1000), err
+}
+
+func (c *Client) Packages(ctx context.Context, thirdParty bool) ([]Package, error) {
+	var out struct {
+		Packages []Package `json:"packages"`
+	}
+	err := c.Call(ctx, "packages.list", map[string]bool{"thirdParty": thirdParty}, &out)
+	return capSlice(out.Packages, 5000), err
+}
+
+func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error) {
+	if len(req.Uploads) == 0 || len(req.Uploads) > 64 {
+		return "", ErrInvalid
+	}
+	for _, id := range req.Uploads {
+		if !ValidUploadID(id) {
+			return "", ErrInvalid
+		}
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := c.Call(ctx, "packages.install", req, &out)
+	return out.ID, err
+}
+
+func (c *Client) Uninstall(ctx context.Context, pkg string, keepData bool) error {
+	return c.Call(ctx, "packages.uninstall", map[string]any{"package": pkg, "keepData": keepData}, nil)
+}
+
+func (c *Client) Uploads(ctx context.Context) ([]UploadEntry, error) {
+	var out struct {
+		Uploads []UploadEntry `json:"uploads"`
+	}
+	err := c.Call(ctx, "packages.uploads", nil, &out)
+	return capSlice(out.Uploads, 64), err
+}
+
+func (c *Client) Discard(ctx context.Context, upload string) error {
+	return c.Call(ctx, "packages.discard", map[string]string{"upload": upload}, nil)
+}
+
+func (c *Client) Notifications(ctx context.Context) ([]Notification, error) {
+	var out struct {
+		Notifications []Notification `json:"notifications"`
+	}
+	err := c.Call(ctx, "notifications.list", nil, &out)
+	return capSlice(out.Notifications, 500), err
+}
+
+func (c *Client) OpenNotification(ctx context.Context, key string) error {
+	return c.Call(ctx, "notifications.open", map[string]string{"key": key}, nil)
+}
+
+func (c *Client) NotificationAction(ctx context.Context, key string, index int, inputs map[string]string) error {
+	p := map[string]any{"key": key, "index": index}
+	if len(inputs) > 0 {
+		p["inputs"] = inputs
+	}
+	return c.Call(ctx, "notifications.action", p, nil)
+}
+
+func (c *Client) DismissNotification(ctx context.Context, key string, all bool) error {
+	if all {
+		return c.Call(ctx, "notifications.dismiss", map[string]bool{"all": true}, nil)
+	}
+	return c.Call(ctx, "notifications.dismiss", map[string]string{"key": key}, nil)
+}
+
+func (c *Client) State(ctx context.Context) (DeviceState, error) {
+	var out DeviceState
+	err := c.Call(ctx, "device.state", nil, &out)
+	return out, err
+}
+
+func (c *Client) SetRotation(ctx context.Context, r Rotation) error {
+	v, err := r.param()
+	if err != nil {
+		return err
+	}
+	return c.Call(ctx, "device.rotation", map[string]any{"rotation": v}, nil)
+}
+
+func (c *Client) SetBattery(ctx context.Context, b Battery) error {
+	return c.Call(ctx, "device.battery", b, nil)
+}
+
+func (c *Client) ResetBattery(ctx context.Context) error {
+	return c.Call(ctx, "device.batteryReset", nil, nil)
+}
+
+func (c *Client) SetLocale(ctx context.Context, locales string) error {
+	return c.Call(ctx, "device.locale", map[string]string{"locales": locales}, nil)
+}
+
+func (c *Client) SetTime(ctx context.Context, timezone string, hour24 *bool) error {
+	p := map[string]any{}
+	if timezone != "" {
+		p["timezone"] = timezone
+	}
+	if hour24 != nil {
+		p["hour24"] = *hour24
+	}
+	return c.Call(ctx, "device.time", p, nil)
+}
+
+func (c *Client) SetTheme(ctx context.Context, t Theme) error {
+	return c.Call(ctx, "device.theme", t, nil)
+}
+
+func (c *Client) SetNetwork(ctx context.Context, airplane, wifi *bool) error {
+	p := map[string]bool{}
+	if airplane != nil {
+		p["airplane"] = *airplane
+	}
+	if wifi != nil {
+		p["wifi"] = *wifi
+	}
+	return c.Call(ctx, "device.network", p, nil)
+}
+
+func (c *Client) SetLocation(ctx context.Context, l Location) error {
+	return c.Call(ctx, "location.set", l, nil)
+}
+
+func (c *Client) ClearLocation(ctx context.Context) error {
+	return c.Call(ctx, "location.clear", nil, nil)
+}
+
+func (c *Client) Sensors(ctx context.Context) ([]Sensor, error) {
+	var out struct {
+		Sensors []Sensor `json:"sensors"`
+	}
+	err := c.Call(ctx, "sensors.list", nil, &out)
+	return capSlice(out.Sensors, 64), err
+}
+
+func (c *Client) SetSensor(ctx context.Context, sensor string, values []float64) error {
+	return c.Call(ctx, "sensors.set", map[string]any{"sensor": sensor, "values": values}, nil)
+}
+
+func (c *Client) Cameras(ctx context.Context) ([]Camera, error) {
+	var out struct {
+		Cameras []Camera `json:"cameras"`
+	}
+	err := c.Call(ctx, "camera.status", nil, &out)
+	return capSlice(out.Cameras, 8), err
+}
+
+func (c *Client) CameraImage(ctx context.Context, camera string, data []byte) error {
+	if len(data) == 0 || len(data) > 16<<20 {
+		return ErrInvalid
+	}
+	return c.Call(ctx, "camera.image", map[string]any{"camera": camera, "data": data}, nil)
+}
+
+func (c *Client) CameraClear(ctx context.Context, camera string) error {
+	return c.Call(ctx, "camera.clear", map[string]string{"camera": camera}, nil)
+}
+
+func (c *Client) OpenBrowser(ctx context.Context, display int, url string, newWindow bool) (BrowserWindow, error) {
+	var out BrowserWindow
+	err := c.Call(ctx, "browser.open", map[string]any{"display": display, "url": url, "newWindow": newWindow}, &out)
+	return out, err
+}
+
+func (c *Client) CloseBrowser(ctx context.Context, display int) error {
+	return c.Call(ctx, "browser.close", map[string]int{"display": display}, nil)
+}
+
+func (c *Client) Browsers(ctx context.Context) ([]BrowserWindow, error) {
+	var out struct {
+		Windows []BrowserWindow `json:"windows"`
+	}
+	err := c.Call(ctx, "browser.list", nil, &out)
+	return capSlice(out.Windows, 64), err
+}
+
+func capSlice[T any](s []T, n int) []T {
+	if len(s) > n {
+		return s[:n]
+	}
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func DecodeNotification(data []byte) (Notification, error) {
+	var n Notification
+	if len(data) > DefaultMaxLine || json.Unmarshal(data, &n) != nil || n.Key == "" {
+		return Notification{}, ErrProtocol
+	}
+	return n, nil
+}
+
+func DecodePackageOutcome(data []byte) (PackageOutcome, error) {
+	var o PackageOutcome
+	if len(data) > 1<<20 || json.Unmarshal(data, &o) != nil || o.ID == "" {
+		return PackageOutcome{}, ErrProtocol
+	}
+	return o, nil
+}
+
+func (s *Selector) Validate() error { return s.validate(0) }
+
+func (s *Selector) validate(depth int) error {
+	if s == nil {
+		return nil
+	}
+	if depth > 3 {
+		return ErrInvalid
+	}
+	positional := 0
+	for _, p := range []*Selector{s.Near, s.Above, s.Below, s.LeftOf, s.RightOf} {
+		if p != nil {
+			positional++
+		}
+	}
+	if positional > 1 {
+		return ErrInvalid
+	}
+	for _, n := range []*Selector{s.Has, s.Inside, s.Near, s.Above, s.Below, s.LeftOf, s.RightOf} {
+		if err := n.validate(depth + 1); err != nil {
+			return err
+		}
+	}
+	return nil
+}

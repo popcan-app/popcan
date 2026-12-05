@@ -1,0 +1,258 @@
+package deviceapi
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type Hello struct {
+	Protocol string   `json:"protocol"`
+	Version  int      `json:"version"`
+	Features []string `json:"features"`
+}
+
+func (h Hello) Has(feature string) bool { return slices.Contains(h.Features, feature) }
+
+type Event struct {
+	Name string
+	Data json.RawMessage
+}
+
+type Options struct {
+	MaxLine      int
+	EventBuffer  int
+	HelloTimeout time.Duration
+}
+
+type reply struct {
+	msg Message
+	err error
+}
+
+type Client struct {
+	rwc     io.ReadWriteCloser
+	opt     Options
+	hello   Hello
+	events  chan Event
+	dropped atomic.Uint64
+	next    atomic.Uint64
+
+	wmu sync.Mutex
+
+	mu      sync.Mutex
+	pending map[uint64]chan reply
+	err     error
+	done    chan struct{}
+}
+
+type deadliner interface {
+	SetWriteDeadline(t time.Time) error
+}
+
+func New(ctx context.Context, rwc io.ReadWriteCloser, opt Options) (*Client, error) {
+	if opt.MaxLine <= 0 {
+		opt.MaxLine = DefaultMaxLine
+	}
+	if opt.EventBuffer <= 0 {
+		opt.EventBuffer = 256
+	}
+	if opt.HelloTimeout <= 0 {
+		opt.HelloTimeout = 15 * time.Second
+	}
+	c := &Client{rwc: rwc, opt: opt, events: make(chan Event, opt.EventBuffer), pending: map[uint64]chan reply{}, done: make(chan struct{})}
+	hello := make(chan error, 1)
+	go c.read(hello)
+	t := time.NewTimer(opt.HelloTimeout)
+	defer t.Stop()
+	select {
+	case err := <-hello:
+		if err != nil {
+			_ = c.Close()
+			return nil, err
+		}
+	case <-t.C:
+		_ = c.Close()
+		return nil, ErrProtocol
+	case <-ctx.Done():
+		_ = c.Close()
+		return nil, ctx.Err()
+	}
+	return c, nil
+}
+
+func (c *Client) Hello() Hello { return c.hello }
+
+func (c *Client) Events() <-chan Event { return c.events }
+
+func (c *Client) Dropped() uint64 { return c.dropped.Load() }
+
+func (c *Client) Done() <-chan struct{} { return c.done }
+
+func (c *Client) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+func (c *Client) Close() error {
+	c.fail(ErrClosed)
+	return c.rwc.Close()
+}
+
+func (c *Client) fail(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return
+	}
+	c.err = err
+	for id, ch := range c.pending {
+		ch <- reply{err: err}
+		delete(c.pending, id)
+	}
+	close(c.done)
+}
+
+func (c *Client) read(hello chan<- error) {
+	sawHello := false
+	defer func() {
+		if r := recover(); r != nil {
+			c.fail(ErrProtocol)
+		}
+		if !sawHello {
+			hello <- c.Err()
+		}
+		close(c.events)
+		_ = c.rwc.Close()
+	}()
+	br := bufio.NewReaderSize(c.rwc, 64<<10)
+	for {
+		line, err := readLine(br, c.opt.MaxLine)
+		if err != nil {
+			c.fail(classify(err))
+			return
+		}
+		m, err := Decode(line)
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		if !sawHello {
+			if m.Event != "hello" {
+				c.fail(ErrProtocol)
+				return
+			}
+			var h Hello
+			if json.Unmarshal(m.Data, &h) != nil {
+				c.fail(ErrProtocol)
+				return
+			}
+			if h.Protocol != Protocol || h.Version != Version {
+				c.fail(ErrVersion)
+				return
+			}
+			if len(h.Features) > 256 {
+				h.Features = h.Features[:256]
+			}
+			c.hello = h
+			sawHello = true
+			hello <- nil
+			continue
+		}
+		if m.Event != "" {
+			select {
+			case c.events <- Event{Name: m.Event, Data: m.Data}:
+			default:
+				c.dropped.Add(1)
+			}
+			continue
+		}
+		c.mu.Lock()
+		ch, ok := c.pending[m.ID]
+		delete(c.pending, m.ID)
+		c.mu.Unlock()
+		if ok {
+			ch <- reply{msg: m}
+		}
+	}
+}
+
+func classify(err error) error {
+	switch {
+	case errors.Is(err, ErrTooLarge):
+		return ErrTooLarge
+	case errors.Is(err, ErrProtocol):
+		return ErrProtocol
+	}
+	return ErrClosed
+}
+
+func (c *Client) Call(ctx context.Context, method string, params, out any) error {
+	id := c.next.Add(1)
+	line, err := encodeRequest(id, method, params)
+	if err != nil {
+		return err
+	}
+	ch := make(chan reply, 1)
+	c.mu.Lock()
+	if c.err != nil {
+		err := c.err
+		c.mu.Unlock()
+		return err
+	}
+	c.pending[id] = ch
+	c.mu.Unlock()
+	if err := c.write(ctx, line); err != nil {
+		c.forget(id)
+		return err
+	}
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			return r.err
+		}
+		if r.msg.Err != nil {
+			return r.msg.Err
+		}
+		if out == nil {
+			return nil
+		}
+		if err := json.Unmarshal(r.msg.Result, out); err != nil {
+			return ErrProtocol
+		}
+		return nil
+	case <-ctx.Done():
+		c.forget(id)
+		return ctx.Err()
+	}
+}
+
+func (c *Client) forget(id uint64) {
+	c.mu.Lock()
+	delete(c.pending, id)
+	c.mu.Unlock()
+}
+
+func (c *Client) write(ctx context.Context, line []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	if d, ok := c.rwc.(deadliner); ok {
+		dl, has := ctx.Deadline()
+		if !has {
+			dl = time.Now().Add(30 * time.Second)
+		}
+		_ = d.SetWriteDeadline(dl)
+	}
+	if _, err := c.rwc.Write(line); err != nil {
+		c.fail(ErrClosed)
+		return ErrClosed
+	}
+	return nil
+}
