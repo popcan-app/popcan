@@ -18,6 +18,8 @@ type ContactsVisibility struct {
 	Groups    []string `json:"groups,omitempty"`
 	Installed bool     `json:"installed"`
 	Visible   *int     `json:"visible,omitempty"`
+	Created   *int     `json:"created,omitempty"`
+	Forget    bool     `json:"-"`
 }
 
 type ContactsVisibilityList struct {
@@ -52,6 +54,9 @@ func (c *Client) ContactsVisibilitySet(ctx context.Context, v ContactsVisibility
 	req := map[string]any{"package": v.Package, "mode": v.Mode}
 	if v.Mode == "some" {
 		req["contacts"], req["groups"] = nonNil(v.Contacts), nonNil(v.Groups)
+	}
+	if v.Forget {
+		req["forgetCreated"] = true
 	}
 	var out ContactsVisibility
 	if err := c.Call(ctx, "contacts.visibility.set", req, &out); err != nil {
@@ -93,6 +98,9 @@ func capVisibility(v ContactsVisibility) ContactsVisibility {
 	}
 	if v.Visible != nil && *v.Visible < 0 {
 		v.Visible = nil
+	}
+	if v.Created != nil && *v.Created < 0 {
+		v.Created = nil
 	}
 	return v
 }
