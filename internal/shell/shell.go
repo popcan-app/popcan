@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,7 +88,7 @@ func (r *Registry) Status(ctx context.Context, host string) Status {
 	}
 	var fs syscall.Statfs_t
 	if r.dataDir != "" && syscall.Statfs(r.dataDir, &fs) == nil {
-		st.FreeBytes = int64(fs.Bavail) * int64(fs.Bsize)
+		st.FreeBytes = int64(min(fs.Bavail*uint64(fs.Bsize), math.MaxInt64))
 	}
 	r.mu.Lock()
 	srcs := slices.Clone(r.sources)
