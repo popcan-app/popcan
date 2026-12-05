@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import type { WalletItem } from "../api/api.gen"
 import {
+  actKey,
+  actionRefOf,
   activatable,
   canOpen,
   charges,
   chargesInYear,
   colorOf,
+  confirmKind,
   daysLeft,
   filterOffers,
   monthlyTotal,
@@ -27,6 +30,7 @@ import {
   toPromoCode,
   trialOf,
   warranty,
+  withoutReveal,
 } from "./wallet-model"
 
 const NOW_S = 1_800_000_000
@@ -42,6 +46,7 @@ const item = (over: Partial<WalletItem>): WalletItem => ({
   hasAction: false,
   hasSecret: false,
   actions: [],
+  actionRefs: {},
   data: {},
   by: { kind: "agent", name: "Built-in agent" },
   createdAt: NOW_S - DAY,
@@ -227,5 +232,31 @@ describe("money", () => {
     expect(monthlyTotal([sub("€9.99"), sub("€5.00", {}, "archived")])).toBe("€9.99")
     expect(monthlyTotal([sub("€9.99"), sub("$5.00")])).toBe("")
     expect(monthlyTotal([])).toBe("")
+  })
+})
+
+describe("actions", () => {
+  test("money and final actions ask first, the rest run on click", () => {
+    for (const a of ["checkout", "extend", "redeem", "topUp"] as const) expect(confirmKind(a)).toBe("money")
+    for (const a of ["cancel", "cancelTrial", "return", "stop"] as const) expect(confirmKind(a)).toBe("final")
+    for (const a of ["activate", "refresh", "track", "keepTrial", undefined] as const)
+      expect(confirmKind(a)).toBeUndefined()
+  })
+  test("the ref shown is the one the server runs", () => {
+    const it = item({ actionRef: "parkly#open", actionRefs: { topUp: "parkly#topUp" } })
+    expect(actionRefOf(it, "topUp")).toBe("parkly#topUp")
+    expect(actionRefOf(it, undefined)).toBe("parkly#open")
+    expect(actionRefOf(it, "stop")).toBeUndefined()
+    expect(actionRefOf(item({}), undefined)).toBeUndefined()
+  })
+  test("one key per item and action", () => {
+    expect(actKey("wal_1", "topUp")).not.toBe(actKey("wal_1", "stop"))
+    expect(actKey("wal_1", undefined)).not.toBe(actKey("wal_2", undefined))
+  })
+  test("a revealed code is dropped without touching the others", () => {
+    const shown = { wal_1: "PIN-1", wal_2: "PIN-2" }
+    expect(withoutReveal(shown, "wal_1")).toEqual({ wal_2: "PIN-2" })
+    expect(shown).toEqual({ wal_1: "PIN-1", wal_2: "PIN-2" })
+    expect(withoutReveal(shown, "wal_9")).toBe(shown)
   })
 })

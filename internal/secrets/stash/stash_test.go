@@ -2,6 +2,7 @@ package stash_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -46,6 +47,46 @@ func TestPrivateEntryHasNoReaders(t *testing.T) {
 		never := r.Skills == "never" && r.Agents == "never" && r.MCP == "never"
 		if never != private {
 			t.Fatalf("private=%v readers %+v", private, r)
+		}
+	}
+}
+
+func TestActorAndInPlaceUpdate(t *testing.T) {
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	v := vault.New(st, vault.NewKeyring(filepath.Join(t.TempDir(), "stash.key")), time.Now, func(string) string { return "" })
+	s := stash.New(v)
+	ctx := t.Context()
+	id, err := s.Put(ctx, "", secrets.Secret{Name: "n", Value: "v1", Private: true, By: secrets.Actor{Kind: "mcp", Name: "tok_1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := v.Get(ctx, id)
+	if e.By.Kind != "mcp" || e.By.Name != "tok_1" || len(e.History) == 0 || e.History[0].StashActor.Kind != "mcp" {
+		t.Fatalf("create recorded %+v %+v", e.By, e.History)
+	}
+	if _, err := s.Put(ctx, id, secrets.Secret{Name: "n", Value: "v2", By: secrets.Actor{Kind: "skill", Name: "parkly"}}); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = v.Get(ctx, id)
+	if e.By.Kind != "skill" || e.Meta.Readers.Skills != "never" || e.Meta.Readers.MCP != "never" {
+		t.Fatalf("update in place %+v %+v", e.By, e.Meta.Readers)
+	}
+	if got, _ := s.Value(ctx, id, "wallet"); got != "v2" {
+		t.Fatal("not overwritten")
+	}
+	if _, err := s.Put(ctx, id, secrets.Secret{Name: "n"}); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ = v.Get(ctx, id); e.By.Kind != "you" {
+		t.Fatalf("no actor is the owner, got %+v", e.By)
+	}
+	for _, bad := range []string{"admin", "You", "x"} {
+		if _, err := s.Put(ctx, "", secrets.Secret{Name: "n", Value: "v", By: secrets.Actor{Kind: bad}}); !errors.Is(err, secrets.ErrInvalid) {
+			t.Errorf("actor %q: %v", bad, err)
 		}
 	}
 }

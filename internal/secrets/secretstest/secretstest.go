@@ -55,6 +55,12 @@ func Run(t *testing.T, factory func(t *testing.T) secrets.Store) {
 		if _, err := s.Put(ctx, "missing", secrets.Secret{Kind: secrets.KindKey, Name: "x", Value: "v"}); !errors.Is(err, secrets.ErrNotFound) {
 			t.Fatalf("missing id: %v", err)
 		}
+		if _, err := s.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "x", Value: "v", By: secrets.Actor{Kind: "admin"}}); !errors.Is(err, secrets.ErrInvalid) {
+			t.Fatalf("unknown actor: %v", err)
+		}
+		if _, err := s.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "x", Value: "v", By: secrets.Actor{Kind: "mcp", Name: "tok_1"}}); err != nil {
+			t.Fatalf("named actor: %v", err)
+		}
 	})
 	t.Run("ErrorsCarryNoValue", func(t *testing.T) {
 		s := factory(t)

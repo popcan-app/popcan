@@ -11,7 +11,7 @@ import {
   type StepTrackStep,
   type SubscriptionCharge,
 } from "@popcan/ui"
-import type { WalletItem, WalletTx } from "../api/api.gen"
+import type { WalletActInput, WalletItem, WalletTx } from "../api/api.gen"
 import { t } from "../i18n"
 import { clock, shortDate } from "../lib/format"
 
@@ -33,6 +33,36 @@ export function actorKind(k: string): ActorKind {
 
 export function has(it: Pick<WalletItem, "actions">, action: string): boolean {
   return it.actions.includes(action)
+}
+
+export type ActName = NonNullable<WalletActInput["action"]>
+
+const MONEY: ReadonlySet<string> = new Set(["checkout", "extend", "redeem", "topUp"])
+const FINAL: ReadonlySet<string> = new Set(["cancel", "cancelTrial", "return", "stop"])
+
+export const REVEAL_MS = 30_000
+
+export function confirmKind(action: ActName | undefined): "money" | "final" | undefined {
+  if (!action) return undefined
+  if (MONEY.has(action)) return "money"
+  return FINAL.has(action) ? "final" : undefined
+}
+
+export function actionRefOf(
+  it: Pick<WalletItem, "actionRef" | "actionRefs">,
+  action: ActName | undefined,
+): string | undefined {
+  return (action ? it.actionRefs[action] : it.actionRef) || undefined
+}
+
+export function actKey(id: string, action: ActName | undefined): string {
+  return `${id} ${action ?? ""}`
+}
+
+export function withoutReveal(shown: Readonly<Record<string, string>>, id: string): Readonly<Record<string, string>> {
+  if (!(id in shown)) return shown
+  const { [id]: _, ...rest } = shown
+  return rest
 }
 
 export function canOpen(it: Pick<WalletItem, "package" | "device">): boolean {

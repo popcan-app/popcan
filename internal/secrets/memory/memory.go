@@ -20,7 +20,7 @@ func New() *Store { return &Store{items: map[string]secrets.Secret{}} }
 func (m *Store) Put(_ context.Context, id string, s secrets.Secret) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s.Name == "" {
+	if s.Name == "" || !secrets.ValidActor(s.By) {
 		return "", secrets.ErrInvalid
 	}
 	if id == "" {

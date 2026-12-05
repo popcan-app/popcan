@@ -71,7 +71,7 @@ import {
 
 export interface Ops {
   now: number
-  act: (id: string, action?: WalletActInput["action"]) => void
+  act: (it: WalletItem, action?: WalletActInput["action"]) => void
   open: (id: string) => void
   reveal: (id: string) => void
   revealed: Readonly<Record<string, string>>
@@ -219,7 +219,7 @@ export function CardMain({
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {has(it, "refresh") ? (
-              <Button onClick={() => ops.act(it.id, "refresh")}>
+              <Button onClick={() => ops.act(it, "refresh")}>
                 <RefreshCw aria-hidden />
                 {t("wallet.cards.refresh")}
               </Button>
@@ -299,7 +299,7 @@ export function CardMain({
         offer={open}
         onClose={() => setOpenId(null)}
         onActivate={(id) => onActivate([id])}
-        onRedeem={openItem && has(openItem, "redeem") ? (id) => ops.act(id, "redeem") : undefined}
+        onRedeem={openItem && has(openItem, "redeem") ? () => ops.act(openItem, "redeem") : undefined}
         onOpenInApp={openItem && canOpen(openItem) ? (id) => ops.open(id) : undefined}
         onCopy={ops.copy}
       />
@@ -358,13 +358,13 @@ export function OrderPane({ it, ops }: { it: WalletItem; ops: Ops }) {
                 {t("wallet.orders.track")}
               </Button>
             ) : has(it, "track") ? (
-              <Button variant="primary" onClick={() => ops.act(it.id, "track")}>
+              <Button variant="primary" onClick={() => ops.act(it, "track")}>
                 <Box aria-hidden />
                 {t("wallet.orders.track")}
               </Button>
             ) : null}
             {has(it, "return") ? (
-              <Button onClick={() => ops.act(it.id, "return")}>
+              <Button onClick={() => ops.act(it, "return")}>
                 <ArrowLeft aria-hidden className="rtl:-scale-x-100" />
                 {t("wallet.orders.startReturn")}
               </Button>
@@ -445,8 +445,8 @@ export function SubPane({ it, tx, ops }: { it: WalletItem; tx: readonly WalletTx
         charges={charges(tx)}
         trial={trial}
         idle={d.idleDays ? { days: d.idleDays, spent: d.spent ?? "" } : undefined}
-        onCancelTrial={trial && has(it, "cancelTrial") ? () => ops.act(it.id, "cancelTrial") : undefined}
-        onKeepTrial={trial ? () => ops.act(it.id, "keepTrial") : undefined}
+        onCancelTrial={trial && has(it, "cancelTrial") ? () => ops.act(it, "cancelTrial") : undefined}
+        onKeepTrial={trial ? () => ops.act(it, "keepTrial") : undefined}
         actions={
           <>
             {canOpen(it) ? (
@@ -456,7 +456,7 @@ export function SubPane({ it, tx, ops }: { it: WalletItem; tx: readonly WalletTx
               </Button>
             ) : null}
             {!trial && has(it, "cancel") ? (
-              <Button variant="danger-ghost" onClick={() => ops.act(it.id, "cancel")}>
+              <Button variant="danger-ghost" onClick={() => ops.act(it, "cancel")}>
                 {t("wallet.subs.cancel")}
               </Button>
             ) : null}
@@ -488,7 +488,7 @@ export function ReceiptPane({ it, ops }: { it: WalletItem; ops: Ops }) {
         warranty={warranty(it)}
         actions={
           win && has(it, "return") ? (
-            <Button variant="primary" onClick={() => ops.act(it.id, "return")}>
+            <Button variant="primary" onClick={() => ops.act(it, "return")}>
               <ArrowLeft aria-hidden className="rtl:-scale-x-100" />
               {t("wallet.receipts.startReturn")}
             </Button>
@@ -518,7 +518,7 @@ export function GiftPane({ it, ops }: { it: WalletItem; ops: Ops }) {
         actions={
           <>
             {has(it, "refresh") ? (
-              <Button onClick={() => ops.act(it.id, "refresh")}>
+              <Button onClick={() => ops.act(it, "refresh")}>
                 <RefreshCw aria-hidden />
                 {t("wallet.gifts.check")}
               </Button>
@@ -556,19 +556,19 @@ export function PassPane({ it, ops }: { it: WalletItem; ops: Ops }) {
         actions={
           <>
             {has(it, "extend") ? (
-              <Button variant="primary" onClick={() => ops.act(it.id, "extend")}>
+              <Button variant="primary" onClick={() => ops.act(it, "extend")}>
                 <Plus aria-hidden />
                 {t("wallet.passes.action.extend")}
               </Button>
             ) : null}
             {has(it, "topUp") ? (
-              <Button variant="primary" onClick={() => ops.act(it.id, "topUp")}>
+              <Button variant="primary" onClick={() => ops.act(it, "topUp")}>
                 <Plus aria-hidden />
                 {t("wallet.passes.action.topUp")}
               </Button>
             ) : null}
             {has(it, "stop") ? (
-              <Button variant="danger-ghost" onClick={() => ops.act(it.id, "stop")}>
+              <Button variant="danger-ghost" onClick={() => ops.act(it, "stop")}>
                 {t("wallet.passes.action.stop")}
               </Button>
             ) : null}
@@ -613,7 +613,7 @@ export function PromoPane({
           current && has(current, "checkout")
             ? (code) => {
                 const it = byCode(code)
-                if (it) ops.act(it.id, "checkout")
+                if (it) ops.act(it, "checkout")
               }
             : undefined
         }

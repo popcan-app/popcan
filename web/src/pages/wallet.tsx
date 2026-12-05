@@ -1,4 +1,6 @@
 import {
+  AlertDialog,
+  AlertDialogContent,
   AppIcon,
   Button,
   Callout,
@@ -36,7 +38,7 @@ import {
   Wallet as WalletIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   walletAct,
   walletCreate,
@@ -61,8 +63,14 @@ import { useQuery } from "../lib/use-query"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { PageShell } from "../shell/page-shell"
 import {
+  actKey,
+  actionRefOf,
   colorOf,
+  confirmKind,
   monthlyTotal,
+  REVEAL_MS,
+  withoutReveal,
+  type ActName,
   needTone,
   needValue,
   rowBadge,
@@ -103,6 +111,7 @@ function sectionIcon(kind: Kind): ReactNode {
 
 function errorText(e: unknown, unavailable: string): string {
   if (e instanceof ApiError && e.status === 503) return unavailable
+  if (e instanceof ApiError && e.status === 409) return t("wallet.action.busy")
   if (e instanceof ApiError && e.status === 422) return t("wallet.action.missing")
   return e instanceof Error && e.message ? e.message : t("app.error")
 }
@@ -160,29 +169,51 @@ function Detail({
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [revealed, setRevealed] = useState<Record<string, string>>({})
   const [reauth, setReauth] = useState<null | (() => void)>(null)
+  const [confirm, setConfirm] = useState<{ it: WalletItem; action: ActName }>()
+  const pending = useRef(new Set<string>())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  useEffect(() => {
+    const live = timers.current
+    return () => {
+      for (const h of live) clearTimeout(h)
+    }
+  }, [])
   const changed = () => {
     item.reload()
     offers.reload()
     onChanged()
   }
-  const act = (target: string, action?: WalletActInput["action"]) => {
+  const act = (target: string, action?: WalletActInput["action"]): Promise<void> => {
+    const key = actKey(target, action)
+    if (pending.current.has(key)) return Promise.reject(new Error("pending"))
+    pending.current.add(key)
     setError(undefined)
     setNotice(undefined)
-    return walletAct({ id: target }, action ? { action } : {}).then(
-      () => {
-        setNotice(action === "keepTrial" ? undefined : t("wallet.action.started"))
-        changed()
-      },
-      (e: unknown) => {
-        setError(errorText(e, t("wallet.action.unavailable")))
-        throw e
-      },
-    )
+    return walletAct({ id: target }, action ? { action } : {})
+      .then(
+        () => {
+          setNotice(action === "keepTrial" ? undefined : t("wallet.action.started"))
+          changed()
+        },
+        (e: unknown) => {
+          if (needsReauth(e)) setReauth(() => () => void act(target, action).catch(() => undefined))
+          else setError(errorText(e, t("wallet.action.unavailable")))
+          throw e
+        },
+      )
+      .finally(() => pending.current.delete(key))
   }
   const reveal = (target: string) => {
     setError(undefined)
     walletSecretReveal({ id: target }).then(
-      (s) => setRevealed((r) => ({ ...r, [target]: s.value })),
+      (s) => {
+        setRevealed((r) => ({ ...r, [target]: s.value }))
+        const h = setTimeout(() => {
+          timers.current.delete(h)
+          setRevealed((r) => withoutReveal(r, target))
+        }, REVEAL_MS)
+        timers.current.add(h)
+      },
       (e: unknown) => {
         if (needsReauth(e)) setReauth(() => () => reveal(target))
         else setError(errorText(e, t("wallet.secret.unavailable")))
@@ -191,7 +222,10 @@ function Detail({
   }
   const ops: Ops = {
     now,
-    act: (target, action) => void act(target, action).catch(() => undefined),
+    act: (target, action) => {
+      if (confirmKind(action) && action) setConfirm({ it: target, action })
+      else void act(target.id, action).catch(() => undefined)
+    },
     open: (target) => {
       setError(undefined)
       walletOpen({ id: target }).then(
@@ -259,6 +293,27 @@ function Detail({
       ) : null}
       {pane}
       <StatusRow it={it} onChanged={changed} />
+      <AlertDialog open={confirm !== undefined} onOpenChange={(o) => !o && setConfirm(undefined)}>
+        {confirm ? (
+          <AlertDialogContent
+            {...kitProps.alertDialogContent}
+            title={t("wallet.confirm.title", {
+              action: t(`wallet.confirm.action.${confirm.action}`),
+              item: confirm.it.title,
+            })}
+            description={t(confirmKind(confirm.action) === "money" ? "wallet.confirm.money" : "wallet.confirm.final", {
+              ref: actionRefOf(confirm.it, confirm.action) ?? "?",
+            })}
+            confirmLabel={t(`wallet.confirm.action.${confirm.action}`)}
+            tone={confirmKind(confirm.action) === "money" ? "primary" : "danger"}
+            onConfirm={() => {
+              const c = confirm
+              setConfirm(undefined)
+              void act(c.it.id, c.action).catch(() => undefined)
+            }}
+          />
+        ) : null}
+      </AlertDialog>
       <Reauth
         open={reauth !== null}
         onOpenChange={(o) => !o && setReauth(null)}

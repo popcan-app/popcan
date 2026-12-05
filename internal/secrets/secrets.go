@@ -3,6 +3,7 @@ package secrets
 import (
 	"context"
 	"errors"
+	"slices"
 )
 
 var (
@@ -25,6 +26,18 @@ type Secret struct {
 	Value    string
 	Note     string
 	Private  bool
+	By       Actor
+}
+
+type Actor struct {
+	Kind string
+	Name string
+}
+
+var actorKinds = []string{"", "you", "agent", "skill", "task", "mcp"}
+
+func ValidActor(a Actor) bool {
+	return slices.Contains(actorKinds, a.Kind) && len(a.Name) <= 120
 }
 
 type Store interface {

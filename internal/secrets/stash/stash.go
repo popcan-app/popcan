@@ -14,7 +14,12 @@ type Store struct {
 
 func New(v *vault.Service) *Store { return &Store{v: v} }
 
-var owner = vault.StashActor{Kind: "you"}
+func actor(a secrets.Actor) vault.StashActor {
+	if a.Kind == "" {
+		return vault.StashActor{Kind: "you"}
+	}
+	return vault.StashActor{Kind: a.Kind, Name: a.Name}
+}
 
 func mapErr(err error) error {
 	switch {
@@ -29,9 +34,10 @@ func mapErr(err error) error {
 }
 
 func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string, error) {
-	if sec.Name == "" {
+	if sec.Name == "" || !secrets.ValidActor(sec.By) {
 		return "", secrets.ErrInvalid
 	}
+	by := actor(sec.By)
 	kind := vault.KindKey
 	if sec.Kind == secrets.KindPassword {
 		kind = vault.KindPassword
@@ -47,7 +53,7 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 			m.Readers.Skills, m.Readers.Agents, m.Readers.MCP = "never", "never", "never"
 			in.Meta = m
 		}
-		e, err := s.v.Create(ctx, in, owner)
+		e, err := s.v.Create(ctx, in, by)
 		if err != nil {
 			return "", mapErr(err)
 		}
@@ -62,7 +68,7 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 		v := sec.Value
 		in.Value = &v
 	}
-	if _, err := s.v.Update(ctx, id, in, owner); err != nil {
+	if _, err := s.v.Update(ctx, id, in, by); err != nil {
 		return "", mapErr(err)
 	}
 	return id, nil
