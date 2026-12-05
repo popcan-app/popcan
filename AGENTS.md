@@ -29,7 +29,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 
 ## Rules for this repository
 
-- Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML) and `internal/scripthost` (script and model output), with caps.
+- Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML), `internal/scripthost` (script output), `internal/agent` (model responses), `internal/mcp` (MCP client requests) and `internal/agenttools/*` (HTTP responses, images), with caps.
 - Devices are reached only through the device API over the sidecar; no package runs adb, Frida or a shell string on a device.
 - Environment variables: only `POPCAN_DATA` and `POPCAN_LISTEN`. Every other setting is a definition in `internal/settings` edited in the panel.
 - Every UI string comes from `web/vendor/translations`; strings not there yet live in `web/src/i18n/pending/*.json` until they move to translations.

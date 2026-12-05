@@ -1,0 +1,243 @@
+package fake
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+)
+
+type Devices struct {
+	mu      sync.Mutex
+	devices []agenttools.Device
+	trees   map[string]agenttools.UINode
+	apps    map[string][]agenttools.App
+	running map[string][]string
+	log     []string
+}
+
+func New() *Devices {
+	return &Devices{
+		devices: []agenttools.Device{{ID: "pixel-1", Name: "Pixel test", State: "running", Displays: []agenttools.Display{{ID: 0, Width: 1080, Height: 2400}, {ID: 2, Width: 720, Height: 1600}}}},
+		trees: map[string]agenttools.UINode{"pixel-1": {Class: "android.widget.FrameLayout", Bounds: [4]int{0, 0, 1080, 2400}, Children: []agenttools.UINode{
+			{Class: "android.widget.TextView", Text: "Hello", Resource: "com.greenleaf.example:id/title", Bounds: [4]int{0, 0, 1080, 200}},
+			{Class: "android.widget.Button", Text: "Open", Clickable: true, Enabled: true, Bounds: [4]int{0, 200, 1080, 400}},
+		}}},
+		apps:    map[string][]agenttools.App{"pixel-1": {{Package: "com.greenleaf.example", Label: "Greenleaf"}, {Package: "com.android.settings", Label: "Settings", System: true}}},
+		running: map[string][]string{},
+	}
+}
+
+func (d *Devices) SetTree(id string, n agenttools.UINode) {
+	d.mu.Lock()
+	d.trees[id] = n
+	d.mu.Unlock()
+}
+
+func (d *Devices) Log() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.log)
+}
+
+func (d *Devices) record(format string, args ...any) {
+	if len(d.log) < 1000 {
+		d.log = append(d.log, fmt.Sprintf(format, args...))
+	}
+}
+
+func (d *Devices) find(id string, display int) (agenttools.Device, error) {
+	for _, dev := range d.devices {
+		if dev.ID == id {
+			for _, ds := range dev.Displays {
+				if ds.ID == display {
+					return dev, nil
+				}
+			}
+			return agenttools.Device{}, agenttools.ErrNotFound
+		}
+	}
+	return agenttools.Device{}, agenttools.ErrNotFound
+}
+
+func (d *Devices) List(context.Context) ([]agenttools.Device, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.devices), nil
+}
+
+func (d *Devices) Screenshot(_ context.Context, id string, display int) (agenttools.Image, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return agenttools.Image{}, err
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 36, 80))
+	for y := range 80 {
+		for x := range 36 {
+			img.Set(x, y, color.RGBA{R: uint8(x * 7), G: uint8(y * 3), B: uint8(display * 40), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return agenttools.Image{Format: "png", Data: buf.Bytes(), Width: 36, Height: 80}, nil
+}
+
+func (d *Devices) Tap(_ context.Context, id string, display, x, y int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	d.record("tap %s/%d %d,%d", id, display, x, y)
+	return nil
+}
+
+func (d *Devices) Swipe(_ context.Context, id string, display, x1, y1, x2, y2, ms int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	d.record("swipe %s/%d %d,%d-%d,%d %d", id, display, x1, y1, x2, y2, ms)
+	return nil
+}
+
+func (d *Devices) Key(_ context.Context, id string, display int, key string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	d.record("key %s/%d %s", id, display, key)
+	return nil
+}
+
+func (d *Devices) Text(_ context.Context, id string, display int, text string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	d.record("text %s/%d %d", id, display, len(text))
+	return nil
+}
+
+func (d *Devices) UITree(_ context.Context, id string, display int) (agenttools.UINode, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return agenttools.UINode{}, err
+	}
+	return d.trees[id], nil
+}
+
+func match(n agenttools.UINode, s agenttools.Selector) bool {
+	return (s.Text == "" || n.Text == s.Text) && (s.Resource == "" || n.Resource == s.Resource) &&
+		(s.Desc == "" || n.Desc == s.Desc) && (s.Class == "" || n.Class == s.Class)
+}
+
+func walk(n agenttools.UINode, s agenttools.Selector, hits *int) bool {
+	if match(n, s) {
+		if *hits == s.Index {
+			return true
+		}
+		*hits++
+	}
+	for _, c := range n.Children {
+		if walk(c, s, hits) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Devices) Act(_ context.Context, id string, display int, sel agenttools.Selector, act agenttools.Action) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	hits := 0
+	if !walk(d.trees[id], sel, &hits) {
+		return agenttools.ErrNotFound
+	}
+	d.record("act %s/%d %s", id, display, act.Kind)
+	return nil
+}
+
+func (d *Devices) LaunchApp(_ context.Context, id string, display int, pkg string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(d.apps[id], func(a agenttools.App) bool { return a.Package == pkg }) {
+		return agenttools.ErrNotFound
+	}
+	d.running[id] = append(d.running[id], pkg)
+	d.record("launch %s/%d %s", id, display, pkg)
+	return nil
+}
+
+func (d *Devices) StopApp(_ context.Context, id, pkg string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, 0); err != nil {
+		return err
+	}
+	d.running[id] = slices.DeleteFunc(d.running[id], func(p string) bool { return p == pkg })
+	d.record("stop %s %s", id, pkg)
+	return nil
+}
+
+func (d *Devices) Apps(_ context.Context, id string) ([]agenttools.App, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, 0); err != nil {
+		return nil, err
+	}
+	return slices.Clone(d.apps[id]), nil
+}
+
+func (d *Devices) Shell(_ context.Context, id string, cmd agenttools.Command) (agenttools.CommandResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, 0); err != nil {
+		return agenttools.CommandResult{}, err
+	}
+	if cmd.ID == "getprop" {
+		return agenttools.CommandResult{Output: "16\n"}, nil
+	}
+	return agenttools.CommandResult{}, agenttools.ErrUnsupported
+}
+
+type WebContent struct{}
+
+func (WebContent) Page(_ context.Context, id string, _ int, opts agenttools.PageOptions) (agenttools.Page, error) {
+	if id != "pixel-1" {
+		return agenttools.Page{}, agenttools.ErrNotFound
+	}
+	p := agenttools.Page{URL: "https://shop.example.com/promo", Title: "Promo"}
+	switch opts.Format {
+	case "html":
+		p.HTML = "<main><h1>Promo</h1><p>Ten percent off.</p></main>"
+	case "links":
+		p.Links = []agenttools.Link{{Href: "https://shop.example.com/a", Text: "A"}}
+	case "images":
+		p.Images = []agenttools.ImageRef{{Src: "https://cdn.example.com/a.png", Alt: "A"}}
+	default:
+		p.Markdown = "# Promo\n\nTen percent off.\n"
+	}
+	if opts.MaxBytes > 0 && len(p.Markdown) > opts.MaxBytes {
+		p.Markdown = strings.ToValidUTF8(p.Markdown[:opts.MaxBytes], "")
+	}
+	return p, nil
+}
