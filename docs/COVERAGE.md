@@ -169,12 +169,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Schema |  |  | planned |
-| story: Sql |  |  | planned |
-| story: Loading |  |  | planned |
-| story: JsonCell |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| story: Default | /apps-data | appsdata-list, appsdata-tables, appsdata-rows | done |
+| story: Schema | /apps-data | appsdata-tables | done |
+| story: Sql | /apps-data | appsdata-query | done |
+| story: Loading | /apps-data | appsdata-tables, appsdata-rows | done |
+| story: JsonCell | /apps-data | appsdata-rows | done |
+| control: Button.onClick | /apps-data | appsdata-copy, appsdata-download | done |
 
 ## Pages/Devices
 

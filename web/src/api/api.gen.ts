@@ -76,6 +76,38 @@ export type AppsUpdateSourcesAddRequest = {
   url: string
 }
 
+export type AppsDataApp = {
+  /** Unix seconds of the last copy; 0 when there is none */
+  copiedAt?: number
+  databases: AppsDataDatabase[]
+  label?: string
+  package: string
+  skipped?: number
+}
+
+export type AppsDataDatabase = {
+  copied: boolean
+  path: string
+  size: number
+  userVersion: number
+  wal: boolean
+}
+
+export type AppsDataDeviceData = {
+  apps: AppsDataApp[]
+  /** Why the live list is missing: a device error code, unsupported or unavailable */
+  error?: string
+  id: string
+  kind: "phone" | "tablet"
+  name: string
+  online: boolean
+  source: "live" | "copy"
+}
+
+export type AppsDataQueryBody = {
+  sql: string
+}
+
 export type Attempt = {
   emoji?: Emoji[]
   fingerprint?: string
@@ -2334,6 +2366,36 @@ export function appsUpdates(options?: RequestOptions): Promise<Update[]> {
 /** Check every source now */
 export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
   return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
+}
+
+/** Copy an app's databases from a running device; the app is force-stopped while it is copied */
+export function appsdataCopy(params: { id: string; package: string }, options?: RequestOptions): Promise<AppsDataApp> {
+  return request<AppsDataApp>("POST", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/copy`, undefined, undefined, options)
+}
+
+/** Download the copy of one database file */
+export function appsdataDownload(params: { id: string; package: string; db: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/download`, { "db": params.db }, undefined, options)
+}
+
+/** Devices with the SQLite databases of their apps: live for running devices, the last copy otherwise */
+export function appsdataList(options?: RequestOptions): Promise<AppsDataDeviceData[]> {
+  return request<AppsDataDeviceData[]>("GET", `/api/v1/apps-data`, undefined, undefined, options)
+}
+
+/** Run a read-only SQL statement on a copied database */
+export function appsdataQuery(params: { id: string; package: string; db: string }, body: AppsDataQueryBody, options?: RequestOptions): Promise<Result> {
+  return request<Result>("POST", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/query`, { "db": params.db }, body, options)
+}
+
+/** A page of rows of one table of a copied database */
+export function appsdataRows(params: { id: string; package: string; db: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
+  return request<Result>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/rows`, { "db": params.db, "table": params.table, "limit": params.limit, "offset": params.offset }, undefined, options)
+}
+
+/** Tables of one copied database with columns, indexes and row counts */
+export function appsdataTables(params: { id: string; package: string; db: string }, options?: RequestOptions): Promise<Table[]> {
+  return request<Table[]>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/tables`, { "db": params.db }, undefined, options)
 }
 
 /** Back up now */
