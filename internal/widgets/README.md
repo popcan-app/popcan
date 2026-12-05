@@ -6,3 +6,4 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 - Only the owner that defined a widget can redefine, update or remove it through code (`ErrForbidden`); the panel owner can remove any. At most 200 widgets in all and 20 per owner (`ErrTooMany`).
 - The layout (size, tone, position, hidden) belongs to the panel owner: code never changes it, redefining a widget keeps it.
 - HTTP: `widgets-list` (`widgets.read`), `widgets-layout` and `widgets-delete` (`widgets.write`).
+- Overview: `Service.Home()` is a `home.WidgetSource` named `agents`; each visible widget shows there with its first block, cleaned again by `internal/home`. Order, size, tone and hiding on the Overview follow the home layout.

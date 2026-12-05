@@ -1,0 +1,239 @@
+package backup
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	Format       = 1
+	nameManifest = "manifest.json"
+	nameDB       = "popcan.db"
+	nameKey      = "stash.key"
+	dirSkills    = "skills"
+	maxManifest  = 64 << 10
+)
+
+type Manifest struct {
+	Format  int                    `json:"format"`
+	ID      string                 `json:"id"`
+	Created int64                  `json:"created"`
+	Version string                 `json:"version"`
+	Parts   []string               `json:"parts"`
+	Devices []BackupDeviceSnapshot `json:"devices"`
+}
+
+type Limits struct {
+	Entries int
+	Bytes   int64
+}
+
+var DefaultLimits = Limits{Entries: 50000, Bytes: 64 << 30}
+
+var (
+	ErrArchive  = errors.New("backup: the archive is damaged or not a Popcan backup")
+	ErrTooLarge = errors.New("backup: the archive is over its limits")
+)
+
+type writer struct {
+	gz    *gzip.Writer
+	tw    *tar.Writer
+	files int
+	bytes int64
+	lim   Limits
+	at    time.Time
+}
+
+func newWriter(w io.Writer, lim Limits, at time.Time) *writer {
+	gz := gzip.NewWriter(w)
+	return &writer{gz: gz, tw: tar.NewWriter(gz), lim: lim, at: at}
+}
+
+func (w *writer) count(n int64) error {
+	w.files++
+	w.bytes += n
+	if w.files > w.lim.Entries || w.bytes > w.lim.Bytes {
+		return ErrTooLarge
+	}
+	return nil
+}
+
+func (w *writer) addBytes(name string, b []byte) error {
+	if err := w.count(int64(len(b))); err != nil {
+		return err
+	}
+	if err := w.tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(b)), ModTime: w.at, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
+		return err
+	}
+	_, err := w.tw.Write(b)
+	return err
+}
+
+func (w *writer) addFile(name, src string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if err := w.count(st.Size()); err != nil {
+		return err
+	}
+	if err := w.tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: st.Size(), ModTime: w.at, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
+		return err
+	}
+	_, err = io.CopyN(w.tw, f, st.Size())
+	return err
+}
+
+func (w *writer) addTree(prefix, root string) (bool, error) {
+	st, err := os.Lstat(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !st.IsDir() {
+		return false, nil
+	}
+	added := false
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		added = true
+		return w.addFile(prefix+"/"+filepath.ToSlash(rel), p)
+	})
+	return added, err
+}
+
+func (w *writer) close() error {
+	return errors.Join(w.tw.Close(), w.gz.Close())
+}
+
+func cleanName(name string) (string, bool) {
+	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") || strings.ContainsRune(name, 0) || len(name) > 1024 {
+		return "", false
+	}
+	c := path.Clean(name)
+	if c == "." || c == ".." || strings.HasPrefix(c, "../") {
+		return "", false
+	}
+	switch {
+	case c == nameManifest || c == nameDB || c == nameKey:
+	case strings.HasPrefix(c, dirSkills+"/"):
+	default:
+		return "", false
+	}
+	return c, true
+}
+
+func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return Manifest{}, ErrArchive
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	var m Manifest
+	seen := map[string]bool{}
+	var entries int
+	var total int64
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return Manifest{}, ErrArchive
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		if h.Typeflag != tar.TypeReg {
+			return Manifest{}, ErrArchive
+		}
+		name, ok := cleanName(h.Name)
+		if !ok || seen[name] || h.Size < 0 {
+			return Manifest{}, ErrArchive
+		}
+		seen[name] = true
+		entries++
+		total += h.Size
+		if entries > lim.Entries || total > lim.Bytes {
+			return Manifest{}, ErrTooLarge
+		}
+		if name == nameManifest {
+			if h.Size > maxManifest {
+				return Manifest{}, ErrArchive
+			}
+			b, err := io.ReadAll(io.LimitReader(tr, maxManifest))
+			if err != nil || json.Unmarshal(b, &m) != nil {
+				return Manifest{}, ErrArchive
+			}
+			continue
+		}
+		if err := writeEntry(filepath.Join(dir, filepath.FromSlash(name)), tr, h.Size); err != nil {
+			return Manifest{}, err
+		}
+	}
+	if m.Format != Format || m.ID == "" || !seen[nameDB] {
+		return Manifest{}, ErrArchive
+	}
+	if err := checkDB(filepath.Join(dir, nameDB)); err != nil {
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+func writeEntry(dst string, r io.Reader, size int64) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return ErrArchive
+	}
+	n, err := io.CopyN(f, r, size)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil || n != size {
+		return ErrArchive
+	}
+	return nil
+}
+
+func checkDB(p string) error {
+	f, err := os.Open(p)
+	if err != nil {
+		return ErrArchive
+	}
+	defer f.Close()
+	head := make([]byte, 16)
+	if _, err := io.ReadFull(f, head); err != nil || !bytes.Equal(head, []byte("SQLite format 3\x00")) {
+		return ErrArchive
+	}
+	return nil
+}

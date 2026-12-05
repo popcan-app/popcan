@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { AgentStatus } from "../api/api.gen"
-import { backendStatus, parseBudget, problemOf, settingMap, toMessages } from "./agent-model"
+import { backendStatus, mcpTokenScopes, parseBudget, problemOf, settingMap, toMessages } from "./agent-model"
 
 const base: AgentStatus = {
   enabled: true,
@@ -58,4 +58,9 @@ test("settings map and budget input", () => {
   expect(settingMap(undefined).size).toBe(0)
   expect(parseBudget(" 2000000 ")).toBe(2_000_000)
   for (const bad of ["", "-1", "1.5", "1e9", "99999999999"]) expect(parseBudget(bad)).toBeUndefined()
+})
+
+test("MCP tokens always carry mcp.use and only known scopes", () => {
+  expect(mcpTokenScopes([])).toEqual(["mcp.use"])
+  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"])).toEqual(["mcp.use", "skills.read"])
 })

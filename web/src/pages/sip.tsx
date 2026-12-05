@@ -1,5 +1,5 @@
-import { Planned } from "./planned"
+import { NeedsIntegration } from "./external"
 
 export default function Page() {
-  return <Planned section="sip" />
+  return <NeedsIntegration section="sip" what="numbers" />
 }

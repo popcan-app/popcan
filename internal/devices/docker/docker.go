@@ -1,0 +1,895 @@
+package docker
+
+import (
+	"archive/tar"
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+const (
+	labelDevice   = "app.popcan.device"
+	labelRole     = "app.popcan.role"
+	labelName     = "app.popcan.name"
+	labelKind     = "app.popcan.kind"
+	labelCreated  = "app.popcan.created"
+	labelIdentity = "app.popcan.identity"
+	labelSnapshot = "app.popcan.snapshot"
+	labelDMAHeap  = "app.popcan.dmaheap"
+
+	roleAndroid  = "android"
+	roleSidecar  = "sidecar"
+	roleData     = "data"
+	roleRun      = "run"
+	roleSnapshot = "snapshot"
+	roleHelper   = "helper"
+
+	DefaultSidecarPort = 7300
+	maxSnapshots       = 32
+)
+
+var androidCaps = []string{
+	"CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID", "SETPCAP", "NET_BIND_SERVICE", "NET_ADMIN", "NET_RAW",
+	"IPC_LOCK", "SYS_CHROOT", "SYS_PTRACE", "SYS_ADMIN", "SYS_BOOT", "SYS_NICE", "SYS_RESOURCE", "WAKE_ALARM", "BLOCK_SUSPEND", "BPF", "MKNOD",
+}
+
+var copyCaps = []string{"CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "FSETID", "MKNOD", "SETFCAP"}
+
+type Config struct {
+	Socket       string
+	Image        string
+	SidecarImage string
+	Network      string
+	ProcDevices  string
+	Self         string
+	SidecarPort  int
+	Log          *slog.Logger
+}
+
+type Provider struct {
+	cfg func(context.Context) Config
+	now func() time.Time
+
+	mu      sync.Mutex
+	engines map[string]*engine
+	locks   sync.Map
+}
+
+func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
+	if now == nil {
+		now = time.Now
+	}
+	return &Provider{cfg: cfg, now: now, engines: map[string]*engine{}}
+}
+
+func (p *Provider) config(ctx context.Context) (Config, *engine) {
+	c := p.cfg(ctx)
+	if c.Socket == "" {
+		c.Socket = "/var/run/docker.sock"
+	}
+	if c.Network == "" {
+		c.Network = "popcan-devices"
+	}
+	if c.ProcDevices == "" {
+		c.ProcDevices = "/proc/devices"
+	}
+	if c.SidecarPort == 0 {
+		c.SidecarPort = DefaultSidecarPort
+	}
+	if c.Log == nil {
+		c.Log = slog.New(slog.DiscardHandler)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e, ok := p.engines[c.Socket]
+	if !ok {
+		e = newEngine(c.Socket)
+		p.engines[c.Socket] = e
+	}
+	return c, e
+}
+
+func (p *Provider) lock(id string) func() {
+	m, _ := p.locks.LoadOrStore(id, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func androidName(id string) string   { return "popcan-" + id }
+func sidecarName(id string) string   { return "popcan-" + id + "-sidecar" }
+func dataVolume(id string) string    { return "popcan-" + id + "-data" }
+func runVolume(id string) string     { return "popcan-" + id + "-run" }
+func helperName(id string) string    { return "popcan-" + id + "-copy" }
+func snapVolume(id, s string) string { return "popcan-" + id + "-snap-" + s }
+
+func mapErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, devices.ErrNotFound), errors.Is(err, devices.ErrExists), errors.Is(err, devices.ErrInvalid),
+		errors.Is(err, devices.ErrState), errors.Is(err, devices.ErrUnavailable), errors.Is(err, devices.ErrLimit),
+		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case errors.Is(err, errMissing):
+		return devices.ErrNotFound
+	case errors.Is(err, errConflict):
+		return devices.ErrExists
+	}
+	return devices.ErrUnavailable
+}
+
+func randomID(prefix string) string {
+	b := make([]byte, 5)
+	_, _ = rand.Read(b)
+	return prefix + hex.EncodeToString(b)
+}
+
+type meta struct {
+	ID       string
+	Name     string
+	Kind     devices.Kind
+	Created  time.Time
+	Identity map[string]string
+	Res      devices.Resources
+	DMAHeap  bool
+}
+
+func (m meta) labels(role string) map[string]string {
+	l := map[string]string{labelDevice: m.ID, labelRole: role}
+	if role == roleAndroid {
+		ident, _ := json.Marshal(m.Identity)
+		l[labelName] = m.Name
+		l[labelKind] = string(m.Kind)
+		l[labelCreated] = m.Created.UTC().Format(time.RFC3339)
+		l[labelIdentity] = string(ident)
+		if !m.DMAHeap {
+			l[labelDMAHeap] = "off"
+		}
+	}
+	return l
+}
+
+func metaFrom(ci containerInfo) meta {
+	l := ci.Config.Labels
+	m := meta{ID: l[labelDevice], Name: l[labelName], Kind: devices.Kind(l[labelKind]), DMAHeap: l[labelDMAHeap] != "off", Identity: map[string]string{}}
+	m.Created, _ = time.Parse(time.RFC3339, l[labelCreated])
+	_ = json.Unmarshal([]byte(l[labelIdentity]), &m.Identity)
+	m.Res = devices.Resources{CPUMillis: int(ci.HostConfig.NanoCpus / 1e6), MemoryMiB: int(ci.HostConfig.Memory >> 20)}
+	return m
+}
+
+func bootArgs(k devices.Kind) []string {
+	w, h, dpi := "1080", "2400", "420"
+	if k == devices.Tablet {
+		w, h, dpi = "1600", "2560", "320"
+	}
+	return []string{
+		"qemu=1", "androidboot.hardware=redroid", "androidboot.redroid_gpu_mode=guest", "androidboot.use_memfd=true",
+		"androidboot.redroid_width=" + w, "androidboot.redroid_height=" + h, "androidboot.redroid_dpi=" + dpi, "androidboot.redroid_fps=60",
+	}
+}
+
+func (p *Provider) binder(c Config) (int, error) {
+	f, err := os.Open(c.ProcDevices)
+	if err != nil {
+		return 0, devices.ErrUnavailable
+	}
+	defer f.Close()
+	n, ok := binderMajor(f)
+	if !ok {
+		return 0, devices.ErrUnavailable
+	}
+	return n, nil
+}
+
+func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
+	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid)}
+	hc := &cc.HostConfig
+	hc.NetworkMode = c.Network
+	hc.CapDrop = []string{"ALL"}
+	hc.CapAdd = slices.Clone(androidCaps)
+	hc.SecurityOpt = []string{"apparmor=unconfined"}
+	for _, d := range []string{"/dev/fuse", "/dev/net/tun", "/dev/loop-control"} {
+		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: d, PathInContainer: d, CgroupPermissions: "rwm"})
+	}
+	hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/null", PathInContainer: "/dev/kmsg", CgroupPermissions: "rwm"})
+	if m.DMAHeap {
+		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/dma_heap/system", PathInContainer: "/dev/dma_heap/system", CgroupPermissions: "rwm"})
+	}
+	hc.DeviceCgroupRules = []string{"b 7:* rwm", "c " + strconv.Itoa(binder) + ":* rwm"}
+	hc.CgroupnsMode = "private"
+	hc.Mounts = []mount{{Type: "volume", Source: dataVolume(m.ID), Target: "/data"}}
+	hc.NanoCpus = int64(m.Res.CPUMillis) * 1e6
+	if m.Res.MemoryMiB > 0 {
+		hc.Memory = int64(m.Res.MemoryMiB) << 20
+		hc.MemorySwap = hc.Memory
+	}
+	hc.RestartPolicy.Name = "no"
+	return cc
+}
+
+func (p *Provider) sidecarConfig(c Config, image string, m meta) containerConfig {
+	cc := containerConfig{
+		Image:  image,
+		Cmd:    []string{"sidecar", "-listen", ":" + strconv.Itoa(c.SidecarPort), "-token-file", "/run/popcan/token"},
+		User:   "0:0",
+		Labels: m.labels(roleSidecar),
+	}
+	hc := &cc.HostConfig
+	hc.NetworkMode = "container:" + androidName(m.ID)
+	hc.CapDrop = []string{"ALL"}
+	hc.SecurityOpt = []string{"no-new-privileges"}
+	hc.ReadonlyRootfs = true
+	hc.Tmpfs = map[string]string{"/tmp": "rw,noexec,nosuid,size=16m"}
+	hc.PidsLimit = 64
+	hc.Memory = 128 << 20
+	hc.MemorySwap = hc.Memory
+	hc.Mounts = []mount{{Type: "volume", Source: runVolume(m.ID), Target: "/run/popcan"}}
+	hc.RestartPolicy.Name = "no"
+	return cc
+}
+
+func (p *Provider) sidecarImage(ctx context.Context, c Config, e *engine) (string, error) {
+	if c.SidecarImage != "" {
+		return c.SidecarImage, nil
+	}
+	if c.Self == "" {
+		return "", devices.ErrUnavailable
+	}
+	var ci containerInfo
+	if err := e.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(c.Self)+"/json", nil, nil, &ci); err != nil || ci.Config.Image == "" {
+		return "", devices.ErrUnavailable
+	}
+	return ci.Config.Image, nil
+}
+
+func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error {
+	if ref == "" {
+		return devices.ErrUnavailable
+	}
+	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, nil); err == nil {
+		return nil
+	} else if !errors.Is(err, errMissing) {
+		return mapErr(err)
+	}
+	failed := false
+	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, func(line []byte) error {
+		var m struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(line, &m) == nil && m.Error != "" {
+			failed = true
+		}
+		return nil
+	})
+	if err != nil || failed {
+		return devices.ErrUnavailable
+	}
+	return nil
+}
+
+func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error {
+	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, nil)
+	if errors.Is(err, errMissing) {
+		body := map[string]any{"Name": c.Network, "Driver": "bridge", "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
+		err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
+		if errors.Is(err, errConflict) {
+			err = nil
+		}
+	}
+	if err != nil {
+		return mapErr(err)
+	}
+	if c.Self != "" {
+		_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)
+	}
+	return nil
+}
+
+func (p *Provider) createVolume(ctx context.Context, e *engine, name string, labels map[string]string) error {
+	return mapErr(e.do(ctx, http.MethodPost, "/volumes/create", nil, map[string]any{"Name": name, "Labels": labels}, nil))
+}
+
+func (p *Provider) createContainer(ctx context.Context, e *engine, name string, cc containerConfig) error {
+	return mapErr(e.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cc, nil))
+}
+
+func (p *Provider) removeContainer(ctx context.Context, e *engine, name string) error {
+	err := e.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(name), url.Values{"force": {"1"}}, nil, nil)
+	if errors.Is(err, errMissing) {
+		return nil
+	}
+	return mapErr(err)
+}
+
+func (p *Provider) removeVolume(ctx context.Context, e *engine, name string) error {
+	err := e.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+	if errors.Is(err, errMissing) {
+		return nil
+	}
+	return mapErr(err)
+}
+
+func tokenArchive(token string) []byte {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Name: "token", Mode: 0o400, Size: int64(len(token)), Uid: 0, Gid: 0, ModTime: time.Unix(0, 0)})
+	_, _ = tw.Write([]byte(token))
+	_ = tw.Close()
+	return buf.Bytes()
+}
+
+func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m meta, image string) error {
+	binder, err := p.binder(c)
+	if err != nil {
+		return err
+	}
+	if err := p.createContainer(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder)); err != nil {
+		return err
+	}
+	return p.createContainer(ctx, e, sidecarName(m.ID), p.sidecarConfig(c, image, m))
+}
+
+func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Device, error) {
+	if err := spec.Validate(); err != nil {
+		return devices.Device{}, err
+	}
+	defer p.lock(spec.ID)()
+	c, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(spec.ID)); err == nil {
+		return devices.Device{}, devices.ErrExists
+	} else if !errors.Is(err, devices.ErrNotFound) {
+		return devices.Device{}, err
+	}
+	image, err := p.sidecarImage(ctx, c, e)
+	if err != nil {
+		return devices.Device{}, err
+	}
+	if err := p.ensureImage(ctx, e, c.Image); err != nil {
+		return devices.Device{}, err
+	}
+	if err := p.ensureImage(ctx, e, image); err != nil {
+		return devices.Device{}, err
+	}
+	if err := p.ensureNetwork(ctx, c, e); err != nil {
+		return devices.Device{}, err
+	}
+	m := meta{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Created: p.now().UTC().Truncate(time.Second), Identity: spec.Identity, Res: spec.Resources, DMAHeap: true}
+	if m.Identity == nil {
+		m.Identity = map[string]string{}
+	}
+	err = p.createVolume(ctx, e, dataVolume(m.ID), m.labels(roleData))
+	if err == nil {
+		err = p.createVolume(ctx, e, runVolume(m.ID), m.labels(roleRun))
+	}
+	if err == nil {
+		err = p.createContainers(ctx, c, e, m, image)
+	}
+	if err == nil {
+		err = mapErr(e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(sidecarName(m.ID))+"/archive", url.Values{"path": {"/run/popcan"}}, tokenArchive(spec.SidecarToken), "application/x-tar"))
+	}
+	if errors.Is(err, devices.ErrExists) {
+		return devices.Device{}, devices.ErrExists
+	}
+	if err != nil {
+		p.purge(context.WithoutCancel(ctx), e, m.ID)
+		return devices.Device{}, err
+	}
+	c.Log.Info("device created", "device", m.ID)
+	return p.Get(ctx, m.ID)
+}
+
+func (e *engine) doRaw(ctx context.Context, method, path string, q url.Values, body []byte, ct string) error {
+	res, err := e.request(ctx, method, path, q, bytes.NewReader(body), ct)
+	if err != nil {
+		return err
+	}
+	return res.Body.Close()
+}
+
+func (p *Provider) purge(ctx context.Context, e *engine, id string) {
+	_ = p.removeContainer(ctx, e, sidecarName(id))
+	_ = p.removeContainer(ctx, e, androidName(id))
+	_ = p.removeContainer(ctx, e, helperName(id))
+	_ = p.removeVolume(ctx, e, dataVolume(id))
+	_ = p.removeVolume(ctx, e, runVolume(id))
+}
+
+func (p *Provider) inspect(ctx context.Context, e *engine, name string) (containerInfo, error) {
+	var ci containerInfo
+	if err := e.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/json", nil, nil, &ci); err != nil {
+		return ci, mapErr(err)
+	}
+	return ci, nil
+}
+
+func (p *Provider) device(c Config, android containerInfo, sidecar *containerInfo) devices.Device {
+	m := metaFrom(android)
+	d := devices.Device{ID: m.ID, Name: m.Name, Kind: m.Kind, Resources: m.Res, Identity: m.Identity, Image: android.Config.Image, Created: m.Created}
+	switch android.State.Status {
+	case "running":
+		d.State = devices.Starting
+		if sidecar != nil && sidecar.State.Running {
+			d.State = devices.Running
+		}
+	case "restarting":
+		d.State = devices.Starting
+	case "dead":
+		d.State = devices.Failed
+	case "exited":
+		d.State = devices.Stopped
+		if android.State.ExitCode != 0 && android.State.ExitCode != 137 && android.State.ExitCode != 143 {
+			d.State = devices.Failed
+		}
+	default:
+		d.State = devices.Stopped
+	}
+	if d.State == devices.Running {
+		if n, ok := android.NetworkSettings.Networks[c.Network]; ok && n.IPAddress != "" {
+			d.Endpoint = "http://" + n.IPAddress + ":" + strconv.Itoa(c.SidecarPort)
+		} else {
+			d.State = devices.Starting
+		}
+	}
+	return d
+}
+
+func (p *Provider) Get(ctx context.Context, id string) (devices.Device, error) {
+	if !devices.ValidID(id) {
+		return devices.Device{}, devices.ErrNotFound
+	}
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return devices.Device{}, err
+	}
+	if a.Config.Labels[labelDevice] != id || a.Config.Labels[labelRole] != roleAndroid {
+		return devices.Device{}, devices.ErrNotFound
+	}
+	var sc *containerInfo
+	if s, err := p.inspect(ctx, e, sidecarName(id)); err == nil {
+		sc = &s
+	}
+	return p.device(c, a, sc), nil
+}
+
+func (p *Provider) List(ctx context.Context) ([]devices.Device, error) {
+	_, e := p.config(ctx)
+	var summaries []struct {
+		ID     string            `json:"Id"`
+		Labels map[string]string `json:"Labels"`
+	}
+	if err := e.do(ctx, http.MethodGet, "/containers/json", mergeQ(url.Values{"all": {"1"}}, filters(map[string][]string{"label": {labelRole + "=" + roleAndroid}})), nil, &summaries); err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]devices.Device, 0, len(summaries))
+	for _, s := range summaries {
+		id := s.Labels[labelDevice]
+		if !devices.ValidID(id) {
+			continue
+		}
+		d, err := p.Get(ctx, id)
+		if err == nil {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b devices.Device) int { return cmp.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+func mergeQ(a, b url.Values) url.Values {
+	maps.Copy(a, b)
+	return a
+}
+
+func (p *Provider) startContainer(ctx context.Context, e *engine, name string) error {
+	err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/start", nil, nil, nil)
+	if errors.Is(err, errNotMod) {
+		return nil
+	}
+	return err
+}
+
+func (p *Provider) Start(ctx context.Context, id string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return err
+	}
+	if a.State.Running {
+		if s, err := p.inspect(ctx, e, sidecarName(id)); err == nil && s.State.Running {
+			return nil
+		}
+	}
+	err = p.startContainer(ctx, e, androidName(id))
+	var ee *engineError
+	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
+		m := metaFrom(a)
+		m.DMAHeap = false
+		if err := p.recreate(ctx, c, e, m, a); err != nil {
+			return err
+		}
+		err = p.startContainer(ctx, e, androidName(id))
+	}
+	if err != nil {
+		return mapErr(err)
+	}
+	s, err := p.inspect(ctx, e, sidecarName(id))
+	if err != nil {
+		return err
+	}
+	if s.State.Running {
+		return mapErr(e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(sidecarName(id))+"/restart", url.Values{"t": {"2"}}, nil, nil))
+	}
+	return mapErr(p.startContainer(ctx, e, sidecarName(id)))
+}
+
+func (p *Provider) recreate(ctx context.Context, c Config, e *engine, m meta, a containerInfo) error {
+	image := ""
+	if s, err := p.inspect(ctx, e, sidecarName(m.ID)); err == nil {
+		image = s.Config.Image
+	}
+	if image == "" {
+		var err error
+		if image, err = p.sidecarImage(ctx, c, e); err != nil {
+			return err
+		}
+	}
+	if err := p.removeContainer(ctx, e, sidecarName(m.ID)); err != nil {
+		return err
+	}
+	if err := p.removeContainer(ctx, e, androidName(m.ID)); err != nil {
+		return err
+	}
+	if c.Image == "" {
+		c.Image = a.Config.Image
+	}
+	if err := p.ensureNetwork(ctx, c, e); err != nil {
+		return err
+	}
+	return p.createContainers(ctx, c, e, m, image)
+}
+
+func (p *Provider) stopContainer(ctx context.Context, e *engine, name string, secs int) error {
+	err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/stop", url.Values{"t": {strconv.Itoa(secs)}}, nil, nil)
+	if errors.Is(err, errNotMod) || errors.Is(err, errMissing) {
+		return nil
+	}
+	return mapErr(err)
+}
+
+func (p *Provider) Stop(ctx context.Context, id string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return err
+	}
+	if err := p.stopContainer(ctx, e, sidecarName(id), 2); err != nil {
+		return err
+	}
+	return p.stopContainer(ctx, e, androidName(id), 30)
+}
+
+func (p *Provider) Delete(ctx context.Context, id string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return err
+	}
+	snaps, err := p.snapshots(ctx, e, id)
+	if err != nil {
+		return err
+	}
+	if err := p.removeContainer(ctx, e, sidecarName(id)); err != nil {
+		return err
+	}
+	if err := p.removeContainer(ctx, e, androidName(id)); err != nil {
+		return err
+	}
+	_ = p.removeContainer(ctx, e, helperName(id))
+	for _, s := range snaps {
+		if err := p.removeVolume(ctx, e, snapVolume(id, s.ID)); err != nil {
+			return err
+		}
+	}
+	if err := p.removeVolume(ctx, e, dataVolume(id)); err != nil {
+		return err
+	}
+	return p.removeVolume(ctx, e, runVolume(id))
+}
+
+func (p *Provider) Update(ctx context.Context, id string, r devices.Resources) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return err
+	}
+	if !r.Valid() {
+		return devices.ErrInvalid
+	}
+	m := metaFrom(a)
+	if a.State.Running {
+		if r.CPUMillis == 0 || r.MemoryMiB == 0 {
+			return devices.ErrState
+		}
+		body := map[string]int64{"NanoCpus": int64(r.CPUMillis) * 1e6, "Memory": int64(r.MemoryMiB) << 20, "MemorySwap": int64(r.MemoryMiB) << 20}
+		return mapErr(e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(androidName(id))+"/update", nil, body, nil))
+	}
+	m.Res = r
+	c.Image = a.Config.Image
+	return p.recreate(ctx, c, e, m, a)
+}
+
+func (p *Provider) snapshots(ctx context.Context, e *engine, id string) ([]devices.Snapshot, error) {
+	var res struct {
+		Volumes []volumeInfo `json:"Volumes"`
+	}
+	q := filters(map[string][]string{"label": {labelDevice + "=" + id, labelRole + "=" + roleSnapshot}})
+	if err := e.do(ctx, http.MethodGet, "/volumes", q, nil, &res); err != nil {
+		return nil, mapErr(err)
+	}
+	out := []devices.Snapshot{}
+	prefix := "popcan-" + id + "-snap-"
+	for _, v := range res.Volumes {
+		sid, ok := strings.CutPrefix(v.Name, prefix)
+		if !ok || v.Labels[labelDevice] != id || v.Labels[labelRole] != roleSnapshot || !devices.ValidID(sid) {
+			continue
+		}
+		created, _ := time.Parse(time.RFC3339, v.Labels[labelCreated])
+		out = append(out, devices.Snapshot{ID: sid, DeviceID: id, Name: v.Labels[labelSnapshot], Created: created})
+	}
+	slices.SortFunc(out, func(a, b devices.Snapshot) int {
+		return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+func (p *Provider) stoppedDevice(ctx context.Context, e *engine, id string) error {
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return err
+	}
+	if a.State.Running || a.State.Status == "restarting" {
+		return devices.ErrState
+	}
+	return nil
+}
+
+func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from, to string, clean bool) error {
+	image, err := p.sidecarImage(ctx, c, e)
+	if err != nil {
+		if s, ierr := p.inspect(ctx, e, sidecarName(id)); ierr == nil {
+			image, err = s.Config.Image, nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	cmd := []string{"sidecar", "copy"}
+	if clean {
+		cmd = append(cmd, "-clean")
+	}
+	cc := containerConfig{Image: image, Cmd: append(cmd, "/from", "/to"), User: "0:0", Labels: map[string]string{labelDevice: id, labelRole: roleHelper}}
+	hc := &cc.HostConfig
+	hc.NetworkMode = "none"
+	hc.CapDrop = []string{"ALL"}
+	hc.CapAdd = slices.Clone(copyCaps)
+	hc.SecurityOpt = []string{"no-new-privileges"}
+	hc.ReadonlyRootfs = true
+	hc.PidsLimit = 64
+	hc.Mounts = []mount{{Type: "volume", Source: from, Target: "/from", ReadOnly: true}, {Type: "volume", Source: to, Target: "/to"}}
+	hc.RestartPolicy.Name = "no"
+	name := helperName(id)
+	_ = p.removeContainer(ctx, e, name)
+	if err := p.createContainer(ctx, e, name, cc); err != nil {
+		return err
+	}
+	defer func() { _ = p.removeContainer(context.WithoutCancel(ctx), e, name) }()
+	if err := p.startContainer(ctx, e, name); err != nil {
+		return mapErr(err)
+	}
+	var w struct {
+		StatusCode int `json:"StatusCode"`
+	}
+	if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/wait", nil, nil, &w); err != nil {
+		return mapErr(err)
+	}
+	if w.StatusCode != 0 {
+		c.Log.Warn("volume copy failed", "device", id, "status", w.StatusCode)
+		return devices.ErrUnavailable
+	}
+	return nil
+}
+
+func (p *Provider) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
+	if !devices.ValidID(id) {
+		return devices.Snapshot{}, devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	if err := p.stoppedDevice(ctx, e, id); err != nil {
+		return devices.Snapshot{}, err
+	}
+	if !devices.ValidSnapshotName(name) {
+		return devices.Snapshot{}, devices.ErrInvalid
+	}
+	existing, err := p.snapshots(ctx, e, id)
+	if err != nil {
+		return devices.Snapshot{}, err
+	}
+	if len(existing) >= maxSnapshots {
+		return devices.Snapshot{}, devices.ErrLimit
+	}
+	s := devices.Snapshot{ID: randomID("s"), DeviceID: id, Name: name, Created: p.now().UTC().Truncate(time.Second)}
+	vol := snapVolume(id, s.ID)
+	labels := map[string]string{labelDevice: id, labelRole: roleSnapshot, labelSnapshot: name, labelCreated: s.Created.Format(time.RFC3339)}
+	if err := p.createVolume(ctx, e, vol, labels); err != nil {
+		return devices.Snapshot{}, err
+	}
+	if err := p.copyVolume(ctx, c, e, id, dataVolume(id), vol, false); err != nil {
+		_ = p.removeVolume(context.WithoutCancel(ctx), e, vol)
+		return devices.Snapshot{}, err
+	}
+	return s, nil
+}
+
+func (p *Provider) ListSnapshots(ctx context.Context, id string) ([]devices.Snapshot, error) {
+	if !devices.ValidID(id) {
+		return nil, devices.ErrNotFound
+	}
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return nil, err
+	}
+	return p.snapshots(ctx, e, id)
+}
+
+func (p *Provider) findSnapshot(ctx context.Context, e *engine, id, snap string) error {
+	if !devices.ValidID(snap) {
+		return devices.ErrNotFound
+	}
+	list, err := p.snapshots(ctx, e, id)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(list, func(s devices.Snapshot) bool { return s.ID == snap }) {
+		return devices.ErrNotFound
+	}
+	return nil
+}
+
+func (p *Provider) RestoreSnapshot(ctx context.Context, id, snap string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return err
+	}
+	if err := p.findSnapshot(ctx, e, id, snap); err != nil {
+		return err
+	}
+	if err := p.stoppedDevice(ctx, e, id); err != nil {
+		return err
+	}
+	return p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true)
+}
+
+func (p *Provider) DeleteSnapshot(ctx context.Context, id, snap string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	_, e := p.config(ctx)
+	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
+		return err
+	}
+	if err := p.findSnapshot(ctx, e, id, snap); err != nil {
+		return err
+	}
+	return p.removeVolume(ctx, e, snapVolume(id, snap))
+}
+
+func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {
+	ch := make(chan devices.Event, 64)
+	go func() {
+		defer close(ch)
+		backoff := time.Second
+		for ctx.Err() == nil {
+			_, e := p.config(ctx)
+			q := filters(map[string][]string{"type": {"container"}, "label": {labelDevice}})
+			err := e.stream(ctx, http.MethodGet, "/events", q, func(line []byte) error {
+				backoff = time.Second
+				ev, ok := decodeEvent(line)
+				if ok {
+					select {
+					case ch <- ev:
+					default:
+					}
+				}
+				return nil
+			})
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				backoff = max(backoff, 2*time.Second)
+			}
+			t := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+			backoff = min(backoff*2, 30*time.Second)
+		}
+	}()
+	return ch, nil
+}
+
+func decodeEvent(line []byte) (devices.Event, bool) {
+	var m struct {
+		Action string `json:"Action"`
+		Actor  struct {
+			Attributes map[string]string `json:"Attributes"`
+		} `json:"Actor"`
+	}
+	if json.Unmarshal(line, &m) != nil {
+		return devices.Event{}, false
+	}
+	id := m.Actor.Attributes[labelDevice]
+	role := m.Actor.Attributes[labelRole]
+	if !devices.ValidID(id) || (role != roleAndroid && role != roleSidecar) {
+		return devices.Event{}, false
+	}
+	switch m.Action {
+	case "start", "restart":
+		if role == roleSidecar {
+			return devices.Event{DeviceID: id, State: devices.Running}, true
+		}
+		return devices.Event{DeviceID: id, State: devices.Starting}, true
+	case "die", "stop", "kill", "oom":
+		if role == roleAndroid {
+			return devices.Event{DeviceID: id, State: devices.Stopped}, true
+		}
+		return devices.Event{DeviceID: id, State: devices.Starting}, true
+	case "destroy":
+		if role == roleAndroid {
+			return devices.Event{DeviceID: id, State: devices.Missing}, true
+		}
+	}
+	return devices.Event{}, false
+}

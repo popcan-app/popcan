@@ -14,7 +14,7 @@ func Clean(s string, maxRunes int) string {
 		if n >= maxRunes {
 			break
 		}
-		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+		if r == '\n' || r == '\t' || (!unicode.IsControl(r) && !bidiControl(r)) {
 			b.WriteRune(r)
 			n++
 		}
@@ -41,4 +41,8 @@ func List(in []string, maxItems, maxRunes int) []string {
 
 func Valid(s string, maxRunes int) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= maxRunes && !strings.ContainsRune(s, 0)
+}
+
+func bidiControl(r rune) bool {
+	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
 }

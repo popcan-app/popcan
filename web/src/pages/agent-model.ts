@@ -37,6 +37,12 @@ export function settingMap(list: readonly Setting[] | undefined): Map<string, Se
   return new Map((list ?? []).map((s) => [s.key, s]))
 }
 
+export const MCP_SCOPE = "mcp.use"
+
+export function mcpTokenScopes(picked: readonly string[]): string[] {
+  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && (MCP_SCOPES as readonly string[]).includes(s)))]
+}
+
 export const MCP_SCOPES = [
   "skills.read",
   "skills.run",

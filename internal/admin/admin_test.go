@@ -1,0 +1,207 @@
+package admin
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/doctor"
+)
+
+type probe map[string]string
+
+func (p probe) Exists(path string) bool { _, ok := p[path]; return ok }
+func (p probe) ReadFile(path string) ([]byte, error) {
+	if v, ok := p[path]; ok {
+		return []byte(v), nil
+	}
+	return nil, os.ErrNotExist
+}
+
+type signIns struct{ at time.Time }
+
+func (s *signIns) SignedInAt(context.Context, string) (time.Time, error) { return s.at, nil }
+
+func env(t *testing.T) (*apitest.Env, *Service, *signIns, time.Time) {
+	e := apitest.New(t)
+	now := time.Now()
+	svc := New(Options{DB: e.Store.DB, Q: e.Store.Q, DataDir: t.TempDir(), Version: "test", Now: func() time.Time { return now }, Probe: probe{"/dev/binder": ""}, Secrets: []string{"agent.apiKey"}})
+	si := &signIns{at: now}
+	Register(e.API, svc, si, func(context.Context) time.Duration { return 10 * time.Minute })
+	e.Start()
+	return e, svc, si, now
+}
+
+func TestSessions(t *testing.T) {
+	e, _, _, _ := env(t)
+	ctx := context.Background()
+	owner := e.Owner()
+	other, err := e.Auth.Login(ctx, "correct horse battery", "Browser on a laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := e.Do(http.MethodGet, "/api/v1/sessions", "")
+	var list []AdminSession
+	_ = json.Unmarshal([]byte(body), &list)
+	if code != 200 || len(list) != 2 || !list[0].Current || list[1].Current || list[1].UserAgent != "Browser on a laptop" {
+		t.Fatalf("%d %s", code, body)
+	}
+	if strings.Contains(body, auth.HashToken(owner)) || strings.Contains(body, owner) {
+		t.Fatal("token or full hash leaked")
+	}
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/sessions/"+list[0].ID, ""); c != 409 {
+		t.Fatalf("revoked current: %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/sessions/0000000000000000", ""); c != 404 {
+		t.Fatalf("unknown: %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/sessions/"+list[1].ID, ""); c != 204 && c != 200 {
+		t.Fatalf("revoke: %d", c)
+	}
+	if _, err := e.Auth.Authenticate(ctx, other); err == nil {
+		t.Fatal("revoked session still works")
+	}
+	_, _ = e.Auth.Login(ctx, "correct horse battery", "a")
+	_, _ = e.Auth.Login(ctx, "correct horse battery", "b")
+	if c, b := e.Do(http.MethodDelete, "/api/v1/sessions", ""); c != 200 || !strings.Contains(b, `"revoked":2`) {
+		t.Fatalf("others: %d %s", c, b)
+	}
+	if _, err := e.Auth.Authenticate(ctx, owner); err != nil {
+		t.Fatal("current session ended")
+	}
+}
+
+func TestTokensAndOwnerOnly(t *testing.T) {
+	e, _, _, _ := env(t)
+	e.Owner()
+	ctx := context.Background()
+	id, tok, _ := e.Auth.CreateAPIToken(ctx, "home-automation", []string{"widgets.read", "backups.read"})
+	_ = e.Auth.RevokeAPIToken(ctx, id)
+	_, tok2, _ := e.Auth.CreateAPIToken(ctx, "agent", []string{"*"})
+	code, body := e.Do(http.MethodGet, "/api/v1/tokens", "")
+	if code != 200 || strings.Contains(body, tok) || !strings.Contains(body, `"scopes":["backups.read","widgets.read"]`) || !strings.Contains(body, `"revoked":`) {
+		t.Fatalf("%d %s", code, body)
+	}
+	e.Token = tok2
+	for _, r := range [][2]string{{http.MethodGet, "/api/v1/tokens"}, {http.MethodGet, "/api/v1/sessions"}, {http.MethodDelete, "/api/v1/sessions"}, {http.MethodGet, "/api/v1/system/export"}, {http.MethodPost, "/api/v1/system/reset"}} {
+		body := ""
+		if r[0] == http.MethodPost {
+			body = `{"confirm":"reset"}`
+		}
+		if c, _ := e.Do(r[0], r[1], body); c != 403 {
+			t.Fatalf("token %s %s: %d", r[0], r[1], c)
+		}
+	}
+	if c, b := e.Do(http.MethodGet, "/api/v1/system/about", ""); c != 200 || !strings.Contains(b, `"version":"test"`) {
+		t.Fatalf("about %d %s", c, b)
+	}
+}
+
+func TestDoctor(t *testing.T) {
+	e, svc, _, _ := env(t)
+	e.Owner()
+	code, body := e.Do(http.MethodGet, "/api/v1/system/doctor", "")
+	if code != 200 || !strings.Contains(body, `"id":"binder","status":"ok"`) {
+		t.Fatalf("%d %s", code, body)
+	}
+	svc.probe = nil
+	if len(svc.Doctor()) != 0 {
+		t.Fatal("nil probe")
+	}
+	_ = doctor.OK
+}
+
+func untar(t *testing.T, b []byte) map[string][]byte {
+	gz, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	out := map[string][]byte{}
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[h.Name], _ = io.ReadAll(tr)
+	}
+}
+
+func TestExportHasNoSecrets(t *testing.T) {
+	e, svc, si, now := env(t)
+	ctx := context.Background()
+	e.Owner()
+	if _, err := e.Store.DB.ExecContext(ctx, "INSERT INTO settings (key, value, updated_at) VALUES ('agent.apiKey', 'sk-test-secret-value', 1), ('server.name', 'Lab', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	_, tok, _ := e.Auth.CreateAPIToken(ctx, "t", []string{"*"})
+	code, body := e.Do(http.MethodGet, "/api/v1/system/export", "")
+	if code != 200 {
+		t.Fatalf("%d", code)
+	}
+	files := untar(t, []byte(body))
+	if _, ok := files["manifest.json"]; !ok {
+		t.Fatal("no manifest")
+	}
+	dbBytes := files["popcan.db"]
+	if bytes.Contains(dbBytes, []byte("sk-test-secret-value")) || bytes.Contains(dbBytes, []byte(auth.HashToken(tok))) || bytes.Contains(dbBytes, []byte(auth.HashToken(e.Token))) || bytes.Contains(dbBytes, []byte("$argon2")) {
+		t.Fatal("secret in export")
+	}
+	p := filepath.Join(t.TempDir(), "x.db")
+	_ = os.WriteFile(p, dbBytes, 0o600)
+	x, _ := sql.Open("sqlite", "file:"+p)
+	defer x.Close()
+	var name string
+	if err := x.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'server.name'").Scan(&name); err != nil || name != "Lab" {
+		t.Fatalf("export lost data: %q %v", name, err)
+	}
+	if entries, _ := os.ReadDir(svc.data); len(entries) != 0 {
+		t.Fatalf("temp files left: %v", entries)
+	}
+	si.at = now.Add(-time.Hour)
+	if c, _ := e.Do(http.MethodGet, "/api/v1/system/export", ""); c != http.StatusPreconditionRequired {
+		t.Fatalf("stale export %d", c)
+	}
+}
+
+func TestReset(t *testing.T) {
+	e, svc, _, _ := env(t)
+	ctx := context.Background()
+	e.Owner()
+	called := 0
+	svc.OnReset(func(context.Context) error { called++; return nil })
+	if c, _ := e.Do(http.MethodPost, "/api/v1/system/reset", `{"confirm":"nope"}`); c != 422 {
+		t.Fatalf("wrong phrase %d", c)
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/system/reset", `{"confirm":"reset"}`); c != 204 && c != 200 {
+		t.Fatalf("reset %d %s", c, b)
+	}
+	st, err := e.Auth.State(ctx)
+	if err != nil || st.HasOwner || called != 1 {
+		t.Fatalf("%+v %v %d", st, err, called)
+	}
+	var n int
+	_ = e.Store.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM goose_db_version").Scan(&n)
+	if n == 0 {
+		t.Fatal("migrations table wiped")
+	}
+	if c, _ := e.Do(http.MethodGet, "/api/v1/sessions", ""); c != 401 {
+		t.Fatalf("old session survived: %d", c)
+	}
+}

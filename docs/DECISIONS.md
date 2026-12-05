@@ -42,11 +42,67 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 
 `contracts/join` assumes a transport that authenticates both Ed25519 endpoint keys. Until the relay exists, `internal/peers` uses a plain TLS 1.3 connection: each server presents a self-signed certificate for its endpoint key (kept in the database), the main server requires a client certificate, and the joiner pins the token's main key. The listener (`link.joinListen`, default `:7443`) is open only while a sync token or a pending join is live. Address hints come from `link.joinAddress`; the joiner may also type an address. The maintainer chose iroh for the relay (hole punching, hosted iroh-relay with tickets from an edge), so the same frames later move to an iroh connection on ALPN `popcan/join/1`; the TLS path stays for servers on one network.
 
-## 11. Scripts run in goja, transpiled by esbuild's Go API (2026-12-05)
+## 11. coder/websocket for WebSockets (2026-12-05)
+
+The sidecar tunnels (`/v1/proto`) and the panel's screen stream need WebSockets, which the standard library lacks. `github.com/coder/websocket` (ISC, no dependencies, maintained, context-aware, `NetConn` for byte tunnels) is used instead of writing a frame parser for untrusted input ourselves or `gorilla/websocket`, which needs more glue for contexts and read limits.
+
+## 12. Sidecar token in a per-device volume, devices on an internal network (2026-12-05)
+
+Each device gets a random token at creation (`pcs_` prefix, stored in the `devices` table). The Docker provider writes it into the volume `popcan-<id>-run` through the archive API and mounts it read-only at `/run/popcan` in the sidecar, so it never appears in `docker inspect`, environment variables or labels, and a recreated sidecar finds it again. Sidecars sit on the network `popcan-devices`, which the server joins.
+
+## 13. Snapshots copy volumes through a helper container (2026-12-05)
+
+A snapshot is a copy of the stopped device's data volume into `popcan-<id>-snap-<s>`, made by a short-lived `popcan sidecar copy` container (owners, modes, times, hard links, xattrs kept). The Engine API has no volume copy, and a helper keeps the server free of root and of host paths.
+
+## 14. The fleet keeps a dedicated events connection and a request pool per device (2026-12-05)
+
+Replies on one device connection come in request order, so a slow call would block every later one; the fleet therefore opens up to 8 request connections per device (4 kept idle) and a separate connection only for events, which reconnects with backoff. Event subscribers get bounded buffers and lose events when full instead of slowing the device reader.
+
+## 15. The display stream polls screenshots until the H.264 socket lands (2026-12-05)
+
+`GET /api/v1/devices/{id}/displays/{n}/stream` sends JPEG frames from `display.screenshot` at up to 15 fps and takes input on the same socket. A display the device cannot capture ends the stream with `unsupported`; the panel then offers to create a Popcan display, which the device captures itself. Schemas of the device protocol are prefixed `Device` in the OpenAPI document (`api.Server.PrefixSchemas`) so their names cannot clash with other areas.
+
+## 16. Product surfaces use the vendored kit as it is (2026-12-05)
+
+The surfaces are built on `web/vendor/label` at `3608812`. Where a story uses a component that commit does not export (`LevelCard`, `NeedsYouItem`, `MoreMenu`, `SectionHeading`, `GoalMeter` data, the Wallet face variants), the page composes the closest exported parts (`LevelRing`, plain list buttons, `DropdownMenu`, headings) instead of growing its own copy of the component (RULES MOD-10). Re-vendoring label replaces the substitutes.
+
+## 17. Stash: XChaCha20-Poly1305 under a key file created on first use (2026-12-05)
+
+Stash values are sealed with XChaCha20-Poly1305 (random 24-byte nonce, the entry id as associated data, a version byte) under a random 32-byte key in `$POPCAN_DATA/stash.key` (mode 0600). The key is created lazily on the first seal, so `popcan openapi` and tests write nothing to disk. The key is in backups (so a restore can open the Stash) and never in an export. Losing the key loses the values; that is the documented trade-off of not deriving it from the owner's password, which can be reset by a recovery link.
+
+## 18. A recent sign-in gates secrets, set by `stash.revealMinutes` (2026-12-05)
+
+Revealing a Stash value, downloading or restoring a backup, exporting and resetting need an owner session (never an API token) whose sign-in is newer than `stash.revealMinutes` (default 5). Otherwise the API answers `428 Precondition Required` and the panel asks for the password or a passkey again (`web/src/shell/reauth.tsx`). Sessions carry their sign-in time; a bearer session token is handled like the cookie.
+
+## 19. What an export holds (2026-12-05)
+
+Settings → Export writes a gzip tar with `popcan.db` and `manifest.json`. The database is a `VACUUM INTO` copy scrubbed of sessions, setup links, API tokens, passkeys, the password hash and every secret setting, then vacuumed again. Stash values stay sealed and the Stash key is left out, so an export is safe to hand over; moving secrets is what backups are for. Device data is not exported.
+
+## 20. Inbox approvals are bound to a nonce and decided once (2026-12-05)
+
+Every approval or question carries a random nonce shown to the panel. Deciding checks status, nonce and expiry in one conditional `UPDATE` (RULES SEC-6) and runs the asker's callback only after the commit; a replayed or stale decision changes nothing. Only owner sessions decide; API tokens and agents can ask but never answer (SEC-12).
+
+## 21. popcan.app link reads the `contracts/bundle` documents, with no pinned root yet (2026-12-05)
+
+`internal/link` uses `github.com/popcan-app/contracts/bundle` as it is: the signed bundle (news, catalog, support amounts, banner) and the per-ID state (unlocks, progress, rarity, support status), opened with `OpenBundle`/`OpenState` against a pinned root key, with rollback refused. The packages fit, so no local interface was needed for the documents; fetching sits behind `link.Fetcher` (`link/portal` over HTTPS). No production root key exists yet, so `Options.Root` is empty and the link fetches nothing (`ErrUnpinned`) until one is compiled in (docs/QUESTIONS.md). Achievement points (bronze 10, silver 25, gold 50, platinum 100) are a display rule of this server; the contract has none. The support button opens the bundle's `siteUrl` with `amount`, `currency` and `period` query parameters; payment never happens inside Popcan.
+
+## 22. Overview widgets come from sources with a closed vocabulary (2026-12-05)
+
+`internal/home` collects widgets from registered `WidgetSource`s and cleans each one: closed lists for icon, accent, size, tone, body kind, list status and link; capped text without control or bidi characters; finite numbers. Built-in sources (Inbox, Backups, Wallet, popcan.app news) carry translation keys; only sources registered with `AddBuiltin` may. Agent-made widgets will plug in as another source and go through the same cleaning. The owner's layout (order, size, tone, hidden) is one table replaced as a whole. The story's camera, gallery and shortcut widgets need the skills platform and are not built.
+
+## 23. Contacts and calendars: Popcan is the store, devices sync through an interface (2026-12-05)
+
+The address book and calendars live in Popcan's database; vCard 3/4 and iCalendar import are parsed in `internal/vcard`, `internal/ical` and `internal/contentline` with caps and fuzz targets, and recurring events expand with a bounded RRULE subset. Devices are a sync source (`contacts.Sync`, `calendar.Sync`), wired by the coordinator; until then the pages say device sync is not available. Mail and Numbers need an external integration and show that, nothing more.
+
+## 24. One network per device until Android brings up a second interface (2026-12-05)
+
+The first end-to-end run showed Android inside `device:16` configures only `eth0`; a second interface on the internal `popcan-devices` network never comes up, so the sidecar was unreachable there. Devices now attach only to `popcan-devices`, a plain bridge with a route out. The sidecar still requires its per-device bearer token, so a neighbour device on the same bridge reaches the port but not the API. The device image's D-10 firewall rejects app uids on loopback, the container's local subnets and a configurable port list (the sidecar's 7300 goes there), so apps on the device cannot reach the sidecar or the server either. A second internal interface for the sidecar is on the device repo's list.
+
+## 25. Scripts run in goja, transpiled by esbuild's Go API (2026-12-05)
 
 Skills and their tests are TypeScript run inside the server. `github.com/dop251/goja` (pure Go, ES2017+ with async functions, interruptible, no cgo) runs them; `github.com/evanw/esbuild` (`pkg/api.Transform`, pure Go, no binary download) strips types file by file to CommonJS. A fresh runtime per call keeps runs isolated. goja has no heap limit, so `scripthost.HeapGuard` interrupts every running script when the process heap passes a cap; values crossing the host boundary are JSON with byte caps. Type checking on save (`tsgo`) is not done yet: TypeScript 7 ships no in-process API, and running a binary per save is left for later (QUESTIONS).
 
-## 12. Agent tools sit on consumer-side contracts; the sandbox is a container behind an interface (2026-12-05)
+## 26. Agent tools sit on consumer-side contracts; the sandbox is a container behind an interface (2026-12-05)
 
 The agent platform is built while the device fleet is built elsewhere, so `internal/agenttools` holds the contracts it consumes: `Devices`, `WebContent` and `Sandbox`, with nil-safe fallbacks that answer `ErrUnavailable` and a conformance suite in `agenttoolstest`. The coordinator wires the fleet, the web content API and the sandbox backend to them.
 
@@ -54,22 +110,22 @@ The device terminal is a closed catalog (`agenttools/terminal`): typed parameter
 
 HTTP requests go through `agenttools/fetch`, whose dialer checks the address it actually connects to (DNS rebinding cannot reach private ranges) and re-checks every redirect. `golang.org/x/image` adds WebP decoding and good resampling for the image tools; it is the Go project's own module.
 
-## 13. Skills declare their functions at runtime with `fn()` and `s.*` schemas (2026-12-05)
+## 27. Skills declare their functions at runtime with `fn()` and `s.*` schemas (2026-12-05)
 
 A skill's registry comes from a describe pass (PLAN §8.8.1): goja evaluates the module with every host call refused and the clock frozen, and collects the exports wrapped in `fn(spec, impl)`, whose `params` and `returns` are built with `s.*` helpers that produce plain JSON Schema. That gives MCP its input schemas, runtime validation of params (`scripthost.Validate`) and an exact list of needs without parsing TypeScript; a scan of TypeScript declarations was rejected because it cannot see runtime values and would need the TypeScript compiler, which TypeScript 7 does not ship as a library.
 
-## 14. One branch; an approval is bound to the skill's tree hash (2026-12-05)
+## 28. One branch; an approval is bound to the skill's tree hash (2026-12-05)
 
 Skills live in a go-git repository (`github.com/go-git/go-git/v5`, pure Go; it brings go-billy and SSH helpers it needs for remotes, which are not used yet). Instead of draft branches, every save goes to the single branch and every function of a changed skill becomes pending: agents and tokens can save, but only the owner approves, and unapproved versions never run for anyone but the owner. Binding approval to the whole skill tree rather than one function's text is the precise choice: a helper change can change any function. Draft branches, a remote mirror and cross-skill imports are left for later (QUESTIONS).
 
-## 15. One toolbox serves MCP and the built-in agent; MCP is stateless with bearer auth (2026-12-05)
+## 29. One toolbox serves MCP and the built-in agent; MCP is stateless with bearer auth (2026-12-05)
 
-`internal/toolbox` holds every agent tool once: a name, a JSON Schema checked by `scripthost.Validate` before the call, the scope it needs and whether it changes anything. `internal/mcp` and `internal/agent` both list it filtered by the caller's scopes, so a token, the agent and the owner see exactly the tools their scopes allow and a tool outside them cannot be called even by name. MCP uses the official SDK (`github.com/modelcontextprotocol/go-sdk`, MIT/Apache-2.0; it brings `google/jsonschema-go`, `segmentio/encoding`, `yosida95/uritemplate`, `x/oauth2` and `x/time`, all MIT or BSD) in stateless streamable HTTP mode: each POST is authenticated with its own bearer token (`pc_…` with scope `mcp.use`, or the owner's session as a bearer), so a session id can never carry one client's rights to another. Cookies are never read at `/mcp`, which is why the SDK's localhost DNS-rebinding guard is turned off: it would reject the panel behind a local reverse proxy and protects nothing a browser could exploit without the token. The built-in agent never gets more than the scopes the owner turned on for it (decision 16).
+`internal/toolbox` holds every agent tool once: a name, a JSON Schema checked by `scripthost.Validate` before the call, the scope it needs and whether it changes anything. `internal/mcp` and `internal/agent` both list it filtered by the caller's scopes, so a token, the agent and the owner see exactly the tools their scopes allow and a tool outside them cannot be called even by name. MCP uses the official SDK (`github.com/modelcontextprotocol/go-sdk`, MIT/Apache-2.0; it brings `google/jsonschema-go`, `segmentio/encoding`, `yosida95/uritemplate`, `x/oauth2` and `x/time`, all MIT or BSD) in stateless streamable HTTP mode: each POST is authenticated with its own bearer token (`pc_…` with scope `mcp.use`, or the owner's session as a bearer), so a session id can never carry one client's rights to another. Cookies are never read at `/mcp`, which is why the SDK's localhost DNS-rebinding guard is turned off: it would reject the panel behind a local reverse proxy and protects nothing a browser could exploit without the token. The built-in agent never gets more than the scopes the owner turned on for it (decision 30).
 
-## 16. The built-in agent talks to Anthropic over net/http and holds only owner-chosen scopes (2026-12-05)
+## 30. The built-in agent talks to Anthropic over net/http and holds only owner-chosen scopes (2026-12-05)
 
 The agent's Anthropic client is about 250 lines over `net/http` instead of the official Go SDK: the server needs one endpoint, must control retries, size caps and error text (no provider body or key may reach a log or an error), and the tool loop works on a provider-neutral block type so other providers can follow. Requests use API version `2026-10-21`, automatic prompt caching and, where the model supports it, server-side refusal fallbacks; no sampling parameters, since that version rejects them. Unknown response blocks (thinking, fallback markers) are stored and replayed byte for byte, and tool results keep their images in the stored history, because the provider rejects or drops reasoning when earlier turns are edited; chats are capped in size instead. The agent's tools are the toolbox filtered by scopes the owner turns on in settings (`agent.deviceControl`, `agent.httpFetch`, and the sandbox switch); the base set is read-only devices, approved skills, widgets, memory and Inbox notes. Consent to an external model is the owner-only setting `agent.consent`, checked before every message and task run (SEC-12).
 
-## 17. Agent pages follow the vendored kit and show tokens rather than money (2026-12-05)
+## 31. Agent pages follow the vendored kit and show tokens rather than money (2026-12-05)
 
-The Skills, Tasks, Agent, Agent data and Usage pages are built on the label commit vendored in `web/vendor/label`, which is older than some of the stories (no `Callout`, `CodeEditor`, `SkillReview` or schedule events yet); where a story uses a newer component the page uses the vendored one (`CodeView` for the editor, a trigger select beside `ScheduleEditor`) and catches up when label is re-vendored. Usage reports tokens, requests, cache reads and seconds, not dollars: Popcan keeps no price table, and a guessed cost would be shown as a decision the owner relies on. The Agent page's MCP section creates scoped tokens with `tokens-create` and shows each once; listing and revoking them waits for a token list endpoint in the auth area. Pending strings live in `web/src/i18n/pending/{agentp,agentdata,skillsp,tasks,usage}.json`; the `agentp` and `skillsp` namespaces avoid clashing with the vendored `agent.*` and `skills.*` keys of the same names.
+The Skills, Tasks, Agent, Agent data and Usage pages are built on the label commit vendored in `web/vendor/label`, which is older than some of the stories (no `Callout`, `CodeEditor`, `SkillReview` or schedule events yet); where a story uses a newer component the page uses the vendored one (`CodeView` for the editor, a trigger select beside `ScheduleEditor`) and catches up when label is re-vendored. Usage reports tokens, requests, cache reads and seconds, not dollars: Popcan keeps no price table, and a guessed cost would be shown as a decision the owner relies on. The Agent page's MCP section lists, creates and revokes tokens that carry `mcp.use` (always added) through the auth area's `tokens-*` operations; Settings › Tokens lists the agent scopes too. Pending strings live in `web/src/i18n/pending/{agentp,agentdata,skillsp,tasks,usage}.json`; the `agentp` and `skillsp` namespaces avoid clashing with the vendored `agent.*` and `skills.*` keys of the same names.

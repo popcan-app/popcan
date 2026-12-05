@@ -162,3 +162,19 @@ func (s *Store) Subscribe(f func(key, value string)) {
 	s.subs = append(s.subs, f)
 	s.mu.Unlock()
 }
+
+func (s *Store) Forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.cache)
+}
+
+func (s *Store) SecretKeys() []string {
+	var out []string
+	for _, d := range s.Defs() {
+		if d.Secret {
+			out = append(out, d.Key)
+		}
+	}
+	return out
+}

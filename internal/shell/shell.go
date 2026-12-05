@@ -51,6 +51,7 @@ type Status struct {
 	Counts     map[string]int `json:"counts"`
 	Activity   Activity       `json:"activity"`
 	Version    string         `json:"version"`
+	Look       string         `json:"look"`
 }
 
 type Source interface {

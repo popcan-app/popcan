@@ -10,5 +10,11 @@
   "reauth.failed": "That did not work. Check the password and try again.",
   "error": "That did not work. Try again.",
   "unavailable": "Not connected yet",
-  "loadMore": "Load more"
+  "loadMore": "Load more",
+  "external.title": "Needs an external integration",
+  "external.vote": "Tell us you want it",
+  "external.mail.subtitle": "Mailboxes for you and your agents",
+  "external.mail.description": "Mail needs a mail provider connected to Popcan (IMAP and SMTP or a hosted mailbox). That integration is not built yet; nothing here sends or receives mail.",
+  "external.numbers.subtitle": "Phone numbers, calls and texts",
+  "external.numbers.description": "Numbers need a SIP or telephony provider connected to Popcan. That integration is not built yet; no number is rented and no call is placed."
 }

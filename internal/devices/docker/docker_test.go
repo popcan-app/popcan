@@ -1,0 +1,204 @@
+package docker
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/devicestest"
+)
+
+const testToken = "pcs_docker_test_token_abcdefghijklmnopqrstuv"
+
+func provider(hs string, mod func(*Config)) *Provider {
+	return New(func(context.Context) Config {
+		c := Config{Socket: hs, Image: "ghcr.io/popcan-app/device:16", SidecarImage: "ghcr.io/popcan-app/popcan:test", ProcDevices: "testdata/proc-devices"}
+		if mod != nil {
+			mod(&c)
+		}
+		return c
+	}, nil)
+}
+
+func TestConformanceAgainstFakeEngine(t *testing.T) {
+	devicestest.Run(t, func(t *testing.T) devices.Provider {
+		_, hs := startFake(t)
+		return provider(hs.URL, nil)
+	})
+}
+
+func TestContainerSpec(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	spec := devices.Spec{ID: "dspec", Name: "Spec", Kind: devices.Phone, SidecarToken: testToken, Resources: devices.Resources{CPUMillis: 4000, MemoryMiB: 4096}, Identity: map[string]string{"model": "Pixel Test", "brand": "example"}}
+	if _, err := p.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	a := f.containers["popcan-dspec"]
+	s := f.containers["popcan-dspec-sidecar"]
+	hc := a.Config.HostConfig
+	if !slices.Equal(hc.CapDrop, []string{"ALL"}) || !slices.Contains(hc.CapAdd, "SYS_ADMIN") || slices.Contains(hc.CapAdd, "SYS_MODULE") || slices.Contains(hc.CapAdd, "SYS_TIME") {
+		t.Fatal("android caps", hc.CapAdd)
+	}
+	if !slices.Contains(hc.DeviceCgroupRules, "c 511:* rwm") || !slices.Contains(hc.DeviceCgroupRules, "b 7:* rwm") || hc.CgroupnsMode != "private" {
+		t.Fatal(hc.DeviceCgroupRules)
+	}
+	if hc.NanoCpus != 4e9 || hc.Memory != 4096<<20 || hc.MemorySwap != hc.Memory {
+		t.Fatal(hc.NanoCpus, hc.Memory)
+	}
+	if !slices.Equal(a.Config.Env, []string{"POPCAN_BRAND=example", "POPCAN_MODEL=Pixel Test"}) {
+		t.Fatal(a.Config.Env)
+	}
+	if a.IPs["popcan-devices"] == "" || !f.networks["popcan-devices"] {
+		t.Fatal("android not on the device network")
+	}
+	sh := s.Config.HostConfig
+	if s.Config.User != "0:0" || !sh.ReadonlyRootfs || !slices.Equal(sh.CapDrop, []string{"ALL"}) || len(sh.CapAdd) != 0 || sh.NetworkMode != "container:popcan-dspec" || sh.PidsLimit == 0 || sh.Memory == 0 || sh.Tmpfs["/tmp"] == "" {
+		t.Fatalf("sidecar host config %+v", sh)
+	}
+	files := untar(t, s.Archive["/run/popcan"])
+	h := files["token"]
+	if h == nil || h.Mode != 0o400 || h.Uid != 0 || h.Linkname != testToken {
+		t.Fatal("token archive")
+	}
+	for _, c := range f.containers {
+		for _, field := range append(append(slices.Clone(c.Config.Env), c.Config.Cmd...), labelsOf(c)...) {
+			if strings.Contains(field, testToken) {
+				t.Fatalf("token leaked into %s", c.Name)
+			}
+		}
+	}
+	if err := p.Start(ctx, "dspec"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := p.Get(ctx, "dspec")
+	if d.State != devices.Running || !strings.HasPrefix(d.Endpoint, "http://172.30.0.") || !strings.HasSuffix(d.Endpoint, ":7300") {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func labelsOf(c *fakeContainer) []string {
+	out := []string{}
+	for k, v := range c.Config.Labels {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
+func TestDMAHeapFallback(t *testing.T) {
+	f, hs := startFake(t)
+	f.failDMAHeap = true
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dheap", Name: "Heap", Kind: devices.Tablet, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Start(ctx, "dheap"); err != nil {
+		t.Fatal(err)
+	}
+	a := f.containers["popcan-dheap"]
+	if a.Config.Labels[labelDMAHeap] != "off" || slices.ContainsFunc(a.Config.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {
+		t.Fatal("dma_heap not dropped")
+	}
+	if len(untar(t, f.containers["popcan-dheap-sidecar"].Archive["/run/popcan"])) != 0 {
+		t.Fatal("recreated sidecar should reuse the token volume, not get a new archive")
+	}
+	if d, _ := p.Get(ctx, "dheap"); d.State != devices.Running || d.Kind != devices.Tablet {
+		t.Fatalf("%+v", d)
+	}
+}
+
+func TestFailures(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	noBinder := provider(hs.URL, func(c *Config) { c.ProcDevices = "testdata/missing" })
+	if _, err := noBinder.Create(ctx, devices.Spec{ID: "dnob", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if len(f.volumes) != 0 || len(f.containers) != 0 {
+		t.Fatal("failed create left objects", f.volumes, f.containers)
+	}
+	badImage := provider(hs.URL, func(c *Config) { c.Image = "ghcr.io/popcan-app/missing:16" })
+	if _, err := badImage.Create(ctx, devices.Spec{ID: "dimg", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	noSidecar := provider(hs.URL, func(c *Config) { c.SidecarImage = "" })
+	if _, err := noSidecar.Create(ctx, devices.Spec{ID: "dside", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	down := provider("http://127.0.0.1:1", nil)
+	if _, err := down.List(ctx); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	p := provider(hs.URL, nil)
+	if _, err := p.Create(ctx, devices.Spec{ID: "dcopy", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	f.copyStatus = 1
+	if _, err := p.CreateSnapshot(ctx, "dcopy", "broken"); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if s, _ := p.ListSnapshots(ctx, "dcopy"); len(s) != 0 {
+		t.Fatal("failed snapshot left a volume")
+	}
+	if f.containers["popcan-dcopy-copy"] != nil {
+		t.Fatal("helper left behind")
+	}
+}
+
+func TestSnapshotCopiesData(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dsnap", Name: "x", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	f.content["popcan-dsnap-data"]["app"] = "v1"
+	s, err := p.CreateSnapshot(ctx, "dsnap", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := slices.ContainsFunc(f.requests, func(r string) bool { return r == "POST /containers/popcan-dsnap-copy/start" })
+	if !helper {
+		t.Fatal("no helper container")
+	}
+	f.content["popcan-dsnap-data"] = map[string]string{"app": "v2", "junk": "x"}
+	if err := p.RestoreSnapshot(ctx, "dsnap", s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.content["popcan-dsnap-data"]; len(got) != 1 || got["app"] != "v1" {
+		t.Fatal(got)
+	}
+}
+
+func TestBinderMajor(t *testing.T) {
+	tests := map[string]int{
+		"Character devices:\n511 binder\n":                          511,
+		"Character devices:\n 10 misc\nBlock devices:\n 9 binder\n": 0,
+		"Block devices:\n511 binder\n":                              0,
+		"Character devices:\nx binder\n":                            0,
+		"Character devices:\n99999 binder\n":                        0,
+		"":                                                          0,
+	}
+	for in, want := range tests {
+		got, ok := binderMajor(strings.NewReader(in))
+		if got != want || ok != (want != 0) {
+			t.Fatalf("%q: %d %v", in, got, ok)
+		}
+	}
+}
+
+func FuzzDecodeEvent(f *testing.F) {
+	f.Add([]byte(`{"Action":"start","Actor":{"Attributes":{"app.popcan.device":"d1","app.popcan.role":"sidecar"}}}`))
+	f.Add([]byte(`{"Action":"die","Actor":{"Attributes":{"app.popcan.device":"../x","app.popcan.role":"android"}}}`))
+	f.Fuzz(func(t *testing.T, line []byte) {
+		ev, ok := decodeEvent(line)
+		if ok && !devices.ValidID(ev.DeviceID) {
+			t.Fatal("invalid id passed")
+		}
+	})
+}
