@@ -173,10 +173,10 @@ func TestDownAfterSilenceAndReconnect(t *testing.T) {
 	if p.tunnels["a"].restarts != 1 {
 		t.Fatal("no reconnect after the delay")
 	}
+	c.advance(-(DownAfter + 12*time.Second))
 	if h := state(p, "a"); h.State == exits.Down {
 		t.Fatalf("a restarted exit starts connecting: %+v", h)
 	}
-	c.advance(-(DownAfter + 12*time.Second))
 	exitstest.WaitUp(t, p, "a", 15*time.Second)
 }
 
@@ -330,6 +330,141 @@ func TestEndpointResolution(t *testing.T) {
 	}
 	if asked.Load() < 2 {
 		t.Fatal("hostname not resolved")
+	}
+}
+
+func TestResolveFailureRetriesWithoutReconnect(t *testing.T) {
+	c := &clock{}
+	var ready atomic.Bool
+	p := New(Options{Now: c.now, Tick: time.Hour, Resolve: func(context.Context, string) ([]netip.Addr, error) {
+		if !ready.Load() {
+			return nil, errors.New("not yet")
+		}
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}})
+	defer func() { _ = p.Close() }()
+	s := liveSpec(t, "a")
+	s.WireGuard.Endpoint = "vpn.example.com:" + s.WireGuard.Endpoint[strings.LastIndexByte(s.WireGuard.Endpoint, ':')+1:]
+	if err := p.Apply(t.Context(), []exits.Spec{s}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for state(p, "a").Error != "resolve" {
+		if time.Now().After(deadline) {
+			t.Fatalf("%+v", state(p, "a"))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	p.tick()
+	p.tick()
+	if p.tunnels["a"].restarts != 0 {
+		t.Fatal("retried before the backoff")
+	}
+	ready.Store(true)
+	c.advance(time.Hour)
+	p.tick()
+	if p.tunnels["a"].restarts != 1 {
+		t.Fatal("a resolve failure is never retried with Reconnect 0")
+	}
+	c.advance(-time.Hour)
+	exitstest.WaitUp(t, p, "a", 15*time.Second)
+	if p.tunnels["a"].failures != 1 {
+		t.Fatal(p.tunnels["a"].failures)
+	}
+	p.tick()
+	if p.tunnels["a"].failures != 0 {
+		t.Fatal("backoff not reset once up")
+	}
+}
+
+func TestProbeTargetsInsideTheTunnel(t *testing.T) {
+	p := New(Options{})
+	defer func() { _ = p.Close() }()
+	dual := liveSpec(t, "dual")
+	dual.WireGuard.DNS = []string{"2001:db8::53", "192.0.2.53", peerAddr.String()}
+	none := liveSpec(t, "none")
+	none.WireGuard.DNS = []string{"192.0.2.53"}
+	if err := p.Apply(t.Context(), []exits.Spec{dual, none}); err != nil {
+		t.Fatal(err)
+	}
+	exitstest.WaitUp(t, p, "dual", 15*time.Second)
+	exitstest.WaitUp(t, p, "none", 15*time.Second)
+	if d, err := p.Probe(t.Context(), "dual"); err != nil || d <= 0 {
+		t.Fatal(d, err)
+	}
+	if _, err := p.Probe(t.Context(), "none"); !errors.Is(err, ErrNoProbe) {
+		t.Fatal(err)
+	}
+	if h := state(p, "none"); h.State != exits.Up || h.Error != "" {
+		t.Fatalf("a healthy exit without a probe target turned down: %+v", h)
+	}
+}
+
+func TestProbeTargetChoice(t *testing.T) {
+	for _, c := range []struct {
+		addrs, allowed, dns []string
+		endpoint, want      string
+	}{
+		{[]string{"10.0.0.2/32"}, []string{"0.0.0.0/0"}, []string{"2001:db8::53", "10.0.0.1"}, "192.0.2.1:51820", "10.0.0.1:53"},
+		{[]string{"10.0.0.2/32"}, []string{"10.0.0.0/24"}, []string{"192.0.2.53"}, "192.0.2.1:51820", ""},
+		{[]string{"10.0.0.2/32"}, []string{"0.0.0.0/0"}, nil, "192.0.2.1:51820", "192.0.2.1:51820"},
+		{[]string{"10.0.0.2/32", "fd00::2/128"}, []string{"::/0"}, []string{"10.0.0.1", "2001:db8::53"}, "192.0.2.1:51820", "[2001:db8::53]:53"},
+	} {
+		s := exits.Spec{ID: "a", Kind: exits.KindWireGuard, WireGuard: routing.WireGuard{
+			PrivateKey: b64(newKey(t).priv), PeerKey: b64(newKey(t).pub), Addresses: c.addrs, AllowedIPs: c.allowed, DNS: c.dns, Endpoint: c.endpoint,
+		}}
+		cfg, err := parse(s)
+		if err != nil {
+			t.Fatal(c, err)
+		}
+		tn := &tunnel{cfg: cfg, endpoint: netip.MustParseAddrPort(c.endpoint)}
+		got, ok := tn.probeTarget()
+		if (c.want == "") == ok || (ok && got.String() != c.want) {
+			t.Fatal(c, got, ok)
+		}
+	}
+}
+
+func TestDialUsesCachedStats(t *testing.T) {
+	p := New(Options{Tick: time.Hour})
+	defer func() { _ = p.Close() }()
+	if err := p.Apply(t.Context(), []exits.Spec{liveSpec(t, "a")}); err != nil {
+		t.Fatal(err)
+	}
+	exitstest.WaitUp(t, p, "a", 15*time.Second)
+	tn := p.tunnels["a"]
+	tn.mu.Lock()
+	tn.cached, tn.statsAt = stats{}, time.Now()
+	tn.mu.Unlock()
+	if _, err := p.Dial(t.Context(), "a", "tcp", target); !errors.Is(err, exits.ErrDown) {
+		t.Fatal("Dial read the device instead of the cache", err)
+	}
+	if state(p, "a").State != exits.Up {
+		t.Fatal("Health must read the device")
+	}
+	c, err := p.Dial(t.Context(), "a", "tcp", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
+}
+
+func TestMappedPrefixes(t *testing.T) {
+	for in, want := range map[string]string{
+		"::ffff:0.0.0.0/96":   "0.0.0.0/0",
+		"::ffff:10.0.0.0/104": "10.0.0.0/8",
+		"::ffff:10.0.0.1":     "10.0.0.1/32",
+		"10.0.0.0/8":          "10.0.0.0/8",
+		"2001:db8::/32":       "2001:db8::/32",
+	} {
+		if p, ok := prefixOrAddr(in); !ok || p.String() != want {
+			t.Fatal(in, p, ok)
+		}
+	}
+	for _, in := range []string{"::ffff:0.0.0.0/95", "::/0%eth0", "fe80::1%eth0"} {
+		if _, ok := prefixOrAddr(in); ok {
+			t.Fatal(in)
+		}
 	}
 }
 
