@@ -55,6 +55,9 @@ func (a *App) syncSlots(ctx context.Context) {
 		if d.State != devices.Running || !d.Connected {
 			continue
 		}
+		if a.watchNotifications != nil {
+			a.watchNotifications(ctx, d)
+		}
 		a.Slots.SetBudget(d.ID, slots.DefaultProfile(d.Resources.MemoryMiB, d.Resources.CPUMillis))
 		var present []int
 		err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
