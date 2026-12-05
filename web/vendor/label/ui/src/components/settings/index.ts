@@ -1,3 +1,11 @@
+export {
+  AccessMatrix,
+  accessMatrixLabels,
+  type AccessCapability,
+  type AccessMatrixLabels,
+  type AccessMatrixProps,
+  type AccessRow,
+} from "./access-matrix"
 export { AiProviderForm, aiProviderFormLabels, emptyAiProvider } from "./ai-provider-form"
 export type {
   AiProviderErrors,
@@ -19,6 +27,13 @@ export {
 } from "./capability-picker"
 export { deviceScopePickerLabels, DeviceScopePicker } from "./device-scope-picker"
 export type { DeviceScopePickerProps, DeviceScopeText, ScopeDevice } from "./device-scope-picker"
+export {
+  LevelSelect,
+  levelSelectLabels,
+  type LevelOption,
+  type LevelSelectLabels,
+  type LevelSelectProps,
+} from "./level-select"
 export { McpEndpoint, mcpEndpointLabels, type McpEndpointLabels, type McpEndpointProps } from "./mcp-endpoint"
 export { newTokenLabels, emptyNewToken, NewToken } from "./new-token"
 export type { CreatedToken, ExpiryOption, NewTokenErrors, NewTokenProps, NewTokenText } from "./new-token"

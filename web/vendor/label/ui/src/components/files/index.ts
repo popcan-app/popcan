@@ -12,10 +12,27 @@ export {
   type TransferMode,
 } from "./copy-move-dialog"
 export {
+  DeleteFilesDialog,
+  deleteFilesDialogLabels,
+  type DeleteFilesDialogLabels,
+  type DeleteFilesDialogProps,
+} from "./delete-files-dialog"
+export {
+  fileActionItems,
+  fileActions,
+  FileActionsMenu,
+  fileActionsMenuLabels,
+  type FileAction,
+  type FileActionsMenuLabels,
+  type FileActionsMenuProps,
+} from "./file-actions-menu"
+export {
+  entryActions,
   fileBrowserLabels,
   FileBrowser,
   FileGrid,
   FileList,
+  gridKeyShortcuts,
   type FileBrowserLabels,
   type FileBrowserProps,
   type FileBrowserView,
@@ -68,6 +85,14 @@ export {
   type NewFolderDialogLabels,
   type NewFolderDialogProps,
 } from "./new-folder-dialog"
+export {
+  baseNameEnd,
+  RenameDialog,
+  renameDialogLabels,
+  renameProblem,
+  type RenameDialogLabels,
+  type RenameDialogProps,
+} from "./rename-dialog"
 export {
   filePreviewLabels,
   FilePreview,

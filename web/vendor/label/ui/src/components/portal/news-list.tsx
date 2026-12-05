@@ -25,6 +25,8 @@ export interface NewsListProps extends Omit<ComponentProps<"div">, "onSelect"> {
   loadingMore?: boolean
   loadMoreLabel?: string
   summary?: string
+  totalCount?: number
+  postCount?: (count: number) => string
   loadingLabel?: string
   maxItems?: number
   cardLabels?: Partial<NewsCardLabels>
@@ -32,10 +34,12 @@ export interface NewsListProps extends Omit<ComponentProps<"div">, "onSelect"> {
 
 export interface NewsListLabels {
   loadingLabel: string
+  postCount: (count: number) => string
 }
 
 export const newsListLabels: NewsListLabels = {
   loadingLabel: "Loading",
+  postCount: (count) => (count === 1 ? "1 post" : `${count} posts`),
 }
 
 const newsIcon = <Newspaper />
@@ -56,6 +60,8 @@ function NewsList({
   loadingMore = false,
   loadMoreLabel,
   summary,
+  totalCount,
+  postCount = newsListLabels.postCount,
   loadingLabel = newsListLabels.loadingLabel,
   maxItems = 100,
   cardLabels,
@@ -63,6 +69,11 @@ function NewsList({
   ...props
 }: NewsListProps) {
   const shown = items.slice(0, Math.max(0, Math.floor(maxItems)))
+  const countText =
+    summary ??
+    (totalCount !== undefined && Number.isFinite(totalCount)
+      ? postCount(Math.max(0, Math.floor(totalCount)))
+      : undefined)
   return (
     <div
       data-slot="news-list"
@@ -111,7 +122,7 @@ function NewsList({
             onLoadMore={onLoadMore}
             loading={loadingMore}
             label={loadMoreLabel}
-            summary={summary}
+            summary={countText}
           />
         </>
       )}

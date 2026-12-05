@@ -30,5 +30,6 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 2. Translations: the pending namespaces in `web/src/i18n/pending` move to translations (it has none of their keys yet); then `t` can take the typed `MessageKey`.
 3. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
 4. Wire the agent's web content and sandbox backends in `internal/app/agent.go`.
-5. The `planned` rows in docs/COVERAGE.md, largest first: Files, Internet, Settings, Apps, Devices.
-6. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).
+5. Use the kit pieces label 8e4de9a added instead of page-local markup: the Wallet views (LoyaltyCardStack, OfferCard, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, OrderDetail, PromoCodesPane), Home's ServerCard, WidgetLookMenu and AddWidgetTile, Panel, IconTile, DeviceChip, NotificationDetailHeader, AccessMatrix, RouteTestForm, and the Files dialogs. Their labels keep the kit's English until translations adds them to `ui` (172 labels; `make gen` lists them).
+6. The `planned` rows in docs/COVERAGE.md, largest first: Files, Internet, Settings, Apps, Devices.
+7. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).

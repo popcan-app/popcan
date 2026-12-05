@@ -35,11 +35,13 @@ export { LevelCard, levelCardLabels, type LevelCardLabels, type LevelCardProps }
 export { LevelRing, type LevelRingProps } from "./level-ring"
 export {
   SpendBreakdown,
+  capacityWidths,
   defaultSpendMaxItems,
   spendBreakdownLabels,
   type SpendBreakdownLabels,
   type SpendBreakdownProps,
   type SpendItem,
+  type SpendLegend,
   type SpendTone,
 } from "./spend-breakdown"
 export {

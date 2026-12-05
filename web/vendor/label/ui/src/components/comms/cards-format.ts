@@ -7,11 +7,6 @@ export function formatCountdown(seconds: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`
 }
 
-export function clampStep(step: number, count: number): number {
-  if (count <= 0 || !Number.isFinite(step)) return -1
-  return Math.min(count - 1, Math.max(0, Math.floor(step)))
-}
-
 export type AliasDraftError = "empty" | "invalid" | "duplicate" | "limit"
 
 export function checkAliasDraft(

@@ -40,6 +40,7 @@ export interface WidgetCardProps extends Omit<ComponentProps<"article">, "title"
   makerLabel?: (maker: string, updated?: string) => string
   loading?: boolean
   error?: ReactNode
+  footer?: ReactNode
 }
 
 export interface WidgetCardLabels {
@@ -69,6 +70,7 @@ function WidgetCard({
   makerLabel = widgetCardLabels.makerLabel,
   loading = false,
   error,
+  footer,
   className,
   children,
   ...props
@@ -165,6 +167,11 @@ function WidgetCard({
           children
         )}
       </div>
+      {footer && (
+        <footer data-slot="widget-card-footer" className="flex min-w-0 flex-wrap items-center gap-2">
+          {footer}
+        </footer>
+      )}
     </article>
   )
 }

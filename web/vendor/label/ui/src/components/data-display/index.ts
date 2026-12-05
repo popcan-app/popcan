@@ -51,6 +51,7 @@ export {
   formatCount,
   nextSort,
   pageInfo,
+  selectAll,
   selectionOf,
   toggleAll,
   toggleOne,

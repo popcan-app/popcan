@@ -26,6 +26,7 @@ export interface FilePreviewLabels {
   agents: string
   editor: string
   empty: string
+  folderItems: (count: number) => string
   kindLabels: Record<FileKind, string>
 }
 
@@ -45,6 +46,7 @@ export const filePreviewLabels: FilePreviewLabels = {
   agents: "Agents",
   editor: "File contents",
   empty: "Nothing selected",
+  folderItems: (count) => (count === 1 ? "1 item" : `${count} items`),
   kindLabels: {
     folder: "Folder",
     text: "Text",
@@ -101,6 +103,7 @@ export interface FilePreviewProps extends Omit<ComponentProps<"div">, "children"
   apk?: FileApkInfo
   audio?: FileAudioInfo
   folderItemsText?: string
+  folderItemCount?: number
   onOpen?: () => void
   onDownload?: () => void
   onCopyTo?: () => void
@@ -136,6 +139,7 @@ function FilePreview({
   apk,
   audio,
   folderItemsText,
+  folderItemCount,
   onOpen,
   onDownload,
   onCopyTo,
@@ -148,6 +152,11 @@ function FilePreview({
   const actor = entry?.madeBy
   const madeBy = useMemo(() => (actor ? <FileActorName actor={actor} /> : null), [actor])
   const copy = { ...filePreviewLabels, ...labels }
+  const folderCount =
+    folderItemsText ??
+    (folderItemCount !== undefined && Number.isFinite(folderItemCount)
+      ? copy.folderItems(Math.max(0, Math.floor(folderItemCount)))
+      : undefined)
   if (!entry) {
     return (
       <div data-slot="file-preview" data-state="empty" className={cn("min-w-0", className)} {...props}>
@@ -263,7 +272,7 @@ function FilePreview({
     body = (
       <div data-slot="file-preview-folder" className={panel}>
         <Folder aria-hidden className="size-5" />
-        {folderItemsText && <span className="text-sm text-muted-foreground tabular-nums">{folderItemsText}</span>}
+        {folderCount && <span className="text-sm text-muted-foreground tabular-nums">{folderCount}</span>}
         {onOpen && (
           <Button size="sm" className="mt-1" onClick={onOpen}>
             {copy.open}

@@ -1,4 +1,5 @@
 import { maxActionFields, maxSelectOptions } from "./action-form-values"
+import { maxStackedBars, maxStackedSeries } from "./chart-path"
 import { maxBarWidth, maxBars, maxMatrixSize } from "./code-matrix"
 import {
   actionFieldKinds,
@@ -9,6 +10,7 @@ import {
   widgetBlockTypes,
   widgetButtonVariants,
   widgetChartKinds,
+  widgetChartTones,
   widgetIcons,
   widgetProgressVariants,
   widgetSchemaVersion,
@@ -23,7 +25,9 @@ import {
   type WidgetProgressBlock,
   type WidgetTierBlock,
   type WidgetListBlock,
-  type WidgetChartBlock,
+  type WidgetChartSeriesDef,
+  type WidgetStackedChartBlock,
+  type WidgetValueChartBlock,
   type WidgetButtonBlock,
   type WidgetUpdatedBlock,
   type WidgetCaptionBlock,
@@ -50,6 +54,8 @@ export const maxRowDepth = 3
 export const maxListItems = 50
 export const maxChartPoints = 512
 export const maxChartLabelCount = 24
+export const maxChartBars = maxStackedBars
+export const maxChartSeries = maxStackedSeries
 export const maxQrSize = maxMatrixSize
 export const maxBarcodeBars = maxBars
 export const maxShortcuts = 8
@@ -638,6 +644,23 @@ function listItem(ctx: Ctx, obj: Dict, path: string): WidgetListItemDef | undefi
   return out
 }
 
+function chartSeries(ctx: Ctx, obj: Dict, path: string): WidgetChartSeriesDef | undefined {
+  const itemId = id(ctx, obj, "id", path)
+  const label = str(ctx, obj, "label", path, { required: true })
+  const raw = array(ctx, obj, "values", path, maxChartBars, true)
+  if (itemId === undefined || label === undefined || !raw) return undefined
+  let bad = false
+  const values = raw.map((value) => {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= maxNumber) return value
+    bad = true
+    return 0
+  })
+  if (bad) ctx.add(at(path, "values"), "range")
+  const out: WidgetChartSeriesDef = { id: itemId, label, values }
+  put(out, "tone", oneOf(ctx, obj, "tone", path, widgetChartTones))
+  return out
+}
+
 function shortcut(ctx: Ctx, obj: Dict, path: string): WidgetShortcutDef | undefined {
   const itemId = id(ctx, obj, "id", path)
   const label = str(ctx, obj, "label", path, { required: true })
@@ -737,9 +760,30 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, depth: number): WidgetBloc
     case "chart": {
       const kind = oneOf(ctx, obj, "kind", path, widgetChartKinds, true)
       const label = str(ctx, obj, "label", path, { required: true })
+      if (kind === "stacked-bar") {
+        const raw = array(ctx, obj, "series", path, maxChartSeries, true)
+        if (label === undefined || !raw) return undefined
+        const series = each(
+          ctx,
+          raw,
+          at(path, "series"),
+          (item, where) => chartSeries(ctx, item, where),
+          (item) => item.id,
+        )
+        if (series.length === 0) {
+          ctx.add(at(path, "series"), "required")
+          return undefined
+        }
+        const out: WidgetStackedChartBlock = { type: known, kind, series, label }
+        put(out, "labels", strings(ctx, obj, "labels", path, maxChartBars, 32))
+        put(out, "empty", str(ctx, obj, "empty", path))
+        put(out, "startLabel", str(ctx, obj, "startLabel", path))
+        put(out, "endLabel", str(ctx, obj, "endLabel", path))
+        return out
+      }
       const values = numbers(ctx, obj, "values", path, maxChartPoints, -maxNumber, maxNumber)
       if (kind === undefined || label === undefined || values === undefined) return undefined
-      const out: WidgetChartBlock = { type: known, kind, values, label }
+      const out: WidgetValueChartBlock = { type: known, kind, values, label }
       put(out, "labels", strings(ctx, obj, "labels", path, maxChartLabelCount, 32))
       put(out, "bleed", bool(ctx, obj, "bleed", path))
       put(out, "empty", str(ctx, obj, "empty", path))
