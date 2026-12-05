@@ -1,0 +1,436 @@
+package tasks
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+var (
+	ErrNotFound    = errors.New("tasks: not found")
+	ErrInvalid     = errors.New("tasks: invalid task")
+	ErrTooMany     = errors.New("tasks: too many tasks")
+	ErrUnavailable = errors.New("tasks: agent tasks are unavailable")
+	ErrStorage     = errors.New("tasks: storage failure")
+)
+
+const (
+	KindScript = "script"
+	KindAgent  = "agent"
+
+	MaxTasks     = 500
+	MaxPrompt    = 4000
+	MaxParams    = 16 << 10
+	MaxScheduled = 5
+	maxEarly     = 256
+
+	StatusStarted = "running"
+	StatusSkipped = "skipped"
+)
+
+var Events = []string{"server-started", "device-started", "apk-installed"}
+
+type Task struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Kind       string          `json:"kind" enum:"script,agent"`
+	Enabled    bool            `json:"enabled"`
+	Cron       string          `json:"cron,omitempty"`
+	Event      string          `json:"event,omitempty"`
+	Ref        string          `json:"ref,omitempty"`
+	Params     json.RawMessage `json:"params,omitempty"`
+	Prompt     string          `json:"prompt,omitempty"`
+	Device     string          `json:"device,omitempty"`
+	Display    int             `json:"display"`
+	NextAt     int64           `json:"nextAt,omitempty"`
+	LastAt     int64           `json:"lastAt,omitempty"`
+	LastStatus string          `json:"lastStatus,omitempty"`
+	LastRunID  string          `json:"lastRunId,omitempty"`
+	CreatedAt  int64           `json:"createdAt"`
+	UpdatedAt  int64           `json:"updatedAt"`
+}
+
+type Input struct {
+	Name    string          `json:"name" minLength:"1" maxLength:"120"`
+	Kind    string          `json:"kind" enum:"script,agent"`
+	Enabled bool            `json:"enabled"`
+	Cron    string          `json:"cron,omitempty" maxLength:"120"`
+	Event   string          `json:"event,omitempty" maxLength:"40"`
+	Ref     string          `json:"ref,omitempty" maxLength:"120"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Prompt  string          `json:"prompt,omitempty" maxLength:"4000"`
+	Device  string          `json:"device,omitempty" maxLength:"64"`
+	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
+}
+
+type Runs interface {
+	Submit(ctx context.Context, req runs.Request) (runs.Run, error)
+	Active() (running, queued []runs.Run)
+}
+
+type Agent interface {
+	RunTask(ctx context.Context, t Task) (runID string, err error)
+}
+
+type Service struct {
+	q     *db.Queries
+	runs  Runs
+	now   func() time.Time
+	loc   *time.Location
+	mu    sync.Mutex
+	agent Agent
+	early map[string]string
+	stop  context.CancelFunc
+	wg    sync.WaitGroup
+}
+
+func New(q *db.Queries, r Runs, now func() time.Time, loc *time.Location) *Service {
+	if loc == nil {
+		loc = time.UTC
+	}
+	return &Service{q: q, runs: r, now: now, loc: loc, early: map[string]string{}}
+}
+
+func (s *Service) SetAgent(a Agent) {
+	s.mu.Lock()
+	s.agent = a
+	s.mu.Unlock()
+}
+
+func (s *Service) agentRunner() Agent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.agent
+}
+
+func (s *Service) Validate(in Input) (Input, error) {
+	in.Name = textcap.Line(in.Name, 120)
+	if in.Name == "" {
+		return in, ErrInvalid
+	}
+	switch in.Kind {
+	case KindScript:
+		if _, _, err := skills.ParseRef(in.Ref); err != nil {
+			return in, ErrInvalid
+		}
+		in.Prompt = ""
+		if len(in.Params) > MaxParams || (len(in.Params) > 0 && !json.Valid(in.Params)) {
+			return in, ErrInvalid
+		}
+	case KindAgent:
+		in.Prompt = textcap.Clean(in.Prompt, MaxPrompt)
+		if in.Prompt == "" {
+			return in, ErrInvalid
+		}
+		in.Ref, in.Params = "", nil
+	default:
+		return in, ErrInvalid
+	}
+	if (in.Cron == "") == (in.Event == "") {
+		return in, ErrInvalid
+	}
+	if in.Cron != "" {
+		c, err := ParseCron(in.Cron)
+		if err != nil {
+			return in, err
+		}
+		in.Cron = c.String()
+	}
+	if in.Event != "" && !slices.Contains(Events, in.Event) {
+		return in, ErrInvalid
+	}
+	if in.Device != "" && !agenttools.ValidDeviceID(in.Device) {
+		return in, ErrInvalid
+	}
+	return in, nil
+}
+
+func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
+	if !enabled || expr == "" {
+		return 0
+	}
+	c, err := ParseCron(expr)
+	if err != nil {
+		return 0
+	}
+	t, ok := c.Next(after.In(s.loc))
+	if !ok {
+		return 0
+	}
+	return t.Unix()
+}
+
+func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
+	in, err := s.Validate(in)
+	if err != nil {
+		return Task{}, err
+	}
+	n, err := s.q.CountTasks(ctx)
+	if err != nil {
+		return Task{}, ErrStorage
+	}
+	if n >= MaxTasks {
+		return Task{}, ErrTooMany
+	}
+	now := s.now()
+	id := ids.New("task_")
+	err = s.q.InsertTask(ctx, db.InsertTaskParams{
+		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
+		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(),
+	})
+	if err != nil {
+		return Task{}, ErrStorage
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) Update(ctx context.Context, id string, in Input) (Task, error) {
+	in, err := s.Validate(in)
+	if err != nil {
+		return Task{}, err
+	}
+	now := s.now()
+	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
+		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
+		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(),
+	})
+	if err != nil {
+		return Task{}, ErrStorage
+	}
+	if n == 0 {
+		return Task{}, ErrNotFound
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) SetEnabled(ctx context.Context, id string, on bool) (Task, error) {
+	t, err := s.Get(ctx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	now := s.now()
+	if _, err := s.q.SetTaskEnabled(ctx, db.SetTaskEnabledParams{ID: id, Enabled: b2i(on), NextAt: s.nextAt(on, t.Cron, now), UpdatedAt: now.Unix()}); err != nil {
+		return Task{}, ErrStorage
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) Delete(ctx context.Context, id string) error {
+	n, err := s.q.DeleteTask(ctx, id)
+	if err != nil {
+		return ErrStorage
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Task, error) {
+	r, err := s.q.GetTask(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Task{}, ErrNotFound
+	}
+	if err != nil {
+		return Task{}, ErrStorage
+	}
+	return fromRow(r), nil
+}
+
+func (s *Service) List(ctx context.Context) ([]Task, error) {
+	rows, err := s.q.ListTasks(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]Task, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fromRow(r))
+	}
+	return out, nil
+}
+
+func (s *Service) RunNow(ctx context.Context, id string) (Task, error) {
+	t, err := s.Get(ctx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if err := s.launch(ctx, t); err != nil {
+		return Task{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) busy(id string) bool {
+	if s.runs == nil {
+		return false
+	}
+	running, queued := s.runs.Active()
+	for _, r := range slices.Concat(running, queued) {
+		if r.TaskID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) launch(ctx context.Context, t Task) error {
+	now := s.now().Unix()
+	if s.busy(t.ID) {
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
+		return nil
+	}
+	var runID string
+	var err error
+	switch t.Kind {
+	case KindScript:
+		var r runs.Run
+		r, err = s.runs.Submit(ctx, runs.Request{
+			Ref: t.Ref, Params: t.Params, Caller: skills.Caller{Kind: "task", ID: t.ID}, CallerLabel: t.Name,
+			TaskID: t.ID, Device: t.Device, Display: t.Display,
+		})
+		runID = r.ID
+	case KindAgent:
+		a := s.agentRunner()
+		if a == nil {
+			err = ErrUnavailable
+			break
+		}
+		runID, err = a.RunTask(ctx, t)
+	}
+	if err != nil {
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
+		return err
+	}
+	status := StatusStarted
+	s.mu.Lock()
+	if st, ok := s.early[runID]; ok {
+		status = st
+		delete(s.early, runID)
+	}
+	s.mu.Unlock()
+	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: status, LastRunID: runID})
+	return nil
+}
+
+func (s *Service) Report(ctx context.Context, taskID, runID, status string) {
+	if taskID == "" {
+		return
+	}
+	t, err := s.Get(ctx, taskID)
+	if err != nil {
+		return
+	}
+	if t.LastRunID != runID {
+		s.mu.Lock()
+		if len(s.early) >= maxEarly {
+			clear(s.early)
+		}
+		s.early[runID] = status
+		s.mu.Unlock()
+		return
+	}
+	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: status, LastRunID: runID})
+}
+
+func (s *Service) Tick(ctx context.Context) int {
+	now := s.now()
+	due, err := s.q.DueTasks(ctx, now.Unix())
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range due {
+		t := fromRow(r)
+		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, now)})
+		if s.launch(ctx, t) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Service) Fire(ctx context.Context, event string) int {
+	if !slices.Contains(Events, event) {
+		return 0
+	}
+	rows, err := s.q.TasksByEvent(ctx, event)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range rows {
+		if s.launch(ctx, fromRow(r)) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Service) Start(ctx context.Context, every time.Duration) {
+	base, stop := context.WithCancel(context.WithoutCancel(ctx))
+	s.stop = stop
+	s.wg.Go(func() {
+		tk := time.NewTicker(every)
+		defer tk.Stop()
+		for {
+			select {
+			case <-base.Done():
+				return
+			case <-tk.C:
+				s.Tick(base)
+			}
+		}
+	})
+}
+
+func (s *Service) Close() error {
+	if s.stop != nil {
+		s.stop()
+		s.wg.Wait()
+	}
+	return nil
+}
+
+func (s *Service) Upcoming(ctx context.Context, limit int) []Task {
+	rows, err := s.q.UpcomingTasks(ctx, int64(limit))
+	if err != nil {
+		return nil
+	}
+	out := make([]Task, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fromRow(r))
+	}
+	return out
+}
+
+func fromRow(r db.Task) Task {
+	t := Task{
+		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
+		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+	if r.Params != "" {
+		t.Params = json.RawMessage(r.Params)
+	}
+	return t
+}
+
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}

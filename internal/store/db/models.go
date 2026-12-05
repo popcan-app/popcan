@@ -221,6 +221,26 @@ type StashHistory struct {
 	Summary   string
 }
 
+type Task struct {
+	ID         string
+	Name       string
+	Kind       string
+	Enabled    int64
+	Cron       string
+	Event      string
+	Ref        string
+	Params     string
+	Prompt     string
+	Device     string
+	Display    int64
+	NextAt     int64
+	LastAt     int64
+	LastStatus string
+	LastRunID  string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
 type TrafficPolicy struct {
 	Device    string
 	Package   string

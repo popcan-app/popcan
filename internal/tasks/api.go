@@ -1,0 +1,139 @@
+package tasks
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/skills"
+)
+
+func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
+	for _, t := range s.Upcoming(ctx, MaxScheduled) {
+		label := t.Ref
+		if t.Kind == KindAgent {
+			label = t.Name
+		}
+		st.Activity.Scheduled = append(st.Activity.Scheduled, shell.Run{
+			ID: t.ID, Skill: label, Agent: t.Name, Device: t.Device, DeviceID: t.Device, Display: t.Display,
+			Steps: []shell.Step{}, Status: "waiting", Time: time.Unix(t.NextAt, 0).In(s.loc).Format("Mon 15:04"),
+		})
+	}
+}
+
+func errHTTP(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound("task not found")
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrCron):
+		return huma.Error422UnprocessableEntity("the task is not valid")
+	case errors.Is(err, ErrTooMany):
+		return huma.Error409Conflict("too many tasks")
+	case errors.Is(err, ErrUnavailable):
+		return huma.Error409Conflict("the built-in agent is not configured")
+	case errors.Is(err, ErrStorage):
+		return huma.Error500InternalServerError("storage failure")
+	}
+	return skills.ErrToHTTP(err)
+}
+
+type taskOut struct{ Body Task }
+
+type Preview struct {
+	Cron string  `json:"cron"`
+	Next []int64 `json:"next"`
+}
+
+func Register(s *api.Server, svc *Service) {
+	tags := []string{"Tasks"}
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-list", Method: http.MethodGet, Path: "/api/v1/tasks", Summary: "Scheduled and triggered tasks", Tags: tags}, "tasks.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []Task }, error) {
+			l, err := svc.List(ctx)
+			return &struct{ Body []Task }{Body: l}, errHTTP(err)
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-get", Method: http.MethodGet, Path: "/api/v1/tasks/{id}", Summary: "One task", Tags: tags}, "tasks.read"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*taskOut, error) {
+			t, err := svc.Get(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &taskOut{Body: t}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-cron", Method: http.MethodGet, Path: "/api/v1/tasks-cron", Summary: "Check a cron expression and list its next times", Tags: tags}, "tasks.read"),
+		func(_ context.Context, in *struct {
+			Expr string `query:"expr" maxLength:"120"`
+		},
+		) (*struct{ Body Preview }, error) {
+			c, err := ParseCron(in.Expr)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			out := Preview{Cron: c.String(), Next: []int64{}}
+			for _, t := range c.NextN(svc.now().In(svc.loc), 5) {
+				out.Next = append(out.Next, t.Unix())
+			}
+			return &struct{ Body Preview }{Body: out}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-create", Method: http.MethodPost, Path: "/api/v1/tasks", Summary: "Create a task", Tags: tags}, "tasks.write"),
+		func(ctx context.Context, in *struct{ Body Input }) (*taskOut, error) {
+			t, err := svc.Create(ctx, in.Body)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &taskOut{Body: t}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-update", Method: http.MethodPut, Path: "/api/v1/tasks/{id}", Summary: "Replace a task", Tags: tags}, "tasks.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body Input
+		},
+		) (*taskOut, error) {
+			t, err := svc.Update(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &taskOut{Body: t}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-enable", Method: http.MethodPost, Path: "/api/v1/tasks/{id}/enabled", Summary: "Turn a task on or off", Tags: tags}, "tasks.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Enabled bool `json:"enabled"`
+			}
+		},
+		) (*taskOut, error) {
+			t, err := svc.SetEnabled(ctx, in.ID, in.Body.Enabled)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &taskOut{Body: t}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-delete", Method: http.MethodDelete, Path: "/api/v1/tasks/{id}", Summary: "Delete a task", Tags: tags}, "tasks.write"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-run", Method: http.MethodPost, Path: "/api/v1/tasks/{id}/run", Summary: "Run a task now", Tags: tags}, "tasks.run"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*taskOut, error) {
+			t, err := svc.RunNow(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &taskOut{Body: t}, nil
+		})
+}
