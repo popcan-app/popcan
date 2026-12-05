@@ -17,3 +17,5 @@ Copies of apps' SQLite databases (the Apps data page). A copy is taken from the 
 ## Reading
 
 `Tables`, `Rows` and `Query` open the copy with `mode=ro&immutable=1`, `query_only` and `trusted_schema=0`, then apply `sqlview` in `ModeRead`: writes, schema changes, `ATTACH`, pragmas and extensions are refused, results are capped (1000 rows, about 4 MiB, 5 s per statement) and blobs carry their first 48 bytes and a sniffed MIME type. At most 8 copies are open at once (`ErrBusy`). `Open` returns the copied file for download. A database path must be one listed in the manifest; anything else is `ErrNotFound`.
+
+Integration: `make it` with `POPCAN_IT_SIDECAR_IMAGE` and `POPCAN_IT_APK` (an APK that keeps an SQLite database) installs the APK on a real device, launches it and takes a copy (`TestITInstallLaunchCopy`).
