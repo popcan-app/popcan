@@ -27,6 +27,57 @@ type Audit struct {
 	Detail string
 }
 
+type Backup struct {
+	ID         string
+	Trigger    string
+	Status     string
+	CreatedAt  int64
+	FinishedAt int64
+	Size       int64
+	Parts      string
+	Devices    string
+	Error      string
+}
+
+type CalendarEvent struct {
+	ID        string
+	Calendar  string
+	Title     string
+	Location  string
+	Note      string
+	StartsAt  int64
+	EndsAt    int64
+	AllDay    int64
+	Rrule     string
+	Uid       string
+	Source    string
+	Device    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type Contact struct {
+	ID        string
+	Name      string
+	SortKey   string
+	Search    string
+	Given     string
+	Family    string
+	Org       string
+	Title     string
+	Note      string
+	Birthday  string
+	Phones    string
+	Emails    string
+	Addresses string
+	Favorite  int64
+	Uid       string
+	Source    string
+	Device    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Device struct {
 	ID           string
 	Name         string
@@ -51,6 +102,14 @@ type Endpoint struct {
 	ID        int64
 	Seed      []byte
 	CreatedAt int64
+}
+
+type HomeLayout struct {
+	WidgetID string
+	Position int64
+	Size     string
+	Tone     string
+	Hidden   int64
 }
 
 type InboxGrant struct {
@@ -94,6 +153,18 @@ type InboxMute struct {
 	SenderKey string
 	Sender    string
 	CreatedAt int64
+}
+
+type LinkDocument struct {
+	Kind      string
+	Version   int64
+	Raw       []byte
+	FetchedAt int64
+}
+
+type LinkNewsRead struct {
+	ID     string
+	ReadAt int64
 }
 
 type NetworkConfig struct {

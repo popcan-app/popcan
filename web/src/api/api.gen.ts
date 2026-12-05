@@ -8,6 +8,40 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AdminAbout = {
+  arch: string
+  dataDir: string
+  dbBytes: number
+  go: string
+  migration: number
+  os: string
+  started: number
+  version: string
+}
+
+export type AdminCheck = {
+  detail: string
+  id: string
+  status: "ok" | "warn" | "fail"
+}
+
+export type AdminSession = {
+  created: number
+  current: boolean
+  expires: number
+  id: string
+  userAgent: string
+}
+
+export type AdminToken = {
+  created: number
+  id: string
+  lastUsed?: number
+  name: string
+  revoked?: number
+  scopes: string[]
+}
+
 export type AppPolicy = {
   consent: boolean
   device: string
@@ -25,9 +59,115 @@ export type Attempt = {
   state: string
 }
 
+export type BackupDeviceSnapshot = {
+  device: string
+  ref: string
+  size: number
+}
+
+export type BackupItem = {
+  created: number
+  devices: BackupDeviceSnapshot[]
+  error?: string
+  finished?: number
+  id: string
+  parts: string[]
+  size: number
+  status: "running" | "done" | "failed"
+  trigger: "manual" | "schedule"
+}
+
+export type BackupListResult = {
+  items: BackupItem[]
+  next?: string
+}
+
+export type BackupRestore = {
+  devicesSkipped: boolean
+  id: string
+  needsRestart: boolean
+}
+
+export type BackupStatus = {
+  bytes: number
+  count: number
+  devicesReady: boolean
+  keep: number
+  last?: BackupItem
+  next?: number
+  pendingRestore?: string
+  running: boolean
+  schedule: string
+  scheduleValid: boolean
+}
+
 export type CA = {
   fingerprint: string
   pem: string
+}
+
+export type CalendarImportRequest = {
+  calendar?: string
+  ics: string
+}
+
+export type CalendarSourcesResponse = {
+  sources: CalendarSource[]
+  syncAvailable: boolean
+}
+
+export type CalendarEventItem = {
+  allDay: boolean
+  calendar: string
+  device?: string
+  end: number
+  eventId: string
+  id: string
+  location?: string
+  note?: string
+  rrule?: string
+  source: "local" | "import" | "device"
+  start: number
+  title: string
+  tone: string
+}
+
+export type CalendarImportResult = {
+  added: number
+  calendar: string
+  updated: number
+}
+
+export type CalendarInput = {
+  allDay?: boolean
+  calendar?: string
+  end: number
+  location?: string
+  note?: string
+  rrule?: string
+  start: number
+  title: string
+}
+
+export type CalendarRange = {
+  events: CalendarEventItem[]
+  truncated: boolean
+}
+
+export type CalendarSource = {
+  count: number
+  device?: string
+  id: string
+  name: string
+  source: string
+  tone: string
+}
+
+export type CalendarSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
 }
 
 export type CeremonyOutBody = {
@@ -38,6 +178,80 @@ export type CeremonyOutBody = {
 export type Condition = {
   kind: "app" | "device" | "domain" | "net" | "time"
   value: string
+}
+
+export type ContactDevice = {
+  count: number
+  device: string
+}
+
+export type ContactImportResult = {
+  added: number
+  updated: number
+}
+
+export type ContactInput = {
+  addresses?: ContactValue[]
+  birthday?: string
+  emails?: ContactValue[]
+  family?: string
+  favorite?: boolean
+  given?: string
+  name: string
+  note?: string
+  org?: string
+  phones?: ContactValue[]
+  title?: string
+}
+
+export type ContactItem = {
+  addresses: ContactValue[]
+  birthday?: string
+  created: number
+  device?: string
+  emails: ContactValue[]
+  family?: string
+  favorite: boolean
+  given?: string
+  id: string
+  name: string
+  note?: string
+  org?: string
+  phones: ContactValue[]
+  source: "local" | "import" | "device"
+  title?: string
+  updated: number
+}
+
+export type ContactListResult = {
+  items: ContactItem[]
+  next?: string
+  total: number
+}
+
+export type ContactSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
+}
+
+export type ContactValue = {
+  label?: string
+  value: string
+}
+
+export type ContactsDevicesResponse = {
+  available: boolean
+  devices: ContactDevice[]
+}
+
+export type ContactsImportRequest = {
+  vcf: string
+}
+
+export type ContactsPushRequest = {
+  device: string
 }
 
 export type CookieOutBody = {
@@ -462,6 +676,60 @@ export type Holder = {
   name: string
 }
 
+export type HomeLayoutEntry = {
+  hidden?: boolean
+  id: string
+  size?: "s" | "m" | "l" | "w"
+  tone?: "plain" | "tint" | "solid"
+}
+
+export type HomeLayoutRequest = {
+  widgets: HomeLayoutEntry[]
+}
+
+export type HomeWidget = {
+  accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  body: HomeWidgetBody
+  builtin: boolean
+  by: string
+  hidden: boolean
+  icon: string
+  id: string
+  size: "s" | "m" | "l" | "w"
+  source: string
+  title: string
+  tone: "plain" | "tint" | "solid"
+  updatedAt?: number
+}
+
+export type HomeWidgetBody = {
+  args?: Record<string, string>
+  caption?: string
+  current?: number
+  delta?: string
+  items?: HomeWidgetItem[]
+  kind: "stat" | "list" | "text" | "progress" | "chart"
+  link?: string
+  max?: number
+  text?: string
+  unit?: string
+  value?: string
+  values?: number[]
+}
+
+export type HomeWidgetItem = {
+  detail?: string
+  id: string
+  status?: "ok" | "warn" | "off" | "error" | "busy"
+  title: string
+  value?: string
+}
+
+export type HomeWidgets = {
+  hidden: HomeWidget[]
+  items: HomeWidget[]
+}
+
 export type InboxActionRequest = {
   action: string
 }
@@ -560,6 +828,89 @@ export type Lease = {
   preemptAt?: string
   resources?: string[]
   revoked: boolean
+}
+
+export type LinkAchievement = {
+  category: string
+  current: number
+  description: string
+  hidden: boolean
+  points: number
+  rarityBp: number
+  rarityNew: boolean
+  series?: string
+  slug: string
+  source?: string
+  tabIcon: string
+  target: number
+  tier: "bronze" | "silver" | "gold" | "platinum"
+  title: string
+  unit?: string
+  unlocked: boolean
+  unlockedAt?: string
+}
+
+export type LinkAchievements = {
+  identity: boolean
+  instances: number
+  items: LinkAchievement[]
+  maxPoints: number
+  off: boolean
+  points: number
+  shortId?: string
+  unlocked: number
+}
+
+export type LinkBanner = {
+  severity: "info" | "warning" | "critical"
+  text: string
+  url?: string
+}
+
+export type LinkNews = {
+  banner?: LinkBanner
+  items: LinkNewsItem[]
+  off: boolean
+  unread: number
+}
+
+export type LinkNewsItem = {
+  body: string
+  expiresAt?: number
+  id: string
+  pinned: boolean
+  publishAt: number
+  read: boolean
+  severity: "info" | "warning" | "critical"
+  title: string
+}
+
+export type LinkStatus = {
+  achievements: boolean
+  bundleVersion: number
+  enabled: boolean
+  fetchedAt?: number
+  identity: boolean
+  lastError?: "rollback" | "document" | "unreachable" | "failed"
+  lastTry?: number
+  news: boolean
+  pinned: boolean
+}
+
+export type LinkSupport = {
+  months: number
+  off: boolean
+  oneTimeAt?: string
+  regions: LinkSupportRegion[]
+  siteUrl?: string
+  subscription?: "active" | "inactive"
+}
+
+export type LinkSupportRegion = {
+  currency: string
+  monthly: number[]
+  oneTime: number[]
+  region: string
 }
 
 export type NetExitConfigResponse = {
@@ -705,6 +1056,10 @@ export type Server = {
   name: string
   role: string
   short: string
+}
+
+export type SessionsRevokeOthersResponse = {
+  revoked: number
 }
 
 export type Setting = {
@@ -886,6 +1241,7 @@ export type Status = {
   devices: number
   freeBytes: number
   host: string
+  look: string
   running: number
   serverName: string
   version: string
@@ -895,6 +1251,10 @@ export type Step = {
   detail?: string
   id: string
   label: string
+}
+
+export type SystemResetRequest = {
+  confirm: string
 }
 
 export type TestResult = {
@@ -1037,6 +1397,141 @@ export type Window = {
   lease: string
   package: string
   until: string
+}
+
+/** Back up now */
+export function backupsCreate(options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("POST", `/api/v1/backups`, undefined, undefined, options)
+}
+
+/** Delete a backup */
+export function backupsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download a backup archive (owner session signed in recently; it holds the Stash key) */
+export function backupsDownload(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}/archive`, undefined, undefined, options)
+}
+
+/** Get a backup */
+export function backupsGet(params: { id: string }, options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List backups, newest first */
+export function backupsList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
+  return request<BackupListResult>("GET", `/api/v1/backups`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Stage a restore; it finishes when Popcan restarts (owner session signed in recently) */
+export function backupsRestore(params: { id: string }, options?: RequestOptions): Promise<BackupRestore> {
+  return request<BackupRestore>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
+}
+
+/** Cancel a staged restore */
+export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-restore`, undefined, undefined, options)
+}
+
+/** Schedule, totals, the last backup and a pending restore */
+export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
+  return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
+}
+
+/** Create an event */
+export function calendarCreate(body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("POST", `/api/v1/calendar`, undefined, body, options)
+}
+
+/** Delete an event */
+export function calendarDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download every event as an iCalendar file */
+export function calendarExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/calendar-export`, undefined, undefined, options)
+}
+
+/** Get an event */
+export function calendarGet(params: { id: string }, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("GET", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import an iCalendar file */
+export function calendarImport(body: CalendarImportRequest, options?: RequestOptions): Promise<CalendarImportResult> {
+  return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
+}
+
+/** Events and expanded occurrences overlapping a window (at most 400 days) */
+export function calendarRange(params: { from: number; to: number }, options?: RequestOptions): Promise<CalendarRange> {
+  return request<CalendarRange>("GET", `/api/v1/calendar`, { "from": params.from, "to": params.to }, undefined, options)
+}
+
+/** Calendars with their event counts */
+export function calendarSources(options?: RequestOptions): Promise<CalendarSourcesResponse> {
+  return request<CalendarSourcesResponse>("GET", `/api/v1/calendar-sources`, undefined, undefined, options)
+}
+
+/** Pull calendars from devices now */
+export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResult> {
+  return request<CalendarSyncResult>("POST", `/api/v1/calendar-sync`, undefined, undefined, options)
+}
+
+/** Change an event kept by Popcan or imported */
+export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Create a contact */
+export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
+}
+
+/** Delete a contact */
+export function contactsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Devices whose address books are synced, with counts */
+export function contactsDevices(options?: RequestOptions): Promise<ContactsDevicesResponse> {
+  return request<ContactsDevicesResponse>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+}
+
+/** Download every contact as a vCard file */
+export function contactsExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/contacts-export`, undefined, undefined, options)
+}
+
+/** Get a contact */
+export function contactsGet(params: { id: string }, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("GET", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import a vCard file */
+export function contactsImport(body: ContactsImportRequest, options?: RequestOptions): Promise<ContactImportResult> {
+  return request<ContactImportResult>("POST", `/api/v1/contacts-import`, undefined, body, options)
+}
+
+/** List contacts by name */
+export function contactsList(params: { q?: string; favorites?: boolean; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ContactListResult> {
+  return request<ContactListResult>("GET", `/api/v1/contacts`, { "q": params.q, "favorites": params.favorites, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Add a contact to a device's address book */
+export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
+}
+
+/** Pull address books from devices now */
+export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
+  return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
+}
+
+/** Change a contact */
+export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Get an app icon */
@@ -1224,6 +1719,21 @@ export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest
   return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Save the order, sizes, tones and hidden widgets */
+export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
+}
+
+/** Forget the layout and show every widget again */
+export function homeLayoutReset(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/home/layout`, undefined, undefined, options)
+}
+
+/** Widgets in the owner's order, hidden ones apart */
+export function homeWidgets(options?: RequestOptions): Promise<HomeWidgets> {
+  return request<HomeWidgets>("GET", `/api/v1/home/widgets`, undefined, undefined, options)
+}
+
 /** Run one of the notification's actions (owner session only) */
 export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
@@ -1322,6 +1832,36 @@ export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
 /** Revoke a sync token */
 export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Achievements from the signed catalog and this ID's state */
+export function linkAchievements(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkAchievements> {
+  return request<LinkAchievements>("GET", `/api/v1/link/achievements`, { "locale": params.locale }, undefined, options)
+}
+
+/** News from popcan.app, pinned first, newest first */
+export function linkNews(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale }, undefined, options)
+}
+
+/** Mark a news item read */
+export function linkNewsRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/news/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Fetch news and achievements from popcan.app now */
+export function linkRefresh(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("POST", `/api/v1/link/refresh`, undefined, undefined, options)
+}
+
+/** State of the popcan.app link */
+export function linkStatus(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("GET", `/api/v1/link`, undefined, undefined, options)
+}
+
+/** Support amounts and this ID's support status */
+export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
+  return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
 }
 
 /** DNS settings */
@@ -1439,9 +1979,24 @@ export function serversRemove(params: { id: string }, options?: RequestOptions):
   return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Sign out another browser */
+export function sessionRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/sessions/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Sign-in state */
 export function sessionState(options?: RequestOptions): Promise<StateOutBody> {
   return request<StateOutBody>("GET", `/api/v1/session`, undefined, undefined, options)
+}
+
+/** Signed-in browsers, the current one first */
+export function sessionsList(options?: RequestOptions): Promise<AdminSession[]> {
+  return request<AdminSession[]>("GET", `/api/v1/sessions`, undefined, undefined, options)
+}
+
+/** Sign out every other browser */
+export function sessionsRevokeOthers(options?: RequestOptions): Promise<SessionsRevokeOthersResponse> {
+  return request<SessionsRevokeOthersResponse>("DELETE", `/api/v1/sessions`, undefined, undefined, options)
 }
 
 /** List settings */
@@ -1539,9 +2094,34 @@ export function stashUpdate(params: { id: string }, body: StashInput, options?: 
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Version and runtime facts */
+export function systemAbout(options?: RequestOptions): Promise<AdminAbout> {
+  return request<AdminAbout>("GET", `/api/v1/system/about`, undefined, undefined, options)
+}
+
+/** Host checks for running devices */
+export function systemDoctor(options?: RequestOptions): Promise<AdminCheck[]> {
+  return request<AdminCheck[]>("GET", `/api/v1/system/doctor`, undefined, undefined, options)
+}
+
+/** Download an export without secrets (owner session signed in recently) */
+export function systemExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/system/export`, undefined, undefined, options)
+}
+
+/** Erase every setting, secret and record and start over (owner session signed in recently) */
+export function systemReset(body: SystemResetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/reset`, undefined, body, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
   return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
+}
+
+/** API tokens, newest first (never their values) */
+export function tokensList(options?: RequestOptions): Promise<AdminToken[]> {
+  return request<AdminToken[]>("GET", `/api/v1/tokens`, undefined, undefined, options)
 }
 
 /** Revoke an API token */

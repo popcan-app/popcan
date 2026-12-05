@@ -6,10 +6,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Skills |  |  | planned |
-| control: CategoryTabs.onValueChange |  |  | planned |
-| control: SegmentedControl.onValueChange: Category |  |  | planned |
+| story: Default | /achievements | link-achievements, link-status, link-refresh | partial |
+| story: Skills | /achievements | link-achievements | partial |
+| control: CategoryTabs.onValueChange | /achievements | client | done |
+| control: SegmentedControl.onValueChange: Category | /achievements | client | done |
 
 ## Pages/Agent
 
@@ -88,17 +88,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Restoring |  |  | planned |
-| story: NoBackups |  |  | planned |
-| story: Loading |  |  | planned |
-| control: BackupDeviceRow.onSelect |  |  | planned |
-| control: BackupTable.onDelete |  |  | planned |
-| control: BackupTable.onDownload |  |  | planned |
+| story: Default | /backups | backups-status, backups-list | done |
+| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | partial |
+| story: NoBackups | /backups | backups-status, backups-list | done |
+| story: Loading | /backups | backups-status, backups-list | done |
+| control: BackupDeviceRow.onSelect | /backups | client | partial |
+| control: BackupTable.onDelete | /backups | backups-delete | done |
+| control: BackupTable.onDownload | /backups | backups-download | done |
 | control: BackupTable.onPin |  |  | planned |
-| control: BackupTable.onRestore |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Switch.onCheckedChange: Automatic backups |  |  | planned |
+| control: BackupTable.onRestore | /backups | backups-restore | partial |
+| control: Button.onClick | /backups | backups-create | done |
+| control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates |  |  | planned |
 | control: Switch.onCheckedChange: Encrypt copies |  |  | planned |
 
@@ -106,57 +106,57 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Month |  |  | planned |
-| story: Year |  |  | planned |
-| story: NoEvents |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Close |  |  | planned |
-| control: Button.onClick: Today |  |  | planned |
-| control: CalendarList.onSelect |  |  | planned |
-| control: Checkbox.onCheckedChange |  |  | planned |
-| control: Dialog.onOpenChange |  |  | planned |
-| control: EventDialog.onClose |  |  | planned |
-| control: IconButton.onClick: Next |  |  | planned |
-| control: IconButton.onClick: Previous |  |  | planned |
-| control: MonthGrid.onDaySelect |  |  | planned |
-| control: MonthGrid.onEventSelect |  |  | planned |
-| control: NowAndNext.onSelect |  |  | planned |
-| control: NowAndNext.onToggle |  |  | planned |
-| control: PastDeck.onSelect |  |  | planned |
-| control: SegmentedControl.onValueChange: Calendar view |  |  | planned |
+| story: Default | /calendar | calendar-range, calendar-sources | done |
+| story: Month | /calendar | calendar-range, calendar-sources | done |
+| story: Year | /calendar | calendar-range, calendar-sources | done |
+| story: NoEvents | /calendar | calendar-range, calendar-sources | done |
+| control: Button.onClick | /calendar | calendar-sync, calendar-import, calendar-export, calendar-delete | done |
+| control: Button.onClick: Close | /calendar | client | done |
+| control: Button.onClick: Today | /calendar | calendar-range | done |
+| control: CalendarList.onSelect | /calendar | calendar-range, calendar-sources | done |
+| control: Checkbox.onCheckedChange | /calendar | client | done |
+| control: Dialog.onOpenChange | /calendar | client | done |
+| control: EventDialog.onClose | /calendar | client | done |
+| control: IconButton.onClick: Next | /calendar | calendar-range, calendar-sources | done |
+| control: IconButton.onClick: Previous | /calendar | calendar-range, calendar-sources | done |
+| control: MonthGrid.onDaySelect | /calendar | calendar-range, calendar-sources | done |
+| control: MonthGrid.onEventSelect | /calendar | calendar-range, calendar-sources | done |
+| control: NowAndNext.onSelect | /calendar | calendar-range, calendar-sources | done |
+| control: NowAndNext.onToggle | /calendar | client | done |
+| control: PastDeck.onSelect | /calendar | calendar-range, calendar-sources | done |
+| control: SegmentedControl.onValueChange: Calendar view | /calendar | calendar-range, calendar-sources | done |
 | control: WeekGrid.onDaySelect: Week |  |  | planned |
-| control: WeekGrid.onEventSelect: Week |  |  | planned |
-| control: YearGrid.onMonthSelect |  |  | planned |
+| control: WeekGrid.onEventSelect: Week | /calendar | calendar-range, calendar-sources | done |
+| control: YearGrid.onMonthSelect | /calendar | calendar-range, calendar-sources | done |
 
 ## Pages/Contacts and calls
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
+| story: Default | /contacts | contacts-list, contacts-get | done |
 | story: Duplicate |  |  | planned |
 | story: AgentAnswers |  |  | planned |
-| story: Calls |  |  | planned |
-| story: Access |  |  | planned |
+| story: Calls | /contacts |  | todo-external |
+| story: Access | /contacts | contacts-devices, contacts-sync, contacts-import, contacts-export | partial |
 | control: Button.onClick: Merge |  |  | planned |
 | control: Button.onClick: Open audit log |  |  | planned |
-| control: CallList.onSelect: Calls |  |  | planned |
-| control: ContactCard.onAddToDevice |  |  | planned |
-| control: ContactCard.onCall |  |  | planned |
-| control: ContactCard.onCopyValue |  |  | planned |
-| control: ContactCard.onEdit |  |  | planned |
-| control: ContactCard.onEmail |  |  | planned |
-| control: ContactCard.onMessage |  |  | planned |
-| control: ContactList.onSelect: Contacts |  |  | planned |
-| control: IconButton.onClick: New contact |  |  | planned |
-| control: Input.onChange: Search contacts |  |  | planned |
-| control: SegmentedControl.onValueChange: Contacts view |  |  | planned |
+| control: CallList.onSelect: Calls | /contacts |  | todo-external |
+| control: ContactCard.onAddToDevice |  | contacts-push | planned |
+| control: ContactCard.onCall |  |  | todo-external |
+| control: ContactCard.onCopyValue | /contacts | client | done |
+| control: ContactCard.onEdit | /contacts | contacts-update | done |
+| control: ContactCard.onEmail | /contacts | client | done |
+| control: ContactCard.onMessage |  |  | todo-external |
+| control: ContactList.onSelect: Contacts | /contacts | contacts-get | done |
+| control: IconButton.onClick: New contact | /contacts | contacts-create | done |
+| control: Input.onChange: Search contacts | /contacts | contacts-list | done |
+| control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
 | control: SegmentedControl.onValueChange: Device |  |  | planned |
-| control: SegmentedControl.onValueChange: Filter calls |  |  | planned |
+| control: SegmentedControl.onValueChange: Filter calls | /contacts |  | todo-external |
 | control: Select.onValueChange |  |  | planned |
 | control: Switch.onCheckedChange |  |  | planned |
-| control: Switch.onCheckedChange: Block likely spam |  |  | planned |
-| control: Switch.onCheckedChange: Let agents answer unknown numbers |  |  | planned |
+| control: Switch.onCheckedChange: Block likely spam |  |  | todo-external |
+| control: Switch.onCheckedChange: Let agents answer unknown numbers |  |  | todo-external |
 
 ## Pages/Apps data
 
@@ -230,25 +230,25 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Arranging |  |  | planned |
-| story: NoWidgets |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Calendar |  |  | planned |
+| story: Default | / | home-widgets, shell-status, inbox-list, servers-list, calendar-range | partial |
+| story: Arranging | / | home-widgets, home-layout-put, home-layout-reset | done |
+| story: NoWidgets | / | home-widgets | done |
+| control: Button.onClick | / | home-layout-put | done |
+| control: Button.onClick: Calendar | / | client | done |
 | control: Camera.onAction |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: DropdownMenuRadioGroup.onValueChange |  |  | planned |
-| control: EventCard.onSelect |  |  | planned |
-| control: HomeWidget.onLook |  |  | planned |
-| control: HomeWidget.onRemove |  |  | planned |
-| control: IconButton.onClick |  |  | planned |
+| control: DropdownMenuItem.onSelect | / | home-layout-put | done |
+| control: DropdownMenuRadioGroup.onValueChange | / | home-layout-put | done |
+| control: EventCard.onSelect | / | client | done |
+| control: HomeWidget.onLook | / | home-layout-put | done |
+| control: HomeWidget.onRemove | / | home-layout-put | done |
+| control: IconButton.onClick | / | home-layout-put | done |
 | control: WidgetGallery.onOpen |  |  | planned |
-| control: WidgetMenu.onLook |  |  | planned |
-| control: WidgetMenu.onRemove |  |  | planned |
+| control: WidgetMenu.onLook | / | home-layout-put | done |
+| control: WidgetMenu.onRemove | / | home-layout-put | done |
 | control: WidgetShortcuts.onRun |  |  | planned |
-| control: WidgetSummary.onClick |  |  | planned |
-| control: button.onClick |  |  | planned |
-| control: button.onClick: Open Inbox |  |  | planned |
+| control: WidgetSummary.onClick | / | client | done |
+| control: button.onClick | / | client | done |
+| control: button.onClick: Open Inbox | / | client | done |
 
 ## Pages/Inbox
 
@@ -276,42 +276,42 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | todo-external |
-| story: Aliases |  |  | todo-external |
-| story: Accounts |  |  | todo-external |
-| story: EmptyMailbox |  |  | todo-external |
-| control: Button.onClick |  |  | todo-external |
-| control: Button.onClick: Manage |  |  | todo-external |
-| control: Button.onClick: Open logs |  |  | todo-external |
-| control: Button.onClick: Renew |  |  | todo-external |
-| control: Button.onClick: Restart |  |  | todo-external |
-| control: Button.onClick: Sign in again |  |  | todo-external |
-| control: Chip.onClick |  |  | todo-external |
-| control: CopyButton.onClick |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Block a sender |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Delete alias |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Edit |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Folders to sync |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Load remote images |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Mark as unread |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Remove |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Rename note |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Show mail |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Show original |  |  | todo-external |
-| control: IconButton.onClick: Archive |  |  | todo-external |
-| control: IconButton.onClick: Delete |  |  | todo-external |
-| control: IconButton.onClick: Reply |  |  | todo-external |
-| control: IconButton.onClick: Write |  |  | todo-external |
-| control: Input.onChange: Find an alias |  |  | todo-external |
-| control: MailComposer.onDiscard |  |  | todo-external |
-| control: MailComposer.onSend |  |  | todo-external |
-| control: MailFolderList.onSelect: Mailboxes |  |  | todo-external |
-| control: MessageList.onSelect: Messages |  |  | todo-external |
-| control: SegmentedControl.onValueChange: Mail view |  |  | todo-external |
-| control: Switch.onCheckedChange |  |  | todo-external |
-| control: Switch.onCheckedChange: Make a new alias for every sign-up |  |  | todo-external |
-| control: Switch.onCheckedChange: Share calendars and contacts |  |  | todo-external |
-| control: Switch.onCheckedChange: Use codes from mail |  |  | todo-external |
+| story: Default | /mail |  | todo-external |
+| story: Aliases | /mail |  | todo-external |
+| story: Accounts | /mail |  | todo-external |
+| story: EmptyMailbox | /mail |  | todo-external |
+| control: Button.onClick | /mail |  | todo-external |
+| control: Button.onClick: Manage | /mail |  | todo-external |
+| control: Button.onClick: Open logs | /mail |  | todo-external |
+| control: Button.onClick: Renew | /mail |  | todo-external |
+| control: Button.onClick: Restart | /mail |  | todo-external |
+| control: Button.onClick: Sign in again | /mail |  | todo-external |
+| control: Chip.onClick | /mail |  | todo-external |
+| control: CopyButton.onClick | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Block a sender | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Delete alias | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Edit | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Folders to sync | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Load remote images | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Mark as unread | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Remove | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Rename note | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Show mail | /mail |  | todo-external |
+| control: DropdownMenuItem.onSelect: Show original | /mail |  | todo-external |
+| control: IconButton.onClick: Archive | /mail |  | todo-external |
+| control: IconButton.onClick: Delete | /mail |  | todo-external |
+| control: IconButton.onClick: Reply | /mail |  | todo-external |
+| control: IconButton.onClick: Write | /mail |  | todo-external |
+| control: Input.onChange: Find an alias | /mail |  | todo-external |
+| control: MailComposer.onDiscard | /mail |  | todo-external |
+| control: MailComposer.onSend | /mail |  | todo-external |
+| control: MailFolderList.onSelect: Mailboxes | /mail |  | todo-external |
+| control: MessageList.onSelect: Messages | /mail |  | todo-external |
+| control: SegmentedControl.onValueChange: Mail view | /mail |  | todo-external |
+| control: Switch.onCheckedChange | /mail |  | todo-external |
+| control: Switch.onCheckedChange: Make a new alias for every sign-up | /mail |  | todo-external |
+| control: Switch.onCheckedChange: Share calendars and contacts | /mail |  | todo-external |
+| control: Switch.onCheckedChange: Use codes from mail | /mail |  | todo-external |
 
 ## Pages/Internet
 
@@ -353,77 +353,77 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: SignInAndSecurity |  |  | planned |
-| story: ApiAndMcpAccess |  |  | planned |
-| story: StorageAndRetention |  |  | planned |
-| story: NothingMatches |  |  | planned |
-| control: AppearancePanel.onFollowSystemChange |  |  | planned |
-| control: AppearancePanel.onLookChange |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| story: Default | /settings | settings-list, settings-put | done |
+| story: SignInAndSecurity | /settings/:tab | passkeys-list, passkey-add-begin, passkey-add-finish, passkey-delete, password-change, sessions-list, session-revoke, sessions-revoke-others | done |
+| story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke | partial |
+| story: StorageAndRetention | /settings/:tab | system-about, settings-list | partial |
+| story: NothingMatches | /settings | client | done |
+| control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
+| control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
+| control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | planned |
 | control: Button.onClick: Clean up |  |  | planned |
 | control: Button.onClick: Connect |  |  | planned |
 | control: Button.onClick: Edit |  |  | planned |
 | control: Button.onClick: Edit list |  |  | planned |
-| control: Button.onClick: Open |  |  | planned |
+| control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet |  |  | planned |
 | control: Button.onClick: Open log |  |  | planned |
 | control: Button.onClick: Reset appearance |  |  | planned |
-| control: Button.onClick: Reset… |  |  | planned |
+| control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
 | control: Button.onClick: Rotate now |  |  | planned |
 | control: Button.onClick: Show |  |  | planned |
 | control: Button.onClick: Show new codes |  |  | planned |
 | control: Button.onClick: Show public key |  |  | planned |
-| control: Button.onClick: Sign out everywhere else |  |  | planned |
+| control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
 | control: DropdownMenuItem.onSelect |  |  | planned |
 | control: InlineConfirm.onConfirm: Forget |  |  | planned |
-| control: InlineConfirm.onConfirm: Revoke |  |  | planned |
-| control: Input.onChange: Find a setting |  |  | planned |
-| control: PasskeyList.onAdd |  |  | planned |
-| control: PasskeyList.onRemove |  |  | planned |
+| control: InlineConfirm.onConfirm: Revoke | /settings/:tab | session-revoke | done |
+| control: Input.onChange: Find a setting | /settings | client | done |
+| control: PasskeyList.onAdd | /settings/:tab | passkey-add-begin, passkey-add-finish | done |
+| control: PasskeyList.onRemove | /settings/:tab | passkey-delete | done |
 | control: SegmentedControl.onValueChange |  |  | planned |
-| control: Select.onValueChange |  |  | planned |
-| control: SettingsLayout.onLinkClick |  |  | planned |
-| control: SettingsLayout.onValueChange |  |  | planned |
+| control: Select.onValueChange | /settings/:tab | settings-put | done |
+| control: SettingsLayout.onLinkClick | /settings | client | done |
+| control: SettingsLayout.onValueChange | /settings/:tab | client | done |
 | control: Slider.onValueChange |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
+| control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Frosted glass |  |  | planned |
-| control: TokenList.onRevoke |  |  | planned |
+| control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients |  |  | planned |
 
 ## Pages/Numbers
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | todo-external |
-| story: Conversation |  |  | todo-external |
-| story: Phishing |  |  | todo-external |
-| story: Calls |  |  | todo-external |
-| story: Lines |  |  | todo-external |
-| control: Button.onClick |  |  | todo-external |
-| control: Button.onClick: Routing |  |  | todo-external |
-| control: CallList.onCallBack: Recent calls |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Add to contacts |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Block number |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Mark as unread |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Release number |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Rename |  |  | todo-external |
-| control: DropdownMenuItem.onSelect: Show usage |  |  | todo-external |
-| control: IconButton.onClick |  |  | todo-external |
-| control: MessageList.onSelect: Conversations |  |  | todo-external |
-| control: ReplyComposer.onAssist: Message |  |  | todo-external |
-| control: ReplyComposer.onSend: Message |  |  | todo-external |
-| control: ReplyComposer.onValueChange: Message |  |  | todo-external |
-| control: SegmentedControl.onValueChange: Line |  |  | todo-external |
-| control: SegmentedControl.onValueChange: Numbers view |  |  | todo-external |
-| control: Switch.onCheckedChange |  |  | todo-external |
-| control: Switch.onCheckedChange: Agent answers unknown numbers |  |  | todo-external |
-| control: Switch.onCheckedChange: Block likely spam |  |  | todo-external |
-| control: Switch.onCheckedChange: Record calls |  |  | todo-external |
-| control: Switch.onCheckedChange: SIP encryption |  |  | todo-external |
-| control: Switch.onCheckedChange: Voicemail |  |  | todo-external |
-| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller |  |  | todo-external |
+| story: Default | /numbers |  | todo-external |
+| story: Conversation | /numbers |  | todo-external |
+| story: Phishing | /numbers |  | todo-external |
+| story: Calls | /numbers |  | todo-external |
+| story: Lines | /numbers |  | todo-external |
+| control: Button.onClick | /numbers |  | todo-external |
+| control: Button.onClick: Routing | /numbers |  | todo-external |
+| control: CallList.onCallBack: Recent calls | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Add to contacts | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Block number | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Mark as unread | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Release number | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Rename | /numbers |  | todo-external |
+| control: DropdownMenuItem.onSelect: Show usage | /numbers |  | todo-external |
+| control: IconButton.onClick | /numbers |  | todo-external |
+| control: MessageList.onSelect: Conversations | /numbers |  | todo-external |
+| control: ReplyComposer.onAssist: Message | /numbers |  | todo-external |
+| control: ReplyComposer.onSend: Message | /numbers |  | todo-external |
+| control: ReplyComposer.onValueChange: Message | /numbers |  | todo-external |
+| control: SegmentedControl.onValueChange: Line | /numbers |  | todo-external |
+| control: SegmentedControl.onValueChange: Numbers view | /numbers |  | todo-external |
+| control: Switch.onCheckedChange | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Block likely spam | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Record calls | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: SIP encryption | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Voicemail | /numbers |  | todo-external |
+| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers |  | todo-external |
 
 ## Pages/Skills
 
@@ -454,11 +454,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: OneTime |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: SegmentedControl.onValueChange |  |  | planned |
-| control: SupportAmounts.onValueChange: Amount |  |  | planned |
+| story: Default | /support | link-support | partial |
+| story: OneTime | /support | link-support | partial |
+| control: Button.onClick | /support | client | partial |
+| control: SegmentedControl.onValueChange | /support | client | done |
+| control: SupportAmounts.onValueChange: Amount | /support | client | done |
 
 ## Pages/Tasks
 

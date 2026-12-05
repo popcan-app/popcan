@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata"
 
 	"github.com/popcan-app/popcan/internal/apigen"
 	"github.com/popcan-app/popcan/internal/app"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -90,6 +92,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err
+	}
+	if cmd == "server" {
+		if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
+			return err
+		} else if id != "" {
+			log.Info("restored a backup", "backup", id)
+		}
 	}
 	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log)
 	if err != nil {
