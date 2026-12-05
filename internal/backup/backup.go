@@ -242,7 +242,7 @@ func compare(a, b string) int {
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt, Finished: r.FinishedAt, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []DeviceSnapshot{}}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []DeviceSnapshot{}}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	if it.Parts == nil {
@@ -379,7 +379,7 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 	if sched, err := cron.Parse(spec); err == nil {
 		st.ScheduleValid = true
 		if n := sched.Next(s.baseline(ctx)); !n.IsZero() {
-			st.Next = n.UnixMilli()
+			st.Next = n.Unix()
 		}
 	}
 	if t, err := s.q.BackupTotals(ctx); err == nil {

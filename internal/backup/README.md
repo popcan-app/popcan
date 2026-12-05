@@ -18,3 +18,5 @@ Guarantees:
 - API: listing, status and creating need `backups.read`/`backups.write`; deleting, cancelling a restore, downloading and restoring are owner-only, and downloading and restoring also need a recent sign-in (`428` otherwise), because the archive holds the Stash key.
 
 `Devices` (nil-safe; nil means no device snapshots) is wired by the coordinator to the device platform; `FakeDevices` serves tests.
+
+- Times in the API are Unix seconds.

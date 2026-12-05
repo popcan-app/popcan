@@ -23,6 +23,17 @@ type Keyring struct {
 
 func NewKeyring(path string) *Keyring { return &Keyring{path: path} }
 
+func (k *Keyring) Forget() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	clear(k.key)
+	k.key = nil
+	if err := os.Remove(k.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return ErrKey
+	}
+	return nil
+}
+
 func (k *Keyring) Load() ([]byte, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

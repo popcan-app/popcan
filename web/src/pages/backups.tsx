@@ -50,7 +50,7 @@ function entry(b: BackupItem): BackupEntry {
     device: b.status === "failed" ? t("backups.row.failed") : t("backups.row.server"),
     name: b.parts.map((p) => t(`backups.part.${p}`)).join(" · "),
     kind: b.trigger === "schedule" ? "scheduled" : "manual",
-    takenAt: b.created,
+    takenAt: b.created * 1000,
     size: b.size,
   }
 }
@@ -58,7 +58,7 @@ function entry(b: BackupItem): BackupEntry {
 function attempts(items: readonly BackupItem[]): BackupAttempt[] {
   const byDay = new Map<number, BackupAttempt>()
   for (const b of items) {
-    const day = dayIndexOf(b.created, -new Date(b.created).getTimezoneOffset())
+    const day = dayIndexOf(b.created * 1000, -new Date(b.created * 1000).getTimezoneOffset())
     const prev = byDay.get(day)
     if (b.status === "done") byDay.set(day, { day, status: "ok" })
     else if (b.status === "failed" && !prev) byDay.set(day, { day, status: "failed" })
@@ -145,7 +145,7 @@ export default function Page() {
           ) : null}
           <KeyValueRow
             label={t("backups.kpi.next.label")}
-            value={st?.next ? <span className="tabular-nums">{when(st.next / 1000, now)}</span> : t("common.state.off")}
+            value={st?.next ? <span className="tabular-nums">{when(st.next, now)}</span> : t("common.state.off")}
           />
         </KeyValueList>
       </InspectorGroup>
@@ -241,15 +241,15 @@ export default function Page() {
           />
           <KpiTile
             label={t("backups.kpi.last.label")}
-            value={st?.last ? when(st.last.created / 1000, now) : "—"}
+            value={st?.last ? when(st.last.created, now) : "—"}
             hint={st?.last ? t(`backups.status.${st.last.status}`) : undefined}
             tone={st?.last?.status === "failed" ? "danger" : undefined}
             loading={!st}
           />
           <KpiTile
             label={t("backups.kpi.next.label")}
-            value={st?.next ? when(st.next / 1000, now) : t("common.state.off")}
-            hint={st?.next ? clock(st.next / 1000) : undefined}
+            value={st?.next ? when(st.next, now) : t("common.state.off")}
+            hint={st?.next ? clock(st.next) : undefined}
             loading={!st}
           />
           <KpiTile label={t("backups.kpi.keep.label")} value={st ? String(st.keep) : "—"} loading={!st} />
