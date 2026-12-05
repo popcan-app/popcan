@@ -147,7 +147,7 @@ func TestCamera(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, body := e.Do(http.MethodPost, path, tc.body)
-			if code != tc.want && !(tc.name == "oversized" && code == http.StatusRequestEntityTooLarge) {
+			if code != tc.want && (tc.name != "oversized" || code != http.StatusRequestEntityTooLarge) {
 				t.Fatalf("%d %s", code, body)
 			}
 			if tc.source == "" {
@@ -214,7 +214,7 @@ func TestCameraFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ws.CloseNow()
+	defer func() { _ = ws.CloseNow() }()
 	ctx := t.Context()
 	if err := ws.Write(ctx, websocket.MessageBinary, pngBytes); err != nil {
 		t.Fatal(err)

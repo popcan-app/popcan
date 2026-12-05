@@ -42,11 +42,11 @@ type Handler struct {
 }
 
 type Options struct {
-	Forwarding   Forwarding
-	UpdateHealth time.Duration
-	MaxStreams   int
-	MaxUploads int
-	Log        *slog.Logger
+	Forwarding    Forwarding
+	UpdateHealth  time.Duration
+	MaxStreams    int
+	MaxUploads    int
+	Log           *slog.Logger
 	Policy        Policy
 	AppForwarding AppForwarding
 	Updates       Updates

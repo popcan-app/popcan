@@ -180,7 +180,7 @@ func TestSourceValidation(t *testing.T) {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
-	if _, err := s.AddSource(t.Context(), "‮", "https://example.com/repo"); !errors.Is(err, ErrInvalid) {
+	if _, err := s.AddSource(t.Context(), "\u202e", "https://example.com/repo"); !errors.Is(err, ErrInvalid) {
 		t.Fatal("empty name after cleaning accepted")
 	}
 	for i := range maxSources {
