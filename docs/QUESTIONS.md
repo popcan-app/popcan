@@ -48,7 +48,7 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 
 ## 10. Device API client and the host network
 
-- **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is private, and REL-3 says the first private Go module shared between repositories needs a decision. Recommended: make `proto` reachable from CI with a GitHub App token (`GOPRIVATE=github.com/popcan-app/*`), then replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
+- **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is public under Apache-2.0, so CI fetches the module without a token or `GOPRIVATE`. Recommended: replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
 - **Host addresses apps must not reach.** `net.isolation.set` also takes `subnets`: the Docker host's other addresses and the owner's LAN, where the panel and other devices' published ports listen. Popcan sets only the sidecar port today. Recommended: a panel setting listing those subnets (prefilled from the host's interfaces by `popcan doctor`), sent with the port on every connection.
 
 ## 11. The iroh link client
