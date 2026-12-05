@@ -1,0 +1,8 @@
+.git
+bin
+node_modules
+**/node_modules
+internal/webui/static/assets
+*.local.md
+go.work
+go.work.sum
