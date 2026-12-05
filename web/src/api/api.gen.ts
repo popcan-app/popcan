@@ -733,9 +733,92 @@ export type FileInfo = {
   size: number
 }
 
+export type FilesDeleteResponse = {
+  deleted: boolean
+  path: string
+}
+
+export type FilesMkdirRequest = {
+  path: string
+}
+
+export type FilesMkdirResponse = {
+  created: boolean
+  path: string
+}
+
+export type FilesMoveRequest = {
+  from: string
+  overwrite?: boolean
+  to: string
+}
+
+export type FilesRenameRequest = {
+  name: string
+  path: string
+}
+
+export type FilesEntry = {
+  /** Milliseconds since the epoch */
+  mtime: number
+  name: string
+  /** Bytes; 0 for directories */
+  size: number
+  type: "file" | "dir" | "link" | "other"
+}
+
+export type FilesInfo = {
+  mtime: number
+  path: string
+  size: number
+  type: "file" | "dir" | "link" | "other"
+}
+
+export type FilesListing = {
+  entries: FilesEntry[]
+  path: string
+  /** Entries left out because their names are unsafe or the folder is restricted */
+  skipped: number
+  /** Entries in the folder, including ones not on this page */
+  total: number
+}
+
+export type FilesMoved = {
+  from: string
+  to: string
+}
+
 export type FilesOut = {
   files: File[]
   treeHash: string
+}
+
+export type FilesTransferFailure = {
+  code: string
+  path: string
+}
+
+export type FilesTransferRequest = {
+  mode: "copy" | "move"
+  paths: string[]
+  /** What to do when the destination has the same name; default keep-both */
+  policy?: "keep-both" | "replace" | "skip"
+  /** Destination device; empty means the same device */
+  toDevice?: string
+  toFolder: string
+}
+
+export type FilesTransferResult = {
+  bytes: number
+  done: FilesMoved[]
+  failed: FilesTransferFailure[]
+  skipped: string[]
+}
+
+export type FilesUploaded = {
+  path: string
+  sha256: string
+  size: number
 }
 
 export type Flow = {
@@ -2169,6 +2252,51 @@ export function devicesUiTree(params: { id: string; display?: number; compact?: 
 /** Rename a device or change its resources */
 export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest, options?: RequestOptions): Promise<Device> {
   return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Delete a file, an empty folder, or a tree with recursive */
+export function filesDelete(params: { id: string; path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
+  return request<FilesDeleteResponse>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
+}
+
+/** Download a file as an attachment */
+export function filesDownload(params: { id: string; path: string; size?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "size": params.size }, undefined, options)
+}
+
+/** List a folder of the device's shared storage */
+export function filesList(params: { id: string; path?: string; offset?: number; limit?: number }, options?: RequestOptions): Promise<FilesListing> {
+  return request<FilesListing>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "offset": params.offset, "limit": params.limit }, undefined, options)
+}
+
+/** Create a folder with its parents */
+export function filesMkdir(params: { id: string }, body: FilesMkdirRequest, options?: RequestOptions): Promise<FilesMkdirResponse> {
+  return request<FilesMkdirResponse>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/folders`, undefined, body, options)
+}
+
+/** Move a file or folder to another path on the same device */
+export function filesMove(params: { id: string }, body: FilesMoveRequest, options?: RequestOptions): Promise<FilesMoved> {
+  return request<FilesMoved>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/move`, undefined, body, options)
+}
+
+/** Rename a file or folder in place; never overwrites */
+export function filesRename(params: { id: string }, body: FilesRenameRequest, options?: RequestOptions): Promise<FilesMoved> {
+  return request<FilesMoved>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/rename`, undefined, body, options)
+}
+
+/** Describe one file or folder */
+export function filesStat(params: { id: string; path: string }, options?: RequestOptions): Promise<FilesInfo> {
+  return request<FilesInfo>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/stat`, { "path": params.path }, undefined, options)
+}
+
+/** Copy or move files and folders to a folder on this or another device */
+export function filesTransfer(params: { id: string }, body: FilesTransferRequest, options?: RequestOptions): Promise<FilesTransferResult> {
+  return request<FilesTransferResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/transfer`, undefined, body, options)
+}
+
+/** Upload a file; the body is the raw bytes and Content-Length is required */
+export function filesUpload(params: { id: string; path: string; overwrite?: boolean }, options?: RequestOptions): Promise<FilesUploaded> {
+  return request<FilesUploaded>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "overwrite": params.overwrite }, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */
