@@ -2,8 +2,12 @@ package exits
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/routing"
 )
 
 func TestCheck(t *testing.T) {
@@ -19,9 +23,22 @@ func TestCheck(t *testing.T) {
 		"id":        {{ID: "A!", Kind: KindWireGuard}},
 		"reconnect": {{ID: "a", Kind: KindWireGuard, Reconnect: time.Hour}},
 		"many":      make([]Spec, MaxExits+1),
+		"same key": {
+			{ID: "a", Kind: KindWireGuard, WireGuard: routing.WireGuard{PrivateKey: "k"}},
+			{ID: "b", Kind: KindWireGuard, WireGuard: routing.WireGuard{PrivateKey: "k"}},
+		},
 	} {
 		if err := Check(bad); !errors.Is(err, ErrSpec) {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestSpecNeverPrintsKeys(t *testing.T) {
+	s := Spec{ID: "wg-home", Kind: KindWireGuard, WireGuard: routing.WireGuard{PrivateKey: "secret-key", PresharedKey: "secret-psk"}}
+	for _, out := range []string{fmt.Sprint(s), fmt.Sprintf("%+v", s), fmt.Sprintf("%#v", s), s.LogValue().String()} {
+		if strings.Contains(out, "secret") {
+			t.Fatalf("key printed: %s", out)
 		}
 	}
 }

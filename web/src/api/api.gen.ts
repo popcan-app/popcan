@@ -1156,6 +1156,7 @@ export type Flow = {
   reqSize: number
   respHeaders?: Record<string, string>
   respSize: number
+  rule?: string
   start: string
   status?: number
   truncated: boolean
@@ -1182,6 +1183,7 @@ export type FlowDetail = {
   respHeaders?: Record<string, string>
   respSize: number
   respText?: string
+  rule?: string
   start: string
   status?: number
   truncated: boolean

@@ -153,7 +153,7 @@ func DecodeEvent(line []byte) (Event, error) {
 
 var (
 	missKinds   = map[string]bool{"owner": true, "uid": true, "host": true}
-	healthParts = map[string]bool{"tcp": true, "dns": true, "mitm": true, "config": true, "egress": true}
+	healthParts = map[string]bool{"tcp": true, "dns": true, "dns-route": true, "mitm": true, "config": true, "egress": true}
 )
 
 func exitPart(p string) bool {
@@ -172,7 +172,7 @@ func exitPart(p string) bool {
 func text(s string, limit int) bool { return len(s) <= limit && utf8.ValidString(s) }
 
 func validFlow(f *Flow) bool {
-	if !text(f.Package, 256) || !text(f.Host, 253) || !text(f.Dst, 64) || !text(f.Reason, 64) || !text(f.Exit, 64) ||
+	if !text(f.Package, 256) || !text(f.Host, 253) || !text(f.Dst, 64) || !text(f.Reason, 64) || !text(f.Exit, 64) || !text(f.Rule, 32) ||
 		!text(f.Method, 32) || !text(f.URL, maxField) || !text(f.Error, 64) || f.UID < -1 ||
 		f.Status < 0 || f.Status > 999 || f.ReqSize < 0 || f.RespSize < 0 || f.Duration < 0 || f.Duration > 24*time.Hour {
 		return false

@@ -37,6 +37,8 @@ func TestEventRoundTrip(t *testing.T) {
 		{Miss: &Miss{Kind: "owner", UID: -1, Dst: "203.0.113.7:443", Count: 2, Time: at}},
 		{Health: &Health{Part: "exit:wg-home", Up: false, Error: "exit-down", Generation: 7, Time: at}},
 		{Health: &Health{Part: "dns", Up: true, Generation: 7, Time: at}},
+		{Health: &Health{Part: "dns-route", Up: true, Generation: 7, Time: at}},
+		{DNS: &DNSQuery{UID: -1, Name: "a.example", Type: 28, Exit: "block", Rcode: 5, Time: at}},
 	} {
 		line, err := EncodeEvent(ev)
 		if err != nil {
@@ -64,6 +66,7 @@ func TestDecodeEventRefusesHostileInput(t *testing.T) {
 		`{"flow":{"url":"` + strings.Repeat("u", 9000) + `"}}`,
 		`{"flow":{"host":"\xff"}}`,
 		`{"flow":{"exit":"` + strings.Repeat("e", 65) + `"}}`,
+		`{"flow":{"rule":"` + strings.Repeat("r", 33) + `"}}`,
 		`{"dns":{},"miss":{}}`,
 		`{"dns":{"ms":-1}}`,
 		`{"dns":{"rcode":5000}}`,
