@@ -209,16 +209,58 @@ func (p *Plane) doh(ctx context.Context, url string, q traffic.DNSQuestion) (dns
 	return dnsResult{msg: msg, ans: ans}, nil
 }
 
-func (p *Plane) exitDNS(ctx context.Context, st *state, exit string, servers []netip.Addr, q traffic.DNSQuestion) (dnsResult, error) {
+type streamUpstream struct {
+	addr       netip.AddrPort
+	dot        bool
+	serverName string
+}
+
+func exitUpstreams(st *state, exit string) []streamUpstream {
+	var out []streamUpstream
+	if st.cfg.DNS.VPNDNS {
+		for _, a := range st.exitDNS[exit] {
+			out = append(out, streamUpstream{addr: netip.AddrPortFrom(a.Unmap(), 53)})
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	for _, set := range [][]netplan.Upstream{st.cfg.DNS.Upstreams, st.cfg.DNS.Fallback} {
+		for _, u := range set {
+			a, err := netip.ParseAddr(u.Addr)
+			if err != nil {
+				continue
+			}
+			switch u.Protocol {
+			case "plain":
+				out = append(out, streamUpstream{addr: netip.AddrPortFrom(a.Unmap(), 53)})
+			case "dot":
+				out = append(out, streamUpstream{addr: netip.AddrPortFrom(a.Unmap(), 853), dot: true, serverName: u.ServerName})
+			}
+		}
+	}
+	return out
+}
+
+func (p *Plane) exitDNS(ctx context.Context, st *state, exit string, q traffic.DNSQuestion) (dnsResult, error) {
 	last := errUpstream
-	for _, sv := range servers {
-		c, err := p.egress(ctx, st, exit, netip.AddrPortFrom(sv, 53))
+	for _, u := range exitUpstreams(st, exit) {
+		c, err := p.egress(ctx, st, exit, u.addr)
 		if err != nil {
 			if _, ok := errors.AsType[*Refusal](err); ok {
 				return dnsResult{}, err
 			}
 			last = err
 			continue
+		}
+		if u.dot {
+			tc := tls.Client(c, &tls.Config{ServerName: u.serverName, RootCAs: p.o.Roots, MinVersion: tls.VersionTLS12})
+			_ = tc.SetDeadline(deadline(ctx, p.o.Timeout))
+			if err := tc.HandshakeContext(ctx); err != nil {
+				_ = tc.Close()
+				continue
+			}
+			c = tc
 		}
 		res, err := exchangeStream(ctx, c, q, p.o.Timeout)
 		_ = c.Close()

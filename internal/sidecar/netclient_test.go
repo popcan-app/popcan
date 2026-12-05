@@ -3,7 +3,6 @@ package sidecar_test
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -14,7 +13,7 @@ import (
 )
 
 func TestNetEvents(t *testing.T) {
-	s, c, hs := netServer(t)
+	s, c, _ := netServer(t)
 	for i := range sidecar.EventQueue + 10 {
 		s.Emit(traffic.Event{Miss: &traffic.Miss{Kind: "owner", UID: -1, Count: i + 1, Time: time.Unix(0, 0)}})
 	}
@@ -68,18 +67,33 @@ func TestNetEvents(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, hs.URL+"/v1/net/events", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	res, err := hs.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
+	second := make(chan traffic.Event, 1)
+	ctx3, cancel3 := context.WithCancel(t.Context())
+	defer cancel3()
+	go func() {
+		_ = c.NetEvents(ctx3, func(e traffic.Event) {
+			select {
+			case second <- e:
+			default:
+			}
+		})
+	}()
+	select {
+	case err := <-first:
+		if !errors.Is(err, sidecar.ErrUnavailable) {
+			t.Fatal("replaced reader ended with", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a new reader did not replace the old one")
 	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusServiceUnavailable {
-		t.Fatal("second reader admitted", res.StatusCode)
+	for waiting := true; waiting; {
+		s.Emit(traffic.Event{Alert: &traffic.Alert{Package: "com.example.app", UID: 10100, Host: "b.example", Code: 48}})
+		select {
+		case <-second:
+			waiting = false
+		case <-tick.C:
+		}
 	}
-	cancel2()
-	<-first
 }
 
 func TestNetEventsAuth(t *testing.T) {

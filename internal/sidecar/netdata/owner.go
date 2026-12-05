@@ -10,12 +10,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
-	ownerCache  = 4096
-	ownerTTL    = time.Minute
 	overflowUID = 65534
 	maxProcFile = 8 << 20
 	maxProcLine = 512
@@ -26,19 +23,15 @@ type Owners interface {
 	UDP(peer netip.AddrPort) (int, bool)
 }
 
-type tupleKey struct{ peer, dst netip.AddrPort }
-
 type sysOwners struct {
-	now  func() time.Time
 	proc string
-	tcp  *lru[tupleKey, int]
 }
 
-func newSysOwners(now func() time.Time, proc string) *sysOwners {
+func newSysOwners(proc string) *sysOwners {
 	if proc == "" {
 		proc = "/proc"
 	}
-	return &sysOwners{now: now, proc: proc, tcp: newLRU[tupleKey, int](ownerCache)}
+	return &sysOwners{proc: proc}
 }
 
 func validUID(uid int, ok bool) (int, bool) {
@@ -49,16 +42,9 @@ func validUID(uid int, ok bool) (int, bool) {
 }
 
 func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
-	k := tupleKey{peer, dst}
-	if uid, ok := o.tcp.get(k, o.now()); ok {
-		return uid, true
-	}
 	uid, ok := validUID(diagTCP(peer, dst))
 	if !ok {
 		uid, ok = validUID(o.procLookup(peer, dst, "tcp"))
-	}
-	if ok {
-		o.tcp.put(k, uid, o.now().Add(ownerTTL))
 	}
 	return uid, ok
 }

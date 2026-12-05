@@ -17,7 +17,7 @@ Every request needs `Authorization: Bearer <token>`; the token is read once from
 | `PUT /v1/net` | the device's `netplan.Sidecar` (at most 1 MiB, `netplan.Decode`); 200 `{generation}`, 409 `stale` for a generation below the applied one, 400 `bad_config`, 413 `too_large`; the first config starts the data plane (`netdata`) |
 | `PUT /v1/net/blocklists/{id}` | a normalized block list (`ads`, `malware`, `adult`; at most 32 MiB), `Popcan-SHA256` must match the body; 400 `bad_blocklist` otherwise |
 | `GET /v1/net/state` | `netplan.State`: applied generation (0 after a restart), listeners, the block lists held |
-| `GET /v1/net/events` | newline JSON `traffic.EncodeEvent` stream, one reader at a time (503 `busy`); a queue of 4096 events, overflow counted and reported as a `health` event of part `config` with error `dropped:<n>` |
+| `GET /v1/net/events` | newline JSON `traffic.EncodeEvent` stream, one reader at a time: a new reader replaces the current one, whose stream ends; each write has a 30 s deadline; a queue of 4096 events, overflow counted and reported within 10 s as a `health` event of part `config` with error `dropped:<n>` |
 
 The `net` routes ignore `peer`. `Client` implements `netplan.Client` (`PutNet`, `PutBlocklist`, `NetState`, `NetEvents`; `netplan.ErrStale` for 409). The config, and with it the device CA key and the egress token, stays in memory only.
 
