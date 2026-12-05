@@ -26,10 +26,6 @@ The display stream polls `display.screenshot` and transcodes PNG to JPEG on the 
 
 `internal/mitm` is ready but the sidecar does not start it yet: it needs the server's `network.Service` decisions and per-device CA over the sidecar link. Recommended: add a server-to-sidecar control channel (pushed policy and CA leaf material) in the next devices change rather than having the sidecar call the server.
 
-## 7. The popcan.app root key and the server's popcan.app ID
-
-`internal/link` needs the root public key it pins and an identity (`pop1…`) to sign state requests. Neither exists yet, so news, achievements and support stay empty. Recommended: compile the root public key into the binary as a constant once the portal has generated it offline, and let the owner create or restore an ID (24-word phrase) from Settings → popcan.app, kept sealed in the Stash.
-
 ## 8. Support checkout parameters
 
 The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `period` (`month` or `once`). Recommended: the portal accepts exactly these three query parameters on that page and nothing else. With an ID, `link-support-pay` returns `siteUrl#t=<paytoken>` (scope `checkout` by default; `history` and `cancel` on request; the token's audience is the host of `siteUrl`), so the pay site at `siteUrl` must be the host that verifies tokens.
@@ -57,10 +53,6 @@ Relay, DDNS and joins over the relay need an iroh client, and iroh is Rust while
 ## 12. DNS of apps routed through a VPN exit
 
 On Android 16 netd sends every resolver lookup itself (uid 1051), so a route carries only an app's own DNS sockets and its ordinary lookups go out directly, outside the app's VPN location. The device can send every resolver lookup to a DNS listener in the sidecar (`net.dns.set` with `all:true`), but it cannot tell which app asked. Recommended: turn on `all:true` with Popcan's DNS listener on every device that has a routed app, and have the listener resolve through the device's default exit (or one exit chosen per device in the Internet page); per-app DNS location stays out of reach until Android tells lookups apart.
-
-## 14. Where the server's popcan.app ID lives
-
-Identity actions (pay link, merge, delete, export) and the state read all need `Options.Identity`, which nothing implements yet, so they answer 409 "no popcan.app ID". Recommended (as in 7): the owner creates or restores the 12-word phrase in Settings → popcan.app, stored sealed in Stash; merge takes the other ID's phrase once and never stores it.
 
 ## 15. Support page figures and achievement levels
 

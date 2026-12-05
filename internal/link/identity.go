@@ -213,3 +213,76 @@ func (s *Service) MergeFrom(ctx context.Context, phrase string) error {
 	}
 	return s.remote(s.opt.Fetch.Merge(ctx, sw.Portal, from, into, body))
 }
+
+type LinkID struct {
+	ID      string `json:"id"`
+	ShortID string `json:"shortId"`
+}
+
+type LinkCreatedID struct {
+	ID      string `json:"id"`
+	ShortID string `json:"shortId"`
+	Phrase  string `json:"phrase"`
+}
+
+func (s *Service) keeper() (IdentityStore, error) {
+	k, ok := s.opt.Identity.(IdentityStore)
+	if !ok {
+		return nil, ErrNoIdentity
+	}
+	return k, nil
+}
+
+func (s *Service) CreateID(ctx context.Context, replace bool) (LinkCreatedID, error) {
+	k, err := s.keeper()
+	if err != nil {
+		return LinkCreatedID{}, err
+	}
+	phrase, popID, err := k.Create(ctx, replace)
+	if err != nil {
+		return LinkCreatedID{}, err
+	}
+	if err := s.dropIDData(ctx); err != nil {
+		return LinkCreatedID{}, err
+	}
+	return LinkCreatedID{ID: popID, ShortID: shortID(popID), Phrase: phrase}, nil
+}
+
+func (s *Service) RestoreID(ctx context.Context, phrase string, replace bool) (LinkID, error) {
+	k, err := s.keeper()
+	if err != nil {
+		return LinkID{}, err
+	}
+	popID, err := k.Restore(ctx, phrase, replace)
+	if err != nil {
+		return LinkID{}, err
+	}
+	if err := s.dropIDData(ctx); err != nil {
+		return LinkID{}, err
+	}
+	return LinkID{ID: popID, ShortID: shortID(popID)}, nil
+}
+
+func (s *Service) ForgetID(ctx context.Context) error {
+	k, err := s.keeper()
+	if err != nil {
+		return err
+	}
+	if err := k.Forget(ctx); err != nil {
+		return err
+	}
+	return s.dropIDData(ctx)
+}
+
+func (s *Service) dropIDData(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state = nil
+	if err := s.opt.Q.LinkDocumentDelete(ctx, kindState); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := s.opt.Q.LinkExportsClear(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
+}
