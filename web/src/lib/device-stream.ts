@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { wsUrl } from "../api/request"
+import { VideoPlayer, webCodecsAvailable, webCodecsDecoder } from "./video-player"
 
 export const KEY_BACK = 4
 export const KEY_HOME = 3
@@ -90,20 +91,51 @@ export function parseNotice(data: string): Notice | null {
   }
 }
 
+export type StreamMode = "video" | "jpeg"
+
 export interface DeviceStream {
   frame: string | undefined
   size: Size | undefined
   status: StreamStatus
+  mode: StreamMode
+  canvas: (el: HTMLCanvasElement | null) => void
   send: (input: StreamInput) => void
 }
 
-export function useDeviceStream(device: string | undefined, display: number, enabled: boolean, fps = 8): DeviceStream {
+export function streamPath(device: string, display: number, mode: StreamMode, fps: number): string {
+  const base = `/api/v1/devices/${encodeURIComponent(device)}/displays/${display}`
+  return mode === "video" ? `${base}/video` : `${base}/stream?fps=${fps}`
+}
+
+export function pickMode(screenFeature: boolean, webCodecs: boolean, fellBack: boolean): StreamMode {
+  return screenFeature && webCodecs && !fellBack ? "video" : "jpeg"
+}
+
+function drawFrame(canvas: HTMLCanvasElement | null, frame: VideoFrame) {
+  if (canvas) {
+    if (canvas.width !== frame.displayWidth) canvas.width = frame.displayWidth
+    if (canvas.height !== frame.displayHeight) canvas.height = frame.displayHeight
+    canvas.getContext("2d")?.drawImage(frame, 0, 0)
+  }
+  frame.close()
+}
+
+export function useDeviceStream(
+  device: string | undefined,
+  display: number,
+  enabled: boolean,
+  screenFeature: boolean,
+  fps = 8,
+): DeviceStream {
   const [frame, setFrame] = useState<string>()
   const [size, setSize] = useState<Size>()
   const [status, setStatus] = useState<StreamStatus>("connecting")
+  const [fellBack, setFellBack] = useState<string>()
   const ws = useRef<WebSocket | null>(null)
-  const url =
-    device && enabled ? `/api/v1/devices/${encodeURIComponent(device)}/displays/${display}/stream?fps=${fps}` : ""
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const target = device ? `${device}:${display}` : ""
+  const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === target)
+  const url = device && enabled ? streamPath(device, display, mode, fps) : ""
   useEffect(() => {
     if (!url) return () => undefined
     let current: string | undefined
@@ -112,17 +144,43 @@ export function useDeviceStream(device: string | undefined, display: number, ena
     let attempt = 0
     const open = () => {
       const sock = new WebSocket(wsUrl(url))
-      sock.binaryType = "blob"
+      sock.binaryType = mode === "video" ? "arraybuffer" : "blob"
       ws.current = sock
-      let unsupported = false
-      sock.addEventListener("message", (ev: MessageEvent<Blob | string>) => {
+      let ended = false
+      let player: VideoPlayer | null = null
+      const fallBack = () => {
+        ended = true
+        setFellBack(target)
+        sock.close()
+      }
+      sock.addEventListener("message", (ev: MessageEvent<Blob | ArrayBuffer | string>) => {
         if (typeof ev.data === "string") {
           const n = parseNotice(ev.data)
           if (n?.type === "size" && n.width && n.height) setSize({ width: n.width, height: n.height })
+          if (n?.type === "video") {
+            player?.close()
+            player = new VideoPlayer(webCodecsDecoder, {
+              draw: (f) => drawFrame(canvasRef.current, f),
+              keyframe: () => {
+                if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ type: "keyframe" }))
+              },
+              fatal: fallBack,
+            })
+            attempt = 0
+            setStatus("live")
+          }
           if (n?.type === "error" && n.code === "unsupported") {
-            unsupported = true
+            if (mode === "video") {
+              fallBack()
+              return
+            }
+            ended = true
             setStatus("unsupported")
           }
+          return
+        }
+        if (ev.data instanceof ArrayBuffer) {
+          player?.push(ev.data)
           return
         }
         attempt = 0
@@ -133,8 +191,10 @@ export function useDeviceStream(device: string | undefined, display: number, ena
         setStatus("live")
       })
       sock.addEventListener("close", () => {
-        ws.current = null
-        if (stopped || unsupported) return
+        player?.close()
+        player = null
+        if (ws.current === sock) ws.current = null
+        if (stopped || ended) return
         setStatus("closed")
         attempt++
         timer = setTimeout(open, Math.min(500 * 2 ** attempt, 15_000))
@@ -148,10 +208,20 @@ export function useDeviceStream(device: string | undefined, display: number, ena
       ws.current = null
       if (current) URL.revokeObjectURL(current)
     }
-  }, [url])
+  }, [url, mode, target])
   const send = (input: StreamInput) => {
     const s = ws.current
     if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(input))
   }
-  return { frame: url ? frame : undefined, size, status: url ? status : "closed", send }
+  const canvas = (el: HTMLCanvasElement | null) => {
+    canvasRef.current = el
+  }
+  return {
+    frame: url && mode === "jpeg" ? frame : undefined,
+    size,
+    status: url ? status : "closed",
+    mode,
+    canvas,
+    send,
+  }
 }
