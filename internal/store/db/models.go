@@ -27,6 +27,18 @@ type Audit struct {
 	Detail string
 }
 
+type Backup struct {
+	ID         string
+	Trigger    string
+	Status     string
+	CreatedAt  int64
+	FinishedAt int64
+	Size       int64
+	Parts      string
+	Devices    string
+	Error      string
+}
+
 type DeviceCa struct {
 	Device    string
 	CertPem   []byte

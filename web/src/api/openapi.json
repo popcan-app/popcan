@@ -89,6 +89,153 @@
         ],
         "type": "object"
       },
+      "BackupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceSnapshot"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "schedule"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "trigger",
+          "status",
+          "created",
+          "size",
+          "parts",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "BackupListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupItem"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BackupRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "devicesSkipped": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "needsRestart": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "needsRestart",
+          "devicesSkipped"
+        ],
+        "type": "object"
+      },
+      "BackupStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devicesReady": {
+            "type": "boolean"
+          },
+          "keep": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "$ref": "#/components/schemas/BackupItem"
+          },
+          "next": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingRestore": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "scheduleValid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schedule",
+          "scheduleValid",
+          "keep",
+          "count",
+          "bytes",
+          "running",
+          "devicesReady"
+        ],
+        "type": "object"
+      },
       "CA": {
         "additionalProperties": false,
         "properties": {
@@ -225,6 +372,27 @@
           "ads",
           "malware",
           "adult"
+        ],
+        "type": "object"
+      },
+      "DeviceSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device",
+          "ref",
+          "size"
         ],
         "type": "object"
       },
@@ -2709,6 +2877,375 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/backups": {
+      "get": {
+        "operationId": "backups-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupListResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "List backups, newest first",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-create",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Back up now",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-restore": {
+      "delete": {
+        "operationId": "backups-restore-cancel",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Cancel a staged restore",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-status": {
+      "get": {
+        "operationId": "backups-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Schedule, totals, the last backup and a pending restore",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{id}": {
+      "delete": {
+        "operationId": "backups-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Delete a backup",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "operationId": "backups-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Get a backup",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{id}/archive": {
+      "get": {
+        "operationId": "backups-download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Download a backup archive (owner session signed in recently; it holds the Stash key)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{id}/restore": {
+      "post": {
+        "operationId": "backups-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestore"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Stage a restore; it finishes when Popcan restarts (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/traffic/ca": {
       "get": {
         "operationId": "traffic-ca",

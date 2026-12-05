@@ -25,6 +25,42 @@ export type Attempt = {
   state: string
 }
 
+export type BackupItem = {
+  created: number
+  devices: DeviceSnapshot[]
+  error?: string
+  finished?: number
+  id: string
+  parts: string[]
+  size: number
+  status: "running" | "done" | "failed"
+  trigger: "manual" | "schedule"
+}
+
+export type BackupListResult = {
+  items: BackupItem[]
+  next?: string
+}
+
+export type BackupRestore = {
+  devicesSkipped: boolean
+  id: string
+  needsRestart: boolean
+}
+
+export type BackupStatus = {
+  bytes: number
+  count: number
+  devicesReady: boolean
+  keep: number
+  last?: BackupItem
+  next?: number
+  pendingRestore?: string
+  running: boolean
+  schedule: string
+  scheduleValid: boolean
+}
+
 export type CA = {
   fingerprint: string
   pem: string
@@ -58,6 +94,12 @@ export type DNSBlocks = {
   ads: boolean
   adult: boolean
   malware: boolean
+}
+
+export type DeviceSnapshot = {
+  device: string
+  ref: string
+  size: number
 }
 
 export type Emoji = {
@@ -654,6 +696,46 @@ export type Window = {
   lease: string
   package: string
   until: string
+}
+
+/** Back up now */
+export function backupsCreate(options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("POST", `/api/v1/backups`, undefined, undefined, options)
+}
+
+/** Delete a backup */
+export function backupsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download a backup archive (owner session signed in recently; it holds the Stash key) */
+export function backupsDownload(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}/archive`, undefined, undefined, options)
+}
+
+/** Get a backup */
+export function backupsGet(params: { id: string }, options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List backups, newest first */
+export function backupsList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
+  return request<BackupListResult>("GET", `/api/v1/backups`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Stage a restore; it finishes when Popcan restarts (owner session signed in recently) */
+export function backupsRestore(params: { id: string }, options?: RequestOptions): Promise<BackupRestore> {
+  return request<BackupRestore>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
+}
+
+/** Cancel a staged restore */
+export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-restore`, undefined, undefined, options)
+}
+
+/** Schedule, totals, the last backup and a pending restore */
+export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
+  return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
 }
 
 /** Run one of the notification's actions (owner session only) */

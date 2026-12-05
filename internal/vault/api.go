@@ -13,10 +13,6 @@ import (
 
 const tag = "Stash"
 
-type SignIns interface {
-	SignedInAt(ctx context.Context, token string) (time.Time, error)
-}
-
 func apiErr(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -51,18 +47,8 @@ type idIn struct {
 	ID string `path:"id" maxLength:"40"`
 }
 
-func Register(s *api.Server, svc *Service, signIns SignIns, window func(context.Context) time.Duration, now func() time.Time) {
-	recent := func(ctx context.Context) error {
-		p, _ := api.PrincipalFrom(ctx)
-		if p.Kind != "owner" {
-			return huma.Error403Forbidden("only the owner's own session can reveal values")
-		}
-		at, err := signIns.SignedInAt(ctx, api.RequestFrom(ctx).Session)
-		if err != nil || now().Sub(at) > window(ctx) {
-			return huma.NewError(http.StatusPreconditionRequired, "sign in again to reveal values")
-		}
-		return nil
-	}
+func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(context.Context) time.Duration, now func() time.Time) {
+	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, window(ctx), now()) }
 	api.Register(s, op("stash-list", http.MethodGet, "/api/v1/stash", "List Stash entries (never values)", "stash.read"),
 		func(ctx context.Context, in *struct {
 			Kind   string `query:"kind" enum:"password,otp,passkey,key,variable,persona,card,"`
