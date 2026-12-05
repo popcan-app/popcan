@@ -16,6 +16,7 @@ type Hello struct {
 	Protocol string   `json:"protocol"`
 	Version  int      `json:"version"`
 	Features []string `json:"features"`
+	UID      *uint32  `json:"uid,omitempty"`
 }
 
 func (h Hello) Has(feature string) bool { return slices.Contains(h.Features, feature) }

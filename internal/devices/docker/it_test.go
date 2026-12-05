@@ -4,7 +4,11 @@ package docker
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +75,29 @@ func TestITBootAndDrive(t *testing.T) {
 	}
 	defer dc.Close()
 	t.Logf("features: %v", dc.Hello().Features)
+	if uid := dc.Hello().UID; uid != nil {
+		d, _ := p.Get(ctx, "itboot")
+		sc, _ := sidecar.NewClient(d.Endpoint, tok, nil)
+		h, err := sc.Health(ctx)
+		if err != nil || h.PeerUID == nil || *h.PeerUID != *uid {
+			t.Fatalf("peer uid %v, hello uid %d: %v", h.PeerUID, *uid, err)
+		}
+		pinned, err := sc.WithPeer(*uid).Dial(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = pinned.Close()
+		if _, err := sc.WithPeer(*uid + 1).Dial(ctx); !errors.Is(err, sidecar.ErrPeer) {
+			t.Fatalf("wrong pin: %v", err)
+		}
+		u, _ := url.Parse(d.Endpoint)
+		port, _ := strconv.Atoi(u.Port())
+		iso, err := dc.IsolationSet(ctx, []int{port}, nil)
+		if err != nil || !iso.Applied || !slices.Contains(iso.Ports, port) {
+			t.Fatalf("isolation %+v: %v", iso, err)
+		}
+		t.Logf("pinned uid %d, isolated port %d", *uid, port)
+	}
 	disp, err := dc.CreateDisplay(ctx, deviceapi.DisplaySpec{Width: 720, Height: 1280, DPI: 320})
 	if err != nil {
 		t.Fatal(err)

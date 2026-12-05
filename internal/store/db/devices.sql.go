@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const countDevices = `-- name: CountDevices :one
@@ -64,7 +65,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, id string) error {
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -81,12 +82,13 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.SidecarToken,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PeerUid,
 	)
 	return i, err
 }
 
 const listDevices = `-- name: ListDevices :many
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at FROM devices ORDER BY created_at, id
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid FROM devices ORDER BY created_at, id
 `
 
 func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
@@ -109,6 +111,7 @@ func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
 			&i.SidecarToken,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PeerUid,
 		); err != nil {
 			return nil, err
 		}
@@ -135,6 +138,20 @@ type RenameDeviceParams struct {
 
 func (q *Queries) RenameDevice(ctx context.Context, arg RenameDeviceParams) error {
 	_, err := q.db.ExecContext(ctx, renameDevice, arg.Name, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setDevicePeerUID = `-- name: SetDevicePeerUID :exec
+UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL
+`
+
+type SetDevicePeerUIDParams struct {
+	PeerUid sql.NullInt64
+	ID      string
+}
+
+func (q *Queries) SetDevicePeerUID(ctx context.Context, arg SetDevicePeerUIDParams) error {
+	_, err := q.db.ExecContext(ctx, setDevicePeerUID, arg.PeerUid, arg.ID)
 	return err
 }
 

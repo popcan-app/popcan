@@ -22,7 +22,7 @@ Email, SMS, phone numbers and calls (external integrations, TODO), VPN provider 
 
 ## Verified end to end
 
-`go test -tags it ./internal/devices/docker/` against `ghcr.io/popcan-app/device:16` in a Linux VM with binderfs (2026-12-05): provider conformance (create, hostile specs, lifecycle with events and snapshots, update, delete) and a boot test that reaches the device API through the sidecar, creates a display, lists apps, launches one, takes screenshots and taps. One earlier run timed out waiting for the device API and did not reproduce in two later runs.
+`go test -tags it ./internal/devices/docker/` against `ghcr.io/popcan-app/device:16` in a Linux VM with binderfs (2026-12-05): provider conformance (create, hostile specs, lifecycle with events and snapshots, update, delete) and a boot test that reaches the device API through the sidecar, creates a display, lists apps, launches one, takes screenshots and taps. One earlier run timed out waiting for the device API and did not reproduce in two later runs. Against device image 7c7b5ff the boot test also checks that the sidecar sees the system app's uid through SO_PEERCRED, that a pinned dial works and a wrong pin is refused, and that `net.isolation.set` guards the sidecar port.
 
 ## Next
 

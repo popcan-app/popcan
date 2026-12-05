@@ -120,6 +120,7 @@ type Device struct {
 	SidecarToken string
 	CreatedAt    int64
 	UpdatedAt    int64
+	PeerUid      sql.NullInt64
 }
 
 type DeviceCa struct {

@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -407,7 +408,15 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 		m.log.Warn("device endpoint refused", "device", id)
 		return
 	}
+	if r.PeerUid.Valid && r.PeerUid.Int64 >= 0 && r.PeerUid.Int64 <= math.MaxUint32 {
+		cl = cl.WithPeer(uint32(r.PeerUid.Int64))
+	}
 	nc := newConn(id, d.Endpoint, cl, m.lim, m.log)
+	nc.pinned = func(uid uint32) {
+		if err := m.q.SetDevicePeerUID(context.Background(), db.SetDevicePeerUIDParams{PeerUid: sql.NullInt64{Int64: int64(uid), Valid: true}, ID: id}); err != nil {
+			m.log.Warn("device peer uid not stored", "device", id)
+		}
+	}
 	m.mu.Lock()
 	if _, ok := m.conns[id]; ok {
 		m.mu.Unlock()

@@ -193,3 +193,62 @@ func TestAbstractDialerRefusesUnknownSockets(t *testing.T) {
 		t.Fatal("unknown socket dialled")
 	}
 }
+
+func TestPeerPin(t *testing.T) {
+	dev := deviceapitest.New(deviceapitest.Default())
+	hs := start(t, &sidecar.Server{Token: token, Dialer: fakeDialer(dev)})
+	c, err := sidecar.NewClient(hs.URL, token, hs.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	h, err := c.Health(ctx)
+	if err != nil || h.PeerUID == nil || *h.PeerUID != 10026 {
+		t.Fatal(h, err)
+	}
+	pinned := c.WithPeer(10026)
+	if uid, ok := pinned.Peer(); !ok || uid != 10026 {
+		t.Fatal(uid, ok)
+	}
+	if _, ok := c.Peer(); ok {
+		t.Fatal("WithPeer changed the original client")
+	}
+	dc, err := pinned.Dial(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = dc.Close()
+
+	impostor := uint32(10099)
+	dev.Update(func(s *deviceapitest.State) { s.SocketUID = &impostor })
+	if _, err := pinned.Dial(ctx); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("dial: %v", err)
+	}
+	if _, err := pinned.Hello(ctx); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("hello: %v", err)
+	}
+	if _, err := pinned.Health(ctx); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("health: %v", err)
+	}
+	if _, err := pinned.Upload(ctx, deviceapi.UploadHeader{ID: "game", Name: "game.apk", Size: 3}, strings.NewReader("abc")); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("upload: %v", err)
+	}
+
+	dev.Update(func(s *deviceapitest.State) { s.SocketUID = nil })
+	if _, err := pinned.Dial(ctx); !errors.Is(err, sidecar.ErrPeer) {
+		t.Fatalf("unknown peer: %v", err)
+	}
+
+	for _, q := range []string{"abc", "-1", "4294967296"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, hs.URL+"/v1/hello?peer="+q, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := hs.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusBadRequest {
+			t.Fatalf("peer=%s: %d", q, res.StatusCode)
+		}
+	}
+}
