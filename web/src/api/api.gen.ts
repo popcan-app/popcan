@@ -830,9 +830,11 @@ export type DeviceNotification = {
   category?: string
   clearable?: boolean
   color?: string
+  conversationTitle?: string
   hasContentIntent?: boolean
   id: number
   key: string
+  messages?: DeviceNotificationMessage[]
   ongoing?: boolean
   package: string
   postTime: number
@@ -851,6 +853,12 @@ export type DeviceNotificationInput = {
   freeForm?: boolean
   key: string
   label?: string
+}
+
+export type DeviceNotificationMessage = {
+  sender?: string
+  text?: string
+  time?: number
 }
 
 export type DevicePackage = {
@@ -3009,6 +3017,11 @@ export type Window = {
   until: string
 }
 
+export type Zone = {
+  name: string
+  offsetMinutes: number
+}
+
 /** Stop a running chat */
 export function agentChatCancel(params: { id: string }, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
@@ -4532,6 +4545,11 @@ export function tasksRun(params: { id: string }, options?: RequestOptions): Prom
 /** Replace a task */
 export function tasksUpdate(params: { id: string }, body: Input, options?: RequestOptions): Promise<Task> {
   return request<Task>("PUT", `/api/v1/tasks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** The time zone schedules run in and its current offset */
+export function tasksZone(options?: RequestOptions): Promise<Zone> {
+  return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
 }
 
 /** Create an API token */

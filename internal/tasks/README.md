@@ -18,4 +18,4 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 
 ## API
 
-`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`.
+`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times), `tasks-zone` (the zone schedules run in and its offset now, so the panel previews times in the server's zone, not the browser's). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`.
