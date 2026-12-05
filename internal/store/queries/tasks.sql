@@ -1,0 +1,37 @@
+-- name: InsertTask :exec
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: UpdateTask :execrows
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?
+WHERE id = ?;
+
+-- name: GetTask :one
+SELECT * FROM tasks WHERE id = ?;
+
+-- name: ListTasks :many
+SELECT * FROM tasks ORDER BY created_at, id;
+
+-- name: CountTasks :one
+SELECT COUNT(*) FROM tasks;
+
+-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE id = ?;
+
+-- name: DueTasks :many
+SELECT * FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100;
+
+-- name: UpcomingTasks :many
+SELECT * FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?;
+
+-- name: TasksByEvent :many
+SELECT * FROM tasks WHERE enabled = 1 AND event = ? ORDER BY created_at, id LIMIT 100;
+
+-- name: SetTaskNext :exec
+UPDATE tasks SET next_at = ? WHERE id = ?;
+
+-- name: SetTaskEnabled :execrows
+UPDATE tasks SET enabled = ?, next_at = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetTaskLast :exec
+UPDATE tasks SET last_at = ?, last_status = ?, last_run_id = ? WHERE id = ?;

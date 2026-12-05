@@ -1,0 +1,245 @@
+package tasks_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/tasks"
+)
+
+type fakeRuns struct {
+	mu      sync.Mutex
+	got     []runs.Request
+	running []runs.Run
+	full    bool
+}
+
+func (f *fakeRuns) Submit(_ context.Context, r runs.Request) (runs.Run, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.full {
+		return runs.Run{}, runs.ErrQueueFull
+	}
+	f.got = append(f.got, r)
+	return runs.Run{ID: "run_" + r.TaskID}, nil
+}
+
+func (f *fakeRuns) Active() ([]runs.Run, []runs.Run) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.running, nil
+}
+
+type fakeAgent struct{ n int }
+
+func (a *fakeAgent) RunTask(context.Context, tasks.Task) (string, error) { a.n++; return "chat_1", nil }
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+func setup(t *testing.T) (*tasks.Service, *fakeRuns, *clock) {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	fr := &fakeRuns{}
+	c := &clock{t: time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)}
+	return tasks.New(st.Q, fr, c.now, time.UTC), fr, c
+}
+
+func TestValidate(t *testing.T) {
+	svc, _, _ := setup(t)
+	cases := []struct {
+		name string
+		in   tasks.Input
+		ok   bool
+	}{
+		{"script cron", tasks.Input{Name: "Promos", Kind: "script", Ref: "greenleaf#activate", Cron: "0 8 * * *"}, true},
+		{"agent event", tasks.Input{Name: "Digest", Kind: "agent", Prompt: "Summarise", Event: "apk-installed"}, true},
+		{"both triggers", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "0 8 * * *", Event: "apk-installed"}, false},
+		{"no trigger", tasks.Input{Name: "x", Kind: "script", Ref: "a#b"}, false},
+		{"bad cron", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "61 * * * *"}, false},
+		{"unknown event", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Event: "rm -rf"}, false},
+		{"bad ref", tasks.Input{Name: "x", Kind: "script", Ref: "../etc", Cron: "@daily"}, false},
+		{"empty prompt", tasks.Input{Name: "x", Kind: "agent", Prompt: "\x00\x01 ", Cron: "@daily"}, false},
+		{"bad kind", tasks.Input{Name: "x", Kind: "shell", Ref: "a#b", Cron: "@daily"}, false},
+		{"bad params", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "@daily", Params: json.RawMessage("{")}, false},
+		{"bad device", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "@daily", Device: "a b"}, false},
+		{"control name", tasks.Input{Name: "\x1b\x07", Kind: "script", Ref: "a#b", Cron: "@daily"}, false},
+	}
+	for _, c := range cases {
+		_, err := svc.Validate(c.in)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+func TestScheduler(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	task, err := svc.Create(ctx, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 12, 4, 14, 0, 0, 0, time.UTC).Unix(); task.NextAt != want {
+		t.Fatal(task.NextAt, want)
+	}
+	if n := svc.Tick(ctx); n != 0 {
+		t.Fatal("ran early")
+	}
+	c.t = c.t.Add(3 * time.Hour)
+	if n := svc.Tick(ctx); n != 1 {
+		t.Fatal("did not run", n)
+	}
+	if n := svc.Tick(ctx); n != 0 {
+		t.Fatal("ran twice", n)
+	}
+	got, _ := svc.Get(ctx, task.ID)
+	if got.LastStatus != tasks.StatusStarted || got.LastRunID != "run_"+task.ID || got.NextAt != time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC).Unix() {
+		t.Fatalf("%+v", got)
+	}
+	req := fr.got[0]
+	if req.Caller.Kind != "task" || req.Caller.ID != task.ID || req.TaskID != task.ID || req.Device != "pixel-1" {
+		t.Fatalf("%+v", req)
+	}
+	svc.Report(ctx, task.ID, "run_other", runs.StatusDone)
+	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != tasks.StatusStarted {
+		t.Fatal("report for another run applied")
+	}
+	svc.Report(ctx, task.ID, got.LastRunID, runs.StatusFailed)
+	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != runs.StatusFailed {
+		t.Fatal(got.LastStatus)
+	}
+
+	off, _ := svc.SetEnabled(ctx, task.ID, false)
+	if off.Enabled || off.NextAt != 0 {
+		t.Fatalf("%+v", off)
+	}
+	c.t = c.t.Add(48 * time.Hour)
+	if n := svc.Tick(ctx); n != 0 {
+		t.Fatal("disabled task ran")
+	}
+	on, _ := svc.SetEnabled(ctx, task.ID, true)
+	if on.NextAt <= c.t.Unix() {
+		t.Fatal("missed runs replayed", on.NextAt)
+	}
+}
+
+func TestOverlapQueueAndEvents(t *testing.T) {
+	svc, fr, _ := setup(t)
+	ctx := t.Context()
+	task, _ := svc.Create(ctx, tasks.Input{Name: "Smoke", Kind: "script", Enabled: true, Ref: "shop#smoke", Event: "apk-installed"})
+	if n := svc.Fire(ctx, "apk-installed"); n != 1 {
+		t.Fatal(n)
+	}
+	if n := svc.Fire(ctx, "not-an-event"); n != 0 {
+		t.Fatal(n)
+	}
+	fr.running = []runs.Run{{ID: "run_x", TaskID: task.ID}}
+	svc.Fire(ctx, "apk-installed")
+	if len(fr.got) != 1 {
+		t.Fatal("overlapping run submitted")
+	}
+	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != tasks.StatusSkipped {
+		t.Fatal(got.LastStatus)
+	}
+	fr.running, fr.full = nil, true
+	if _, err := svc.RunNow(ctx, task.ID); !errors.Is(err, runs.ErrQueueFull) {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentTasks(t *testing.T) {
+	svc, _, _ := setup(t)
+	ctx := t.Context()
+	task, _ := svc.Create(ctx, tasks.Input{Name: "Digest", Kind: "agent", Enabled: true, Prompt: "Summarise notes", Cron: "0 9 * * mon"})
+	if _, err := svc.RunNow(ctx, task.ID); !errors.Is(err, tasks.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	a := &fakeAgent{}
+	svc.SetAgent(a)
+	got, err := svc.RunNow(ctx, task.ID)
+	if err != nil || a.n != 1 || got.LastRunID != "chat_1" {
+		t.Fatal(err, a.n, got)
+	}
+	st := shell.Status{}
+	svc.Contribute(ctx, &st)
+	if len(st.Activity.Scheduled) != 1 || st.Activity.Scheduled[0].Time != "Mon 09:00" {
+		t.Fatalf("%+v", st.Activity.Scheduled)
+	}
+}
+
+func TestLimit(t *testing.T) {
+	svc, _, _ := setup(t)
+	ctx := t.Context()
+	for i := range tasks.MaxTasks {
+		if _, err := svc.Create(ctx, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := svc.Create(ctx, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); !errors.Is(err, tasks.ErrTooMany) {
+		t.Fatal(err)
+	}
+}
+
+func TestUnapprovedFunctionNeverRunsOnSchedule(t *testing.T) {
+	e := apitest.New(t)
+	c := &clock{t: time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)}
+	sk := skills.New(skills.MemoryRepo(c.now), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, c.now)
+	rs := runs.New(e.Store.Q, sk, c.now, runs.Config{})
+	rs.Start(t.Context())
+	t.Cleanup(func() { _ = rs.Close() })
+	svc := tasks.New(e.Store.Q, rs, c.now, time.UTC)
+	rs.OnFinish(func(r runs.Run) { svc.Report(context.WithoutCancel(t.Context()), r.TaskID, r.ID, r.Status) })
+	tasks.Register(e.API, svc)
+	e.Start()
+	e.Owner()
+	src := `import { fn, s } from "popcan"
+export const add = fn({ why: "add", params: s.object({}) }, () => 1)`
+	if _, err := sk.Save(t.Context(), "demo", scripthost.Files{"index.ts": src}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	code, body := e.Do(http.MethodPost, "/api/v1/tasks", `{"name":"Add","kind":"script","enabled":true,"ref":"demo#add","cron":"*/5 * * * *"}`)
+	if code != 200 {
+		t.Fatal(code, body)
+	}
+	var task tasks.Task
+	_ = json.Unmarshal([]byte(body), &task)
+	code, body = e.Do(http.MethodPost, "/api/v1/tasks/"+task.ID+"/run", "")
+	if code != 200 {
+		t.Fatal(code, body)
+	}
+	var got tasks.Task
+	_ = json.Unmarshal([]byte(body), &got)
+	r, err := rs.Wait(t.Context(), got.LastRunID, 5*time.Second)
+	if err != nil || r.Status != runs.StatusFailed {
+		t.Fatalf("unapproved function ran from a task: %v %+v", err, r)
+	}
+	if code, body := e.Do(http.MethodGet, "/api/v1/tasks-cron?expr=0+8+*+*+*", ""); code != 200 || !strings.Contains(body, `"0 8 * * *"`) {
+		t.Fatal(code, body)
+	}
+	if code, _ := e.Do(http.MethodGet, "/api/v1/tasks-cron?expr=nope", ""); code != 422 {
+		t.Fatal(code)
+	}
+	_, tok, _ := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"tasks.read"})
+	e.Token = tok
+	if code, _ := e.Do(http.MethodDelete, "/api/v1/tasks/"+task.ID, ""); code != 403 {
+		t.Fatal("reader deleted a task", code)
+	}
+}
