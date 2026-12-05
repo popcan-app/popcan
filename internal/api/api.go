@@ -100,6 +100,9 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 	cookieAuth := false
 	if h := ctx.Header("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		token = strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+		if strings.HasPrefix(token, auth.SessionPrefix) {
+			req.Session = token
+		}
 	} else if r != nil {
 		if c, err := r.Cookie(SessionCookie); err == nil {
 			token = c.Value

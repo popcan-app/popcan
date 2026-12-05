@@ -8,13 +8,224 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AppPolicy = {
+  consent: boolean
+  device: string
+  mode: string
+  package: string
+}
+
+export type Attempt = {
+  emoji?: Emoji[]
+  fingerprint?: string
+  id: string
+  main: string
+  mainName?: string
+  reason?: string
+  state: string
+}
+
+export type CA = {
+  fingerprint: string
+  pem: string
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
 }
 
+export type Condition = {
+  kind: "app" | "device" | "domain" | "net" | "time"
+  value: string
+}
+
 export type CookieOutBody = {
   ok: boolean
+}
+
+export type DNS = {
+  allow: string[]
+  blocks: DNSBlocks
+  custom: string[]
+  devices: Record<string, string>
+  fallback: boolean
+  protocol: "plain" | "doh" | "dot"
+  resolver: string
+}
+
+export type DNSBlocks = {
+  ads: boolean
+  adult: boolean
+  malware: boolean
+}
+
+export type Emoji = {
+  char: string
+  name: string
+}
+
+export type Exit = {
+  addresses: string[]
+  dns: string[]
+  enabled: boolean
+  endpoint: string
+  id: string
+  kind: string
+  name: string
+  status: string
+}
+
+export type Flow = {
+  decrypted: boolean
+  device: string
+  dst: string
+  duration: number
+  error?: string
+  host: string
+  id: number
+  method?: string
+  package: string
+  reason: string
+  reqHeaders?: Record<string, string>
+  reqSize: number
+  respHeaders?: Record<string, string>
+  respSize: number
+  start: string
+  status?: number
+  truncated: boolean
+  uid: number
+  url?: string
+}
+
+export type FlowDetail = {
+  binary: boolean
+  decrypted: boolean
+  device: string
+  dst: string
+  duration: number
+  error?: string
+  host: string
+  id: number
+  method?: string
+  package: string
+  reason: string
+  reqHeaders?: Record<string, string>
+  reqSize: number
+  reqText?: string
+  respHeaders?: Record<string, string>
+  respSize: number
+  respText?: string
+  start: string
+  status?: number
+  truncated: boolean
+  uid: number
+  url?: string
+}
+
+export type InboxActionRequest = {
+  action: string
+}
+
+export type InboxAnswerRequest = {
+  answer: string
+  nonce: string
+}
+
+export type InboxDecideRequest = {
+  decision: "allow-once" | "allow-always" | "deny"
+  nonce: string
+}
+
+export type InboxReplyRequest = {
+  text: string
+}
+
+export type InboxCounts = {
+  needs: number
+  unread: number
+}
+
+export type InboxGrant = {
+  createdAt: number
+  key: string
+  sender: string
+  title: string
+}
+
+export type InboxItem = {
+  actions: string[]
+  allowText: boolean
+  answer?: string
+  body: string
+  canAlways: boolean
+  color?: string
+  createdAt: number
+  details?: string
+  device?: string
+  deviceId?: string
+  expiresAt?: number
+  id: string
+  kind: "approval" | "question" | "notification" | "message" | "info"
+  needsYou: boolean
+  nonce?: string
+  options: string[]
+  reply: boolean
+  sender: string
+  senderKey: string
+  source: "app" | "agent" | "system"
+  status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
+  task?: string
+  thread: InboxMessage[]
+  title: string
+  unread: boolean
+}
+
+export type InboxListOutBody = {
+  counts: InboxCounts
+  items: InboxItem[]
+  next?: string
+}
+
+export type InboxMessage = {
+  out: boolean
+  sender: string
+  text: string
+}
+
+export type InboxMute = {
+  createdAt: number
+  sender: string
+  senderKey: string
+}
+
+export type JoinDecideRequest = {
+  accept: boolean
+}
+
+export type JoinStartRequest = {
+  address?: string
+  token: string
+}
+
+export type NetExitConfigResponse = {
+  config: string
+}
+
+export type NetExitImportRequest = {
+  config: string
+  name: string
+}
+
+export type NetExitUpdateRequest = {
+  enabled?: boolean
+  name?: string
+}
+
+export type NetRulesTestRequest = {
+  app: string
+  device: string
+  host: string
 }
 
 export type PasskeyAddBeginRequest = {
@@ -43,9 +254,53 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type Pending = {
+  emoji: Emoji[]
+  fingerprint: string
+  id: string
+  name: string
+  server: string
+  since: string
+}
+
+export type Pin = {
+  device: string
+  host: string
+  package: string
+  since: string
+}
+
 export type RecoverRequest = {
   password: string
   token: string
+}
+
+export type Resolver = {
+  doh?: string
+  dot?: string
+  id: string
+  name: string
+  servers: string[]
+  tags: string[]
+}
+
+export type Rule = {
+  conditions: Condition[]
+  enabled: boolean
+  exit: string
+  id: string
+  note?: string
+}
+
+export type Rules = {
+  default: string
+  rules: Rule[]
+}
+
+export type RulesView = {
+  default: string
+  problems: Record<string, string>
+  rules: Rule[]
 }
 
 export type Run = {
@@ -62,6 +317,27 @@ export type Run = {
   tags?: string[]
   time?: string
   total?: number
+}
+
+export type Safety = {
+  killSwitch: boolean
+  reconnect: number
+  vpnDns: boolean
+}
+
+export type Self = {
+  id: string
+  servers: Server[]
+}
+
+export type Server = {
+  addedAt: string
+  address: string
+  epoch: number
+  id: string
+  name: string
+  role: string
+  short: string
 }
 
 export type Setting = {
@@ -100,6 +376,126 @@ export type SignInRequest = {
   password: string
 }
 
+export type StashImportRequest = {
+  csv: string
+}
+
+export type StashActor = {
+  kind: "you" | "agent" | "skill" | "task" | "mcp"
+  name?: string
+}
+
+export type StashCard = {
+  askFirst: boolean
+  billing?: string
+  boundOnly: boolean
+  brand: string
+  expires: string
+  holder: string
+  last: string
+  limit?: string
+}
+
+export type StashChange = {
+  actor: StashActor
+  at: number
+  change: "create" | "value" | "edit" | "read" | "reveal"
+  id: number
+  summary: string
+}
+
+export type StashEntry = {
+  apps: string[]
+  by: StashActor
+  changes: number
+  createdAt: number
+  devices: string[]
+  hasValue: boolean
+  history: StashChange[]
+  id: string
+  isRef: boolean
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  meta: StashMeta
+  name: string
+  note: string
+  ref?: string
+  sites: string[]
+  slug: string
+  snippet: string
+  updatedAt: number
+  username?: string
+}
+
+export type StashField = {
+  label: string
+  secret: boolean
+  value: string
+}
+
+export type StashImportResult = {
+  imported: number
+  skipped: number
+}
+
+export type StashInput = {
+  apps?: string[]
+  cvc?: string
+  devices?: string[]
+  fields?: StashField[]
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  meta?: StashMeta
+  name: string
+  note?: string
+  sites?: string[]
+  slug?: string
+  username?: string
+  value?: string
+}
+
+export type StashListResult = {
+  counts: Record<string, number>
+  items: StashSummary[]
+  next?: string
+  total: number
+}
+
+export type StashMeta = {
+  card?: StashCard
+  fields?: StashField[]
+  readers: StashMetaReadersStruct
+}
+
+export type StashMetaReadersStruct = {
+  agents: "ask" | "always" | "never"
+  mcp: "ask" | "always" | "never"
+  skills: "bound" | "always" | "never"
+}
+
+export type StashOTP = {
+  code: string
+  issuedAt: number
+  period: number
+}
+
+export type StashSecret = {
+  cvc?: string
+  fields?: StashField[]
+  ref?: string
+  resolved: boolean
+  value: string
+}
+
+export type StashSummary = {
+  by: StashActor
+  id: string
+  isRef: boolean
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  name: string
+  slug: string
+  updatedAt: number
+  username?: string
+}
+
 export type StateOutBody = {
   hasOwner: boolean
   hasPassword: boolean
@@ -126,6 +522,18 @@ export type Step = {
   label: string
 }
 
+export type TestResult = {
+  exit: string
+  rule: number
+  ruleId?: string
+}
+
+export type Token = {
+  expires: string
+  id: string
+  text: string
+}
+
 export type TokensCreateRequest = {
   name: string
   scopes: string[]
@@ -134,6 +542,283 @@ export type TokensCreateRequest = {
 export type TokensCreateResponse = {
   id: string
   token: string
+}
+
+export type TrafficPolicyPutRequest = {
+  consent: boolean
+  mode: "never" | "task" | "always"
+}
+
+export type TrafficWindowOpenRequest = {
+  lease?: string
+  minutes: number
+  package: string
+}
+
+export type WalletStatusRequest = {
+  status: "active" | "done" | "later" | "expired" | "archived"
+}
+
+export type WalletActor = {
+  kind: "you" | "agent" | "skill" | "task" | "mcp"
+  name?: string
+}
+
+export type WalletData = {
+  fields?: WalletPair[]
+  lines?: WalletPair[]
+  note?: string
+  period?: "month" | "year" | ""
+  price?: string
+  progress?: number
+  stamps?: number[]
+  step?: number
+  steps?: string[]
+  terms?: string[]
+  tier?: string
+  tierNext?: string
+  total?: string
+}
+
+export type WalletInput = {
+  action?: string
+  actionRef?: string
+  app?: string
+  balance?: string
+  codeFormat?: "none" | "barcode" | "qr" | ""
+  color?: string
+  data: WalletData
+  deadline?: number
+  device?: string
+  kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  number?: string
+  parentId?: string
+  stashSlug?: string
+  status?: "active" | "done" | "later" | "expired" | "archived" | ""
+  subtitle?: string
+  title: string
+  unit?: string
+}
+
+export type WalletItem = {
+  action?: string
+  app?: string
+  balance?: string
+  by: WalletActor
+  codeFormat: "none" | "barcode" | "qr"
+  color?: string
+  createdAt: number
+  data: WalletData
+  deadline?: number
+  device?: string
+  hasAction: boolean
+  id: string
+  kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  number?: string
+  parentId?: string
+  stashSlug?: string
+  status: "active" | "done" | "later" | "expired" | "archived"
+  subtitle?: string
+  title: string
+  unit?: string
+  updatedAt: number
+}
+
+export type WalletListResult = {
+  items: WalletItem[]
+  next?: string
+}
+
+export type WalletPair = {
+  label: string
+  value: string
+}
+
+export type WalletSummary = {
+  counts: Record<string, number>
+  needs: WalletItem[]
+  total: number
+}
+
+export type WalletTx = {
+  amount?: string
+  at: number
+  id: number
+  kind?: string
+  what: string
+}
+
+export type Window = {
+  device: string
+  id: string
+  lease: string
+  package: string
+  until: string
+}
+
+/** Run one of the notification's actions (owner session only) */
+export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
+}
+
+/** Answer an agent's question (owner session only) */
+export function inboxAnswer(params: { id: string }, body: InboxAnswerRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
+}
+
+/** Allow or deny a risky step (owner session only) */
+export function inboxDecide(params: { id: string }, body: InboxDecideRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/decision`, undefined, body, options)
+}
+
+/** Mark an item as done */
+export function inboxDone(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/done`, undefined, undefined, options)
+}
+
+/** Get one inbox item */
+export function inboxGet(params: { id: string }, options?: RequestOptions): Promise<InboxItem> {
+  return request<InboxItem>("GET", `/api/v1/inbox/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Revoke a standing approval */
+export function inboxGrantRevoke(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/inbox-grants/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** List standing approvals (allowed always) */
+export function inboxGrantsList(options?: RequestOptions): Promise<InboxGrant[]> {
+  return request<InboxGrant[]>("GET", `/api/v1/inbox-grants`, undefined, undefined, options)
+}
+
+/** List inbox items, newest first */
+export function inboxList(params: { filter?: "all" | "needs" | "app" | "agent"; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<InboxListOutBody> {
+  return request<InboxListOutBody>("GET", `/api/v1/inbox`, { "filter": params.filter, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mute the sender of an item */
+export function inboxMute(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/mute`, undefined, undefined, options)
+}
+
+/** List muted senders */
+export function inboxMutesList(options?: RequestOptions): Promise<InboxMute[]> {
+  return request<InboxMute[]>("GET", `/api/v1/inbox-mutes`, undefined, undefined, options)
+}
+
+/** Mark an item as read */
+export function inboxRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Mark everything as read */
+export function inboxReadAll(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/read`, undefined, undefined, options)
+}
+
+/** Reply through the notification's reply action (owner session only) */
+export function inboxReply(params: { id: string }, body: InboxReplyRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/reply`, undefined, body, options)
+}
+
+/** Unmute a sender */
+export function inboxUnmute(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/inbox-mutes/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** State of a join this server started */
+export function joinAttempt(params: { id: string }, options?: RequestOptions): Promise<Attempt> {
+  return request<Attempt>("GET", `/api/v1/servers/join/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Approve or decline a joining server */
+export function joinDecide(params: { id: string }, body: JoinDecideRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/servers/pending/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Servers waiting for the owner to compare emoji and approve */
+export function joinPending(options?: RequestOptions): Promise<Pending[]> {
+  return request<Pending[]>("GET", `/api/v1/servers/pending`, undefined, undefined, options)
+}
+
+/** Join another server with its sync token */
+export function joinStart(body: JoinStartRequest, options?: RequestOptions): Promise<Attempt> {
+  return request<Attempt>("POST", `/api/v1/servers/join`, undefined, body, options)
+}
+
+/** Show a sync token another server can join with */
+export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
+  return request<Token>("POST", `/api/v1/servers/tokens`, undefined, undefined, options)
+}
+
+/** Revoke a sync token */
+export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** DNS settings */
+export function netDnsGet(options?: RequestOptions): Promise<DNS> {
+  return request<DNS>("GET", `/api/v1/network/dns`, undefined, undefined, options)
+}
+
+/** Change DNS settings */
+export function netDnsPut(body: DNS, options?: RequestOptions): Promise<DNS> {
+  return request<DNS>("PUT", `/api/v1/network/dns`, undefined, body, options)
+}
+
+/** A VPN connection's config without its keys */
+export function netExitConfig(params: { id: string }, options?: RequestOptions): Promise<NetExitConfigResponse> {
+  return request<NetExitConfigResponse>("GET", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}/config`, undefined, undefined, options)
+}
+
+/** Import a WireGuard config */
+export function netExitImport(body: NetExitImportRequest, options?: RequestOptions): Promise<Exit> {
+  return request<Exit>("POST", `/api/v1/network/exits`, undefined, body, options)
+}
+
+/** Remove a VPN connection */
+export function netExitRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Rename, connect or disconnect a VPN connection */
+export function netExitUpdate(params: { id: string }, body: NetExitUpdateRequest, options?: RequestOptions): Promise<Exit> {
+  return request<Exit>("PATCH", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** VPN connections */
+export function netExits(options?: RequestOptions): Promise<Exit[]> {
+  return request<Exit[]>("GET", `/api/v1/network/exits`, undefined, undefined, options)
+}
+
+/** DNS resolver presets */
+export function netResolvers(options?: RequestOptions): Promise<Resolver[]> {
+  return request<Resolver[]>("GET", `/api/v1/network/resolvers`, undefined, undefined, options)
+}
+
+/** Routing rules */
+export function netRulesGet(options?: RequestOptions): Promise<RulesView> {
+  return request<RulesView>("GET", `/api/v1/network/rules`, undefined, undefined, options)
+}
+
+/** Replace the routing rules */
+export function netRulesPut(body: Rules, options?: RequestOptions): Promise<RulesView> {
+  return request<RulesView>("PUT", `/api/v1/network/rules`, undefined, body, options)
+}
+
+/** Which exit a request would take */
+export function netRulesTest(body: NetRulesTestRequest, options?: RequestOptions): Promise<TestResult> {
+  return request<TestResult>("POST", `/api/v1/network/rules/test`, undefined, body, options)
+}
+
+/** VPN safety settings */
+export function netSafetyGet(options?: RequestOptions): Promise<Safety> {
+  return request<Safety>("GET", `/api/v1/network/safety`, undefined, undefined, options)
+}
+
+/** Change VPN safety settings */
+export function netSafetyPut(body: Safety, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/network/safety`, undefined, body, options)
 }
 
 /** Start adding a passkey */
@@ -174,6 +859,16 @@ export function passwordChange(body: PasswordChangeRequest, options?: RequestOpt
 /** Set a new password from a recovery link */
 export function recover(body: RecoverRequest, options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("POST", `/api/v1/session/recover`, undefined, body, options)
+}
+
+/** This server's id and the servers joined with it */
+export function serversList(options?: RequestOptions): Promise<Self> {
+  return request<Self>("GET", `/api/v1/servers`, undefined, undefined, options)
+}
+
+/** Forget a joined server */
+export function serversRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Sign-in state */
@@ -221,6 +916,46 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
+/** Create an entry */
+export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
+}
+
+/** Delete an entry */
+export function stashDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get an entry without its value */
+export function stashGet(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("GET", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import logins from a CSV export (owner session only) */
+export function stashImport(body: StashImportRequest, options?: RequestOptions): Promise<StashImportResult> {
+  return request<StashImportResult>("POST", `/api/v1/stash/import`, undefined, body, options)
+}
+
+/** List Stash entries (never values) */
+export function stashList(params: { kind?: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card" | ""; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** The current one-time code (owner session signed in recently) */
+export function stashOtp(params: { id: string }, options?: RequestOptions): Promise<StashOTP> {
+  return request<StashOTP>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/otp`, undefined, undefined, options)
+}
+
+/** Reveal a value (owner session signed in recently) */
+export function stashReveal(params: { id: string }, options?: RequestOptions): Promise<StashSecret> {
+  return request<StashSecret>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/reveal`, undefined, undefined, options)
+}
+
+/** Change an entry; the value changes only when sent */
+export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
   return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
@@ -229,5 +964,115 @@ export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions
 /** Revoke an API token */
 export function tokensRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The device's interception CA certificate */
+export function trafficCa(params: { id: string }, options?: RequestOptions): Promise<CA> {
+  return request<CA>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+}
+
+/** Replace the device's interception CA */
+export function trafficCaRotate(params: { id: string }, options?: RequestOptions): Promise<CA> {
+  return request<CA>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+}
+
+/** One connection with its captured bodies */
+export function trafficFlow(params: { id: string; flow: number }, options?: RequestOptions): Promise<FlowDetail> {
+  return request<FlowDetail>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows/${encodeURIComponent(String(params.flow))}`, undefined, undefined, options)
+}
+
+/** Recent connections of a device */
+export function trafficFlows(params: { id: string; package?: string; host?: string; after?: number; limit?: number }, options?: RequestOptions): Promise<Flow[]> {
+  return request<Flow[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, { "package": params.package, "host": params.host, "after": params.after, "limit": params.limit }, undefined, options)
+}
+
+/** Forget a device's captured connections */
+export function trafficFlowsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, undefined, undefined, options)
+}
+
+/** Try decrypting a pinned host again */
+export function trafficPinForget(params: { id: string; package: string; host: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, { "package": params.package, "host": params.host }, undefined, options)
+}
+
+/** Hosts passed through because the app pins certificates */
+export function trafficPins(params: { id: string }, options?: RequestOptions): Promise<Pin[]> {
+  return request<Pin[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, undefined, undefined, options)
+}
+
+/** Decrypt policies of a device */
+export function trafficPolicies(params: { id: string }, options?: RequestOptions): Promise<AppPolicy[]> {
+  return request<AppPolicy[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies`, undefined, undefined, options)
+}
+
+/** Set when an app's TLS is decrypted */
+export function trafficPolicyPut(params: { id: string; package: string }, body: TrafficPolicyPutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+}
+
+/** Close a decrypt window */
+export function trafficWindowClose(params: { id: string; window: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows/${encodeURIComponent(String(params.window))}`, undefined, undefined, options)
+}
+
+/** Decrypt an app's TLS for a while */
+export function trafficWindowOpen(params: { id: string }, body: TrafficWindowOpenRequest, options?: RequestOptions): Promise<Window> {
+  return request<Window>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, body, options)
+}
+
+/** Open decrypt windows */
+export function trafficWindows(params: { id: string }, options?: RequestOptions): Promise<Window[]> {
+  return request<Window[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, undefined, options)
+}
+
+/** Run the item's action (a skill function, owner session only) */
+export function walletAct(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, undefined, options)
+}
+
+/** Add an item */
+export function walletCreate(body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("POST", `/api/v1/wallet/items`, undefined, body, options)
+}
+
+/** Delete an item (and a card's offers) */
+export function walletDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get an item */
+export function walletGet(params: { id: string }, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("GET", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List items of one kind, newest first */
+export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<WalletListResult> {
+  return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mark an item done, for later, expired or archived */
+export function walletStatus(params: { id: string }, body: WalletStatusRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/status`, undefined, body, options)
+}
+
+/** Counts per kind and what needs action, soonest first */
+export function walletSummary(options?: RequestOptions): Promise<WalletSummary> {
+  return request<WalletSummary>("GET", `/api/v1/wallet`, undefined, undefined, options)
+}
+
+/** Record a transaction */
+export function walletTxAdd(params: { id: string }, body: WalletTx, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/transactions`, undefined, body, options)
+}
+
+/** Transactions of an item, newest first */
+export function walletTxList(params: { id: string; limit?: number }, options?: RequestOptions): Promise<WalletTx[]> {
+  return request<WalletTx[]>("GET", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/transactions`, { "limit": params.limit }, undefined, options)
+}
+
+/** Change an item */
+export function walletUpdate(params: { id: string }, body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
+  return request<WalletItem>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 

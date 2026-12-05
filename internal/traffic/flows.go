@@ -1,0 +1,188 @@
+package traffic
+
+import (
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	RingSize = 2000
+	BodyCap  = 256 * 1024
+)
+
+type Flow struct {
+	ID        uint64            `json:"id"`
+	Device    string            `json:"device"`
+	Package   string            `json:"package"`
+	UID       int               `json:"uid"`
+	Host      string            `json:"host"`
+	Dst       string            `json:"dst"`
+	Decrypted bool              `json:"decrypted"`
+	Reason    string            `json:"reason"`
+	Method    string            `json:"method,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Status    int               `json:"status,omitempty"`
+	ReqHead   map[string]string `json:"reqHeaders,omitempty"`
+	RespHead  map[string]string `json:"respHeaders,omitempty"`
+	ReqBody   []byte            `json:"-"`
+	RespBody  []byte            `json:"-"`
+	ReqSize   int64             `json:"reqSize"`
+	RespSize  int64             `json:"respSize"`
+	Truncated bool              `json:"truncated"`
+	Error     string            `json:"error,omitempty"`
+	Start     time.Time         `json:"start"`
+	Duration  time.Duration     `json:"duration"`
+}
+
+type FlowFilter struct {
+	Device  string
+	Package string
+	Host    string
+	After   uint64
+	Limit   int
+}
+
+type Ring struct {
+	mu   sync.Mutex
+	buf  []Flow
+	next int
+	full bool
+	seq  uint64
+	subs map[int]chan Flow
+	sid  int
+}
+
+func NewRing(size int) *Ring {
+	if size <= 0 {
+		size = RingSize
+	}
+	return &Ring{buf: make([]Flow, size), subs: map[int]chan Flow{}}
+}
+
+var redact = map[string]bool{"authorization": true, "cookie": true, "set-cookie": true, "proxy-authorization": true, "x-api-key": true}
+
+func clean(h map[string]string) map[string]string {
+	if h == nil {
+		return nil
+	}
+	out := make(map[string]string, len(h))
+	for k, v := range h {
+		if redact[strings.ToLower(k)] {
+			v = "[redacted]"
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func capBody(b []byte) ([]byte, bool) {
+	if len(b) <= BodyCap {
+		return b, false
+	}
+	return b[:BodyCap], true
+}
+
+func (r *Ring) Add(f Flow) uint64 {
+	f.ReqHead, f.RespHead = clean(f.ReqHead), clean(f.RespHead)
+	var t1, t2 bool
+	f.ReqBody, t1 = capBody(f.ReqBody)
+	f.RespBody, t2 = capBody(f.RespBody)
+	f.Truncated = f.Truncated || t1 || t2
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seq++
+	f.ID = r.seq
+	r.buf[r.next] = f
+	r.next = (r.next + 1) % len(r.buf)
+	if r.next == 0 {
+		r.full = true
+	}
+	for _, ch := range r.subs {
+		select {
+		case ch <- f:
+		default:
+		}
+	}
+	return f.ID
+}
+
+func (r *Ring) all() []Flow {
+	if !r.full {
+		return r.buf[:r.next]
+	}
+	out := make([]Flow, 0, len(r.buf))
+	out = append(out, r.buf[r.next:]...)
+	return append(out, r.buf[:r.next]...)
+}
+
+func (r *Ring) List(f FlowFilter) []Flow {
+	if f.Limit <= 0 || f.Limit > 500 {
+		f.Limit = 200
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	src := r.all()
+	out := []Flow{}
+	for i := len(src) - 1; i >= 0 && len(out) < f.Limit; i-- {
+		x := src[i]
+		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) {
+			continue
+		}
+		x.ReqBody, x.RespBody = nil, nil
+		out = append(out, x)
+	}
+	return out
+}
+
+func (r *Ring) Get(id uint64) (Flow, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, x := range r.all() {
+		if x.ID == id {
+			return x, true
+		}
+	}
+	return Flow{}, false
+}
+
+func (r *Ring) Clear(device string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.buf {
+		if device == "" || r.buf[i].Device == device {
+			r.buf[i].ReqBody, r.buf[i].RespBody = nil, nil
+			r.buf[i].ReqHead, r.buf[i].RespHead = nil, nil
+			r.buf[i].URL = ""
+			r.buf[i].ID = 0
+		}
+	}
+	src := r.all()
+	keep := make([]Flow, 0, len(src))
+	for _, x := range src {
+		if x.ID != 0 {
+			keep = append(keep, x)
+		}
+	}
+	r.buf = make([]Flow, len(r.buf))
+	copy(r.buf, keep)
+	r.next = len(keep) % len(r.buf)
+	r.full = len(keep) == len(r.buf)
+}
+
+func (r *Ring) Subscribe() (<-chan Flow, func()) {
+	ch := make(chan Flow, 64)
+	r.mu.Lock()
+	r.sid++
+	id := r.sid
+	r.subs[id] = ch
+	r.mu.Unlock()
+	return ch, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if _, ok := r.subs[id]; ok {
+			delete(r.subs, id)
+			close(ch)
+		}
+	}
+}

@@ -1,0 +1,327 @@
+package mitm
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+type Conn struct {
+	Device  string
+	UID     int
+	Package string
+	Dst     string
+	Host    string
+	ALPN    []string
+}
+
+type Proxy struct {
+	Device  string
+	OrigDst func(net.Conn) (string, error)
+	Owner   func(net.Conn) (uid int, pkg string)
+	Decide  func(Conn) traffic.Decision
+	CA      *traffic.CA
+	Roots   *x509.CertPool
+	Dial    func(ctx context.Context, addr string) (net.Conn, error)
+	Record  func(traffic.Flow)
+	Alert   func(c Conn, alert uint8)
+	Self    func(dst string) bool
+	Log     *slog.Logger
+	Timeout time.Duration
+}
+
+func (p *Proxy) Serve(ln net.Listener) error {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	live := map[net.Conn]struct{}{}
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			mu.Lock()
+			for x := range live {
+				_ = x.Close()
+			}
+			mu.Unlock()
+			wg.Wait()
+			return err
+		}
+		mu.Lock()
+		live[c] = struct{}{}
+		mu.Unlock()
+		wg.Go(func() {
+			p.handle(c)
+			mu.Lock()
+			delete(live, c)
+			mu.Unlock()
+		})
+	}
+}
+
+type peeked struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c *peeked) Read(b []byte) (int, error) { return c.r.Read(b) }
+
+func (p *Proxy) dial(ctx context.Context, addr string) (net.Conn, error) {
+	if p.Dial != nil {
+		return p.Dial(ctx, addr)
+	}
+	d := net.Dialer{Timeout: 10 * time.Second}
+	return d.DialContext(ctx, "tcp", addr)
+}
+
+func (p *Proxy) timeout() time.Duration {
+	if p.Timeout > 0 {
+		return p.Timeout
+	}
+	return 30 * time.Second
+}
+
+func (p *Proxy) handle(raw net.Conn) {
+	defer func() { _ = raw.Close() }()
+	dst, err := p.OrigDst(raw)
+	if err != nil || (p.Self != nil && p.Self(dst)) {
+		return
+	}
+	c := Conn{Device: p.Device, Dst: dst, UID: -1}
+	if p.Owner != nil {
+		c.UID, c.Package = p.Owner(raw)
+	}
+	_ = raw.SetReadDeadline(time.Now().Add(p.timeout()))
+	br := bufio.NewReaderSize(raw, 16*1024+5)
+	hello, herr := peekHello(br)
+	_ = raw.SetReadDeadline(time.Time{})
+	client := &peeked{Conn: raw, r: br}
+	flow := traffic.Flow{Device: c.Device, UID: c.UID, Package: c.Package, Dst: dst, Start: time.Now()}
+	if herr == nil {
+		c.Host, c.ALPN = hello.SNI, hello.ALPN
+	}
+	flow.Host = c.Host
+	if flow.Host == "" {
+		flow.Host, _, _ = net.SplitHostPort(dst)
+	}
+	d := traffic.Decision{Reason: "plain"}
+	if herr == nil {
+		d = p.Decide(c)
+	}
+	flow.Reason = d.Reason
+	if !d.Decrypt || p.CA == nil {
+		p.splice(client, &flow)
+		return
+	}
+	flow.Decrypted = true
+	p.intercept(client, c, &flow)
+}
+
+func peekHello(br *bufio.Reader) (traffic.Hello, error) {
+	head, err := br.Peek(5)
+	if err != nil {
+		return traffic.Hello{}, err
+	}
+	if head[0] != 0x16 {
+		return traffic.Hello{}, traffic.ErrNotTLS
+	}
+	n := int(head[3])<<8 | int(head[4])
+	if n > 16*1024 {
+		return traffic.Hello{}, traffic.ErrNotTLS
+	}
+	rec, err := br.Peek(5 + n)
+	if err != nil {
+		return traffic.Hello{}, err
+	}
+	return traffic.ParseClientHello(rec)
+}
+
+func (p *Proxy) finish(f *traffic.Flow) {
+	f.Duration = time.Since(f.Start)
+	if p.Record != nil {
+		p.Record(*f)
+	}
+}
+
+type counter struct {
+	n int64
+}
+
+func (c *counter) Write(b []byte) (int, error) { c.n += int64(len(b)); return len(b), nil }
+
+func pipe(a, b net.Conn) (up, down int64) {
+	var wg sync.WaitGroup
+	var cu, cd counter
+	wg.Go(func() {
+		_, _ = io.Copy(io.MultiWriter(b, &cu), a)
+		if cw, ok := b.(interface{ CloseWrite() error }); ok {
+			_ = cw.CloseWrite()
+		}
+	})
+	_, _ = io.Copy(io.MultiWriter(a, &cd), b)
+	_ = a.SetReadDeadline(time.Now())
+	wg.Wait()
+	return cu.n, cd.n
+}
+
+func (p *Proxy) splice(client net.Conn, f *traffic.Flow) {
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
+	up, err := p.dial(ctx, f.Dst)
+	cancel()
+	if err != nil {
+		f.Error = "dial"
+		p.finish(f)
+		return
+	}
+	defer func() { _ = up.Close() }()
+	f.ReqSize, f.RespSize = pipe(client, up)
+	p.finish(f)
+}
+
+var alertNames = map[string]uint8{
+	"bad certificate":               42,
+	"unsupported certificate":       43,
+	"revoked certificate":           44,
+	"expired certificate":           45,
+	"unknown certificate":           46,
+	"unknown certificate authority": 48,
+}
+
+func clientAlert(err error) (uint8, bool) {
+	_, name, found := strings.Cut(err.Error(), "remote error: tls: ")
+	if !found {
+		return 0, false
+	}
+	a, ok := alertNames[name]
+	return a, ok
+}
+
+func (p *Proxy) intercept(client net.Conn, c Conn, f *traffic.Flow) {
+	name := c.Host
+	if name == "" {
+		name, _, _ = net.SplitHostPort(c.Dst)
+	}
+	leaf, err := p.CA.Leaf(name)
+	if err != nil {
+		f.Error = "leaf"
+		p.finish(f)
+		return
+	}
+	ts := tls.Server(client, &tls.Config{Certificates: []tls.Certificate{*leaf}, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
+	hctx, cancel := context.WithTimeout(context.Background(), p.timeout())
+	err = ts.HandshakeContext(hctx)
+	cancel()
+	if err != nil {
+		if a, ok := clientAlert(err); ok && p.Alert != nil {
+			p.Alert(c, a)
+		}
+		f.Error = "client-handshake"
+		p.finish(f)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
+	raw, err := p.dial(ctx, c.Dst)
+	if err != nil {
+		cancel()
+		f.Error = "dial"
+		p.finish(f)
+		return
+	}
+	us := tls.Client(raw, &tls.Config{ServerName: name, RootCAs: p.Roots, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
+	err = us.HandshakeContext(ctx)
+	cancel()
+	if err != nil {
+		_ = raw.Close()
+		f.Error = "upstream-handshake"
+		p.finish(f)
+		return
+	}
+	defer func() { _ = us.Close() }()
+	p.http(ts, us, *f)
+}
+
+type capture struct {
+	buf   bytes.Buffer
+	total int64
+}
+
+func (c *capture) Write(b []byte) (int, error) {
+	c.total += int64(len(b))
+	if room := traffic.BodyCap + 1 - c.buf.Len(); room > 0 {
+		c.buf.Write(b[:min(room, len(b))])
+	}
+	return len(b), nil
+}
+
+func headers(h http.Header) map[string]string {
+	out := make(map[string]string, len(h))
+	for k, v := range h {
+		out[k] = strings.Join(v, ", ")
+	}
+	return out
+}
+
+func (p *Proxy) http(client, up net.Conn, base traffic.Flow) {
+	cr, ur := bufio.NewReader(client), bufio.NewReader(up)
+	for {
+		f := base
+		f.Start = time.Now()
+		_ = client.SetReadDeadline(time.Now().Add(2 * time.Minute))
+		req, err := http.ReadRequest(cr)
+		if err != nil {
+			return
+		}
+		_ = client.SetReadDeadline(time.Time{})
+		var reqBody capture
+		if req.Body != nil {
+			req.Body = struct {
+				io.Reader
+				io.Closer
+			}{io.TeeReader(req.Body, &reqBody), req.Body}
+		}
+		f.Method, f.URL = req.Method, "https://"+req.Host+req.URL.RequestURI()
+		f.ReqHead = headers(req.Header)
+		if err := req.Write(up); err != nil {
+			f.Error = "upstream-write"
+			p.finish(&f)
+			return
+		}
+		resp, err := http.ReadResponse(ur, req)
+		if err != nil {
+			f.Error = "upstream-read"
+			p.finish(&f)
+			return
+		}
+		var respBody capture
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.TeeReader(resp.Body, &respBody), resp.Body}
+		f.Status, f.RespHead = resp.StatusCode, headers(resp.Header)
+		werr := resp.Write(client)
+		_ = resp.Body.Close()
+		f.ReqBody, f.ReqSize = reqBody.buf.Bytes(), reqBody.total
+		f.RespBody, f.RespSize = respBody.buf.Bytes(), respBody.total
+		if resp.StatusCode == http.StatusSwitchingProtocols {
+			p.finish(&f)
+			pipe(&peeked{Conn: client, r: cr}, &peeked{Conn: up, r: ur})
+			return
+		}
+		p.finish(&f)
+		if werr != nil || req.Close || resp.Close {
+			return
+		}
+	}
+}
+
+var ErrNoOrigDst = errors.New("mitm: original destination unavailable")
