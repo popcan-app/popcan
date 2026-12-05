@@ -69,3 +69,14 @@ Identity actions (pay link, merge, delete, export) and the state read all need `
 ## 15. Support page figures and achievement levels
 
 The Support design shows where the money goes (percentages), a monthly goal with supporters and days left, and a short project timeline; the Achievements design shows a named level. The bundle carries none of these, so the panel leaves the first three out and derives levels from the catalog's maximum points (DECISIONS 44). Recommended: add to `contracts/bundle` an optional `support.spending` (closed list of slugs with integer percentages summing to 100), `support.goal` (per-locale title, goal and current in minor units, supporters, end date) and per-locale `support.story` entries, and a `levels` list (points threshold and per-locale title) next to the catalog, all filled by the portal admin.
+
+## 16. Mail extras that need another component
+
+- **DavMail gateway.** Should Popcan run DavMail (Exchange and Microsoft 365 as plain IMAP, SMTP and CalDAV) as a managed container on the owner's Docker host, on an internal network, with its sign-in token in Stash? Recommended: yes, as separate work with its own image pinned by digest, the GPL licence recorded in NOTICE, and a provider through the existing docker.sock mount. Until then the Mail page shows no DavMail group, and its COVERAGE rows stay todo-external.
+- **Parcels in the mail reader.** Should parcel detection (carrier, tracking number, steps) live in Wallet, with Mail showing a ParcelCard and linking to /wallet? Recommended: yes. Wallet owns parcels, and Mail shows the card once Wallet offers a parcel-by-message lookup.
+
+## 17. Contacts access defaults
+
+- **Default level for tokens.** `contacts.access.token` ships as `all`, so tokens that already hold a contacts scope keep reading the whole book. Recommended: keep `all`, since the scope is already the owner's explicit choice.
+- **Per-token levels.** The story lists individual tokens in the access matrix. Recommended: add a contacts level per token (a column owned by the auth stream), with the per-kind level as the default.
+- **Stars and groups from devices.** Should they be accepted after an owner approval, for example through a per-device "trust stars and groups" switch? Recommended: no for now; favourites and shared labels are set in Popcan only.
