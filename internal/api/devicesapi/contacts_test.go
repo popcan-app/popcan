@@ -34,7 +34,7 @@ func TestAppContacts(t *testing.T) {
 		`{"mode":"some"}`,
 		`{"mode":"none","contacts":["c1"]}`,
 		`{"mode":"pick","contacts":["../x"]}`,
-		`{"mode":"pick","contacts":["‮c1"]}`,
+		`{"mode":"pick","contacts":["\u202ec1"]}`,
 		`{"mode":"pick","contacts":[""]}`,
 	} {
 		if code, _ := e.Do(http.MethodPut, base, bad); code != http.StatusUnprocessableEntity {
