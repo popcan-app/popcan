@@ -29,12 +29,13 @@ type NumbersMoney struct {
 }
 
 type NumbersAccountUsage struct {
-	Account    string       `json:"account"`
-	HasBalance bool         `json:"hasBalance"`
-	Balance    NumbersMoney `json:"balance"`
-	HasSpend   bool         `json:"hasSpend"`
-	MonthSpend NumbersMoney `json:"monthSpend"`
-	CheckedAt  int64        `json:"checkedAt"`
+	Account      string       `json:"account"`
+	HasBalance   bool         `json:"hasBalance"`
+	Balance      NumbersMoney `json:"balance"`
+	HasSpend     bool         `json:"hasSpend"`
+	MonthSpend   NumbersMoney `json:"monthSpend"`
+	CheckedAt    int64        `json:"checkedAt"`
+	PriceUnknown bool         `json:"priceUnknown"`
 }
 
 type NumbersLineUsage struct {
@@ -71,61 +72,37 @@ func (s *Service) intSetting(ctx context.Context, key string) int {
 	return n
 }
 
-func (s *Service) paused(ctx context.Context) bool {
-	cents, msgs := s.intSetting(ctx, KeyStopAtCents), s.intSetting(ctx, KeyStopAtMessages)
-	if cents == 0 && msgs == 0 {
-		return false
-	}
-	rows, err := s.st.Q.TelSpendSince(ctx, s.monthStart().Unix())
-	if err != nil {
-		return true
-	}
-	sent := int64(0)
-	for _, r := range rows {
-		sent += r.Sent
-		if cents > 0 && r.Cost >= int64(cents)*microsPerCent {
-			return true
-		}
-	}
-	return msgs > 0 && sent >= int64(msgs)
-}
-
 func (s *Service) Usage(ctx context.Context) (NumbersUsage, error) {
 	since := s.monthStart().Unix()
 	out := NumbersUsage{
 		Since: since, Spend: []NumbersMoney{}, Accounts: []NumbersAccountUsage{}, Lines: []NumbersLineUsage{},
 		StopAtCents: s.intSetting(ctx, KeyStopAtCents), StopAtMessages: s.intSetting(ctx, KeyStopAtMessages), Paused: s.paused(ctx),
 	}
-	rows, err := s.st.Q.TelSpendSince(ctx, since)
+	lines, err := s.st.Q.TelSpendByLine(ctx, since)
 	if err != nil {
 		return NumbersUsage{}, err
 	}
-	for _, r := range rows {
-		out.Sent += int(r.Sent)
-		if r.Cost > 0 {
-			out.Spend = append(out.Spend, NumbersMoney{Micros: r.Cost, Currency: r.Currency})
-		}
-	}
-	lines, err := s.st.Q.TelLineSpendSince(ctx, since)
-	if err != nil {
-		return NumbersUsage{}, err
-	}
+	total := map[string]int64{}
 	for _, r := range lines {
+		out.Sent += int(r.Sent)
+		total[r.Currency] += r.Cost
 		if n := len(out.Lines); n == 0 || out.Lines[n-1].Line != r.LineID {
 			out.Lines = append(out.Lines, NumbersLineUsage{Line: r.LineID, Cost: []NumbersMoney{}})
 		}
 		l := &out.Lines[len(out.Lines)-1]
 		l.Sent += int(r.Sent)
-		if r.Cost > 0 {
+		if r.Cost > 0 && r.Currency != "" {
 			l.Cost = append(l.Cost, NumbersMoney{Micros: r.Cost, Currency: r.Currency})
 		}
 	}
+	out.Spend = moneyList(total)
 	accs, err := s.st.Q.TelAccountList(ctx)
 	if err != nil {
 		return NumbersUsage{}, err
 	}
 	for _, a := range accs {
-		u := NumbersAccountUsage{Account: a.ID, CheckedAt: a.BalanceAt, HasBalance: a.BalanceAt > 0, HasSpend: a.BalanceAt > 0 && a.MonthSpend >= 0}
+		_, priced := s.knownPrice(ctx, a.ID)
+		u := NumbersAccountUsage{Account: a.ID, CheckedAt: a.BalanceAt, HasBalance: a.BalanceAt > 0, HasSpend: a.BalanceAt > 0 && a.MonthSpend >= 0, PriceUnknown: !priced}
 		if u.HasBalance {
 			u.Balance = NumbersMoney{Micros: a.Balance, Currency: a.BalanceCurrency}
 		}
@@ -153,10 +130,10 @@ func (s *Service) refreshBalance(ctx context.Context, a db.TelAccount) {
 	}
 	spend, cur := int64(-1), ""
 	if b.HasSpend {
-		spend, cur = max(b.MonthSpend.Micros, 0), telephony.Currency(b.MonthSpend.Currency)
+		spend, cur = b.MonthSpend.Abs().Micros, telephony.Currency(b.MonthSpend.Currency)
 	}
 	_ = s.st.Q.TelAccountSetBalance(ctx, db.TelAccountSetBalanceParams{
-		Balance: max(b.Balance.Micros, 0), BalanceCurrency: telephony.Currency(b.Balance.Currency), MonthSpend: spend, SpendCurrency: cur,
+		Balance: b.Balance.Micros, BalanceCurrency: telephony.Currency(b.Balance.Currency), MonthSpend: spend, SpendCurrency: cur,
 		BalanceAt: s.now().Unix(), ID: a.ID,
 	})
 }

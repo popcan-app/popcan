@@ -1875,6 +1875,7 @@ export type NumbersAccountUsage = {
   hasBalance: boolean
   hasSpend: boolean
   monthSpend: NumbersMoney
+  priceUnknown: boolean
 }
 
 export type NumbersCall = {
@@ -2259,6 +2260,7 @@ export type SmsMessage = {
   id: string
   lure: boolean
   source: "hook" | "poll" | "sent"
+  status?: "failed" | "partial"
   text: string
 }
 

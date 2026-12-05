@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -205,4 +206,51 @@ func FuzzWebhook(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte, ct string) {
 		_, _, _ = vonage.New("", nil).Webhook(t.Context(), telephony.Credentials{Account: apiKey, Key: sigSecret}, telephony.Request{Method: http.MethodPost, URL: hook, Header: http.Header{"Content-Type": {ct}}, Body: body}, time.Unix(1_800_000_000, 0))
 	})
+}
+
+func TestSendCurrencyAndPartialMultipart(t *testing.T) {
+	cred := telephony.Credentials{Account: apiKey, Secret: apiSecret}
+	for name, c := range map[string]struct {
+		body    string
+		cost    int64
+		id      string
+		partial bool
+		fails   bool
+	}{
+		"all parts":    {`{"messages":[{"status":"0","message-id":"p1","message-price":"0.0333"},{"status":"0","message-id":"p2","message-price":"0.0333"}]}`, 66_600, "p1", false, false},
+		"second fails": {`{"messages":[{"status":"0","message-id":"p1","message-price":"0.0333"},{"status":"2","error-text":"Missing params"}]}`, 33_300, "p1", true, false},
+		"first fails":  {`{"messages":[{"status":"2"},{"status":"0","message-id":"p2","message-price":"0.0333"}]}`, 33_300, "p2", true, false},
+		"none sent":    {`{"messages":[{"status":"2"},{"status":"6"}]}`, 0, "", false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, c.body) }))
+			defer srv.Close()
+			m, err := vonage.New(srv.URL, srv.Client()).Send(t.Context(), cred, "+447700900123", "+15550142", strings.Repeat("long text ", 30))
+			switch {
+			case c.fails:
+				if err == nil || errors.Is(err, telephony.ErrPartial) || m.RemoteID != "" {
+					t.Fatalf("%v %+v", err, m)
+				}
+				return
+			case c.partial:
+				if !errors.Is(err, telephony.ErrPartial) || !errors.Is(err, telephony.ErrRejected) {
+					t.Fatalf("partial: %v", err)
+				}
+			case err != nil:
+				t.Fatal(err)
+			}
+			if m.RemoteID != c.id || m.Cost != (telephony.Money{Micros: c.cost, Currency: "EUR"}) {
+				t.Fatalf("%+v", m)
+			}
+		})
+	}
+}
+
+func TestBalanceInEuro(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"value":-1.5}`) }))
+	defer srv.Close()
+	b, err := vonage.New(srv.URL, srv.Client()).Balance(t.Context(), telephony.Credentials{Account: apiKey, Secret: apiSecret}, time.Unix(1_800_000_000, 0))
+	if err != nil || b.Balance != (telephony.Money{Micros: -1_500_000, Currency: "EUR"}) {
+		t.Fatalf("%v %+v", err, b)
+	}
 }

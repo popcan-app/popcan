@@ -1,12 +1,14 @@
 package vonage
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"hash"
 	"mime"
 	"net/http"
@@ -27,6 +29,7 @@ const (
 	maxParams   = 64
 	pageSize    = 100
 	maxPages    = 2
+	Currency    = "EUR"
 )
 
 type Provider struct {
@@ -167,16 +170,29 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	if len(out.Messages) == 0 {
 		return telephony.Message{}, telephony.ErrProvider
 	}
-	m := telephony.Message{RemoteID: textcap.Line(out.Messages[0].MessageID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}
+	m := telephony.Message{From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out, Cost: telephony.Money{Currency: Currency}}
+	var failed error
+	sent := 0
 	for _, part := range out.Messages {
 		if err := sendErr(part.Status); err != nil {
-			return telephony.Message{}, err
+			failed = cmp.Or(failed, err)
+			continue
 		}
-		if c, ok := telephony.ParseMoney(part.Price, ""); ok {
-			m.Cost.Micros += c.Micros
+		sent++
+		if m.RemoteID == "" {
+			m.RemoteID = textcap.Line(part.MessageID, 64)
+		}
+		if c, ok := telephony.ParseMoney(part.Price, Currency); ok {
+			m.Cost.Micros += c.Abs().Micros
 		}
 	}
-	return m, nil
+	switch {
+	case failed == nil:
+		return m, nil
+	case sent == 0:
+		return telephony.Message{}, failed
+	}
+	return m, errors.Join(telephony.ErrPartial, failed)
 }
 
 func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ time.Time) (telephony.Balance, error) {
@@ -186,7 +202,7 @@ func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ ti
 	if err := p.do(ctx, cred, http.MethodGet, "/account/get-balance", nil, &out); err != nil {
 		return telephony.Balance{}, err
 	}
-	b, ok := telephony.ParseMoney(string(out.Value), "")
+	b, ok := telephony.ParseMoney(string(out.Value), Currency)
 	if !ok {
 		return telephony.Balance{}, telephony.ErrProvider
 	}

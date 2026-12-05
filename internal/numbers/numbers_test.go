@@ -8,12 +8,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,12 +44,15 @@ var (
 var twPN = "PN" + strings.Repeat("1", 32)
 
 type providerFake struct {
-	mu       sync.Mutex
-	sent     []url.Values
-	inbox    []map[string]string
-	calls    []map[string]string
-	released []string
-	failSend bool
+	mu         sync.Mutex
+	sent       []url.Values
+	inbox      []map[string]string
+	calls      []map[string]string
+	released   []string
+	failStatus int
+	nullPrice  bool
+	lookup     string
+	lookups    int
 }
 
 func (f *providerFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -103,14 +106,27 @@ func (f *providerFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = r.ParseForm()
 			f.mu.Lock()
 			f.sent = append(f.sent, r.Form)
-			fail, n := f.failSend, len(f.sent)
+			fail, n, null := f.failStatus, len(f.sent), f.nullPrice
 			f.mu.Unlock()
-			if fail {
-				w.WriteHeader(http.StatusBadRequest)
+			if fail != 0 {
+				w.WriteHeader(fail)
 				_, _ = io.WriteString(w, `{}`)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"sid": "SM" + strconv.Itoa(n), "price": "-0.0079", "price_unit": "USD"})
+			out := map[string]any{"sid": fmt.Sprintf("SM%032x", n), "price": "-0.0079", "price_unit": "USD"}
+			if null {
+				out["price"] = nil
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case strings.Contains(r.URL.Path, "/Messages/SM"):
+			f.mu.Lock()
+			f.lookups++
+			out := map[string]any{"price": nil, "price_unit": "USD"}
+			if f.lookup != "" {
+				out["price"] = f.lookup
+			}
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(out)
 		case strings.HasSuffix(r.URL.Path, "/Messages.json"):
 			f.mu.Lock()
 			msgs := append([]map[string]string(nil), f.inbox...)

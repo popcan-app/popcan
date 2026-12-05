@@ -575,49 +575,6 @@ func (q *Queries) TelLineSetSMS(ctx context.Context, arg TelLineSetSMSParams) (i
 	return result.RowsAffected()
 }
 
-const telLineSpendSince = `-- name: TelLineSpendSince :many
-SELECT t.line_id, m.currency, CAST(COALESCE(SUM(m.cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
-FROM tel_messages m JOIN tel_threads t ON t.id = m.thread_id
-WHERE m.source = 'sent' AND m.at >= ?1
-GROUP BY t.line_id, m.currency
-ORDER BY t.line_id, m.currency
-`
-
-type TelLineSpendSinceRow struct {
-	LineID   string
-	Currency string
-	Cost     int64
-	Sent     int64
-}
-
-func (q *Queries) TelLineSpendSince(ctx context.Context, since int64) ([]TelLineSpendSinceRow, error) {
-	rows, err := q.db.QueryContext(ctx, telLineSpendSince, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []TelLineSpendSinceRow{}
-	for rows.Next() {
-		var i TelLineSpendSinceRow
-		if err := rows.Scan(
-			&i.LineID,
-			&i.Currency,
-			&i.Cost,
-			&i.Sent,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const telLineUpdate = `-- name: TelLineUpdate :execrows
 UPDATE tel_lines SET label = ?, accent = ?, enabled = ? WHERE id = ?
 `
@@ -684,8 +641,8 @@ func (q *Queries) TelMessageCount(ctx context.Context) (int64, error) {
 }
 
 const telMessageInsert = `-- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, cost, currency, blocked)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -700,9 +657,8 @@ type TelMessageInsertParams struct {
 	Source    string
 	At        int64
 	CreatedAt int64
-	Cost      int64
-	Currency  string
 	Blocked   int64
+	Status    string
 }
 
 func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertParams) (int64, error) {
@@ -717,9 +673,8 @@ func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertPara
 		arg.Source,
 		arg.At,
 		arg.CreatedAt,
-		arg.Cost,
-		arg.Currency,
 		arg.Blocked,
+		arg.Status,
 	)
 	if err != nil {
 		return 0, err
@@ -737,8 +692,8 @@ func (q *Queries) TelMessagePrune(ctx context.Context, limit int64) error {
 }
 
 const telMessages = `-- name: TelMessages :many
-SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, cost, currency, blocked FROM (
-  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, cost, currency, blocked FROM tel_messages WHERE thread_id = ? ORDER BY at DESC, seq DESC LIMIT ?
+SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status FROM (
+  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked, status FROM tel_messages WHERE thread_id = ? ORDER BY at DESC, seq DESC LIMIT ?
 ) ORDER BY at, seq
 `
 
@@ -768,9 +723,8 @@ func (q *Queries) TelMessages(ctx context.Context, arg TelMessagesParams) ([]Tel
 			&i.Source,
 			&i.At,
 			&i.CreatedAt,
-			&i.Cost,
-			&i.Currency,
 			&i.Blocked,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}
@@ -791,6 +745,17 @@ SELECT COUNT(*) FROM tel_pending
 
 func (q *Queries) TelPendingCount(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, telPendingCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const telPendingCountByToken = `-- name: TelPendingCountByToken :one
+SELECT COUNT(*) FROM tel_pending WHERE token_id = ?
+`
+
+func (q *Queries) TelPendingCountByToken(ctx context.Context, tokenID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, telPendingCountByToken, tokenID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -857,30 +822,246 @@ func (q *Queries) TelPendingTake(ctx context.Context, id string) (TelPending, er
 	return i, err
 }
 
-const telSpendSince = `-- name: TelSpendSince :many
-SELECT m.currency, CAST(COALESCE(SUM(m.cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
-FROM tel_messages m
-WHERE m.source = 'sent' AND m.at >= ?1
-GROUP BY m.currency
-ORDER BY m.currency
+const telSpendByAccount = `-- name: TelSpendByAccount :many
+SELECT account_id, currency, CAST(COALESCE(SUM(cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
+FROM tel_spend WHERE at >= ?1
+GROUP BY account_id, currency
+ORDER BY account_id, currency
 `
 
-type TelSpendSinceRow struct {
+type TelSpendByAccountRow struct {
+	AccountID string
+	Currency  string
+	Cost      int64
+	Sent      int64
+}
+
+func (q *Queries) TelSpendByAccount(ctx context.Context, since int64) ([]TelSpendByAccountRow, error) {
+	rows, err := q.db.QueryContext(ctx, telSpendByAccount, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TelSpendByAccountRow{}
+	for rows.Next() {
+		var i TelSpendByAccountRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Currency,
+			&i.Cost,
+			&i.Sent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const telSpendByLine = `-- name: TelSpendByLine :many
+SELECT line_id, currency, CAST(COALESCE(SUM(cost), 0) AS INTEGER) AS cost, COUNT(*) AS sent
+FROM tel_spend WHERE at >= ?1
+GROUP BY line_id, currency
+ORDER BY line_id, currency
+`
+
+type TelSpendByLineRow struct {
+	LineID   string
 	Currency string
 	Cost     int64
 	Sent     int64
 }
 
-func (q *Queries) TelSpendSince(ctx context.Context, since int64) ([]TelSpendSinceRow, error) {
-	rows, err := q.db.QueryContext(ctx, telSpendSince, since)
+func (q *Queries) TelSpendByLine(ctx context.Context, since int64) ([]TelSpendByLineRow, error) {
+	rows, err := q.db.QueryContext(ctx, telSpendByLine, since)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []TelSpendSinceRow{}
+	items := []TelSpendByLineRow{}
 	for rows.Next() {
-		var i TelSpendSinceRow
-		if err := rows.Scan(&i.Currency, &i.Cost, &i.Sent); err != nil {
+		var i TelSpendByLineRow
+		if err := rows.Scan(
+			&i.LineID,
+			&i.Currency,
+			&i.Cost,
+			&i.Sent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const telSpendCancel = `-- name: TelSpendCancel :exec
+DELETE FROM tel_spend WHERE id = ?
+`
+
+func (q *Queries) TelSpendCancel(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, telSpendCancel, id)
+	return err
+}
+
+const telSpendGet = `-- name: TelSpendGet :one
+SELECT id, account_id, line_id, at, cost, currency, estimated, remote_id FROM tel_spend WHERE id = ?
+`
+
+func (q *Queries) TelSpendGet(ctx context.Context, id string) (TelSpend, error) {
+	row := q.db.QueryRowContext(ctx, telSpendGet, id)
+	var i TelSpend
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.LineID,
+		&i.At,
+		&i.Cost,
+		&i.Currency,
+		&i.Estimated,
+		&i.RemoteID,
+	)
+	return i, err
+}
+
+const telSpendPrice = `-- name: TelSpendPrice :exec
+UPDATE tel_spend SET cost = ?, currency = ?, estimated = 0 WHERE id = ? AND estimated = 1
+`
+
+type TelSpendPriceParams struct {
+	Cost     int64
+	Currency string
+	ID       string
+}
+
+func (q *Queries) TelSpendPrice(ctx context.Context, arg TelSpendPriceParams) error {
+	_, err := q.db.ExecContext(ctx, telSpendPrice, arg.Cost, arg.Currency, arg.ID)
+	return err
+}
+
+const telSpendReserve = `-- name: TelSpendReserve :exec
+INSERT INTO tel_spend (id, account_id, line_id, at, cost, currency, estimated) VALUES (?, ?, ?, ?, ?, ?, 1)
+`
+
+type TelSpendReserveParams struct {
+	ID        string
+	AccountID string
+	LineID    string
+	At        int64
+	Cost      int64
+	Currency  string
+}
+
+func (q *Queries) TelSpendReserve(ctx context.Context, arg TelSpendReserveParams) error {
+	_, err := q.db.ExecContext(ctx, telSpendReserve,
+		arg.ID,
+		arg.AccountID,
+		arg.LineID,
+		arg.At,
+		arg.Cost,
+		arg.Currency,
+	)
+	return err
+}
+
+const telSpendSettle = `-- name: TelSpendSettle :exec
+UPDATE tel_spend SET cost = ?, currency = ?, estimated = ?, remote_id = ? WHERE id = ?
+`
+
+type TelSpendSettleParams struct {
+	Cost      int64
+	Currency  string
+	Estimated int64
+	RemoteID  string
+	ID        string
+}
+
+func (q *Queries) TelSpendSettle(ctx context.Context, arg TelSpendSettleParams) error {
+	_, err := q.db.ExecContext(ctx, telSpendSettle,
+		arg.Cost,
+		arg.Currency,
+		arg.Estimated,
+		arg.RemoteID,
+		arg.ID,
+	)
+	return err
+}
+
+const telSpendSweep = `-- name: TelSpendSweep :exec
+DELETE FROM tel_spend WHERE at < ?
+`
+
+func (q *Queries) TelSpendSweep(ctx context.Context, at int64) error {
+	_, err := q.db.ExecContext(ctx, telSpendSweep, at)
+	return err
+}
+
+const telSpendTopPrice = `-- name: TelSpendTopPrice :one
+SELECT currency, cost FROM tel_spend
+WHERE account_id = ?1 AND estimated = 0 AND currency != '' AND at >= ?2
+ORDER BY cost DESC, id
+LIMIT 1
+`
+
+type TelSpendTopPriceParams struct {
+	AccountID string
+	Since     int64
+}
+
+type TelSpendTopPriceRow struct {
+	Currency string
+	Cost     int64
+}
+
+func (q *Queries) TelSpendTopPrice(ctx context.Context, arg TelSpendTopPriceParams) (TelSpendTopPriceRow, error) {
+	row := q.db.QueryRowContext(ctx, telSpendTopPrice, arg.AccountID, arg.Since)
+	var i TelSpendTopPriceRow
+	err := row.Scan(&i.Currency, &i.Cost)
+	return i, err
+}
+
+const telSpendUnpriced = `-- name: TelSpendUnpriced :many
+SELECT id, account_id, line_id, at, cost, currency, estimated, remote_id FROM tel_spend
+WHERE estimated = 1 AND remote_id != '' AND at >= ?1
+ORDER BY at, id
+LIMIT ?2
+`
+
+type TelSpendUnpricedParams struct {
+	Since int64
+	Lim   int64
+}
+
+func (q *Queries) TelSpendUnpriced(ctx context.Context, arg TelSpendUnpricedParams) ([]TelSpend, error) {
+	rows, err := q.db.QueryContext(ctx, telSpendUnpriced, arg.Since, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TelSpend{}
+	for rows.Next() {
+		var i TelSpend
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.LineID,
+			&i.At,
+			&i.Cost,
+			&i.Currency,
+			&i.Estimated,
+			&i.RemoteID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

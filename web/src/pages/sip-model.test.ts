@@ -17,6 +17,7 @@ import {
   messagesFromInput,
   monthSpend,
   normalizePeer,
+  priceUnknownNames,
   policyValue,
   preview,
   providers,
@@ -24,6 +25,18 @@ import {
   shortLabel,
   validPeer,
 } from "./sip-model"
+
+function acc(account: string, priceUnknown: boolean) {
+  return {
+    account,
+    hasBalance: false,
+    balance: { micros: 0, currency: "" },
+    hasSpend: false,
+    monthSpend: { micros: 0, currency: "" },
+    checkedAt: 0,
+    priceUnknown,
+  }
+}
 
 describe("connect form", () => {
   test("zadarma and twilio need an account, telnyx a public key", () => {
@@ -148,11 +161,23 @@ describe("usage and limits", () => {
           hasSpend: true,
           monthSpend: { micros: 7_420_000, currency: "USD" },
           checkedAt: 1,
+          priceUnknown: false,
         },
       ],
     }
     expect(monthSpend(u, "en")).toBe("€0.05 · $7.42")
     expect(monthSpend({ spend: [], accounts: [] }, "en")).toBeUndefined()
+  })
+  test("services whose price is unknown", () => {
+    const accounts = [
+      { id: "a", name: "Twilio US" },
+      { id: "b", name: "Zadarma" },
+      { id: "c", name: "  " },
+    ]
+    const u = { accounts: [acc("a", true), acc("b", false), acc("c", true), acc("gone", true)] }
+    expect(priceUnknownNames(u, accounts)).toEqual(["Twilio US"])
+    expect(priceUnknownNames(undefined, accounts)).toEqual([])
+    expect(priceUnknownNames({ accounts: [] }, accounts)).toEqual([])
   })
   test("limit input", () => {
     expect(centsFromInput("")).toBe(0)

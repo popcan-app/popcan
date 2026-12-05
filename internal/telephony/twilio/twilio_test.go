@@ -2,6 +2,7 @@ package twilio_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -170,4 +171,40 @@ func FuzzWebhook(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte, sig string) {
 		_, _, _ = twilio.New("", nil).Webhook(t.Context(), telephony.Credentials{Account: sid, Secret: token}, telephony.Request{Method: http.MethodPost, URL: hook, Header: http.Header{"X-Twilio-Signature": {sig}}, Body: body}, time.Now())
 	})
+}
+
+func TestPriceLookup(t *testing.T) {
+	msg := "SM" + strings.Repeat("a", 32)
+	pending := "SM" + strings.Repeat("b", 32)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, _ := r.BasicAuth(); u != sid || p != token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/2010-04-01/Accounts/" + sid + "/Messages/" + msg + ".json":
+			_, _ = io.WriteString(w, `{"sid":"`+msg+`","price":"-0.00790","price_unit":"USD"}`)
+		case "/2010-04-01/Accounts/" + sid + "/Messages/" + pending + ".json":
+			_, _ = io.WriteString(w, `{"sid":"`+pending+`","price":null,"price_unit":"USD"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := twilio.New(srv.URL, srv.Client())
+	cred := telephony.Credentials{Account: sid, Secret: token}
+	if m, ok, err := p.Price(t.Context(), cred, msg); err != nil || !ok || m != (telephony.Money{Micros: 7_900, Currency: "USD"}) {
+		t.Fatalf("priced: %+v %v %v", m, ok, err)
+	}
+	if _, ok, err := p.Price(t.Context(), cred, pending); err != nil || ok {
+		t.Fatalf("not priced yet: %v %v", ok, err)
+	}
+	for _, bad := range []string{"", "../Balance", "SM123", "XX" + strings.Repeat("a", 32)} {
+		if _, _, err := p.Price(t.Context(), cred, bad); !errors.Is(err, telephony.ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if _, _, err := p.Price(t.Context(), telephony.Credentials{Account: sid, Secret: "wrong"}, msg); !errors.Is(err, telephony.ErrAuth) {
+		t.Fatal(err)
+	}
 }

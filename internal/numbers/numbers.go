@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ids"
@@ -25,21 +26,24 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("numbers: not found")
-	ErrInvalid     = errors.New("numbers: invalid input")
-	ErrFull        = errors.New("numbers: too many services")
-	ErrNoSMS       = errors.New("numbers: this line cannot send SMS")
-	ErrSend        = errors.New("numbers: the provider did not take the message")
-	ErrProvider    = errors.New("numbers: the provider refused the credentials")
-	ErrHookUnknown = errors.New("numbers: unknown hook")
-	ErrHookAuth    = errors.New("numbers: hook signature rejected")
-	ErrHookBad     = errors.New("numbers: malformed hook")
-	ErrForbidden   = errors.New("numbers: not allowed for this caller")
-	ErrPaused      = errors.New("numbers: the monthly spending limit is reached")
-	ErrRelease     = errors.New("numbers: the provider did not release the number")
-	ErrConfirm     = errors.New("numbers: the typed number does not match")
-	ErrNoAgent     = errors.New("numbers: the built-in agent is not available")
-	ErrDraft       = errors.New("numbers: the agent wrote no draft")
+	ErrNotFound     = errors.New("numbers: not found")
+	ErrInvalid      = errors.New("numbers: invalid input")
+	ErrFull         = errors.New("numbers: too many services")
+	ErrNoSMS        = errors.New("numbers: this line cannot send SMS")
+	ErrSend         = errors.New("numbers: the provider did not take the message")
+	ErrProvider     = errors.New("numbers: the provider refused the credentials")
+	ErrHookUnknown  = errors.New("numbers: unknown hook")
+	ErrHookAuth     = errors.New("numbers: hook signature rejected")
+	ErrHookBad      = errors.New("numbers: malformed hook")
+	ErrForbidden    = errors.New("numbers: not allowed for this caller")
+	ErrPaused       = errors.New("numbers: the monthly spending limit is reached")
+	ErrRelease      = errors.New("numbers: the provider did not release the number")
+	ErrConfirm      = errors.New("numbers: the typed number does not match")
+	ErrNoAgent      = errors.New("numbers: the built-in agent is not available")
+	ErrDraft        = errors.New("numbers: the agent wrote no draft")
+	ErrPriceUnknown = errors.New("numbers: the price of an SMS on this service is not known yet")
+	ErrPartial      = errors.New("numbers: only part of the message was sent")
+	ErrTooMany      = errors.New("numbers: too many messages wait for approval")
 )
 
 const (
@@ -142,6 +146,7 @@ type SmsMessage struct {
 	Lure      bool   `json:"lure"`
 	Blocked   bool   `json:"blocked"`
 	Source    string `json:"source" enum:"hook,poll,sent"`
+	Status    string `json:"status,omitempty" enum:"failed,partial"`
 	At        int64  `json:"at"`
 }
 
@@ -180,6 +185,7 @@ type Settings interface {
 
 type Approvals interface {
 	RequestApproval(ctx context.Context, r inbox.ApprovalRequest) (inbox.Ticket, error)
+	Post(ctx context.Context, m inbox.Message) (string, error)
 }
 
 type Drafter interface {
@@ -207,6 +213,7 @@ type Service struct {
 	now       func() time.Time
 	log       *slog.Logger
 	onNew     func(ctx context.Context, line string, codes int)
+	sendMu    sync.Mutex
 }
 
 func New(o Options) *Service {
@@ -332,9 +339,15 @@ func (s *Service) creds(ctx context.Context, r db.TelAccount) (telephony.Credent
 	}
 	c := telephony.Credentials{Account: r.Account, Secret: sec, Key: r.PublicKey}
 	if r.Provider == "vonage" {
-		c.Secret, c.Key, _ = strings.Cut(sec, "\n")
+		c.Secret, c.Key = splitVonage(sec)
 	}
 	return c, nil
+}
+
+func splitVonage(sec string) (secret, sigSecret string) {
+	secret, sigSecret, _ = strings.Cut(strings.ReplaceAll(sec, "\r", ""), "\n")
+	sigSecret, _, _ = strings.Cut(strings.TrimLeft(sigSecret, "\n"), "\n")
+	return strings.TrimSpace(secret), strings.TrimSpace(sigSecret)
 }
 
 func storedSecret(in NumbersAccountInput) string {
@@ -549,6 +562,10 @@ func (s *Service) line(ctx context.Context, id string) (NumbersLine, error) {
 }
 
 func (s *Service) ingest(ctx context.Context, line db.TelLine, m telephony.Message, source string) (bool, error) {
+	return s.ingestAs(ctx, line, m, source, "")
+}
+
+func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Message, source, status string) (bool, error) {
 	peer := m.From
 	if m.Direction == telephony.Out {
 		peer = m.To
@@ -587,7 +604,7 @@ func (s *Service) ingest(ctx context.Context, line db.TelLine, m telephony.Messa
 		n, err := q.TelMessageInsert(ctx, db.TelMessageInsertParams{
 			ID: ids.New("ts_"), ThreadID: tid, Direction: dir, Text: text, Code: code, Lure: b2i(lure),
 			RemoteID: textcap.Line(m.RemoteID, 64), Source: source, At: at.Unix(), CreatedAt: s.now().Unix(),
-			Cost: max(m.Cost.Micros, 0), Currency: telephony.Currency(m.Cost.Currency), Blocked: b2i(blocked),
+			Blocked: b2i(blocked), Status: status,
 		})
 		if err != nil {
 			return err
@@ -694,8 +711,11 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	if c.Direction == telephony.Out {
 		own, peer = c.From, c.To
 	}
-	line, ok := s.lineFor(ctx, account, telephony.Normalize(own))
-	if !ok {
+	var line db.TelLine
+	var ok bool
+	if n := telephony.Normalize(own); strings.HasPrefix(n, "+") {
+		line, ok = s.lineFor(ctx, account, n)
+	} else {
 		line, ok = s.onlyVoiceLine(ctx, account)
 	}
 	peer = telephony.Normalize(peer)
@@ -794,6 +814,8 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 		s.PollCalls(ctx, false)
 		s.RefreshBalances(ctx, false)
 		_ = s.st.Q.TelPendingPrune(ctx, s.now().Add(-pendingTTL).Unix())
+		s.BackfillPrices(ctx)
+		s.sweepSpend(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -870,7 +892,7 @@ func (s *Service) Thread(ctx context.Context, v Viewer, id string) (SmsThreadDet
 		d.LastText = ""
 	}
 	for _, m := range msgs {
-		sm := SmsMessage{ID: m.ID, Direction: m.Direction, Text: m.Text, Code: m.Code, Lure: m.Lure == 1, Blocked: m.Blocked == 1, Source: m.Source, At: m.At}
+		sm := SmsMessage{ID: m.ID, Direction: m.Direction, Text: m.Text, Code: m.Code, Lure: m.Lure == 1, Blocked: m.Blocked == 1, Source: m.Source, Status: m.Status, At: m.At}
 		if read == ReadCodes {
 			if m.Code == "" {
 				continue
@@ -935,8 +957,8 @@ func (s *Service) sendable(ctx context.Context, lineID, to, text string) (db.Tel
 	if !strings.HasPrefix(to, "+") || text == "" {
 		return db.TelLine{}, "", "", ErrInvalid
 	}
-	if s.paused(ctx) {
-		return db.TelLine{}, "", "", ErrPaused
+	if _, err := s.checkSpend(ctx, l.AccountID); err != nil {
+		return db.TelLine{}, "", "", err
 	}
 	return l, to, text, nil
 }
@@ -950,14 +972,29 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (d
 	if err != nil {
 		return db.TelThread{}, ErrSend
 	}
-	m, err := s.providers[a.Provider].Send(ctx, cred, l.Number, to, text)
+	spend, err := s.reserve(ctx, l)
 	if err != nil {
+		return db.TelThread{}, err
+	}
+	m, err := s.providers[a.Provider].Send(ctx, cred, l.Number, to, text)
+	partial := errors.Is(err, telephony.ErrPartial)
+	if err != nil && !partial {
+		_ = s.st.Q.TelSpendCancel(ctx, spend)
 		s.log.Warn("sms send failed", "line", l.ID, "error", errCode(err))
 		return db.TelThread{}, ErrSend
 	}
-	m.Direction, m.From, m.To, m.At = telephony.Out, l.Number, to, s.now()
-	if _, err := s.ingest(ctx, l, m, "sent"); err != nil {
+	s.settle(ctx, spend, m)
+	status := ""
+	if partial {
+		status = StatusPartial
+	}
+	m.Direction, m.From, m.To, m.At, m.Text = telephony.Out, l.Number, to, s.now(), text
+	if _, err := s.ingestAs(ctx, l, m, "sent", status); err != nil {
 		return db.TelThread{}, err
+	}
+	if partial {
+		s.log.Warn("sms partly sent", "line", l.ID, "spend", spend)
+		return db.TelThread{}, ErrPartial
 	}
 	s.log.Info("sms sent", "line", l.ID)
 	return s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: l.ID, Peer: to})

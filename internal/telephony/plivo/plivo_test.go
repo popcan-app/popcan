@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -182,4 +183,31 @@ func FuzzWebhook(f *testing.F) {
 		h := http.Header{"X-Plivo-Signature-V3": {sig}, "X-Plivo-Signature-V3-Nonce": {nonce}}
 		_, _, _ = plivo.New("", nil).Webhook(t.Context(), telephony.Credentials{Account: authID, Secret: authToken}, telephony.Request{Method: http.MethodPost, URL: u, Header: h, Body: body}, time.Unix(1_800_000_000, 0))
 	})
+}
+
+func TestPriceLookup(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/Account/" + authID + "/Message/0936ec98-7c4c-11e4-9bd8-22000afa12b9/":
+			_, _ = io.WriteString(w, `{"message_uuid":"0936ec98-7c4c-11e4-9bd8-22000afa12b9","total_amount":"0.00650","total_rate":"0.00650"}`)
+		case "/v1/Account/" + authID + "/Message/0936ec98-0000-11e4-9bd8-22000afa12b9/":
+			_, _ = io.WriteString(w, `{"total_amount":"0.00000"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := plivo.New(srv.URL, srv.Client())
+	cred := telephony.Credentials{Account: authID, Secret: authToken}
+	if m, ok, err := p.Price(t.Context(), cred, "0936ec98-7c4c-11e4-9bd8-22000afa12b9"); err != nil || !ok || m != (telephony.Money{Micros: 6_500, Currency: "USD"}) {
+		t.Fatalf("priced: %+v %v %v", m, ok, err)
+	}
+	if _, ok, err := p.Price(t.Context(), cred, "0936ec98-0000-11e4-9bd8-22000afa12b9"); err != nil || ok {
+		t.Fatalf("not rated yet: %v %v", ok, err)
+	}
+	for _, bad := range []string{"", "../../", "ABC", strings.Repeat("a", 65)} {
+		if _, _, err := p.Price(t.Context(), cred, bad); !errors.Is(err, telephony.ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
 }

@@ -132,7 +132,7 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	}
 	m := telephony.Message{From: telephony.Normalize(from), To: to, Text: text, At: time.Now(), Direction: telephony.Out}
 	if c, ok := telephony.ParseMoney(string(out.Cost), out.Currency); ok {
-		m.Cost = c
+		m.Cost = c.Abs()
 	}
 	return m, nil
 }
@@ -158,7 +158,7 @@ func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, now 
 	q := url.Values{"start": {start.Format(statTime)}, "end": {now.UTC().Format(statTime)}, "cost_only": {"1"}}
 	if err := p.call(ctx, cred, http.MethodGet, "/v1/statistics/", q, &spend); err == nil {
 		if m, ok := telephony.ParseMoney(string(spend.Cost), spend.Currency); ok {
-			out.MonthSpend, out.HasSpend = m, true
+			out.MonthSpend, out.HasSpend = m.Abs(), true
 		}
 	}
 	return out, nil

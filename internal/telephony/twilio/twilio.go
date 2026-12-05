@@ -146,12 +146,38 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 		return telephony.Message{}, err
 	}
 	m := telephony.Message{RemoteID: textcap.Line(out.SID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}
-	if out.Price != nil {
-		if c, ok := telephony.ParseMoney(*out.Price, out.PriceUnit); ok {
-			m.Cost = c
-		}
-	}
+	m.Cost, _ = price(out)
 	return m, nil
+}
+
+func price(m message) (telephony.Money, bool) {
+	if m.Price == nil {
+		return telephony.Money{}, false
+	}
+	c, ok := telephony.ParseMoney(*m.Price, m.PriceUnit)
+	if !ok || c.Currency == "" {
+		return telephony.Money{}, false
+	}
+	return c.Abs(), true
+}
+
+func validMessageSID(s string) bool {
+	if len(s) != 34 || (!strings.HasPrefix(s, "SM") && !strings.HasPrefix(s, "MM")) {
+		return false
+	}
+	return validSID("AC" + s[2:])
+}
+
+func (p *Provider) Price(ctx context.Context, cred telephony.Credentials, remoteID string) (telephony.Money, bool, error) {
+	if !validMessageSID(remoteID) {
+		return telephony.Money{}, false, telephony.ErrInvalid
+	}
+	var out message
+	if err := p.do(ctx, cred, http.MethodGet, p.accountPath(cred)+"/Messages/"+remoteID+".json", nil, &out); err != nil {
+		return telephony.Money{}, false, err
+	}
+	c, ok := price(out)
+	return c, ok, nil
 }
 
 type call struct {
@@ -240,7 +266,7 @@ func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ ti
 	}
 	if err := p.do(ctx, cred, http.MethodGet, p.accountPath(cred)+"/Usage/Records/ThisMonth.json?Category=totalprice", nil, &use); err == nil && len(use.Records) > 0 {
 		if m, ok := telephony.ParseMoney(use.Records[0].Price, use.Records[0].PriceUnit); ok {
-			out.MonthSpend, out.HasSpend = m, true
+			out.MonthSpend, out.HasSpend = m.Abs(), true
 		}
 	}
 	return out, nil

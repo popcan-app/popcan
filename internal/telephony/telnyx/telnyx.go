@@ -107,23 +107,48 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	}
 	var out struct {
 		Data struct {
-			ID   string `json:"id"`
-			Cost *struct {
-				Amount   string `json:"amount"`
-				Currency string `json:"currency"`
-			} `json:"cost"`
+			ID   string  `json:"id"`
+			Cost *amount `json:"cost"`
 		} `json:"data"`
 	}
 	if err := p.do(ctx, cred, http.MethodPost, "/v2/messages", map[string]string{"from": from, "to": to, "text": text}, &out); err != nil {
 		return telephony.Message{}, err
 	}
 	m := telephony.Message{RemoteID: textcap.Line(out.Data.ID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}
-	if out.Data.Cost != nil {
-		if c, ok := telephony.ParseMoney(out.Data.Cost.Amount, out.Data.Cost.Currency); ok {
-			m.Cost = c
-		}
-	}
+	m.Cost, _ = cost(out.Data.Cost)
 	return m, nil
+}
+
+type amount struct {
+	Amount   string `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+func cost(a *amount) (telephony.Money, bool) {
+	if a == nil {
+		return telephony.Money{}, false
+	}
+	c, ok := telephony.ParseMoney(a.Amount, a.Currency)
+	if !ok || c.Currency == "" {
+		return telephony.Money{}, false
+	}
+	return c.Abs(), true
+}
+
+func (p *Provider) Price(ctx context.Context, cred telephony.Credentials, remoteID string) (telephony.Money, bool, error) {
+	if !validID(remoteID) {
+		return telephony.Money{}, false, telephony.ErrInvalid
+	}
+	var out struct {
+		Data struct {
+			Cost *amount `json:"cost"`
+		} `json:"data"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, "/v2/messages/"+remoteID, nil, &out); err != nil {
+		return telephony.Money{}, false, err
+	}
+	c, ok := cost(out.Data.Cost)
+	return c, ok, nil
 }
 
 func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ time.Time) (telephony.Balance, error) {

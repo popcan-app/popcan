@@ -7496,6 +7496,9 @@
           },
           "monthSpend": {
             "$ref": "#/components/schemas/NumbersMoney"
+          },
+          "priceUnknown": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7504,7 +7507,8 @@
           "balance",
           "hasSpend",
           "monthSpend",
-          "checkedAt"
+          "checkedAt",
+          "priceUnknown"
         ],
         "type": "object"
       },
@@ -9022,6 +9026,13 @@
               "hook",
               "poll",
               "sent"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "failed",
+              "partial"
             ],
             "type": "string"
           },

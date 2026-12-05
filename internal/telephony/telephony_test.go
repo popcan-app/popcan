@@ -45,7 +45,16 @@ func TestParseMoney(t *testing.T) {
 		ok      bool
 	}{
 		{"7.42", "usd", Money{7_420_000, "USD"}, true},
-		{"-0.00750", "USD", Money{7_500, "USD"}, true},
+		{"-0.00750", "USD", Money{-7_500, "USD"}, true},
+		{"-3.20", "USD", Money{-3_200_000, "USD"}, true},
+		{"-0.5", "EUR", Money{-500_000, "EUR"}, true},
+		{"+1", "USD", Money{1_000_000, "USD"}, true},
+		{" -12.5 ", "usd", Money{-12_500_000, "USD"}, true},
+		{"-", "USD", Money{}, false},
+		{"--1", "USD", Money{}, false},
+		{"+-1", "USD", Money{}, false},
+		{"1-", "USD", Money{}, false},
+		{"garbage", "USD", Money{}, false},
 		{"0.0333000012", "EUR", Money{33_300, "EUR"}, true},
 		{"12", "", Money{12_000_000, ""}, true},
 		{".5", "dollars", Money{500_000, ""}, true},
@@ -60,6 +69,15 @@ func TestParseMoney(t *testing.T) {
 		if ok != c.ok || got != c.want {
 			t.Errorf("ParseMoney(%q, %q) = %+v %v", c.in, c.cur, got, ok)
 		}
+	}
+}
+
+func TestMoneyAbs(t *testing.T) {
+	if got := (Money{-7_500, "USD"}).Abs(); got != (Money{7_500, "USD"}) {
+		t.Fatal(got)
+	}
+	if got := (Money{3, ""}).Abs(); got != (Money{3, ""}) {
+		t.Fatal(got)
 	}
 }
 
@@ -90,7 +108,7 @@ func FuzzParseMoney(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if m, ok := ParseMoney(s, "usd"); ok && (m.Micros < 0 || m.Micros > maxMoney) {
+		if m, ok := ParseMoney(s, "usd"); ok && (m.Micros < -maxMoney || m.Micros > maxMoney || m.Abs().Micros < 0) {
 			t.Fatalf("out of range: %d", m.Micros)
 		}
 	})

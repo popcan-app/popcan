@@ -285,16 +285,33 @@ func TestSendPolicyNeverAndReplies(t *testing.T) {
 
 func TestSpendingLimit(t *testing.T) {
 	e := setup(t)
-	_, line := connectTwilio(t, e)
+	acc, line := connectTwilio(t, e)
 	ctx := context.Background()
 	e.set.set(KeyStopAtCents, "2")
-	for i := range 2 {
+	if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}); !errors.Is(err, ErrPriceUnknown) {
+		t.Fatalf("a money limit with no known price must refuse: %v", err)
+	}
+	if c, b := e.a.Do(http.MethodPost, "/api/v1/numbers/send", `{"line":"`+line.ID+`","to":"+15550142","text":"x"}`); c != 409 || !strings.Contains(b, "message limit") {
+		t.Fatalf("api %d %s", c, b)
+	}
+	if u, _ := e.svc.Usage(ctx); len(u.Accounts) != 1 || u.Accounts[0].Account != acc.ID || !u.Accounts[0].PriceUnknown {
+		t.Fatalf("price unknown not flagged %+v", u.Accounts)
+	}
+	if e.sentCount() != 0 {
+		t.Fatal("sent with an unenforceable money limit")
+	}
+	e.set.set(KeyStopAtCents, "0")
+	if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.set(KeyStopAtCents, "2")
+	for i := range 1 {
 		if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}); err != nil {
 			t.Fatalf("send %d: %v", i, err)
 		}
 	}
 	u, err := e.svc.Usage(ctx)
-	if err != nil || u.Sent != 2 || len(u.Spend) != 1 || u.Spend[0].Micros != 15_800 || u.Spend[0].Currency != "USD" || u.Paused {
+	if err != nil || u.Sent != 2 || len(u.Spend) != 1 || u.Spend[0].Micros != 15_800 || u.Spend[0].Currency != "USD" || u.Paused || u.Accounts[0].PriceUnknown {
 		t.Fatalf("usage %+v %v", u, err)
 	}
 	if len(u.Lines) != 1 || u.Lines[0].Line != line.ID || u.Lines[0].Sent != 2 {
@@ -455,6 +472,9 @@ func TestCallHistory(t *testing.T) {
 		{"sid": "CA2", "from": "+15550101", "to": "+15550199", "status": "completed", "direction": "outbound-api", "start_time": at, "duration": "48"},
 		{"sid": "CA3", "from": "+15550188", "to": "+15550999", "status": "completed", "direction": "inbound", "start_time": at, "duration": "5"},
 		{"sid": "CA4", "from": "+15550188", "to": "+15550101", "status": "weird", "direction": "inbound", "start_time": at, "duration": "99999999"},
+		{"sid": "CA5", "from": "+15550177", "to": "", "status": "completed", "direction": "inbound", "start_time": at, "duration": "7"},
+		{"sid": "CA6", "from": "104", "to": "+15550166", "status": "completed", "direction": "outbound-api", "start_time": at, "duration": "9"},
+		{"sid": "CA7", "from": "+15550102", "to": "+15550166", "status": "completed", "direction": "outbound-api", "start_time": at, "duration": "11"},
 	}
 	e.svc.PollCalls(ctx, true)
 	e.svc.PollCalls(ctx, true)
@@ -465,7 +485,7 @@ func TestCallHistory(t *testing.T) {
 		Items []NumbersCall `json:"items"`
 	}
 	_ = json.Unmarshal([]byte(b), &out)
-	if c != 200 || len(out.Items) != 4 {
+	if c != 200 || len(out.Items) != 5 || strings.Contains(b, `"duration":5,`) || strings.Contains(b, `"duration":11,`) {
 		t.Fatalf("calls %d %s", c, b)
 	}
 	by := map[string]NumbersCall{}
@@ -477,6 +497,9 @@ func TestCallHistory(t *testing.T) {
 	}
 	if by["+15550142in"].Status != "missed" || by["+15550199out"].Duration != 48 || by["+15550199out"].Status != "completed" {
 		t.Fatalf("calls %+v", by)
+	}
+	if by["+15550177in"].Duration != 7 || by["+15550166out"].Duration != 9 {
+		t.Fatalf("a call without a number did not fall back to the only voice line %+v", by)
 	}
 	if x := by["+15550188in"]; !x.Blocked || x.Status == "weird" || x.Duration > 86400 {
 		t.Fatalf("hostile call %+v", x)

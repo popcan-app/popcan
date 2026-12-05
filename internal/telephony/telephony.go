@@ -19,6 +19,7 @@ var (
 	ErrSignature   = errors.New("telephony: bad webhook signature")
 	ErrMalformed   = errors.New("telephony: malformed webhook")
 	ErrInvalid     = errors.New("telephony: invalid input")
+	ErrPartial     = errors.New("telephony: only part of the message was sent")
 )
 
 type Capability string
@@ -60,6 +61,13 @@ type Message struct {
 type Money struct {
 	Micros   int64
 	Currency string
+}
+
+func (m Money) Abs() Money {
+	if m.Micros < 0 {
+		m.Micros = -m.Micros
+	}
+	return m
 }
 
 type Balance struct {
@@ -126,6 +134,10 @@ type Releaser interface {
 	Release(ctx context.Context, cred Credentials, n Number) error
 }
 
+type PriceLookup interface {
+	Price(ctx context.Context, cred Credentials, remoteID string) (Money, bool, error)
+}
+
 type Accountant interface {
 	Balance(ctx context.Context, cred Credentials, now time.Time) (Balance, error)
 }
@@ -139,7 +151,10 @@ const (
 
 func ParseMoney(s, currency string) (Money, bool) {
 	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, "-")
+	neg := strings.HasPrefix(s, "-")
+	if neg || strings.HasPrefix(s, "+") {
+		s = s[1:]
+	}
 	if s == "" || len(s) > 32 {
 		return Money{}, false
 	}
@@ -165,6 +180,9 @@ func ParseMoney(s, currency string) (Money, bool) {
 		}
 		micros += int64(r-'0') * scale
 		scale /= 10
+	}
+	if neg {
+		micros = -micros
 	}
 	return Money{Micros: micros, Currency: Currency(currency)}, true
 }

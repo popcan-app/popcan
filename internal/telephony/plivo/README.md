@@ -3,7 +3,8 @@
 Plivo (`api.plivo.com/v1/Account/{auth_id}/`). Credentials: `Account` is the Auth ID (10–40 upper-case letters and digits), `Secret` the Auth Token, which is also the webhook signing key. Requests use HTTP basic auth.
 
 - `Numbers`: `GET Number/` (20 a page, at most 10 pages); `sms_enabled` and `voice_enabled` give the capabilities.
-- `Send`: `POST Message/` with JSON `src`, `dst` (digits without `+`) and `text`; the first `message_uuid` is the remote id. Plivo returns no price when it queues a message, so the cost is zero.
+- `Send`: `POST Message/` with JSON `src`, `dst` (digits without `+`) and `text`; the first `message_uuid` is the remote id. Plivo returns no price when it queues a message, so the cost is missing.
+- `Price`: `GET Message/{message_uuid}/`; `total_amount` in USD once it is above zero (Plivo shows zero until the message is rated).
 - `Calls`: `GET Call/?end_time__gte=<since>` (completed calls only, 20 a page, at most 10 pages). `initiation_time` is the start; a call with an `answer_time` is completed, a `hangup_cause_name` with "busy" is busy, an unanswered inbound call is missed, an outbound one missed on "no answer"/"cancel" and failed otherwise.
 - `Balance`: `GET /` (the account), `cash_credits` in USD. No month spend.
 - `Release`: `DELETE Number/{number}/`.

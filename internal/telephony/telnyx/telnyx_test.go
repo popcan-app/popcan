@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -125,4 +126,29 @@ func FuzzWebhook(f *testing.F) {
 		h := http.Header{"Telnyx-Signature-Ed25519": {sig}, "Telnyx-Timestamp": {ts}}
 		_, _, _ = telnyx.New("", nil).Webhook(t.Context(), telephony.Credentials{Key: pubB64}, telephony.Request{Method: http.MethodPost, Header: h, Body: body}, time.Unix(1_800_000_000, 0))
 	})
+}
+
+func TestPriceLookup(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/messages/msg-1":
+			_, _ = io.WriteString(w, `{"data":{"id":"msg-1","cost":{"amount":"0.0040","currency":"USD"}}}`)
+		case "/v2/messages/msg-2":
+			_, _ = io.WriteString(w, `{"data":{"id":"msg-2","cost":null}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := telnyx.New(srv.URL, srv.Client())
+	cred := telephony.Credentials{Secret: apiKey}
+	if m, ok, err := p.Price(t.Context(), cred, "msg-1"); err != nil || !ok || m != (telephony.Money{Micros: 4_000, Currency: "USD"}) {
+		t.Fatalf("priced: %+v %v %v", m, ok, err)
+	}
+	if _, ok, err := p.Price(t.Context(), cred, "msg-2"); err != nil || ok {
+		t.Fatalf("not priced: %v %v", ok, err)
+	}
+	if _, _, err := p.Price(t.Context(), cred, "../balance"); !errors.Is(err, telephony.ErrInvalid) {
+		t.Fatal(err)
+	}
 }
