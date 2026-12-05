@@ -1,0 +1,181 @@
+package filesapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+const contentPath = "/api/v1/devices/{id}/files/content"
+
+type Uploaded struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+func Attachment(name string) string {
+	var ascii strings.Builder
+	for i := 0; i < len(name) && ascii.Len() < 150; i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' {
+			ascii.WriteByte(c)
+		} else {
+			ascii.WriteByte('_')
+		}
+	}
+	fallback := strings.Trim(ascii.String(), "._")
+	if fallback == "" {
+		fallback = "download"
+	}
+	var enc strings.Builder
+	for i := 0; i < len(name) && i < deviceapi.MaxNameLen; i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strings.IndexByte("!#$&+-.^_`|~", c) >= 0 {
+			enc.WriteByte(c)
+		} else {
+			enc.WriteString("%" + strings.ToUpper(strconv.FormatUint(uint64(c)>>4, 16)+strconv.FormatUint(uint64(c)&15, 16)))
+		}
+	}
+	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + enc.String()
+}
+
+func (h *Handler) open(ctx context.Context, id string) (io.ReadWriteCloser, error) {
+	if err := h.do(ctx, id, func(context.Context, *deviceapi.Client) error { return nil }); err != nil {
+		return nil, err
+	}
+	return h.f.Socket(ctx, id, socketName)
+}
+
+func (h *Handler) registerContent(s *api.Server) {
+	dl := op("files-download", http.MethodGet, contentPath, "Download a file as an attachment", ScopeRead)
+	dl.Responses = map[string]*huma.Response{"200": {Description: "File bytes, always application/octet-stream", Content: map[string]*huma.MediaType{"application/octet-stream": {}}}}
+	api.Register(s, dl, func(ctx context.Context, in *struct {
+		PathQuery
+		Size int64 `query:"size" minimum:"0" doc:"Read at most this many bytes from the start (0: the whole file)"`
+	},
+	) (*huma.StreamResponse, error) {
+		p, err := cleanItem(in.Path)
+		if err != nil {
+			return nil, Err(err)
+		}
+		if !h.acquire() {
+			return nil, huma.Error503ServiceUnavailable("too many transfers")
+		}
+		conn, err := h.open(ctx, in.ID)
+		if err != nil {
+			h.release()
+			return nil, Err(err)
+		}
+		info, body, err := deviceapi.ReadFile(ctx, conn, deviceapi.FileRead{Path: p, Size: in.Size})
+		if err != nil {
+			_ = conn.Close()
+			h.release()
+			return nil, Err(err)
+		}
+		_, name := deviceapi.SplitPath(p)
+		return &huma.StreamResponse{Body: func(hc huma.Context) {
+			defer h.release()
+			defer conn.Close()
+			hc.SetHeader("Content-Type", "application/octet-stream")
+			hc.SetHeader("Content-Length", strconv.FormatInt(info.Size, 10))
+			hc.SetHeader("Content-Disposition", Attachment(name))
+			hc.SetHeader("X-Content-Type-Options", "nosniff")
+			hc.SetHeader("Content-Security-Policy", "sandbox; default-src 'none'")
+			hc.SetHeader("Cache-Control", "no-store")
+			hc.SetStatus(http.StatusOK)
+			_, _ = io.Copy(hc.BodyWriter(), body)
+		}}, nil
+	})
+
+	up := op("files-upload", http.MethodPut, contentPath, "Upload a file; the body is the raw bytes and Content-Length is required", ScopeWrite)
+	up.Parameters = []*huma.Param{
+		{Name: "id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Pattern: "^[a-z][a-z0-9]{1,31}$"}},
+		{Name: "path", In: "query", Required: true, Schema: &huma.Schema{Type: "string", MaxLength: new(4096)}},
+		{Name: "overwrite", In: "query", Schema: &huma.Schema{Type: "boolean"}},
+	}
+	up.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/octet-stream": {}}}
+	up.Responses = map[string]*huma.Response{"200": {Description: "Stored", Content: map[string]*huma.MediaType{"application/json": {Schema: s.API.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[Uploaded](), true, "")}}}}
+	s.API.OpenAPI().AddOperation(&up)
+	s.Mux.Handle("PUT "+contentPath, s.Raw(ScopeWrite, h.upload))
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	msg := "internal error"
+	if se, ok := errors.AsType[huma.StatusError](Err(err)); ok {
+		status, msg = se.GetStatus(), se.Error()
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": status, "title": http.StatusText(status), "detail": msg})
+}
+
+func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !devices.ValidID(id) {
+		writeErr(w, huma.Error404NotFound("device not found"))
+		return
+	}
+	q := r.URL.Query()
+	p, err := cleanItem(q.Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	overwrite := q.Get("overwrite") == "true"
+	if r.ContentLength < 0 {
+		writeErr(w, huma.Error411LengthRequired("Content-Length is required"))
+		return
+	}
+	if r.ContentLength > h.o.MaxUpload {
+		writeErr(w, huma.Error413RequestEntityTooLarge("file too large"))
+		return
+	}
+	if !h.acquire() {
+		writeErr(w, huma.Error503ServiceUnavailable("too many transfers"))
+		return
+	}
+	defer h.release()
+	ctx := r.Context()
+	if err := h.do(ctx, id, func(ctx context.Context, c *deviceapi.Client) error {
+		fi, err := c.StatFile(ctx, p)
+		switch {
+		case err == nil && fi.Type == deviceapi.FileTypeDir:
+			return huma.Error409Conflict("a folder is at this path")
+		case err == nil && !overwrite:
+			return huma.Error409Conflict("a file is at this path")
+		case err != nil && deviceapi.Code(err) != "not_found":
+			return err
+		}
+		return nil
+	}); err != nil {
+		writeErr(w, err)
+		return
+	}
+	conn, err := h.f.Socket(ctx, id, socketName)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer conn.Close()
+	body := http.MaxBytesReader(w, r.Body, r.ContentLength)
+	res, err := deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: r.ContentLength}, body)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(Uploaded{Path: res.Path, Size: res.Size, SHA256: res.SHA256})
+}

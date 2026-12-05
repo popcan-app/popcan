@@ -215,55 +215,55 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: GridOfPhotos |  |  | planned |
-| story: DeviceDownloads |  |  | planned |
-| story: AsleepDevice |  |  | planned |
-| story: EmptyFolder |  |  | planned |
-| story: Loading |  |  | planned |
-| story: MoveDialog |  |  | planned |
-| story: CopyWithConflicts |  |  | planned |
-| story: UploadFiles |  |  | planned |
-| story: NewFolder |  |  | planned |
-| story: RenameItem |  |  | planned |
-| story: DeleteItems |  |  | planned |
-| control: Breadcrumbs.onNavigate |  |  | planned |
-| control: BulkBar.onClear |  |  | planned |
-| control: BulkBar.onCopy |  |  | planned |
-| control: BulkBar.onDelete |  |  | planned |
-| control: BulkBar.onDownload |  |  | planned |
-| control: BulkBar.onMove |  |  | planned |
-| control: CopyMoveDialog.onConfirm |  |  | planned |
-| control: CopyMoveDialog.onConflictPolicyChange |  |  | planned |
-| control: CopyMoveDialog.onDestinationChange |  |  | planned |
-| control: CopyMoveDialog.onOpenChange |  |  | planned |
-| control: DeleteFilesDialog.onConfirm |  |  | planned |
-| control: DeleteFilesDialog.onOpenChange |  |  | planned |
-| control: FileActionsMenu.onAction |  |  | planned |
-| control: FileBrowser.onAction: Files |  |  | planned |
-| control: FileBrowser.onCheckedIdsChange: Files |  |  | planned |
-| control: FileBrowser.onOpen: Files |  |  | planned |
-| control: FileBrowser.onSelect: Files |  |  | planned |
-| control: FilePreview.onCopyTo |  |  | planned |
-| control: FilePreview.onDownload |  |  | planned |
-| control: FilePreview.onOpen |  |  | planned |
-| control: FilesInspector.onAction |  |  | planned |
-| control: FilesInspector.onOpenFolder |  |  | planned |
-| control: FilesInspector.onSaveText |  |  | planned |
-| control: FilesInspector.onTransfer |  |  | planned |
-| control: FilesTransfer.onClose |  |  | planned |
-| control: FilesTransfer.onDone |  |  | planned |
-| control: Input.onChange: Find in folder |  |  | planned |
-| control: NewFolderDialog.onCreate |  |  | planned |
-| control: NewFolderDialog.onOpenChange |  |  | planned |
-| control: RenameDialog.onOpenChange |  |  | planned |
-| control: RenameDialog.onRename |  |  | planned |
-| control: SegmentedControl.onValueChange: View |  |  | planned |
-| control: StorageTree.onSelect: Storage |  |  | planned |
-| control: UploadDialog.onCancel |  |  | planned |
-| control: UploadDialog.onDone |  |  | planned |
-| control: UploadDialog.onRemove |  |  | planned |
-| control: UploadDialog.onUpload |  |  | planned |
+| story: Default | /files | devices-list, files-list, files-download | partial |
+| story: GridOfPhotos | /files | files-list, files-download | partial |
+| story: DeviceDownloads | /files | files-list, files-download | partial |
+| story: AsleepDevice | /files | devices-list | partial |
+| story: EmptyFolder | /files | files-list | done |
+| story: Loading | /files | files-list | done |
+| story: MoveDialog | /files | files-transfer, files-list | done |
+| story: CopyWithConflicts | /files | files-transfer, files-list | partial |
+| story: UploadFiles | /files | files-upload | done |
+| story: NewFolder | /files | files-mkdir | done |
+| story: RenameItem | /files | files-rename | done |
+| story: DeleteItems | /files | files-delete | done |
+| control: Breadcrumbs.onNavigate | /files | files-list | done |
+| control: BulkBar.onClear | /files | client | done |
+| control: BulkBar.onCopy | /files | files-transfer | done |
+| control: BulkBar.onDelete | /files | files-delete | done |
+| control: BulkBar.onDownload | /files | files-download | partial |
+| control: BulkBar.onMove | /files | files-transfer | done |
+| control: CopyMoveDialog.onConfirm | /files | files-transfer | done |
+| control: CopyMoveDialog.onConflictPolicyChange | /files | files-transfer | done |
+| control: CopyMoveDialog.onDestinationChange | /files | files-list | partial |
+| control: CopyMoveDialog.onOpenChange | /files | client | done |
+| control: DeleteFilesDialog.onConfirm | /files | files-delete | done |
+| control: DeleteFilesDialog.onOpenChange | /files | client | done |
+| control: FileActionsMenu.onAction | /files | files-rename, files-transfer, files-delete | done |
+| control: FileBrowser.onAction: Files | /files | files-download, files-rename, files-transfer, files-delete | done |
+| control: FileBrowser.onCheckedIdsChange: Files | /files | client | done |
+| control: FileBrowser.onOpen: Files | /files | files-list | done |
+| control: FileBrowser.onSelect: Files | /files | files-download | done |
+| control: FilePreview.onCopyTo | /files | files-transfer | done |
+| control: FilePreview.onDownload | /files | files-download | done |
+| control: FilePreview.onOpen | /files | files-list | done |
+| control: FilesInspector.onAction | /files | files-rename, files-transfer, files-delete | done |
+| control: FilesInspector.onOpenFolder | /files | files-list | done |
+| control: FilesInspector.onSaveText | /files | files-upload | done |
+| control: FilesInspector.onTransfer | /files | files-transfer | done |
+| control: FilesTransfer.onClose | /files | client | done |
+| control: FilesTransfer.onDone | /files | files-transfer | done |
+| control: Input.onChange: Find in folder | /files | client | done |
+| control: NewFolderDialog.onCreate | /files | files-mkdir | done |
+| control: NewFolderDialog.onOpenChange | /files | client | done |
+| control: RenameDialog.onOpenChange | /files | client | done |
+| control: RenameDialog.onRename | /files | files-rename | done |
+| control: SegmentedControl.onValueChange: View | /files | client | done |
+| control: StorageTree.onSelect: Storage | /files | devices-list, files-list | done |
+| control: UploadDialog.onCancel | /files | client | done |
+| control: UploadDialog.onDone | /files | client | done |
+| control: UploadDialog.onRemove | /files | client | done |
+| control: UploadDialog.onUpload | /files | files-upload | done |
 
 ## Pages/Overview
 
