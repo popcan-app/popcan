@@ -104,6 +104,19 @@ type CalendarEvent struct {
 	UpdatedAt int64
 }
 
+type Code struct {
+	ID        string
+	Code      string
+	Source    string
+	Ref       string
+	Sender    string
+	App       string
+	DeviceID  string
+	Device    string
+	At        int64
+	ExpiresAt int64
+}
+
 type Contact struct {
 	ID        string
 	Name      string
@@ -259,6 +272,47 @@ type MailAccount struct {
 	LastUid      int64
 	CreatedAt    int64
 	UpdatedAt    int64
+	SendAs       string
+}
+
+type MailAlias struct {
+	ID          string
+	Address     string
+	Site        string
+	SiteDomain  string
+	Note        string
+	Creator     string
+	CreatorKind string
+	Enabled     int64
+	Mails       int64
+	Blocked     int64
+	LastAt      int64
+	CreatedAt   int64
+}
+
+type MailAliasSender struct {
+	AliasID string
+	Domain  string
+	Mails   int64
+}
+
+type MailBlocked struct {
+	Sender    string
+	Hits      int64
+	CreatedAt int64
+}
+
+type MailDrop struct {
+	Day     int64
+	Blocked int64
+}
+
+type MailFolder struct {
+	AccountID   string
+	Folder      string
+	Target      string
+	UidValidity int64
+	LastUid     int64
 }
 
 type MailMessage struct {
@@ -286,6 +340,22 @@ type MailMessage struct {
 	Raw         []byte
 	At          int64
 	CreatedAt   int64
+	AliasID     string
+	Leak        int64
+	Receipt     int64
+	Images      string
+}
+
+type MailOutbox struct {
+	ID        string
+	AccountID string
+	Draft     string
+	TokenID   string
+	Status    string
+	Approval  string
+	SentID    string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type NetworkConfig struct {

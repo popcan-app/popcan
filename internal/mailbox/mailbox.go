@@ -63,3 +63,30 @@ type Fetcher interface {
 type Sender interface {
 	Send(ctx context.Context, srv Server, from string, to []string, raw []byte) error
 }
+
+type Role string
+
+const (
+	RoleNone    Role = ""
+	RoleInbox   Role = "inbox"
+	RoleSent    Role = "sent"
+	RoleArchive Role = "archive"
+	RoleTrash   Role = "trash"
+	RoleJunk    Role = "junk"
+	RoleDrafts  Role = "drafts"
+)
+
+const MaxFolders = 500
+
+type Folder struct {
+	Name string
+	Role Role
+}
+
+type Lister interface {
+	Folders(ctx context.Context, srv Server) ([]Folder, error)
+}
+
+type Watcher interface {
+	Watch(ctx context.Context, srv Server, folder string, changed func()) error
+}

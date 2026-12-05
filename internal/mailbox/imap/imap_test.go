@@ -17,6 +17,14 @@ func TestConformance(t *testing.T) {
 	})
 }
 
+func TestListerConformance(t *testing.T) {
+	mailboxtest.RunLister(t, func(t *testing.T) mailboxtest.ListerEnv {
+		s, add := mailboxtest.IMAPServerFolders(t, "alex", "secret")
+		f := imap.New(imap.Options{Timeout: 5 * time.Second})
+		return mailboxtest.ListerEnv{Lister: f, Watcher: f, Server: s, Append: add}
+	})
+}
+
 func TestSkipsOversize(t *testing.T) {
 	s, add := mailboxtest.IMAPServer(t, "alex", "secret")
 	add(append([]byte("Subject: big\r\n\r\n"), make([]byte, 8<<20+10)...))

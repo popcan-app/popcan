@@ -1,9 +1,14 @@
 package mailparse
 
 import (
+	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var blockTags = map[string]bool{
@@ -66,4 +71,75 @@ func tidy(s string) string {
 		out = append(out, l)
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+const (
+	MaxImages   = 20
+	maxImageURL = 2048
+)
+
+func HTMLImages(src string) []string {
+	if len(src) > maxPartRead {
+		src = src[:maxPartRead]
+	}
+	z := html.NewTokenizer(strings.NewReader(src))
+	var out []string
+	for len(out) < MaxImages {
+		switch z.Next() {
+		case html.ErrorToken:
+			return out
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, more := z.TagName()
+			if string(name) != "img" || !more {
+				continue
+			}
+			var link string
+			pixel := 0
+			for {
+				k, v, next := z.TagAttr()
+				switch string(k) {
+				case "src":
+					link = string(v)
+				case "width", "height":
+					if n := strings.TrimSpace(strings.TrimSuffix(string(v), "px")); n == "0" || n == "1" {
+						pixel++
+					}
+				}
+				if !next {
+					break
+				}
+			}
+			if pixel > 0 {
+				continue
+			}
+			if u := ImageURL(link); u != "" && !slices.Contains(out, u) {
+				out = append(out, u)
+			}
+		}
+	}
+	return out
+}
+
+func ImageURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > maxImageURL || !textcap.Valid(raw, maxImageURL) {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return ""
+	}
+	u.Fragment = ""
+	return u.String()
+}
+
+func SniffImage(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	switch ct := http.DetectContentType(b); ct {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return ct
+	}
+	return ""
 }
