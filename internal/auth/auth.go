@@ -67,9 +67,15 @@ type RP struct {
 	Origin string
 }
 
+type Policy interface {
+	SessionTTL(ctx context.Context) time.Duration
+	TokenMaxAge(ctx context.Context) time.Duration
+}
+
 type Service struct {
-	q   *db.Queries
-	now func() time.Time
+	q      *db.Queries
+	now    func() time.Time
+	policy Policy
 
 	mu       sync.Mutex
 	ceremony map[string]ceremony
@@ -84,6 +90,24 @@ type ceremony struct {
 
 func New(q *db.Queries, now func() time.Time) *Service {
 	return &Service{q: q, now: now, ceremony: map[string]ceremony{}}
+}
+
+func (s *Service) SetPolicy(p Policy) { s.policy = p }
+
+func (s *Service) SessionTTL(ctx context.Context) time.Duration {
+	if s.policy != nil {
+		if d := s.policy.SessionTTL(ctx); d > 0 {
+			return d
+		}
+	}
+	return sessionTTL
+}
+
+func (s *Service) TokenMaxAge(ctx context.Context) time.Duration {
+	if s.policy != nil {
+		return s.policy.TokenMaxAge(ctx)
+	}
+	return 0
 }
 
 type State struct {
@@ -233,7 +257,7 @@ func (s *Service) newSession(ctx context.Context, ua string) (string, error) {
 	}
 	now := s.now()
 	_ = s.q.DeleteExpiredSessions(ctx, now.Unix())
-	err = s.q.CreateSession(ctx, db.CreateSessionParams{TokenHash: HashToken(t), CreatedAt: now.Unix(), ExpiresAt: now.Add(sessionTTL).Unix(), UserAgent: ua})
+	err = s.q.CreateSession(ctx, db.CreateSessionParams{TokenHash: HashToken(t), CreatedAt: now.Unix(), ExpiresAt: now.Add(s.SessionTTL(ctx)).Unix(), UserAgent: ua})
 	return t, err
 }
 
@@ -251,7 +275,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{Kind: "owner"}, nil
 	case strings.HasPrefix(token, APIPrefix):
 		t, err := s.q.GetAPITokenByHash(ctx, HashToken(token))
-		if err != nil {
+		if err != nil || (t.ExpiresAt.Valid && t.ExpiresAt.Int64 <= s.now().Unix()) {
 			return Principal{}, ErrUnauthorized
 		}
 		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
@@ -263,6 +287,24 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 }
 
 func (s *Service) CreateAPIToken(ctx context.Context, name string, scopes []string) (id, token string, err error) {
+	return s.createAPIToken(ctx, name, scopes, 0)
+}
+
+func (s *Service) CreateOwnerToken(ctx context.Context, name string, scopes []string, ttl time.Duration) (id, token string, expires time.Time, err error) {
+	if ttl < 0 {
+		return "", "", time.Time{}, ErrBadToken
+	}
+	if max := s.TokenMaxAge(ctx); max > 0 && (ttl == 0 || ttl > max) {
+		ttl = max
+	}
+	if ttl > 0 {
+		expires = s.now().Add(ttl)
+	}
+	id, token, err = s.createAPIToken(ctx, name, scopes, ttl)
+	return id, token, expires, err
+}
+
+func (s *Service) createAPIToken(ctx context.Context, name string, scopes []string, ttl time.Duration) (id, token string, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > maxTokenName || len(scopes) == 0 || len(scopes) > 64 {
 		return "", "", ErrBadToken
@@ -273,7 +315,11 @@ func (s *Service) CreateAPIToken(ctx context.Context, name string, scopes []stri
 	}
 	id = "tok_" + HashToken(token)[:12]
 	sc, _ := json.Marshal(scopes)
-	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix()})
+	var exp sql.NullInt64
+	if ttl > 0 {
+		exp = sql.NullInt64{Int64: s.now().Add(ttl).Unix(), Valid: true}
+	}
+	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix(), ExpiresAt: exp})
 	return id, token, err
 }
 
@@ -477,3 +523,5 @@ func (s *Service) SignedInAt(ctx context.Context, token string) (time.Time, erro
 	}
 	return time.Unix(ss.CreatedAt, 0), nil
 }
+
+func (s *Service) Now() time.Time { return s.now() }

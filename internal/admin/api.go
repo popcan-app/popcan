@@ -146,4 +146,19 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			}
 			return &struct{}{}, apiErr(svc.Reset(ctx, in.Body.Confirm))
 		})
+	api.Register(s, api.Scoped(op("system-licences", http.MethodGet, "/api/v1/system/licences", "The licence of Popcan and the Go modules built into it"), "settings.read"),
+		func(_ context.Context, _ *struct{}) (*struct{ Body AdminLicences }, error) {
+			return &struct{ Body AdminLicences }{Body: svc.Licences()}, nil
+		})
+	api.Register(s, op("agent-forget", http.MethodPost, "/api/v1/system/forget-agents", "Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently)"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Forgotten }, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			f, err := svc.ForgetAgents(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body Forgotten }{Body: f}, nil
+		})
 }

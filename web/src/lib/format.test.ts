@@ -13,3 +13,14 @@ test("bytes scales units", () => {
   expect(bytes(2048)).toBe("2.0 KB")
   expect(bytes(5 * 1024 ** 3)).toBe("5.0 GB")
 })
+
+test("setHourCycle switches clock formatting", async () => {
+  const { clock, setHourCycle, currentHourCycle } = await import("./format")
+  const at = new Date(2026, 11, 5, 15, 7).getTime() / 1000
+  setHourCycle("h23")
+  expect(clock(at)).toContain("15")
+  setHourCycle("h12")
+  expect(currentHourCycle()).toBe("h12")
+  expect(clock(at)).toContain("03")
+  setHourCycle("h23")
+})

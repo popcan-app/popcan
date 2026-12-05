@@ -25,6 +25,16 @@ export type AdminCheck = {
   status: "ok" | "warn" | "fail"
 }
 
+export type AdminLicences = {
+  license: string
+  modules: AdminModule[]
+}
+
+export type AdminModule = {
+  path: string
+  version: string
+}
+
 export type AdminSession = {
   created: number
   current: boolean
@@ -35,6 +45,7 @@ export type AdminSession = {
 
 export type AdminToken = {
   created: number
+  expires?: number
   id: string
   lastUsed?: number
   name: string
@@ -80,6 +91,21 @@ export type Attempt = {
   state: string
 }
 
+export type AuditEntry = {
+  action: string
+  actor: string
+  at: number
+  id: number
+  status?: number
+  target?: string
+}
+
+export type AuditPage = {
+  entries: AuditEntry[]
+  keepDays: number
+  total: number
+}
+
 export type BackupDeviceSnapshot = {
   device: string
   ref: string
@@ -123,15 +149,19 @@ export type BackupStatus = {
 }
 
 export type Block = {
+  action?: string
   caption?: string
   chart?: string
   current?: number
   delta?: string
   items?: Item[]
-  kind: "stat" | "chart" | "list" | "text" | "progress"
+  kind: "stat" | "chart" | "list" | "text" | "progress" | "shortcuts" | "gallery" | "cta"
   label?: string
   labels?: string[]
   max?: number
+  run?: string
+  shortcuts?: Shortcut[]
+  shots?: Shot[]
   text?: string
   unit?: string
   value?: string
@@ -251,6 +281,24 @@ export type CheckOut = {
   meta: Meta
 }
 
+export type CleanupRunRequest = {
+  items: string[]
+}
+
+export type CleanupItem = {
+  bytes: number
+  count: number
+  days?: number
+  id: string
+  keep?: number
+  kind: string
+}
+
+export type CleanupResult = {
+  freed: number
+  items: CleanupItem[]
+}
+
 export type Column = {
   name: string
   notNull: boolean
@@ -346,6 +394,12 @@ export type ContactsPushRequest = {
 
 export type CookieOutBody = {
   ok: boolean
+}
+
+export type CreatedTokenOut = {
+  expires?: number
+  id: string
+  token: string
 }
 
 export type DNS = {
@@ -923,6 +977,12 @@ export type FnSpec = {
   why: string
 }
 
+export type Forgotten = {
+  artifacts: number
+  chats: number
+  stores: number
+}
+
 export type Function = {
   approvedAt?: number
   approvedNeeds: string[]
@@ -965,6 +1025,7 @@ export type HomeWidget = {
   icon: string
   id: string
   size: "s" | "m" | "l" | "w"
+  skill?: string
   source: string
   title: string
   tone: "plain" | "tint" | "solid"
@@ -972,14 +1033,18 @@ export type HomeWidget = {
 }
 
 export type HomeWidgetBody = {
+  action?: string
   args?: Record<string, string>
   caption?: string
   current?: number
   delta?: string
   items?: HomeWidgetItem[]
-  kind: "stat" | "list" | "text" | "progress" | "chart"
+  kind: "stat" | "list" | "text" | "progress" | "chart" | "shortcuts" | "gallery" | "cta"
   link?: string
   max?: number
+  run?: string
+  shortcuts?: HomeWidgetShortcut[]
+  shots?: HomeWidgetShot[]
   text?: string
   unit?: string
   value?: string
@@ -992,6 +1057,21 @@ export type HomeWidgetItem = {
   status?: "ok" | "warn" | "off" | "error" | "busy"
   title: string
   value?: string
+}
+
+export type HomeWidgetShortcut = {
+  accent?: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  icon: string
+  id: string
+  label: string
+  run: string
+}
+
+export type HomeWidgetShot = {
+  failed?: boolean
+  id: string
+  label: string
+  run?: string
 }
 
 export type HomeWidgets = {
@@ -1520,9 +1600,23 @@ export type QueryBody = {
   sql: string
 }
 
+export type RecoverCodeRequest = {
+  code: string
+}
+
+export type RecoverCodeResponse = {
+  token: string
+}
+
 export type RecoverRequest = {
   password: string
   token: string
+}
+
+export type RecoveryCodesOut = {
+  codes?: string[]
+  left: number
+  total: number
 }
 
 export type Request = {
@@ -1618,6 +1712,18 @@ export type Server = {
   short: string
 }
 
+export type ServerStats = {
+  available: boolean
+  cpu: number[]
+  cpuNow: number
+  diskTotal: number
+  diskUsed: number
+  memoryTotal: number
+  memoryUsed: number
+  tempC?: number
+  uptimeSec: number
+}
+
 export type SessionsRevokeOthersResponse = {
   revoked: number
 }
@@ -1653,6 +1759,21 @@ export type SetupRequest = {
   name: string
   password: string
   token: string
+}
+
+export type Shortcut = {
+  accent?: string
+  icon?: string
+  id: string
+  label: string
+  run: string
+}
+
+export type Shot = {
+  failed?: boolean
+  id: string
+  label: string
+  run?: string
 }
 
 export type SignInRequest = {
@@ -1902,6 +2023,7 @@ export type Status = {
   freeBytes: number
   host: string
   look: string
+  prefs?: Record<string, string>
   running: number
   serverName: string
   version: string
@@ -1911,6 +2033,19 @@ export type Step = {
   detail?: string
   id: string
   label: string
+}
+
+export type StoragePart = {
+  bytes: number
+  id: string
+}
+
+export type StorageUsage = {
+  diskFree: number
+  diskTotal: number
+  incomplete?: boolean
+  parts: StoragePart[]
+  threshold: number
 }
 
 export type SystemResetRequest = {
@@ -1975,13 +2110,10 @@ export type Token = {
 }
 
 export type TokensCreateRequest = {
+  /** Lifetime in days; 0 or more than the owner's limit gives the limit */
+  days?: number
   name: string
   scopes: string[]
-}
-
-export type TokensCreateResponse = {
-  id: string
-  token: string
 }
 
 export type TrafficPolicyPutRequest = {
@@ -2180,6 +2312,11 @@ export function agentChats(params: { limit?: number } = {}, options?: RequestOpt
   return request<Chat[]>("GET", `/api/v1/agent/chats`, { "limit": params.limit }, undefined, options)
 }
 
+/** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */
+export function agentForget(options?: RequestOptions): Promise<Forgotten> {
+  return request<Forgotten>("POST", `/api/v1/system/forget-agents`, undefined, undefined, options)
+}
+
 /** Whether the built-in agent can run, its model, budget and tools */
 export function agentStatus(options?: RequestOptions): Promise<AgentStatus> {
   return request<AgentStatus>("GET", `/api/v1/agent/status`, undefined, undefined, options)
@@ -2218,6 +2355,16 @@ export function agentdataRows(params: { kind: "skill" | "task" | "agent"; id: st
 /** Tables of one data file with columns, indexes and row counts */
 export function agentdataTables(params: { kind: "skill" | "task" | "agent"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
+}
+
+/** The whole audit log as JSON lines, with a signed trailer */
+export function auditExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/audit/export`, undefined, undefined, options)
+}
+
+/** Changes made by the owner, tokens, agents and tasks, newest first */
+export function auditList(params: { before?: number; limit?: number } = {}, options?: RequestOptions): Promise<AuditPage> {
+  return request<AuditPage>("GET", `/api/v1/audit`, { "before": params.before, "limit": params.limit }, undefined, options)
 }
 
 /** Back up now */
@@ -2303,6 +2450,16 @@ export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResu
 /** Change an event kept by Popcan or imported */
 export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** What a clean-up would remove now under the retention settings */
+export function cleanupPlan(options?: RequestOptions): Promise<CleanupItem[]> {
+  return request<CleanupItem[]>("GET", `/api/v1/storage/cleanup`, undefined, undefined, options)
+}
+
+/** Remove what the plan lists for the chosen items */
+export function cleanupRun(body: CleanupRunRequest, options?: RequestOptions): Promise<CleanupResult> {
+  return request<CleanupResult>("POST", `/api/v1/storage/cleanup`, undefined, body, options)
 }
 
 /** Create a contact */
@@ -2633,6 +2790,11 @@ export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions)
 /** Forget the layout and show every widget again */
 export function homeLayoutReset(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/home/layout`, undefined, undefined, options)
+}
+
+/** This server's CPU, memory, disk, uptime and temperature */
+export function homeServer(options?: RequestOptions): Promise<ServerStats> {
+  return request<ServerStats>("GET", `/api/v1/home/server`, undefined, undefined, options)
 }
 
 /** Widgets in the owner's order, hidden ones apart */
@@ -2995,6 +3157,21 @@ export function recover(body: RecoverRequest, options?: RequestOptions): Promise
   return request<CookieOutBody>("POST", `/api/v1/session/recover`, undefined, body, options)
 }
 
+/** Trade a recovery code for a short-lived recovery link */
+export function recoverCode(body: RecoverCodeRequest, options?: RequestOptions): Promise<RecoverCodeResponse> {
+  return request<RecoverCodeResponse>("POST", `/api/v1/session/recover/code`, undefined, body, options)
+}
+
+/** How many recovery codes are left */
+export function recoveryCodes(options?: RequestOptions): Promise<RecoveryCodesOut> {
+  return request<RecoveryCodesOut>("GET", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
+/** Replace every recovery code with a new set and show it once (signed in recently) */
+export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCodesOut> {
+  return request<RecoveryCodesOut>("POST", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
 /** Cancel a queued or running run */
 export function runsCancel(params: { id: string }, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/runs/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
@@ -3205,6 +3382,11 @@ export function stashUpdate(params: { id: string }, body: StashInput, options?: 
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Disk use of the data directory by kind */
+export function storageUsage(options?: RequestOptions): Promise<StorageUsage> {
+  return request<StorageUsage>("GET", `/api/v1/storage`, undefined, undefined, options)
+}
+
 /** Version and runtime facts */
 export function systemAbout(options?: RequestOptions): Promise<AdminAbout> {
   return request<AdminAbout>("GET", `/api/v1/system/about`, undefined, undefined, options)
@@ -3218,6 +3400,11 @@ export function systemDoctor(options?: RequestOptions): Promise<AdminCheck[]> {
 /** Download an export without secrets (owner session signed in recently) */
 export function systemExport(options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/system/export`, undefined, undefined, options)
+}
+
+/** The licence of Popcan and the Go modules built into it */
+export function systemLicences(options?: RequestOptions): Promise<AdminLicences> {
+  return request<AdminLicences>("GET", `/api/v1/system/licences`, undefined, undefined, options)
 }
 
 /** Erase every setting, secret and record and start over (owner session signed in recently) */
@@ -3266,8 +3453,8 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
 }
 
 /** Create an API token */
-export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
-  return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
+export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<CreatedTokenOut> {
+  return request<CreatedTokenOut>("POST", `/api/v1/tokens`, undefined, body, options)
 }
 
 /** API tokens, newest first (never their values) */

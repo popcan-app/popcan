@@ -36,6 +36,10 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body HomeWidgets }{Body: w}, nil
 		})
+	api.Register(s, op("home-server", http.MethodGet, "/api/v1/home/server", "This server's CPU, memory, disk, uptime and temperature", "servers.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ServerStats }, error) {
+			return &struct{ Body ServerStats }{Body: svc.Server(ctx)}, nil
+		})
 	api.Register(s, op("home-layout-put", http.MethodPut, "/api/v1/home/layout", "Save the order, sizes, tones and hidden widgets", "widgets.write"),
 		func(ctx context.Context, in *struct{ Body HomeLayoutRequest }) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.SetLayout(ctx, in.Body.Widgets))

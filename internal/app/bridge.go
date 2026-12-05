@@ -83,6 +83,9 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 	}
 	b.seen[k] = sum
 	b.mu.Unlock()
+	if !b.a.Notify.AppNotifications(ctx) {
+		return
+	}
 	in := inbox.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
 	for _, a := range n.Actions {
 		if len(a.Inputs) > 0 {

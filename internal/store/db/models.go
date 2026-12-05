@@ -47,6 +47,7 @@ type ApiToken struct {
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
 	RevokedAt  sql.NullInt64
+	ExpiresAt  sql.NullInt64
 }
 
 type AppPolicy struct {
@@ -277,6 +278,11 @@ type Passkey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type RecoveryCode struct {
+	CodeHash  string
+	CreatedAt int64
 }
 
 type Run struct {

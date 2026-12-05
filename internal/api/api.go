@@ -63,10 +63,18 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, token string) (auth.Principal, error)
 }
 
+type Event struct {
+	Principal auth.Principal
+	Operation string
+	Target    string
+	Status    int
+}
+
 type Server struct {
-	Mux  *http.ServeMux
-	API  huma.API
-	auth Authenticator
+	Mux     *http.ServeMux
+	API     huma.API
+	auth    Authenticator
+	observe func(ctx context.Context, e Event)
 
 	prefixMu sync.Mutex
 	prefixes map[string]string
@@ -151,6 +159,9 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				return
 			}
 			next(c)
+			if s.observe != nil && op != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+				s.observe(context.WithoutCancel(c.Context()), Event{Principal: p, Operation: op.OperationID, Target: firstParam(ctx, op), Status: ctx.Status()})
+			}
 			return
 		}
 	}
@@ -159,6 +170,17 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 		return
 	}
 	_ = huma.WriteErr(s.API, c, http.StatusUnauthorized, "sign in first")
+}
+
+func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = f }
+
+func firstParam(ctx huma.Context, op *huma.Operation) string {
+	start := strings.IndexByte(op.Path, '{')
+	end := strings.IndexByte(op.Path, '}')
+	if start < 0 || end <= start+1 {
+		return ""
+	}
+	return ctx.Param(strings.TrimSuffix(op.Path[start+1:end], "..."))
 }
 
 func Public(op huma.Operation) huma.Operation {

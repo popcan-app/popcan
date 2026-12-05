@@ -18,6 +18,7 @@ var (
 	ErrUnknownTool = errors.New("toolbox: unknown tool")
 	ErrDenied      = errors.New("toolbox: scope missing")
 	ErrArgs        = errors.New("toolbox: invalid arguments")
+	ErrScreenText  = errors.New("toolbox: the owner does not let agents read screen text")
 )
 
 const (
