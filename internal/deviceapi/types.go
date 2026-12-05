@@ -163,6 +163,7 @@ type Package struct {
 	Enabled      bool     `json:"enabled"`
 	FirstInstall int64    `json:"firstInstall"`
 	LastUpdate   int64    `json:"lastUpdate"`
+	Signers      []string `json:"signers,omitempty" doc:"SHA-256 digests of the signing certificates, lower-case hex"`
 }
 
 type InstallRequest struct {

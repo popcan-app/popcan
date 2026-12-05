@@ -1,6 +1,8 @@
 package app
 
 import (
+	"github.com/popcan-app/popcan/internal/appupdates"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"context"
 	"os"
 	"time"
@@ -48,7 +50,10 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.closers = append(a.closers, m.Close)
 	a.Fleet = m
 	a.Apps = apppolicy.New(a.Store.Q, now)
-	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log, Policy: a.Apps, Forwarding: a.Surfaces.Inbox})
+	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
+	appupdates.Register(a.API, updates)
+	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log, Policy: a.Apps, Forwarding: a.Surfaces.Inbox, Updates: updates})
+	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		total, running := m.Counts(ctx)
@@ -57,4 +62,29 @@ func (a *App) wireDevices(ctx context.Context) error {
 	}))
 	a.background(ctx, m.Run)
 	return nil
+}
+
+const appUpdatesEvery = 6 * time.Hour
+
+func installedPackages(m *fleet.Manager) appupdates.Installed {
+	return func(ctx context.Context) (map[string][]deviceapi.Package, error) {
+		list, err := m.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string][]deviceapi.Package{}
+		for _, d := range list {
+			if !d.Connected {
+				continue
+			}
+			_ = m.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+				ps, err := c.Packages(ctx, true)
+				if err == nil {
+					out[d.ID] = ps
+				}
+				return err
+			})
+		}
+		return out, nil
+	}
 }

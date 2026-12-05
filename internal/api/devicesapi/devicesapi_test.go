@@ -30,6 +30,7 @@ type env struct {
 	*apitest.Env
 	p *fake.Provider
 	m *fleet.Manager
+	h *Handler
 }
 
 func newEnv(t *testing.T) *env {
@@ -41,10 +42,10 @@ func newEnv(t *testing.T) *env {
 		_ = m.Close()
 		_ = p.Close()
 	})
-	Register(e.API, m, Options{MaxStreams: 1, Policy: apppolicy.New(e.Store.Q, time.Now), Forwarding: &fakeForwarding{off: map[string]bool{}}})
+	h := Register(e.API, m, Options{MaxStreams: 1, Policy: apppolicy.New(e.Store.Q, time.Now), Forwarding: &fakeForwarding{off: map[string]bool{}}, Updates: &fakeUpdates{}})
 	e.Start()
 	e.Owner()
-	return &env{Env: e, p: p, m: m}
+	return &env{Env: e, p: p, m: m, h: h}
 }
 
 func (e *env) json(method, path, body string, want int, out any) {

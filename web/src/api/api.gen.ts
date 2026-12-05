@@ -70,6 +70,12 @@ export type AppPolicy = {
   package: string
 }
 
+export type AppsUpdateSourcesAddRequest = {
+  name: string
+  /** The repository's https address, the folder holding entry.json */
+  url: string
+}
+
 export type Attempt = {
   emoji?: Emoji[]
   fingerprint?: string
@@ -575,6 +581,8 @@ export type DevicePackage = {
   installer?: string
   lastUpdate: number
   package: string
+  /** SHA-256 digests of the signing certificates, lower-case hex */
+  signers?: string[]
   splits?: string[]
   system: boolean
   versionCode: number
@@ -1758,6 +1766,16 @@ export type Snapshot = {
   queue: Waiter[]
 }
 
+export type Source = {
+  checkedAt: number
+  createdAt: number
+  /** Why the last check failed, as a code */
+  error?: string
+  id: string
+  name: string
+  url: string
+}
+
 export type StartBody = {
   device?: string
   display?: number
@@ -1995,6 +2013,14 @@ export type TrafficWindowOpenRequest = {
   package: string
 }
 
+export type Update = {
+  device: string
+  installedCode: number
+  package: string
+  source: string
+  version: Version
+}
+
 export type UsageDay = {
   cached: number
   day: string
@@ -2024,6 +2050,16 @@ export type UsageRow = {
   requests: number
   seconds: number
   subject: string
+}
+
+export type Version = {
+  package: string
+  permissions: string[]
+  sha256: string
+  signers: string[]
+  size: number
+  versionCode: number
+  versionName?: string
 }
 
 export type Waiter = {
@@ -2220,6 +2256,31 @@ export function agentdataTables(params: { kind: "skill" | "task" | "agent"; id: 
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
 }
 
+/** List app update sources */
+export function appsUpdateSources(options?: RequestOptions): Promise<Source[]> {
+  return request<Source[]>("GET", `/api/v1/apps/update-sources`, undefined, undefined, options)
+}
+
+/** Add an F-Droid index v2 repository */
+export function appsUpdateSourcesAdd(body: AppsUpdateSourcesAddRequest, options?: RequestOptions): Promise<Source> {
+  return request<Source>("POST", `/api/v1/apps/update-sources`, undefined, body, options)
+}
+
+/** Remove an app update source */
+export function appsUpdateSourcesDelete(params: { source: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/apps/update-sources/${encodeURIComponent(String(params.source))}`, undefined, undefined, options)
+}
+
+/** Updates found for installed apps */
+export function appsUpdates(options?: RequestOptions): Promise<Update[]> {
+  return request<Update[]>("GET", `/api/v1/apps/updates`, undefined, undefined, options)
+}
+
+/** Check every source now */
+export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
+  return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
+}
+
 /** Back up now */
 export function backupsCreate(options?: RequestOptions): Promise<BackupItem> {
   return request<BackupItem>("POST", `/api/v1/backups`, undefined, undefined, options)
@@ -2408,6 +2469,11 @@ export function devicesAppsRunning(params: { id: string }, options?: RequestOpti
 /** Force-stop an app */
 export function devicesAppsStop(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/stop`, undefined, undefined, options)
+}
+
+/** Install the update found for an app */
+export function devicesAppsUpdate(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceInstallResult> {
+  return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/update`, undefined, undefined, options)
 }
 
 /** Create a device */

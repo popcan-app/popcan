@@ -321,14 +321,15 @@ func (s *Server) ServeUpload(rwc io.ReadWriteCloser) {
 	if _, err := rwc.Write([]byte(`{"ok":true}` + "\n")); err != nil {
 		return
 	}
-	n, err := io.CopyN(io.Discard, br, h.Size)
+	sum := sha256.New()
+	n, err := io.CopyN(sum, br, h.Size)
 	if err != nil || n != h.Size {
 		return
 	}
 	s.mu.Lock()
 	s.uploads[h.ID] = deviceapi.UploadEntry{ID: h.ID, Name: h.Name, Size: h.Size, Complete: true}
 	s.mu.Unlock()
-	_, _ = fmt.Fprintf(rwc, `{"ok":true,"id":%q,"size":%d,"sha256":"%064x"}`+"\n", h.ID, h.Size, h.Size)
+	_, _ = fmt.Fprintf(rwc, `{"ok":true,"id":%q,"size":%d,"sha256":%q}`+"\n", h.ID, h.Size, hex.EncodeToString(sum.Sum(nil)))
 }
 
 func bad() error      { return &deviceapi.Error{Code: "bad_params"} }
