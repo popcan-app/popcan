@@ -44,6 +44,7 @@ type State struct {
 	Cameras       map[string]string
 	CameraImages  int
 	FeedFrames    int
+	AudioPackets  int
 	Suppressed    *bool
 	Storage       *deviceapi.Storage
 }

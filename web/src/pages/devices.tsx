@@ -84,6 +84,7 @@ import {
   type DeviceStream,
 } from "../lib/device-stream"
 import { startCameraFeed } from "../lib/camera-feed"
+import { audioAvailable, startDeviceAudio } from "../lib/device-audio"
 import {
   CAMERA_TYPES,
   cameraFileProblem,
@@ -704,6 +705,31 @@ export default function DevicesPage({ match }: RouteProps) {
     live ? 5_000 : 0,
   )
   const driver = driverOf(slots.data)
+  const [soundFor, setSoundFor] = useState<string>()
+  const soundStop = useRef<(() => void) | null>(null)
+  useEffect(
+    () => () => {
+      soundStop.current?.()
+      soundStop.current = null
+    },
+    [],
+  )
+  const setSound = (on: boolean) => {
+    soundStop.current?.()
+    soundStop.current = null
+    if (!on || !device) {
+      setSoundFor(undefined)
+      return
+    }
+    const id = device.id
+    setSoundFor(id)
+    soundStop.current = startDeviceAudio(id, (why) => {
+      soundStop.current = null
+      setSoundFor((cur) => (cur === id ? undefined : cur))
+      if (why === "error") setError(t("devices.sound.failed"))
+      if (why === "unsupported") setError(t("devices.sound.unsupported"))
+    })
+  }
   const stream = useDeviceStream(
     device?.id,
     display,
@@ -836,6 +862,7 @@ export default function DevicesPage({ match }: RouteProps) {
         value={device.id}
         onValueChange={(v) => {
           setChosenDisplay(undefined)
+          setSound(false)
           navigate(`/devices/${v}`)
         }}
       >
@@ -934,6 +961,15 @@ export default function DevicesPage({ match }: RouteProps) {
       onPower={() => stream.send({ type: "key", code: KEY_POWER })}
       onRotate={rotate}
       onScreenshot={screenshot}
+      sound={soundFor === device.id}
+      onSoundChange={setSound}
+      disabledReasons={{
+        sound: !device.features.includes("audioOut")
+          ? t("devices.sound.unsupported")
+          : audioAvailable()
+            ? undefined
+            : t("devices.sound.browser"),
+      }}
       keyboardMode={prefs.data?.keyboardMode ?? "device"}
       onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
       disabledReason={disabledReason}

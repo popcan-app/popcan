@@ -75,6 +75,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/video", s.Raw(scopeWrite, h.video))
 	s.Mux.Handle("GET /api/v1/devices/{id}/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
+	s.Mux.Handle("GET /api/v1/devices/{id}/audio", s.Raw(scopeWrite, h.audio))
 	s.Mux.Handle("PUT /api/v1/devices/{id}/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
 	return h
 }

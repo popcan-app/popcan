@@ -41,3 +41,7 @@ Memory per connection is bounded: one access unit at most 4 MiB (`deviceapi.Spli
 ## Errors
 
 Device error codes map to statuses: `not_found` 404, `bad_params` 400, `unsupported` 501, `busy` and install conflicts 409, `not_ready` 503, `timeout` 504, anything else 502. A stopped device answers 409, a full pool 503. Error bodies carry codes, never device content.
+
+## Sound
+
+`GET /api/v1/devices/{id}/audio` is a WebSocket with the same authentication and `devices.write`. A device without `audioOut` gets `{"type":"error","code":"unsupported"}`. Otherwise the server opens `@popcan.audio` for Opus at 48 kHz stereo and 96 kbit/s, sends `{"type":"audio","codec":"opus","sampleRate","channels","preSkip","opusHead"}` (base64), then one binary message per packet: 8 bytes of big-endian timestamp in µs, then the Opus packet. Up to 50 packets wait for a slow listener; later ones are dropped, and a write that takes more than 2 s ends the stream. It counts against the 4 streams and uses a side socket of the device; the device allows 4 listeners.

@@ -8,3 +8,4 @@ An in-process device protocol server with scripted state, used by tests and by t
 - `ServeUpload` speaks the `@popcan.packages` upload protocol; an install of a completed upload emits `packages.installed` after its reply.
 - `Handle` replaces any method (for errors such as `unsupported`), `Emit` sends an event to every connection, `Calls` lists the methods received (capped at 10000), `State` and `SetState` read and replace the state (deep copies).
 - Replies on one connection come in request order, as on a device.
+- Sound: the `audio` side socket answers an Opus request with a header (`OpusHead` as `deviceapitest.OpusHead`) and `State.AudioPackets` packets (5 by default) with growing timestamps, only when `audioOut` is in the features.

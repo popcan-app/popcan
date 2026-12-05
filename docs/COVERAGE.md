@@ -206,7 +206,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: StageControls.onRecents | /devices/:id | client | done |
 | control: StageControls.onRotate | /devices/:id | devices-state, devices-settings | done |
 | control: StageControls.onScreenshot | /devices/:id | devices-screenshot | done |
-| control: StageControls.onSoundChange |  |  | todo-external |
+| control: StageControls.onSoundChange | /devices/:id | client | done |
 | control: StageOverlay.onWake | /devices/:id | devices-start | done |
 | control: SwitchRow.onCheckedChange: Forward notifications | /devices/:id | devices-prefs-update | done |
 | control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
