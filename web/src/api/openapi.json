@@ -11746,6 +11746,15 @@
           "action": {
             "type": "string"
           },
+          "actionRef": {
+            "type": "string"
+          },
+          "actionRefs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "actions": {
             "items": {
               "type": "string"
@@ -11856,6 +11865,7 @@
           "status",
           "hasAction",
           "actions",
+          "actionRefs",
           "hasSecret",
           "data",
           "by",
@@ -29747,7 +29757,7 @@
             ]
           }
         ],
-        "summary": "Run one of the item's actions (a skill function, owner session only); keepTrial is handled here",
+        "summary": "Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here",
         "tags": [
           "Wallet"
         ]
@@ -29821,7 +29831,14 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {

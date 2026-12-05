@@ -39,9 +39,8 @@ func TestActionsValidated(t *testing.T) {
 		}
 	}
 	it, _ := s.Create(ctx, WalletInput{Kind: KindPass, Title: "Parking", Actions: map[string]string{"stop": "parkly#stop", "extend": "parkly#extend"}}, agent)
-	b, _ := json.Marshal(it)
-	if strings.Contains(string(b), "parkly#") || len(it.Actions) != 2 || it.Actions[0] != "extend" {
-		t.Fatalf("refs leaked or names unsorted: %s", b)
+	if len(it.Actions) != 2 || it.Actions[0] != "extend" || it.ActionRefs["stop"] != "parkly#stop" {
+		t.Fatalf("names unsorted or refs missing: %+v", it)
 	}
 }
 
@@ -49,16 +48,16 @@ func TestPackageAndSourceValidated(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
 	bad := []WalletInput{
-		{Package: "notapackage"},
-		{Package: "com.example.app; am start"},
-		{Package: ".com.example"},
-		{Package: "com..example"},
-		{Package: strings.Repeat("a.", 120) + "b"},
-		{SourceRef: "mail:"},
-		{SourceRef: "ftp:abc"},
-		{SourceRef: "mail:abc def"},
-		{SourceRef: "mail:" + strings.Repeat("a", 151)},
-		{SourceRef: "mail:a\u202eb"},
+		{Package: new("notapackage")},
+		{Package: new("com.example.app; am start")},
+		{Package: new(".com.example")},
+		{Package: new("com..example")},
+		{Package: new(strings.Repeat("a.", 120) + "b")},
+		{SourceRef: new("mail:")},
+		{SourceRef: new("ftp:abc")},
+		{SourceRef: new("mail:abc def")},
+		{SourceRef: new("mail:" + strings.Repeat("a", 151))},
+		{SourceRef: new("mail:a\u202eb")},
 	}
 	for i, in := range bad {
 		in.Kind, in.Title = KindOrder, "Parcel"
@@ -66,14 +65,14 @@ func TestPackageAndSourceValidated(t *testing.T) {
 			t.Errorf("%d accepted: %v", i, err)
 		}
 	}
-	if _, err := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Parcel", Package: "com.example.parcelo", SourceRef: "mail:msg_01J9.x@example.com"}, agent); err != nil {
+	if _, err := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Parcel", Package: new("com.example.parcelo"), SourceRef: new("mail:msg_01J9.x@example.com")}, agent); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestNamedActionsAndKeepTrial(t *testing.T) {
 	ctx := context.Background()
-	s, _ := newSvc(t)
+	s, now := newSvc(t)
 	park, _ := s.Create(ctx, WalletInput{Kind: KindPass, Title: "Parking", Deadline: 1_800_000_600, Action: "Extend", Actions: map[string]string{"stop": "parkly#stop"}}, agent)
 	if err := s.RunAction(ctx, park.ID, "stop"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("ran without a runner: %v", err)
@@ -88,6 +87,10 @@ func TestNamedActionsAndKeepTrial(t *testing.T) {
 			t.Errorf("%s: %v", a, err)
 		}
 	}
+	if err := s.RunAction(ctx, park.ID, "stop"); !errors.Is(err, ErrBusy) {
+		t.Fatalf("repeat %v", err)
+	}
+	*now = now.Add(actWindow)
 	fr.Err = errors.New("queue full")
 	if err := s.RunAction(ctx, park.ID, "stop"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("runner error %v", err)
@@ -147,17 +150,17 @@ func TestSecretsAreSealedAndRevealed(t *testing.T) {
 	if v, err := s.Reveal(ctx, g.ID); err != nil || v != code {
 		t.Fatalf("reveal %v", err)
 	}
-	upd, err := s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("NEW-CODE")})
+	upd, err := s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("NEW-CODE")}, owner)
 	if err != nil || !upd.HasSecret || mem.Len() != 1 {
 		t.Fatalf("replace %v %d", err, mem.Len())
 	}
 	if v, _ := s.Reveal(ctx, g.ID); v != "NEW-CODE" {
 		t.Fatal("not replaced")
 	}
-	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop"}); err != nil || !upd.HasSecret {
+	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop"}, owner); err != nil || !upd.HasSecret {
 		t.Fatal("update without secret dropped it")
 	}
-	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("")}); err != nil || upd.HasSecret || mem.Len() != 0 {
+	if upd, err = s.Update(ctx, g.ID, WalletInput{Title: "Bookshop", Secret: new("")}, owner); err != nil || upd.HasSecret || mem.Len() != 0 {
 		t.Fatalf("clear %v %d", err, mem.Len())
 	}
 	if _, err := s.Reveal(ctx, g.ID); !errors.Is(err, ErrNotFound) {
@@ -168,7 +171,7 @@ func TestSecretsAreSealedAndRevealed(t *testing.T) {
 	if mem.Len() != 2 {
 		t.Fatal(mem.Len())
 	}
-	if err := s.Delete(ctx, card.ID); err != nil || mem.Len() != 0 {
+	if err := s.Delete(ctx, card.ID, owner); err != nil || mem.Len() != 0 {
 		t.Fatalf("delete left %d secrets", mem.Len())
 	}
 }
@@ -180,15 +183,15 @@ func TestParcelBySource(t *testing.T) {
 	if _, err := s.ParcelBySource(ctx, src); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	_, _ = s.Create(ctx, WalletInput{Kind: KindReceipt, Title: "Receipt", SourceRef: src, Data: WalletData{Tracking: "X"}}, agent)
-	plain, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "No tracking", SourceRef: "mail:msg_43"}, agent)
+	_, _ = s.Create(ctx, WalletInput{Kind: KindReceipt, Title: "Receipt", SourceRef: &src, Data: WalletData{Tracking: "X"}}, agent)
+	plain, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "No tracking", SourceRef: new("mail:msg_43")}, agent)
 	if _, err := s.ParcelBySource(ctx, src); !errors.Is(err, ErrNotFound) {
 		t.Fatal("a receipt answered as a parcel")
 	}
 	if _, err := s.ParcelBySource(ctx, plain.SourceRef); !errors.Is(err, ErrNotFound) {
 		t.Fatal("an order with no tracking answered as a parcel")
 	}
-	o, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", SourceRef: src, Deadline: 1_800_200_000, Data: WalletData{Carrier: "Parcelo", Tracking: "PX123", Steps: []string{"Ordered", "Shipped", "In locker"}, Step: 2}}, agent)
+	o, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", SourceRef: &src, Deadline: 1_800_200_000, Data: WalletData{Carrier: "Parcelo", Tracking: "PX123", Steps: []string{"Ordered", "Shipped", "In locker"}, Step: 2}}, agent)
 	p, err := s.ParcelBySource(ctx, src)
 	if err != nil || p.ItemID != o.ID || p.Tracking != "PX123" || p.Step != 2 || p.Status != "moving" || p.Eta != 1_800_200_000 {
 		t.Fatalf("parcel %+v %v", p, err)
@@ -212,7 +215,7 @@ func TestOpenInApp(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
 	bare, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds"}, agent)
-	it, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Device: "dev_1", Package: "com.example.parcelo"}, agent)
+	it, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Device: "dev_1", Package: new("com.example.parcelo")}, agent)
 	if err := s.Open(ctx, bare.ID); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
@@ -274,7 +277,7 @@ func FuzzNormalize(f *testing.F) {
 	f.Add("\u202e", "a.b", "sms:+1", "wire", "x", "\x00", -1, -2.0)
 	f.Fuzz(func(t *testing.T, title, pkg, src, name, ref, secret string, n int, amt float64) {
 		in := WalletInput{
-			Kind: KindOrder, Title: title, Package: pkg, SourceRef: src, Actions: map[string]string{name: ref}, Secret: &secret,
+			Kind: KindOrder, Title: title, Package: &pkg, SourceRef: &src, ActionRef: &ref, Actions: map[string]string{name: ref}, Secret: &secret,
 			Data: WalletData{Headline: title, ReturnDays: n, PickupDays: n, IdleDays: n, Left: amt, Of: amt / 2, Lines: []WalletPair{{Label: title, Value: title, Qty: title}}},
 		}
 		c, err := normalize(in)

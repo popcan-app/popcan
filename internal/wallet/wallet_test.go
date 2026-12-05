@@ -57,7 +57,7 @@ func TestCreateValidate(t *testing.T) {
 	if len(got.Data.Stamps) != 2 || got.By.Name != "Built-in agent" {
 		t.Fatalf("card %+v", got)
 	}
-	if err := s.Delete(ctx, card.ID); err != nil {
+	if err := s.Delete(ctx, card.ID, agent); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := s.List(ctx, KindOffer, "", "", 0); len(l.Items) != 0 {
@@ -111,7 +111,7 @@ func TestNeedsOrderAndTx(t *testing.T) {
 	if err := s.RunAction(ctx, late.ID, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatal("action without a skill ref ran")
 	}
-	upd, err := s.Update(ctx, late.ID, WalletInput{Title: "Trial ends", Action: "Cancel trial", ActionRef: "cloudnotes#cancel", Deadline: late.Deadline})
+	upd, err := s.Update(ctx, late.ID, WalletInput{Title: "Trial ends", Action: "Cancel trial", ActionRef: new("cloudnotes#cancel"), Deadline: late.Deadline}, agent)
 	if err != nil || !upd.HasAction || upd.Kind != KindPass {
 		t.Fatalf("update %+v %v", upd, err)
 	}

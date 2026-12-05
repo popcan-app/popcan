@@ -2918,6 +2918,8 @@ export type WalletInput = {
 
 export type WalletItem = {
   action?: string
+  actionRef?: string
+  actionRefs: Record<string, string>
   actions: string[]
   app?: string
   balance?: string
@@ -4612,7 +4614,7 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }
 
-/** Run one of the item's actions (a skill function, owner session only); keepTrial is handled here */
+/** Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */
 export function walletAct(params: { id: string }, body: WalletActInput, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, body, options)
 }

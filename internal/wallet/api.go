@@ -23,6 +23,10 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("too many items")
 	case errors.Is(err, ErrUnavailable):
 		return huma.Error503ServiceUnavailable("not connected yet")
+	case errors.Is(err, ErrBusy):
+		return huma.Error409Conflict("this action was just started")
+	case errors.Is(err, ErrOwnerOnly):
+		return huma.Error403Forbidden("only the owner can change or delete a sealed code")
 	}
 	return api.Err(err)
 }
@@ -73,6 +77,11 @@ type WalletSecret struct {
 	Value string `json:"value"`
 }
 
+type secretOut struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         WalletSecret
+}
+
 func Register(s *api.Server, svc *Service, auth Auth) {
 	api.Register(s, op("wallet-summary", http.MethodGet, "/api/v1/wallet", "Counts per kind and what needs action, soonest first", "wallet.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body WalletSummary }, error) {
@@ -118,7 +127,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			Body WalletInput
 		},
 		) (*itemOut, error) {
-			it, err := svc.Update(ctx, in.ID, in.Body)
+			it, err := svc.Update(ctx, in.ID, in.Body, actorOf(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -136,7 +145,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("wallet-delete", http.MethodDelete, "/api/v1/wallet/items/{id}", "Delete an item (and a card's offers)", "wallet.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
-			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
+			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID, actorOf(ctx)))
 		})
 	api.Register(s, op("wallet-tx-list", http.MethodGet, "/api/v1/wallet/items/{id}/transactions", "Transactions of an item, newest first", "wallet.read"),
 		func(ctx context.Context, in *struct {
@@ -158,7 +167,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.AddTx(ctx, in.ID, in.Body))
 		})
-	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run one of the item's actions (a skill function, owner session only); keepTrial is handled here", "wallet.write"),
+	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here", "wallet.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body *WalletActInput
@@ -171,6 +180,11 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if in.Body != nil {
 				action = in.Body.Action
 			}
+			if MoneyAction(action) {
+				if err := auth.recent(ctx); err != nil {
+					return nil, err
+				}
+			}
 			return &struct{}{}, apiErr(svc.RunAction(ctx, in.ID, action))
 		})
 	api.Register(s, op("wallet-open", http.MethodPost, "/api/v1/wallet/items/{id}/open", "Open the item's app on the device it came from (owner session only)", "wallet.write"),
@@ -181,7 +195,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			return &struct{}{}, apiErr(svc.Open(ctx, in.ID))
 		})
 	api.Register(s, op("wallet-secret-reveal", http.MethodPost, "/api/v1/wallet/items/{id}/secret", "Reveal the item's sealed code (owner session; a recent sign-in for gift cards, cards and passes)", "wallet.read"),
-		func(ctx context.Context, in *idIn) (*struct{ Body WalletSecret }, error) {
+		func(ctx context.Context, in *idIn) (*secretOut, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
@@ -198,7 +212,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body WalletSecret }{Body: WalletSecret{Value: v}}, nil
+			return &secretOut{CacheControl: "no-store", Body: WalletSecret{Value: v}}, nil
 		})
 	api.Register(s, op("wallet-parcel", http.MethodGet, "/api/v1/wallet/parcel", "The parcel an order was read from, by its source (for example mail:<message id>)", "wallet.read"),
 		func(ctx context.Context, in *struct {
