@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/admin"
@@ -15,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/link"
+	"github.com/popcan-app/popcan/internal/link/assets"
 	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/notify"
@@ -79,24 +81,30 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 
 	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents})
+	linkAssets, err := assets.Open(assets.Options{Dir: filepath.Join(a.Config.DataDir, "link-assets"), Now: now})
+	if err != nil {
+		return err
+	}
 	a.Surfaces.Link = link.New(link.Options{
-		Q:     a.Store.Q,
-		Fetch: portal.New(now),
+		Q:      a.Store.Q,
+		Fetch:  portal.New(now),
+		Assets: linkAssets,
 		Switches: func(ctx context.Context) link.Switches {
 			return link.Switches{
 				Enabled:      a.Settings.Bool(ctx, "link.enabled"),
 				News:         a.Settings.Bool(ctx, "link.news"),
 				Achievements: a.Settings.Bool(ctx, "link.achievements"),
+				Hosting:      a.Settings.Bool(ctx, "link.hosting"),
 				Portal:       a.Settings.Get(ctx, "link.portal"),
 			}
 		},
 		Now: now,
 		Log: a.Log,
 	})
-	link.Register(a.API, a.Surfaces.Link)
+	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
-		s.Counts["news"] = a.Surfaces.Link.News(ctx, "").Unread
+		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))
 
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
@@ -134,7 +142,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}))
 	a.Surfaces.Home.AddBuiltin(home.WalletSource(a.Surfaces.Wallet.NeedsCount))
 	a.Surfaces.Home.AddBuiltin(home.NewsSource(func(ctx context.Context) home.NewsFacts {
-		n := a.Surfaces.Link.News(ctx, "")
+		n := a.Surfaces.Link.News(ctx, "", link.FilterAll)
 		f := home.NewsFacts{Off: n.Off, Unread: n.Unread}
 		if len(n.Items) > 0 {
 			f.Title, f.At = n.Items[0].Title, n.Items[0].PublishAt

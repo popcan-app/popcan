@@ -202,6 +202,12 @@ type LinkDocument struct {
 	FetchedAt int64
 }
 
+type LinkExport struct {
+	Recipient string
+	Seed      []byte
+	CreatedAt int64
+}
+
 type LinkNewsRead struct {
 	ID     string
 	ReadAt int64

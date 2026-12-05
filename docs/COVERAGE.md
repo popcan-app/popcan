@@ -8,7 +8,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /achievements | link-achievements, link-status, link-refresh | partial |
 | story: Skills | /achievements | link-achievements | partial |
-| story: Secret |  |  | planned |
+| story: Secret |  | link-achievements, link-asset | planned |
 | control: CategoryTabs.onValueChange | /achievements | client | done |
 | control: SegmentedControl.onValueChange: Category | /achievements | client | done |
 
@@ -296,10 +296,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: IntegrationOff |  |  | planned |
-| control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link |  |  | planned |
-| control: SegmentedControl.onValueChange: Sort providers |  |  | planned |
+| story: Default |  | link-hosting, link-asset | planned |
+| story: IntegrationOff |  | link-hosting | planned |
+| control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link |  | client | planned |
+| control: SegmentedControl.onValueChange: Sort providers |  | link-hosting | planned |
 
 ## Pages/Inbox
 
@@ -422,15 +422,15 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: ImageUpdate |  |  | planned |
-| story: Loading |  |  | planned |
-| story: LoadFailed |  |  | planned |
-| story: LinkOff |  |  | planned |
-| control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off |  |  | planned |
-| control: NewsList.onOpen: News |  |  | planned |
-| control: NewsList.onRetry: News |  |  | planned |
-| control: SegmentedControl.onValueChange: News filter |  |  | planned |
+| story: Default |  | link-news, link-asset | planned |
+| story: ImageUpdate |  | link-news, link-asset | planned |
+| story: Loading |  | link-news | planned |
+| story: LoadFailed |  | link-news, link-refresh | planned |
+| story: LinkOff |  | link-news | planned |
+| control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off |  | client | planned |
+| control: NewsList.onOpen: News |  | link-news-read | planned |
+| control: NewsList.onRetry: News |  | link-refresh | planned |
+| control: SegmentedControl.onValueChange: News filter |  | link-news | planned |
 | control: Switch.onCheckedChange: Achievements |  |  | planned |
 | control: Switch.onCheckedChange: News from popcan.app |  |  | planned |
 | control: Switch.onCheckedChange: Relay with DDNS |  |  | planned |
@@ -571,7 +571,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /support | link-support | partial |
 | story: OneTime | /support | link-support | partial |
-| control: Button.onClick | /support | client | partial |
+| control: Button.onClick | /support | client, link-support-pay | partial |
 | control: SegmentedControl.onValueChange | /support | client | done |
 | control: SupportAmounts.onValueChange: Amount | /support | client | done |
 

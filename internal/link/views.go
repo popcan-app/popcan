@@ -30,6 +30,7 @@ type LinkNewsItem struct {
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
 	Pinned    bool   `json:"pinned"`
 	Read      bool   `json:"read"`
+	Image     string `json:"image,omitempty"`
 }
 
 type LinkBanner struct {
@@ -40,6 +41,7 @@ type LinkBanner struct {
 
 type LinkNews struct {
 	Off    bool           `json:"off"`
+	Total  int            `json:"total"`
 	Items  []LinkNewsItem `json:"items"`
 	Unread int            `json:"unread"`
 	Banner *LinkBanner    `json:"banner,omitempty"`
@@ -52,7 +54,25 @@ func visible(n bundle.News, now time.Time) bool {
 	return len(n.Audience.Channels) == 0 || slices.Contains(n.Audience.Channels, Channel)
 }
 
-func (s *Service) News(ctx context.Context, locale string) LinkNews {
+const (
+	FilterAll      = "all"
+	FilterUnread   = "unread"
+	FilterInfo     = bundle.SeverityInfo
+	FilterWarning  = bundle.SeverityWarning
+	FilterCritical = bundle.SeverityCritical
+)
+
+func keep(filter string, it LinkNewsItem) bool {
+	switch filter {
+	case "", FilterAll:
+		return true
+	case FilterUnread:
+		return !it.Read
+	}
+	return it.Severity == filter
+}
+
+func (s *Service) News(ctx context.Context, locale, filter string) LinkNews {
 	out := LinkNews{Items: []LinkNewsItem{}}
 	if !s.opt.Switches(ctx).news() {
 		out.Off = true
@@ -78,6 +98,9 @@ func (s *Service) News(ctx context.Context, locale string) LinkNews {
 		if !n.ExpiresAt.IsZero() {
 			it.ExpiresAt = n.ExpiresAt.Unix()
 		}
+		if n.Image != nil {
+			it.Image = AssetPath(n.Image.SHA256)
+		}
 		out.Items = append(out.Items, it)
 	}
 	slices.SortFunc(out.Items, func(a, b LinkNewsItem) int {
@@ -92,11 +115,17 @@ func (s *Service) News(ctx context.Context, locale string) LinkNews {
 	if len(out.Items) > MaxNews {
 		out.Items = out.Items[:MaxNews]
 	}
+	out.Total = len(out.Items)
+	kept := out.Items[:0]
 	for _, it := range out.Items {
 		if !it.Read {
 			out.Unread++
 		}
+		if keep(filter, it) {
+			kept = append(kept, it)
+		}
 	}
+	out.Items = kept
 	if bn := b.Banner; bn != nil && (bn.Until.IsZero() || bn.Until.After(now)) {
 		out.Banner = &LinkBanner{Severity: bn.Severity, Text: pick(bn.Texts, locale).Text, URL: bn.URL}
 	}
@@ -104,6 +133,9 @@ func (s *Service) News(ctx context.Context, locale string) LinkNews {
 }
 
 func (s *Service) MarkRead(ctx context.Context, newsID string) error {
+	if !s.opt.Switches(ctx).news() {
+		return ErrOff
+	}
 	b, _ := s.current(ctx)
 	if b == nil || !slices.ContainsFunc(b.News, func(n bundle.News) bool { return n.ID == newsID }) {
 		return ErrNotFound
@@ -116,23 +148,45 @@ func (s *Service) MarkRead(ctx context.Context, newsID string) error {
 }
 
 type LinkAchievement struct {
-	Slug        string `json:"slug"`
-	Category    string `json:"category"`
-	Series      string `json:"series,omitempty"`
-	Tier        string `json:"tier" enum:"bronze,silver,gold,platinum"`
-	Points      int    `json:"points"`
-	Hidden      bool   `json:"hidden"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	TabIcon     string `json:"tabIcon"`
-	Current     int64  `json:"current"`
-	Target      int64  `json:"target"`
-	Unit        string `json:"unit,omitempty"`
-	Unlocked    bool   `json:"unlocked"`
-	UnlockedAt  string `json:"unlockedAt,omitempty"`
-	Source      string `json:"source,omitempty"`
-	RarityBP    int    `json:"rarityBp"`
-	RarityNew   bool   `json:"rarityNew"`
+	Slug        string        `json:"slug"`
+	Category    string        `json:"category"`
+	Series      string        `json:"series,omitempty"`
+	Tier        string        `json:"tier" enum:"bronze,silver,gold,platinum"`
+	Points      int           `json:"points"`
+	Hidden      bool          `json:"hidden"`
+	Secret      bool          `json:"secret"`
+	Title       string        `json:"title"`
+	Description string        `json:"description"`
+	TabIcon     string        `json:"tabIcon"`
+	Colors      LinkCanColors `json:"colors"`
+	Preview     string        `json:"preview,omitempty"`
+	Current     int64         `json:"current"`
+	Target      int64         `json:"target"`
+	Unit        string        `json:"unit,omitempty"`
+	Unlocked    bool          `json:"unlocked"`
+	UnlockedAt  string        `json:"unlockedAt,omitempty"`
+	Source      string        `json:"source,omitempty"`
+	RarityBP    int           `json:"rarityBp"`
+	RarityNew   bool          `json:"rarityNew"`
+}
+
+type LinkCanColors struct {
+	Base   string `json:"base"`
+	Ink    string `json:"ink"`
+	Tab    string `json:"tab"`
+	Accent string `json:"accent"`
+}
+
+func preview(a bundle.Achievement) *bundle.Asset {
+	if a.Preview != nil {
+		return a.Preview
+	}
+	for _, v := range a.Variants {
+		if v.Default && v.Preview != nil {
+			return v.Preview
+		}
+	}
+	return nil
 }
 
 type LinkAchievements struct {
@@ -193,12 +247,18 @@ func (s *Service) Achievements(ctx context.Context, locale string) LinkAchieveme
 			continue
 		}
 		name, points := tier(a.Tier)
-		it := LinkAchievement{Slug: a.Slug, Category: a.Category, Series: a.Series, Tier: name, Points: points, TabIcon: a.TabIcon, Target: a.Rule.Target, Unit: a.Rule.Unit, Unlocked: unlocked}
+		it := LinkAchievement{
+			Slug: a.Slug, Category: a.Category, Series: a.Series, Tier: name, Points: points, TabIcon: a.TabIcon, Target: a.Rule.Target, Unit: a.Rule.Unit, Unlocked: unlocked, Secret: a.Hidden,
+			Colors: LinkCanColors{Base: a.Colors.Base, Ink: a.Colors.Ink, Tab: a.Colors.Tab, Accent: a.Colors.Accent},
+		}
 		if a.Hidden && !unlocked {
 			it.Hidden = true
 		} else {
 			txt := pick(a.Texts, locale)
 			it.Title, it.Description = txt.Title, txt.Description
+			if p := preview(a); p != nil {
+				it.Preview = AssetPath(p.SHA256)
+			}
 		}
 		if p, ok := progress[a.Slug]; ok {
 			it.Current = p.Current

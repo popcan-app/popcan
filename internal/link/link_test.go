@@ -21,12 +21,44 @@ type fakeFetch struct {
 	bundle, state []byte
 	err           error
 	stateCalls    int
+	assets        map[string][]byte
+	assetCalls    int
+	since         int64
 }
 
-func (f *fakeFetch) Bundle(context.Context, string) ([]byte, error) { return f.bundle, f.err }
+func (f *fakeFetch) Bundle(_ context.Context, _ string, since int64) ([]byte, error) {
+	f.since = since
+	return f.bundle, f.err
+}
+
 func (f *fakeFetch) State(_ context.Context, _ string, _ sign.Signer) ([]byte, error) {
 	f.stateCalls++
 	return f.state, f.err
+}
+
+func (f *fakeFetch) Asset(_ context.Context, a bundle.Asset, _ int64) ([]byte, error) {
+	f.assetCalls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	raw, ok := f.assets[a.SHA256]
+	if !ok {
+		return nil, ErrFetch
+	}
+	return raw, nil
+}
+
+func (f *fakeFetch) Delete(context.Context, string, sign.Signer) error { return f.err }
+func (f *fakeFetch) Export(context.Context, string, sign.Signer, []byte) error {
+	return f.err
+}
+
+func (f *fakeFetch) ExportRead(context.Context, string, sign.Signer) ([]byte, error) {
+	return nil, f.err
+}
+
+func (f *fakeFetch) Merge(context.Context, string, sign.Signer, sign.Signer, []byte) error {
+	return f.err
 }
 
 type fakeIdentity struct{ id *id.Identity }
@@ -109,7 +141,7 @@ func setup(t *testing.T, withRoot bool) rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sw := &Switches{Enabled: true, News: true, Achievements: true, Portal: "https://portal.example.test"}
+	sw := &Switches{Enabled: true, News: true, Achievements: true, Hosting: true, Portal: "https://portal.example.test"}
 	f := &fakeFetch{}
 	opt := Options{Q: st.Q, Fetch: f, Identity: fakeIdentity{me}, Switches: func(context.Context) Switches { return *sw }, Now: contractstest.Epoch}
 	if withRoot {
@@ -137,7 +169,7 @@ func TestRefreshAndViews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	news := r.svc.News(ctx, "en")
+	news := r.svc.News(ctx, "en", FilterAll)
 	var got []string
 	for _, n := range news.Items {
 		got = append(got, n.ID)
@@ -154,7 +186,7 @@ func TestRefreshAndViews(t *testing.T) {
 	if err := r.svc.MarkRead(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("mark unknown: %v", err)
 	}
-	if n := r.svc.News(ctx, "en"); n.Unread != 2 || !n.Items[1].Read {
+	if n := r.svc.News(ctx, "en", FilterAll); n.Unread != 2 || !n.Items[1].Read {
 		t.Fatalf("after read: %+v", n)
 	}
 
@@ -225,13 +257,13 @@ func TestSwitchesOff(t *testing.T) {
 	}{
 		{"all off", Switches{}, true, true, true},
 		{"master off keeps nothing", Switches{News: true, Achievements: true}, true, true, true},
-		{"news off", Switches{Enabled: true, Achievements: true}, true, false, false},
-		{"achievements off", Switches{Enabled: true, News: true}, false, true, false},
+		{"news off", Switches{Enabled: true, Achievements: true, Hosting: true}, true, false, false},
+		{"achievements off", Switches{Enabled: true, News: true, Hosting: true}, false, true, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			*r.sw = tc.sw
-			if n := r.svc.News(t.Context(), "en"); n.Off != tc.news || (n.Off && len(n.Items) != 0) {
+			if n := r.svc.News(t.Context(), "en", FilterAll); n.Off != tc.news || (n.Off && len(n.Items) != 0) {
 				t.Fatalf("news %+v", n)
 			}
 			if a := r.svc.Achievements(t.Context(), "en"); a.Off != tc.achieve || (a.Off && len(a.Items) != 0) {

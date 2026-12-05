@@ -1226,14 +1226,25 @@ export type Line = {
   text: string
 }
 
+export type LinkIdMergeRequest = {
+  phrase: string
+}
+
+export type LinkSupportPayRequest = {
+  scope?: ("checkout" | "history" | "cancel")[]
+}
+
 export type LinkAchievement = {
   category: string
+  colors: LinkCanColors
   current: number
   description: string
   hidden: boolean
   points: number
+  preview?: string
   rarityBp: number
   rarityNew: boolean
+  secret: boolean
   series?: string
   slug: string
   source?: string
@@ -1263,10 +1274,56 @@ export type LinkBanner = {
   url?: string
 }
 
+export type LinkCanColors = {
+  accent: string
+  base: string
+  ink: string
+  tab: string
+}
+
+export type LinkExportRequested = {
+  requestedAt: number
+}
+
+export type LinkHosting = {
+  off: boolean
+  plans: number
+  providers: LinkHostingProvider[]
+  sort: "popular" | "price"
+}
+
+export type LinkHostingPlan = {
+  badges: string[]
+  cpu: number
+  currency: string
+  diskGb: number
+  diskKind: string
+  href?: string
+  id: string
+  location: string
+  period: string
+  priceMinor: number
+  ramMb: number
+  trafficTb: number
+}
+
+export type LinkHostingProvider = {
+  badges: string[]
+  description: string
+  href?: string
+  locations: string[]
+  logo?: string
+  plans: LinkHostingPlan[]
+  promoCode?: string
+  region: string
+  slug: string
+}
+
 export type LinkNews = {
   banner?: LinkBanner
   items: LinkNewsItem[]
   off: boolean
+  total: number
   unread: number
 }
 
@@ -1274,6 +1331,7 @@ export type LinkNewsItem = {
   body: string
   expiresAt?: number
   id: string
+  image?: string
   pinned: boolean
   publishAt: number
   read: boolean
@@ -1281,16 +1339,26 @@ export type LinkNewsItem = {
   title: string
 }
 
+export type LinkPayLink = {
+  expiresAt: number
+  scope: string[]
+  url: string
+}
+
 export type LinkStatus = {
   achievements: boolean
   bundleVersion: number
   enabled: boolean
+  exportRequestedAt?: number
   fetchedAt?: number
+  hosting: boolean
   identity: boolean
-  lastError?: "rollback" | "document" | "unreachable" | "failed"
+  lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "unreachable" | "failed"
   lastTry?: number
   news: boolean
   pinned: boolean
+  retryAt?: number
+  shortId?: string
 }
 
 export type LinkSupport = {
@@ -2954,9 +3022,39 @@ export function linkAchievements(params: { locale?: string } = {}, options?: Req
   return request<LinkAchievements>("GET", `/api/v1/link/achievements`, { "locale": params.locale }, undefined, options)
 }
 
+/** An image the signed bundle references (news image, achievement preview, provider logo) */
+export function linkAsset(params: { sha256: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/link/assets/${encodeURIComponent(String(params.sha256))}`, undefined, undefined, options)
+}
+
+/** Hosting providers and plans from popcan.app */
+export function linkHosting(params: { sort?: "popular" | "price" } = {}, options?: RequestOptions): Promise<LinkHosting> {
+  return request<LinkHosting>("GET", `/api/v1/link/hosting`, { "sort": params.sort }, undefined, options)
+}
+
+/** Ask popcan.app to delete this server's ID and its data */
+export function linkIdDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/delete`, undefined, undefined, options)
+}
+
+/** Download the export once popcan.app has sealed it (404 while pending) */
+export function linkIdExportDownload(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/link/id/export`, undefined, undefined, options)
+}
+
+/** Ask popcan.app for a sealed export of this server's ID data */
+export function linkIdExportRequest(options?: RequestOptions): Promise<LinkExportRequested> {
+  return request<LinkExportRequested>("POST", `/api/v1/link/id/export`, undefined, undefined, options)
+}
+
+/** Merge another popcan.app ID, given by its phrase, into this server's ID */
+export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/merge`, undefined, body, options)
+}
+
 /** News from popcan.app, pinned first, newest first */
-export function linkNews(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkNews> {
-  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale }, undefined, options)
+export function linkNews(params: { filter?: "all" | "unread" | "info" | "warning" | "critical" } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "filter": params.filter }, undefined, options)
 }
 
 /** Mark a news item read */
@@ -2964,7 +3062,7 @@ export function linkNewsRead(params: { id: string }, options?: RequestOptions): 
   return request<void>("POST", `/api/v1/link/news/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
 }
 
-/** Fetch news and achievements from popcan.app now */
+/** Fetch news, achievements and offers from popcan.app now */
 export function linkRefresh(options?: RequestOptions): Promise<LinkStatus> {
   return request<LinkStatus>("POST", `/api/v1/link/refresh`, undefined, undefined, options)
 }
@@ -2977,6 +3075,11 @@ export function linkStatus(options?: RequestOptions): Promise<LinkStatus> {
 /** Support amounts and this ID's support status */
 export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
   return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
+}
+
+/** A link to the payment site carrying a pay token signed by this server's ID */
+export function linkSupportPay(body: LinkSupportPayRequest, options?: RequestOptions): Promise<LinkPayLink> {
+  return request<LinkPayLink>("POST", `/api/v1/link/support/pay`, undefined, body, options)
 }
 
 /** Add a mailbox */

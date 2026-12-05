@@ -4825,11 +4825,46 @@
         ],
         "type": "object"
       },
+      "Link-id-mergeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phrase"
+        ],
+        "type": "object"
+      },
+      "Link-support-payRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "items": {
+              "enum": [
+                "checkout",
+                "history",
+                "cancel"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "LinkAchievement": {
         "additionalProperties": false,
         "properties": {
           "category": {
             "type": "string"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/LinkCanColors"
           },
           "current": {
             "format": "int64",
@@ -4845,11 +4880,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "preview": {
+            "type": "string"
+          },
           "rarityBp": {
             "format": "int64",
             "type": "integer"
           },
           "rarityNew": {
+            "type": "boolean"
+          },
+          "secret": {
             "type": "boolean"
           },
           "series": {
@@ -4896,9 +4937,11 @@
           "tier",
           "points",
           "hidden",
+          "secret",
           "title",
           "description",
           "tabIcon",
+          "colors",
           "current",
           "target",
           "unlocked",
@@ -4977,6 +5020,188 @@
         ],
         "type": "object"
       },
+      "LinkCanColors": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "ink": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base",
+          "ink",
+          "tab",
+          "accent"
+        ],
+        "type": "object"
+      },
+      "LinkExportRequested": {
+        "additionalProperties": false,
+        "properties": {
+          "requestedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requestedAt"
+        ],
+        "type": "object"
+      },
+      "LinkHosting": {
+        "additionalProperties": false,
+        "properties": {
+          "off": {
+            "type": "boolean"
+          },
+          "plans": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/LinkHostingProvider"
+            },
+            "type": "array"
+          },
+          "sort": {
+            "enum": [
+              "popular",
+              "price"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "off",
+          "sort",
+          "providers",
+          "plans"
+        ],
+        "type": "object"
+      },
+      "LinkHostingPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cpu": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "diskGb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diskKind": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ramMb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficTb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cpu",
+          "ramMb",
+          "diskGb",
+          "diskKind",
+          "trafficTb",
+          "location",
+          "priceMinor",
+          "currency",
+          "period",
+          "badges"
+        ],
+        "type": "object"
+      },
+      "LinkHostingProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/LinkHostingPlan"
+            },
+            "type": "array"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "region",
+          "description",
+          "badges",
+          "locations",
+          "plans"
+        ],
+        "type": "object"
+      },
       "LinkNews": {
         "additionalProperties": false,
         "properties": {
@@ -4992,6 +5217,10 @@
           "off": {
             "type": "boolean"
           },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
           "unread": {
             "format": "int64",
             "type": "integer"
@@ -4999,6 +5228,7 @@
         },
         "required": [
           "off",
+          "total",
           "items",
           "unread"
         ],
@@ -5015,6 +5245,9 @@
             "type": "integer"
           },
           "id": {
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "pinned": {
@@ -5050,6 +5283,30 @@
         ],
         "type": "object"
       },
+      "LinkPayLink": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "scope",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "LinkStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5063,17 +5320,27 @@
           "enabled": {
             "type": "boolean"
           },
+          "exportRequestedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
           "fetchedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "hosting": {
+            "type": "boolean"
           },
           "identity": {
             "type": "boolean"
           },
           "lastError": {
             "enum": [
+              "busy",
               "rollback",
               "document",
+              "merged",
+              "deleted",
               "unreachable",
               "failed"
             ],
@@ -5088,12 +5355,20 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "retryAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shortId": {
+            "type": "string"
           }
         },
         "required": [
           "enabled",
           "news",
           "achievements",
+          "hosting",
           "pinned",
           "identity",
           "bundleVersion"
@@ -17017,6 +17292,260 @@
         ]
       }
     },
+    "/api/v1/link/assets/{sha256}": {
+      "get": {
+        "operationId": "link-asset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "An image the signed bundle references (news image, achievement preview, provider logo)",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/hosting": {
+      "get": {
+        "operationId": "link-hosting",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "popular",
+              "enum": [
+                "popular",
+                "price"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkHosting"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "Hosting providers and plans from popcan.app",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/delete": {
+      "post": {
+        "operationId": "link-id-delete",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app to delete this server's ID and its data",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/export": {
+      "get": {
+        "operationId": "link-id-export-download",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Download the export once popcan.app has sealed it (404 while pending)",
+        "tags": [
+          "popcan.app"
+        ]
+      },
+      "post": {
+        "operationId": "link-id-export-request",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkExportRequested"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app for a sealed export of this server's ID data",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/merge": {
+      "post": {
+        "operationId": "link-id-merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-id-mergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Merge another popcan.app ID, given by its phrase, into this server's ID",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/news": {
       "get": {
         "operationId": "link-news",
@@ -17024,9 +17553,16 @@
           {
             "explode": false,
             "in": "query",
-            "name": "locale",
+            "name": "filter",
             "schema": {
-              "maxLength": 35,
+              "default": "all",
+              "enum": [
+                "all",
+                "unread",
+                "info",
+                "warning",
+                "critical"
+              ],
               "type": "string"
             }
           }
@@ -17149,7 +17685,7 @@
             ]
           }
         ],
-        "summary": "Fetch news and achievements from popcan.app now",
+        "summary": "Fetch news, achievements and offers from popcan.app now",
         "tags": [
           "popcan.app"
         ]
@@ -17191,6 +17727,57 @@
           }
         ],
         "summary": "Support amounts and this ID's support status",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/support/pay": {
+      "post": {
+        "operationId": "link-support-pay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-support-payRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPayLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "A link to the payment site carrying a pay token signed by this server's ID",
         "tags": [
           "popcan.app"
         ]
