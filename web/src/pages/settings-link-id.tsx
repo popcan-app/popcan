@@ -27,6 +27,7 @@ import {
   phraseWords,
   type PhraseProblem,
 } from "./link-id-model"
+import { LinkIdActionDialog, LinkIdRows, type IdAction } from "./settings-link-id-actions"
 import { Muted, type Guarded } from "./settings-parts"
 
 type Flow =
@@ -77,9 +78,14 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
   const q = useQuery("link-status", () => linkStatus(), 0)
   const status = q.data
   const [flow, setFlow] = useState<Flow | null>(null)
+  const [action, setAction] = useState<IdAction | null>(null)
   const has = status?.identity === true && !!status.id
   const close = () => {
     setFlow(null)
+    q.reload()
+  }
+  const closeAction = () => {
+    setAction(null)
     q.reload()
   }
   const attempt = (op: () => Promise<void>, onProblem: (p: PhraseProblem) => void) =>
@@ -156,6 +162,7 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
                 onConfirm={() => void guarded(() => linkIdForget().then(q.reload))}
               />
             </SettingsRow>
+            <LinkIdRows status={status} guarded={guarded} setAction={setAction} reload={q.reload} />
           </>
         ) : (
           <SettingsRow
@@ -217,6 +224,17 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
           </DialogContent>
         ) : null}
       </Dialog>
+      <Dialog open={action !== null} onOpenChange={(o) => !o && closeAction()}>
+        {action && status ? (
+          <LinkIdActionDialog
+            action={action}
+            status={status}
+            guarded={guarded}
+            setAction={setAction}
+            close={closeAction}
+          />
+        ) : null}
+      </Dialog>
     </>
   )
 }
@@ -270,7 +288,6 @@ function CreateDialog({
       >
         <RecoveryPhraseGrid
           {...kitProps.recoveryPhraseGrid}
-          invalidLabel={t("linkid.phrase.invalid")}
           words={flow.words}
           copied={flow.copied}
           onCopy={() =>

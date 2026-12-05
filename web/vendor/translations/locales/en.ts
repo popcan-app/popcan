@@ -2600,7 +2600,7 @@ const messages: Messages = {
   "ui.recoverSteps.label": "Recovery progress",
   "ui.recoveryPhraseGrid.copiedLabel": "Copied",
   "ui.recoveryPhraseGrid.copyLabel": "Copy",
-  "ui.recoveryPhraseGrid.invalidLabel": "A recovery phrase has 12 or 24 words",
+  "ui.recoveryPhraseGrid.invalidLabel": "A recovery phrase has 12 words",
   "ui.recoveryPhraseGrid.label": "Recovery phrase",
   "ui.recoveryPhraseGrid.printLabel": "Print",
   "ui.recoveryPhraseGrid.savedLabel": "I saved these words somewhere safe",

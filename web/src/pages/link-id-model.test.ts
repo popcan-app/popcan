@@ -1,6 +1,18 @@
 import { expect, test } from "bun:test"
 import { ApiError } from "../api/request"
-import { confirmMatches, confirmPositions, phraseProblem, phraseReady, phraseWords } from "./link-id-model"
+import {
+  actionProblem,
+  confirmMatches,
+  confirmPositions,
+  DELETE_WORD,
+  deleteConfirmed,
+  EXPORT_LIFETIME,
+  EXPORT_PATH,
+  exportState,
+  phraseProblem,
+  phraseReady,
+  phraseWords,
+} from "./link-id-model"
 
 const e = (status: number, msg: string) => new ApiError(status, msg)
 const twelve = "Abandon ability able about above absent absorb abstract absurd abuse access accident"
@@ -52,4 +64,54 @@ test("phraseProblem reads the server's reason and never trusts odd positions", (
   expect(phraseProblem(e(409, "x"))).toEqual({ kind: "exists" })
   expect(phraseProblem(e(502, "x"))).toEqual({ kind: "other" })
   expect(phraseProblem(new Error("x"))).toEqual({ kind: "other" })
+})
+
+test("deleteConfirmed wants the shown word and nothing else", () => {
+  expect(deleteConfirmed("delete")).toBe(true)
+  expect(deleteConfirmed("  DELETE ")).toBe(true)
+  expect(deleteConfirmed("")).toBe(false)
+  expect(deleteConfirmed("delet")).toBe(false)
+  expect(deleteConfirmed("delete now")).toBe(false)
+  expect(deleteConfirmed("d​elete")).toBe(false)
+  expect(deleteConfirmed("‮eteled")).toBe(false)
+  expect(deleteConfirmed(`delete${" ".repeat(100)}`)).toBe(false)
+  expect(DELETE_WORD).toBe("delete")
+})
+
+test("merge reuses the restore phrase check", () => {
+  expect(phraseReady(twelve)).toBe(true)
+  expect(phraseReady(`${twelve} ${twelve}`)).toBe(false)
+  expect(phraseReady("x".repeat(5000))).toBe(false)
+})
+
+test("actionProblem maps statuses and ignores what the server wrote", () => {
+  expect(actionProblem(e(422, "invalid input"))).toBe("phrase")
+  expect(actionProblem(e(422, "<script>alert(1)</script>"))).toBe("phrase")
+  expect(actionProblem(e(404, "not found"))).toBe("notReady")
+  expect(actionProblem(e(410, "deleted"))).toBe("gone")
+  expect(actionProblem(e(503, "later"))).toBe("busy")
+  expect(actionProblem(e(409, "no ID"))).toBe("other")
+  expect(actionProblem(e(502, "x"))).toBe("other")
+  expect(actionProblem(new Error("x"))).toBe("other")
+  expect(actionProblem(undefined)).toBe("other")
+})
+
+test("exportState is pending for 24 hours after a request", () => {
+  const at = 1_800_000_000
+  expect(exportState(undefined, at * 1000)).toEqual({ kind: "none" })
+  expect(exportState(0, at * 1000)).toEqual({ kind: "none" })
+  expect(exportState(-5, at * 1000)).toEqual({ kind: "none" })
+  expect(exportState(Number.NaN, at * 1000)).toEqual({ kind: "none" })
+  expect(exportState(at, at * 1000)).toEqual({ kind: "pending", since: at, until: at + EXPORT_LIFETIME })
+  expect(exportState(at, (at + EXPORT_LIFETIME - 1) * 1000).kind).toBe("pending")
+  expect(exportState(at, (at + EXPORT_LIFETIME) * 1000)).toEqual({ kind: "none" })
+  expect(exportState(at + 60, at * 1000)).toEqual({ kind: "pending", since: at, until: at + 60 + EXPORT_LIFETIME })
+})
+
+test("the export download path is the link-id-export-download operation", async () => {
+  const doc = (await import("../api/openapi.json")).default as {
+    paths: Record<string, Record<string, { operationId?: string }>>
+  }
+  const found = Object.entries(doc.paths).find(([, ops]) => ops.get?.operationId === "link-id-export-download")
+  expect(found?.[0]).toBe(EXPORT_PATH)
 })

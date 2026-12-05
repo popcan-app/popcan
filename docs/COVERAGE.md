@@ -496,6 +496,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |
 | panel: popcan.app ID forget (not in the design) | /settings/:tab | link-id-forget | done |
+| panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab | link-id-merge | done |
+| panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
+| panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
 
 ## Pages/Numbers
 

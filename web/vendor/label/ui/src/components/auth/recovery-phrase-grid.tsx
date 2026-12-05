@@ -4,10 +4,11 @@ import { cn } from "../../lib/utils"
 import { Button } from "../button"
 import { Checkbox } from "../checkbox"
 import { Field } from "../field"
-import { isPhraseLength, phraseItems } from "./auth"
+import { isPhraseLength, phraseItems, phraseWordCount } from "./auth"
 
 export interface RecoveryPhraseGridProps extends Omit<ComponentProps<"div">, "onCopy" | "children"> {
   words: readonly string[]
+  wordCount?: number
   onCopy?: () => void
   copied?: boolean
   onPrint?: () => void
@@ -37,11 +38,12 @@ export const recoveryPhraseGridLabels: RecoveryPhraseGridLabels = {
   copiedLabel: "Copied",
   printLabel: "Print",
   savedLabel: "I saved these words somewhere safe",
-  invalidLabel: "A recovery phrase has 12 or 24 words",
+  invalidLabel: "A recovery phrase has 12 words",
 }
 
 function RecoveryPhraseGrid({
   words,
+  wordCount = phraseWordCount,
   onCopy,
   copied = false,
   onPrint,
@@ -59,7 +61,7 @@ function RecoveryPhraseGrid({
 }: RecoveryPhraseGridProps) {
   const labelId = useId()
   const items = phraseItems(words)
-  const valid = isPhraseLength(words.length)
+  const valid = isPhraseLength(words.length, wordCount)
   return (
     <div
       data-slot="recovery-phrase-grid"
