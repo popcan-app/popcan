@@ -2,13 +2,19 @@ package netplan
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exits"
@@ -19,11 +25,12 @@ import (
 const (
 	Version = 1
 
-	RouteID    = "popcan"
-	PortTCP    = 7310
-	PortDNS    = 7311
-	PortMitm   = 7312
-	PortEgress = 7320
+	RouteID      = "popcan"
+	PortTCP      = 7310
+	PortDNS      = 7311
+	PortMitm     = 7312
+	PortRouteDNS = 7313
+	PortEgress   = 7320
 
 	MaxConfig    = 1 << 20
 	MaxUIDs      = 4096
@@ -34,6 +41,9 @@ const (
 	MaxUpstreams = 8
 	MaxPEM       = 16 << 10
 	MaxBlocklist = 32 << 20
+	MaxGuard     = 64
+	MaxLocation  = 64
+	MaxWindow    = 30 * time.Minute
 
 	HeaderExit   = "Popcan-Exit"
 	HeaderReason = "Popcan-Reason"
@@ -51,25 +61,27 @@ var ErrConfig = errors.New("netplan: invalid sidecar config")
 var Blocklists = []string{"ads", "malware", "adult"}
 
 type Sidecar struct {
-	Version    int           `json:"version"`
-	Generation uint64        `json:"generation"`
-	Device     string        `json:"device"`
-	Location   string        `json:"location"`
-	Listeners  Listeners     `json:"listeners"`
-	Egress     Egress        `json:"egress"`
-	KillSwitch bool          `json:"killSwitch"`
-	UIDs       []UID         `json:"uids"`
-	Rules      routing.Rules `json:"rules"`
-	Apps       []AppExit     `json:"apps"`
-	Exits      []string      `json:"exits"`
-	DNS        DNS           `json:"dns"`
-	Mitm       Mitm          `json:"mitm"`
+	Version    int            `json:"version"`
+	Generation uint64         `json:"generation"`
+	Device     string         `json:"device"`
+	Location   string         `json:"location"`
+	Listeners  Listeners      `json:"listeners"`
+	Egress     Egress         `json:"egress"`
+	KillSwitch bool           `json:"killSwitch"`
+	UIDs       []UID          `json:"uids"`
+	Rules      routing.Rules  `json:"rules"`
+	Apps       []AppExit      `json:"apps"`
+	Exits      []string       `json:"exits"`
+	Guard      []netip.Prefix `json:"guard"`
+	DNS        DNS            `json:"dns"`
+	Mitm       Mitm           `json:"mitm"`
 }
 
 type Listeners struct {
-	TCP  int `json:"tcp"`
-	DNS  int `json:"dns"`
-	Mitm int `json:"mitm"`
+	TCP      int `json:"tcp"`
+	DNS      int `json:"dns"`
+	RouteDNS int `json:"routeDns"`
+	Mitm     int `json:"mitm"`
 }
 
 type Egress struct {
@@ -129,8 +141,8 @@ type Decrypt struct {
 }
 
 type Mitm struct {
-	CertPEM []byte    `json:"certPem"`
-	KeyPEM  []byte    `json:"keyPem"`
+	CertPEM []byte    `json:"certPem,omitempty"`
+	KeyPEM  []byte    `json:"keyPem,omitempty"`
 	Apps    []Decrypt `json:"apps"`
 	Windows []Window  `json:"windows"`
 	Pins    []Pin     `json:"pins"`
@@ -144,8 +156,35 @@ var (
 	hostRe     = regexp.MustCompile(`^([a-z0-9-]+\.)*[a-z0-9-]+$`)
 )
 
+func (s Sidecar) String() string {
+	return fmt.Sprintf("netplan.Sidecar{device:%s generation:%d}", s.Device, s.Generation)
+}
+
+func (s Sidecar) GoString() string { return s.String() }
+
+func (s Sidecar) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("device", s.Device), slog.Uint64("generation", s.Generation))
+}
+
+func (s *Sidecar) Guarded(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsValid() || a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || a.IsLinkLocalUnicast() ||
+		a.IsInterfaceLocalMulticast() || a.IsLinkLocalMulticast() {
+		return true
+	}
+	if ap, err := netip.ParseAddrPort(s.Egress.Addr); err == nil && ap.Addr().Unmap() == a {
+		return true
+	}
+	for _, p := range s.Guard {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
 func IsolationPorts(apiPort int) []int {
-	ports := []int{PortTCP, PortDNS, PortMitm}
+	ports := []int{PortTCP, PortDNS, PortMitm, PortRouteDNS}
 	if apiPort > 0 && apiPort <= 65535 && !slices.Contains(ports, apiPort) {
 		ports = append(ports, apiPort)
 	}
@@ -184,7 +223,29 @@ func port(p int) bool { return p > 0 && p <= 65535 }
 
 func validEgress(e Egress) bool {
 	ap, err := netip.ParseAddrPort(e.Addr)
-	return err == nil && ap.Port() != 0 && tokenRe.MatchString(e.Token)
+	if err != nil || ap.Port() == 0 || !tokenRe.MatchString(e.Token) {
+		return false
+	}
+	return ap.Addr().Unmap().IsGlobalUnicast()
+}
+
+func validLocation(l string) bool {
+	if len(l) > MaxLocation || !locationRe.MatchString(l) || l == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(l)
+	return err == nil
+}
+
+func (l Listeners) valid() bool {
+	ports := []int{l.TCP, l.DNS, l.RouteDNS, l.Mitm}
+	for _, p := range ports {
+		if !port(p) {
+			return false
+		}
+	}
+	slices.Sort(ports)
+	return len(slices.Compact(ports)) == 4
 }
 
 func validUpstream(u Upstream) bool {
@@ -204,10 +265,15 @@ func validUpstream(u Upstream) bool {
 }
 
 func (s *Sidecar) Validate() error {
-	if s.Version != Version || s.Generation == 0 || !deviceRe.MatchString(s.Device) || !locationRe.MatchString(s.Location) ||
-		!port(s.Listeners.TCP) || !port(s.Listeners.DNS) || !port(s.Listeners.Mitm) || !validEgress(s.Egress) ||
-		len(s.UIDs) > MaxUIDs || len(s.Apps) > MaxAppExits || len(s.Exits) > exits.MaxExits {
+	if s.Version != Version || s.Generation == 0 || !deviceRe.MatchString(s.Device) || !validLocation(s.Location) ||
+		!s.Listeners.valid() || !validEgress(s.Egress) || len(s.UIDs) > MaxUIDs || len(s.Apps) > MaxAppExits ||
+		len(s.Exits) > exits.MaxExits || len(s.Guard) > MaxGuard {
 		return ErrConfig
+	}
+	for _, p := range s.Guard {
+		if !p.IsValid() || p != p.Masked() {
+			return ErrConfig
+		}
 	}
 	known := map[string]bool{}
 	for _, e := range s.Exits {
@@ -220,21 +286,26 @@ func (s *Sidecar) Validate() error {
 		return ErrConfig
 	}
 	uids := map[int]bool{}
+	pkgs := map[string]bool{}
 	for _, u := range s.UIDs {
 		if u.UID < 10000 || u.UID > 29999 || uids[u.UID] || len(u.Packages) == 0 || len(u.Packages) > MaxPackages {
 			return ErrConfig
 		}
 		uids[u.UID] = true
 		for _, p := range u.Packages {
-			if !deviceapi.ValidPackage(p) {
+			if !deviceapi.ValidPackage(p) || pkgs[p] {
 				return ErrConfig
 			}
+			pkgs[p] = true
 		}
 	}
+	apps := map[string]bool{}
 	for _, a := range s.Apps {
-		if !deviceapi.ValidPackage(a.Package) || (a.Exit != routing.ExitDirect && a.Exit != routing.ExitBlock && !exits.ValidID(a.Exit)) {
+		if !deviceapi.ValidPackage(a.Package) || apps[a.Package] ||
+			(a.Exit != routing.ExitDirect && a.Exit != routing.ExitBlock && !exits.ValidID(a.Exit)) {
 			return ErrConfig
 		}
+		apps[a.Package] = true
 	}
 	if err := s.DNS.validate(known); err != nil {
 		return err
@@ -277,25 +348,53 @@ func (d *DNS) validate(known map[string]bool) error {
 	return nil
 }
 
+func validCA(certPEM, keyPEM []byte) bool {
+	if len(certPEM) == 0 || len(certPEM) > MaxPEM || len(keyPEM) == 0 || len(keyPEM) > MaxPEM {
+		return false
+	}
+	if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
+		return false
+	}
+	b, _ := pem.Decode(certPEM)
+	if b == nil {
+		return false
+	}
+	c, err := x509.ParseCertificate(b.Bytes)
+	return err == nil && c.IsCA
+}
+
 func (m *Mitm) validate() error {
-	if len(m.CertPEM) == 0 || len(m.CertPEM) > MaxPEM || len(m.KeyPEM) == 0 || len(m.KeyPEM) > MaxPEM ||
-		len(m.Apps) > MaxAppExits || len(m.Windows) > MaxWindows || len(m.Pins) > MaxPins {
+	if len(m.Apps) > MaxAppExits || len(m.Windows) > MaxWindows || len(m.Pins) > MaxPins {
 		return ErrConfig
 	}
+	if len(m.Apps) > 0 || len(m.Windows) > 0 {
+		if !validCA(m.CertPEM, m.KeyPEM) {
+			return ErrConfig
+		}
+	} else if len(m.CertPEM) > 0 || len(m.KeyPEM) > 0 {
+		return ErrConfig
+	}
+	seen := map[string]bool{}
 	for _, a := range m.Apps {
-		if !deviceapi.ValidPackage(a.Package) || (a.Mode != traffic.Always && a.Mode != traffic.Task) {
+		if !deviceapi.ValidPackage(a.Package) || seen[a.Package] || (a.Mode != traffic.Always && a.Mode != traffic.Task) {
 			return ErrConfig
 		}
+		seen[a.Package] = true
 	}
+	clear(seen)
 	for _, w := range m.Windows {
-		if !deviceapi.ValidPackage(w.Package) || w.Until.IsZero() {
+		if !deviceapi.ValidPackage(w.Package) || seen[w.Package] || w.Until.IsZero() {
 			return ErrConfig
 		}
+		seen[w.Package] = true
 	}
+	clear(seen)
 	for _, p := range m.Pins {
-		if !deviceapi.ValidPackage(p.Package) || len(p.Host) > 253 || !hostRe.MatchString(p.Host) {
+		k := p.Package + " " + p.Host
+		if !deviceapi.ValidPackage(p.Package) || len(p.Host) > 253 || !hostRe.MatchString(p.Host) || seen[k] {
 			return ErrConfig
 		}
+		seen[k] = true
 	}
 	return nil
 }

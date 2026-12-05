@@ -14,9 +14,9 @@ import (
 )
 
 type Features struct {
-	DNSSteering   bool
-	Windows       bool
-	RoutedLookups bool
+	DNSSteering bool
+	Windows     bool
+	KernelDNS   bool
 }
 
 type Exit struct {
@@ -28,6 +28,8 @@ type Exit struct {
 type Input struct {
 	Device     string
 	Generation uint64
+	APIPort    int
+	Guard      []netip.Prefix
 	Location   string
 	Now        time.Time
 	Features   Features
@@ -52,7 +54,7 @@ type Plan struct {
 	Mitm        deviceapi.Mitm
 	Default     string
 	Apps        []deviceapi.NetAppChoice
-	DNS         deviceapi.NetDNS
+	DNS         *deviceapi.NetDNS
 	Isolation   []int
 	CAPEM       []byte
 	MitmWindows []MitmWindow
@@ -70,13 +72,14 @@ func Compile(in Input) (Plan, error) {
 		Generation: in.Generation,
 		Device:     in.Device,
 		Location:   in.Location,
-		Listeners:  Listeners{TCP: PortTCP, DNS: PortDNS, Mitm: PortMitm},
+		Listeners:  Listeners{TCP: PortTCP, DNS: PortDNS, RouteDNS: PortRouteDNS, Mitm: PortMitm},
 		Egress:     in.Egress,
 		KillSwitch: in.Safety.KillSwitch,
 		Rules:      routing.Rules{Default: in.Rules.Default, Rules: slices.Clone(in.Rules.Rules)},
 		UIDs:       sortedUIDs(in.UIDs),
 		Apps:       []AppExit{},
 		Exits:      []string{},
+		Guard:      compileGuard(in.Guard),
 	}
 	if s.Rules.Rules == nil {
 		s.Rules.Rules = []routing.Rule{}
@@ -100,20 +103,23 @@ func Compile(in Input) (Plan, error) {
 
 	ix := NewIndex(&s)
 	p := Plan{
-		Routes:      []deviceapi.Route{{ID: RouteID, TCP: PortTCP, DNS: PortDNS}},
+		Routes:      []deviceapi.Route{{ID: RouteID, TCP: PortTCP, DNS: PortRouteDNS}},
 		Mitm:        deviceapi.Mitm{TCP: PortMitm, Ports: []int{80, 443}},
 		Default:     routing.ExitDirect,
 		Apps:        []deviceapi.NetAppChoice{},
-		Isolation:   IsolationPorts(0),
-		CAPEM:       in.CertPEM,
+		Isolation:   IsolationPorts(in.APIPort),
+		CAPEM:       s.Mitm.CertPEM,
 		MitmWindows: windows,
 		Sidecar:     s,
 	}
-	if ix.MayLeaveDirect(nil) {
+	if ix.MayLeaveDirect(nil) || len(pending(&s)) > 0 {
 		p.Default = RouteID
 	}
-	if in.Features.DNSSteering {
-		p.DNS = deviceapi.NetDNS{Port: PortDNS, All: in.DNSAll}
+	if !in.Features.Windows {
+		p.MitmWindows = []MitmWindow{}
+	}
+	if in.Features.DNSSteering && in.Features.KernelDNS {
+		p.DNS = &deviceapi.NetDNS{Port: PortDNS, All: in.DNSAll}
 	}
 	modes := map[string]traffic.Mode{}
 	for _, a := range s.Mitm.Apps {
@@ -145,6 +151,46 @@ func Compile(in Input) (Plan, error) {
 		p.Apps = append(p.Apps, c)
 	}
 	return p, nil
+}
+
+func pending(s *Sidecar) []string {
+	mapped := map[string]bool{}
+	for _, u := range s.UIDs {
+		for _, p := range u.Packages {
+			mapped[p] = true
+		}
+	}
+	out := []string{}
+	for _, a := range s.Apps {
+		if a.Exit != routing.ExitDirect && !mapped[a.Package] {
+			out = append(out, a.Package)
+		}
+	}
+	for _, r := range s.Rules.Rules {
+		if !r.Enabled || r.Exit == routing.ExitDirect {
+			continue
+		}
+		for _, c := range r.Conditions {
+			if c.Kind == "app" && !mapped[c.Value] {
+				out = append(out, c.Value)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func compileGuard(in []netip.Prefix) []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, p := range in {
+		if p.IsValid() {
+			out = append(out, p.Masked())
+		}
+	}
+	slices.SortFunc(out, func(a, b netip.Prefix) int {
+		return cmp.Or(a.Addr().Compare(b.Addr()), cmp.Compare(a.Bits(), b.Bits()))
+	})
+	return slices.Compact(out)
 }
 
 func sortedUIDs(in []UID) []UID {
@@ -236,29 +282,49 @@ func compileDNS(in Input) DNS {
 }
 
 func compileMitm(in Input) (Mitm, []MitmWindow) {
-	m := Mitm{CertPEM: in.CertPEM, KeyPEM: in.KeyPEM, Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
+	m := Mitm{Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
+	modes := map[string]traffic.Mode{}
 	for _, ap := range in.Policies {
 		if ap.Device == in.Device && ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
-			m.Apps = append(m.Apps, Decrypt{Package: ap.Package, Mode: ap.Mode})
+			if cur, ok := modes[ap.Package]; !ok || cur == traffic.Task {
+				modes[ap.Package] = ap.Mode
+			}
 		}
+	}
+	for pkg, mode := range modes {
+		m.Apps = append(m.Apps, Decrypt{Package: pkg, Mode: mode})
 	}
 	slices.SortFunc(m.Apps, func(a, b Decrypt) int { return cmp.Compare(a.Package, b.Package) })
-	windows := []MitmWindow{}
+	until := map[string]time.Time{}
+	limit := in.Now.Add(MaxWindow)
 	for _, w := range in.Windows {
 		if w.Device == in.Device && w.Until.After(in.Now) {
-			m.Windows = append(m.Windows, Window{Package: w.Package, Until: w.Until.UTC()})
-			windows = append(windows, MitmWindow{Packages: []string{w.Package}, DurationMs: w.Until.Sub(in.Now).Milliseconds()})
+			u := w.Until
+			if u.After(limit) {
+				u = limit
+			}
+			if u.After(until[w.Package]) {
+				until[w.Package] = u
+			}
 		}
 	}
-	slices.SortFunc(m.Windows, func(a, b Window) int {
-		return cmp.Or(cmp.Compare(a.Package, b.Package), a.Until.Compare(b.Until))
-	})
+	windows := []MitmWindow{}
+	for pkg, u := range until {
+		m.Windows = append(m.Windows, Window{Package: pkg, Until: u.UTC()})
+		windows = append(windows, MitmWindow{Packages: []string{pkg}, DurationMs: u.Sub(in.Now).Milliseconds()})
+	}
+	slices.SortFunc(m.Windows, func(a, b Window) int { return cmp.Compare(a.Package, b.Package) })
 	slices.SortFunc(windows, func(a, b MitmWindow) int { return cmp.Compare(a.Packages[0], b.Packages[0]) })
+	pins := map[Pin]bool{}
 	for _, p := range in.Pins {
-		if p.Device == in.Device {
+		if p.Device == in.Device && !pins[Pin{Package: p.Package, Host: p.Host}] {
+			pins[Pin{Package: p.Package, Host: p.Host}] = true
 			m.Pins = append(m.Pins, Pin{Package: p.Package, Host: p.Host})
 		}
 	}
 	slices.SortFunc(m.Pins, func(a, b Pin) int { return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host)) })
+	if len(m.Apps) > 0 || len(m.Windows) > 0 {
+		m.CertPEM, m.KeyPEM = in.CertPEM, in.KeyPEM
+	}
 	return m, windows
 }

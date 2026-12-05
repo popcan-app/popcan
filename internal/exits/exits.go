@@ -3,6 +3,8 @@ package exits
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"regexp"
 	"time"
@@ -57,6 +59,23 @@ type Pool interface {
 	Close() error
 }
 
+type Tokens interface {
+	Device(token string) (device string, ok bool)
+	Allowed(device, exit string) bool
+}
+
+type Meter interface {
+	Add(device, exit string, n uint64)
+}
+
+func (s Spec) String() string { return fmt.Sprintf("exits.Spec{id:%s kind:%s}", s.ID, s.Kind) }
+
+func (s Spec) GoString() string { return s.String() }
+
+func (s Spec) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("id", s.ID), slog.String("kind", s.Kind))
+}
+
 var idRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 func ValidID(id string) bool {
@@ -68,9 +87,16 @@ func Check(specs []Spec) error {
 		return ErrSpec
 	}
 	seen := map[string]bool{}
+	keys := map[string]bool{}
 	for _, s := range specs {
 		if !ValidID(s.ID) || seen[s.ID] || s.Kind != KindWireGuard || s.Reconnect < 0 || s.Reconnect > MaxReconnect {
 			return ErrSpec
+		}
+		if k := s.WireGuard.PrivateKey; k != "" {
+			if keys[k] {
+				return ErrSpec
+			}
+			keys[k] = true
 		}
 		seen[s.ID] = true
 	}

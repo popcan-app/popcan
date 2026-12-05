@@ -4563,6 +4563,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "rule": {
+            "type": "string"
+          },
           "start": {
             "format": "date-time",
             "type": "string"
@@ -4665,6 +4668,9 @@
             "type": "integer"
           },
           "respText": {
+            "type": "string"
+          },
+          "rule": {
             "type": "string"
           },
           "start": {
