@@ -619,9 +619,7 @@ export default function VaultPage({ match }: RouteProps) {
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const kind = filter === "all" ? "" : filter
-  const list = useQuery(`stash:${kind}:${query}:${app}`, () =>
-    stashList({ kind, q: query.trim(), app, limit: 200 }),
-  )
+  const list = useQuery(`stash:${kind}:${query}:${app}`, () => stashList({ kind, q: query.trim(), app, limit: 200 }))
   const items = list.data?.items ?? []
   const currentId = selected ?? items[0]?.id
   const entry = useQuery(`stash-entry:${currentId ?? ""}`, () =>

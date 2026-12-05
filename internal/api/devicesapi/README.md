@@ -11,6 +11,8 @@ HTTP operations for devices, under `/api/v1/devices`. Reads need the scope `devi
 - Input: tap, swipe, key per display; text into the focused field.
 - UI: tree, find, act. Selectors are validated (depth, one positional relation) before they reach the device.
 - Apps: list (with `running`), icon (PNG checked before it is served), launch, force stop, clear data, clear cache, and the running processes (`GET apps/running`).
+- Contacts an app can see (`apps/{package}/contacts`, feature `contactsVisibility`): `everyone`, `none`, `favorites` (the device rule `some` with the group label `Favorites`, which the contacts sync gives favourite contacts) or `pick` (Popcan contact ids, at most 1000, `[A-Za-z0-9_-]{1,64}`, deduplicated and sorted; an empty pick is `none`). The device keeps the rule across reinstalls and restarts.
+- App rules (`apps/{package}/policy`): `agents` (stored per device in `internal/apppolicy`, enforced in the agent device layer) and `forward` (the app's notifications go to Inbox; a mute of the sender `app:<package>` in `internal/inbox`, so it holds for that package on every device). Both need `Options.Policy` and `Options.Forwarding`; without them the operations answer 501.
 - Packages: list, uninstall, and install in two steps: `PUT /api/v1/devices/{id}/packages/uploads/{upload}?name=` streams the body (Content-Length required, at most 4 GiB, at most 2 uploads at once) to the sidecar, then `POST /api/v1/devices/{id}/packages` installs the uploads and waits up to 5 minutes for `packages.installed` or `packages.failed`.
 - Notifications: list, open, action, dismiss, clear all.
 

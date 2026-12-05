@@ -1,10 +1,11 @@
 package app
 
 import (
-	"github.com/popcan-app/popcan/internal/apppolicy"
 	"context"
 	"os"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/apppolicy"
 
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/api/filesapi"

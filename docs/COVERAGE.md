@@ -62,17 +62,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: SystemApp | /apps/:package | devices-packages-list | partial |
 | story: NoMatches | /apps/:package | devices-packages-list | done |
 | control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-packages-uninstall | partial |
-| control: ActionTile.onClick: Force stop |  |  | planned |
+| control: ActionTile.onClick: Force stop | /apps/:package | devices-apps-stop, devices-apps-running | done |
 | control: ActionTile.onClick: Open | /apps/:package | devices-apps-launch | done |
 | control: ActionTile.onClick: Uninstall | /apps/:package | devices-packages-uninstall | done |
 | control: ActionTile.onClick: Update |  |  | planned |
-| control: AppDetail.onSelect |  |  | planned |
+| control: AppDetail.onSelect | /apps/:package | devices-packages-list | done |
 | control: AppListItem.onClick | /apps/:package | devices-packages-list | done |
-| control: Apps.onSelect |  |  | planned |
+| control: Apps.onSelect | /apps/:package | devices-packages-list | done |
 | control: Button.onClick | /apps/:package | devices-packages-install | done |
-| control: Button.onClick: Clear cache |  |  | planned |
-| control: Button.onClick: Clear data |  |  | planned |
-| control: Button.onClick: Open Stash |  |  | planned |
+| control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
+| control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
+| control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
 | control: Button.onClick: Routing |  |  | planned |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
 | control: DeviceChip.onClick |  |  | planned |
@@ -82,13 +82,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: PermissionRow.onLevelChange |  |  | planned |
 | control: SegmentedControl.onValueChange: Battery |  |  | planned |
 | control: SegmentedControl.onValueChange: Phone | /apps/:package | devices-list | done |
-| control: Select.onValueChange |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
+| control: Select.onValueChange | /apps/:package | devices-apps-contacts, devices-apps-contacts-set, contacts-list | done |
+| control: Switch.onCheckedChange | /apps/:package | devices-apps-policy, devices-apps-policy-set | done |
 | control: Switch.onCheckedChange: Background data |  |  | planned |
 | control: Switch.onCheckedChange: Display over other apps |  |  | planned |
 | control: Switch.onCheckedChange: Install unknown apps |  |  | planned |
 | control: Switch.onCheckedChange: Open supported links |  |  | planned |
-| control: TextButton.onClick: Apps data |  |  | planned |
+| control: TextButton.onClick: Apps data | /apps/:package | client | done |
 
 ## Pages/Backups
 

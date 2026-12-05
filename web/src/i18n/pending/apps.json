@@ -7,5 +7,12 @@
   "install.noDevice": "Start a device first",
   "action.launch": "Open",
   "action.noApi": "Not available yet",
-  "detail.notLaunchable": "No launcher activity"
+  "detail.notLaunchable": "No launcher activity",
+  "contacts.find": "Find a contact",
+  "contacts.empty": "No contacts match.",
+  "contacts.chosen": "{count, plural, =0 {No contacts chosen} one {# contact chosen} other {# contacts chosen}}",
+  "contacts.picked": "{count, plural, one {# contact} other {# contacts}}",
+  "contacts.edit": "Change",
+  "contacts.unsupported": "This device image cannot limit contacts per app",
+  "storage.clearDataConfirm": "Clear data? Click again"
 }
