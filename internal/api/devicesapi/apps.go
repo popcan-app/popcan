@@ -107,6 +107,23 @@ func (h *Handler) registerApps(s *api.Server) {
 			return out, nil
 		})
 
+	for _, a := range []struct {
+		id, path, summary string
+		f                 func(*deviceapi.Client, context.Context, string) error
+	}{
+		{"devices-apps-stop", "stop", "Force-stop an app", (*deviceapi.Client).StopApp},
+		{"devices-apps-clear-data", "clear-data", "Delete an app's data", (*deviceapi.Client).ClearAppData},
+		{"devices-apps-clear-cache", "clear-cache", "Delete an app's cache", (*deviceapi.Client).ClearAppCache},
+	} {
+		api.Register(s, op(a.id, http.MethodPost, "/api/v1/devices/{id}/apps/{package}/"+a.path, a.summary, scopeWrite),
+			func(ctx context.Context, in *PackagePath) (*Empty, error) {
+				return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return a.f(c, ctx, in.Package) })
+			})
+	}
+
+	registerList(s, h, "devices-apps-running", "/api/v1/devices/{id}/apps/running", "List running app processes",
+		func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Process, error) { return c.Running(ctx, "") })
+
 	api.Register(s, op("devices-packages-list", http.MethodGet, "/api/v1/devices/{id}/packages", "List installed packages", scopeRead),
 		func(ctx context.Context, in *struct {
 			DeviceID

@@ -1639,6 +1639,9 @@
           "package": {
             "type": "string"
           },
+          "running": {
+            "type": "boolean"
+          },
           "system": {
             "type": "boolean"
           }
@@ -2099,6 +2102,40 @@
           "enabled",
           "firstInstall",
           "lastUpdate"
+        ],
+        "type": "object"
+      },
+      "DeviceProcess": {
+        "additionalProperties": false,
+        "properties": {
+          "importance": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "process": {
+            "type": "string"
+          },
+          "uid": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "process",
+          "pid",
+          "uid",
+          "packages",
+          "importance"
         ],
         "type": "object"
       },
@@ -11015,6 +11052,177 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/apps/running": {
+      "get": {
+        "operationId": "devices-apps-running",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceProcess"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "List running app processes",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/clear-cache": {
+      "post": {
+        "operationId": "devices-apps-clear-cache",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Delete an app's cache",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/clear-data": {
+      "post": {
+        "operationId": "devices-apps-clear-data",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Delete an app's data",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/apps/{package}/icon": {
       "get": {
         "operationId": "devices-apps-icon",
@@ -11156,6 +11364,63 @@
           }
         ],
         "summary": "Launch an app on a display",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/stop": {
+      "post": {
+        "operationId": "devices-apps-stop",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Force-stop an app",
         "tags": [
           "Devices"
         ]
