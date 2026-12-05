@@ -89,7 +89,7 @@ func (s *Service) viewFor(ctx context.Context) view {
 	if v.read != ReadAll && v.read != ReadNothing {
 		v.read = ReadCodes
 	}
-	for _, id := range strings.Split(s.cfg.Get(ctx, KeyAgentMailboxes), ",") {
+	for id := range strings.SplitSeq(s.cfg.Get(ctx, KeyAgentMailboxes), ",") {
 		if id = strings.TrimSpace(id); id != "" && len(v.allowed) < MaxAccounts {
 			v.allowed = append(v.allowed, id)
 		}

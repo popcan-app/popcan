@@ -59,8 +59,7 @@ func dial(t *testing.T, addr string) *gosmtp.Client {
 }
 
 func code(err error) int {
-	var se *gosmtp.SMTPError
-	if errors.As(err, &se) {
+	if se, ok := errors.AsType[*gosmtp.SMTPError](err); ok {
 		return se.Code
 	}
 	return 0

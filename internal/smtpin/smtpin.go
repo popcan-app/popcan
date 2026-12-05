@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -222,10 +223,8 @@ func (s *session) Rcpt(to string, _ *gosmtp.RcptOptions) error {
 	if !s.l.o.Sink.Accept(ctx, clean) {
 		return errRelay
 	}
-	for _, r := range s.rcpts {
-		if r == clean {
-			return nil
-		}
+	if slices.Contains(s.rcpts, clean) {
+		return nil
 	}
 	s.rcpts = append(s.rcpts, clean)
 	return nil

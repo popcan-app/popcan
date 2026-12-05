@@ -167,7 +167,7 @@ func (s *Service) Resolved(ctx context.Context, id string, allowed bool) error {
 	if err != nil {
 		_ = s.st.Q.MailOutboxSetStatus(ctx, db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
 		s.log.Warn("mail send after approval failed", "outbox", id)
-		return nil
+		return ErrSend
 	}
 	_ = s.st.Q.MailOutboxSetSent(ctx, db.MailOutboxSetSentParams{SentID: m.ID, ID: id})
 	s.log.Info("mail sent after approval", "outbox", id)

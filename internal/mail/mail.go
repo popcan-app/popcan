@@ -154,12 +154,12 @@ type MailMessageSummary struct {
 
 type MailMessage struct {
 	MailMessageSummary
-	MessageID   string        `json:"messageId,omitempty"`
-	InReplyTo   string        `json:"inReplyTo,omitempty"`
-	References  []string      `json:"references"`
-	ReplyTo     string        `json:"replyTo,omitempty"`
-	To          []MailAddress `json:"to"`
-	Cc          []MailAddress `json:"cc"`
+	MessageID     string        `json:"messageId,omitempty"`
+	InReplyTo     string        `json:"inReplyTo,omitempty"`
+	References    []string      `json:"references"`
+	ReplyTo       string        `json:"replyTo,omitempty"`
+	To            []MailAddress `json:"to"`
+	Cc            []MailAddress `json:"cc"`
 	Body          string        `json:"body"`
 	HTML          bool          `json:"html"`
 	Source        string        `json:"source" enum:"imap,hook,smtp,sent"`
@@ -963,11 +963,9 @@ func (s *Service) message(ctx context.Context, id string) (MailMessage, []string
 		return MailMessage{}, nil, err
 	}
 	m := MailMessage{
-		MailMessageSummary: MailMessageSummary{
-			ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
-			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
-			Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1, Receipt: r.Receipt == 1,
-		},
+		ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
+		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
+		Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1, Receipt: r.Receipt == 1,
 		MessageID: r.MessageID, InReplyTo: r.InReplyTo, ReplyTo: r.ReplyTo, Body: r.Body, HTML: r.Html == 1,
 		Source: r.Source, HasOriginal: r.HasRaw, References: []string{}, To: []MailAddress{}, Cc: []MailAddress{},
 		Received: r.CreatedAt,
