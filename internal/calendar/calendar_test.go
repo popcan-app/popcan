@@ -92,8 +92,8 @@ func TestImportExportSync(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	fake := &FakeSync{Calendars: []DeviceCalendar{
-		{Device: "pixel", Name: "Personal", Events: []ical.Event{{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour)}, {UID: "b", Title: "Call", Start: at, End: at}}},
-		{Device: "pixel", Name: "Work", Events: []ical.Event{{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}},
+		{Device: "pixel", DeviceName: "Pixel", Name: "Personal", Events: []DeviceEvent{{Event: ical.Event{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour)}, LocalID: "41"}, {Event: ical.Event{UID: "b", Title: "Call", Start: at, End: at}, LocalID: "42"}}},
+		{Device: "pixel", Name: "Work", Events: []DeviceEvent{{Event: ical.Event{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}}},
 	}}
 	s.SetSync(fake)
 	sr, err := s.SyncNow(ctx)
@@ -107,11 +107,73 @@ func TestImportExportSync(t *testing.T) {
 		t.Fatalf("mirror %+v", sr)
 	}
 	rg, _ := s.Range(ctx, at.Unix()-60, at.Unix()+7200)
-	if len(rg.Events) != 1 || rg.Events[0].Source != "device" {
+	if len(rg.Events) != 1 || rg.Events[0].Source != "device" || rg.Events[0].DeviceName != "Pixel" || !rg.Events[0].OnDevice {
 		t.Fatalf("%+v", rg.Events)
 	}
 	if _, err := s.Update(ctx, rg.Events[0].ID, CalendarInput{Title: "x", Start: 1, End: 2}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("device events are read-only")
+	}
+}
+
+type fakeOpener struct {
+	device, local string
+	err           error
+}
+
+func (f *fakeOpener) Open(_ context.Context, device, local string) error {
+	f.device, f.local = device, local
+	return f.err
+}
+
+func TestOpenOnDevice(t *testing.T) {
+	s := svc(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	s.SetSync(&FakeSync{Calendars: []DeviceCalendar{{Device: "dv_1", DeviceName: "Phone", Name: "Personal", Events: []DeviceEvent{
+		{Event: ical.Event{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), RRule: "FREQ=DAILY"}, LocalID: "17"},
+		{Event: ical.Event{UID: "b", Title: "Hostile ref", Start: at, End: at.Add(time.Hour)}, LocalID: "17/../../1"},
+		{Event: ical.Event{UID: "c", Title: "Huge ref", Start: at, End: at.Add(time.Hour)}, LocalID: strings.Repeat("9", 40)},
+	}}}})
+	if _, err := s.SyncNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	local, _ := s.Create(ctx, CalendarInput{Title: "Mine", Start: at.Unix(), End: at.Unix() + 60})
+	rg, _ := s.Range(ctx, at.Unix(), at.Unix()+86400*2)
+	byTitle := map[string]CalendarEventItem{}
+	for _, e := range rg.Events {
+		byTitle[e.Title] = e
+	}
+	if err := s.OpenOnDevice(ctx, byTitle["Gym"].ID); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("no opener %v", err)
+	}
+	op := &fakeOpener{}
+	s.SetOpener(op)
+	if err := s.OpenOnDevice(ctx, byTitle["Gym"].ID); err != nil || op.device != "dv_1" || op.local != "17" {
+		t.Fatalf("%v %+v", err, op)
+	}
+	for _, title := range []string{"Hostile ref", "Huge ref"} {
+		if byTitle[title].OnDevice {
+			t.Fatalf("%s offered to open", title)
+		}
+		if err := s.OpenOnDevice(ctx, byTitle[title].ID); !errors.Is(err, ErrNotOnDevice) {
+			t.Fatalf("%s %v", title, err)
+		}
+	}
+	if err := s.OpenOnDevice(ctx, local.ID); !errors.Is(err, ErrNotOnDevice) {
+		t.Fatal("a local event has nothing to open")
+	}
+	for _, bad := range []string{"", "ev_", "../x", "ev_missing@1"} {
+		if err := s.OpenOnDevice(ctx, bad); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("%q %v", bad, err)
+		}
+	}
+	op.err = ErrAsleep
+	if err := s.OpenOnDevice(ctx, byTitle["Gym"].ID); !errors.Is(err, ErrAsleep) {
+		t.Fatal(err)
+	}
+	src, _ := s.Sources(ctx)
+	if len(src) != 2 || src[0].DeviceName != "Phone" || src[1].DeviceName != "" {
+		t.Fatalf("%+v", src)
 	}
 }
 
@@ -136,6 +198,9 @@ func TestAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/calendar-sync", ""); c != 503 {
 		t.Fatalf("sync %d", c)
+	}
+	if c, _ := e.Do(http.MethodPost, "/api/v1/calendar/ev_missing/open", ""); c != 404 {
+		t.Fatalf("open %d", c)
 	}
 }
 

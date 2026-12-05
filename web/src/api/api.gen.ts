@@ -164,20 +164,33 @@ export type AuditPage = {
 
 export type BackupDeviceSnapshot = {
   device: string
+  name?: string
   ref: string
   size: number
 }
 
 export type BackupItem = {
   created: number
+  /** Set for a backup of one device; its snapshot is the only part */
+  device?: string
   devices: BackupDeviceSnapshot[]
+  encrypted: boolean
   error?: string
   finished?: number
   id: string
+  keyId?: string
+  /** What the backup was taken for: image, or app:<package> */
+  label?: string
   parts: string[]
+  pinned: boolean
   size: number
   status: "running" | "done" | "failed"
-  trigger: "manual" | "schedule"
+  trigger: "manual" | "schedule" | "before-update"
+}
+
+export type BackupKeyCreated = {
+  keyId: string
+  recoveryKey: string
 }
 
 export type BackupListResult = {
@@ -186,22 +199,39 @@ export type BackupListResult = {
 }
 
 export type BackupRestore = {
+  device?: string
   devicesSkipped: boolean
+  error?: "failed" | "damaged" | "key"
+  finished?: number
   id: string
   needsRestart: boolean
+}
+
+export type BackupRestoreState = {
+  device?: string
+  id: string
+  /** Percent of the archive read; absent while a device copy runs */
+  progress?: number
 }
 
 export type BackupStatus = {
   bytes: number
   count: number
   devicesReady: boolean
+  encryptKeyId?: string
   keep: number
   last?: BackupItem
+  lastRestore?: BackupRestore
   next?: number
   pendingRestore?: string
+  restoring?: BackupRestoreState
   running: boolean
   schedule: string
   scheduleValid: boolean
+}
+
+export type BackupsPinRequest = {
+  pinned: boolean
 }
 
 export type Block = {
@@ -251,11 +281,13 @@ export type CalendarEventItem = {
   allDay: boolean
   calendar: string
   device?: string
+  deviceName?: string
   end: number
   eventId: string
   id: string
   location?: string
   note?: string
+  onDevice: boolean
   rrule?: string
   source: "local" | "import" | "device"
   start: number
@@ -288,6 +320,7 @@ export type CalendarRange = {
 export type CalendarSource = {
   count: number
   device?: string
+  deviceName?: string
   id: string
   name: string
   source: string
@@ -2250,6 +2283,13 @@ export type Resources = {
   memoryMiB: number
 }
 
+export type RestoreRequest = {
+  /** Restore only this device's snapshot from the backup */
+  device?: string
+  /** Needed to restore an encrypted backup */
+  recoveryKey?: string
+}
+
 export type Result = {
   columns: string[]
   rows: unknown[][]
@@ -3189,14 +3229,29 @@ export function backupsGet(params: { id: string }, options?: RequestOptions): Pr
   return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently) */
+export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeyCreated> {
+  return request<BackupKeyCreated>("POST", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
+/** Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently) */
+export function backupsKeyDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
 /** List backups, newest first */
 export function backupsList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
   return request<BackupListResult>("GET", `/api/v1/backups`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
-/** Stage a restore; it finishes when Popcan restarts (owner session signed in recently) */
-export function backupsRestore(params: { id: string }, options?: RequestOptions): Promise<BackupRestore> {
-  return request<BackupRestore>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
+/** Pin or unpin a backup; pinned backups are never pruned or deleted */
+export function backupsPin(params: { id: string }, body: BackupsPinRequest, options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
+}
+
+/** Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
+export function backupsRestore(params: { id: string }, body: RestoreRequest, options?: RequestOptions): Promise<BackupRestoreState> {
+  return request<BackupRestoreState>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, body, options)
 }
 
 /** Cancel a staged restore */
@@ -3232,6 +3287,11 @@ export function calendarGet(params: { id: string }, options?: RequestOptions): P
 /** Import an iCalendar file */
 export function calendarImport(body: CalendarImportRequest, options?: RequestOptions): Promise<CalendarImportResult> {
   return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
+}
+
+/** Open a device event in the device's calendar app on its main screen */
+export function calendarOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calendar/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
 }
 
 /** Events and expanded occurrences overlapping a window (at most 400 days) */
