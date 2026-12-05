@@ -277,7 +277,7 @@ func TestSideSockets(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	for _, name := range []string{"screen", "files", "logs", "appdata", "camera.feed"} {
+	for _, name := range []string{"screen", "files", "logs", "appdata", "camera.feed", "audio"} {
 		conn, err := c.WithPeer(uid).Socket(ctx, name)
 		if err != nil {
 			t.Fatal(name, err)

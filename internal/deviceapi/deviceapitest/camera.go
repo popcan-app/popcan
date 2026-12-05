@@ -90,6 +90,7 @@ func (s *Server) cameraHandlers() {
 		return *s.st.Storage, nil
 	}
 	s.sockets["camera.feed"] = s.serveFeed
+	s.sockets["audio"] = s.serveAudio
 }
 
 func (s *Server) has(feature string) bool {

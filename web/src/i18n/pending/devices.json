@@ -55,5 +55,8 @@
   "image.current": "Already on the newest image.",
   "image.rolledBack": "The new image did not start; the device is back on {from}.",
   "storage.unknown": "Unknown",
-  "storage.used": "{size} used"
+  "storage.used": "{size} used",
+  "sound.unsupported": "This device can't play sound to the panel yet.",
+  "sound.browser": "This browser can't decode the device's sound.",
+  "sound.failed": "The sound stream stopped."
 }
