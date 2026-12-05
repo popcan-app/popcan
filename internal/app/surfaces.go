@@ -8,6 +8,8 @@ import (
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -16,11 +18,13 @@ import (
 )
 
 type Surfaces struct {
-	Inbox   *inbox.Service
-	Stash   *vault.Service
-	Wallet  *wallet.Service
-	Backups *backup.Service
-	Admin   *admin.Service
+	Inbox    *inbox.Service
+	Stash    *vault.Service
+	Wallet   *wallet.Service
+	Backups  *backup.Service
+	Admin    *admin.Service
+	Contacts *contacts.Service
+	Calendar *calendar.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -74,6 +78,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Look = a.Settings.Get(ctx, "appearance.look") }))
+
+	a.Surfaces.Contacts = contacts.New(a.Store, now)
+	contacts.Register(a.API, a.Surfaces.Contacts)
+	a.Surfaces.Calendar = calendar.New(a.Store, now, time.LoadLocation)
+	calendar.Register(a.API, a.Surfaces.Calendar)
 	return nil
 }
 

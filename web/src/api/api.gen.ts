@@ -100,6 +100,70 @@ export type CA = {
   pem: string
 }
 
+export type CalendarImportRequest = {
+  calendar?: string
+  ics: string
+}
+
+export type CalendarSourcesResponse = {
+  sources: CalendarSource[]
+  syncAvailable: boolean
+}
+
+export type CalendarEventItem = {
+  allDay: boolean
+  calendar: string
+  device?: string
+  end: number
+  eventId: string
+  id: string
+  location?: string
+  note?: string
+  rrule?: string
+  source: "local" | "import" | "device"
+  start: number
+  title: string
+  tone: string
+}
+
+export type CalendarImportResult = {
+  added: number
+  calendar: string
+  updated: number
+}
+
+export type CalendarInput = {
+  allDay?: boolean
+  calendar?: string
+  end: number
+  location?: string
+  note?: string
+  rrule?: string
+  start: number
+  title: string
+}
+
+export type CalendarRange = {
+  events: CalendarEventItem[]
+  truncated: boolean
+}
+
+export type CalendarSource = {
+  count: number
+  device?: string
+  id: string
+  name: string
+  source: string
+  tone: string
+}
+
+export type CalendarSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
@@ -108,6 +172,80 @@ export type CeremonyOutBody = {
 export type Condition = {
   kind: "app" | "device" | "domain" | "net" | "time"
   value: string
+}
+
+export type ContactDevice = {
+  count: number
+  device: string
+}
+
+export type ContactImportResult = {
+  added: number
+  updated: number
+}
+
+export type ContactInput = {
+  addresses?: ContactValue[]
+  birthday?: string
+  emails?: ContactValue[]
+  family?: string
+  favorite?: boolean
+  given?: string
+  name: string
+  note?: string
+  org?: string
+  phones?: ContactValue[]
+  title?: string
+}
+
+export type ContactItem = {
+  addresses: ContactValue[]
+  birthday?: string
+  created: number
+  device?: string
+  emails: ContactValue[]
+  family?: string
+  favorite: boolean
+  given?: string
+  id: string
+  name: string
+  note?: string
+  org?: string
+  phones: ContactValue[]
+  source: "local" | "import" | "device"
+  title?: string
+  updated: number
+}
+
+export type ContactListResult = {
+  items: ContactItem[]
+  next?: string
+  total: number
+}
+
+export type ContactSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
+}
+
+export type ContactValue = {
+  label?: string
+  value: string
+}
+
+export type ContactsDevicesResponse = {
+  available: boolean
+  devices: ContactDevice[]
+}
+
+export type ContactsImportRequest = {
+  vcf: string
+}
+
+export type ContactsPushRequest = {
+  device: string
 }
 
 export type CookieOutBody = {
@@ -779,6 +917,101 @@ export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
 /** Schedule, totals, the last backup and a pending restore */
 export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
   return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
+}
+
+/** Create an event */
+export function calendarCreate(body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("POST", `/api/v1/calendar`, undefined, body, options)
+}
+
+/** Delete an event */
+export function calendarDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download every event as an iCalendar file */
+export function calendarExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/calendar-export`, undefined, undefined, options)
+}
+
+/** Get an event */
+export function calendarGet(params: { id: string }, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("GET", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import an iCalendar file */
+export function calendarImport(body: CalendarImportRequest, options?: RequestOptions): Promise<CalendarImportResult> {
+  return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
+}
+
+/** Events and expanded occurrences overlapping a window (at most 400 days) */
+export function calendarRange(params: { from: number; to: number }, options?: RequestOptions): Promise<CalendarRange> {
+  return request<CalendarRange>("GET", `/api/v1/calendar`, { "from": params.from, "to": params.to }, undefined, options)
+}
+
+/** Calendars with their event counts */
+export function calendarSources(options?: RequestOptions): Promise<CalendarSourcesResponse> {
+  return request<CalendarSourcesResponse>("GET", `/api/v1/calendar-sources`, undefined, undefined, options)
+}
+
+/** Pull calendars from devices now */
+export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResult> {
+  return request<CalendarSyncResult>("POST", `/api/v1/calendar-sync`, undefined, undefined, options)
+}
+
+/** Change an event kept by Popcan or imported */
+export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Create a contact */
+export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
+}
+
+/** Delete a contact */
+export function contactsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Devices whose address books are synced, with counts */
+export function contactsDevices(options?: RequestOptions): Promise<ContactsDevicesResponse> {
+  return request<ContactsDevicesResponse>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+}
+
+/** Download every contact as a vCard file */
+export function contactsExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/contacts-export`, undefined, undefined, options)
+}
+
+/** Get a contact */
+export function contactsGet(params: { id: string }, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("GET", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import a vCard file */
+export function contactsImport(body: ContactsImportRequest, options?: RequestOptions): Promise<ContactImportResult> {
+  return request<ContactImportResult>("POST", `/api/v1/contacts-import`, undefined, body, options)
+}
+
+/** List contacts by name */
+export function contactsList(params: { q?: string; favorites?: boolean; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ContactListResult> {
+  return request<ContactListResult>("GET", `/api/v1/contacts`, { "q": params.q, "favorites": params.favorites, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Add a contact to a device's address book */
+export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
+}
+
+/** Pull address books from devices now */
+export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
+  return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
+}
+
+/** Change a contact */
+export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Run one of the notification's actions (owner session only) */

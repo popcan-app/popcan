@@ -39,6 +39,45 @@ type Backup struct {
 	Error      string
 }
 
+type CalendarEvent struct {
+	ID        string
+	Calendar  string
+	Title     string
+	Location  string
+	Note      string
+	StartsAt  int64
+	EndsAt    int64
+	AllDay    int64
+	Rrule     string
+	Uid       string
+	Source    string
+	Device    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type Contact struct {
+	ID        string
+	Name      string
+	SortKey   string
+	Search    string
+	Given     string
+	Family    string
+	Org       string
+	Title     string
+	Note      string
+	Birthday  string
+	Phones    string
+	Emails    string
+	Addresses string
+	Favorite  int64
+	Uid       string
+	Source    string
+	Device    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type DeviceCa struct {
 	Device    string
 	CertPem   []byte
