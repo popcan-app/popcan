@@ -2852,7 +2852,7 @@ const messages: Messages = {
   "ui.uploadDialog.done": "Done",
   "ui.uploadDialog.dropActiveTitle": "Release to upload",
   "ui.uploadDialog.dropTitle": "Drop files here",
-  "ui.uploadDialog.limits": "{maxSize, select, none {{maxFiles, plural, one {One file} other {Up to # files}}} other {{maxFiles, plural, =0 {{maxSize} each} one {One file, {maxSize} each} other {Up to # files, {maxSize} each}}}}",
+  "ui.uploadDialog.limits": "{maxSize, select, none {{maxFiles, plural, one {One file} other {Up to # files}}} other {{maxFiles, plural, =0 {Up to {maxSize} each} one {One file, {maxSize} each} other {Up to # files, {maxSize} each}}}}",
   "ui.uploadDialog.summary": "{done} of {total} uploaded",
   "ui.uploadDialog.title": "Upload files",
   "ui.usageMeter.noBudget": "{spent} spent · no limit",
