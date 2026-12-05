@@ -48,7 +48,7 @@ The sidecar tunnels (`/v1/proto`) and the panel's screen stream need WebSockets,
 
 ## 12. Sidecar token in a per-device volume, devices on an internal network (2026-12-05)
 
-Each device gets a random token at creation (`pcs_` prefix, stored in the `devices` table). The Docker provider writes it into the volume `popcan-<id>-run` through the archive API and mounts it read-only at `/run/popcan` in the sidecar, so it never appears in `docker inspect`, environment variables or labels, and a recreated sidecar finds it again. Sidecars sit on the `Internal` network `popcan-devices`, which the server joins.
+Each device gets a random token at creation (`pcs_` prefix, stored in the `devices` table). The Docker provider writes it into the volume `popcan-<id>-run` through the archive API and mounts it read-only at `/run/popcan` in the sidecar, so it never appears in `docker inspect`, environment variables or labels, and a recreated sidecar finds it again. Sidecars sit on the network `popcan-devices`, which the server joins.
 
 ## 13. Snapshots copy volumes through a helper container (2026-12-05)
 
@@ -61,3 +61,7 @@ Replies on one device connection come in request order, so a slow call would blo
 ## 15. The display stream polls screenshots until the H.264 socket lands (2026-12-05)
 
 `GET /api/v1/devices/{id}/displays/{n}/stream` sends JPEG frames from `display.screenshot` at up to 15 fps and takes input on the same socket. A display the device cannot capture ends the stream with `unsupported`; the panel then offers to create a Popcan display, which the device captures itself. Schemas of the device protocol are prefixed `Device` in the OpenAPI document (`api.Server.PrefixSchemas`) so their names cannot clash with other areas.
+
+## 16. One network per device until Android brings up a second interface (2026-12-05)
+
+The first end-to-end run showed Android inside `device:16` configures only `eth0`; a second interface on the internal `popcan-devices` network never comes up, so the sidecar was unreachable there. Devices now attach only to `popcan-devices`, a plain bridge with a route out. The sidecar still requires its per-device bearer token, so a neighbour device on the same bridge reaches the port but not the API. The device image's D-10 firewall rejects app uids on loopback, the container's local subnets and a configurable port list (the sidecar's 7300 goes there), so apps on the device cannot reach the sidecar or the server either. A second internal interface for the sidecar is on the device repo's list.

@@ -7,6 +7,7 @@ FROM --platform=$BUILDPLATFORM ${BUN_IMAGE} AS web
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml tsconfig.base.json tsconfig.json ./
 COPY web ./web
+COPY scripts/tsconfig.json ./scripts/tsconfig.json
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY internal/webui/static ./internal/webui/static
 RUN bun run --cwd web build

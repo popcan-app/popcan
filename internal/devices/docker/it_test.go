@@ -27,7 +27,7 @@ func itProvider(t *testing.T) *Provider {
 	}
 	sock := os.Getenv("POPCAN_IT_DOCKER_SOCKET")
 	return New(func(context.Context) Config {
-		return Config{Socket: sock, Image: img, SidecarImage: sc, Network: "popcan-it", OpenNetwork: true}
+		return Config{Socket: sock, Image: img, SidecarImage: sc, Network: "popcan-it"}
 	}, nil)
 }
 
