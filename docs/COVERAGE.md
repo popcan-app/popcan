@@ -54,27 +54,27 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: SystemApp |  |  | planned |
-| story: NoMatches |  |  | planned |
-| control: ActionTile.onClick |  |  | planned |
+| story: Default | `/apps/:package` | devices-list, devices-packages-list, devices-apps-list | partial |
+| story: SystemApp | `/apps/:package` | devices-packages-list | partial |
+| story: NoMatches | `/apps/:package` | devices-packages-list | done |
+| control: ActionTile.onClick | `/apps/:package` | devices-apps-launch, devices-packages-uninstall | partial |
 | control: ActionTile.onClick: Force stop |  |  | planned |
-| control: ActionTile.onClick: Open |  |  | planned |
-| control: ActionTile.onClick: Uninstall |  |  | planned |
+| control: ActionTile.onClick: Open | `/apps/:package` | devices-apps-launch | done |
+| control: ActionTile.onClick: Uninstall | `/apps/:package` | devices-packages-uninstall | done |
 | control: ActionTile.onClick: Update |  |  | planned |
 | control: AppDetail.onSelect |  |  | planned |
-| control: AppListItem.onClick |  |  | planned |
+| control: AppListItem.onClick | `/apps/:package` | devices-packages-list | done |
 | control: Apps.onSelect |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| control: Button.onClick | `/apps/:package` | devices-packages-install | done |
 | control: Button.onClick: Clear cache |  |  | planned |
 | control: Button.onClick: Clear data |  |  | planned |
 | control: Button.onClick: Open Stash |  |  | planned |
 | control: Button.onClick: Routing |  |  | planned |
-| control: Chip.onClick |  |  | planned |
-| control: Input.onChange: Find an app |  |  | planned |
+| control: Chip.onClick | `/apps/:package` | devices-packages-list | done |
+| control: Input.onChange: Find an app | `/apps/:package` | devices-packages-list | done |
 | control: PermissionRow.onLevelChange |  |  | planned |
 | control: SegmentedControl.onValueChange: Battery |  |  | planned |
-| control: SegmentedControl.onValueChange: Phone |  |  | planned |
+| control: SegmentedControl.onValueChange: Phone | `/apps/:package` | devices-list | done |
 | control: Select.onValueChange |  |  | planned |
 | control: Switch.onCheckedChange |  |  | planned |
 | control: Switch.onCheckedChange: Background data |  |  | planned |
@@ -172,26 +172,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Asleep |  |  | planned |
+| story: Default | `/devices/:id` | devices-list, devices-get, devices-displays-list | partial |
+| story: Asleep | `/devices/:id` | devices-list, devices-start | done |
 | control: Button.onClick: Take over |  |  | planned |
 | control: DeviceInspector.onControlChange |  |  | planned |
 | control: DeviceInspector.onModeChange |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: IconButton.onClick: Power |  |  | planned |
-| control: IconButton.onClick: Take snapshot |  |  | planned |
-| control: LauncherGrid.onOpen |  |  | planned |
+| control: DropdownMenuItem.onSelect | `/devices/:id` | devices-settings, devices-state, devices-screenshot, devices-restart, devices-delete, devices-displays-create | done |
+| control: IconButton.onClick: Power | `/devices/:id` | devices-start, devices-stop | done |
+| control: IconButton.onClick: Take snapshot | `/devices/:id` | devices-snapshots-create | done |
+| control: LauncherGrid.onOpen | `/devices/:id` | devices-apps-launch | done |
 | control: LauncherGrid.onStop |  |  | planned |
-| control: LauncherGrid.onUninstall |  |  | planned |
-| control: SegmentedControl.onValueChange: Device |  |  | planned |
-| control: StageControls.onBack |  |  | planned |
-| control: StageControls.onHome |  |  | planned |
-| control: StageControls.onPower |  |  | planned |
-| control: StageControls.onRecents |  |  | planned |
-| control: StageControls.onRotate |  |  | planned |
-| control: StageControls.onScreenshot |  |  | planned |
+| control: LauncherGrid.onUninstall | `/devices/:id` | devices-packages-uninstall | done |
+| control: SegmentedControl.onValueChange: Device | `/devices/:id` | devices-list | done |
+| control: StageControls.onBack | `/devices/:id` | client | done |
+| control: StageControls.onHome | `/devices/:id` | client | done |
+| control: StageControls.onPower | `/devices/:id` | client | done |
+| control: StageControls.onRecents | `/devices/:id` | client | done |
+| control: StageControls.onRotate | `/devices/:id` | devices-state, devices-settings | done |
+| control: StageControls.onScreenshot | `/devices/:id` | devices-screenshot | done |
 | control: StageControls.onSoundChange |  |  | planned |
-| control: StageOverlay.onWake |  |  | planned |
+| control: StageOverlay.onWake | `/devices/:id` | devices-start | done |
 | control: SwitchRow.onCheckedChange: Camera |  |  | planned |
 | control: SwitchRow.onCheckedChange: Forward notifications |  |  | planned |
 | control: SwitchRow.onCheckedChange: Location |  |  | planned |

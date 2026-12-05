@@ -78,6 +78,19 @@ type Contact struct {
 	UpdatedAt int64
 }
 
+type Device struct {
+	ID           string
+	Name         string
+	Kind         string
+	State        string
+	CpuMillis    int64
+	MemoryMib    int64
+	Identity     string
+	SidecarToken string
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type DeviceCa struct {
 	Device    string
 	CertPem   []byte

@@ -25,12 +25,12 @@ const (
 )
 
 type Manifest struct {
-	Format  int              `json:"format"`
-	ID      string           `json:"id"`
-	Created int64            `json:"created"`
-	Version string           `json:"version"`
-	Parts   []string         `json:"parts"`
-	Devices []DeviceSnapshot `json:"devices"`
+	Format  int                    `json:"format"`
+	ID      string                 `json:"id"`
+	Created int64                  `json:"created"`
+	Version string                 `json:"version"`
+	Parts   []string               `json:"parts"`
+	Devices []BackupDeviceSnapshot `json:"devices"`
 }
 
 type Limits struct {

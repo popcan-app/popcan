@@ -1,0 +1,11 @@
+{
+  "empty.noDevices": "Start a device to see its apps.",
+  "install.device": "Install on {device}",
+  "install.done": "Installed {package}",
+  "install.failed": "Install failed: {code}",
+  "install.uploading": "Uploading {name}",
+  "install.noDevice": "Start a device first",
+  "action.launch": "Open",
+  "action.noApi": "Not available yet",
+  "detail.notLaunchable": "No launcher activity"
+}

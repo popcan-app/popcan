@@ -4,6 +4,7 @@ var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
 	{Key: "server.origin", Kind: String, Default: "", Group: "server"},
 	{Key: "appearance.look", Kind: Enum, Default: "system", Options: []string{"system", "milk", "ink", "cola", "lime", "cherry", "tonic", "grape"}, Group: "appearance"},
+	{Key: "devices.provider", Kind: Enum, Default: "docker", Options: []string{"docker", "fake"}, Group: "devices"},
 	{Key: "docker.socket", Kind: String, Default: "/var/run/docker.sock", Group: "devices"},
 	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices"},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices"},

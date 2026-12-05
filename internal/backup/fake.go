@@ -7,19 +7,19 @@ import (
 
 type FakeDevices struct {
 	mu       sync.Mutex
-	Snaps    []DeviceSnapshot
-	Restored [][]DeviceSnapshot
-	Dropped  [][]DeviceSnapshot
+	Snaps    []BackupDeviceSnapshot
+	Restored [][]BackupDeviceSnapshot
+	Dropped  [][]BackupDeviceSnapshot
 	Err      error
 }
 
-func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]DeviceSnapshot, error) {
+func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDeviceSnapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Err != nil {
 		return nil, f.Err
 	}
-	out := make([]DeviceSnapshot, len(f.Snaps))
+	out := make([]BackupDeviceSnapshot, len(f.Snaps))
 	for i, s := range f.Snaps {
 		s.Ref = backupID + "/" + s.Device
 		out[i] = s
@@ -27,14 +27,14 @@ func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]DeviceSnap
 	return out, nil
 }
 
-func (f *FakeDevices) Restore(_ context.Context, snaps []DeviceSnapshot) error {
+func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Restored = append(f.Restored, snaps)
 	return f.Err
 }
 
-func (f *FakeDevices) Drop(_ context.Context, snaps []DeviceSnapshot) error {
+func (f *FakeDevices) Drop(_ context.Context, snaps []BackupDeviceSnapshot) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Dropped = append(f.Dropped, snaps)

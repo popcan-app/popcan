@@ -1,0 +1,218 @@
+package docker
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+const (
+	apiVersion   = "/v1.43"
+	maxJSON      = 4 << 20
+	maxEventLine = 1 << 20
+)
+
+var (
+	errMissing  = errors.New("docker: no such object")
+	errConflict = errors.New("docker: conflict")
+	errNotMod   = errors.New("docker: not modified")
+)
+
+type engineError struct {
+	status  int
+	message string
+}
+
+func (e *engineError) Error() string { return "docker: engine error" }
+
+type engine struct {
+	hc   *http.Client
+	base string
+}
+
+func newEngine(socket string) *engine {
+	if strings.HasPrefix(socket, "http://") {
+		return &engine{hc: &http.Client{}, base: strings.TrimRight(socket, "/") + apiVersion}
+	}
+	path := strings.TrimPrefix(socket, "unix://")
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", path)
+		},
+		MaxIdleConns:    8,
+		IdleConnTimeout: 30 * time.Second,
+	}
+	return &engine{hc: &http.Client{Transport: tr}, base: "http://docker" + apiVersion}
+}
+
+func (e *engine) request(ctx context.Context, method, path string, q url.Values, body io.Reader, contentType string) (*http.Response, error) {
+	u := e.base + path
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
+	if err != nil {
+		return nil, devices.ErrInvalid
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	res, err := e.hc.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, devices.ErrUnavailable
+	}
+	if res.StatusCode >= 300 {
+		defer res.Body.Close()
+		var m struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&m)
+		switch res.StatusCode {
+		case http.StatusNotModified:
+			return nil, errNotMod
+		case http.StatusNotFound:
+			return nil, errMissing
+		case http.StatusConflict:
+			return nil, errConflict
+		}
+		return nil, &engineError{status: res.StatusCode, message: m.Message}
+	}
+	return res, nil
+}
+
+func (e *engine) do(ctx context.Context, method, path string, q url.Values, in, out any) error {
+	var body io.Reader
+	ct := ""
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return devices.ErrInvalid
+		}
+		body, ct = bytes.NewReader(b), "application/json"
+	}
+	res, err := e.request(ctx, method, path, q, body, ct)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if out == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, maxJSON))
+		return nil
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxJSON)).Decode(out); err != nil {
+		return devices.ErrUnavailable
+	}
+	return nil
+}
+
+func (e *engine) stream(ctx context.Context, method, path string, q url.Values, each func(line []byte) error) error {
+	res, err := e.request(ctx, method, path, q, nil, "")
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	sc := bufio.NewScanner(res.Body)
+	sc.Buffer(make([]byte, 64<<10), maxEventLine)
+	for sc.Scan() {
+		if err := each(sc.Bytes()); err != nil {
+			return err
+		}
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if sc.Err() != nil {
+		return devices.ErrUnavailable
+	}
+	return nil
+}
+
+func filters(kv map[string][]string) url.Values {
+	b, _ := json.Marshal(kv)
+	return url.Values{"filters": {string(b)}}
+}
+
+type mount struct {
+	Type     string `json:"Type"`
+	Source   string `json:"Source"`
+	Target   string `json:"Target"`
+	ReadOnly bool   `json:"ReadOnly,omitempty"`
+}
+
+type deviceMapping struct {
+	PathOnHost        string `json:"PathOnHost"`
+	PathInContainer   string `json:"PathInContainer"`
+	CgroupPermissions string `json:"CgroupPermissions"`
+}
+
+type hostConfig struct {
+	NetworkMode       string            `json:"NetworkMode,omitempty"`
+	CapDrop           []string          `json:"CapDrop,omitempty"`
+	CapAdd            []string          `json:"CapAdd,omitempty"`
+	SecurityOpt       []string          `json:"SecurityOpt,omitempty"`
+	Devices           []deviceMapping   `json:"Devices,omitempty"`
+	DeviceCgroupRules []string          `json:"DeviceCgroupRules,omitempty"`
+	CgroupnsMode      string            `json:"CgroupnsMode,omitempty"`
+	Mounts            []mount           `json:"Mounts,omitempty"`
+	NanoCpus          int64             `json:"NanoCpus,omitempty"`
+	Memory            int64             `json:"Memory,omitempty"`
+	MemorySwap        int64             `json:"MemorySwap,omitempty"`
+	PidsLimit         int64             `json:"PidsLimit,omitempty"`
+	ReadonlyRootfs    bool              `json:"ReadonlyRootfs,omitempty"`
+	Tmpfs             map[string]string `json:"Tmpfs,omitempty"`
+	RestartPolicy     struct {
+		Name string `json:"Name"`
+	} `json:"RestartPolicy"`
+}
+
+type containerConfig struct {
+	Image      string            `json:"Image"`
+	Cmd        []string          `json:"Cmd,omitempty"`
+	Env        []string          `json:"Env,omitempty"`
+	User       string            `json:"User,omitempty"`
+	Labels     map[string]string `json:"Labels"`
+	HostConfig hostConfig        `json:"HostConfig"`
+}
+
+type containerInfo struct {
+	ID    string `json:"Id"`
+	Name  string `json:"Name"`
+	State struct {
+		Status   string `json:"Status"`
+		Running  bool   `json:"Running"`
+		ExitCode int    `json:"ExitCode"`
+	} `json:"State"`
+	Config struct {
+		Image  string            `json:"Image"`
+		Env    []string          `json:"Env"`
+		Labels map[string]string `json:"Labels"`
+	} `json:"Config"`
+	HostConfig struct {
+		NanoCpus int64 `json:"NanoCpus"`
+		Memory   int64 `json:"Memory"`
+	} `json:"HostConfig"`
+	NetworkSettings struct {
+		Networks map[string]struct {
+			IPAddress string `json:"IPAddress"`
+		} `json:"Networks"`
+	} `json:"NetworkSettings"`
+}
+
+type volumeInfo struct {
+	Name   string            `json:"Name"`
+	Labels map[string]string `json:"Labels"`
+}
