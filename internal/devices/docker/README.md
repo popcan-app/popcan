@@ -28,7 +28,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 
 `go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the dma_heap fallback and the snapshot helper.
 
-The integration tests (`it_test.go`, `-tags it`) need a Linux host with binder (the Lima VM `molo`) and a locally built Popcan image:
+The integration tests (`it_test.go`, `-tags it`) need a Linux host with binder (for example a Lima VM) and a locally built Popcan image:
 
 ```sh
 docker build -f images/popcan/Dockerfile -t popcan:it .
