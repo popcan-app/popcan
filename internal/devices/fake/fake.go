@@ -155,6 +155,9 @@ func (p *Provider) Start(_ context.Context, id string) error {
 		case sidecar.SocketPackages:
 			return dev.UploadPipe(), nil
 		}
+		if c, ok := dev.SidePipe(strings.TrimPrefix(string(s), "popcan.")); ok {
+			return c, nil
+		}
 		return nil, sidecar.ErrUnsupported
 	})}
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")

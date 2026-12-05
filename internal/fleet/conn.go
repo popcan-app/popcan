@@ -41,14 +41,17 @@ type conn struct {
 	subs      map[int]chan deviceapi.Event
 	nextSub   int
 
+	side     chan struct{}
 	pinned   func(uid uint32)
 	isolated bool
 }
 
 func newConn(id, endpoint string, cl *sidecar.Client, lim PoolLimits, log *slog.Logger) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &conn{id: id, endpoint: endpoint, client: cl, lim: lim, log: log, sem: make(chan struct{}, lim.Open), ctx: ctx, cancel: cancel, subs: map[int]chan deviceapi.Event{}}
+	return &conn{id: id, endpoint: endpoint, client: cl, lim: lim, log: log, sem: make(chan struct{}, lim.Open), side: make(chan struct{}, maxSideSockets), ctx: ctx, cancel: cancel, subs: map[int]chan deviceapi.Event{}}
 }
+
+const maxSideSockets = 6
 
 func (c *conn) start() {
 	c.wg.Go(c.events)

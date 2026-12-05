@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -383,5 +385,46 @@ func TestReadyFollowsHelloAndEvent(t *testing.T) {
 	}
 	if !got.Ready {
 		t.Fatal("device.ready did not mark the device ready")
+	}
+}
+
+func TestSideSocketsAreBounded(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.create(t)
+	if err := e.m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.p.Device(d.ID).HandleSocket("logs", func(c net.Conn) {
+		_, _ = c.Write([]byte("{\"ok\":true}\n"))
+		_, _ = io.Copy(io.Discard, c)
+	})
+	var open []net.Conn
+	for range 6 {
+		c, err := e.m.Socket(ctx, d.ID, "logs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, c)
+	}
+	if _, err := e.m.Socket(ctx, d.ID, "logs"); !errors.Is(err, sidecar.ErrBusy) {
+		t.Fatalf("seventh socket: %v", err)
+	}
+	_ = open[0].Close()
+	_ = open[0].Close()
+	c, err := e.m.Socket(ctx, d.ID, "logs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := make([]byte, 12)
+	if _, err := io.ReadFull(c, line); err != nil || string(line) != "{\"ok\":true}\n" {
+		t.Fatalf("%q %v", line, err)
+	}
+	_ = c.Close()
+	if _, err := e.m.Socket(ctx, d.ID, "screen"); err == nil {
+		t.Fatal("unhandled socket opened")
+	}
+	for _, c := range open[1:] {
+		_ = c.Close()
 	}
 }
