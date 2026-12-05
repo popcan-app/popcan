@@ -1,0 +1,111 @@
+package peersapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/contracts/join"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/peers"
+)
+
+type Self struct {
+	ID      string         `json:"id"`
+	Servers []peers.Server `json:"servers"`
+}
+
+func notFound(err error, what string) error {
+	if errors.Is(err, peers.ErrNotFound) {
+		return huma.Error404NotFound(what)
+	}
+	return api.Err(err)
+}
+
+func Register(s *api.Server, p *peers.Service) {
+	tags := []string{"Servers"}
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-list", Method: http.MethodGet, Path: "/api/v1/servers", Summary: "This server's id and the servers joined with it", Tags: tags}, "servers.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Self }, error) {
+			list, err := p.Servers(ctx)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return &struct{ Body Self }{Body: Self{ID: p.ID(), Servers: list}}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-remove", Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Summary: "Forget a joined server", Tags: tags}, "servers.write"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"100"`
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, notFound(p.Remove(ctx, in.ID), "no such server")
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-token-create", Method: http.MethodPost, Path: "/api/v1/servers/tokens", Summary: "Show a sync token another server can join with", Tags: tags}, "servers.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body peers.Token }, error) {
+			t, err := p.NewToken(ctx)
+			if errors.Is(err, join.ErrFull) {
+				return nil, huma.Error409Conflict("too many live sync tokens")
+			}
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return &struct{ Body peers.Token }{Body: t}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-token-revoke", Method: http.MethodDelete, Path: "/api/v1/servers/tokens/{id}", Summary: "Revoke a sync token", Tags: tags}, "servers.write"),
+		func(_ context.Context, in *struct {
+			ID string `path:"id" maxLength:"16"`
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, notFound(p.RevokeToken(in.ID), "no such token")
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-pending", Method: http.MethodGet, Path: "/api/v1/servers/pending", Summary: "Servers waiting for the owner to compare emoji and approve", Tags: tags}, "servers.read"),
+		func(context.Context, *struct{}) (*struct{ Body []peers.Pending }, error) {
+			return &struct{ Body []peers.Pending }{Body: p.Pending()}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-decide", Method: http.MethodPost, Path: "/api/v1/servers/pending/{id}", Summary: "Approve or decline a joining server", Tags: tags}, "servers.write"),
+		func(_ context.Context, in *struct {
+			ID   string `path:"id" maxLength:"16"`
+			Body struct {
+				Accept bool `json:"accept"`
+			}
+		},
+		) (*struct{}, error) {
+			err := p.Decide(in.ID, in.Body.Accept)
+			if errors.Is(err, peers.ErrState) {
+				return nil, huma.Error409Conflict("already decided")
+			}
+			return &struct{}{}, notFound(err, "no such pending server")
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-start", Method: http.MethodPost, Path: "/api/v1/servers/join", Summary: "Join another server with its sync token", Tags: tags}, "servers.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Token   string `json:"token" maxLength:"512"`
+				Address string `json:"address,omitempty" maxLength:"262"`
+			}
+		},
+		) (*struct{ Body peers.Attempt }, error) {
+			a, err := p.Join(ctx, in.Body.Token, in.Body.Address)
+			switch {
+			case errors.Is(err, join.ErrToken), errors.Is(err, peers.ErrNoRoute):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case errors.Is(err, peers.ErrState):
+				return nil, huma.Error429TooManyRequests("too many join attempts")
+			case err != nil:
+				return nil, api.Err(err)
+			}
+			return &struct{ Body peers.Attempt }{Body: a}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-attempt", Method: http.MethodGet, Path: "/api/v1/servers/join/{id}", Summary: "State of a join this server started", Tags: tags}, "servers.read"),
+		func(_ context.Context, in *struct {
+			ID string `path:"id" maxLength:"16"`
+		},
+		) (*struct{ Body peers.Attempt }, error) {
+			a, err := p.Attempt(in.ID)
+			if err != nil {
+				return nil, notFound(err, "no such join")
+			}
+			return &struct{ Body peers.Attempt }{Body: a}, nil
+		})
+}

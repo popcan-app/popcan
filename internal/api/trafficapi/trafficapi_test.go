@@ -1,0 +1,76 @@
+package trafficapi_test
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/api/trafficapi"
+	"github.com/popcan-app/popcan/internal/network"
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+func TestTrafficAPI(t *testing.T) {
+	e := apitest.New(t)
+	n, err := network.New(context.Background(), e.Store.Q, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trafficapi.Register(e.API, n)
+	e.Start()
+	e.Owner()
+	base := "/api/v1/devices/d1/traffic"
+	if c, _ := e.Do(http.MethodPut, base+"/policies/com.example.shop", `{"mode":"task","consent":false}`); c != 204 {
+		t.Fatalf("put %d", c)
+	}
+	if c, _ := e.Do(http.MethodPut, base+"/policies/bad", `{"mode":"task"}`); c != 422 {
+		t.Fatalf("bad pkg %d", c)
+	}
+	if c, _ := e.Do(http.MethodPost, base+"/windows", `{"package":"com.example.shop","minutes":5}`); c != 409 {
+		t.Fatalf("no consent %d", c)
+	}
+	_, _ = e.Do(http.MethodPut, base+"/policies/com.example.shop", `{"mode":"task","consent":true}`)
+	c, b := e.Do(http.MethodPost, base+"/windows", `{"package":"com.example.shop","minutes":5}`)
+	if c != 200 || !strings.Contains(b, `"w1"`) {
+		t.Fatalf("open %d %s", c, b)
+	}
+	if _, b := e.Do(http.MethodGet, base+"/policies", ""); !strings.Contains(b, `"task"`) {
+		t.Fatal(b)
+	}
+	if c, _ := e.Do(http.MethodDelete, base+"/windows/w1", ""); c != 204 {
+		t.Fatalf("close %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, base+"/windows/w1", ""); c != 404 {
+		t.Fatalf("close again %d", c)
+	}
+	id := n.Ring.Add(traffic.Flow{Device: "d1", Host: "api.example.com", RespBody: []byte(`{"ok":true}`)})
+	n.Ring.Add(traffic.Flow{Device: "d2", Host: "other.example.com"})
+	if _, b := e.Do(http.MethodGet, base+"/flows", ""); !strings.Contains(b, "api.example.com") || strings.Contains(b, "other.example.com") {
+		t.Fatal(b)
+	}
+	if _, b := e.Do(http.MethodGet, base+"/flows/1", ""); !strings.Contains(b, `\"ok\"`) || id != 1 {
+		t.Fatal(b)
+	}
+	if c, _ := e.Do(http.MethodGet, base+"/flows/2", ""); c != 404 {
+		t.Fatalf("foreign flow %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, base+"/flows", ""); c != 204 {
+		t.Fatal("clear")
+	}
+	n.Pins.Alert("d1", "com.example.shop", "pinned.example.com", 48)
+	n.Pins.Alert("d1", "com.example.shop", "pinned.example.com", 48)
+	if _, b := e.Do(http.MethodGet, base+"/pins", ""); !strings.Contains(b, "pinned.example.com") {
+		t.Fatal(b)
+	}
+	if c, _ := e.Do(http.MethodDelete, base+"/pins?package=com.example.shop&host=pinned.example.com", ""); c != 204 || n.Pins.Pinned("d1", "com.example.shop", "pinned.example.com") {
+		t.Fatal("forget pin")
+	}
+	_, b1 := e.Do(http.MethodGet, base+"/ca", "")
+	_, b2 := e.Do(http.MethodPost, base+"/ca", "")
+	if !strings.Contains(b1, "BEGIN CERTIFICATE") || b1 == b2 {
+		t.Fatal("ca")
+	}
+}

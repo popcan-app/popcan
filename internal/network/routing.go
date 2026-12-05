@@ -1,0 +1,265 @@
+package network
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+var (
+	ErrNotFound = errors.New("network: not found")
+	ErrName     = errors.New("network: invalid name")
+)
+
+type Exit struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Kind      string   `json:"kind"`
+	Endpoint  string   `json:"endpoint"`
+	Addresses []string `json:"addresses"`
+	DNS       []string `json:"dns"`
+	Enabled   bool     `json:"enabled"`
+	Status    string   `json:"status"`
+}
+
+type RulesView struct {
+	routing.Rules
+	Problems map[string]string `json:"problems"`
+}
+
+func getJSON[T any](ctx context.Context, q *db.Queries, key string, def T) (T, error) {
+	raw, err := q.GetNetworkConfig(ctx, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return def, nil
+	}
+	if err != nil {
+		return def, err
+	}
+	var v T
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return def, err
+	}
+	return v, nil
+}
+
+func (s *Service) putJSON(ctx context.Context, key string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.q.PutNetworkConfig(ctx, db.PutNetworkConfigParams{Key: key, Value: string(b), UpdatedAt: s.now().Unix()})
+}
+
+func (s *Service) DNS(ctx context.Context) (routing.DNS, error) {
+	d, err := getJSON(ctx, s.q, "dns", routing.DefaultDNS())
+	if err == nil {
+		_ = d.Check()
+	}
+	return d, err
+}
+
+func (s *Service) SetDNS(ctx context.Context, d routing.DNS) (routing.DNS, error) {
+	if err := d.Check(); err != nil {
+		return d, err
+	}
+	if err := s.putJSON(ctx, "dns", d); err != nil {
+		return d, err
+	}
+	s.changed("")
+	return d, nil
+}
+
+func (s *Service) Safety(ctx context.Context) (routing.Safety, error) {
+	return getJSON(ctx, s.q, "safety", routing.DefaultSafety())
+}
+
+func (s *Service) SetSafety(ctx context.Context, v routing.Safety) error {
+	if v.Reconnect < 0 || v.Reconnect > 300 {
+		return routing.ErrRule
+	}
+	if err := s.putJSON(ctx, "safety", v); err != nil {
+		return err
+	}
+	s.changed("")
+	return nil
+}
+
+func (s *Service) exitSet(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.q.ListVPNExits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, r := range rows {
+		out[r.ID] = true
+	}
+	return out, nil
+}
+
+func (s *Service) Rules(ctx context.Context) (RulesView, error) {
+	r, err := getJSON(ctx, s.q, "rules", routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}})
+	if err != nil {
+		return RulesView{}, err
+	}
+	exits, err := s.exitSet(ctx)
+	if err != nil {
+		return RulesView{}, err
+	}
+	problems, err := routing.Check(r, exits)
+	if err != nil {
+		problems = map[string]string{}
+	}
+	return RulesView{Rules: r, Problems: problems}, nil
+}
+
+func (s *Service) SetRules(ctx context.Context, r routing.Rules) (RulesView, error) {
+	exits, err := s.exitSet(ctx)
+	if err != nil {
+		return RulesView{}, err
+	}
+	if r.Default == "" {
+		r.Default = routing.ExitDirect
+	}
+	if r.Rules == nil {
+		r.Rules = []routing.Rule{}
+	}
+	problems, err := routing.Check(r, exits)
+	if err != nil {
+		return RulesView{}, err
+	}
+	if err := s.putJSON(ctx, "rules", r); err != nil {
+		return RulesView{}, err
+	}
+	s.changed("")
+	return RulesView{Rules: r, Problems: problems}, nil
+}
+
+func toExit(r db.VpnExit) Exit {
+	var w routing.WireGuard
+	_ = json.Unmarshal([]byte(r.Config), &w)
+	e := Exit{ID: r.ID, Name: r.Name, Kind: r.Kind, Endpoint: w.Endpoint, Addresses: w.Addresses, DNS: w.DNS, Enabled: r.Enabled != 0, Status: "offline"}
+	if e.Addresses == nil {
+		e.Addresses = []string{}
+	}
+	if e.DNS == nil {
+		e.DNS = []string{}
+	}
+	return e
+}
+
+func (s *Service) Exits(ctx context.Context) ([]Exit, error) {
+	rows, err := s.q.ListVPNExits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Exit, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toExit(r))
+	}
+	return out, nil
+}
+
+func checkName(n string) (string, error) {
+	n = strings.TrimSpace(n)
+	if n == "" || !utf8.ValidString(n) || len(n) > 80 {
+		return "", ErrName
+	}
+	return n, nil
+}
+
+func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit, error) {
+	name, err := checkName(name)
+	if err != nil {
+		return Exit{}, err
+	}
+	w, err := routing.ParseWireGuard(conf)
+	if err != nil {
+		return Exit{}, err
+	}
+	b, _ := json.Marshal(w)
+	var rb [6]byte
+	_, _ = rand.Read(rb[:])
+	row := db.VpnExit{ID: "wg-" + hex.EncodeToString(rb[:]), Name: name, Kind: "wireguard", Config: string(b), Enabled: 1, CreatedAt: s.now().Unix()}
+	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(row)); err != nil {
+		return Exit{}, err
+	}
+	s.changed("")
+	return toExit(row), nil
+}
+
+func (s *Service) findExit(ctx context.Context, id string) (db.VpnExit, error) {
+	rows, err := s.q.ListVPNExits(ctx)
+	if err != nil {
+		return db.VpnExit{}, err
+	}
+	for _, r := range rows {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return db.VpnExit{}, ErrNotFound
+}
+
+func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabled *bool) (Exit, error) {
+	r, err := s.findExit(ctx, id)
+	if err != nil {
+		return Exit{}, err
+	}
+	if name != nil {
+		if r.Name, err = checkName(*name); err != nil {
+			return Exit{}, err
+		}
+	}
+	if enabled != nil {
+		r.Enabled = 0
+		if *enabled {
+			r.Enabled = 1
+		}
+	}
+	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(r)); err != nil {
+		return Exit{}, err
+	}
+	s.changed("")
+	return toExit(r), nil
+}
+
+func (s *Service) RemoveExit(ctx context.Context, id string) error {
+	n, err := s.q.DeleteVPNExit(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	s.changed("")
+	return nil
+}
+
+func (s *Service) ExitConfig(ctx context.Context, id string) (string, error) {
+	r, err := s.findExit(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	var w routing.WireGuard
+	if err := json.Unmarshal([]byte(r.Config), &w); err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("[Interface]\nPrivateKey = (hidden)\nAddress = " + strings.Join(w.Addresses, ", ") + "\n")
+	if len(w.DNS) > 0 {
+		b.WriteString("DNS = " + strings.Join(w.DNS, ", ") + "\n")
+	}
+	b.WriteString("\n[Peer]\nPublicKey = " + w.PeerKey + "\nEndpoint = " + w.Endpoint + "\nAllowedIPs = " + strings.Join(w.AllowedIPs, ", ") + "\n")
+	if w.PresharedKey != "" {
+		b.WriteString("PresharedKey = (hidden)\n")
+	}
+	return b.String(), nil
+}

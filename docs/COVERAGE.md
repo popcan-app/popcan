@@ -254,23 +254,23 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Reply |  |  | planned |
-| story: AgentQuestion |  |  | planned |
-| story: AllCaughtUp |  |  | planned |
-| control: ApprovalCard.onAllow |  |  | planned |
-| control: ApprovalCard.onDeny |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Detail.onAnswer |  |  | planned |
-| control: Detail.onDone |  |  | planned |
-| control: IconButton.onClick: Mark all as read |  |  | planned |
-| control: IconButton.onClick: Mark as done |  |  | planned |
-| control: IconButton.onClick: Mute this sender |  |  | planned |
-| control: IconButton.onClick: Notification settings |  |  | planned |
-| control: KeyRound.onSubmit |  |  | planned |
-| control: NotificationRow.onSelect |  |  | planned |
-| control: ReplyComposer.onSend: Reply |  |  | planned |
-| control: SegmentedControl.onValueChange: Filter |  |  | planned |
+| story: Default | /inbox | inbox-list | done |
+| story: Reply | /inbox/:id | inbox-get, inbox-reply | partial |
+| story: AgentQuestion | /inbox/:id | inbox-answer | done |
+| story: AllCaughtUp | /inbox | inbox-list | done |
+| control: ApprovalCard.onAllow | /inbox/:id | inbox-decide | done |
+| control: ApprovalCard.onDeny | /inbox/:id | inbox-decide | done |
+| control: Button.onClick | /inbox/:id | inbox-action | partial |
+| control: Detail.onAnswer | /inbox/:id | inbox-answer, inbox-decide, inbox-reply | done |
+| control: Detail.onDone | /inbox/:id | inbox-done | done |
+| control: IconButton.onClick: Mark all as read | /inbox | inbox-read-all | done |
+| control: IconButton.onClick: Mark as done | /inbox/:id | inbox-done | done |
+| control: IconButton.onClick: Mute this sender | /inbox/:id | inbox-mute | done |
+| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list | partial |
+| control: KeyRound.onSubmit | /inbox/:id | inbox-answer | done |
+| control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
+| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | partial |
+| control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
 
 ## Pages/Mail
 
@@ -495,61 +495,61 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: Persona |  |  | planned |
-| story: Card |  |  | planned |
-| story: OneTimeCode |  |  | planned |
-| story: NothingFound |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Chip.onClick |  |  | planned |
-| control: CodeBlock.onCopy: Script snippet |  |  | planned |
-| control: CopyButton.onClick |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: EntryRow.onSelect |  |  | planned |
-| control: FilterChips.onChange |  |  | planned |
-| control: Input.onChange: Find |  |  | planned |
-| control: OtpCode.onCopy |  |  | planned |
+| story: Default | /stash | stash-list, stash-get | done |
+| story: Persona | /stash | stash-get, stash-reveal | partial |
+| story: Card | /stash | stash-get, stash-reveal, stash-update | done |
+| story: OneTimeCode | /stash | stash-otp | done |
+| story: NothingFound | /stash | stash-list, stash-get | done |
+| control: Button.onClick | /stash | stash-create, stash-import, stash-update | done |
+| control: Chip.onClick | /stash | stash-list, stash-get | done |
+| control: CodeBlock.onCopy: Script snippet | /stash | client | done |
+| control: CopyButton.onClick | /stash | client | done |
+| control: DropdownMenuItem.onSelect | /stash | stash-update, stash-delete | partial |
+| control: EntryRow.onSelect | /stash | stash-list, stash-get | done |
+| control: FilterChips.onChange | /stash | stash-list, stash-get | done |
+| control: Input.onChange: Find | /stash | stash-list, stash-get | done |
+| control: OtpCode.onCopy | /stash | stash-otp | done |
 | control: RadioGroup.onValueChange: Preferred pickup point |  |  | planned |
-| control: SecretValue.onCopy |  |  | planned |
-| control: SecretValue.onCopy: Number |  |  | planned |
-| control: SecretValue.onRevealedChange: Number |  |  | planned |
-| control: VaultRow.onClick |  |  | planned |
+| control: SecretValue.onCopy | /stash | stash-reveal | done |
+| control: SecretValue.onCopy: Number | /stash | stash-reveal | done |
+| control: SecretValue.onRevealedChange: Number | /stash | stash-reveal | done |
+| control: VaultRow.onClick | /stash | stash-list, stash-get | done |
 
 ## Pages/Wallet
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: NoOffers |  |  | planned |
-| story: ParcelInLocker |  |  | planned |
-| story: TrialEnding |  |  | planned |
-| story: PromoCodes |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Activate |  |  | planned |
-| control: Button.onClick: Cancel subscription |  |  | planned |
-| control: Button.onClick: Cancel the trial |  |  | planned |
-| control: Button.onClick: Details |  |  | planned |
-| control: Button.onClick: Keep it |  |  | planned |
+| story: Default | /wallet | wallet-summary, wallet-list, wallet-get | partial |
+| story: NoOffers | /wallet | wallet-list | partial |
+| story: ParcelInLocker | /wallet | wallet-get | partial |
+| story: TrialEnding | /wallet | wallet-get, wallet-act | partial |
+| story: PromoCodes | /wallet | wallet-list | partial |
+| control: Button.onClick | /wallet | wallet-status, wallet-act | partial |
+| control: Button.onClick: Activate | /wallet | wallet-act | partial |
+| control: Button.onClick: Cancel subscription | /wallet | wallet-act | partial |
+| control: Button.onClick: Cancel the trial | /wallet | wallet-act | partial |
+| control: Button.onClick: Details | /wallet | wallet-get | partial |
+| control: Button.onClick: Keep it | /wallet | wallet-status | partial |
 | control: Button.onClick: Open in the app |  |  | planned |
 | control: Button.onClick: Reveal |  |  | planned |
-| control: Button.onClick: Stop parking |  |  | planned |
+| control: Button.onClick: Stop parking | /wallet | wallet-act | partial |
 | control: Button.onClick: Use in the app |  |  | planned |
-| control: CardMain.onActivate |  |  | planned |
-| control: CardStack.onSelect |  |  | planned |
+| control: CardMain.onActivate | /wallet | wallet-act | partial |
+| control: CardStack.onSelect | /wallet | wallet-get | done |
 | control: Chip.onClick |  |  | planned |
-| control: CodesMain.onSelect |  |  | planned |
+| control: CodesMain.onSelect | /wallet | wallet-get | done |
 | control: CopyButton.onClick |  |  | planned |
-| control: Detail.onActivate |  |  | planned |
-| control: Detail.onSelect |  |  | planned |
-| control: Dialog.onOpenChange |  |  | planned |
-| control: IconButton.onClick: Add a card |  |  | planned |
-| control: NeedsLane.onOpen |  |  | planned |
-| control: OfferAction.onActivate |  |  | planned |
+| control: Detail.onActivate | /wallet | wallet-act | partial |
+| control: Detail.onSelect | /wallet | wallet-get | done |
+| control: Dialog.onOpenChange | /wallet | client | done |
+| control: IconButton.onClick: Add a card | /wallet | wallet-create | done |
+| control: NeedsLane.onOpen | /wallet | wallet-summary, wallet-get | done |
+| control: OfferAction.onActivate | /wallet | wallet-act | partial |
 | control: OfferAction.onOpen |  |  | planned |
-| control: OfferCard.onActivate |  |  | planned |
+| control: OfferCard.onActivate | /wallet | wallet-act | partial |
 | control: OfferCard.onOpen |  |  | planned |
 | control: OfferDialog.onActivate |  |  | planned |
 | control: OfferDialog.onClose |  |  | planned |
 | control: SegmentedControl.onValueChange: Codes |  |  | planned |
-| control: SourceListItem.onClick |  |  | planned |
-| control: button.onClick |  |  | planned |
+| control: SourceListItem.onClick | /wallet | wallet-list | done |
+| control: button.onClick | /wallet | wallet-get | done |

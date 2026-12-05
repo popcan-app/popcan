@@ -1,0 +1,81 @@
+-- name: InboxInsert :exec
+INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: InboxGet :one
+SELECT * FROM inbox_items WHERE id = ?;
+
+-- name: InboxList :many
+SELECT * FROM inbox_items
+WHERE done_at = 0
+  AND (CAST(sqlc.arg(source) AS TEXT) = '' OR source = sqlc.arg(source))
+  AND (CAST(sqlc.arg(needs) AS INTEGER) = 0 OR status = 'pending' OR (reply = 1 AND answered_at = 0))
+  AND (created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: InboxOpen :many
+SELECT * FROM inbox_items WHERE done_at = 0 ORDER BY created_at DESC, id DESC LIMIT ?;
+
+-- name: InboxMarkRead :exec
+UPDATE inbox_items SET read_at = ? WHERE id = ? AND read_at = 0;
+
+-- name: InboxMarkAllRead :exec
+UPDATE inbox_items SET read_at = ? WHERE read_at = 0 AND done_at = 0;
+
+-- name: InboxMarkDone :execrows
+UPDATE inbox_items SET done_at = ?, read_at = CASE WHEN read_at = 0 THEN ? ELSE read_at END WHERE id = ? AND done_at = 0;
+
+-- name: InboxAnswer :execrows
+UPDATE inbox_items SET status = sqlc.arg(status), answer = sqlc.arg(answer), answered_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
+WHERE id = sqlc.arg(id) AND status = 'pending' AND nonce = sqlc.arg(nonce) AND (expires_at = 0 OR expires_at > sqlc.arg(now));
+
+-- name: InboxAppendThread :exec
+UPDATE inbox_items SET thread = ?, answer = ?, answered_at = ? WHERE id = ?;
+
+-- name: InboxExpired :many
+SELECT * FROM inbox_items WHERE status = 'pending' AND expires_at > 0 AND expires_at <= ? ORDER BY expires_at, id LIMIT ?;
+
+-- name: InboxExpire :execrows
+UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND status = 'pending';
+
+-- name: InboxCounts :one
+SELECT
+  CAST(COALESCE(SUM(CASE WHEN read_at = 0 THEN 1 ELSE 0 END), 0) AS INTEGER) AS unread,
+  CAST(COALESCE(SUM(CASE WHEN status = 'pending' OR (reply = 1 AND answered_at = 0) THEN 1 ELSE 0 END), 0) AS INTEGER) AS needs
+FROM inbox_items WHERE done_at = 0;
+
+-- name: InboxCount :one
+SELECT COUNT(*) FROM inbox_items;
+
+-- name: InboxPrune :exec
+DELETE FROM inbox_items WHERE id IN (
+  SELECT id FROM inbox_items WHERE status != 'pending' ORDER BY done_at = 0, created_at, id LIMIT ?
+);
+
+-- name: InboxMute :exec
+INSERT INTO inbox_mutes (sender_key, sender, created_at) VALUES (?, ?, ?) ON CONFLICT (sender_key) DO NOTHING;
+
+-- name: InboxUnmute :exec
+DELETE FROM inbox_mutes WHERE sender_key = ?;
+
+-- name: InboxMuted :one
+SELECT COUNT(*) FROM inbox_mutes WHERE sender_key = ?;
+
+-- name: InboxMutes :many
+SELECT * FROM inbox_mutes ORDER BY created_at, sender_key LIMIT ?;
+
+-- name: InboxDoneBySender :exec
+UPDATE inbox_items SET done_at = ? WHERE sender_key = ? AND done_at = 0 AND status != 'pending';
+
+-- name: InboxGrant :exec
+INSERT INTO inbox_grants (grant_key, sender, title, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (grant_key) DO NOTHING;
+
+-- name: InboxHasGrant :one
+SELECT COUNT(*) FROM inbox_grants WHERE grant_key = ?;
+
+-- name: InboxGrants :many
+SELECT * FROM inbox_grants ORDER BY created_at, grant_key LIMIT ?;
+
+-- name: InboxRevokeGrant :exec
+DELETE FROM inbox_grants WHERE grant_key = ?;

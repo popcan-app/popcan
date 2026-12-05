@@ -1,0 +1,766 @@
+package vault
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/page"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/totp"
+	"github.com/popcan-app/popcan/internal/vault/csvimport"
+)
+
+var (
+	ErrNotFound   = errors.New("stash: not found")
+	ErrInvalid    = errors.New("stash: invalid")
+	ErrSlugTaken  = errors.New("stash: slug taken")
+	ErrFull       = errors.New("stash: too many entries")
+	ErrUnresolved = errors.New("stash: reference cannot be resolved")
+)
+
+type Kind string
+
+const (
+	KindPassword Kind = "password"
+	KindOTP      Kind = "otp"
+	KindPasskey  Kind = "passkey"
+	KindKey      Kind = "key"
+	KindVariable Kind = "variable"
+	KindPersona  Kind = "persona"
+	KindCard     Kind = "card"
+)
+
+var Kinds = []Kind{KindPassword, KindOTP, KindPasskey, KindKey, KindVariable, KindPersona, KindCard}
+
+const (
+	maxEntries  = 10_000
+	maxValue    = 16 << 10
+	maxFields   = 32
+	maxBindings = 32
+	keepHistory = 100
+	maxRefFile  = 64 << 10
+)
+
+var (
+	slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	envRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+)
+
+type StashField struct {
+	Label  string `json:"label"`
+	Value  string `json:"value"`
+	Secret bool   `json:"secret"`
+}
+
+type StashCard struct {
+	Brand     string `json:"brand"`
+	Last      string `json:"last"`
+	Holder    string `json:"holder"`
+	Expires   string `json:"expires"`
+	Billing   string `json:"billing,omitempty"`
+	Limit     string `json:"limit,omitempty"`
+	AskFirst  bool   `json:"askFirst"`
+	BoundOnly bool   `json:"boundOnly"`
+}
+
+type StashMeta struct {
+	Card    *StashCard   `json:"card,omitempty"`
+	Fields  []StashField `json:"fields,omitempty"`
+	Readers struct {
+		Skills string `json:"skills" enum:"bound,always,never"`
+		Agents string `json:"agents" enum:"ask,always,never"`
+		MCP    string `json:"mcp" enum:"ask,always,never"`
+	} `json:"readers"`
+}
+
+type secret struct {
+	Value  string       `json:"value"`
+	CVC    string       `json:"cvc,omitempty"`
+	Fields []StashField `json:"fields,omitempty"`
+}
+
+type StashActor struct {
+	Kind string `json:"kind" enum:"you,agent,skill,task,mcp"`
+	Name string `json:"name,omitempty"`
+}
+
+type StashSummary struct {
+	ID        string     `json:"id"`
+	Kind      Kind       `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Name      string     `json:"name"`
+	Slug      string     `json:"slug"`
+	Username  string     `json:"username,omitempty"`
+	IsRef     bool       `json:"isRef"`
+	By        StashActor `json:"by"`
+	UpdatedAt int64      `json:"updatedAt"`
+}
+
+type StashChange struct {
+	ID         int64      `json:"id"`
+	At         int64      `json:"at"`
+	StashActor StashActor `json:"actor"`
+	Change     string     `json:"change" enum:"create,value,edit,read,reveal"`
+	Summary    string     `json:"summary"`
+}
+
+type StashEntry struct {
+	StashSummary
+	Note     string        `json:"note"`
+	Ref      string        `json:"ref,omitempty"`
+	Meta     StashMeta     `json:"meta"`
+	Sites    []string      `json:"sites"`
+	Apps     []string      `json:"apps"`
+	Devices  []string      `json:"devices"`
+	History  []StashChange `json:"history"`
+	Changes  int           `json:"changes"`
+	Snippet  string        `json:"snippet"`
+	Created  int64         `json:"createdAt"`
+	HasValue bool          `json:"hasValue"`
+}
+
+type StashSecret struct {
+	Value    string       `json:"value"`
+	CVC      string       `json:"cvc,omitempty"`
+	Fields   []StashField `json:"fields,omitempty"`
+	Ref      string       `json:"ref,omitempty"`
+	Resolved bool         `json:"resolved"`
+}
+
+type StashInput struct {
+	Kind     Kind         `json:"kind" enum:"password,otp,passkey,key,variable,persona,card"`
+	Name     string       `json:"name" maxLength:"200"`
+	Slug     string       `json:"slug,omitempty" maxLength:"64"`
+	Username string       `json:"username,omitempty" maxLength:"300"`
+	Value    *string      `json:"value,omitempty" maxLength:"16384"`
+	CVC      *string      `json:"cvc,omitempty" maxLength:"8"`
+	Fields   []StashField `json:"fields,omitempty" maxItems:"32"`
+	Note     string       `json:"note,omitempty" maxLength:"2000"`
+	Meta     *StashMeta   `json:"meta,omitempty"`
+	Sites    []string     `json:"sites,omitempty" maxItems:"32"`
+	Apps     []string     `json:"apps,omitempty" maxItems:"32"`
+	Devices  []string     `json:"devices,omitempty" maxItems:"32"`
+}
+
+type Env func(string) string
+
+type Service struct {
+	st   *store.Store
+	keys *Keyring
+	now  func() time.Time
+	env  Env
+}
+
+func New(st *store.Store, keys *Keyring, now func() time.Time, env Env) *Service {
+	return &Service{st: st, keys: keys, now: now, env: env}
+}
+
+func KeyPath(dataDir string) string { return filepath.Join(dataDir, "stash.key") }
+
+func validKind(k Kind) bool { return slices.Contains(Kinds, k) }
+
+func Slugify(s string) string {
+	var b strings.Builder
+	dash := false
+loop:
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			dash = false
+		case b.Len() > 0 && !dash:
+			b.WriteByte('-')
+			dash = true
+		}
+		if b.Len() >= 56 {
+			break loop
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "entry"
+	}
+	return out
+}
+
+func IsRef(v string) bool {
+	return strings.HasPrefix(v, "env:") || strings.HasPrefix(v, "file:")
+}
+
+func validRef(v string) bool {
+	if name, ok := strings.CutPrefix(v, "env:"); ok {
+		return envRe.MatchString(name)
+	}
+	if p, ok := strings.CutPrefix(v, "file:"); ok {
+		return filepath.IsAbs(p) && !strings.ContainsRune(p, 0) && len(p) < 1024
+	}
+	return false
+}
+
+func (s *Service) resolve(ref string) (string, error) {
+	if name, ok := strings.CutPrefix(ref, "env:"); ok {
+		v := s.env(name)
+		if v == "" {
+			return "", ErrUnresolved
+		}
+		return v, nil
+	}
+	if p, ok := strings.CutPrefix(ref, "file:"); ok {
+		f, err := os.Open(filepath.Clean(p))
+		if err != nil {
+			return "", ErrUnresolved
+		}
+		defer f.Close()
+		b := make([]byte, maxRefFile+1)
+		n, _ := f.Read(b)
+		if n == 0 || n > maxRefFile {
+			return "", ErrUnresolved
+		}
+		return strings.TrimRight(string(b[:n]), "\r\n"), nil
+	}
+	return "", ErrUnresolved
+}
+
+func cleanList(in []string, n int) []string {
+	out := textcap.List(in, n, 200)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func cleanFields(in []StashField) []StashField {
+	out := make([]StashField, 0, min(len(in), maxFields))
+	for _, f := range in {
+		if len(out) == maxFields {
+			break
+		}
+		l := textcap.Line(f.Label, 80)
+		if l == "" {
+			continue
+		}
+		out = append(out, StashField{Label: l, Value: textcap.Clean(f.Value, 2000), Secret: f.Secret})
+	}
+	return out
+}
+
+func snippet(kind Kind, slug string) string {
+	switch kind {
+	case KindPersona:
+		return `const to = await vault.persona("` + slug + `")`
+	case KindCard:
+		return `const card = await vault.card("` + slug + `")`
+	case KindOTP:
+		return `const code = await vault.otp("` + slug + `")`
+	}
+	return `const value = await vault.get("` + slug + `")`
+}
+
+func (s *Service) uniqueSlug(ctx context.Context, q *db.Queries, base, self string) (string, error) {
+	for i := range 1000 {
+		cand := base
+		if i > 0 {
+			cand = base + "-" + strconv.Itoa(i+1)
+		}
+		e, err := q.StashBySlug(ctx, cand)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && e.ID == self) {
+			return cand, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", ErrSlugTaken
+}
+
+func (s *Service) Create(ctx context.Context, in StashInput, by StashActor) (StashEntry, error) {
+	var id string
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		var err error
+		id, err = s.create(ctx, q, in, by)
+		return err
+	})
+	if err != nil {
+		return StashEntry{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by StashActor) (string, error) {
+	if !validKind(in.Kind) {
+		return "", ErrInvalid
+	}
+	name := textcap.Line(in.Name, 200)
+	if name == "" {
+		return "", ErrInvalid
+	}
+	if n, err := q.StashCount(ctx); err != nil {
+		return "", err
+	} else if n >= maxEntries {
+		return "", ErrFull
+	}
+	slug := in.Slug
+	if slug == "" {
+		var err error
+		if slug, err = s.uniqueSlug(ctx, q, Slugify(name), ""); err != nil {
+			return "", err
+		}
+	} else if !slugRe.MatchString(slug) {
+		return "", ErrInvalid
+	} else if _, err := q.StashBySlug(ctx, slug); err == nil {
+		return "", ErrSlugTaken
+	}
+	sec := secret{Fields: cleanFields(in.Fields)}
+	ref := ""
+	if in.Value != nil {
+		if IsRef(*in.Value) {
+			if !validRef(*in.Value) {
+				return "", ErrInvalid
+			}
+			ref = *in.Value
+		} else {
+			sec.Value = *in.Value
+		}
+	}
+	if in.CVC != nil {
+		sec.CVC = textcap.Line(*in.CVC, 8)
+	}
+	if err := s.checkValue(in.Kind, sec.Value, ref); err != nil {
+		return "", err
+	}
+	id := ids.New("stash_")
+	sealed, err := s.sealSecret(id, sec)
+	if err != nil {
+		return "", err
+	}
+	meta := normalizeMeta(in.Meta, in.Kind)
+	now := s.now().Unix()
+	if err := q.StashInsert(ctx, db.StashInsertParams{
+		ID: id, Kind: string(in.Kind), Name: name, Slug: slug, Username: textcap.Line(in.Username, 300),
+		Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref, Meta: jsonOf(meta),
+		Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(cleanList(in.Apps, maxBindings)),
+		Devices: jsonOf(cleanList(in.Devices, maxBindings)), ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		return "", err
+	}
+	return id, s.history(ctx, q, id, by, "create", "Created")
+}
+
+func (s *Service) checkValue(kind Kind, value, ref string) error {
+	if len(value) > maxValue || strings.ContainsRune(value, 0) {
+		return ErrInvalid
+	}
+	if kind == KindOTP && ref == "" {
+		if _, err := totp.ParseSecret(value); err != nil {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+func normalizeMeta(m *StashMeta, kind Kind) StashMeta {
+	out := StashMeta{}
+	if m != nil {
+		out = *m
+	}
+	if kind == KindCard {
+		c := StashCard{AskFirst: true, BoundOnly: true}
+		if out.Card != nil {
+			c = *out.Card
+		}
+		c.Brand, c.Holder, c.Expires = textcap.Line(c.Brand, 40), textcap.Line(c.Holder, 120), textcap.Line(c.Expires, 7)
+		c.Last, c.Billing, c.Limit = textcap.Line(c.Last, 4), textcap.Line(c.Billing, 64), textcap.Line(c.Limit, 40)
+		out.Card = &c
+	} else {
+		out.Card = nil
+	}
+	out.Fields = nil
+	pick := func(v, def string, allowed ...string) string {
+		if slices.Contains(allowed, v) {
+			return v
+		}
+		return def
+	}
+	out.Readers.Skills = pick(out.Readers.Skills, "bound", "bound", "always", "never")
+	out.Readers.Agents = pick(out.Readers.Agents, "ask", "ask", "always", "never")
+	out.Readers.MCP = pick(out.Readers.MCP, "never", "ask", "always", "never")
+	return out
+}
+
+func (s *Service) sealSecret(id string, sec secret) ([]byte, error) {
+	key, err := s.keys.Load()
+	if err != nil {
+		return nil, err
+	}
+	return seal(key, id, []byte(jsonOf(sec)))
+}
+
+func (s *Service) openSecret(id string, sealed []byte) (secret, error) {
+	key, err := s.keys.Load()
+	if err != nil {
+		return secret{}, err
+	}
+	b, err := open(key, id, sealed)
+	if err != nil {
+		return secret{}, err
+	}
+	var sec secret
+	if json.Unmarshal(b, &sec) != nil {
+		return secret{}, ErrKey
+	}
+	return sec, nil
+}
+
+func jsonOf(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func (s *Service) history(ctx context.Context, q *db.Queries, id string, by StashActor, change, summary string) error {
+	if err := q.StashAddHistory(ctx, db.StashAddHistoryParams{EntryID: id, At: s.now().Unix(), ActorKind: by.Kind, Actor: by.Name, Change: change, Summary: summary}); err != nil {
+		return err
+	}
+	rows, err := q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: keepHistory})
+	if err == nil && len(rows) == keepHistory {
+		return q.StashPruneHistory(ctx, db.StashPruneHistoryParams{EntryID: id, ID: rows[len(rows)-1].ID})
+	}
+	return nil
+}
+
+func summaryOf(r db.StashListRow) StashSummary {
+	return StashSummary{
+		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, IsRef: r.Ref != "",
+		By: StashActor{Kind: r.ByKind, Name: r.ByName}, UpdatedAt: r.UpdatedAt,
+	}
+}
+
+type StashListResult struct {
+	Items  []StashSummary `json:"items"`
+	Next   string         `json:"next,omitempty"`
+	Counts map[string]int `json:"counts"`
+	Total  int            `json:"total"`
+}
+
+func encodeCursor(name, id string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strings.ToLower(name))) + "." + id
+}
+
+func decodeCursor(c string) (string, string, bool) {
+	if c == "" {
+		return "", "", true
+	}
+	if len(c) > 512 {
+		return "", "", false
+	}
+	n, id, ok := strings.Cut(c, ".")
+	b, err := base64.RawURLEncoding.DecodeString(n)
+	if !ok || err != nil || id == "" {
+		return "", "", false
+	}
+	return string(b), id, true
+}
+
+func (s *Service) List(ctx context.Context, kind, q, cursor string, limit int) (StashListResult, error) {
+	if kind != "" && !validKind(Kind(kind)) {
+		return StashListResult{}, ErrInvalid
+	}
+	afterName, afterID, ok := decodeCursor(cursor)
+	if !ok {
+		return StashListResult{}, ErrInvalid
+	}
+	lim := page.Limit(limit)
+	rows, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: kind, Q: textcap.Line(q, 100), AfterName: afterName, AfterID: afterID, Lim: int64(lim) + 1})
+	if err != nil {
+		return StashListResult{}, err
+	}
+	res := StashListResult{Items: make([]StashSummary, 0, len(rows)), Counts: map[string]int{}}
+	if len(rows) > lim {
+		rows = rows[:lim]
+		res.Next = encodeCursor(rows[lim-1].Name, rows[lim-1].ID)
+	}
+	for _, r := range rows {
+		res.Items = append(res.Items, summaryOf(r))
+	}
+	counts, err := s.st.Q.StashKindCounts(ctx)
+	if err != nil {
+		return StashListResult{}, err
+	}
+	for _, c := range counts {
+		res.Counts[c.Kind] = int(c.N)
+		res.Total += int(c.N)
+	}
+	return res, nil
+}
+
+func (s *Service) get(ctx context.Context, id string) (db.StashEntry, error) {
+	r, err := s.st.Q.StashGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.StashEntry{}, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return StashEntry{}, err
+	}
+	e := StashEntry{
+		StashSummary: summaryOf(db.StashListRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Ref: r.Ref, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}),
+		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Devices: []string{}, Created: r.CreatedAt,
+		Snippet: snippet(Kind(r.Kind), r.Slug), History: []StashChange{},
+	}
+	_ = json.Unmarshal([]byte(r.Meta), &e.Meta)
+	_ = json.Unmarshal([]byte(r.Sites), &e.Sites)
+	_ = json.Unmarshal([]byte(r.Apps), &e.Apps)
+	_ = json.Unmarshal([]byte(r.Devices), &e.Devices)
+	if sec, err := s.openSecret(r.ID, r.Sealed); err == nil {
+		e.HasValue = sec.Value != "" || r.Ref != ""
+		for _, f := range sec.Fields {
+			if f.Secret {
+				f.Value = ""
+			}
+			e.Meta.Fields = append(e.Meta.Fields, f)
+		}
+	}
+	hist, err := s.st.Q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: 50})
+	if err != nil {
+		return StashEntry{}, err
+	}
+	for _, h := range hist {
+		e.History = append(e.History, StashChange{ID: h.ID, At: h.At, StashActor: StashActor{Kind: h.ActorKind, Name: h.Actor}, Change: h.Change, Summary: h.Summary})
+	}
+	n, _ := s.st.Q.StashHistoryCount(ctx, id)
+	e.Changes = int(n)
+	return e, nil
+}
+
+func (s *Service) Update(ctx context.Context, id string, in StashInput, by StashActor) (StashEntry, error) {
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		r, err := q.StashGet(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		name := textcap.Line(in.Name, 200)
+		if name == "" {
+			return ErrInvalid
+		}
+		slug := r.Slug
+		if in.Slug != "" && in.Slug != r.Slug {
+			if !slugRe.MatchString(in.Slug) {
+				return ErrInvalid
+			}
+			if _, err := q.StashBySlug(ctx, in.Slug); err == nil {
+				return ErrSlugTaken
+			}
+			slug = in.Slug
+		}
+		sec, err := s.openSecret(r.ID, r.Sealed)
+		if err != nil {
+			return err
+		}
+		ref := r.Ref
+		change, summary := "edit", "Edited"
+		if in.Value != nil {
+			change, summary = "value", "Value changed"
+			if IsRef(*in.Value) {
+				if !validRef(*in.Value) {
+					return ErrInvalid
+				}
+				ref, sec.Value = *in.Value, ""
+			} else {
+				ref, sec.Value = "", *in.Value
+			}
+		}
+		if in.CVC != nil {
+			sec.CVC = textcap.Line(*in.CVC, 8)
+		}
+		if in.Fields != nil {
+			merged := cleanFields(in.Fields)
+			for i, f := range merged {
+				if f.Secret && f.Value == "" {
+					for _, old := range sec.Fields {
+						if old.Label == f.Label {
+							merged[i].Value = old.Value
+						}
+					}
+				}
+			}
+			sec.Fields = merged
+		}
+		if err := s.checkValue(Kind(r.Kind), sec.Value, ref); err != nil {
+			return err
+		}
+		sealed, err := s.sealSecret(r.ID, sec)
+		if err != nil {
+			return err
+		}
+		meta := r.Meta
+		if in.Meta != nil {
+			meta = jsonOf(normalizeMeta(in.Meta, Kind(r.Kind)))
+		}
+		if err := q.StashUpdate(ctx, db.StashUpdateParams{
+			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
+			Meta: meta, Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(cleanList(in.Apps, maxBindings)),
+			Devices: jsonOf(cleanList(in.Devices, maxBindings)), ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id,
+		}); err != nil {
+			return err
+		}
+		return s.history(ctx, q, id, by, change, summary)
+	})
+	if err != nil {
+		return StashEntry{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) Delete(ctx context.Context, id string) error {
+	n, err := s.st.Q.StashDelete(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSecret, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return StashSecret{}, err
+	}
+	sec, err := s.openSecret(r.ID, r.Sealed)
+	if err != nil {
+		return StashSecret{}, err
+	}
+	out := StashSecret{Value: sec.Value, CVC: sec.CVC, Fields: sec.Fields, Ref: r.Ref, Resolved: r.Ref == ""}
+	if out.Fields == nil {
+		out.Fields = []StashField{}
+	}
+	if r.Ref != "" {
+		if v, err := s.resolve(r.Ref); err == nil {
+			out.Value, out.Resolved = v, true
+		}
+	}
+	_ = s.history(ctx, s.st.Q, id, by, "reveal", "Revealed in the panel")
+	return out, nil
+}
+
+type StashOTP struct {
+	Code     string `json:"code"`
+	IssuedAt int64  `json:"issuedAt"`
+	Period   int    `json:"period"`
+}
+
+func (s *Service) OTP(ctx context.Context, id string) (StashOTP, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return StashOTP{}, err
+	}
+	if r.Kind != string(KindOTP) {
+		return StashOTP{}, ErrInvalid
+	}
+	sec, err := s.openSecret(r.ID, r.Sealed)
+	if err != nil {
+		return StashOTP{}, err
+	}
+	seed := sec.Value
+	if r.Ref != "" {
+		if seed, err = s.resolve(r.Ref); err != nil {
+			return StashOTP{}, err
+		}
+	}
+	b, err := totp.ParseSecret(seed)
+	if err != nil {
+		return StashOTP{}, ErrInvalid
+	}
+	code, issued := totp.Code(b, s.now())
+	return StashOTP{Code: code, IssuedAt: issued.Unix(), Period: totp.Period}, nil
+}
+
+func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (string, error) {
+	r, err := s.st.Q.StashBySlug(ctx, slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	sec, err := s.openSecret(r.ID, r.Sealed)
+	if err != nil {
+		return "", err
+	}
+	v := sec.Value
+	if r.Ref != "" {
+		if v, err = s.resolve(r.Ref); err != nil {
+			return "", err
+		}
+	}
+	if r.Kind == string(KindOTP) {
+		b, err := totp.ParseSecret(v)
+		if err != nil {
+			return "", ErrInvalid
+		}
+		v, _ = totp.Code(b, s.now())
+	}
+	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
+	return v, nil
+}
+
+type StashImportResult struct {
+	Imported int `json:"imported"`
+	Skipped  int `json:"skipped"`
+}
+
+func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (StashImportResult, error) {
+	res, err := csvimport.Parse(data)
+	if err != nil {
+		return StashImportResult{}, ErrInvalid
+	}
+	out := StashImportResult{Skipped: res.Skipped}
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		for _, l := range res.Logins {
+			pw := l.Password
+			in := StashInput{Kind: KindPassword, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note}
+			if h := csvimport.Host(l.URL); h != "" {
+				in.Sites = []string{h}
+			}
+			if _, err := s.create(ctx, q, in, by); err != nil {
+				if errors.Is(err, ErrFull) {
+					return err
+				}
+				out.Skipped++
+				continue
+			}
+			out.Imported++
+			if l.TOTP != "" {
+				seed := l.TOTP
+				oin := StashInput{Kind: KindOTP, Name: l.Name + " 2FA", Username: l.Username, Value: &seed, Sites: in.Sites}
+				if _, err := s.create(ctx, q, oin, by); err == nil {
+					out.Imported++
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) Count(ctx context.Context) int {
+	n, _ := s.st.Q.StashCount(ctx)
+	return int(n)
+}
