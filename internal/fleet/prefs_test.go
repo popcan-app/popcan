@@ -37,8 +37,6 @@ func clocked(t *testing.T) (*Manager, *fake.Provider, *testClock) {
 	return m, p, c
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func TestPrefs(t *testing.T) {
 	m, _, _ := clocked(t)
 	ctx := context.Background()
@@ -54,14 +52,14 @@ func TestPrefs(t *testing.T) {
 		patch PrefsPatch
 		want  error
 	}{
-		{"mode", PrefsPatch{Mode: ptr(ModeOnDemand), IdleMinutes: ptr(5)}, nil},
-		{"keyboard", PrefsPatch{KeyboardMode: ptr("passthrough")}, nil},
-		{"camera", PrefsPatch{Camera: ptr("front"), CameraMode: ptr("file")}, nil},
-		{"bad mode", PrefsPatch{Mode: ptr(Mode("turbo"))}, devices.ErrInvalid},
-		{"bad keyboard", PrefsPatch{KeyboardMode: ptr("raw")}, devices.ErrInvalid},
-		{"negative idle", PrefsPatch{IdleMinutes: ptr(-1)}, devices.ErrInvalid},
-		{"huge idle", PrefsPatch{IdleMinutes: ptr(100000)}, devices.ErrInvalid},
-		{"bad camera", PrefsPatch{Camera: ptr("side")}, devices.ErrInvalid},
+		{"mode", PrefsPatch{Mode: new(ModeOnDemand), IdleMinutes: new(5)}, nil},
+		{"keyboard", PrefsPatch{KeyboardMode: new("passthrough")}, nil},
+		{"camera", PrefsPatch{Camera: new("front"), CameraMode: new("file")}, nil},
+		{"bad mode", PrefsPatch{Mode: new(Mode("turbo"))}, devices.ErrInvalid},
+		{"bad keyboard", PrefsPatch{KeyboardMode: new("raw")}, devices.ErrInvalid},
+		{"negative idle", PrefsPatch{IdleMinutes: new(-1)}, devices.ErrInvalid},
+		{"huge idle", PrefsPatch{IdleMinutes: new(100000)}, devices.ErrInvalid},
+		{"bad camera", PrefsPatch{Camera: new("side")}, devices.ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := m.SetPrefs(ctx, d.ID, tc.patch); !errors.Is(err, tc.want) {
@@ -129,10 +127,10 @@ func TestSleepIdle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: ptr(ModeOnDemand), IdleMinutes: ptr(5)}); err != nil {
+	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeOnDemand), IdleMinutes: new(5)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPrefs(ctx, always.ID, PrefsPatch{IdleMinutes: ptr(1)}); err != nil {
+	if _, err := m.SetPrefs(ctx, always.ID, PrefsPatch{IdleMinutes: new(1)}); err != nil {
 		t.Fatal(err)
 	}
 	leases := 0

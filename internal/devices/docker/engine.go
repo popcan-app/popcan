@@ -192,7 +192,7 @@ type containerInfo struct {
 	ID      string `json:"Id"`
 	Name    string `json:"Name"`
 	ImageID string `json:"Image"`
-	State struct {
+	State   struct {
 		Status   string `json:"Status"`
 		Running  bool   `json:"Running"`
 		ExitCode int    `json:"ExitCode"`

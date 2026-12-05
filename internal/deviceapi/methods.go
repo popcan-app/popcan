@@ -1,10 +1,10 @@
 package deviceapi
 
 import (
-	"strings"
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 )
 
 type Rotation string
