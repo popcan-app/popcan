@@ -242,9 +242,7 @@ func (s *Service) CreateID(ctx context.Context, replace bool) (LinkCreatedID, er
 	if err != nil {
 		return LinkCreatedID{}, err
 	}
-	if err := s.dropIDData(ctx); err != nil {
-		return LinkCreatedID{}, err
-	}
+	s.dropAfterSwitch(ctx)
 	return LinkCreatedID{ID: popID, ShortID: shortID(popID), Phrase: phrase}, nil
 }
 
@@ -257,9 +255,7 @@ func (s *Service) RestoreID(ctx context.Context, phrase string, replace bool) (L
 	if err != nil {
 		return LinkID{}, err
 	}
-	if err := s.dropIDData(ctx); err != nil {
-		return LinkID{}, err
-	}
+	s.dropAfterSwitch(ctx)
 	return LinkID{ID: popID, ShortID: shortID(popID)}, nil
 }
 
@@ -272,6 +268,12 @@ func (s *Service) ForgetID(ctx context.Context) error {
 		return err
 	}
 	return s.dropIDData(ctx)
+}
+
+func (s *Service) dropAfterSwitch(ctx context.Context) {
+	if err := s.dropIDData(ctx); err != nil {
+		s.opt.Log.Warn("popcan.app: the previous ID's cached data was not cleared", "err", err)
+	}
 }
 
 func (s *Service) dropIDData(ctx context.Context) error {

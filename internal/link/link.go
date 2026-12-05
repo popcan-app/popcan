@@ -175,8 +175,14 @@ func (s *Service) signer(ctx context.Context) (sign.Signer, error) {
 func (s *Service) current(ctx context.Context) (*bundle.Bundle, *bundle.State) {
 	s.load(ctx)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.bundle, s.state
+	b, st := s.bundle, s.state
+	s.mu.Unlock()
+	if st != nil {
+		if signer, err := s.signer(ctx); err != nil || signer.ID() != st.ID {
+			st = nil
+		}
+	}
+	return b, st
 }
 
 func (s *Service) gate() error {
@@ -313,6 +319,9 @@ func (s *Service) refreshState(ctx context.Context, portal string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if now, err := s.signer(ctx); err != nil || now.ID() != st.ID {
+		return nil
+	}
 	if s.state != nil && s.state.ID == st.ID && st.Revision < s.state.Revision {
 		return ErrRollback
 	}

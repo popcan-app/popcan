@@ -15,7 +15,7 @@ func TestRootKeyMatchesBothForms(t *testing.T) {
 	if err != nil || len(want) != ed25519.PublicKeySize {
 		t.Fatalf("base64 form: %v %d", err, len(want))
 	}
-	if got := RootKey(); !bytes.Equal(got, want) {
+	if got := RootKey(); len(got) != ed25519.PublicKeySize || !bytes.Equal(got, want) {
 		t.Fatalf("pop1 and base64 forms differ")
 	}
 	if again, err := id.EncodeID(want); err != nil || again != RootID {
@@ -28,7 +28,7 @@ func TestRootKeyMatchesBothForms(t *testing.T) {
 
 func TestRootKeyRefusesMalformedText(t *testing.T) {
 	for _, s := range []string{"", "pop1", RootID[:len(RootID)-1], RootID + "q", "bc1" + RootID[4:], RootID[:10] + "b" + RootID[11:]} {
-		if _, err := id.DecodeID(s); err == nil {
+		if k := rootKey(s); k != nil {
 			t.Fatalf("accepted %q", s)
 		}
 	}
