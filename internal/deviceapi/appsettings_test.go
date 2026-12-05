@@ -88,7 +88,7 @@ func TestCleanPermissionsHostile(t *testing.T) {
 		{"group":"body","level":"allow","levels":["allow"]},
 		{"group":"sms","level":"sudo","levels":["allow"]},
 		{"group":"contacts","level":"ask","levels":["ask"]}],
-		"notRequested":["mic","camera","‮","mic"]}`), &p)
+		"notRequested":["mic","camera","\u202e","mic"]}`), &p)
 	out, err := deviceapi.CleanPermissions(p, "com.example.a")
 	if err != nil || len(out.Permissions) != 2 || out.Permissions[0].Group != "contacts" || out.Permissions[1].Group != "camera" {
 		t.Fatal(out, err)
@@ -102,7 +102,7 @@ func TestCleanPermissionsHostile(t *testing.T) {
 }
 
 func TestCleanAccessHostile(t *testing.T) {
-	a := deviceapi.AppAccess{Package: "com.example.a", Battery: "optimized", VerifiedDomains: []string{"ok.example.com", "<script>", "‮evil.example", strings.Repeat("a", 300)}}
+	a := deviceapi.AppAccess{Package: "com.example.a", Battery: "optimized", VerifiedDomains: []string{"ok.example.com", "<script>", "\u202eevil.example", strings.Repeat("a", 300)}}
 	for range 100 {
 		a.VerifiedDomains = append(a.VerifiedDomains, "x.example.com")
 	}
