@@ -46,7 +46,7 @@ func TestCreateListRestore(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(data, "skills", "a.md"), []byte("skill"), 0o600)
 	_ = os.WriteFile(filepath.Join(data, "skills", ".git", "HEAD"), []byte("ref"), 0o600)
 	_ = os.Symlink("/etc/passwd", filepath.Join(data, "skills", "link"))
-	devs := &FakeDevices{Snaps: []DeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: "pixel-a", Size: 1}}}
+	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: "pixel-a", Size: 1}}}
 	svc.SetDevices(devs)
 	if _, err := st.DB.ExecContext(ctx, "INSERT INTO settings (key, value, updated_at) VALUES ('server.name', 'before', 1)"); err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestCreateListRestore(t *testing.T) {
 
 func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 	svc, _, data, _ := setup(t)
-	devs := &FakeDevices{Snaps: []DeviceSnapshot{{Device: "a"}}}
+	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "a"}}}
 	svc.SetDevices(devs)
 	it, _ := svc.Create(t.Context(), "manual")
 	svc.SetDevices(nil)
@@ -164,7 +164,7 @@ func TestTooLarge(t *testing.T) {
 func TestScheduleAndPrune(t *testing.T) {
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
-	devs := &FakeDevices{Snaps: []DeviceSnapshot{{Device: "a"}}}
+	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "a"}}}
 	svc.SetDevices(devs)
 	tests := []struct {
 		at   time.Time

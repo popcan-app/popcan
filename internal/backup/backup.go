@@ -27,28 +27,28 @@ var (
 
 const idPrefix = "bk_"
 
-type DeviceSnapshot struct {
+type BackupDeviceSnapshot struct {
 	Device string `json:"device"`
 	Ref    string `json:"ref"`
 	Size   int64  `json:"size"`
 }
 
 type Devices interface {
-	Snapshot(ctx context.Context, backupID string) ([]DeviceSnapshot, error)
-	Restore(ctx context.Context, snaps []DeviceSnapshot) error
-	Drop(ctx context.Context, snaps []DeviceSnapshot) error
+	Snapshot(ctx context.Context, backupID string) ([]BackupDeviceSnapshot, error)
+	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
+	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
 }
 
 type BackupItem struct {
-	ID       string           `json:"id"`
-	Trigger  string           `json:"trigger" enum:"manual,schedule"`
-	Status   string           `json:"status" enum:"running,done,failed"`
-	Created  int64            `json:"created"`
-	Finished int64            `json:"finished,omitempty"`
-	Size     int64            `json:"size"`
-	Parts    []string         `json:"parts"`
-	Devices  []DeviceSnapshot `json:"devices"`
-	Error    string           `json:"error,omitempty"`
+	ID       string                 `json:"id"`
+	Trigger  string                 `json:"trigger" enum:"manual,schedule"`
+	Status   string                 `json:"status" enum:"running,done,failed"`
+	Created  int64                  `json:"created"`
+	Finished int64                  `json:"finished,omitempty"`
+	Size     int64                  `json:"size"`
+	Parts    []string               `json:"parts"`
+	Devices  []BackupDeviceSnapshot `json:"devices"`
+	Error    string                 `json:"error,omitempty"`
 }
 
 type BackupListResult struct {
@@ -168,7 +168,7 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", snap); err != nil {
 		return Manifest{}, 0, err
 	}
-	m := Manifest{Format: Format, ID: id, Created: at.UnixMilli(), Version: s.version, Parts: []string{"database"}, Devices: []DeviceSnapshot{}}
+	m := Manifest{Format: Format, ID: id, Created: at.UnixMilli(), Version: s.version, Parts: []string{"database"}, Devices: []BackupDeviceSnapshot{}}
 	part := s.file(id) + ".part"
 	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -203,7 +203,7 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 		if err != nil {
 			return Manifest{}, 0, err
 		}
-		slices.SortFunc(snaps, func(a, b DeviceSnapshot) int { return compare(a.Device, b.Device) })
+		slices.SortFunc(snaps, func(a, b BackupDeviceSnapshot) int { return compare(a.Device, b.Device) })
 		m.Devices = snaps
 		if len(snaps) > 0 {
 			m.Parts = append(m.Parts, "devices")
@@ -242,14 +242,14 @@ func compare(a, b string) int {
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []DeviceSnapshot{}}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	if it.Parts == nil {
 		it.Parts = []string{}
 	}
 	if it.Devices == nil {
-		it.Devices = []DeviceSnapshot{}
+		it.Devices = []BackupDeviceSnapshot{}
 	}
 	return it
 }

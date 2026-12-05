@@ -3,6 +3,7 @@ module github.com/popcan-app/popcan
 go 1.27.2
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/popcan-app/contracts v0.0.0-20261205051941-2311f43fb48b

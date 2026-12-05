@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test"
+import { gesture, keyInput, parseNotice, toDevice } from "./device-stream"
+
+test("toDevice maps letterboxed clicks to display pixels", () => {
+  const size = { width: 1080, height: 2400 }
+  const box = { left: 100, top: 0, width: 600, height: 1200 }
+  expect(toDevice(400, 600, box, size)).toEqual({ x: 540, y: 1200 })
+  expect(toDevice(130, 0, box, size)).toEqual({ x: 0, y: 0 })
+  expect(toDevice(100, 600, box, size)).toBeNull()
+  expect(toDevice(400, 600, { left: 0, top: 0, width: 0, height: 0 }, size)).toBeNull()
+  expect(toDevice(400, 600, box, { width: 0, height: 0 })).toBeNull()
+})
+
+test("gesture tells taps from swipes and clamps duration", () => {
+  expect(gesture({ x: 10, y: 10 }, { x: 14, y: 12 }, 80)).toEqual({ type: "tap", x: 10, y: 10 })
+  expect(gesture({ x: 10, y: 10 }, { x: 10, y: 800 }, 10_000)).toEqual({
+    type: "swipe",
+    x: 10,
+    y: 10,
+    x2: 10,
+    y2: 800,
+    ms: 2000,
+  })
+})
+
+test("keyInput sends named keys, single characters and nothing for shortcuts", () => {
+  expect(keyInput("Backspace", false, false)).toEqual({ type: "key", code: 67 })
+  expect(keyInput("я", false, false)).toEqual({ type: "text", text: "я" })
+  expect(keyInput("👍", false, false)).toEqual({ type: "text", text: "👍" })
+  expect(keyInput("c", true, false)).toBeNull()
+  expect(keyInput("Shift", false, false)).toBeNull()
+})
+
+test("parseNotice rejects junk", () => {
+  expect(parseNotice('{"type":"size","width":1,"height":2}')).toEqual({ type: "size", width: 1, height: 2 })
+  expect(parseNotice("[")).toBeNull()
+  expect(parseNotice("null")).toBeNull()
+  expect(parseNotice('{"type":1}')).toBeNull()
+})

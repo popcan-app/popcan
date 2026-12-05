@@ -1,0 +1,86 @@
+package devices
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+type Kind string
+
+const (
+	Phone  Kind = "phone"
+	Tablet Kind = "tablet"
+)
+
+type State string
+
+const (
+	Stopped  State = "stopped"
+	Starting State = "starting"
+	Running  State = "running"
+	Failed   State = "failed"
+	Missing  State = "missing"
+)
+
+var (
+	ErrNotFound    = errors.New("devices: not found")
+	ErrExists      = errors.New("devices: already exists")
+	ErrInvalid     = errors.New("devices: invalid spec")
+	ErrState       = errors.New("devices: not allowed in this state")
+	ErrUnavailable = errors.New("devices: provider unavailable")
+	ErrLimit       = errors.New("devices: limit reached")
+)
+
+type Resources struct {
+	CPUMillis int `json:"cpuMillis" minimum:"0" maximum:"256000"`
+	MemoryMiB int `json:"memoryMiB" minimum:"0" maximum:"1048576"`
+}
+
+type Spec struct {
+	ID           string
+	Name         string
+	Kind         Kind
+	Resources    Resources
+	Identity     map[string]string
+	SidecarToken string
+}
+
+type Device struct {
+	ID        string
+	Name      string
+	Kind      Kind
+	State     State
+	Resources Resources
+	Identity  map[string]string
+	Image     string
+	Endpoint  string
+	Created   time.Time
+}
+
+type Snapshot struct {
+	ID       string
+	DeviceID string
+	Name     string
+	Created  time.Time
+}
+
+type Event struct {
+	DeviceID string
+	State    State
+}
+
+type Provider interface {
+	Create(ctx context.Context, spec Spec) (Device, error)
+	Get(ctx context.Context, id string) (Device, error)
+	List(ctx context.Context) ([]Device, error)
+	Start(ctx context.Context, id string) error
+	Stop(ctx context.Context, id string) error
+	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, id string, r Resources) error
+	CreateSnapshot(ctx context.Context, id, name string) (Snapshot, error)
+	ListSnapshots(ctx context.Context, id string) ([]Snapshot, error)
+	RestoreSnapshot(ctx context.Context, id, snapshot string) error
+	DeleteSnapshot(ctx context.Context, id, snapshot string) error
+	Events(ctx context.Context) (<-chan Event, error)
+}

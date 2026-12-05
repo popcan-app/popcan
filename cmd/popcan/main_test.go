@@ -24,3 +24,13 @@ func TestOpenAPIAndVersion(t *testing.T) {
 		t.Fatal("bogus command accepted")
 	}
 }
+
+func TestSidecarArguments(t *testing.T) {
+	var out, errb bytes.Buffer
+	if err := run(context.Background(), []string{"sidecar", "copy", "/only-one"}, &out, &errb); err == nil {
+		t.Fatal("copy with one path accepted")
+	}
+	if err := run(context.Background(), []string{"sidecar", "-token-file", t.TempDir() + "/missing"}, &out, &errb); err == nil {
+		t.Fatal("sidecar without a token started")
+	}
+}
