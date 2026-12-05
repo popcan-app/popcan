@@ -1830,12 +1830,21 @@ export type NumbersCallsResponse = {
   items: NumbersCall[]
 }
 
+export type NumbersDraftResponse = {
+  text: string
+}
+
+export type NumbersLinesReleaseRequest = {
+  confirm: string
+}
+
 export type NumbersThreadsUpdateRequest = {
   unread: boolean
 }
 
 export type NumbersAccount = {
   account?: string
+  calls: boolean
   checkedAt: number
   created: number
   error?: "auth" | "connect" | "provider" | "secret"
@@ -1844,24 +1853,38 @@ export type NumbersAccount = {
   id: string
   name: string
   polls: boolean
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
   publicKey?: string
+  releases: boolean
+  signsUrl: boolean
 }
 
 export type NumbersAccountInput = {
   account?: string
   name: string
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
   publicKey?: string
   secret?: string
+  signatureSecret?: string
+}
+
+export type NumbersAccountUsage = {
+  account: string
+  balance: NumbersMoney
+  checkedAt: number
+  hasBalance: boolean
+  hasSpend: boolean
+  monthSpend: NumbersMoney
 }
 
 export type NumbersCall = {
   at: number
+  blocked: boolean
   direction: "in" | "out"
   duration: number
   id: string
   line: string
+  name?: string
   peer: string
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed"
 }
@@ -1876,21 +1899,52 @@ export type NumbersLine = {
   label: string
   number: string
   polledAt: number
-  provider: "zadarma" | "twilio" | "telnyx"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
+  sms: boolean
 }
 
 export type NumbersLineInput = {
   accent?: "primary" | "ok" | "warn" | "danger" | "agent" | "brand"
   enabled: boolean
   label: string
+  sms?: boolean
+}
+
+export type NumbersLineUsage = {
+  cost: NumbersMoney[]
+  line: string
+  sent: number
+}
+
+export type NumbersMoney = {
+  currency: string
+  micros: number
 }
 
 export type NumbersOverview = {
   accounts: NumbersAccount[]
   blocked: string[]
+  hookOrigin?: string
   lines: NumbersLine[]
+  paused: boolean
+  signupLine?: string
   threads: number
   unread: number
+}
+
+export type NumbersRelease = {
+  released: boolean
+}
+
+export type NumbersUsage = {
+  accounts: NumbersAccountUsage[]
+  lines: NumbersLineUsage[]
+  paused: boolean
+  sent: number
+  since: number
+  spend: NumbersMoney[]
+  stopAtCents: number
+  stopAtMessages: number
 }
 
 export type Owner = {
@@ -2199,6 +2253,7 @@ export type SkillsSaveRequest = {
 
 export type SmsMessage = {
   at: number
+  blocked: boolean
   code?: string
   direction: "in" | "out"
   id: string
@@ -2213,6 +2268,12 @@ export type SmsSendInput = {
   to: string
 }
 
+export type SmsSendResult = {
+  approval?: string
+  status: "sent" | "pending"
+  thread?: SmsThreadDetail
+}
+
 export type SmsThread = {
   blocked: boolean
   hasCode: boolean
@@ -2222,6 +2283,7 @@ export type SmsThread = {
   lastText: string
   line: string
   lure: boolean
+  name?: string
   peer: string
   unread: number
 }
@@ -2236,6 +2298,7 @@ export type SmsThreadDetail = {
   line: string
   lure: boolean
   messages: SmsMessage[]
+  name?: string
   peer: string
   unread: number
 }
@@ -3750,6 +3813,16 @@ export function numbersCalls(params: { limit?: number } = {}, options?: RequestO
   return request<NumbersCallsResponse>("GET", `/api/v1/numbers/calls`, { "limit": params.limit }, undefined, options)
 }
 
+/** Draft a reply with the built-in agent */
+export function numbersDraft(params: { id: string }, options?: RequestOptions): Promise<NumbersDraftResponse> {
+  return request<NumbersDraftResponse>("POST", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}/draft`, undefined, undefined, options)
+}
+
+/** Release a number at the provider, or unlink it when the provider cannot */
+export function numbersLinesRelease(params: { id: string }, body: NumbersLinesReleaseRequest, options?: RequestOptions): Promise<NumbersRelease> {
+  return request<NumbersRelease>("POST", `/api/v1/numbers/lines/${encodeURIComponent(String(params.id))}/release`, undefined, body, options)
+}
+
 /** Rename a line, change its colour, turn it on or off */
 export function numbersLinesUpdate(params: { id: string }, body: NumbersLineInput, options?: RequestOptions): Promise<NumbersLine> {
   return request<NumbersLine>("PUT", `/api/v1/numbers/lines/${encodeURIComponent(String(params.id))}`, undefined, body, options)
@@ -3760,9 +3833,9 @@ export function numbersOverview(options?: RequestOptions): Promise<NumbersOvervi
   return request<NumbersOverview>("GET", `/api/v1/numbers`, undefined, undefined, options)
 }
 
-/** Send an SMS from a line */
-export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsThreadDetail> {
-  return request<SmsThreadDetail>("POST", `/api/v1/numbers/send`, undefined, body, options)
+/** Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval */
+export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsSendResult> {
+  return request<SmsSendResult>("POST", `/api/v1/numbers/send`, undefined, body, options)
 }
 
 /** Delete a conversation from this server */
@@ -3783,6 +3856,11 @@ export function numbersThreadsList(params: { line?: string; cursor?: string; lim
 /** Mark a conversation read or unread */
 export function numbersThreadsUpdate(params: { id: string }, body: NumbersThreadsUpdateRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PATCH", `/api/v1/numbers/threads/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** This month's recorded spend, provider balances and the spending limit */
+export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
+  return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
 }
 
 /** Start adding a passkey */

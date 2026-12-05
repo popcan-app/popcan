@@ -542,16 +542,22 @@ type Task struct {
 }
 
 type TelAccount struct {
-	ID        string
-	Provider  string
-	Name      string
-	Account   string
-	SecretID  string
-	PublicKey string
-	HookID    string
-	Error     string
-	CheckedAt int64
-	CreatedAt int64
+	ID              string
+	Provider        string
+	Name            string
+	Account         string
+	SecretID        string
+	PublicKey       string
+	HookID          string
+	Error           string
+	CheckedAt       int64
+	CreatedAt       int64
+	Balance         int64
+	BalanceCurrency string
+	MonthSpend      int64
+	SpendCurrency   string
+	BalanceAt       int64
+	CallsAt         int64
 }
 
 type TelBlocked struct {
@@ -581,6 +587,7 @@ type TelLine struct {
 	Enabled   int64
 	PolledAt  int64
 	CreatedAt int64
+	Sms       int64
 }
 
 type TelMessage struct {
@@ -595,6 +602,18 @@ type TelMessage struct {
 	Source    string
 	At        int64
 	CreatedAt int64
+	Cost      int64
+	Currency  string
+	Blocked   int64
+}
+
+type TelPending struct {
+	ID        string
+	LineID    string
+	Peer      string
+	Text      string
+	TokenID   string
+	CreatedAt int64
 }
 
 type TelThread struct {
@@ -607,6 +626,12 @@ type TelThread struct {
 	Unread   int64
 	HasCode  int64
 	Lure     int64
+}
+
+type TelUnlinked struct {
+	AccountID string
+	Number    string
+	CreatedAt int64
 }
 
 type TrafficPolicy struct {

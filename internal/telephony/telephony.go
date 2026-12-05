@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -53,6 +54,18 @@ type Message struct {
 	Text      string
 	At        time.Time
 	Direction Direction
+	Cost      Money
+}
+
+type Money struct {
+	Micros   int64
+	Currency string
+}
+
+type Balance struct {
+	Balance    Money
+	MonthSpend Money
+	HasSpend   bool
 }
 
 type CallStatus string
@@ -105,10 +118,69 @@ type Poller interface {
 	Poll(ctx context.Context, cred Credentials, number string, since time.Time) ([]Message, error)
 }
 
+type CallLister interface {
+	Calls(ctx context.Context, cred Credentials, since, now time.Time) ([]Call, error)
+}
+
+type Releaser interface {
+	Release(ctx context.Context, cred Credentials, n Number) error
+}
+
+type Accountant interface {
+	Balance(ctx context.Context, cred Credentials, now time.Time) (Balance, error)
+}
+
 const (
 	MaxText   = 1600
 	MaxEvents = 50
+	MaxCalls  = 500
+	maxMoney  = 1_000_000_000_000_000
 )
+
+func ParseMoney(s, currency string) (Money, bool) {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "-")
+	if s == "" || len(s) > 32 {
+		return Money{}, false
+	}
+	whole, frac, _ := strings.Cut(s, ".")
+	if whole == "" {
+		whole = "0"
+	}
+	var micros int64
+	for _, r := range whole {
+		if r < '0' || r > '9' {
+			return Money{}, false
+		}
+		micros = micros*10 + int64(r-'0')
+		if micros > maxMoney/1_000_000 {
+			return Money{}, false
+		}
+	}
+	micros *= 1_000_000
+	scale := int64(100_000)
+	for _, r := range frac {
+		if r < '0' || r > '9' {
+			return Money{}, false
+		}
+		micros += int64(r-'0') * scale
+		scale /= 10
+	}
+	return Money{Micros: micros, Currency: Currency(currency)}, true
+}
+
+func Currency(s string) string {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	if len(s) != 3 {
+		return ""
+	}
+	for _, r := range s {
+		if r < 'A' || r > 'Z' {
+			return ""
+		}
+	}
+	return s
+}
 
 func Normalize(s string) string {
 	s = strings.TrimSpace(s)
@@ -148,4 +220,29 @@ func Normalize(s string) string {
 		return string(digits)
 	}
 	return "+" + string(digits)
+}
+
+func SortCalls(calls []Call) []Call {
+	slices.SortStableFunc(calls, func(a, b Call) int {
+		if c := a.At.Compare(b.At); c != 0 {
+			return c
+		}
+		return strings.Compare(a.RemoteID, b.RemoteID)
+	})
+	if len(calls) > MaxCalls {
+		calls = calls[len(calls)-MaxCalls:]
+	}
+	return calls
+}
+
+type Amount string
+
+func (a *Amount) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	if len(s) > 64 || s == "null" {
+		*a = ""
+		return nil
+	}
+	*a = Amount(strings.Trim(s, `"`))
+	return nil
 }

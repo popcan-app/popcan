@@ -499,37 +499,37 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /numbers | numbers-overview, numbers-threads-list, numbers-threads-get | done |
 | story: Conversation | /numbers | numbers-threads-get, numbers-send | done |
-| story: Phishing | /numbers | numbers-threads-get, numbers-block | partial |
-| story: Calls | /numbers | numbers-calls | partial |
-| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create | partial |
+| story: Phishing | /numbers | numbers-threads-get, numbers-block, settings-put | done |
+| story: Calls | /numbers | numbers-calls, settings-put | done |
+| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, settings-put | done |
 | control: Button.onClick | /numbers | numbers-accounts-create | done |
 | control: Button.onClick: Block number | /numbers | numbers-block | done |
-| control: CallList.onCallBack: Recent calls |  |  | todo-external |
+| control: CallList.onCallBack: Recent calls | /numbers |  | todo-external |
 | control: CodeCard.onCopy | /numbers | client | done |
-| control: DropdownMenuItem.onSelect: Add to contacts |  |  | planned |
+| control: DropdownMenuItem.onSelect: Add to contacts | /numbers | contacts-create, numbers-threads-list | done |
 | control: DropdownMenuItem.onSelect: Block number | /numbers | numbers-block | done |
 | control: DropdownMenuItem.onSelect: Mark as unread | /numbers | numbers-threads-update | done |
-| control: DropdownMenuItem.onSelect: Show usage |  |  | planned |
-| control: IconButton.onClick |  |  | todo-external |
+| control: DropdownMenuItem.onSelect: Show usage | /numbers | numbers-usage | done |
+| control: IconButton.onClick | /numbers |  | todo-external |
 | control: LineCard.onEnabledChange | /numbers | numbers-lines-update | done |
-| control: LineCard.onRelease |  |  | planned |
-| control: LineCard.onRouting |  |  | todo-external |
-| control: LineSettings.onChange: US number settings |  |  | planned |
-| control: ReplyComposer.onAssist: Message |  |  | planned |
+| control: LineCard.onRelease | /numbers | numbers-lines-release | done |
+| control: LineCard.onRouting | /numbers |  | todo-external |
+| control: LineSettings.onChange: US number settings | /numbers | numbers-lines-update | done |
+| control: ReplyComposer.onAssist: Message | /numbers | numbers-draft | done |
 | control: ReplyComposer.onSend: Message | /numbers | numbers-send | done |
 | control: ReplyComposer.onValueChange: Message | /numbers | client | done |
 | control: SegmentedControl.onValueChange: Line | /numbers | numbers-threads-list | done |
 | control: SegmentedControl.onValueChange: Numbers view | /numbers | client | done |
-| control: SettingsSelect.onValueChange: Agents may answer |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may call |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may read SMS |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may send SMS |  |  | planned |
-| control: SettingsSelect.onValueChange: Sign-up number |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may answer | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may call | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may read SMS | /numbers | settings-put, numbers-threads-list, numbers-threads-get | done |
+| control: SettingsSelect.onValueChange: Agents may send SMS | /numbers | settings-put, numbers-send | done |
+| control: SettingsSelect.onValueChange: Sign-up number | /numbers | settings-put, numbers-overview | done |
 | control: SmsThreadList.onSelect: Conversations | /numbers | numbers-threads-get, numbers-threads-update | done |
 | control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: Block likely spam |  |  | planned |
+| control: Switch.onCheckedChange: Block likely spam | /numbers | settings-put | done |
 | control: Switch.onCheckedChange: Record calls | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: SIP encryption |  |  | todo-external |
+| control: Switch.onCheckedChange: SIP encryption | /numbers |  | todo-external |
 | control: Switch.onCheckedChange: Voicemail | /numbers |  | todo-external |
 | control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers |  | todo-external |
 
