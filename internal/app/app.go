@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -34,6 +35,7 @@ type App struct {
 	Log      *slog.Logger
 	Shell    *shell.Registry
 	Peers    *peers.Service
+	Network  *network.Service
 	closers  []func() error
 }
 
@@ -52,6 +54,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	settingsapi.Register(a.API, a.Settings)
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
+	if err := a.wireNetwork(ctx); err != nil {
+		_ = a.Close()
+		return nil, err
+	}
 	if err := a.wireLink(ctx); err != nil {
 		_ = a.Close()
 		return nil, err

@@ -27,6 +27,13 @@ type Audit struct {
 	Detail string
 }
 
+type DeviceCa struct {
+	Device    string
+	CertPem   []byte
+	KeyPem    []byte
+	CreatedAt int64
+}
+
 type Endpoint struct {
 	ID        int64
 	Seed      []byte
@@ -75,4 +82,12 @@ type SetupToken struct {
 	TokenHash string
 	Purpose   string
 	ExpiresAt int64
+}
+
+type TrafficPolicy struct {
+	Device    string
+	Package   string
+	Mode      string
+	Consent   int64
+	UpdatedAt int64
 }

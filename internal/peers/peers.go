@@ -245,8 +245,9 @@ func (s *Service) listen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.ln = tls.NewListener(raw, serverTLS(s.cert))
-	s.wg.Go(func() { s.accept(s.ln) })
+	ln := tls.NewListener(raw, serverTLS(s.cert))
+	s.ln = ln
+	s.wg.Go(func() { s.accept(ln) })
 	return nil
 }
 
