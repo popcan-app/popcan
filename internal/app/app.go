@@ -41,7 +41,9 @@ type App struct {
 	Surfaces Surfaces
 	Fleet    *fleet.Manager
 	Slots    *slots.Manager
-	closers  []func() error
+
+	watchNotifications func(context.Context, fleet.Device)
+	closers            []func() error
 }
 
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
