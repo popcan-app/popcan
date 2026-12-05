@@ -1,0 +1,973 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://popcan.app/schemas/widget.v1.json",
+  "title": "Popcan widget definition and wallet pass, version 1",
+  "description": "Optional properties are omitted, never null. Strings are measured in Unicode code points.",
+  "$ref": "#/$defs/widget",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[\\x21-\\x7E]+$",
+      "description": "Printable ASCII without spaces (U+0021 to U+007E), at most 128 characters."
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "\\S"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
+    "imageUrl": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    },
+    "number": {
+      "type": "number",
+      "minimum": -1000000000000000,
+      "maximum": 1000000000000000
+    },
+    "count": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "integerCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000000000
+    },
+    "accent": {
+      "enum": ["primary", "brand", "agent", "ok", "warn", "danger"]
+    },
+    "tone": {
+      "enum": ["plain", "tint", "solid"]
+    },
+    "size": {
+      "enum": ["s", "m", "l", "w"]
+    },
+    "status": {
+      "enum": ["ok", "busy", "warn", "error", "off"]
+    },
+    "icon": {
+      "enum": [
+        "bell",
+        "bot",
+        "calendar",
+        "camera",
+        "car",
+        "chart",
+        "clock",
+        "coins",
+        "credit-card",
+        "gift",
+        "globe",
+        "hard-drive",
+        "heart",
+        "list-checks",
+        "map-pin",
+        "message",
+        "package",
+        "play",
+        "quote",
+        "refresh",
+        "shield",
+        "shopping-cart",
+        "sparkles",
+        "star",
+        "ticket",
+        "train",
+        "wallet",
+        "zap"
+      ]
+    },
+    "walletTone": {
+      "enum": ["brand", "primary", "agent", "danger", "stage", "paper"]
+    },
+    "walletColor": {
+      "enum": [
+        "green",
+        "amber",
+        "blue",
+        "yellow",
+        "violet",
+        "teal",
+        "orange",
+        "slate",
+        "pink",
+        "red",
+        "sky",
+        "emerald",
+        "indigo",
+        "purple",
+        "gold",
+        "charcoal",
+        "brown"
+      ]
+    },
+    "meterTone": {
+      "enum": ["primary", "agent", "ok", "warn", "danger"]
+    },
+    "buttonVariant": {
+      "enum": ["primary", "secondary", "brand", "agent", "danger", "ghost"]
+    },
+    "chartKind": {
+      "enum": ["line", "spark", "bar"]
+    },
+    "fieldKind": {
+      "enum": ["text", "number", "select", "switch"]
+    },
+    "ring": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/number"
+        },
+        "max": {
+          "$ref": "#/$defs/count"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": ["value", "label"],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/fieldKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/label"
+        },
+        "maxLength": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "multiline": {
+          "type": "boolean"
+        },
+        "min": {
+          "$ref": "#/$defs/number"
+        },
+        "max": {
+          "$ref": "#/$defs/number"
+        },
+        "step": {
+          "$ref": "#/$defs/count"
+        },
+        "unit": {
+          "$ref": "#/$defs/label"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/label"
+              },
+              "label": {
+                "$ref": "#/$defs/label"
+              }
+            },
+            "required": ["value", "label"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["kind", "name", "label"],
+      "additionalProperties": false
+    },
+    "fields": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "$ref": "#/$defs/field"
+      }
+    },
+    "code": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "qr"
+            },
+            "modules": {
+              "type": "array",
+              "maxItems": 177,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 177,
+                "pattern": "^[01]+$"
+              },
+              "minItems": 1,
+              "description": "QR modules, one string of 0 and 1 per row; every row has the same length."
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["kind", "modules", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "barcode"
+            },
+            "bars": {
+              "type": "array",
+              "maxItems": 1024,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["kind", "bars", "label"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "passBody": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/label"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/label"
+        },
+        "tone": {
+          "$ref": "#/$defs/walletTone"
+        },
+        "color": {
+          "$ref": "#/$defs/walletColor"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "revealNumber": {
+          "type": "boolean"
+        },
+        "balance": {
+          "$ref": "#/$defs/label"
+        },
+        "unit": {
+          "$ref": "#/$defs/label"
+        },
+        "note": {
+          "$ref": "#/$defs/text"
+        },
+        "stamps": {
+          "type": "object",
+          "properties": {
+            "have": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["have", "of", "label"],
+          "additionalProperties": false
+        },
+        "meter": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "tone": {
+              "$ref": "#/$defs/meterTone"
+            }
+          },
+          "required": ["value", "label"],
+          "additionalProperties": false
+        },
+        "code": {
+          "$ref": "#/$defs/code"
+        }
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": ["type", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stat"
+            },
+            "value": {
+              "$ref": "#/$defs/label"
+            },
+            "unit": {
+              "$ref": "#/$defs/label"
+            },
+            "delta": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            },
+            "variant": {
+              "enum": ["widget", "tile"]
+            },
+            "ring": {
+              "$ref": "#/$defs/ring"
+            }
+          },
+          "required": ["type", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "progress"
+            },
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "valueText": {
+              "$ref": "#/$defs/label"
+            },
+            "suffix": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            },
+            "variant": {
+              "enum": ["ring", "mini"]
+            }
+          },
+          "required": ["type", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "tier"
+            },
+            "name": {
+              "$ref": "#/$defs/label"
+            },
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "next": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "name", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "list"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "detail": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "value": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "status": {
+                    "$ref": "#/$defs/status"
+                  },
+                  "statusLabel": {
+                    "$ref": "#/$defs/label"
+                  }
+                },
+                "required": ["id", "title"],
+                "additionalProperties": false
+              }
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "empty": {
+              "$ref": "#/$defs/label"
+            },
+            "mono": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "chart"
+            },
+            "kind": {
+              "$ref": "#/$defs/chartKind"
+            },
+            "values": {
+              "type": "array",
+              "maxItems": 512,
+              "items": {
+                "$ref": "#/$defs/number"
+              }
+            },
+            "labels": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "bleed": {
+              "type": "boolean"
+            },
+            "empty": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "kind", "values", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "code"
+            },
+            "kind": {
+              "const": "qr"
+            },
+            "modules": {
+              "type": "array",
+              "maxItems": 177,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 177,
+                "pattern": "^[01]+$"
+              },
+              "minItems": 1,
+              "description": "QR modules, one string of 0 and 1 per row; every row has the same length."
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "kind", "modules", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "code"
+            },
+            "kind": {
+              "const": "barcode"
+            },
+            "bars": {
+              "type": "array",
+              "maxItems": 1024,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "caption": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "kind", "bars", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "src": {
+              "$ref": "#/$defs/imageUrl"
+            },
+            "alt": {
+              "type": "string",
+              "maxLength": 160
+            }
+          },
+          "required": ["type", "src", "alt"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "button"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "variant": {
+              "$ref": "#/$defs/buttonVariant"
+            },
+            "fields": {
+              "$ref": "#/$defs/fields"
+            }
+          },
+          "required": ["type", "label", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "row"
+            },
+            "blocks": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/block"
+              },
+              "description": "At most 64 blocks in total, counted across nested rows; rows nest at most 3 deep. Blocks past either cap are dropped by the parser."
+            }
+          },
+          "required": ["type", "blocks"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "divider"
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "updated"
+            },
+            "at": {
+              "$ref": "#/$defs/integerCount"
+            },
+            "by": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "caption"
+            },
+            "title": {
+              "$ref": "#/$defs/label"
+            },
+            "detail": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "title"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ring"
+            },
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cta"
+            },
+            "icon": {
+              "$ref": "#/$defs/icon"
+            },
+            "text": {
+              "$ref": "#/$defs/label"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "fields": {
+              "$ref": "#/$defs/fields"
+            }
+          },
+          "required": ["type", "icon", "text", "label", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "shortcuts"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/icon"
+                  },
+                  "action": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "accent": {
+                    "$ref": "#/$defs/accent"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  }
+                },
+                "required": ["id", "label", "icon", "action"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "gallery"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "src": {
+                    "$ref": "#/$defs/imageUrl"
+                  },
+                  "failed": {
+                    "type": "boolean"
+                  },
+                  "action": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": ["id", "label"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "wallet"
+            },
+            "pass": {
+              "$ref": "#/$defs/passBody"
+            }
+          },
+          "required": ["type", "pass"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "widget": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "accent": {
+          "$ref": "#/$defs/accent"
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "hideHeader": {
+          "type": "boolean"
+        },
+        "flush": {
+          "type": "boolean"
+        },
+        "mono": {
+          "type": "boolean"
+        },
+        "maker": {
+          "$ref": "#/$defs/label"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/integerCount"
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "description": "At most 64 blocks in total, counted across nested rows; rows nest at most 3 deep. Blocks past either cap are dropped by the parser."
+        }
+      },
+      "required": ["version", "id", "title"],
+      "additionalProperties": false
+    },
+    "walletPass": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/label"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/label"
+        },
+        "tone": {
+          "$ref": "#/$defs/walletTone"
+        },
+        "color": {
+          "$ref": "#/$defs/walletColor"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "revealNumber": {
+          "type": "boolean"
+        },
+        "balance": {
+          "$ref": "#/$defs/label"
+        },
+        "unit": {
+          "$ref": "#/$defs/label"
+        },
+        "note": {
+          "$ref": "#/$defs/text"
+        },
+        "stamps": {
+          "type": "object",
+          "properties": {
+            "have": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["have", "of", "label"],
+          "additionalProperties": false
+        },
+        "meter": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "tone": {
+              "$ref": "#/$defs/meterTone"
+            }
+          },
+          "required": ["value", "label"],
+          "additionalProperties": false
+        },
+        "code": {
+          "$ref": "#/$defs/code"
+        }
+      },
+      "required": ["version", "id", "name"],
+      "additionalProperties": false
+    }
+  }
+}

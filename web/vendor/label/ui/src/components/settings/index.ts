@@ -21,6 +21,12 @@ export { defaultPushSettingsText, PushSettings } from "./push-settings"
 export type { PushGroup, PushPermission, PushSettingsProps, PushSettingsText, PushToggle } from "./push-settings"
 export { ServerFacts, type ServerFactsProps } from "./server-facts"
 export {
+  SettingsSelect,
+  settingsSelectOptions,
+  type SettingsSelectOption,
+  type SettingsSelectProps,
+} from "./settings-select"
+export {
   budgetLimits,
   capabilitiesOf,
   checkNewToken,

@@ -155,3 +155,23 @@ export function pathsToDepth(node: JsonNode, depth: number, out: string[] = []):
   for (const child of node.children) pathsToDepth(child, depth - 1, out)
   return out
 }
+
+export function resolveFocusPath(
+  node: JsonNode,
+  target: string,
+  open: ReadonlySet<string>,
+  visible: (path: string) => number,
+): string {
+  if (target === node.path || !isBranch(node)) return node.path
+  const expanded = !node.tooDeep && node.size > 0 && open.has(node.path)
+  if (!expanded) return node.path
+  const shown = node.children.slice(0, Math.max(0, visible(node.path)))
+  const pending = node.children.length - shown.length
+  if (target === `${node.path}#more`) return pending > 0 ? target : node.path
+  if (target === `${node.path}#omitted`) return pending === 0 && node.omitted > 0 ? target : node.path
+  const child = shown.find(
+    (candidate) =>
+      target === candidate.path || target.startsWith(`${candidate.path}.`) || target.startsWith(`${candidate.path}#`),
+  )
+  return child ? resolveFocusPath(child, target, open, visible) : node.path
+}

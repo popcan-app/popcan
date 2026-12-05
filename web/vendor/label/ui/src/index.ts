@@ -77,6 +77,7 @@ export {
   type DropdownMenuItemProps,
 } from "./components/dropdown-menu"
 export { Kbd, type KbdProps } from "./components/kbd"
+export { TextButton, type TextButtonProps, type TextButtonTone } from "./components/text-button"
 export {
   Popover,
   PopoverAnchor,
@@ -161,6 +162,38 @@ export {
   type ToastTone,
 } from "./components/toast"
 export { InlineConfirm, type InlineConfirmProps } from "./components/inline-confirm"
+export { Callout, type CalloutProps, type CalloutTitleStyle, type CalloutTone } from "./components/callout"
+export {
+  NeedsYouCard,
+  NeedsYouItem,
+  type NeedsYouCardProps,
+  type NeedsYouItemProps,
+  type NeedsYouTone,
+} from "./components/needs-you"
+export { MoreMenu, type MoreMenuItem, type MoreMenuProps } from "./components/more-menu"
+export {
+  cleanupTotal,
+  CleanupNotice,
+  defaultMaxCleanupItems,
+  defaultStorageCleanupLabels,
+  StorageCleanup,
+  type CleanupItem,
+  type CleanupKind,
+  type CleanupNoticeProps,
+  type CleanupStatus,
+  type StorageCleanupLabels,
+  type StorageCleanupProps,
+} from "./components/storage-cleanup"
+export {
+  defaultPermissionsDeltaLabels,
+  PermissionsDelta,
+  type HeadingLevel,
+  type PermissionChange,
+  type PermissionItem,
+  type PermissionsDeltaLabels,
+  type PermissionsDeltaProps,
+} from "./components/permissions-delta"
+export { SectionHeading, type SectionHeadingProps, type SectionHeadingVariant } from "./components/section-heading"
 export {
   Sheet,
   SheetClose,
@@ -197,3 +230,4 @@ export * from "./components/settings"
 export * from "./components/auth"
 export * from "./components/comms"
 export * from "./components/network"
+export * from "./components/portal"

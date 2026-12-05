@@ -20,6 +20,16 @@ export {
   type LineMark,
   type ProblemSeverity,
 } from "./code-model"
+export { CodeEditor, type CodeEditorProps } from "./code-editor"
+export {
+  clampDiagnostics,
+  minimalChange,
+  problemsToDiagnostics,
+  type CodeDiagnostic,
+  type CodeLanguage,
+  type CursorPosition,
+  type TextChange,
+} from "./code-editor-model"
 export { CodeView, type CodeViewProps } from "./code-view"
 export { CommitList, type CommitListProps, type SkillCommit } from "./commit-list"
 export { EditorTabs, type EditorTab, type EditorTabsProps } from "./editor-tabs"
@@ -52,4 +62,5 @@ export {
   type SkillParam,
 } from "./skill-detail"
 export { SkillList, type SkillListProps, type SkillSummary } from "./skill-list"
+export { SkillReview, type SkillReviewLabels, type SkillReviewProps } from "./skill-review"
 export { gitStatusLabels, gitStatusLetters, shortCommitHash, type GitFileStatus } from "./skills-format"

@@ -8,6 +8,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /achievements | link-achievements, link-status, link-refresh | partial |
 | story: Skills | /achievements | link-achievements | partial |
+| story: Secret |  |  | planned |
 | control: CategoryTabs.onValueChange | /achievements | client | done |
 | control: SegmentedControl.onValueChange: Category | /achievements | client | done |
 
@@ -45,6 +46,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Default | /agent-data | agentdata-owners, agentdata-tables, agentdata-rows | done |
 | story: AgentMemory | /agent-data | agentdata-owners, agentdata-rows | done |
 | story: Sql | /agent-data | agentdata-query | partial |
+| story: AddDatabase |  |  | planned |
+| story: DropOverlay |  |  | planned |
+| story: NotSqlite |  |  | planned |
 | control: Button.onClick | /agent-data | agentdata-reset | partial |
 | control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
@@ -54,35 +58,36 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | `/apps/:package` | devices-list, devices-packages-list, devices-apps-list | partial |
-| story: SystemApp | `/apps/:package` | devices-packages-list | partial |
-| story: NoMatches | `/apps/:package` | devices-packages-list | done |
-| control: ActionTile.onClick | `/apps/:package` | devices-apps-launch, devices-packages-uninstall | partial |
+| story: Default | /apps/:package | devices-list, devices-packages-list, devices-apps-list | partial |
+| story: SystemApp | /apps/:package | devices-packages-list | partial |
+| story: NoMatches | /apps/:package | devices-packages-list | done |
+| control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-packages-uninstall | partial |
 | control: ActionTile.onClick: Force stop |  |  | planned |
-| control: ActionTile.onClick: Open | `/apps/:package` | devices-apps-launch | done |
-| control: ActionTile.onClick: Uninstall | `/apps/:package` | devices-packages-uninstall | done |
+| control: ActionTile.onClick: Open | /apps/:package | devices-apps-launch | done |
+| control: ActionTile.onClick: Uninstall | /apps/:package | devices-packages-uninstall | done |
 | control: ActionTile.onClick: Update |  |  | planned |
 | control: AppDetail.onSelect |  |  | planned |
-| control: AppListItem.onClick | `/apps/:package` | devices-packages-list | done |
+| control: AppListItem.onClick | /apps/:package | devices-packages-list | done |
 | control: Apps.onSelect |  |  | planned |
-| control: Button.onClick | `/apps/:package` | devices-packages-install | done |
+| control: Button.onClick | /apps/:package | devices-packages-install | done |
 | control: Button.onClick: Clear cache |  |  | planned |
 | control: Button.onClick: Clear data |  |  | planned |
 | control: Button.onClick: Open Stash |  |  | planned |
 | control: Button.onClick: Routing |  |  | planned |
-| control: Chip.onClick | `/apps/:package` | devices-packages-list | done |
-| control: Input.onChange: Find an app | `/apps/:package` | devices-packages-list | done |
+| control: Chip.onClick | /apps/:package | devices-packages-list | done |
+| control: ExitPicker.onValueChange |  |  | planned |
+| control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
 | control: PermissionRow.onLevelChange |  |  | planned |
 | control: SegmentedControl.onValueChange: Battery |  |  | planned |
-| control: SegmentedControl.onValueChange: Phone | `/apps/:package` | devices-list | done |
+| control: SegmentedControl.onValueChange: Phone | /apps/:package | devices-list | done |
 | control: Select.onValueChange |  |  | planned |
 | control: Switch.onCheckedChange |  |  | planned |
 | control: Switch.onCheckedChange: Background data |  |  | planned |
 | control: Switch.onCheckedChange: Display over other apps |  |  | planned |
 | control: Switch.onCheckedChange: Install unknown apps |  |  | planned |
 | control: Switch.onCheckedChange: Open supported links |  |  | planned |
+| control: TextButton.onClick: Apps data |  |  | planned |
 | control: button.onClick |  |  | planned |
-| control: button.onClick: Apps data |  |  | planned |
 
 ## Pages/Backups
 
@@ -110,13 +115,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Month | /calendar | calendar-range, calendar-sources | done |
 | story: Year | /calendar | calendar-range, calendar-sources | done |
 | story: NoEvents | /calendar | calendar-range, calendar-sources | done |
-| control: Button.onClick | /calendar | calendar-sync, calendar-import, calendar-export, calendar-delete | done |
-| control: Button.onClick: Close | /calendar | client | done |
 | control: Button.onClick: Today | /calendar | calendar-range | done |
 | control: CalendarList.onSelect | /calendar | calendar-range, calendar-sources | done |
-| control: Checkbox.onCheckedChange | /calendar | client | done |
-| control: Dialog.onOpenChange | /calendar | client | done |
-| control: EventDialog.onClose | /calendar | client | done |
+| control: CalendarSourceToggles.onToggle |  |  | planned |
+| control: EventDetailDialog.onClose |  |  | planned |
+| control: EventDetailDialog.onOpenOnDevice |  |  | planned |
 | control: IconButton.onClick: Next | /calendar | calendar-range, calendar-sources | done |
 | control: IconButton.onClick: Previous | /calendar | calendar-range, calendar-sources | done |
 | control: MonthGrid.onDaySelect | /calendar | calendar-range, calendar-sources | done |
@@ -154,6 +157,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Device |  |  | planned |
 | control: SegmentedControl.onValueChange: Filter calls | /contacts |  | todo-external |
 | control: Select.onValueChange |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may place calls |  |  | planned |
+| control: SettingsSelect.onValueChange: Conflict rule |  |  | planned |
 | control: Switch.onCheckedChange |  |  | planned |
 | control: Switch.onCheckedChange: Block likely spam |  |  | todo-external |
 | control: Switch.onCheckedChange: Let agents answer unknown numbers |  |  | todo-external |
@@ -166,33 +171,41 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Schema |  |  | planned |
 | story: Sql |  |  | planned |
 | story: Loading |  |  | planned |
+| story: JsonCell |  |  | planned |
 | control: Button.onClick |  |  | planned |
 
 ## Pages/Devices
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | `/devices/:id` | devices-list, devices-get, devices-displays-list | partial |
-| story: Asleep | `/devices/:id` | devices-list, devices-start | done |
+| story: Default | /devices/:id | devices-list, devices-get, devices-displays-list | partial |
+| story: Asleep | /devices/:id | devices-list, devices-start | done |
 | control: Button.onClick: Take over |  |  | planned |
+| control: CameraInputCard.onCameraChange |  |  | planned |
+| control: CameraInputCard.onChooseFile |  |  | planned |
+| control: CameraInputCard.onModeChange |  |  | planned |
+| control: CameraInputCard.onStart |  |  | planned |
+| control: CameraInputCard.onStop |  |  | planned |
+| control: DeviceDetails.onKeyboardModeChange |  |  | planned |
 | control: DeviceInspector.onControlChange |  |  | planned |
+| control: DeviceInspector.onKeyboardModeChange |  |  | planned |
 | control: DeviceInspector.onModeChange |  |  | planned |
-| control: DropdownMenuItem.onSelect | `/devices/:id` | devices-settings, devices-state, devices-screenshot, devices-restart, devices-delete, devices-displays-create | done |
-| control: IconButton.onClick: Power | `/devices/:id` | devices-start, devices-stop | done |
-| control: IconButton.onClick: Take snapshot | `/devices/:id` | devices-snapshots-create | done |
-| control: LauncherGrid.onOpen | `/devices/:id` | devices-apps-launch | done |
+| control: DropdownMenuItem.onSelect | /devices/:id | devices-settings, devices-state, devices-screenshot, devices-restart, devices-delete, devices-displays-create | done |
+| control: IconButton.onClick: Power | /devices/:id | devices-start, devices-stop | done |
+| control: IconButton.onClick: Take snapshot | /devices/:id | devices-snapshots-create | done |
+| control: LauncherGrid.onOpen | /devices/:id | devices-apps-launch | done |
 | control: LauncherGrid.onStop |  |  | planned |
-| control: LauncherGrid.onUninstall | `/devices/:id` | devices-packages-uninstall | done |
-| control: SegmentedControl.onValueChange: Device | `/devices/:id` | devices-list | done |
-| control: StageControls.onBack | `/devices/:id` | client | done |
-| control: StageControls.onHome | `/devices/:id` | client | done |
-| control: StageControls.onPower | `/devices/:id` | client | done |
-| control: StageControls.onRecents | `/devices/:id` | client | done |
-| control: StageControls.onRotate | `/devices/:id` | devices-state, devices-settings | done |
-| control: StageControls.onScreenshot | `/devices/:id` | devices-screenshot | done |
+| control: LauncherGrid.onUninstall | /devices/:id | devices-packages-uninstall | done |
+| control: SegmentedControl.onValueChange: Device | /devices/:id | devices-list | done |
+| control: StageControls.onBack | /devices/:id | client | done |
+| control: StageControls.onHome | /devices/:id | client | done |
+| control: StageControls.onKeyboardModeChange |  |  | planned |
+| control: StageControls.onPower | /devices/:id | client | done |
+| control: StageControls.onRecents | /devices/:id | client | done |
+| control: StageControls.onRotate | /devices/:id | devices-state, devices-settings | done |
+| control: StageControls.onScreenshot | /devices/:id | devices-screenshot | done |
 | control: StageControls.onSoundChange |  |  | planned |
-| control: StageOverlay.onWake | `/devices/:id` | devices-start | done |
-| control: SwitchRow.onCheckedChange: Camera |  |  | planned |
+| control: StageOverlay.onWake | /devices/:id | devices-start | done |
 | control: SwitchRow.onCheckedChange: Forward notifications |  |  | planned |
 | control: SwitchRow.onCheckedChange: Location |  |  | planned |
 
@@ -206,12 +219,20 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: AsleepDevice |  |  | planned |
 | story: EmptyFolder |  |  | planned |
 | story: Loading |  |  | planned |
+| story: MoveDialog |  |  | planned |
+| story: CopyWithConflicts |  |  | planned |
+| story: UploadFiles |  |  | planned |
+| story: NewFolder |  |  | planned |
 | control: Breadcrumbs.onNavigate |  |  | planned |
 | control: BulkBar.onClear |  |  | planned |
 | control: BulkBar.onCopy |  |  | planned |
 | control: BulkBar.onDelete |  |  | planned |
 | control: BulkBar.onDownload |  |  | planned |
-| control: Button.onClick |  |  | planned |
+| control: BulkBar.onMove |  |  | planned |
+| control: CopyMoveDialog.onConfirm |  |  | planned |
+| control: CopyMoveDialog.onConflictPolicyChange |  |  | planned |
+| control: CopyMoveDialog.onDestinationChange |  |  | planned |
+| control: CopyMoveDialog.onOpenChange |  |  | planned |
 | control: DropdownMenuItem.onSelect |  |  | planned |
 | control: FileBrowser.onCheckedIdsChange: Files |  |  | planned |
 | control: FileBrowser.onOpen: Files |  |  | planned |
@@ -221,10 +242,19 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: FilePreview.onOpen |  |  | planned |
 | control: FilesInspector.onOpenFolder |  |  | planned |
 | control: FilesInspector.onSaveText |  |  | planned |
-| control: IconButton.onClick: New folder |  |  | planned |
+| control: FilesInspector.onTransfer |  |  | planned |
+| control: FilesTransfer.onClose |  |  | planned |
+| control: FilesTransfer.onDone |  |  | planned |
 | control: Input.onChange: Find in folder |  |  | planned |
+| control: MoreMenu.onTransfer |  |  | planned |
+| control: NewFolderDialog.onCreate |  |  | planned |
+| control: NewFolderDialog.onOpenChange |  |  | planned |
 | control: SegmentedControl.onValueChange: View |  |  | planned |
 | control: StorageTree.onSelect: Storage |  |  | planned |
+| control: UploadDialog.onCancel |  |  | planned |
+| control: UploadDialog.onDone |  |  | planned |
+| control: UploadDialog.onRemove |  |  | planned |
+| control: UploadDialog.onUpload |  |  | planned |
 
 ## Pages/Overview
 
@@ -236,19 +266,32 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick | / | home-layout-put | done |
 | control: Button.onClick: Calendar | / | client | done |
 | control: Camera.onAction |  |  | planned |
+| control: CleanupNotice.onClick |  |  | planned |
+| control: Dialog.onOpenChange |  |  | planned |
 | control: DropdownMenuItem.onSelect | / | home-layout-put | done |
 | control: DropdownMenuRadioGroup.onValueChange | / | home-layout-put | done |
 | control: EventCard.onSelect | / | client | done |
 | control: HomeWidget.onLook | / | home-layout-put | done |
 | control: HomeWidget.onRemove | / | home-layout-put | done |
 | control: IconButton.onClick | / | home-layout-put | done |
+| control: NeedsYouItem.onClick |  |  | planned |
+| control: StorageCleanup.onCleanUp |  |  | planned |
+| control: TextButton.onClick: Open Inbox |  |  | planned |
 | control: WidgetGallery.onOpen |  |  | planned |
 | control: WidgetMenu.onLook | / | home-layout-put | done |
 | control: WidgetMenu.onRemove | / | home-layout-put | done |
 | control: WidgetShortcuts.onRun |  |  | planned |
 | control: WidgetSummary.onClick | / | client | done |
 | control: button.onClick | / | client | done |
-| control: button.onClick: Open Inbox | / | client | done |
+
+## Pages/Hosting
+
+| Item | Route | API | Status |
+|---|---|---|---|
+| story: Default |  |  | planned |
+| story: IntegrationOff |  |  | planned |
+| control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link |  |  | planned |
+| control: SegmentedControl.onValueChange: Sort providers |  |  | planned |
 
 ## Pages/Inbox
 
@@ -280,21 +323,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Aliases | /mail |  | todo-external |
 | story: Accounts | /mail |  | todo-external |
 | story: EmptyMailbox | /mail |  | todo-external |
+| control: AccountCard.onReconnect |  |  | planned |
+| control: AccountCard.onRemove |  |  | planned |
+| control: AliasCard.onCopy |  |  | planned |
+| control: AliasCard.onEnabledChange |  |  | planned |
+| control: AliasCard.onRemove |  |  | planned |
 | control: Button.onClick | /mail |  | todo-external |
+| control: Button.onClick: Make a new one |  |  | planned |
 | control: Button.onClick: Manage | /mail |  | todo-external |
+| control: Button.onClick: Open |  |  | planned |
 | control: Button.onClick: Open logs | /mail |  | todo-external |
 | control: Button.onClick: Renew | /mail |  | todo-external |
 | control: Button.onClick: Restart | /mail |  | todo-external |
-| control: Button.onClick: Sign in again | /mail |  | todo-external |
+| control: Button.onClick: Turn off alias |  |  | planned |
 | control: Chip.onClick | /mail |  | todo-external |
-| control: CopyButton.onClick | /mail |  | todo-external |
+| control: CodeCard.onCopy |  |  | planned |
 | control: DropdownMenuItem.onSelect: Block a sender | /mail |  | todo-external |
-| control: DropdownMenuItem.onSelect: Delete alias | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Edit | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Folders to sync | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Load remote images | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Mark as unread | /mail |  | todo-external |
-| control: DropdownMenuItem.onSelect: Remove | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Rename note | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Show mail | /mail |  | todo-external |
 | control: DropdownMenuItem.onSelect: Show original | /mail |  | todo-external |
@@ -303,12 +351,21 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: IconButton.onClick: Reply | /mail |  | todo-external |
 | control: IconButton.onClick: Write | /mail |  | todo-external |
 | control: Input.onChange: Find an alias | /mail |  | todo-external |
+| control: MailAccountSettings.onChange: Personal · alex@example.com |  |  | planned |
 | control: MailComposer.onDiscard | /mail |  | todo-external |
 | control: MailComposer.onSend | /mail |  | todo-external |
 | control: MailFolderList.onSelect: Mailboxes | /mail |  | todo-external |
 | control: MessageList.onSelect: Messages | /mail |  | todo-external |
 | control: SegmentedControl.onValueChange: Mail view | /mail |  | todo-external |
-| control: Switch.onCheckedChange | /mail |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may read |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may send |  |  | planned |
+| control: SettingsSelect.onValueChange: Check for new mail |  |  | planned |
+| control: SettingsSelect.onValueChange: DavMail mode |  |  | planned |
+| control: SettingsSelect.onValueChange: Forward aliases to |  |  | planned |
+| control: SettingsSelect.onValueChange: Keep a copy |  |  | planned |
+| control: SettingsSelect.onValueChange: Load remote images |  |  | planned |
+| control: SettingsSelect.onValueChange: Name aliases after |  |  | planned |
+| control: SettingsSelect.onValueChange: Turn off leaking aliases |  |  | planned |
 | control: Switch.onCheckedChange: Make a new alias for every sign-up | /mail |  | todo-external |
 | control: Switch.onCheckedChange: Share calendars and contacts | /mail |  | todo-external |
 | control: Switch.onCheckedChange: Use codes from mail | /mail |  | todo-external |
@@ -321,33 +378,55 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: CustomResolver |  |  | planned |
 | story: Vpn |  |  | planned |
 | story: Routing |  |  | planned |
+| story: RoutingInvalid |  |  | planned |
 | control: Button.onClick |  |  | planned |
 | control: Button.onClick: Allow |  |  | planned |
 | control: Button.onClick: Edit |  |  | planned |
 | control: Button.onClick: Full log |  |  | planned |
 | control: Button.onClick: Test |  |  | planned |
+| control: DnsStats.onPageChange: DNS today |  |  | planned |
 | control: DnsView.onResolver |  |  | planned |
 | control: DropdownMenuItem.onSelect |  |  | planned |
-| control: DropdownMenuItem.onSelect: Move down |  |  | planned |
-| control: DropdownMenuItem.onSelect: Move up |  |  | planned |
-| control: DropdownMenuRadioGroup.onValueChange |  |  | planned |
-| control: ExitItems.onValueChange |  |  | planned |
 | control: Input.onChange |  |  | planned |
 | control: RadioGroup.onValueChange: DNS resolver |  |  | planned |
 | control: RouteView.onRules |  |  | planned |
-| control: RuleRow.onChange |  |  | planned |
-| control: RuleRow.onDelete |  |  | planned |
-| control: RuleRow.onMove |  |  | planned |
+| control: RoutingRuleEditor.onAdd |  |  | planned |
+| control: RoutingRuleEditor.onDefaultExitChange |  |  | planned |
+| control: RoutingRuleEditor.onEdit |  |  | planned |
+| control: RoutingRuleEditor.onRulesChange |  |  | planned |
 | control: SegmentedControl.onValueChange: DNS protocol |  |  | planned |
 | control: SegmentedControl.onValueChange: Internet view |  |  | planned |
 | control: Select.onValueChange |  |  | planned |
-| control: Switch.onCheckedChange |  |  | planned |
+| control: SettingsSelect.onValueChange |  |  | planned |
+| control: SettingsSelect.onValueChange: Reconnect after |  |  | planned |
 | control: Switch.onCheckedChange: Ads and trackers |  |  | planned |
 | control: Switch.onCheckedChange: Adult content |  |  | planned |
 | control: Switch.onCheckedChange: Fall back to plain DNS |  |  | planned |
 | control: Switch.onCheckedChange: Kill switch |  |  | planned |
 | control: Switch.onCheckedChange: Malware and phishing |  |  | planned |
 | control: Switch.onCheckedChange: Use the VPN's DNS |  |  | planned |
+| control: VpnConnectionCard.onConnect |  |  | planned |
+| control: VpnConnectionCard.onDisconnect |  |  | planned |
+| control: VpnConnectionCard.onEdit |  |  | planned |
+| control: VpnConnectionCard.onRemove |  |  | planned |
+| control: VpnImportOptions.onImport: Add a connection |  |  | planned |
+
+## Pages/News
+
+| Item | Route | API | Status |
+|---|---|---|---|
+| story: Default |  |  | planned |
+| story: ImageUpdate |  |  | planned |
+| story: Loading |  |  | planned |
+| story: LoadFailed |  |  | planned |
+| story: LinkOff |  |  | planned |
+| control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off |  |  | planned |
+| control: NewsList.onOpen: News |  |  | planned |
+| control: NewsList.onRetry: News |  |  | planned |
+| control: SegmentedControl.onValueChange: News filter |  |  | planned |
+| control: Switch.onCheckedChange: Achievements |  |  | planned |
+| control: Switch.onCheckedChange: News from popcan.app |  |  | planned |
+| control: Switch.onCheckedChange: Relay with DDNS |  |  | planned |
 
 ## Pages/Settings
 
@@ -362,7 +441,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | planned |
-| control: Button.onClick: Clean up |  |  | planned |
 | control: Button.onClick: Connect |  |  | planned |
 | control: Button.onClick: Edit |  |  | planned |
 | control: Button.onClick: Edit list |  |  | planned |
@@ -383,10 +461,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: PasskeyList.onAdd | /settings/:tab | passkey-add-begin, passkey-add-finish | done |
 | control: PasskeyList.onRemove | /settings/:tab | passkey-delete | done |
 | control: SegmentedControl.onValueChange |  |  | planned |
-| control: Select.onValueChange | /settings/:tab | settings-put | done |
 | control: SettingsLayout.onLinkClick | /settings | client | done |
 | control: SettingsLayout.onValueChange | /settings/:tab | client | done |
+| control: SettingsSelect.onValueChange: Agent needs approval |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may read screen text |  |  | planned |
+| control: SettingsSelect.onValueChange: App notifications |  |  | planned |
+| control: SettingsSelect.onValueChange: Captured traffic |  |  | planned |
+| control: SettingsSelect.onValueChange: Cleanup threshold |  |  | planned |
+| control: SettingsSelect.onValueChange: Failed tasks and backups |  |  | planned |
+| control: SettingsSelect.onValueChange: Language |  |  | planned |
+| control: SettingsSelect.onValueChange: Logcat |  |  | planned |
+| control: SettingsSelect.onValueChange: New devices go to |  |  | planned |
+| control: SettingsSelect.onValueChange: Open on start |  |  | planned |
+| control: SettingsSelect.onValueChange: Session recordings |  |  | planned |
+| control: SettingsSelect.onValueChange: Skill artifacts |  |  | planned |
+| control: SettingsSelect.onValueChange: Stay signed in for |  |  | planned |
+| control: SettingsSelect.onValueChange: Task run history |  |  | planned |
+| control: SettingsSelect.onValueChange: Time zone |  |  | planned |
+| control: SettingsSelect.onValueChange: Token lifetime |  |  | planned |
 | control: Slider.onValueChange |  |  | planned |
+| control: StorageCleanup.onCleanUp |  |  | planned |
 | control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Frosted glass |  |  | planned |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
@@ -402,22 +496,29 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Calls | /numbers |  | todo-external |
 | story: Lines | /numbers |  | todo-external |
 | control: Button.onClick | /numbers |  | todo-external |
-| control: Button.onClick: Routing | /numbers |  | todo-external |
+| control: Button.onClick: Block number |  |  | planned |
 | control: CallList.onCallBack: Recent calls | /numbers |  | todo-external |
+| control: CodeCard.onCopy |  |  | planned |
 | control: DropdownMenuItem.onSelect: Add to contacts | /numbers |  | todo-external |
 | control: DropdownMenuItem.onSelect: Block number | /numbers |  | todo-external |
 | control: DropdownMenuItem.onSelect: Mark as unread | /numbers |  | todo-external |
-| control: DropdownMenuItem.onSelect: Release number | /numbers |  | todo-external |
-| control: DropdownMenuItem.onSelect: Rename | /numbers |  | todo-external |
 | control: DropdownMenuItem.onSelect: Show usage | /numbers |  | todo-external |
 | control: IconButton.onClick | /numbers |  | todo-external |
-| control: MessageList.onSelect: Conversations | /numbers |  | todo-external |
+| control: LineCard.onEnabledChange |  |  | planned |
+| control: LineCard.onRelease |  |  | planned |
+| control: LineCard.onRouting |  |  | planned |
+| control: LineSettings.onChange: US number settings |  |  | planned |
 | control: ReplyComposer.onAssist: Message | /numbers |  | todo-external |
 | control: ReplyComposer.onSend: Message | /numbers |  | todo-external |
 | control: ReplyComposer.onValueChange: Message | /numbers |  | todo-external |
 | control: SegmentedControl.onValueChange: Line | /numbers |  | todo-external |
 | control: SegmentedControl.onValueChange: Numbers view | /numbers |  | todo-external |
-| control: Switch.onCheckedChange | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may answer |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may call |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may read SMS |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may send SMS |  |  | planned |
+| control: SettingsSelect.onValueChange: Sign-up number |  |  | planned |
+| control: SmsThreadList.onSelect: Conversations |  |  | planned |
 | control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers |  | todo-external |
 | control: Switch.onCheckedChange: Block likely spam | /numbers |  | todo-external |
 | control: Switch.onCheckedChange: Record calls | /numbers |  | todo-external |
@@ -432,9 +533,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Default | /skills | skills-list, skills-files, runs-list | done |
 | story: Git | /skills | skills-history, skills-diff, skills-save, skills-revert | partial |
 | story: Artifacts |  |  | planned |
+| story: Problems |  |  | planned |
+| story: Review |  |  | planned |
 | control: ArtifactList.onOpen: Artifacts |  |  | planned |
 | control: BottomPanel.onValueChange: Bottom panel | /skills | client | done |
 | control: Button.onClick | /skills | skills-approve, skills-revoke, skills-test, skills-check, runs-start | done |
+| control: CodeEditor.onChange |  |  | planned |
+| control: CodeEditor.onSave |  |  | planned |
 | control: CommitList.onSelect: History | /skills | skills-diff | done |
 | control: EditorTabs.onClose: Open files | /skills | client | done |
 | control: EditorTabs.onValueChange: Open files | /skills | client | done |
@@ -446,9 +551,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: GitPanel.onPush |  |  | planned |
 | control: IconButton.onClick: New folder |  |  | planned |
 | control: IconButton.onClick: New skill | /skills | skills-save | done |
+| control: ProblemList.onSelect: Problems |  |  | planned |
 | control: RunList.onOpen: Runs | /skills | runs-list | done |
 | control: SegmentedControl.onValueChange: Inspector | /skills | client | done |
 | control: SkillInspector.onSide | /skills | client | done |
+| control: SkillReview.onApprove: Skip promos that need a coupon code |  |  | planned |
+| control: SkillReview.onReject: Skip promos that need a coupon code |  |  | planned |
 
 ## Pages/Support Popcan
 
@@ -477,7 +585,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ScheduleEditor.onValueChange | /tasks | tasks-update | done |
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
-| control: button.onClick | /tasks | client | done |
+| control: TextButton.onClick |  |  | planned |
 
 ## Pages/Usage
 
@@ -500,19 +608,30 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Card | /stash | stash-get, stash-reveal, stash-update | done |
 | story: OneTimeCode | /stash | stash-otp | done |
 | story: NothingFound | /stash | stash-list, stash-get | done |
+| story: PersonaEditing |  |  | planned |
+| story: NewEntryType |  |  | planned |
+| story: CardRiskAcceptance |  |  | planned |
 | control: Button.onClick | /stash | stash-create, stash-import, stash-update | done |
+| control: Button.onClick: Continue |  |  | planned |
+| control: Button.onClick: Done |  |  | planned |
+| control: CardView.onCopy |  |  | planned |
 | control: Chip.onClick | /stash | stash-list, stash-get | done |
 | control: CodeBlock.onCopy: Script snippet | /stash | client | done |
 | control: CopyButton.onClick | /stash | client | done |
+| control: Dialog.onOpenChange |  |  | planned |
 | control: DropdownMenuItem.onSelect | /stash | stash-update, stash-delete | partial |
 | control: EntryRow.onSelect | /stash | stash-list, stash-get | done |
+| control: EntryTypePicker.onValueChange: Entry type |  |  | planned |
 | control: FilterChips.onChange | /stash | stash-list, stash-get | done |
 | control: Input.onChange: Find | /stash | stash-list, stash-get | done |
 | control: OtpCode.onCopy | /stash | stash-otp | done |
+| control: PersonaView.onAdd |  |  | planned |
+| control: PersonaView.onChange |  |  | planned |
+| control: PersonaView.onCopy |  |  | planned |
 | control: RadioGroup.onValueChange: Preferred pickup point |  |  | planned |
+| control: RiskAcceptDialog.onAccept |  |  | planned |
+| control: RiskAcceptDialog.onOpenChange |  |  | planned |
 | control: SecretValue.onCopy | /stash | stash-reveal | done |
-| control: SecretValue.onCopy: Number | /stash | stash-reveal | done |
-| control: SecretValue.onRevealedChange: Number | /stash | stash-reveal | done |
 | control: VaultRow.onClick | /stash | stash-list, stash-get | done |
 
 ## Pages/Wallet
@@ -544,6 +663,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Dialog.onOpenChange | /wallet | client | done |
 | control: IconButton.onClick: Add a card | /wallet | wallet-create | done |
 | control: NeedsLane.onOpen | /wallet | wallet-summary, wallet-get | done |
+| control: NeedsYouCard.onClick |  |  | planned |
 | control: OfferAction.onActivate | /wallet | wallet-act | partial |
 | control: OfferAction.onOpen |  |  | planned |
 | control: OfferCard.onActivate | /wallet | wallet-act | partial |

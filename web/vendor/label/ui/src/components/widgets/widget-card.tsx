@@ -170,7 +170,7 @@ function WidgetText({ className, ...props }: ComponentProps<"p">) {
       data-slot="widget-text"
       dir="auto"
       className={cn(
-        "mt-1 line-clamp-4 min-w-0 text-[0.9375rem] leading-snug font-medium tracking-tight [overflow-wrap:anywhere]",
+        "mt-1 line-clamp-4 min-w-0 text-title leading-snug font-medium tracking-tight [overflow-wrap:anywhere]",
         className,
       )}
       {...props}

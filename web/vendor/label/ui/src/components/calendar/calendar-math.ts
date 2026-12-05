@@ -524,3 +524,10 @@ export function pastEvents<T extends CalendarEventTiming>(events: readonly T[], 
       return (sa?.end ?? 0) - (sb?.end ?? 0) || (sa?.start ?? 0) - (sb?.start ?? 0) || compareText(a.id, b.id)
     })
 }
+
+export function formatUtcOffset(zone: ZoneOffset, epochMs: number): string {
+  const offset = offsetAt(zone, epochMs)
+  const sign = offset < 0 ? "−" : "+"
+  const abs = Math.abs(offset)
+  return `UTC${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
+}

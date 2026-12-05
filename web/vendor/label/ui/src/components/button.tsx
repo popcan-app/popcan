@@ -8,7 +8,7 @@ import { composeHandlers } from "../motion/compose"
 import { usePress } from "../motion/use-press"
 
 const buttonVariants = cva(
-  "relative inline-flex max-w-full shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none [-webkit-tap-highlight-color:transparent] disabled:opacity-45 aria-busy:cursor-progress [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "relative inline-flex max-w-full shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none [-webkit-tap-highlight-color:transparent] disabled:opacity-45 aria-disabled:opacity-45 aria-busy:cursor-progress [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -18,10 +18,10 @@ const buttonVariants = cva(
         brand: "bg-brand text-brand-foreground shadow-raise",
         agent: "bg-agent text-agent-foreground shadow-raise",
         danger: "bg-danger text-danger-foreground shadow-raise",
-        ghost: "bg-transparent text-foreground not-disabled:hover:bg-hover",
+        ghost: "bg-transparent text-foreground not-disabled:not-aria-disabled:hover:bg-hover",
         quiet:
-          "bg-transparent text-muted-foreground not-disabled:hover:bg-hover not-disabled:hover:text-foreground aria-pressed:text-primary",
-        "danger-ghost": "bg-transparent text-danger not-disabled:hover:bg-danger-soft",
+          "bg-transparent text-muted-foreground not-disabled:not-aria-disabled:hover:bg-hover not-disabled:not-aria-disabled:hover:text-foreground aria-pressed:text-primary",
+        "danger-ghost": "bg-transparent text-danger not-disabled:not-aria-disabled:hover:bg-danger-soft",
       },
       size: {
         sm: "min-h-6 rounded-sm-plus px-2 text-xs",
@@ -70,10 +70,11 @@ function Button({
   ...props
 }: ButtonProps) {
   const inactive = Boolean(disabled) || loading
+  const ariaDisabled = props["aria-disabled"] === true || props["aria-disabled"] === "true"
   const press = usePress<HTMLButtonElement>({
     tilt,
     lift: flatVariants.has(variant ?? "secondary") ? 0 : undefined,
-    disabled: inactive,
+    disabled: inactive || ariaDisabled,
   })
   const Comp = asChild ? MotionSlot : motion.button
   const label = typeof children === "string" ? <span className="truncate">{children}</span> : children

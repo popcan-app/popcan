@@ -25,7 +25,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../dropdown-menu"
-import { type DisabledReasons, disabledReason, labelFor, type StageControlId } from "./stage-controls-state"
+import {
+  type DisabledReasons,
+  disabledReason,
+  type KeyboardMode,
+  labelFor,
+  type StageControlId,
+} from "./stage-controls-state"
 
 export interface StageControlsProps extends Omit<ComponentProps<"div">, "children" | "dir"> {
   label?: string
@@ -39,8 +45,8 @@ export interface StageControlsProps extends Omit<ComponentProps<"div">, "childre
   onVolumeDown?: () => void
   onPower?: () => void
   onRotate?: () => void
-  keyboard?: boolean
-  onKeyboardChange?: (keyboard: boolean) => void
+  keyboardMode?: KeyboardMode
+  onKeyboardModeChange?: (mode: KeyboardMode) => void
   onClipboardPaste?: () => void
   onClipboardCopy?: () => void
   onScreenshot?: () => void
@@ -114,8 +120,8 @@ function StageControls({
   onVolumeDown,
   onPower,
   onRotate,
-  keyboard = false,
-  onKeyboardChange,
+  keyboardMode = "device",
+  onKeyboardModeChange,
   onClipboardPaste,
   onClipboardCopy,
   onScreenshot,
@@ -136,7 +142,7 @@ function StageControls({
     onVolumeDown,
     onPower,
     onRotate,
-    onKeyboardChange,
+    onKeyboardModeChange,
     onClipboardPaste,
     onClipboardCopy,
     onScreenshot,
@@ -150,7 +156,7 @@ function StageControls({
   const volumeDown = resolve("volumeDown", Boolean(onVolumeDown))
   const power = resolve("power", Boolean(onPower))
   const rotate = resolve("rotate", Boolean(onRotate))
-  const keys = resolve("keyboard", Boolean(onKeyboardChange))
+  const keys = resolve("keyboard", Boolean(onKeyboardModeChange))
   const paste = resolve("clipboardPaste", Boolean(onClipboardPaste))
   const copy = resolve("clipboardCopy", Boolean(onClipboardCopy))
   const shot = resolve("screenshot", Boolean(onScreenshot))
@@ -209,9 +215,9 @@ function StageControls({
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
-            checked={keyboard}
+            checked={keyboardMode === "passthrough"}
             disabled={keys.reason !== undefined}
-            onCheckedChange={(checked) => onKeyboardChange?.(checked)}
+            onCheckedChange={(checked) => onKeyboardModeChange?.(checked ? "passthrough" : "device")}
           >
             <ItemLabel control={keys} />
           </DropdownMenuCheckboxItem>

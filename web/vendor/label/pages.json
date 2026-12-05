@@ -4,7 +4,8 @@
     "title": "Pages/Achievements",
     "stories": [
       "Default",
-      "Skills"
+      "Skills",
+      "Secret"
     ],
     "controls": [
       "CategoryTabs.onValueChange",
@@ -47,7 +48,10 @@
     "stories": [
       "Default",
       "AgentMemory",
-      "Sql"
+      "Sql",
+      "AddDatabase",
+      "DropOverlay",
+      "NotSqlite"
     ],
     "controls": [
       "Button.onClick",
@@ -79,6 +83,7 @@
       "Button.onClick: Open Stash",
       "Button.onClick: Routing",
       "Chip.onClick",
+      "ExitPicker.onValueChange",
       "Input.onChange: Find an app",
       "PermissionRow.onLevelChange",
       "SegmentedControl.onValueChange: Battery",
@@ -89,8 +94,8 @@
       "Switch.onCheckedChange: Display over other apps",
       "Switch.onCheckedChange: Install unknown apps",
       "Switch.onCheckedChange: Open supported links",
-      "button.onClick",
-      "button.onClick: Apps data"
+      "TextButton.onClick: Apps data",
+      "button.onClick"
     ]
   },
   {
@@ -124,13 +129,11 @@
       "NoEvents"
     ],
     "controls": [
-      "Button.onClick",
-      "Button.onClick: Close",
       "Button.onClick: Today",
       "CalendarList.onSelect",
-      "Checkbox.onCheckedChange",
-      "Dialog.onOpenChange",
-      "EventDialog.onClose",
+      "CalendarSourceToggles.onToggle",
+      "EventDetailDialog.onClose",
+      "EventDetailDialog.onOpenOnDevice",
       "IconButton.onClick: Next",
       "IconButton.onClick: Previous",
       "MonthGrid.onDaySelect",
@@ -171,6 +174,8 @@
       "SegmentedControl.onValueChange: Device",
       "SegmentedControl.onValueChange: Filter calls",
       "Select.onValueChange",
+      "SettingsSelect.onValueChange: Agents may place calls",
+      "SettingsSelect.onValueChange: Conflict rule",
       "Switch.onCheckedChange",
       "Switch.onCheckedChange: Block likely spam",
       "Switch.onCheckedChange: Let agents answer unknown numbers"
@@ -183,7 +188,8 @@
       "Default",
       "Schema",
       "Sql",
-      "Loading"
+      "Loading",
+      "JsonCell"
     ],
     "controls": [
       "Button.onClick"
@@ -198,7 +204,14 @@
     ],
     "controls": [
       "Button.onClick: Take over",
+      "CameraInputCard.onCameraChange",
+      "CameraInputCard.onChooseFile",
+      "CameraInputCard.onModeChange",
+      "CameraInputCard.onStart",
+      "CameraInputCard.onStop",
+      "DeviceDetails.onKeyboardModeChange",
       "DeviceInspector.onControlChange",
+      "DeviceInspector.onKeyboardModeChange",
       "DeviceInspector.onModeChange",
       "DropdownMenuItem.onSelect",
       "IconButton.onClick: Power",
@@ -209,13 +222,13 @@
       "SegmentedControl.onValueChange: Device",
       "StageControls.onBack",
       "StageControls.onHome",
+      "StageControls.onKeyboardModeChange",
       "StageControls.onPower",
       "StageControls.onRecents",
       "StageControls.onRotate",
       "StageControls.onScreenshot",
       "StageControls.onSoundChange",
       "StageOverlay.onWake",
-      "SwitchRow.onCheckedChange: Camera",
       "SwitchRow.onCheckedChange: Forward notifications",
       "SwitchRow.onCheckedChange: Location"
     ]
@@ -229,7 +242,11 @@
       "DeviceDownloads",
       "AsleepDevice",
       "EmptyFolder",
-      "Loading"
+      "Loading",
+      "MoveDialog",
+      "CopyWithConflicts",
+      "UploadFiles",
+      "NewFolder"
     ],
     "controls": [
       "Breadcrumbs.onNavigate",
@@ -237,7 +254,11 @@
       "BulkBar.onCopy",
       "BulkBar.onDelete",
       "BulkBar.onDownload",
-      "Button.onClick",
+      "BulkBar.onMove",
+      "CopyMoveDialog.onConfirm",
+      "CopyMoveDialog.onConflictPolicyChange",
+      "CopyMoveDialog.onDestinationChange",
+      "CopyMoveDialog.onOpenChange",
       "DropdownMenuItem.onSelect",
       "FileBrowser.onCheckedIdsChange: Files",
       "FileBrowser.onOpen: Files",
@@ -247,10 +268,19 @@
       "FilePreview.onOpen",
       "FilesInspector.onOpenFolder",
       "FilesInspector.onSaveText",
-      "IconButton.onClick: New folder",
+      "FilesInspector.onTransfer",
+      "FilesTransfer.onClose",
+      "FilesTransfer.onDone",
       "Input.onChange: Find in folder",
+      "MoreMenu.onTransfer",
+      "NewFolderDialog.onCreate",
+      "NewFolderDialog.onOpenChange",
       "SegmentedControl.onValueChange: View",
-      "StorageTree.onSelect: Storage"
+      "StorageTree.onSelect: Storage",
+      "UploadDialog.onCancel",
+      "UploadDialog.onDone",
+      "UploadDialog.onRemove",
+      "UploadDialog.onUpload"
     ]
   },
   {
@@ -265,19 +295,35 @@
       "Button.onClick",
       "Button.onClick: Calendar",
       "Camera.onAction",
+      "CleanupNotice.onClick",
+      "Dialog.onOpenChange",
       "DropdownMenuItem.onSelect",
       "DropdownMenuRadioGroup.onValueChange",
       "EventCard.onSelect",
       "HomeWidget.onLook",
       "HomeWidget.onRemove",
       "IconButton.onClick",
+      "NeedsYouItem.onClick",
+      "StorageCleanup.onCleanUp",
+      "TextButton.onClick: Open Inbox",
       "WidgetGallery.onOpen",
       "WidgetMenu.onLook",
       "WidgetMenu.onRemove",
       "WidgetShortcuts.onRun",
       "WidgetSummary.onClick",
-      "button.onClick",
-      "button.onClick: Open Inbox"
+      "button.onClick"
+    ]
+  },
+  {
+    "file": "hosting.stories.tsx",
+    "title": "Pages/Hosting",
+    "stories": [
+      "Default",
+      "IntegrationOff"
+    ],
+    "controls": [
+      "IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link",
+      "SegmentedControl.onValueChange: Sort providers"
     ]
   },
   {
@@ -315,21 +361,26 @@
       "EmptyMailbox"
     ],
     "controls": [
+      "AccountCard.onReconnect",
+      "AccountCard.onRemove",
+      "AliasCard.onCopy",
+      "AliasCard.onEnabledChange",
+      "AliasCard.onRemove",
       "Button.onClick",
+      "Button.onClick: Make a new one",
       "Button.onClick: Manage",
+      "Button.onClick: Open",
       "Button.onClick: Open logs",
       "Button.onClick: Renew",
       "Button.onClick: Restart",
-      "Button.onClick: Sign in again",
+      "Button.onClick: Turn off alias",
       "Chip.onClick",
-      "CopyButton.onClick",
+      "CodeCard.onCopy",
       "DropdownMenuItem.onSelect: Block a sender",
-      "DropdownMenuItem.onSelect: Delete alias",
       "DropdownMenuItem.onSelect: Edit",
       "DropdownMenuItem.onSelect: Folders to sync",
       "DropdownMenuItem.onSelect: Load remote images",
       "DropdownMenuItem.onSelect: Mark as unread",
-      "DropdownMenuItem.onSelect: Remove",
       "DropdownMenuItem.onSelect: Rename note",
       "DropdownMenuItem.onSelect: Show mail",
       "DropdownMenuItem.onSelect: Show original",
@@ -338,12 +389,21 @@
       "IconButton.onClick: Reply",
       "IconButton.onClick: Write",
       "Input.onChange: Find an alias",
+      "MailAccountSettings.onChange: Personal · alex@example.com",
       "MailComposer.onDiscard",
       "MailComposer.onSend",
       "MailFolderList.onSelect: Mailboxes",
       "MessageList.onSelect: Messages",
       "SegmentedControl.onValueChange: Mail view",
-      "Switch.onCheckedChange",
+      "SettingsSelect.onValueChange: Agents may read",
+      "SettingsSelect.onValueChange: Agents may send",
+      "SettingsSelect.onValueChange: Check for new mail",
+      "SettingsSelect.onValueChange: DavMail mode",
+      "SettingsSelect.onValueChange: Forward aliases to",
+      "SettingsSelect.onValueChange: Keep a copy",
+      "SettingsSelect.onValueChange: Load remote images",
+      "SettingsSelect.onValueChange: Name aliases after",
+      "SettingsSelect.onValueChange: Turn off leaking aliases",
       "Switch.onCheckedChange: Make a new alias for every sign-up",
       "Switch.onCheckedChange: Share calendars and contacts",
       "Switch.onCheckedChange: Use codes from mail"
@@ -356,7 +416,8 @@
       "Default",
       "CustomResolver",
       "Vpn",
-      "Routing"
+      "Routing",
+      "RoutingInvalid"
     ],
     "controls": [
       "Button.onClick",
@@ -364,28 +425,52 @@
       "Button.onClick: Edit",
       "Button.onClick: Full log",
       "Button.onClick: Test",
+      "DnsStats.onPageChange: DNS today",
       "DnsView.onResolver",
       "DropdownMenuItem.onSelect",
-      "DropdownMenuItem.onSelect: Move down",
-      "DropdownMenuItem.onSelect: Move up",
-      "DropdownMenuRadioGroup.onValueChange",
-      "ExitItems.onValueChange",
       "Input.onChange",
       "RadioGroup.onValueChange: DNS resolver",
       "RouteView.onRules",
-      "RuleRow.onChange",
-      "RuleRow.onDelete",
-      "RuleRow.onMove",
+      "RoutingRuleEditor.onAdd",
+      "RoutingRuleEditor.onDefaultExitChange",
+      "RoutingRuleEditor.onEdit",
+      "RoutingRuleEditor.onRulesChange",
       "SegmentedControl.onValueChange: DNS protocol",
       "SegmentedControl.onValueChange: Internet view",
       "Select.onValueChange",
-      "Switch.onCheckedChange",
+      "SettingsSelect.onValueChange",
+      "SettingsSelect.onValueChange: Reconnect after",
       "Switch.onCheckedChange: Ads and trackers",
       "Switch.onCheckedChange: Adult content",
       "Switch.onCheckedChange: Fall back to plain DNS",
       "Switch.onCheckedChange: Kill switch",
       "Switch.onCheckedChange: Malware and phishing",
-      "Switch.onCheckedChange: Use the VPN's DNS"
+      "Switch.onCheckedChange: Use the VPN's DNS",
+      "VpnConnectionCard.onConnect",
+      "VpnConnectionCard.onDisconnect",
+      "VpnConnectionCard.onEdit",
+      "VpnConnectionCard.onRemove",
+      "VpnImportOptions.onImport: Add a connection"
+    ]
+  },
+  {
+    "file": "news.stories.tsx",
+    "title": "Pages/News",
+    "stories": [
+      "Default",
+      "ImageUpdate",
+      "Loading",
+      "LoadFailed",
+      "LinkOff"
+    ],
+    "controls": [
+      "IntegrationOffNotice.onOpenSettings: The popcan.app link is off",
+      "NewsList.onOpen: News",
+      "NewsList.onRetry: News",
+      "SegmentedControl.onValueChange: News filter",
+      "Switch.onCheckedChange: Achievements",
+      "Switch.onCheckedChange: News from popcan.app",
+      "Switch.onCheckedChange: Relay with DDNS"
     ]
   },
   {
@@ -403,7 +488,6 @@
       "AppearancePanel.onLookChange",
       "Button.onClick",
       "Button.onClick: Check now",
-      "Button.onClick: Clean up",
       "Button.onClick: Connect",
       "Button.onClick: Edit",
       "Button.onClick: Edit list",
@@ -424,10 +508,26 @@
       "PasskeyList.onAdd",
       "PasskeyList.onRemove",
       "SegmentedControl.onValueChange",
-      "Select.onValueChange",
       "SettingsLayout.onLinkClick",
       "SettingsLayout.onValueChange",
+      "SettingsSelect.onValueChange: Agent needs approval",
+      "SettingsSelect.onValueChange: Agents may read screen text",
+      "SettingsSelect.onValueChange: App notifications",
+      "SettingsSelect.onValueChange: Captured traffic",
+      "SettingsSelect.onValueChange: Cleanup threshold",
+      "SettingsSelect.onValueChange: Failed tasks and backups",
+      "SettingsSelect.onValueChange: Language",
+      "SettingsSelect.onValueChange: Logcat",
+      "SettingsSelect.onValueChange: New devices go to",
+      "SettingsSelect.onValueChange: Open on start",
+      "SettingsSelect.onValueChange: Session recordings",
+      "SettingsSelect.onValueChange: Skill artifacts",
+      "SettingsSelect.onValueChange: Stay signed in for",
+      "SettingsSelect.onValueChange: Task run history",
+      "SettingsSelect.onValueChange: Time zone",
+      "SettingsSelect.onValueChange: Token lifetime",
       "Slider.onValueChange",
+      "StorageCleanup.onCleanUp",
       "Switch.onCheckedChange",
       "Switch.onCheckedChange: Frosted glass",
       "TokenList.onRevoke",
@@ -446,22 +546,29 @@
     ],
     "controls": [
       "Button.onClick",
-      "Button.onClick: Routing",
+      "Button.onClick: Block number",
       "CallList.onCallBack: Recent calls",
+      "CodeCard.onCopy",
       "DropdownMenuItem.onSelect: Add to contacts",
       "DropdownMenuItem.onSelect: Block number",
       "DropdownMenuItem.onSelect: Mark as unread",
-      "DropdownMenuItem.onSelect: Release number",
-      "DropdownMenuItem.onSelect: Rename",
       "DropdownMenuItem.onSelect: Show usage",
       "IconButton.onClick",
-      "MessageList.onSelect: Conversations",
+      "LineCard.onEnabledChange",
+      "LineCard.onRelease",
+      "LineCard.onRouting",
+      "LineSettings.onChange: US number settings",
       "ReplyComposer.onAssist: Message",
       "ReplyComposer.onSend: Message",
       "ReplyComposer.onValueChange: Message",
       "SegmentedControl.onValueChange: Line",
       "SegmentedControl.onValueChange: Numbers view",
-      "Switch.onCheckedChange",
+      "SettingsSelect.onValueChange: Agents may answer",
+      "SettingsSelect.onValueChange: Agents may call",
+      "SettingsSelect.onValueChange: Agents may read SMS",
+      "SettingsSelect.onValueChange: Agents may send SMS",
+      "SettingsSelect.onValueChange: Sign-up number",
+      "SmsThreadList.onSelect: Conversations",
       "Switch.onCheckedChange: Agent answers unknown numbers",
       "Switch.onCheckedChange: Block likely spam",
       "Switch.onCheckedChange: Record calls",
@@ -476,12 +583,16 @@
     "stories": [
       "Default",
       "Git",
-      "Artifacts"
+      "Artifacts",
+      "Problems",
+      "Review"
     ],
     "controls": [
       "ArtifactList.onOpen: Artifacts",
       "BottomPanel.onValueChange: Bottom panel",
       "Button.onClick",
+      "CodeEditor.onChange",
+      "CodeEditor.onSave",
       "CommitList.onSelect: History",
       "EditorTabs.onClose: Open files",
       "EditorTabs.onValueChange: Open files",
@@ -493,9 +604,12 @@
       "GitPanel.onPush",
       "IconButton.onClick: New folder",
       "IconButton.onClick: New skill",
+      "ProblemList.onSelect: Problems",
       "RunList.onOpen: Runs",
       "SegmentedControl.onValueChange: Inspector",
-      "SkillInspector.onSide"
+      "SkillInspector.onSide",
+      "SkillReview.onApprove: Skip promos that need a coupon code",
+      "SkillReview.onReject: Skip promos that need a coupon code"
     ]
   },
   {
@@ -530,7 +644,7 @@
       "ScheduleEditor.onValueChange",
       "SegmentedControl.onValueChange: Filter tasks",
       "TaskRow.onClick",
-      "button.onClick"
+      "TextButton.onClick"
     ]
   },
   {
@@ -556,22 +670,33 @@
       "Persona",
       "Card",
       "OneTimeCode",
-      "NothingFound"
+      "NothingFound",
+      "PersonaEditing",
+      "NewEntryType",
+      "CardRiskAcceptance"
     ],
     "controls": [
       "Button.onClick",
+      "Button.onClick: Continue",
+      "Button.onClick: Done",
+      "CardView.onCopy",
       "Chip.onClick",
       "CodeBlock.onCopy: Script snippet",
       "CopyButton.onClick",
+      "Dialog.onOpenChange",
       "DropdownMenuItem.onSelect",
       "EntryRow.onSelect",
+      "EntryTypePicker.onValueChange: Entry type",
       "FilterChips.onChange",
       "Input.onChange: Find",
       "OtpCode.onCopy",
+      "PersonaView.onAdd",
+      "PersonaView.onChange",
+      "PersonaView.onCopy",
       "RadioGroup.onValueChange: Preferred pickup point",
+      "RiskAcceptDialog.onAccept",
+      "RiskAcceptDialog.onOpenChange",
       "SecretValue.onCopy",
-      "SecretValue.onCopy: Number",
-      "SecretValue.onRevealedChange: Number",
       "VaultRow.onClick"
     ]
   },
@@ -606,6 +731,7 @@
       "Dialog.onOpenChange",
       "IconButton.onClick: Add a card",
       "NeedsLane.onOpen",
+      "NeedsYouCard.onClick",
       "OfferAction.onActivate",
       "OfferAction.onOpen",
       "OfferCard.onActivate",

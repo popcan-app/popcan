@@ -57,9 +57,10 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 
-type Filter = "all" | VaultKind
+type StoredKind = Exclude<VaultKind, "note">
+type Filter = "all" | StoredKind
 
-const KINDS: readonly VaultKind[] = ["password", "otp", "passkey", "key", "variable", "persona", "card"]
+const KINDS: readonly StoredKind[] = ["password", "otp", "passkey", "key", "variable", "persona", "card"]
 
 const FILTERS: readonly [Filter, string][] = [
   ["all", "common.filter.all"],
@@ -472,7 +473,7 @@ function EntryDialog({
   entry?: StashEntry
   onSaved: (id: string) => void
 }) {
-  const [kind, setKind] = useState<VaultKind>(entry?.kind ?? "password")
+  const [kind, setKind] = useState<StoredKind>(entry?.kind ?? "password")
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -498,7 +499,7 @@ function EntryDialog({
         >
           {entry ? null : (
             <Field label={t("stash.new.kind")}>
-              <Select value={kind} onValueChange={(v) => setKind(v as VaultKind)}>
+              <Select value={kind} onValueChange={(v) => setKind(v as StoredKind)}>
                 <SelectTrigger />
                 <SelectContent>
                   {KINDS.map((k) => (

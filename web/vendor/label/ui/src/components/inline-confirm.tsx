@@ -17,6 +17,7 @@ export interface InlineConfirmProps extends Omit<ComponentProps<"span">, "childr
   disabled?: boolean
   icon?: ReactNode
   tone?: "danger" | "primary"
+  triggerDescribedBy?: string
 }
 
 function InlineConfirm({
@@ -35,6 +36,7 @@ function InlineConfirm({
   tone = "danger",
   className,
   onKeyDown,
+  triggerDescribedBy,
   ...props
 }: InlineConfirmProps) {
   const [open, setOpen] = useControllable(openProp, defaultOpen, onOpenChange)
@@ -128,6 +130,7 @@ function InlineConfirm({
           size="sm"
           variant="quiet"
           disabled={disabled}
+          aria-describedby={triggerDescribedBy}
           onClick={ask}
         >
           {icon}
@@ -139,6 +142,7 @@ function InlineConfirm({
           size="sm"
           variant={tone === "danger" ? "danger-ghost" : "ghost"}
           disabled={disabled}
+          aria-describedby={triggerDescribedBy}
           onClick={ask}
         >
           {label}

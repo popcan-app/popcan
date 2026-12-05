@@ -31,6 +31,7 @@ export {
   type MoneyFormat,
 } from "./engagement-format"
 export { GoalMeter, type GoalMeterProps } from "./goal-meter"
+export { LevelCard, defaultLevelCardLabels, type LevelCardLabels, type LevelCardProps } from "./level-card"
 export { LevelRing, type LevelRingProps } from "./level-ring"
 export {
   SpendBreakdown,

@@ -78,20 +78,20 @@ Reasons: `not-text`, `empty`, `too-long`, `bad-character` (bidi and control char
 
 The rest of the exports drive the `Brand/Can` studio in `apps/storybook/src/brand/can`:
 
-| Module           | What                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| `catalog.ts`     | Icons, colours, lids, flavours, the studio state and how a choice changes it            |
-| `patterns/`      | Twelve label patterns, one per flavour, painted on a 2D canvas                          |
-| `textures.ts`    | The printed side, the bottom with its seeded stamp, the lid and its bump map, the grain |
-| `geometry.ts`    | The lathe profile, the tab with a validated icon cut out of it, the rivet, dents        |
-| `tab-icon.ts`    | The path scanner and `validateTabIcon`                                                  |
-| `wear.ts`        | Seeded wear: scratches, edge chips, rubs, lid scratches and soft dents from the serial  |
-| `flat-icon.ts`   | The flat app icon                                                                       |
-| `stage.ts`       | Renderer, lights, materials and meshes shared by the studio scene and the renderer      |
-| `scene.ts`       | The studio scene: repaint queue, camera views and flights, the render loop              |
-| `renderer.ts`    | `createCanRenderer`, the contract above                                                 |
-| `can.tsx`        | `<Can>`                                                                                 |
-| `fake-canvas.ts` | A recording 2D context for tests (not exported)                                         |
+| Module                       | What                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `catalog.ts`                 | Icons, colours, lids, flavours, the studio state and how a choice changes it            |
+| `patterns/`                  | Twelve label patterns, one per flavour, painted on a 2D canvas                          |
+| `textures.ts`                | The printed side, the bottom with its seeded stamp, the lid and its bump map, the grain |
+| `geometry.ts`                | The lathe profile, the tab with a validated icon cut out of it, the rivet, dents        |
+| `tab-icon.ts`                | The path scanner and `validateTabIcon`                                                  |
+| `wear.ts`                    | Seeded wear: scratches, edge chips, rubs, lid scratches and soft dents from the serial  |
+| `flat-icon.ts`               | The flat app icon                                                                       |
+| `stage.ts`                   | Renderer, lights, materials and meshes shared by the studio scene and the renderer      |
+| `scene.ts`                   | The studio scene: repaint queue, camera views and flights, the render loop              |
+| `renderer.ts`                | `createCanRenderer`, the contract above                                                 |
+| `can.tsx`                    | `<Can>`                                                                                 |
+| `fake-canvas.test-helper.ts` | A recording 2D context for tests (not exported, dropped by the vendor copy)             |
 
 - Painters, patterns and geometry are deterministic: the same state draws the same thing. Randomness is seeded from
   the flavour id, the word `grain` or the bottom text; nothing reads the clock or `Math.random`.
@@ -111,6 +111,6 @@ allows `UI-TOKENS` for `packages/can/src` with that reason.
 
 ## Tests
 
-`bun test` runs the painters against `fake-canvas.ts`, the geometry, the scanner with its attack tests (oversized,
+`bun test` runs the painters against `fake-canvas.test-helper.ts`, the geometry, the scanner with its attack tests (oversized,
 garbage, NaN and exponent tricks, unclosed, out of bounds, repeated commands, bidi and control characters, random
 input), the renderer's pure helpers, its failure without WebGL and `<Can>`'s markup. Nothing here needs WebGL.

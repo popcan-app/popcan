@@ -2,15 +2,24 @@ import { isInstant, safeOffset } from "./task-format"
 
 export type IntervalUnit = "minutes" | "hours"
 
+export interface ScheduleWindow {
+  from: number
+  to: number
+  days: readonly number[]
+}
+
 export type Schedule =
-  | { kind: "interval"; every: number; unit: IntervalUnit }
+  | { kind: "interval"; every: number; unit: IntervalUnit; window?: ScheduleWindow }
   | { kind: "daily"; at: number }
   | { kind: "weekly"; days: readonly number[]; at: number }
   | { kind: "cron"; expression: string }
+  | { kind: "event"; event: string }
 
 export type ScheduleKind = Schedule["kind"]
 
-export const scheduleKinds: readonly ScheduleKind[] = ["interval", "daily", "weekly", "cron"]
+export const scheduleKinds: readonly ScheduleKind[] = ["interval", "daily", "weekly", "cron", "event"]
+
+export const defaultScheduleWindow: ScheduleWindow = { from: 8 * 60, to: 20 * 60, days: [0, 1, 2, 3, 4, 5, 6] }
 
 export type CronField = "minute" | "hour" | "dayOfMonth" | "month" | "dayOfWeek"
 
@@ -39,6 +48,7 @@ export const MAX_CRON_LENGTH = 120
 export const MAX_CRON_PARTS = 24
 export const MAX_NEXT_RUNS = 5
 export const MAX_SCHEDULE_INTERVAL = { minutes: 720, hours: 24 } as const
+export const MAX_EVENT_ID_LENGTH = 64
 const SEARCH_DAYS = 4 * 366 + 1
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -158,10 +168,10 @@ export function validateCron(expression: string): CronResult {
   }
 }
 
-export type ScheduleErrorCode = "interval" | "time" | "days"
+export type ScheduleErrorCode = "interval" | "time" | "days" | "window" | "event"
 
 export interface ScheduleError {
-  field: CronField | "expression" | "every" | "at" | "days"
+  field: CronField | "expression" | "every" | "at" | "days" | "window" | "windowDays" | "event"
   code: CronErrorCode | ScheduleErrorCode
 }
 
@@ -177,14 +187,32 @@ export function cleanWeekdays(days: readonly number[]): number[] {
   return [...set].toSorted((a, b) => a - b)
 }
 
-export function validateSchedule(schedule: Schedule): ScheduleError[] {
+export function validateWindow(window: ScheduleWindow): ScheduleError[] {
+  const errors: ScheduleError[] = []
+  if (!isMinuteOfDay(window.from) || !isMinuteOfDay(window.to) || window.from >= window.to)
+    errors.push({ field: "window", code: "window" })
+  if (cleanWeekdays(window.days).length === 0) errors.push({ field: "windowDays", code: "days" })
+  return errors
+}
+
+export function isEventId(event: string): boolean {
+  return event.length > 0 && event.length <= MAX_EVENT_ID_LENGTH && !hasControl(event)
+}
+
+export function validateSchedule(schedule: Schedule, events?: readonly string[]): ScheduleError[] {
   switch (schedule.kind) {
     case "interval": {
       const max = MAX_SCHEDULE_INTERVAL[schedule.unit] ?? 0
-      return Number.isInteger(schedule.every) && schedule.every >= 1 && schedule.every <= max
-        ? []
-        : [{ field: "every", code: "interval" }]
+      const errors: ScheduleError[] =
+        Number.isInteger(schedule.every) && schedule.every >= 1 && schedule.every <= max
+          ? []
+          : [{ field: "every", code: "interval" }]
+      return schedule.window ? [...errors, ...validateWindow(schedule.window)] : errors
     }
+    case "event":
+      return isEventId(schedule.event) && (!events || events.includes(schedule.event))
+        ? []
+        : [{ field: "event", code: "event" }]
     case "daily":
       return isMinuteOfDay(schedule.at) ? [] : [{ field: "at", code: "time" }]
     case "weekly": {
@@ -214,9 +242,17 @@ function planFor(schedule: Schedule): Plan | null {
     case "interval": {
       const step = schedule.unit === "hours" ? schedule.every * 60 : schedule.every
       const slots: number[] = []
-      for (let minute = 0; minute < 1440; minute += step) slots.push(minute)
-      return { slots, matchesDay: everyDay }
+      const window = schedule.window
+      if (!window) {
+        for (let minute = 0; minute < 1440; minute += step) slots.push(minute)
+        return { slots, matchesDay: everyDay }
+      }
+      for (let minute = window.from; minute <= window.to; minute += step) slots.push(minute)
+      const days = new Set(cleanWeekdays(window.days))
+      return { slots, matchesDay: (_dom, _month, dow) => days.has(dow) }
     }
+    case "event":
+      return null
     case "daily":
       return { slots: [schedule.at], matchesDay: everyDay }
     case "weekly": {
@@ -291,7 +327,7 @@ export function formatTimeInput(at: number): string {
   return `${hour < 10 ? "0" : ""}${hour}:${minute < 10 ? "0" : ""}${minute}`
 }
 
-export function convertSchedule(schedule: Schedule, kind: ScheduleKind): Schedule {
+export function convertSchedule(schedule: Schedule, kind: ScheduleKind, event = ""): Schedule {
   if (schedule.kind === kind) return schedule
   const at = schedule.kind === "daily" || schedule.kind === "weekly" ? schedule.at : 9 * 60
   switch (kind) {
@@ -303,19 +339,82 @@ export function convertSchedule(schedule: Schedule, kind: ScheduleKind): Schedul
       return { kind: "weekly", days: [1], at }
     case "cron":
       return { kind: "cron", expression: toCron(schedule) }
+    case "event":
+      return { kind: "event", event }
   }
   return schedule
 }
 
+function cronList(values: readonly number[], min: number, max: number): string {
+  const first = values[0] ?? min
+  const last = values.at(-1) ?? min
+  if (values.length === max - min + 1) return "*"
+  if (values.length >= 3) {
+    const step = (values[1] ?? first) - first
+    if (step > 0 && values.every((value, index) => value === first + index * step)) {
+      if (last + step > max) return first === min ? `*/${step}` : `${first}/${step}`
+      return step === 1 ? `${first}-${last}` : `${first}-${last}/${step}`
+    }
+  }
+  return values.join(",")
+}
+
+interface IntervalCron {
+  expression: string
+  exact: boolean
+}
+
+function intervalCron(every: number, unit: IntervalUnit, window?: ScheduleWindow): IntervalCron {
+  const step = unit === "hours" ? every * 60 : every
+  const valid = window && validateWindow(window).length === 0 ? window : undefined
+  const from = valid ? valid.from : 0
+  const to = valid ? valid.to : 1439
+  const byHour = new Map<number, number[]>()
+  for (let minute = from; minute <= to; minute += step) {
+    const hour = Math.floor(minute / 60)
+    const minutes = byHour.get(hour) ?? []
+    minutes.push(minute % 60)
+    byHour.set(hour, minutes)
+  }
+  const counts = new Map<string, { minutes: number[]; count: number }>()
+  for (const minutes of byHour.values()) {
+    const key = minutes.join(",")
+    const entry = counts.get(key)
+    if (entry) entry.count += 1
+    else counts.set(key, { minutes, count: 1 })
+  }
+  let dominant: { minutes: number[]; count: number } | undefined
+  for (const entry of counts.values()) {
+    if (
+      !dominant ||
+      entry.count > dominant.count ||
+      (entry.count === dominant.count && entry.minutes.length > dominant.minutes.length)
+    )
+      dominant = entry
+  }
+  const minutes = dominant?.minutes ?? [0]
+  const hours = [...byHour].filter(([, list]) => minutes.every((minute) => list.includes(minute))).map(([hour]) => hour)
+  const days = valid ? cleanWeekdays(valid.days) : []
+  const dow = !valid || days.length === 7 ? "*" : days.join(",")
+  return {
+    expression: `${cronList(minutes, 0, 59)} ${cronList(hours, 0, 23)} * * ${dow}`,
+    exact: counts.size === 1,
+  }
+}
+
+export function isExactCron(schedule: Schedule): boolean {
+  if (schedule.kind !== "interval") return schedule.kind !== "event" && validateSchedule(schedule).length === 0
+  if (validateSchedule(schedule).length > 0) return false
+  return intervalCron(schedule.every, schedule.unit, schedule.window).exact
+}
+
 export function toCron(schedule: Schedule): string {
   switch (schedule.kind) {
-    case "interval":
-      if (validateSchedule(schedule).length > 0) return "0 * * * *"
-      if (schedule.unit === "minutes") {
-        if (schedule.every < 60) return `*/${schedule.every} * * * *`
-        return schedule.every % 60 === 0 ? `0 */${schedule.every / 60} * * *` : "0 * * * *"
-      }
-      return schedule.every >= 24 ? "0 0 * * *" : `0 */${schedule.every} * * *`
+    case "interval": {
+      const max = MAX_SCHEDULE_INTERVAL[schedule.unit] ?? 0
+      if (!Number.isInteger(schedule.every) || schedule.every < 1 || schedule.every > max) return "0 * * * *"
+      return intervalCron(schedule.every, schedule.unit, schedule.window).expression
+    }
     case "daily":
       return isMinuteOfDay(schedule.at) ? `${schedule.at % 60} ${Math.floor(schedule.at / 60)} * * *` : "0 9 * * *"
     case "weekly": {
@@ -325,6 +424,8 @@ export function toCron(schedule: Schedule): string {
     }
     case "cron":
       return schedule.expression
+    case "event":
+      return "0 9 * * *"
   }
   return "0 9 * * *"
 }
@@ -340,6 +441,8 @@ export const defaultCronErrorText: Record<CronErrorCode | ScheduleErrorCode, str
   interval: "Choose a whole number in the allowed range.",
   time: "Choose a time.",
   days: "Choose at least one day.",
+  window: "The window must start before it ends.",
+  event: "Choose an event from the list.",
 }
 
 export const defaultCronFieldLabels: Record<CronField, string> = {
