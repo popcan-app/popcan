@@ -8,6 +8,16 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type Attempt = {
+  emoji?: Emoji[]
+  fingerprint?: string
+  id: string
+  main: string
+  mainName?: string
+  reason?: string
+  state: string
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
@@ -15,6 +25,20 @@ export type CeremonyOutBody = {
 
 export type CookieOutBody = {
   ok: boolean
+}
+
+export type Emoji = {
+  char: string
+  name: string
+}
+
+export type JoinDecideRequest = {
+  accept: boolean
+}
+
+export type JoinStartRequest = {
+  address?: string
+  token: string
 }
 
 export type PasskeyAddBeginRequest = {
@@ -43,6 +67,15 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type Pending = {
+  emoji: Emoji[]
+  fingerprint: string
+  id: string
+  name: string
+  server: string
+  since: string
+}
+
 export type RecoverRequest = {
   password: string
   token: string
@@ -62,6 +95,21 @@ export type Run = {
   tags?: string[]
   time?: string
   total?: number
+}
+
+export type Self = {
+  id: string
+  servers: Server[]
+}
+
+export type Server = {
+  addedAt: string
+  address: string
+  epoch: number
+  id: string
+  name: string
+  role: string
+  short: string
 }
 
 export type Setting = {
@@ -126,6 +174,12 @@ export type Step = {
   label: string
 }
 
+export type Token = {
+  expires: string
+  id: string
+  text: string
+}
+
 export type TokensCreateRequest = {
   name: string
   scopes: string[]
@@ -134,6 +188,36 @@ export type TokensCreateRequest = {
 export type TokensCreateResponse = {
   id: string
   token: string
+}
+
+/** State of a join this server started */
+export function joinAttempt(params: { id: string }, options?: RequestOptions): Promise<Attempt> {
+  return request<Attempt>("GET", `/api/v1/servers/join/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Approve or decline a joining server */
+export function joinDecide(params: { id: string }, body: JoinDecideRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/servers/pending/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Servers waiting for the owner to compare emoji and approve */
+export function joinPending(options?: RequestOptions): Promise<Pending[]> {
+  return request<Pending[]>("GET", `/api/v1/servers/pending`, undefined, undefined, options)
+}
+
+/** Join another server with its sync token */
+export function joinStart(body: JoinStartRequest, options?: RequestOptions): Promise<Attempt> {
+  return request<Attempt>("POST", `/api/v1/servers/join`, undefined, body, options)
+}
+
+/** Show a sync token another server can join with */
+export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
+  return request<Token>("POST", `/api/v1/servers/tokens`, undefined, undefined, options)
+}
+
+/** Revoke a sync token */
+export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Start adding a passkey */
@@ -174,6 +258,16 @@ export function passwordChange(body: PasswordChangeRequest, options?: RequestOpt
 /** Set a new password from a recovery link */
 export function recover(body: RecoverRequest, options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("POST", `/api/v1/session/recover`, undefined, body, options)
+}
+
+/** This server's id and the servers joined with it */
+export function serversList(options?: RequestOptions): Promise<Self> {
+  return request<Self>("GET", `/api/v1/servers`, undefined, undefined, options)
+}
+
+/** Forget a joined server */
+export function serversRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Sign-in state */

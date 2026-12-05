@@ -30,6 +30,41 @@
         ],
         "type": "object"
       },
+      "Attempt": {
+        "additionalProperties": false,
+        "properties": {
+          "emoji": {
+            "items": {
+              "$ref": "#/components/schemas/Emoji"
+            },
+            "type": "array"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "main": {
+            "type": "string"
+          },
+          "mainName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "main"
+        ],
+        "type": "object"
+      },
       "CeremonyOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -53,6 +88,22 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "Emoji": {
+        "additionalProperties": false,
+        "properties": {
+          "char": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "char",
+          "name"
         ],
         "type": "object"
       },
@@ -123,6 +174,35 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Join-decideRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accept"
+        ],
+        "type": "object"
+      },
+      "Join-startRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 262,
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
         "type": "object"
       },
       "Passkey-add-beginRequest": {
@@ -211,6 +291,42 @@
         ],
         "type": "object"
       },
+      "Pending": {
+        "additionalProperties": false,
+        "properties": {
+          "emoji": {
+            "items": {
+              "$ref": "#/components/schemas/Emoji"
+            },
+            "type": "array"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "emoji",
+          "fingerprint",
+          "since"
+        ],
+        "type": "object"
+      },
       "RecoverRequest": {
         "additionalProperties": false,
         "properties": {
@@ -294,6 +410,63 @@
           "display",
           "steps",
           "status"
+        ],
+        "type": "object"
+      },
+      "Self": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/Server"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "Server": {
+        "additionalProperties": false,
+        "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "epoch": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "short",
+          "name",
+          "role",
+          "epoch",
+          "address",
+          "addedAt"
         ],
         "type": "object"
       },
@@ -527,6 +700,27 @@
         ],
         "type": "object"
       },
+      "Token": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "expires"
+        ],
+        "type": "object"
+      },
       "Tokens-createRequest": {
         "additionalProperties": false,
         "properties": {
@@ -584,6 +778,380 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/servers": {
+      "get": {
+        "operationId": "servers-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Self"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.read"
+            ]
+          }
+        ],
+        "summary": "This server's id and the servers joined with it",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/join": {
+      "post": {
+        "operationId": "join-start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Join-startRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Join another server with its sync token",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/join/{id}": {
+      "get": {
+        "operationId": "join-attempt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.read"
+            ]
+          }
+        ],
+        "summary": "State of a join this server started",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/pending": {
+      "get": {
+        "operationId": "join-pending",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pending"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.read"
+            ]
+          }
+        ],
+        "summary": "Servers waiting for the owner to compare emoji and approve",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/pending/{id}": {
+      "post": {
+        "operationId": "join-decide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Join-decideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Approve or decline a joining server",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/tokens": {
+      "post": {
+        "operationId": "join-token-create",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Show a sync token another server can join with",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/tokens/{id}": {
+      "delete": {
+        "operationId": "join-token-revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Revoke a sync token",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/{id}": {
+      "delete": {
+        "operationId": "servers-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Forget a joined server",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
     "/api/v1/session": {
       "delete": {
         "operationId": "sign-out",
