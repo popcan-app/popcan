@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -37,6 +38,7 @@ type State struct {
 	CAs           []deviceapi.CACert
 	MitmWindows   map[string]int64
 	Owner         *deviceapi.NetOwner
+	Visibility    map[string]deviceapi.ContactsVisibility
 }
 
 type PeerPipe struct {
@@ -679,10 +681,54 @@ func (s *Server) builtin() {
 				if a.Decrypt != nil {
 					d = *a.Decrypt
 				}
-				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, Mitm: true, Decrypt: d, Decrypting: d == "always"})
+				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, Mitm: true, Decrypt: d, Decrypting: d == "always", DNS: a.DNS != nil && *a.DNS})
+			} else if a.DNS != nil {
+				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, DNS: *a.DNS})
 			}
 		}
 		return s.st.Net, nil
+	}
+	s.handlers["net.dns.set"] = func(c *Call) (any, error) {
+		var p struct {
+			Port *int `json:"port"`
+			All  bool `json:"all"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.Net.DNS = nil
+		if p.Port != nil {
+			s.st.Net.DNS = &deviceapi.NetDNS{Port: *p.Port, All: p.All}
+		}
+		return s.st.Net, nil
+	}
+	s.handlers["contacts.visibility.set"] = func(c *Call) (any, error) {
+		var v deviceapi.ContactsVisibility
+		if err := decode(c, &v); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.st.Visibility == nil {
+			s.st.Visibility = map[string]deviceapi.ContactsVisibility{}
+		}
+		if v.Mode == "all" {
+			delete(s.st.Visibility, v.Package)
+		} else {
+			s.st.Visibility[v.Package] = v
+		}
+		return v, nil
+	}
+	s.handlers["contacts.visibility.list"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		apps := []deviceapi.ContactsVisibility{}
+		for _, k := range slices.Sorted(maps.Keys(s.st.Visibility)) {
+			apps = append(apps, s.st.Visibility[k])
+		}
+		return map[string]any{"apps": apps, "ready": true}, nil
 	}
 	s.handlers["net.mitm.window"] = func(c *Call) (any, error) {
 		var p struct {

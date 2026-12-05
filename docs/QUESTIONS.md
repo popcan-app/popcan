@@ -54,3 +54,7 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 ## 11. The iroh link client
 
 Relay, DDNS and joins over the relay need an iroh client, and iroh is Rust while Popcan is one Go binary. The portal's relay interop test expects a client binary with `--key`, `--socket`, `--bind`, `--relay` and `--relay-token`, which reports over a unix socket (`STATUS`). Recommended: a small Rust helper `popcan-link`, built from a crate in this repository and shipped in `ghcr.io/popcan-app/popcan`, driven by the server over a unix socket, following the CLI and control socket v1 frozen in `contracts/docs/LINK.md` (flags, key and ticket files, `STATUS`, exit codes), so the portal's interop test runs the same binary; connection requests over the socket are still to be designed and added there.
+
+## 12. DNS of apps routed through a VPN exit
+
+On Android 16 netd sends every resolver lookup itself (uid 1051), so a route carries only an app's own DNS sockets and its ordinary lookups go out directly, outside the app's VPN location. The device can send every resolver lookup to a DNS listener in the sidecar (`net.dns.set` with `all:true`), but it cannot tell which app asked. Recommended: turn on `all:true` with Popcan's DNS listener on every device that has a routed app, and have the listener resolve through the device's default exit (or one exit chosen per device in the Internet page); per-app DNS location stays out of reach until Android tells lookups apart.
