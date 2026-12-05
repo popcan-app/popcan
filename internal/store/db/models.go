@@ -8,6 +8,29 @@ import (
 	"database/sql"
 )
 
+type AgentChat struct {
+	ID           string
+	Title        string
+	Source       string
+	TaskID       string
+	Device       string
+	Status       string
+	Error        string
+	InputTokens  int64
+	OutputTokens int64
+	Bytes        int64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+type AgentMessage struct {
+	Seq       int64
+	ChatID    string
+	Role      string
+	Content   string
+	CreatedAt int64
+}
+
 type AgentdataPolicy struct {
 	Owner       string
 	OwnerWrites int64
