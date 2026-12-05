@@ -3,7 +3,10 @@ package deviceapitest
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"image"
 	"image/color"
@@ -30,6 +33,10 @@ type State struct {
 	SocketUID     *uint32
 	Ready         *bool
 	Isolated      []int
+	Net           deviceapi.NetState
+	CAs           []deviceapi.CACert
+	MitmWindows   map[string]int64
+	Owner         *deviceapi.NetOwner
 }
 
 type PeerPipe struct {
@@ -635,6 +642,94 @@ func (s *Server) builtin() {
 			return nil, nil
 		}
 		return removeNotification(c, p.Key, 2)
+	}
+	s.handlers["net.state"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.st.Net, nil
+	}
+	s.handlers["net.routes.set"] = func(c *Call) (any, error) {
+		var p struct {
+			Routes []deviceapi.Route `json:"routes"`
+			Mitm   *deviceapi.Mitm   `json:"mitm"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.Net.Routes, s.st.Net.Mitm = p.Routes, p.Mitm
+		return s.st.Net, nil
+	}
+	s.handlers["net.apps.set"] = func(c *Call) (any, error) {
+		var p struct {
+			Apps []deviceapi.NetAppChoice `json:"apps"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, a := range p.Apps {
+			s.st.Net.Apps = slices.DeleteFunc(s.st.Net.Apps, func(x deviceapi.NetApp) bool { return x.Package == a.Package })
+			if a.Mitm != nil && *a.Mitm {
+				d := "always"
+				if a.Decrypt != nil {
+					d = *a.Decrypt
+				}
+				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, Mitm: true, Decrypt: d, Decrypting: d == "always"})
+			}
+		}
+		return s.st.Net, nil
+	}
+	s.handlers["net.mitm.window"] = func(c *Call) (any, error) {
+		var p struct {
+			Packages   []string `json:"packages"`
+			DurationMs int64    `json:"durationMs"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.st.MitmWindows == nil {
+			s.st.MitmWindows = map[string]int64{}
+		}
+		for _, pkg := range p.Packages {
+			s.st.MitmWindows[pkg] = p.DurationMs
+		}
+		return s.st.Net, nil
+	}
+	s.handlers["net.owner"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.st.Owner == nil {
+			return nil, notFound()
+		}
+		return *s.st.Owner, nil
+	}
+	s.handlers["ca.list"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return map[string]any{"certificates": s.st.CAs}, nil
+	}
+	s.handlers["ca.add"] = func(c *Call) (any, error) {
+		var p struct {
+			PEM string `json:"pem"`
+		}
+		if err := decode(c, &p); err != nil || !strings.Contains(p.PEM, "BEGIN CERTIFICATE") {
+			return nil, bad()
+		}
+		blk, _ := pem.Decode([]byte(p.PEM))
+		if blk == nil {
+			return nil, bad()
+		}
+		sum := sha256.Sum256(blk.Bytes)
+		cert := deviceapi.CACert{SHA256: hex.EncodeToString(sum[:]), Source: "runtime"}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.CAs = append(s.st.CAs, cert)
+		return cert, nil
 	}
 	s.handlers["net.isolation.set"] = func(c *Call) (any, error) {
 		var p struct {

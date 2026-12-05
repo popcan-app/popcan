@@ -1,0 +1,135 @@
+package deviceapi
+
+import (
+	"context"
+	"net/netip"
+	"regexp"
+)
+
+type Route struct {
+	ID    string `json:"id"`
+	TCP   int    `json:"tcp"`
+	UDP   int    `json:"udp,omitempty"`
+	DNS   int    `json:"dns,omitempty"`
+	Proxy string `json:"proxy,omitempty"`
+}
+
+type Mitm struct {
+	TCP   int    `json:"tcp"`
+	Ports []int  `json:"ports,omitempty"`
+	QUIC  string `json:"quic,omitempty"`
+}
+
+type NetApp struct {
+	Package    string   `json:"package,omitempty"`
+	UID        int      `json:"uid,omitempty"`
+	Packages   []string `json:"packages,omitempty"`
+	Route      string   `json:"route,omitempty"`
+	Mitm       bool     `json:"mitm"`
+	Decrypt    string   `json:"decrypt,omitempty"`
+	Decrypting bool     `json:"decrypting"`
+}
+
+type NetState struct {
+	Routes []Route  `json:"routes"`
+	Mitm   *Mitm    `json:"mitm"`
+	Apps   []NetApp `json:"apps"`
+}
+
+type NetAppChoice struct {
+	Package string  `json:"package"`
+	Mitm    *bool   `json:"mitm"`
+	Decrypt *string `json:"decrypt,omitempty"`
+}
+
+type NetOwner struct {
+	UID        int      `json:"uid"`
+	Packages   []string `json:"packages"`
+	Mitm       bool     `json:"mitm"`
+	Decrypting bool     `json:"decrypting"`
+}
+
+type CACert struct {
+	SHA256 string `json:"sha256"`
+	Source string `json:"source"`
+}
+
+var packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+
+func ValidPackage(p string) bool { return len(p) <= 255 && packageName.MatchString(p) }
+
+func (c *Client) NetState(ctx context.Context) (NetState, error) {
+	var out NetState
+	err := c.Call(ctx, "net.state", nil, &out)
+	return out, err
+}
+
+func (c *Client) NetRoutesSet(ctx context.Context, routes []Route, mitm *Mitm) (NetState, error) {
+	if len(routes) > 16 || (mitm != nil && (mitm.TCP < 1 || mitm.TCP > 65535)) {
+		return NetState{}, ErrInvalid
+	}
+	if routes == nil {
+		routes = []Route{}
+	}
+	var out NetState
+	err := c.Call(ctx, "net.routes.set", map[string]any{"routes": routes, "mitm": mitm}, &out)
+	return out, err
+}
+
+func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState, error) {
+	if len(apps) > 1024 {
+		return NetState{}, ErrInvalid
+	}
+	for _, a := range apps {
+		if !ValidPackage(a.Package) || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") {
+			return NetState{}, ErrInvalid
+		}
+	}
+	var out NetState
+	err := c.Call(ctx, "net.apps.set", map[string]any{"apps": apps}, &out)
+	return out, err
+}
+
+func (c *Client) NetMitmWindow(ctx context.Context, packages []string, durationMs int64) error {
+	if len(packages) == 0 || len(packages) > 64 || durationMs < 0 || durationMs > 30*60*1000 {
+		return ErrInvalid
+	}
+	for _, p := range packages {
+		if !ValidPackage(p) {
+			return ErrInvalid
+		}
+	}
+	return c.Call(ctx, "net.mitm.window", map[string]any{"packages": packages, "durationMs": durationMs}, nil)
+}
+
+func (c *Client) NetOwner(ctx context.Context, src, dst netip.AddrPort) (NetOwner, error) {
+	if !src.IsValid() || !dst.IsValid() {
+		return NetOwner{}, ErrInvalid
+	}
+	var out NetOwner
+	err := c.Call(ctx, "net.owner", map[string]any{"proto": "tcp", "src": src.Addr().String(), "srcPort": src.Port(), "dst": dst.Addr().String(), "dstPort": dst.Port()}, &out)
+	if len(out.Packages) > 64 {
+		out.Packages = out.Packages[:64]
+	}
+	return out, err
+}
+
+func (c *Client) CAList(ctx context.Context) ([]CACert, error) {
+	var out struct {
+		Certificates []CACert `json:"certificates"`
+	}
+	err := c.Call(ctx, "ca.list", nil, &out)
+	if len(out.Certificates) > 256 {
+		out.Certificates = out.Certificates[:256]
+	}
+	return out.Certificates, err
+}
+
+func (c *Client) CAAdd(ctx context.Context, pem []byte) (CACert, error) {
+	if len(pem) == 0 || len(pem) > 16<<10 {
+		return CACert{}, ErrInvalid
+	}
+	var out CACert
+	err := c.Call(ctx, "ca.add", map[string]string{"pem": string(pem)}, &out)
+	return out, err
+}

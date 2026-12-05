@@ -18,19 +18,26 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
+type Owner struct {
+	UID        int
+	Package    string
+	Decrypting bool
+}
+
 type Conn struct {
-	Device  string
-	UID     int
-	Package string
-	Dst     string
-	Host    string
-	ALPN    []string
+	Device     string
+	UID        int
+	Package    string
+	Decrypting bool
+	Dst        string
+	Host       string
+	ALPN       []string
 }
 
 type Proxy struct {
 	Device  string
 	OrigDst func(net.Conn) (string, error)
-	Owner   func(net.Conn) (uid int, pkg string)
+	Owner   func(net.Conn) Owner
 	Decide  func(Conn) traffic.Decision
 	CA      *traffic.CA
 	Roots   *x509.CertPool
@@ -99,7 +106,8 @@ func (p *Proxy) handle(raw net.Conn) {
 	}
 	c := Conn{Device: p.Device, Dst: dst, UID: -1}
 	if p.Owner != nil {
-		c.UID, c.Package = p.Owner(raw)
+		o := p.Owner(raw)
+		c.UID, c.Package, c.Decrypting = o.UID, o.Package, o.Decrypting
 	}
 	_ = raw.SetReadDeadline(time.Now().Add(p.timeout()))
 	br := bufio.NewReaderSize(raw, 16*1024+5)
