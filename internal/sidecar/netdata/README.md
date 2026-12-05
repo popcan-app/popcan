@@ -1,6 +1,6 @@
 # netdata
 
-The sidecar's data plane (DECISIONS 53, [docs/INTERNET-PLAN.md](../../../docs/INTERNET-PLAN.md)): the listeners a device
+The sidecar's data plane (DECISIONS 53, the data plane in [internal/netplan](../../netplan/README.md)): the listeners a device
 steers its apps to, deciding each connection and lookup with `netplan.Index` from the config the server pushes.
 
 `New(Options)` builds a `Plane` that holds no config and listens on nothing. `Apply(netplan.Sidecar)` validates the

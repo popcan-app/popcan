@@ -234,7 +234,7 @@ Answers QUESTIONS 7 (ID part) and 14 as recommended, with 12 words (what `contra
 
 ## 53. The Internet page's data plane: sidecars decide per connection, the server runs the exits (2026-12-05)
 
-Contract in `internal/netplan` and `internal/exits`, plan in [INTERNET-PLAN.md](INTERNET-PLAN.md). This replaces the "asks the server for a decision per connection" part of decision 9 and answers the former questions 6 (interception in the sidecar) and 12 (DNS of routed apps), on the device semantics of device image `16-c92a2f4` (device DECISIONS 64).
+Contract in `internal/netplan` and `internal/exits`, data plane, operations and limits in the READMEs of `internal/netplan` and `internal/api/netapi`. This replaces the "asks the server for a decision per connection" part of decision 9 and answers the former questions 6 (interception in the sidecar) and 12 (DNS of routed apps), on the device semantics of device image `16-c92a2f4` (device DECISIONS 64).
 
 - **Split.** Each device's sidecar intercepts and decides per connection; the Popcan server runs the VPN exits. One WireGuard key can be live in one place only, so an exit several devices share must live once, in the server (only the main server; joined servers never get exit keys). Connections that leave directly never pass through the server.
 - **Kernel steering.** One route `popcan` (`tcp` 7310, `dns` 7313, no `udp`) and the MITM listener (7312, ports 80 and 443). Without `udp` the device sends the route's DNS (UDP and TCP 53, resolver lookups included) to the `dns` port and rejects every other UDP datagram, and the sidecar needs no `NET_ADMIN` for TPROXY: it runs with no capabilities (REDIRECT and `SO_ORIGINAL_DST`, ports above 1024 and sock_diag need none).

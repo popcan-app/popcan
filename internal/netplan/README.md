@@ -1,7 +1,29 @@
 # netplan
 
-Pure compiler and evaluator of a device's network plan (DECISIONS 53, [docs/INTERNET-PLAN.md](../../docs/INTERNET-PLAN.md)).
+Pure compiler and evaluator of a device's network plan (DECISIONS 53).
 No I/O, no clock: the caller passes `Input.Now` and the generation. Time zones come from the embedded `time/tzdata`.
+
+## Data plane
+
+```
+app socket ─ kernel (popcan-net) ─┬ direct apps (keep UDP) ───────────────────────────────── internet
+                                  │   └ their DNS (net.dns.set) → sidecar :7311 ─ block lists ─ owner's resolver
+                                  ├ route "popcan" (no udp: other UDP rejected)
+                                  │   ├ tcp → sidecar :7310 ─ guard ─ Decide ─┬ direct ──── internet
+                                  │   │                                       ├ block (RST)
+                                  │   │                                       └ exit id ─ CONNECT ip:port ─ server :7320 ─ exits.Pool (WireGuard) ─ internet
+                                  │   └ DNS (UDP/TCP 53) → sidecar :7313 ─ block lists ─ Decide(uid, name) ─ owner's resolver, exit DNS or REFUSED
+                                  └ mitm ports 80/443 → sidecar :7312 ─ decrypt? ─ guard ─ same Decide for the upstream
+```
+
+Ports are fixed defaults in `netplan`: 7310 tcp, 7311 steering DNS, 7312 mitm, 7313 route DNS on the device's loopback
+(`127.0.0.1` and `[::1]`); the four listener ports and the sidecar's API port (7300) are in `net.isolation.set`. 7320 is
+the egress listener on the server's management-network address, not a device port.
+
+- Direct apps never reach 7310, 7312 or 7313; routed apps never reach 7311 (device DECISIONS 64). Root and the system
+  reach 7311 only with the owner's "filter system lookups too" (`all`).
+- An app is routed when it may leave non-direct at all (DECISIONS 53): its own exit, the default, any rule that could
+  match it, `block` and removed exits included. Routed apps lose UDP other than DNS until UDP over an exit exists.
 
 ## Compile
 
@@ -99,3 +121,11 @@ and every steered lookup and connection fails closed until the next push) and `N
 
 `IsolationPorts(apiPort)` is the sorted list the server registers with `net.isolation.set`: the sidecar's API port and
 the four listener ports.
+
+## Limits
+
+Rules 200, conditions per rule 8, exits 32, uids 4096, app exits 1024, guard prefixes 64, DNS upstreams 8, allow list
+500, block lists 3 (500000 domains each), config 1 MiB, block list 32 MiB, event line 1 MiB, event queue 4096, DNS cache
+65536 (per uid and address), owner cache 4096, egress connections 1024 (256 per device), egress request head 8 KiB,
+windows 30 minutes (device cap, clamped in `Compile`), DNS statistics 20000 domains per device and day for seven days,
+DNS log 2000 per device in memory.

@@ -1,6 +1,6 @@
 # netapply
 
-The control plane of the Internet page (DECISIONS 53, [docs/INTERNET-PLAN.md](../../docs/INTERNET-PLAN.md)): for each
+The control plane of the Internet page (DECISIONS 53, the data plane in [internal/netplan](../netplan/README.md)): for each
 device it builds `netplan.Input` from `internal/network`, the device's cached `net.uids`, its `hello` features and
 `net.state.available`, compiles it with `netplan.Compile`, pushes the sidecar config and calls the device.
 
