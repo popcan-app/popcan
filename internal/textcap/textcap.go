@@ -1,0 +1,44 @@
+package textcap
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func Clean(s string, maxRunes int) string {
+	s = strings.ToValidUTF8(s, "�")
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if n >= maxRunes {
+			break
+		}
+		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+			b.WriteRune(r)
+			n++
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func Line(s string, maxRunes int) string {
+	return Clean(strings.Join(strings.Fields(strings.ToValidUTF8(s, "�")), " "), maxRunes)
+}
+
+func List(in []string, maxItems, maxRunes int) []string {
+	out := make([]string, 0, min(len(in), maxItems))
+	for _, s := range in {
+		if len(out) == maxItems {
+			break
+		}
+		if v := Line(s, maxRunes); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func Valid(s string, maxRunes int) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= maxRunes && !strings.ContainsRune(s, 0)
+}

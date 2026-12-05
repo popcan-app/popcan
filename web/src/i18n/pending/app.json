@@ -2,5 +2,13 @@
   "loading": "Loading",
   "notFound": "This page does not exist.",
   "planned": "This part of Popcan is being built.",
-  "todoExternal": "This needs an external service that Popcan does not connect to yet."
+  "todoExternal": "This needs an external service that Popcan does not connect to yet.",
+  "reauth.title": "Confirm it is you",
+  "reauth.description": "Values stay hidden until you have signed in within the last few minutes.",
+  "reauth.passkey": "Use a passkey",
+  "reauth.confirm": "Confirm",
+  "reauth.failed": "That did not work. Check the password and try again.",
+  "error": "That did not work. Try again.",
+  "unavailable": "Not connected yet",
+  "loadMore": "Load more"
 }

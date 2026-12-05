@@ -36,6 +36,7 @@ type App struct {
 	Shell    *shell.Registry
 	Peers    *peers.Service
 	Network  *network.Service
+	Surfaces Surfaces
 	closers  []func() error
 }
 

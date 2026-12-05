@@ -1,0 +1,48 @@
+-- name: WalletInsert :exec
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: WalletGet :one
+SELECT * FROM wallet_items WHERE id = ?;
+
+-- name: WalletList :many
+SELECT * FROM wallet_items
+WHERE kind = sqlc.arg(kind)
+  AND (CAST(sqlc.arg(parent_id) AS TEXT) = '' OR parent_id = sqlc.arg(parent_id))
+  AND (created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: WalletNeeds :many
+SELECT * FROM wallet_items
+WHERE status = 'active' AND deadline > 0 AND action != '' AND kind != 'offer'
+ORDER BY deadline, id
+LIMIT ?;
+
+-- name: WalletKindCounts :many
+SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY kind ORDER BY kind;
+
+-- name: WalletCount :one
+SELECT COUNT(*) FROM wallet_items;
+
+-- name: WalletUpdate :exec
+UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?
+WHERE id = ?;
+
+-- name: WalletSetStatus :execrows
+UPDATE wallet_items SET status = ?, updated_at = ? WHERE id = ?;
+
+-- name: WalletDelete :execrows
+DELETE FROM wallet_items WHERE id = ?;
+
+-- name: WalletDeleteChildren :exec
+DELETE FROM wallet_items WHERE parent_id = ?;
+
+-- name: WalletAddTx :exec
+INSERT INTO wallet_tx (item_id, at, kind, what, amount) VALUES (?, ?, ?, ?, ?);
+
+-- name: WalletTx :many
+SELECT * FROM wallet_tx WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?;
+
+-- name: WalletPruneTx :exec
+DELETE FROM wallet_tx WHERE wallet_tx.item_id = ? AND wallet_tx.id < ?;

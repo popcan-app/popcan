@@ -1,0 +1,711 @@
+package inbox
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/page"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+var (
+	ErrNotFound    = errors.New("inbox: not found")
+	ErrNotPending  = errors.New("inbox: not waiting for an answer")
+	ErrInvalid     = errors.New("inbox: invalid")
+	ErrFull        = errors.New("inbox: too many open requests")
+	ErrUnavailable = errors.New("inbox: device actions are not connected")
+)
+
+type Kind string
+
+const (
+	KindApproval     Kind = "approval"
+	KindQuestion     Kind = "question"
+	KindNotification Kind = "notification"
+	KindMessage      Kind = "message"
+	KindInfo         Kind = "info"
+)
+
+type Decision string
+
+const (
+	AllowOnce   Decision = "allow-once"
+	AllowAlways Decision = "allow-always"
+	Deny        Decision = "deny"
+	Expired     Decision = "expired"
+	Answered    Decision = "answered"
+)
+
+const (
+	StatusOpen     = "open"
+	StatusPending  = "pending"
+	StatusAllowed  = "allowed"
+	StatusDenied   = "denied"
+	StatusAnswered = "answered"
+	StatusExpired  = "expired"
+
+	maxItems      = 5000
+	maxPending    = 200
+	maxTitle      = 200
+	maxBody       = 4000
+	maxDetails    = 8000
+	maxOptions    = 8
+	maxActions    = 4
+	maxThread     = 50
+	maxThreadText = 2000
+	maxAnswer     = 2000
+	maxRef        = 200
+	defaultTTL    = 10 * time.Minute
+	maxTTL        = 24 * time.Hour
+)
+
+type InboxMessage struct {
+	Out    bool   `json:"out"`
+	Sender string `json:"sender"`
+	Text   string `json:"text"`
+}
+
+type InboxItem struct {
+	ID        string         `json:"id"`
+	Kind      Kind           `json:"kind" enum:"approval,question,notification,message,info"`
+	Source    string         `json:"source" enum:"app,agent,system"`
+	Sender    string         `json:"sender"`
+	SenderKey string         `json:"senderKey"`
+	Task      string         `json:"task,omitempty"`
+	Device    string         `json:"device,omitempty"`
+	DeviceID  string         `json:"deviceId,omitempty"`
+	Title     string         `json:"title"`
+	Body      string         `json:"body"`
+	Details   string         `json:"details,omitempty"`
+	Options   []string       `json:"options"`
+	AllowText bool           `json:"allowText"`
+	CanAlways bool           `json:"canAlways"`
+	Actions   []string       `json:"actions"`
+	Thread    []InboxMessage `json:"thread"`
+	Color     string         `json:"color,omitempty"`
+	Reply     bool           `json:"reply"`
+	Status    string         `json:"status" enum:"open,pending,allowed,denied,answered,expired"`
+	Answer    string         `json:"answer,omitempty"`
+	Nonce     string         `json:"nonce,omitempty"`
+	CreatedAt int64          `json:"createdAt"`
+	ExpiresAt int64          `json:"expiresAt,omitempty"`
+	Unread    bool           `json:"unread"`
+	NeedsYou  bool           `json:"needsYou"`
+}
+
+type Resolution struct {
+	ItemID   string
+	Ref      string
+	Kind     Kind
+	Decision Decision
+	Answer   string
+}
+
+type Callback interface {
+	Resolved(ctx context.Context, r Resolution) error
+}
+
+type CallbackFunc func(ctx context.Context, r Resolution) error
+
+func (f CallbackFunc) Resolved(ctx context.Context, r Resolution) error { return f(ctx, r) }
+
+type Devices interface {
+	Reply(ctx context.Context, deviceID, key, text string) error
+	Act(ctx context.Context, deviceID, key, action string) error
+}
+
+type ApprovalRequest struct {
+	Asker     string
+	Ref       string
+	Sender    string
+	SenderKey string
+	Task      string
+	Device    string
+	DeviceID  string
+	Title     string
+	Body      string
+	Details   string
+	GrantKey  string
+	TTL       time.Duration
+}
+
+type Ticket struct {
+	ID       string
+	Decision Decision
+}
+
+type QuestionRequest struct {
+	Asker     string
+	Ref       string
+	Sender    string
+	SenderKey string
+	Task      string
+	Device    string
+	Title     string
+	Body      string
+	Options   []string
+	AllowText bool
+	TTL       time.Duration
+}
+
+type Notification struct {
+	DeviceID string
+	Device   string
+	App      string
+	AppLabel string
+	Key      string
+	Title    string
+	Body     string
+	Color    string
+	Actions  []string
+	Reply    bool
+	Thread   []InboxMessage
+}
+
+type Message struct {
+	Kind      Kind
+	Source    string
+	Sender    string
+	SenderKey string
+	Task      string
+	Device    string
+	Title     string
+	Body      string
+}
+
+type InboxCounts struct {
+	Unread int `json:"unread"`
+	Needs  int `json:"needs"`
+}
+
+type Filter string
+
+const (
+	FilterAll   Filter = "all"
+	FilterNeeds Filter = "needs"
+	FilterApp   Filter = "app"
+	FilterAgent Filter = "agent"
+)
+
+type InboxMute struct {
+	SenderKey string `json:"senderKey"`
+	Sender    string `json:"sender"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type InboxGrant struct {
+	Key       string `json:"key"`
+	Sender    string `json:"sender"`
+	Title     string `json:"title"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type Service struct {
+	q   *db.Queries
+	now func() time.Time
+	log *slog.Logger
+
+	mu        sync.RWMutex
+	callbacks map[string]Callback
+	devices   Devices
+}
+
+func New(q *db.Queries, now func() time.Time, log *slog.Logger) *Service {
+	return &Service{q: q, now: now, log: log, callbacks: map[string]Callback{}}
+}
+
+func (s *Service) OnResolved(asker string, cb Callback) {
+	s.mu.Lock()
+	s.callbacks[asker] = cb
+	s.mu.Unlock()
+}
+
+func (s *Service) SetDevices(d Devices) {
+	s.mu.Lock()
+	s.devices = d
+	s.mu.Unlock()
+}
+
+func (s *Service) devicesOrNil() Devices {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.devices
+}
+
+func nonce() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func ttl(d time.Duration) time.Duration {
+	if d <= 0 {
+		return defaultTTL
+	}
+	return min(d, maxTTL)
+}
+
+func jsonOf(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func (s *Service) insert(ctx context.Context, it db.InboxInsertParams) error {
+	if err := s.q.InboxInsert(ctx, it); err != nil {
+		return err
+	}
+	n, err := s.q.InboxCount(ctx)
+	if err == nil && n > maxItems {
+		_ = s.q.InboxPrune(ctx, n-maxItems)
+	}
+	return nil
+}
+
+func (s *Service) pendingFull(ctx context.Context) bool {
+	open, err := s.q.InboxOpen(ctx, maxPending*4)
+	if err != nil {
+		return false
+	}
+	n := 0
+	for _, it := range open {
+		if it.Status == StatusPending {
+			n++
+		}
+	}
+	return n >= maxPending
+}
+
+func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticket, error) {
+	title := textcap.Line(r.Title, maxTitle)
+	if title == "" || r.Asker == "" || len(r.Ref) > maxRef {
+		return Ticket{}, ErrInvalid
+	}
+	grant := textcap.Line(r.GrantKey, maxRef)
+	if grant != "" {
+		if n, err := s.q.InboxHasGrant(ctx, grant); err == nil && n > 0 {
+			return Ticket{Decision: AllowAlways}, nil
+		}
+	}
+	if s.pendingFull(ctx) {
+		return Ticket{}, ErrFull
+	}
+	now := s.now()
+	id := ids.New("inb_")
+	sender := textcap.Line(r.Sender, maxTitle)
+	err := s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindApproval), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
+		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), DeviceID: textcap.Line(r.DeviceID, maxRef),
+		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
+		Details: textcap.Clean(r.Details, maxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
+		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(),
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return Ticket{ID: id}, nil
+}
+
+func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
+	title := textcap.Line(r.Title, maxTitle)
+	opts := textcap.List(r.Options, maxOptions, maxTitle)
+	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || (len(opts) == 0 && !r.AllowText) {
+		return "", ErrInvalid
+	}
+	if s.pendingFull(ctx) {
+		return "", ErrFull
+	}
+	now := s.now()
+	id := ids.New("inb_")
+	sender := textcap.Line(r.Sender, maxTitle)
+	details := ""
+	if r.AllowText {
+		details = "text"
+	}
+	err := s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindQuestion), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
+		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
+		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
+		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(),
+	})
+	return id, err
+}
+
+func senderKey(given, source, sender string) string {
+	if k := textcap.Line(given, maxRef); k != "" {
+		return k
+	}
+	return source + ":" + sender
+}
+
+func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
+	label := textcap.Line(n.AppLabel, maxTitle)
+	if label == "" {
+		label = textcap.Line(n.App, maxTitle)
+	}
+	title := textcap.Line(n.Title, maxTitle)
+	if title == "" {
+		title = label
+	}
+	if title == "" {
+		return "", ErrInvalid
+	}
+	key := senderKey("", "app", textcap.Line(n.App, maxRef))
+	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
+		return "", nil
+	}
+	thread := make([]InboxMessage, 0, min(len(n.Thread), maxThread))
+	for _, m := range n.Thread {
+		if len(thread) == maxThread {
+			break
+		}
+		thread = append(thread, InboxMessage{Out: m.Out, Sender: textcap.Line(m.Sender, maxTitle), Text: textcap.Clean(m.Text, maxThreadText)})
+	}
+	reply := int64(0)
+	if n.Reply {
+		reply = 1
+	}
+	id := ids.New("inb_")
+	err := s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindNotification), Source: "app", Sender: label, SenderKey: key,
+		Device: textcap.Line(n.Device, maxTitle), DeviceID: textcap.Line(n.DeviceID, maxRef), Ref: textcap.Line(n.Key, maxRef),
+		Title: title, Body: textcap.Clean(n.Body, maxBody), Options: "[]", Actions: jsonOf(textcap.List(n.Actions, maxActions, 60)),
+		Thread: jsonOf(thread), Color: textcap.Line(n.Color, 20), Reply: reply, Status: StatusOpen, CreatedAt: s.now().Unix(),
+	})
+	return id, err
+}
+
+func (s *Service) Post(ctx context.Context, m Message) (string, error) {
+	title := textcap.Line(m.Title, maxTitle)
+	if title == "" || (m.Kind != KindMessage && m.Kind != KindInfo) {
+		return "", ErrInvalid
+	}
+	src := m.Source
+	if src != "app" && src != "agent" {
+		src = "system"
+	}
+	sender := textcap.Line(m.Sender, maxTitle)
+	key := senderKey(m.SenderKey, src, sender)
+	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
+		return "", nil
+	}
+	id := ids.New("inb_")
+	err := s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(m.Kind), Source: src, Sender: sender, SenderKey: key, Task: textcap.Line(m.Task, maxTitle),
+		Device: textcap.Line(m.Device, maxTitle), Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
+		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(),
+	})
+	return id, err
+}
+
+func toItem(r db.InboxItem) InboxItem {
+	it := InboxItem{
+		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task, Device: r.Device,
+		DeviceID: r.DeviceID, Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
+		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0,
+		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{},
+	}
+	if it.Kind == KindQuestion {
+		it.AllowText = r.Details == "text"
+	} else {
+		it.Details = r.Details
+	}
+	_ = json.Unmarshal([]byte(r.Options), &it.Options)
+	_ = json.Unmarshal([]byte(r.Actions), &it.Actions)
+	_ = json.Unmarshal([]byte(r.Thread), &it.Thread)
+	it.CanAlways = r.GrantKey != ""
+	if r.Status == StatusPending {
+		it.Nonce = r.Nonce
+		it.NeedsYou = true
+	}
+	if it.Reply && r.AnsweredAt == 0 {
+		it.NeedsYou = true
+	}
+	return it
+}
+
+func (s *Service) List(ctx context.Context, f Filter, cursor string, limit int) ([]InboxItem, string, error) {
+	c, ok := page.Parse(cursor)
+	if !ok {
+		return nil, "", ErrInvalid
+	}
+	p := db.InboxListParams{BeforeAt: c.At, BeforeID: c.ID, Lim: int64(page.Limit(limit)) + 1}
+	switch f {
+	case FilterNeeds:
+		p.Needs = 1
+	case FilterApp, FilterAgent:
+		p.Source = string(f)
+	case FilterAll, "":
+	default:
+		return nil, "", ErrInvalid
+	}
+	if c.ID == "" {
+		p.BeforeID = "\U0010FFFF"
+	}
+	rows, err := s.q.InboxList(ctx, p)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > page.Limit(limit) {
+		rows = rows[:page.Limit(limit)]
+		last := rows[len(rows)-1]
+		next = page.Cursor{At: last.CreatedAt, ID: last.ID}.String()
+	}
+	out := make([]InboxItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toItem(r))
+	}
+	return out, next, nil
+}
+
+func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return InboxItem{}, ErrNotFound
+	}
+	if err != nil {
+		return InboxItem{}, err
+	}
+	return toItem(r), nil
+}
+
+func (s *Service) Counts(ctx context.Context) InboxCounts {
+	c, err := s.q.InboxCounts(ctx)
+	if err != nil {
+		return InboxCounts{}
+	}
+	return InboxCounts{Unread: int(c.Unread), Needs: int(c.Needs)}
+}
+
+func (s *Service) MarkRead(ctx context.Context, id string) error {
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
+}
+
+func (s *Service) MarkAllRead(ctx context.Context) error {
+	return s.q.InboxMarkAllRead(ctx, s.now().Unix())
+}
+
+func (s *Service) MarkDone(ctx context.Context, id string) error {
+	it, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if it.Status == StatusPending {
+		return ErrNotPending
+	}
+	now := s.now().Unix()
+	_, err = s.q.InboxMarkDone(ctx, db.InboxMarkDoneParams{DoneAt: now, ReadAt: now, ID: id})
+	return err
+}
+
+func (s *Service) Decide(ctx context.Context, id, nonce string, d Decision) error {
+	if d != AllowOnce && d != AllowAlways && d != Deny {
+		return ErrInvalid
+	}
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if r.Kind != string(KindApproval) {
+		return ErrInvalid
+	}
+	if d == AllowAlways && r.GrantKey == "" {
+		return ErrInvalid
+	}
+	status := StatusAllowed
+	if d == Deny {
+		status = StatusDenied
+	}
+	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: status, Answer: string(d), Now: s.now().Unix(), ID: id, Nonce: nonce})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotPending
+	}
+	if d == AllowAlways {
+		_ = s.q.InboxGrant(ctx, db.InboxGrantParams{GrantKey: r.GrantKey, Sender: r.Sender, Title: r.Title, CreatedAt: s.now().Unix()})
+	}
+	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindApproval, Decision: d})
+	return nil
+}
+
+func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if r.Kind != string(KindQuestion) {
+		return ErrInvalid
+	}
+	it := toItem(r)
+	answer = textcap.Clean(answer, maxAnswer)
+	if answer == "" || (!it.AllowText && !slices.Contains(it.Options, answer)) {
+		return ErrInvalid
+	}
+	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: StatusAnswered, Answer: answer, Now: s.now().Unix(), ID: id, Nonce: nonce})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotPending
+	}
+	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: KindQuestion, Decision: Answered, Answer: answer})
+	return nil
+}
+
+func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) {
+	s.mu.RLock()
+	cb := s.callbacks[r.Asker]
+	s.mu.RUnlock()
+	if cb == nil {
+		return
+	}
+	if err := cb.Resolved(ctx, res); err != nil {
+		s.log.Warn("inbox callback failed", "item", r.ID, "asker", r.Asker)
+	}
+}
+
+func (s *Service) Reply(ctx context.Context, id, text string) error {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	text = textcap.Clean(text, maxThreadText)
+	if r.Kind != string(KindNotification) || r.Reply != 1 || text == "" {
+		return ErrInvalid
+	}
+	d := s.devicesOrNil()
+	if d == nil {
+		return ErrUnavailable
+	}
+	if err := d.Reply(ctx, r.DeviceID, r.Ref, text); err != nil {
+		return ErrUnavailable
+	}
+	thread := []InboxMessage{}
+	_ = json.Unmarshal([]byte(r.Thread), &thread)
+	thread = append(thread, InboxMessage{Out: true, Sender: "", Text: text})
+	if len(thread) > maxThread {
+		thread = thread[len(thread)-maxThread:]
+	}
+	return s.q.InboxAppendThread(ctx, db.InboxAppendThreadParams{Thread: jsonOf(thread), Answer: text, AnsweredAt: s.now().Unix(), ID: id})
+}
+
+func (s *Service) Act(ctx context.Context, id, action string) error {
+	it, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if it.Kind != KindNotification || !slices.Contains(it.Actions, action) {
+		return ErrInvalid
+	}
+	d := s.devicesOrNil()
+	if d == nil {
+		return ErrUnavailable
+	}
+	r, err := s.q.InboxGet(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := d.Act(ctx, r.DeviceID, r.Ref, action); err != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+func (s *Service) Mute(ctx context.Context, id string) error {
+	it, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if it.Kind == KindApproval || it.Kind == KindQuestion {
+		return ErrInvalid
+	}
+	now := s.now().Unix()
+	if err := s.q.InboxMute(ctx, db.InboxMuteParams{SenderKey: it.SenderKey, Sender: it.Sender, CreatedAt: now}); err != nil {
+		return err
+	}
+	return s.q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: now, SenderKey: it.SenderKey})
+}
+
+func (s *Service) Unmute(ctx context.Context, key string) error { return s.q.InboxUnmute(ctx, key) }
+
+func (s *Service) Mutes(ctx context.Context) ([]InboxMute, error) {
+	rows, err := s.q.InboxMutes(ctx, page.MaxLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]InboxMute, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, InboxMute{SenderKey: r.SenderKey, Sender: r.Sender, CreatedAt: r.CreatedAt})
+	}
+	return out, nil
+}
+
+func (s *Service) Grants(ctx context.Context) ([]InboxGrant, error) {
+	rows, err := s.q.InboxGrants(ctx, page.MaxLimit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]InboxGrant, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, InboxGrant{Key: r.GrantKey, Sender: r.Sender, Title: r.Title, CreatedAt: r.CreatedAt})
+	}
+	return out, nil
+}
+
+func (s *Service) RevokeGrant(ctx context.Context, key string) error {
+	return s.q.InboxRevokeGrant(ctx, key)
+}
+
+func (s *Service) Sweep(ctx context.Context) int {
+	now := s.now().Unix()
+	rows, err := s.q.InboxExpired(ctx, db.InboxExpiredParams{ExpiresAt: now, Limit: 500})
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range rows {
+		if c, err := s.q.InboxExpire(ctx, db.InboxExpireParams{AnsweredAt: now, ID: r.ID}); err != nil || c != 1 {
+			continue
+		}
+		n++
+		s.resolve(ctx, r, Resolution{ItemID: r.ID, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
+	}
+	return n
+}
+
+func (s *Service) Run(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.Sweep(ctx)
+		}
+	}
+}
