@@ -8,7 +8,8 @@
   "empty.unpinned": "This build has no popcan.app signing key yet, so offers cannot be checked and are not fetched.",
   "plan.cpu": "{count, plural, one {# vCPU} other {# vCPU}}",
   "plan.disk": "{size, number} GB {kind}",
-  "plan.period": "{price} / {period}",
+  "plan.perHour": "{price} / hour",
+  "plan.perYear": "{price} / year",
   "plan.size": "{size, number} GB",
   "promo": "Promo code",
   "refresh": "Refresh"

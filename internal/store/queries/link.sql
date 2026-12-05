@@ -26,6 +26,9 @@ SELECT * FROM link_exports WHERE recipient = ? AND created_at > ?;
 -- name: LinkExportLatest :one
 SELECT created_at FROM link_exports ORDER BY created_at DESC, recipient LIMIT 1;
 
+-- name: LinkExportOldest :one
+SELECT created_at FROM link_exports ORDER BY created_at, recipient LIMIT 1;
+
 -- name: LinkExportPrune :exec
 DELETE FROM link_exports WHERE link_exports.created_at <= sqlc.arg(before) OR link_exports.recipient NOT IN (SELECT e.recipient FROM link_exports e ORDER BY e.created_at DESC, e.recipient LIMIT 4);
 

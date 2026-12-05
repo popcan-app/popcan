@@ -23,6 +23,8 @@ type fakeFetch struct {
 	stateCalls    int
 	assets        map[string][]byte
 	assetCalls    int
+	assetErr      error
+	assetGate     chan struct{}
 	since         int64
 }
 
@@ -36,10 +38,20 @@ func (f *fakeFetch) State(_ context.Context, _ string, _ sign.Signer) ([]byte, e
 	return f.state, f.err
 }
 
-func (f *fakeFetch) Asset(_ context.Context, a bundle.Asset, _ int64) ([]byte, error) {
+func (f *fakeFetch) Asset(ctx context.Context, a bundle.Asset, _ int64) ([]byte, error) {
 	f.assetCalls++
+	if f.assetGate != nil {
+		select {
+		case <-f.assetGate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.assetErr != nil {
+		return nil, f.assetErr
 	}
 	raw, ok := f.assets[a.SHA256]
 	if !ok {

@@ -92,6 +92,17 @@ func (q *Queries) LinkExportLatest(ctx context.Context) (int64, error) {
 	return created_at, err
 }
 
+const linkExportOldest = `-- name: LinkExportOldest :one
+SELECT created_at FROM link_exports ORDER BY created_at, recipient LIMIT 1
+`
+
+func (q *Queries) LinkExportOldest(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, linkExportOldest)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
 const linkExportPrune = `-- name: LinkExportPrune :exec
 DELETE FROM link_exports WHERE link_exports.created_at <= ?1 OR link_exports.recipient NOT IN (SELECT e.recipient FROM link_exports e ORDER BY e.created_at DESC, e.recipient LIMIT 4)
 `

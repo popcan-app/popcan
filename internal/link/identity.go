@@ -113,6 +113,9 @@ func (s *Service) DeleteID(ctx context.Context) error {
 	if err := s.opt.Q.LinkDocumentDelete(ctx, kindState); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	if err := s.opt.Q.LinkExportsClear(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	return nil
 }
 

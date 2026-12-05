@@ -411,3 +411,22 @@ func TestSubSwitchesOffSendNothing(t *testing.T) {
 		t.Fatalf("%d requests with every sub-switch off", got)
 	}
 }
+
+func TestIDActionsFollowTheMasterSwitchOnly(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	if err := w.svc.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	*w.sw = link.Switches{Enabled: true, Portal: w.sw.Portal}
+	before := w.rec.n.Load()
+	if _, err := w.svc.RequestExport(ctx); err != nil {
+		t.Fatalf("export with every view off: %v", err)
+	}
+	if w.rec.n.Load() == before {
+		t.Fatal("owner-started export sent nothing")
+	}
+	if _, err := w.svc.PayLink(ctx, nil); err != nil {
+		t.Fatalf("pay link with every view off: %v", err)
+	}
+}

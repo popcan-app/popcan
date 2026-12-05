@@ -15,7 +15,8 @@ export interface HostingText {
   cpu: (n: number) => string
   size: (gb: number) => string
   disk: (gb: number, kind: string) => string
-  period: (price: string, period: string) => string
+  perHour: (price: string) => string
+  perYear: (price: string) => string
   promo: string
 }
 
@@ -44,7 +45,7 @@ export function planView(p: LinkHostingPlan, locale: string, text: HostingText):
     memory: text.size(gb(p.ramMb)),
     disk: text.disk(p.diskGb, p.diskKind),
     region: p.location,
-    price: p.period === "" || p.period === "month" ? price : text.period(price, p.period),
+    price: p.period === "hour" ? text.perHour(price) : p.period === "year" ? text.perYear(price) : price,
     href: p.href,
     featured: p.badges.some((b) => FEATURED.has(b)) || undefined,
   }

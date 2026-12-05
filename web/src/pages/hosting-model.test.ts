@@ -7,7 +7,8 @@ const text: HostingText = {
   cpu: (n) => `${n} vCPU`,
   size: (gb) => `${gb} GB`,
   disk: (gb, kind) => `${gb} GB ${kind}`,
-  period: (price, period) => `${price} / ${period}`,
+  perHour: (price) => `${price} hourly`,
+  perYear: (price) => `${price} yearly`,
   promo: "Promo code",
 }
 
@@ -52,8 +53,10 @@ test("planView formats specs and price", () => {
   })
   const cases: [Partial<LinkHostingPlan>, "memory" | "price" | "featured", string | boolean | undefined][] = [
     [{ ramMb: 1536 }, "memory", "1.5 GB"],
-    [{ period: "year", priceMinor: 9900 }, "price", "€99.00 / year"],
+    [{ period: "year", priceMinor: 9900 }, "price", "€99.00 yearly"],
+    [{ period: "hour", priceMinor: 2 }, "price", "€0.02 hourly"],
     [{ period: "" }, "price", "€9.90"],
+    [{ period: "<b>fortnight</b>" }, "price", "€9.90"],
     [{ badges: ["recommended"] }, "featured", true],
     [{ badges: ["cheap"] }, "featured", undefined],
   ]

@@ -50,7 +50,20 @@ type LinkHosting struct {
 type rankedProvider struct {
 	p        LinkHostingProvider
 	sort     int
+	tier     int
+	currency string
 	cheapest int64
+}
+
+func (r *rankedProvider) offer(pl bundle.Plan, primary string) {
+	tier := 1
+	if pl.Currency == primary {
+		tier = 0
+	}
+	price := monthly(pl)
+	if tier < r.tier || tier == r.tier && (pl.Currency < r.currency || pl.Currency == r.currency && price < r.cheapest) {
+		r.tier, r.currency, r.cheapest = tier, pl.Currency, price
+	}
 }
 
 func (s *Service) Hosting(ctx context.Context, locale, sortBy string) LinkHosting {
@@ -71,26 +84,61 @@ func (s *Service) Hosting(ctx context.Context, locale, sortBy string) LinkHostin
 	if err != nil {
 		base = ""
 	}
-	ranked := make([]rankedProvider, 0, len(b.Providers))
-	for _, p := range b.Providers {
-		ranked = append(ranked, rankProvider(p, locale, base))
+	out.Providers = rank(b.Providers, locale, base, sortBy)
+	for _, p := range out.Providers {
+		out.Plans += len(p.Plans)
+	}
+	return out
+}
+
+func rank(providers []bundle.Provider, locale, base, sortBy string) []LinkHostingProvider {
+	primary := primaryCurrency(providers)
+	ranked := make([]rankedProvider, 0, len(providers))
+	for _, p := range providers {
+		ranked = append(ranked, rankProvider(p, locale, base, primary))
 	}
 	slices.SortFunc(ranked, func(a, b rankedProvider) int {
 		if sortBy == SortPrice {
-			if c := cmp.Compare(a.cheapest, b.cheapest); c != 0 {
+			if c := cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(a.currency, b.currency), cmp.Compare(a.cheapest, b.cheapest)); c != 0 {
 				return c
 			}
 		}
 		return cmp.Or(cmp.Compare(a.sort, b.sort), cmp.Compare(a.p.Slug, b.p.Slug))
 	})
+	out := make([]LinkHostingProvider, 0, len(ranked))
 	for _, r := range ranked {
-		out.Providers = append(out.Providers, r.p)
-		out.Plans += len(r.p.Plans)
+		out = append(out, r.p)
 	}
 	return out
 }
 
-func rankProvider(p bundle.Provider, locale, base string) rankedProvider {
+func primaryCurrency(providers []bundle.Provider) string {
+	count := map[string]int{}
+	for _, p := range providers {
+		for _, pl := range p.Plans {
+			count[pl.Currency]++
+		}
+	}
+	best := ""
+	for cur, n := range count {
+		if n > count[best] || n == count[best] && cur < best {
+			best = cur
+		}
+	}
+	return best
+}
+
+func monthly(pl bundle.Plan) int64 {
+	switch pl.Period {
+	case "hour":
+		return pl.PriceMinor * 730
+	case "year":
+		return pl.PriceMinor / 12
+	}
+	return pl.PriceMinor
+}
+
+func rankProvider(p bundle.Provider, locale, base, primary string) rankedProvider {
 	plans := slices.Clone(p.Plans)
 	slices.SortFunc(plans, func(a, b bundle.Plan) int {
 		return cmp.Or(cmp.Compare(a.Sort, b.Sort), cmp.Compare(a.PriceMinor, b.PriceMinor), cmp.Compare(a.ID, b.ID))
@@ -102,7 +150,7 @@ func rankProvider(p bundle.Provider, locale, base string) rankedProvider {
 	if p.Logo != nil {
 		out.Logo = AssetPath(p.Logo.SHA256)
 	}
-	r := rankedProvider{sort: p.Sort, cheapest: -1}
+	r := rankedProvider{sort: p.Sort, tier: 2, cheapest: 1 << 62}
 	for _, pl := range plans {
 		it := LinkHostingPlan{
 			ID: pl.ID, CPU: pl.CPU, RAMMB: pl.RAMMB, DiskGB: pl.DiskGB, DiskKind: pl.DiskKind, TrafficTB: pl.TrafficTB,
@@ -115,13 +163,8 @@ func rankProvider(p bundle.Provider, locale, base string) rankedProvider {
 		if !slices.Contains(out.Locations, pl.Location) {
 			out.Locations = append(out.Locations, pl.Location)
 		}
-		if r.cheapest < 0 || pl.PriceMinor < r.cheapest {
-			r.cheapest = pl.PriceMinor
-		}
+		r.offer(pl, primary)
 		out.Plans = append(out.Plans, it)
-	}
-	if r.cheapest < 0 {
-		r.cheapest = 1 << 62
 	}
 	slices.Sort(out.Locations)
 	r.p = out
