@@ -3,119 +3,29 @@ package agentdata
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/sqlview"
 )
 
-type Column struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"`
-	PK      bool   `json:"pk"`
-	NotNull bool   `json:"notNull"`
-}
+type (
+	Column = sqlview.Column
+	Index  = sqlview.Index
+	Table  = sqlview.Table
+)
 
-type Index struct {
-	Name    string   `json:"name"`
-	Columns []string `json:"columns"`
-	Unique  bool     `json:"unique"`
-}
-
-type Table struct {
-	Name    string   `json:"name"`
-	Rows    int64    `json:"rows"`
-	Columns []Column `json:"columns"`
-	Indexes []Index  `json:"indexes"`
-}
-
-func quote(id string) string { return `"` + strings.ReplaceAll(id, `"`, `""`) + `"` }
-
-func (s *Store) tableNames(ctx context.Context, o Owner, file string) ([]string, error) {
-	r, err := s.Query(ctx, o, file, "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 200", nil, ModeRead)
-	if err != nil {
-		return nil, err
+func (s *Store) querier(o Owner, file string) sqlview.Querier {
+	return func(ctx context.Context, q string, args []any) (Result, error) {
+		return s.Query(ctx, o, file, q, args, ModeRead)
 	}
-	out := make([]string, 0, len(r.Rows))
-	for _, row := range r.Rows {
-		if n, ok := row[0].(string); ok {
-			out = append(out, n)
-		}
-	}
-	return out, nil
-}
-
-func asInt(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case float64:
-		return int64(x)
-	}
-	return 0
-}
-
-func asString(v any) string {
-	s, _ := v.(string)
-	return s
 }
 
 func (s *Store) Tables(ctx context.Context, o Owner, file string) ([]Table, error) {
-	names, err := s.tableNames(ctx, o, file)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Table, 0, len(names))
-	for _, n := range names {
-		t := Table{Name: n, Columns: []Column{}, Indexes: []Index{}}
-		cols, err := s.Query(ctx, o, file, "SELECT name, type, pk, \"notnull\" FROM pragma_table_info(?)", []any{n}, ModeRead)
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range cols.Rows {
-			t.Columns = append(t.Columns, Column{Name: asString(c[0]), Type: asString(c[1]), PK: asInt(c[2]) > 0, NotNull: asInt(c[3]) > 0})
-		}
-		idx, err := s.Query(ctx, o, file, "SELECT name, \"unique\" FROM pragma_index_list(?) ORDER BY name", []any{n}, ModeRead)
-		if err != nil {
-			return nil, err
-		}
-		for _, i := range idx.Rows {
-			ix := Index{Name: asString(i[0]), Unique: asInt(i[1]) > 0, Columns: []string{}}
-			ic, err := s.Query(ctx, o, file, "SELECT name FROM pragma_index_info(?) ORDER BY seqno", []any{ix.Name}, ModeRead)
-			if err != nil {
-				return nil, err
-			}
-			for _, c := range ic.Rows {
-				ix.Columns = append(ix.Columns, asString(c[0]))
-			}
-			t.Indexes = append(t.Indexes, ix)
-		}
-		cnt, err := s.Query(ctx, o, file, "SELECT count(*) FROM "+quote(n), nil, ModeRead)
-		if err != nil {
-			return nil, err
-		}
-		if len(cnt.Rows) == 1 {
-			t.Rows = asInt(cnt.Rows[0][0])
-		}
-		out = append(out, t)
-	}
-	return out, nil
+	return sqlview.Tables(ctx, s.querier(o, file))
 }
 
 func (s *Store) Rows(ctx context.Context, o Owner, file, table string, limit, offset int) (Result, error) {
-	names, err := s.tableNames(ctx, o, file)
-	if err != nil {
-		return Result{}, err
-	}
-	found := false
-	for _, n := range names {
-		found = found || n == table
-	}
-	if !found {
-		return Result{}, ErrNotFound
-	}
-	if limit <= 0 || limit > MaxRows {
-		limit = 100
-	}
-	return s.Query(ctx, o, file, fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", quote(table), limit, max(0, offset)), nil, ModeRead)
+	return sqlview.Rows(ctx, s.querier(o, file), table, limit, offset)
 }
 
 const (
@@ -159,7 +69,7 @@ func (s *Store) KVSet(ctx context.Context, o Owner, key string, value json.RawMe
 	if err != nil {
 		return err
 	}
-	if len(r.Rows) == 1 && asInt(r.Rows[0][0])+int64(len(key)+len(value)) > MaxKVBytes {
+	if len(r.Rows) == 1 && sqlview.AsInt(r.Rows[0][0])+int64(len(key)+len(value)) > MaxKVBytes {
 		return ErrTooLarge
 	}
 	_, err = s.Exec(ctx, o, file, "INSERT INTO "+table+" (key, value, written_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, written_by = excluded.written_by, updated_at = excluded.updated_at",
@@ -183,7 +93,7 @@ func (s *Store) KVGet(ctx context.Context, o Owner, key string) (Entry, error) {
 }
 
 func entry(row []any) Entry {
-	return Entry{Key: asString(row[0]), Value: json.RawMessage(asString(row[1])), WrittenBy: asString(row[2]), UpdatedAt: asInt(row[3])}
+	return Entry{Key: sqlview.AsString(row[0]), Value: json.RawMessage(sqlview.AsString(row[1])), WrittenBy: sqlview.AsString(row[2]), UpdatedAt: sqlview.AsInt(row[3])}
 }
 
 func (s *Store) KVDelete(ctx context.Context, o Owner, key string) error {
