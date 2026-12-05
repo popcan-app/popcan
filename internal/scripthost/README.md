@@ -1,0 +1,24 @@
+# scripthost
+
+Runs TypeScript modules (skills, their tests) in goja. Every `.ts` file is transpiled on its own by esbuild's Go API (`Transform`, CommonJS, ES2017) and cached by content hash in a bounded LRU (`NewCompiler(capacity)`). A fresh goja runtime is made for every `Describe`, `Call` and `Test`, so nothing leaks between runs.
+
+## Modules
+
+- `import … from "popcan"` (and `"popcan/test"`) is the host module: `fn`, `s`, `log`, `warn`, `step`, `test`, `expect`, plus one object per host module the caller passes in `Env.Modules` (`http`, `image`, `devices`, `db`, `kv`, `widgets`, `notify`, …).
+- Relative imports (`./lib/x`, `../x`) resolve inside the given file set: `x`, `x.ts`, `x.js`, `x/index.ts`, `x.json`. Bare imports other than `popcan` fail with `ErrNotFound`; absolute paths, `..` escapes, dot segments, backslashes and NUL fail with `ErrBadPath`. Import cycles follow CommonJS semantics.
+
+## The skill shape
+
+`fn(spec, impl)` marks an export as a callable function; `spec` has `why`, `params`, `returns` (schemas built with `s.*`, which are plain JSON Schema), `needs`, `mutates`, `risk`, `timeoutMs`. `Describe` evaluates the module with every host call refused (`ErrDescribe`) and the clock frozen at the epoch, and returns `meta` plus the functions sorted by name with `needs` and `risk` sorted and deduplicated. `Call` runs one marked function with JSON params; unmarked exports and inherited names are `ErrNotFound`. `Test` runs every `test(name, f)` registered by a test file in order, at most 500, and reports each result; a timeout or internal failure stops the whole run.
+
+## Guarantees and limits (`Limits`, defaults in `DefaultLimits`)
+
+- Capabilities: a host function with `Need` runs only when `Env.Granted` holds that need, `*`, or a `prefix:*` wildcard. Catching the error in the script does not grant anything. A host function with `Mutates` runs only from a call made with `mutates = true` (the function's spec says `mutates`).
+- Time: the whole session runs under `Timeout` (30 s); the runtime is interrupted when the context ends (`ErrTimeout`). A promise that never settles is `ErrPending`.
+- Size: at most `MaxFiles` files of `MaxSourceBytes` each, `MaxHostCalls` host calls, `MaxValueBytes` for every value crossing the boundary (arguments, host results, the return value), `MaxLogLines` log lines of at most 2000 bytes, `MaxCallStack` frames.
+- Memory: goja has no heap cap, so `HeapGuard` interrupts every running runtime with `ErrTooLarge` when the process heap passes its limit (`Run` polls it; `Check` is the single step).
+- Determinism: `Date` and `Math.random` come from `Env.Now` and `Env.Rand` (frozen epoch and 0 by default).
+- Isolation: a Go panic inside a session is recovered and returned as `ErrPanic` (SEC-10).
+- Values cross the boundary only as JSON. Script output is untrusted display text (SEC-2, SEC-12): errors carry the script's message for display, never for decisions.
+
+`Validate(schema, value, max)` checks a JSON value against the JSON Schema subset `s.*` produces (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, `minLength`, `maxLength`, `minimum`, `maximum`, `maxItems`), with depth and size caps; error messages never contain input keys or values.

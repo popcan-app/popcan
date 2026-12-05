@@ -1,0 +1,251 @@
+package scripthost
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"unicode/utf8"
+)
+
+var ErrInvalid = errors.New("scripthost: value does not match schema")
+
+const (
+	maxSchemaBytes = 64 << 10
+	maxSchemaDepth = 32
+)
+
+type Schema struct {
+	Type                 any                `json:"type,omitempty"`
+	Properties           map[string]*Schema `json:"properties,omitempty"`
+	Required             []string           `json:"required,omitempty"`
+	AdditionalProperties json.RawMessage    `json:"additionalProperties,omitempty"`
+	Items                *Schema            `json:"items,omitempty"`
+	Enum                 []any              `json:"enum,omitempty"`
+	Const                any                `json:"const,omitempty"`
+	AnyOf                []*Schema          `json:"anyOf,omitempty"`
+	MinLength            *int               `json:"minLength,omitempty"`
+	MaxLength            *int               `json:"maxLength,omitempty"`
+	Minimum              *float64           `json:"minimum,omitempty"`
+	Maximum              *float64           `json:"maximum,omitempty"`
+	MaxItems             *int               `json:"maxItems,omitempty"`
+	Description          string             `json:"description,omitempty"`
+}
+
+func ParseSchema(raw []byte) (*Schema, error) {
+	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
+		return &Schema{}, nil
+	}
+	if len(raw) > maxSchemaBytes {
+		return nil, fmt.Errorf("%w: schema too large", ErrTooLarge)
+	}
+	if depth(raw) > maxSchemaDepth*3 {
+		return nil, fmt.Errorf("%w: schema too deep", ErrTooLarge)
+	}
+	var s Schema
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return nil, fmt.Errorf("%w: schema", ErrInvalid)
+	}
+	return &s, nil
+}
+
+func depth(b []byte) int {
+	d, best := 0, 0
+	inStr, esc := false, false
+	for _, c := range b {
+		switch {
+		case esc:
+			esc = false
+		case inStr && c == '\\':
+			esc = true
+		case c == '"':
+			inStr = !inStr
+		case inStr:
+		case c == '{' || c == '[':
+			d++
+			best = max(best, d)
+		case c == '}' || c == ']':
+			d--
+		}
+	}
+	return best
+}
+
+func Validate(schemaRaw, valueRaw []byte, maxValue int) error {
+	s, err := ParseSchema(schemaRaw)
+	if err != nil {
+		return err
+	}
+	if maxValue > 0 && len(valueRaw) > maxValue {
+		return fmt.Errorf("%w: value too large", ErrTooLarge)
+	}
+	if depth(valueRaw) > 64 {
+		return fmt.Errorf("%w: value too deep", ErrTooLarge)
+	}
+	var v any
+	d := json.NewDecoder(bytes.NewReader(valueRaw))
+	d.UseNumber()
+	if err := d.Decode(&v); err != nil {
+		return fmt.Errorf("%w: not JSON", ErrInvalid)
+	}
+	return s.check(v, "$", 0)
+}
+
+func typeNames(t any) []string {
+	switch x := t.(type) {
+	case string:
+		return []string{x}
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, e := range x {
+			if s, ok := e.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func kindOf(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case string:
+		return "string"
+	case json.Number:
+		if _, err := strconv.ParseInt(x.String(), 10, 64); err == nil {
+			return "integer"
+		}
+		return "number"
+	case []any:
+		return "array"
+	case map[string]any:
+		return "object"
+	}
+	return "unknown"
+}
+
+func fail(at, why string) error { return fmt.Errorf("%w: %s %s", ErrInvalid, at, why) }
+
+func (s *Schema) check(v any, at string, d int) error {
+	if s == nil {
+		return nil
+	}
+	if d > maxSchemaDepth {
+		return fmt.Errorf("%w: schema too deep", ErrTooLarge)
+	}
+	if len(s.AnyOf) > 0 {
+		ok := false
+		for _, alt := range s.AnyOf[:min(len(s.AnyOf), 16)] {
+			if alt.check(v, at, d+1) == nil {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return fail(at, "matches no alternative")
+		}
+	}
+	if names := typeNames(s.Type); len(names) > 0 {
+		k := kindOf(v)
+		if !slices.Contains(names, k) && (k != "integer" || !slices.Contains(names, "number")) {
+			return fail(at, "has the wrong type")
+		}
+	}
+	if s.Const != nil && !sameJSON(s.Const, v) {
+		return fail(at, "is not the constant")
+	}
+	if len(s.Enum) > 0 && !slices.ContainsFunc(s.Enum, func(e any) bool { return sameJSON(e, v) }) {
+		return fail(at, "is not one of the allowed values")
+	}
+	switch x := v.(type) {
+	case string:
+		n := utf8.RuneCountInString(x)
+		if s.MinLength != nil && n < *s.MinLength {
+			return fail(at, "is too short")
+		}
+		if s.MaxLength != nil && n > *s.MaxLength {
+			return fail(at, "is too long")
+		}
+	case json.Number:
+		f, err := x.Float64()
+		if err != nil || math.IsInf(f, 0) {
+			return fail(at, "is not a finite number")
+		}
+		if s.Minimum != nil && f < *s.Minimum {
+			return fail(at, "is below the minimum")
+		}
+		if s.Maximum != nil && f > *s.Maximum {
+			return fail(at, "is above the maximum")
+		}
+	case []any:
+		if s.MaxItems != nil && len(x) > *s.MaxItems {
+			return fail(at, "has too many items")
+		}
+		for i, e := range x {
+			if err := s.Items.check(e, at+"["+strconv.Itoa(i)+"]", d+1); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, r := range s.Required {
+			if _, ok := x[r]; !ok {
+				return fail(at+"."+r, "is missing")
+			}
+		}
+		var extra *Schema
+		closed := false
+		if len(s.AdditionalProperties) > 0 {
+			switch string(bytes.TrimSpace(s.AdditionalProperties)) {
+			case "false":
+				closed = true
+			case "true":
+			default:
+				extra = &Schema{}
+				if err := json.Unmarshal(s.AdditionalProperties, extra); err != nil {
+					return fmt.Errorf("%w: schema", ErrInvalid)
+				}
+			}
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			if ps, ok := s.Properties[k]; ok {
+				if err := ps.check(x[k], at+"."+k, d+1); err != nil {
+					return err
+				}
+				continue
+			}
+			if closed {
+				return fail(at, "has a property that is not allowed")
+			}
+			if err := extra.check(x[k], at+".*", d+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func sameJSON(a, b any) bool {
+	ab, err1 := json.Marshal(a)
+	bb, err2 := json.Marshal(b)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	var x, y any
+	_ = json.Unmarshal(ab, &x)
+	_ = json.Unmarshal(bb, &y)
+	xb, _ := json.Marshal(x)
+	yb, _ := json.Marshal(y)
+	return bytes.Equal(xb, yb)
+}
