@@ -95,18 +95,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /backups | backups-status, backups-list | done |
-| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | partial |
+| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | done |
 | story: NoBackups | /backups | backups-status, backups-list | done |
 | story: Loading | /backups | backups-status, backups-list | done |
-| control: BackupDeviceRow.onSelect | /backups | client | partial |
+| control: BackupDeviceRow.onSelect | /backups | backups-list | done |
 | control: BackupTable.onDelete | /backups | backups-delete | done |
 | control: BackupTable.onDownload | /backups | backups-download | done |
-| control: BackupTable.onPin |  |  | planned |
-| control: BackupTable.onRestore | /backups | backups-restore | partial |
+| control: BackupTable.onPin | /backups | backups-pin | done |
+| control: BackupTable.onRestore | /backups | backups-restore, backups-status | done |
 | control: Button.onClick | /backups | backups-create | done |
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
-| control: Switch.onCheckedChange: Back up before updates |  |  | planned |
-| control: Switch.onCheckedChange: Encrypt copies |  |  | planned |
+| control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, devices-apps-update | done |
+| control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
 
 ## Pages/Calendar
 
@@ -118,9 +118,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: NoEvents | /calendar | calendar-range, calendar-sources | done |
 | control: Button.onClick: Today | /calendar | calendar-range | done |
 | control: CalendarList.onSelect | /calendar | calendar-range, calendar-sources | done |
-| control: CalendarSourceToggles.onToggle |  |  | planned |
-| control: EventDetailDialog.onClose |  |  | planned |
-| control: EventDetailDialog.onOpenOnDevice |  |  | planned |
+| control: CalendarSourceToggles.onToggle | /calendar | calendar-sources | done |
+| control: EventDetailDialog.onClose | /calendar | client | done |
+| control: EventDetailDialog.onOpenOnDevice | /calendar | calendar-open, calendar-sync | done |
 | control: IconButton.onClick: Next | /calendar | calendar-range, calendar-sources | done |
 | control: IconButton.onClick: Previous | /calendar | calendar-range, calendar-sources | done |
 | control: MonthGrid.onDaySelect | /calendar | calendar-range, calendar-sources | done |
@@ -129,7 +129,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NowAndNext.onToggle | /calendar | client | done |
 | control: PastDeck.onSelect | /calendar | calendar-range, calendar-sources | done |
 | control: SegmentedControl.onValueChange: Calendar view | /calendar | calendar-range, calendar-sources | done |
-| control: WeekGrid.onDaySelect: Week |  |  | planned |
+| control: WeekGrid.onDaySelect: Week | /calendar | calendar-create | done |
 | control: WeekGrid.onEventSelect: Week | /calendar | calendar-range, calendar-sources | done |
 | control: YearGrid.onMonthSelect | /calendar | calendar-range, calendar-sources | done |
 
