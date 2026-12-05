@@ -37,4 +37,20 @@ func TestSettingsAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/link.news", ""); c != 204 {
 		t.Fatalf("reset: %d", c)
 	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/agent.consent", `{"value":"true"}`); c != 204 {
+		t.Fatalf("owner consent: %d", c)
+	}
+	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
+	e.Token = tok
+	for _, key := range []string{"agent.consent", "agent.deviceControl", "agent.apiKey", "sandbox.enabled"} {
+		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
+			t.Fatalf("token changed %s: %d", key, c)
+		}
+		if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/"+key, ""); c != 403 {
+			t.Fatalf("token reset %s: %d", key, c)
+		}
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"false"}`); c != 204 {
+		t.Fatalf("token put: %d", c)
+	}
 }

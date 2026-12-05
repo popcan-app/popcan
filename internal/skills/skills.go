@@ -59,10 +59,10 @@ type Function struct {
 }
 
 type TestRun struct {
-	TreeHash string                  `json:"treeHash"`
-	Results  []scripthost.TestResult `json:"results"`
-	Error    string                  `json:"error,omitempty"`
-	RanAt    int64                   `json:"ranAt"`
+	TreeHash string                   `json:"treeHash"`
+	Results  []scripthost.TestOutcome `json:"results"`
+	Error    string                   `json:"error,omitempty"`
+	RanAt    int64                    `json:"ranAt"`
 }
 
 type Skill struct {
@@ -354,7 +354,7 @@ func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
 		tr := &TestRun{TreeHash: t.TreeHash, Error: t.Error, RanAt: t.RanAt}
 		_ = json.Unmarshal([]byte(t.Results), &tr.Results)
 		if tr.Results == nil {
-			tr.Results = []scripthost.TestResult{}
+			tr.Results = []scripthost.TestOutcome{}
 		}
 		sk.Tests = tr
 	}
@@ -515,7 +515,7 @@ func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
 	if err != nil {
 		return TestRun{}, err
 	}
-	run := TestRun{TreeHash: tree, Results: []scripthost.TestResult{}, RanAt: s.now().Unix()}
+	run := TestRun{TreeHash: tree, Results: []scripthost.TestOutcome{}, RanAt: s.now().Unix()}
 	names := make([]string, 0)
 	for n := range files {
 		if strings.HasSuffix(n, ".test.ts") {

@@ -60,7 +60,7 @@ func TestRuns(t *testing.T) {
 	ctx := t.Context()
 	var mu sync.Mutex
 	var finished []string
-	svc.OnFinish(func(r runs.Run) { mu.Lock(); finished = append(finished, r.Status); mu.Unlock() })
+	svc.OnFinish(func(r runs.SkillRun) { mu.Lock(); finished = append(finished, r.Status); mu.Unlock() })
 	cases := []struct {
 		ref, status string
 	}{

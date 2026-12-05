@@ -21,8 +21,8 @@ import (
 )
 
 type Runner interface {
-	Submit(ctx context.Context, req runs.Request) (runs.Run, error)
-	Wait(ctx context.Context, id string, max time.Duration) (runs.Run, error)
+	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
+	Wait(ctx context.Context, id string, max time.Duration) (runs.SkillRun, error)
 }
 
 type Deps struct {
@@ -34,6 +34,7 @@ type Deps struct {
 	Widgets *widgets.Service
 	Data    *agentdata.Store
 	Sandbox agenttools.Sandbox
+	Notify  func(ctx context.Context, c Caller, title, body string) error
 	Wait    time.Duration
 }
 
@@ -85,6 +86,23 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Data != nil {
 		tools = append(tools, memoryTools(d)...)
+	}
+	if d.Notify != nil {
+		tools = append(tools, Tool{
+			Name: "inbox_post", Scope: "inbox.write", Mutates: true,
+			Description: "Leave a short note for the owner in the Inbox.",
+			Schema:      obj(map[string]prop{"title": str("One line", 200), "body": str("Details", 4000)}, "title"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Title string `json:"title"`
+					Body  string `json:"body"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				return Result{Text: `{"ok":true}`}, d.Notify(ctx, c, in.Title, in.Body)
+			},
+		})
 	}
 	tools = append(tools, Tool{
 		Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,

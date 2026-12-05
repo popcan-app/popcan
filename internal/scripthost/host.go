@@ -174,7 +174,7 @@ type Description struct {
 	Functions []FnSpec        `json:"functions"`
 }
 
-type TestResult struct {
+type TestOutcome struct {
 	Name   string `json:"name"`
 	OK     bool   `json:"ok"`
 	Error  string `json:"error,omitempty"`
@@ -243,8 +243,8 @@ func (h *Host) Call(ctx context.Context, files Files, entry, fn string, params j
 	return out, err
 }
 
-func (h *Host) Test(ctx context.Context, files Files, testFile string, env Env) ([]TestResult, error) {
-	var out []TestResult
+func (h *Host) Test(ctx context.Context, files Files, testFile string, env Env) ([]TestOutcome, error) {
+	var out []TestOutcome
 	err := h.session(ctx, files, env, func(s *session) error {
 		s.mutates = true
 		if _, err := s.require(testFile, ""); err != nil {
@@ -264,7 +264,7 @@ func (h *Host) Test(ctx context.Context, files Files, testFile string, env Env) 
 			}
 			start := s.env.Now()
 			_, terr := s.callPrelude("runTest", s.vm.ToValue(i))
-			r := TestResult{Name: truncate(name, 200), OK: terr == nil, Millis: s.env.Now().Sub(start).Milliseconds()}
+			r := TestOutcome{Name: truncate(name, 200), OK: terr == nil, Millis: s.env.Now().Sub(start).Milliseconds()}
 			if terr != nil {
 				if errors.Is(terr, ErrTimeout) || errors.Is(terr, ErrPanic) {
 					return terr

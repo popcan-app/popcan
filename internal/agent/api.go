@@ -10,7 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 )
 
-type Status struct {
+type AgentStatus struct {
 	Enabled     bool     `json:"enabled"`
 	Consent     bool     `json:"consent"`
 	Provider    string   `json:"provider"`
@@ -25,9 +25,9 @@ type Status struct {
 	Tools       []string `json:"tools"`
 }
 
-func (s *Service) Status(ctx context.Context) Status {
+func (s *Service) Status(ctx context.Context) AgentStatus {
 	st := s.d.Settings(ctx)
-	out := Status{Enabled: st.Enabled, Consent: st.Consent, Provider: st.Provider, Model: st.Model, KeySet: st.APIKey != "", DailyBudget: st.DailyBudget, Scopes: append([]string{}, st.Scopes...), Tools: []string{}}
+	out := AgentStatus{Enabled: st.Enabled, Consent: st.Consent, Provider: st.Provider, Model: st.Model, KeySet: st.APIKey != "", DailyBudget: st.DailyBudget, Scopes: append([]string{}, st.Scopes...), Tools: []string{}}
 	if s.d.Usage != nil {
 		out.TokensToday, _ = s.d.Usage.TokensToday(ctx)
 	}
@@ -61,7 +61,7 @@ func errHTTP(err error) error {
 
 type chatOut struct{ Body Chat }
 
-type viewOut struct{ Body View }
+type viewOut struct{ Body ChatView }
 
 type sendBody struct {
 	Text string `json:"text" minLength:"1" maxLength:"16000"`
@@ -70,8 +70,8 @@ type sendBody struct {
 func Register(s *api.Server, svc *Service) {
 	tags := []string{"Agent"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-status", Method: http.MethodGet, Path: "/api/v1/agent/status", Summary: "Whether the built-in agent can run, its model, budget and tools", Tags: tags}, "agent.read"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body Status }, error) {
-			return &struct{ Body Status }{Body: svc.Status(ctx)}, nil
+		func(ctx context.Context, _ *struct{}) (*struct{ Body AgentStatus }, error) {
+			return &struct{ Body AgentStatus }{Body: svc.Status(ctx)}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chats", Method: http.MethodGet, Path: "/api/v1/agent/chats", Summary: "Chats with the built-in agent, newest first", Tags: tags}, "agent.read"),
 		func(ctx context.Context, in *struct {

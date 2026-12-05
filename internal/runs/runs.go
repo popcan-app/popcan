@@ -38,12 +38,12 @@ const (
 	DefaultKeep    = 2000
 )
 
-type Step struct {
+type RunStep struct {
 	At    int64  `json:"at"`
 	Label string `json:"label"`
 }
 
-type Run struct {
+type SkillRun struct {
 	ID         string            `json:"id"`
 	Ref        string            `json:"ref"`
 	Skill      string            `json:"skill"`
@@ -54,7 +54,7 @@ type Run struct {
 	Device     string            `json:"device,omitempty"`
 	Display    int               `json:"display"`
 	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled"`
-	Steps      []Step            `json:"steps"`
+	Steps      []RunStep         `json:"steps"`
 	Logs       []scripthost.Line `json:"logs"`
 	Result     json.RawMessage   `json:"result,omitempty"`
 	Error      string            `json:"error,omitempty"`
@@ -85,14 +85,14 @@ type Config struct {
 
 type live struct {
 	mu     sync.Mutex
-	run    Run
+	run    SkillRun
 	req    Request
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
-func (l *live) snapshot() Run {
+func (l *live) snapshot() SkillRun {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	r := l.run
@@ -110,7 +110,7 @@ type Service struct {
 	live     map[string]*live
 	order    []string
 	queue    chan *live
-	finished []func(Run)
+	finished []func(SkillRun)
 	base     context.Context
 	stop     context.CancelFunc
 	wg       sync.WaitGroup
@@ -129,7 +129,7 @@ func New(q *db.Queries, sk Caller, now func() time.Time, cfg Config) *Service {
 	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, queue: make(chan *live, cfg.Queue)}
 }
 
-func (s *Service) OnFinish(f func(Run)) {
+func (s *Service) OnFinish(f func(SkillRun)) {
 	s.mu.Lock()
 	s.finished = append(s.finished, f)
 	s.mu.Unlock()
@@ -165,18 +165,18 @@ func (s *Service) Close() error {
 	return nil
 }
 
-func (s *Service) Submit(ctx context.Context, req Request) (Run, error) {
+func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	slug, fn, err := skills.ParseRef(req.Ref)
 	if err != nil {
-		return Run{}, err
+		return SkillRun{}, err
 	}
 	if s.base == nil {
-		return Run{}, ErrStorage
+		return SkillRun{}, ErrStorage
 	}
 	rctx, cancel := context.WithCancel(s.base)
-	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: Run{
+	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind,
-		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []Step{}, Logs: []scripthost.Line{},
+		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(),
 	}}
 	first := l.snapshot()
@@ -184,7 +184,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (Run, error) {
 	if len(s.queue) >= cap(s.queue) {
 		s.mu.Unlock()
 		cancel()
-		return Run{}, ErrQueueFull
+		return SkillRun{}, ErrQueueFull
 	}
 	s.live[first.ID] = l
 	s.order = append(s.order, first.ID)
@@ -211,7 +211,7 @@ func (s *Service) execute(l *live) {
 			Step: func(label string) {
 				l.mu.Lock()
 				if len(l.run.Steps) < MaxSteps {
-					l.run.Steps = append(l.run.Steps, Step{At: s.now().Unix(), Label: textcap.Line(label, 200)})
+					l.run.Steps = append(l.run.Steps, RunStep{At: s.now().Unix(), Label: textcap.Line(label, 200)})
 				}
 				l.mu.Unlock()
 			},
@@ -264,7 +264,7 @@ func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out js
 	return s.skills.Call(ctx, req.Caller, req.Ref, req.Params, h)
 }
 
-func (s *Service) persist(ctx context.Context, r Run) {
+func (s *Service) persist(ctx context.Context, r SkillRun) {
 	steps, _ := json.Marshal(r.Steps)
 	logs, _ := json.Marshal(r.Logs)
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
@@ -277,7 +277,7 @@ func (s *Service) persist(ctx context.Context, r Run) {
 	}
 }
 
-func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Run, error) {
+func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (SkillRun, error) {
 	s.mu.Lock()
 	l, ok := s.live[id]
 	s.mu.Unlock()
@@ -295,14 +295,14 @@ func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Run, 
 	return s.Get(ctx, id)
 }
 
-func (s *Service) Cancel(ctx context.Context, id string) (Run, error) {
+func (s *Service) Cancel(ctx context.Context, id string) (SkillRun, error) {
 	s.mu.Lock()
 	l, ok := s.live[id]
 	s.mu.Unlock()
 	if !ok {
 		r, err := s.Get(ctx, id)
 		if err != nil {
-			return Run{}, err
+			return SkillRun{}, err
 		}
 		return r, nil
 	}
@@ -316,7 +316,7 @@ func (s *Service) Cancel(ctx context.Context, id string) (Run, error) {
 	return l.snapshot(), nil
 }
 
-func (s *Service) Get(ctx context.Context, id string) (Run, error) {
+func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 	s.mu.Lock()
 	l, ok := s.live[id]
 	s.mu.Unlock()
@@ -325,19 +325,19 @@ func (s *Service) Get(ctx context.Context, id string) (Run, error) {
 	}
 	r, err := s.q.GetRun(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Run{}, ErrNotFound
+		return SkillRun{}, ErrNotFound
 	}
 	if err != nil {
-		return Run{}, ErrStorage
+		return SkillRun{}, ErrStorage
 	}
 	return fromRow(r), nil
 }
 
-func fromRow(r db.Run) Run {
-	out := Run{
+func fromRow(r db.Run) SkillRun {
+	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
 		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Steps: []Step{}, Logs: []scripthost.Line{},
+		Steps: []RunStep{}, Logs: []scripthost.Line{},
 	}
 	_ = json.Unmarshal([]byte(r.Steps), &out.Steps)
 	_ = json.Unmarshal([]byte(r.Logs), &out.Logs)
@@ -347,7 +347,7 @@ func fromRow(r db.Run) Run {
 	return out
 }
 
-func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]Run, error) {
+func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]SkillRun, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -355,7 +355,7 @@ func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]Ru
 	if err != nil {
 		return nil, ErrStorage
 	}
-	out := make([]Run, 0, len(rows))
+	out := make([]SkillRun, 0, len(rows))
 	for _, r := range rows {
 		if l, ok := s.liveRun(r.ID); ok {
 			out = append(out, l)
@@ -366,17 +366,17 @@ func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]Ru
 	return out, nil
 }
 
-func (s *Service) liveRun(id string) (Run, bool) {
+func (s *Service) liveRun(id string) (SkillRun, bool) {
 	s.mu.Lock()
 	l, ok := s.live[id]
 	s.mu.Unlock()
 	if !ok {
-		return Run{}, false
+		return SkillRun{}, false
 	}
 	return l.snapshot(), true
 }
 
-func (s *Service) Active() (running, queued []Run) {
+func (s *Service) Active() (running, queued []SkillRun) {
 	s.mu.Lock()
 	order := slices.Clone(s.order)
 	ls := make([]*live, 0, len(order))
@@ -384,7 +384,7 @@ func (s *Service) Active() (running, queued []Run) {
 		ls = append(ls, s.live[id])
 	}
 	s.mu.Unlock()
-	running, queued = []Run{}, []Run{}
+	running, queued = []SkillRun{}, []SkillRun{}
 	for _, l := range ls {
 		r := l.snapshot()
 		switch r.Status {
@@ -394,6 +394,6 @@ func (s *Service) Active() (running, queued []Run) {
 			queued = append(queued, r)
 		}
 	}
-	slices.SortStableFunc(running, func(a, b Run) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortStableFunc(running, func(a, b SkillRun) int { return strings.Compare(a.ID, b.ID) })
 	return running, queued
 }

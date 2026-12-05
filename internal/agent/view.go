@@ -17,24 +17,24 @@ const (
 	maxSummaryText = 160
 )
 
-type ToolItem struct {
+type ChatToolCall struct {
 	Name    string          `json:"name"`
 	Status  string          `json:"status" enum:"ok,error,running"`
 	Summary string          `json:"summary,omitempty"`
 	Args    json.RawMessage `json:"args,omitempty"`
 }
 
-type Item struct {
-	ID   string    `json:"id"`
-	Role string    `json:"role" enum:"you,agent,tool"`
-	Text string    `json:"text,omitempty"`
-	Tool *ToolItem `json:"tool,omitempty"`
-	At   int64     `json:"at"`
+type ChatItem struct {
+	ID   string        `json:"id"`
+	Role string        `json:"role" enum:"you,agent,tool"`
+	Text string        `json:"text,omitempty"`
+	Tool *ChatToolCall `json:"tool,omitempty"`
+	At   int64         `json:"at"`
 }
 
-type View struct {
-	Chat  Chat   `json:"chat"`
-	Items []Item `json:"items"`
+type ChatView struct {
+	Chat  Chat       `json:"chat"`
+	Items []ChatItem `json:"items"`
 }
 
 func summarize(b Block) string {
@@ -66,16 +66,16 @@ func capArgs(in json.RawMessage) json.RawMessage {
 	return b
 }
 
-func (s *Service) View(ctx context.Context, id string) (View, error) {
+func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 	chat, err := s.Get(ctx, id)
 	if err != nil {
-		return View{}, err
+		return ChatView{}, err
 	}
 	rows, err := s.d.Q.ListAgentMessages(ctx, id)
 	if err != nil {
-		return View{}, ErrStorage
+		return ChatView{}, ErrStorage
 	}
-	items := []Item{}
+	items := []ChatItem{}
 	tools := map[string]int{}
 	for _, r := range rows {
 		var blocks []Block
@@ -90,10 +90,10 @@ func (s *Service) View(ctx context.Context, id string) (View, error) {
 				if r.Role == "user" {
 					role = "you"
 				}
-				items = append(items, Item{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
+				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:
 				tools[b.ID] = len(items)
-				items = append(items, Item{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ToolItem{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
+				items = append(items, ChatItem{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ChatToolCall{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
 			case b.Type == BlockToolResult:
 				if at, ok := tools[b.ToolUseID]; ok {
 					t := items[at].Tool
@@ -112,7 +112,7 @@ func (s *Service) View(ctx context.Context, id string) (View, error) {
 			}
 		}
 	}
-	return View{Chat: chat, Items: items}, nil
+	return ChatView{Chat: chat, Items: items}, nil
 }
 
 func (s *Service) Contribute(_ context.Context, st *shell.Status) {

@@ -3,5 +3,8 @@ package app
 import "context"
 
 func (a *App) wire(ctx context.Context) error {
-	return a.wireSurfaces(ctx)
+	if err := a.wireSurfaces(ctx); err != nil {
+		return err
+	}
+	return a.wireAgent(ctx)
 }

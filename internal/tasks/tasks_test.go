@@ -22,21 +22,21 @@ import (
 type fakeRuns struct {
 	mu      sync.Mutex
 	got     []runs.Request
-	running []runs.Run
+	running []runs.SkillRun
 	full    bool
 }
 
-func (f *fakeRuns) Submit(_ context.Context, r runs.Request) (runs.Run, error) {
+func (f *fakeRuns) Submit(_ context.Context, r runs.Request) (runs.SkillRun, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.full {
-		return runs.Run{}, runs.ErrQueueFull
+		return runs.SkillRun{}, runs.ErrQueueFull
 	}
 	f.got = append(f.got, r)
-	return runs.Run{ID: "run_" + r.TaskID}, nil
+	return runs.SkillRun{ID: "run_" + r.TaskID}, nil
 }
 
-func (f *fakeRuns) Active() ([]runs.Run, []runs.Run) {
+func (f *fakeRuns) Active() ([]runs.SkillRun, []runs.SkillRun) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.running, nil
@@ -151,7 +151,7 @@ func TestOverlapQueueAndEvents(t *testing.T) {
 	if n := svc.Fire(ctx, "not-an-event"); n != 0 {
 		t.Fatal(n)
 	}
-	fr.running = []runs.Run{{ID: "run_x", TaskID: task.ID}}
+	fr.running = []runs.SkillRun{{ID: "run_x", TaskID: task.ID}}
 	svc.Fire(ctx, "apk-installed")
 	if len(fr.got) != 1 {
 		t.Fatal("overlapping run submitted")
@@ -206,7 +206,7 @@ func TestUnapprovedFunctionNeverRunsOnSchedule(t *testing.T) {
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })
 	svc := tasks.New(e.Store.Q, rs, c.now, time.UTC)
-	rs.OnFinish(func(r runs.Run) { svc.Report(context.WithoutCancel(t.Context()), r.TaskID, r.ID, r.Status) })
+	rs.OnFinish(func(r runs.SkillRun) { svc.Report(context.WithoutCancel(t.Context()), r.TaskID, r.ID, r.Status) })
 	tasks.Register(e.API, svc)
 	e.Start()
 	e.Owner()

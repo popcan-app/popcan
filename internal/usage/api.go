@@ -14,7 +14,7 @@ func Register(s *api.Server, svc *Service, budget func(context.Context) int64) {
 		func(ctx context.Context, in *struct {
 			Days int `query:"days" minimum:"0" maximum:"90"`
 		},
-		) (*struct{ Body Report }, error) {
+		) (*struct{ Body UsageReport }, error) {
 			var b int64
 			if budget != nil {
 				b = budget(ctx)
@@ -23,6 +23,6 @@ func Register(s *api.Server, svc *Service, budget func(context.Context) int64) {
 			if err != nil {
 				return nil, huma.Error500InternalServerError("storage failure")
 			}
-			return &struct{ Body Report }{Body: r}, nil
+			return &struct{ Body UsageReport }{Body: r}, nil
 		})
 }

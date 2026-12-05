@@ -7,3 +7,8 @@ Databases that skills, tasks and agents keep (the Agent data page). Each owner (
 - `KVSet/KVGet/KVDelete/KVList` keep JSON values (≤ 64 KiB each, ≤ 256 KiB per owner) in the `kv` table of the `kv` file, or the `memory` table of the `memory` file for the agent; every entry records who wrote it and when.
 - `Tables`, `Rows` and `Owners` back the browse view; `Rows` accepts only table names that exist. `Reset` deletes an owner's files.
 - Errors carry no SQL, values or names.
+- Policies (`agentdata_policies`, set by the owner only): `ownerWrites` off makes every statement of that owner read-only, `ownerSchema` off allows data changes but no schema changes; the cap applies inside `Exec` and `Query`, whatever mode the caller asked for. The KV table is still created when missing. `othersRead` is stored for when skills may read other owners' data; no such path exists yet.
+
+## API
+
+`data.read`: `agentdata-owners`, `agentdata-tables`, `agentdata-rows`, `agentdata-query` (always `ModeRead`, so the SQL view can never change anything), `agentdata-policy`. `data.write` and the owner's session: `agentdata-policy-set`, `agentdata-reset`.
