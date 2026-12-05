@@ -14,5 +14,7 @@
   "contacts.picked": "{count, plural, one {# contact} other {# contacts}}",
   "contacts.edit": "Change",
   "contacts.unsupported": "This device image cannot limit contacts per app",
-  "storage.clearDataConfirm": "Clear data? Click again"
+  "storage.clearDataConfirm": "Clear data? Click again",
+  "action.updateNone": "No newer version in your update sources",
+  "action.updateFailed": "The update did not install ({code})"
 }

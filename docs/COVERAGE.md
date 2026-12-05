@@ -65,7 +65,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ActionTile.onClick: Force stop | /apps/:package | devices-apps-stop, devices-apps-running | done |
 | control: ActionTile.onClick: Open | /apps/:package | devices-apps-launch | done |
 | control: ActionTile.onClick: Uninstall | /apps/:package | devices-packages-uninstall | done |
-| control: ActionTile.onClick: Update |  |  | planned |
+| control: ActionTile.onClick: Update | /apps/:package | apps-updates, devices-apps-update | done |
 | control: AppDetail.onSelect | /apps/:package | devices-packages-list | done |
 | control: AppListItem.onClick | /apps/:package | devices-packages-list | done |
 | control: Apps.onSelect | /apps/:package | devices-packages-list | done |
@@ -75,19 +75,19 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
 | control: Button.onClick: Routing |  |  | planned |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
-| control: DeviceChip.onClick |  |  | planned |
+| control: DeviceChip.onClick | /apps/:package | client | done |
 | control: ExitPicker.onValueChange |  |  | planned |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
-| control: LevelSelect.onValueChange |  |  | planned |
-| control: PermissionRow.onLevelChange |  |  | planned |
-| control: SegmentedControl.onValueChange: Battery |  |  | planned |
+| control: LevelSelect.onValueChange |  |  | todo-external |
+| control: PermissionRow.onLevelChange |  |  | todo-external |
+| control: SegmentedControl.onValueChange: Battery |  |  | todo-external |
 | control: SegmentedControl.onValueChange: Phone | /apps/:package | devices-list | done |
 | control: Select.onValueChange | /apps/:package | devices-apps-contacts, devices-apps-contacts-set, contacts-list | done |
 | control: Switch.onCheckedChange | /apps/:package | devices-apps-policy, devices-apps-policy-set | done |
-| control: Switch.onCheckedChange: Background data |  |  | planned |
-| control: Switch.onCheckedChange: Display over other apps |  |  | planned |
-| control: Switch.onCheckedChange: Install unknown apps |  |  | planned |
-| control: Switch.onCheckedChange: Open supported links |  |  | planned |
+| control: Switch.onCheckedChange: Background data |  |  | todo-external |
+| control: Switch.onCheckedChange: Display over other apps |  |  | todo-external |
+| control: Switch.onCheckedChange: Install unknown apps |  |  | todo-external |
+| control: Switch.onCheckedChange: Open supported links |  |  | todo-external |
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
 
 ## Pages/Backups
@@ -180,36 +180,36 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /devices/:id | devices-list, devices-get, devices-displays-list | partial |
+| story: Default | /devices/:id | devices-list, devices-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage | done |
 | story: Asleep | /devices/:id | devices-list, devices-start | done |
-| control: Button.onClick: Take over |  |  | planned |
-| control: CameraInputCard.onCameraChange |  |  | planned |
-| control: CameraInputCard.onChooseFile |  |  | planned |
-| control: CameraInputCard.onModeChange |  |  | planned |
-| control: CameraInputCard.onStart |  |  | planned |
-| control: CameraInputCard.onStop |  |  | planned |
-| control: DeviceDetails.onKeyboardModeChange |  |  | planned |
-| control: DeviceInspector.onControlChange |  |  | planned |
-| control: DeviceInspector.onKeyboardModeChange |  |  | planned |
-| control: DeviceInspector.onModeChange |  |  | planned |
+| control: Button.onClick: Take over | /devices/:id | slots-action | done |
+| control: CameraInputCard.onCameraChange | /devices/:id | devices-prefs-update | done |
+| control: CameraInputCard.onChooseFile | /devices/:id | client | done |
+| control: CameraInputCard.onModeChange | /devices/:id | devices-prefs-update | done |
+| control: CameraInputCard.onStart | /devices/:id | devices-camera-set | done |
+| control: CameraInputCard.onStop | /devices/:id | devices-camera-set | done |
+| control: DeviceDetails.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
+| control: DeviceInspector.onControlChange | /devices/:id | slots-action | done |
+| control: DeviceInspector.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
+| control: DeviceInspector.onModeChange | /devices/:id | devices-prefs-update | done |
 | control: DropdownMenuItem.onSelect | /devices/:id | devices-settings, devices-state, devices-screenshot, devices-restart, devices-delete, devices-displays-create | done |
 | control: IconButton.onClick: Power | /devices/:id | devices-start, devices-stop | done |
 | control: IconButton.onClick: Take snapshot | /devices/:id | devices-snapshots-create | done |
 | control: LauncherGrid.onOpen | /devices/:id | devices-apps-launch | done |
-| control: LauncherGrid.onStop |  |  | planned |
+| control: LauncherGrid.onStop | /devices/:id | devices-apps-stop | done |
 | control: LauncherGrid.onUninstall | /devices/:id | devices-packages-uninstall | done |
 | control: SegmentedControl.onValueChange: Device | /devices/:id | devices-list | done |
 | control: StageControls.onBack | /devices/:id | client | done |
 | control: StageControls.onHome | /devices/:id | client | done |
-| control: StageControls.onKeyboardModeChange |  |  | planned |
+| control: StageControls.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
 | control: StageControls.onPower | /devices/:id | client | done |
 | control: StageControls.onRecents | /devices/:id | client | done |
 | control: StageControls.onRotate | /devices/:id | devices-state, devices-settings | done |
 | control: StageControls.onScreenshot | /devices/:id | devices-screenshot | done |
-| control: StageControls.onSoundChange |  |  | planned |
+| control: StageControls.onSoundChange |  |  | todo-external |
 | control: StageOverlay.onWake | /devices/:id | devices-start | done |
-| control: SwitchRow.onCheckedChange: Forward notifications |  |  | planned |
-| control: SwitchRow.onCheckedChange: Location |  |  | planned |
+| control: SwitchRow.onCheckedChange: Forward notifications | /devices/:id | devices-prefs-update | done |
+| control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
 
 ## Pages/Files
 
