@@ -79,4 +79,10 @@ var Builtin = []Def{
 	{Key: "mail.agentSend", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "mail", Owner: true},
 	{Key: "mail.agentCodes", Kind: Bool, Default: "false", Group: "mail", Owner: true},
 	{Key: "mail.agentMailboxes", Kind: String, Default: "", Group: "mail", Owner: true},
+	{Key: "numbers.agentsReadSms", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "everything"}, Group: "numbers", Owner: true},
+	{Key: "numbers.agentsSendSms", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "numbers", Owner: true},
+	{Key: "numbers.signupLine", Kind: String, Default: "", Group: "numbers", Owner: true},
+	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
+	{Key: "numbers.stopAtCents", Kind: Int, Default: "0", Min: 0, Max: 100_000_000, Group: "numbers", Owner: true},
+	{Key: "numbers.stopAtMessages", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "numbers", Owner: true},
 }

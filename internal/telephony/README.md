@@ -1,8 +1,8 @@
 # telephony
 
-The contract between Numbers and a phone-number provider: `Provider` lists the account's numbers, sends one SMS and turns one inbound webhook request into events; a provider that can list received messages also implements `Poller`, so a server without a public URL still receives SMS. Implementations: `zadarma`, `twilio`, `telnyx`. The conformance suite is `telephonytest`.
+The contract between Numbers and a phone-number provider: `Provider` lists the account's numbers, sends one SMS and turns one inbound webhook request into events; a provider that can list received messages also implements `Poller`, so a server without a public URL still receives SMS. Implementations: `zadarma`, `twilio`, `telnyx`, `vonage`, `plivo`. The conformance suite is `telephonytest`.
 
-Calls are part of the model but not built: `Event` carries either a `Message` or a `Call` (direction, status, duration), and `CapVoice` marks numbers that can take calls, so a later call adapter (provider call webhooks, or a SIP endpoint) adds events without changing the store or the panel.
+Optional interfaces: `CallLister` lists the account's call records (read-only history; no adapter places, answers or records calls), `Releaser` gives a number back to the provider, `Accountant` reports the balance and, where the provider has it, this month's spend. `Event` carries either a `Message` or a `Call` (direction, status, duration), and `CapVoice` marks numbers that can take calls.
 
 ## What an implementation must do
 
@@ -11,7 +11,12 @@ Calls are part of the model but not built: `Event` carries either a `Message` or
 - `Send` refuses before any network call (`ErrInvalid`) a recipient that is not an E.164 number, an empty text or one over 1600 runes.
 - `Webhook` authenticates the request with the provider's signature scheme before reading anything from it; an unsigned, tampered, wrongly keyed or (for timestamped schemes) stale request is `ErrSignature` and yields no events. Text is capped at 1600 runes through `textcap`, numbers go through `Normalize`, at most 50 events per request. Events that are not inbound messages are acknowledged and dropped. The `Reply` is what the provider expects (TwiML for Twilio, an echo for Zadarma's URL check).
 - `Poll` returns inbound messages to one number received at or after `since`, oldest first; the caller deduplicates by `RemoteID`.
+- `Send` reports the price in `Message.Cost` when the provider returns one (`Money` holds micro-units and an ISO 4217 code, or an empty code when the provider does not say), else zero.
+- `Calls` returns at most 500 calls started at or after `since`, oldest first, numbers normalized; the caller deduplicates by `RemoteID`.
+- `Release` refuses (`ErrInvalid`) a number that is not E.164 before any network call.
 - Errors: `ErrAuth` (401/403 or missing credentials), `ErrConnect`, `ErrRejected` (other 4xx), `ErrProvider` (5xx, unreadable responses); they carry no provider text (SEC-3, MOD-6). Responses are read up to 2 MiB.
+
+`ParseMoney` reads a provider's decimal amount (sign dropped, at most 6 decimals kept, at most 10^12) and `Currency` keeps a 3-letter code or nothing.
 
 `Normalize` turns a phone number into `+` and 3–15 digits (short codes of up to 6 digits stay without `+`), or an alphanumeric sender id into at most 32 letters, digits, spaces and `-.&`; anything else is empty.
 

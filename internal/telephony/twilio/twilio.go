@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +78,7 @@ func (p *Provider) do(ctx context.Context, cred telephony.Credentials, method, p
 	if err := telephony.StatusErr(code); err != nil {
 		return err
 	}
-	if json.Unmarshal(body, out) != nil {
+	if out != nil && json.Unmarshal(body, out) != nil {
 		return telephony.ErrProvider
 	}
 	return nil
@@ -117,12 +118,14 @@ func (p *Provider) Numbers(ctx context.Context, cred telephony.Credentials) ([]t
 }
 
 type message struct {
-	SID       string `json:"sid"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-	Body      string `json:"body"`
-	Direction string `json:"direction"`
-	DateSent  string `json:"date_sent"`
+	SID       string  `json:"sid"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	Body      string  `json:"body"`
+	Direction string  `json:"direction"`
+	DateSent  string  `json:"date_sent"`
+	Price     *string `json:"price"`
+	PriceUnit string  `json:"price_unit"`
 }
 
 func parseDate(s string, fallback time.Time) time.Time {
@@ -142,7 +145,119 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	if err := p.do(ctx, cred, http.MethodPost, p.accountPath(cred)+"/Messages.json", url.Values{"From": {from}, "To": {to}, "Body": {text}}, &out); err != nil {
 		return telephony.Message{}, err
 	}
-	return telephony.Message{RemoteID: textcap.Line(out.SID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}, nil
+	m := telephony.Message{RemoteID: textcap.Line(out.SID, 64), From: from, To: to, Text: text, At: time.Now(), Direction: telephony.Out}
+	if out.Price != nil {
+		if c, ok := telephony.ParseMoney(*out.Price, out.PriceUnit); ok {
+			m.Cost = c
+		}
+	}
+	return m, nil
+}
+
+type call struct {
+	SID       string `json:"sid"`
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Status    string `json:"status"`
+	StartTime string `json:"start_time"`
+	Created   string `json:"date_created"`
+	Duration  string `json:"duration"`
+	Direction string `json:"direction"`
+}
+
+func callStatus(s string) telephony.CallStatus {
+	switch s {
+	case "completed":
+		return telephony.CallCompleted
+	case "in-progress":
+		return telephony.CallAnswered
+	case "busy":
+		return telephony.CallBusy
+	case "failed":
+		return telephony.CallFailed
+	case "no-answer", "canceled":
+		return telephony.CallMissed
+	}
+	return telephony.CallRinging
+}
+
+func (p *Provider) Calls(ctx context.Context, cred telephony.Credentials, since, now time.Time) ([]telephony.Call, error) {
+	q := url.Values{"PageSize": {"100"}, "StartTime>": {since.UTC().Format("2006-01-02")}}
+	uri := p.accountPath(cred) + "/Calls.json?" + q.Encode()
+	var all []telephony.Call
+	for range maxPages {
+		var out struct {
+			Calls       []call  `json:"calls"`
+			NextPageURI *string `json:"next_page_uri"`
+		}
+		if err := p.do(ctx, cred, http.MethodGet, uri, nil, &out); err != nil {
+			return nil, err
+		}
+		for _, c := range out.Calls {
+			if c.SID == "" {
+				continue
+			}
+			at := parseDate(c.StartTime, parseDate(c.Created, now))
+			if at.Before(since) {
+				continue
+			}
+			dir := telephony.In
+			if strings.HasPrefix(c.Direction, "outbound") {
+				dir = telephony.Out
+			}
+			secs, _ := strconv.Atoi(c.Duration)
+			all = append(all, telephony.Call{
+				RemoteID: textcap.Line(c.SID, 64), From: telephony.Normalize(c.From), To: telephony.Normalize(c.To), At: at,
+				Duration: time.Duration(min(max(secs, 0), 86400)) * time.Second, Direction: dir, Status: callStatus(c.Status),
+			})
+		}
+		if out.NextPageURI == nil || *out.NextPageURI == "" || !strings.HasPrefix(*out.NextPageURI, "/2010-04-01/Accounts/"+cred.Account+"/") {
+			break
+		}
+		uri = *out.NextPageURI
+	}
+	return telephony.SortCalls(all), nil
+}
+
+func (p *Provider) Balance(ctx context.Context, cred telephony.Credentials, _ time.Time) (telephony.Balance, error) {
+	var bal struct {
+		Balance  string `json:"balance"`
+		Currency string `json:"currency"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, p.accountPath(cred)+"/Balance.json", nil, &bal); err != nil {
+		return telephony.Balance{}, err
+	}
+	b, ok := telephony.ParseMoney(bal.Balance, bal.Currency)
+	if !ok {
+		return telephony.Balance{}, telephony.ErrProvider
+	}
+	out := telephony.Balance{Balance: b}
+	var use struct {
+		Records []struct {
+			Price     string `json:"price"`
+			PriceUnit string `json:"price_unit"`
+		} `json:"usage_records"`
+	}
+	if err := p.do(ctx, cred, http.MethodGet, p.accountPath(cred)+"/Usage/Records/ThisMonth.json?Category=totalprice", nil, &use); err == nil && len(use.Records) > 0 {
+		if m, ok := telephony.ParseMoney(use.Records[0].Price, use.Records[0].PriceUnit); ok {
+			out.MonthSpend, out.HasSpend = m, true
+		}
+	}
+	return out, nil
+}
+
+func validPN(s string) bool {
+	if len(s) != 34 || !strings.HasPrefix(s, "PN") {
+		return false
+	}
+	return validSID("AC" + s[2:])
+}
+
+func (p *Provider) Release(ctx context.Context, cred telephony.Credentials, n telephony.Number) error {
+	if !strings.HasPrefix(telephony.Normalize(n.Number), "+") || !validPN(n.RemoteID) {
+		return telephony.ErrInvalid
+	}
+	return p.do(ctx, cred, http.MethodDelete, p.accountPath(cred)+"/IncomingPhoneNumbers/"+n.RemoteID+".json", nil, nil)
 }
 
 func (p *Provider) Poll(ctx context.Context, cred telephony.Credentials, number string, since time.Time) ([]telephony.Message, error) {

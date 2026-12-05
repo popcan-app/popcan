@@ -18,8 +18,10 @@ import (
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/smtpin"
 	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/telephony/plivo"
 	"github.com/popcan-app/popcan/internal/telephony/telnyx"
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
+	"github.com/popcan-app/popcan/internal/telephony/vonage"
 	"github.com/popcan-app/popcan/internal/telephony/zadarma"
 )
 
@@ -46,9 +48,10 @@ func (a *App) wireComms(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Codes.Run(ctx, time.Minute) })
 
 	a.Surfaces.Numbers = numbers.New(numbers.Options{
-		Store: a.Store, Secrets: sec, Now: time.Now, Log: a.Log,
-		Providers: []telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil)},
+		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
+		Providers: []telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)},
 	})
+	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["sip"] = a.Surfaces.Numbers.Unread(ctx) }))
