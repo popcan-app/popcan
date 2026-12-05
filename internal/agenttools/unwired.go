@@ -2,6 +2,7 @@ package agenttools
 
 import (
 	"context"
+	"net/url"
 	"strings"
 )
 
@@ -19,6 +20,13 @@ func WebContentOr(w WebContent) WebContent {
 		return unavailable{}
 	}
 	return w
+}
+
+func LogsOr(l Logs) Logs {
+	if l == nil {
+		return unavailable{}
+	}
+	return l
 }
 
 func SandboxOr(s Sandbox) Sandbox {
@@ -58,6 +66,18 @@ func (unavailable) Page(context.Context, string, int, PageOptions) (Page, error)
 	return Page{}, ErrUnavailable
 }
 
+func (unavailable) Pages(context.Context, string, *int) ([]WebPage, error) {
+	return nil, ErrUnavailable
+}
+
+func (unavailable) Navigate(context.Context, string, int, string, string) (Navigation, error) {
+	return Navigation{}, ErrUnavailable
+}
+
+func (unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
+	return LogResult{}, ErrUnavailable
+}
+
 func (unavailable) Exec(context.Context, ExecRequest) (ExecResult, error) {
 	return ExecResult{}, ErrUnavailable
 }
@@ -78,6 +98,25 @@ func ValidPackage(pkg string) bool {
 		}
 	}
 	return true
+}
+
+func ValidNavigateURL(raw string) bool {
+	if raw == "about:blank" {
+		return true
+	}
+	if raw == "" || len(raw) > 2048 {
+		return false
+	}
+	for i := range len(raw) {
+		if c := raw[i]; c <= ' ' || c >= 0x7f || c == '\\' {
+			return false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	return strings.HasPrefix(raw[len(u.Scheme):], "://")
 }
 
 func ValidDeviceID(id string) bool {
