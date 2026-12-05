@@ -1,0 +1,629 @@
+package skills
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/agenttools/terminal"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+const MaxRequestsPerRun = 50
+
+var errArgs = fmt.Errorf("%w: bad arguments", scripthost.ErrScript)
+
+func str(args []any, i int) (string, error) {
+	if i >= len(args) {
+		return "", errArgs
+	}
+	s, ok := args[i].(string)
+	if !ok {
+		return "", errArgs
+	}
+	return s, nil
+}
+
+func optStr(args []any, i int) string {
+	if i >= len(args) {
+		return ""
+	}
+	s, _ := args[i].(string)
+	return s
+}
+
+func num(args []any, i int) (int, error) {
+	if i >= len(args) {
+		return 0, errArgs
+	}
+	f, ok := args[i].(float64)
+	if !ok || f != float64(int(f)) || f < -1e9 || f > 1e9 {
+		return 0, errArgs
+	}
+	return int(f), nil
+}
+
+func optNum(args []any, i int) int {
+	n, _ := num(args, i)
+	return n
+}
+
+func into(args []any, i int, v any) error {
+	if i >= len(args) {
+		return errArgs
+	}
+	b, err := json.Marshal(args[i])
+	if err != nil || json.Unmarshal(b, v) != nil {
+		return errArgs
+	}
+	return nil
+}
+
+func toolErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	for _, k := range []error{scripthost.ErrScript, scripthost.ErrCapability, scripthost.ErrTooLarge, scripthost.ErrTimeout} {
+		if errors.Is(err, k) {
+			return err
+		}
+	}
+	for _, k := range []error{
+		agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge,
+		agentdata.ErrDenied, agentdata.ErrInvalid, agentdata.ErrNotFound, agentdata.ErrTooLarge, widgets.ErrForbidden, widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrTooMany,
+	} {
+		if errors.Is(err, k) {
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
+		}
+	}
+	return fmt.Errorf("%w: host call failed", scripthost.ErrScript)
+}
+
+func appGranted(granted []string, pkg string) bool {
+	return slices.Contains(granted, "apps:"+pkg) || slices.Contains(granted, "apps:*") || slices.Contains(granted, "*")
+}
+
+func encodeImage(img agenttools.Image) map[string]any {
+	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}
+}
+
+func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string) scripthost.Module {
+	d = agenttools.DevicesOr(d)
+	wc = agenttools.WebContentOr(wc)
+	read := func(f func(ctx context.Context, args []any) (any, error)) scripthost.Func {
+		return scripthost.Func{Need: "devices", Call: func(ctx context.Context, a []any) (any, error) { v, err := f(ctx, a); return v, toolErr(err) }}
+	}
+	act := func(f func(ctx context.Context, args []any) error) scripthost.Func {
+		return scripthost.Func{Need: "devices.control", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) { return nil, toolErr(f(ctx, a)) }}
+	}
+	return scripthost.Module{
+		"list": read(func(ctx context.Context, _ []any) (any, error) { return d.List(ctx) }),
+		"screenshot": read(func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			img, err := d.Screenshot(ctx, id, optNum(a, 1))
+			if err != nil {
+				return nil, err
+			}
+			return encodeImage(img), nil
+		}),
+		"tree": read(func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			return d.UITree(ctx, id, optNum(a, 1))
+		}),
+		"apps": read(func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			return d.Apps(ctx, id)
+		}),
+		"tap": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			return d.Tap(ctx, id, optNum(a, 1), optNum(a, 2), optNum(a, 3))
+		}),
+		"swipe": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			return d.Swipe(ctx, id, optNum(a, 1), optNum(a, 2), optNum(a, 3), optNum(a, 4), optNum(a, 5), optNum(a, 6))
+		}),
+		"key": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			key, err := str(a, 2)
+			if err != nil {
+				return err
+			}
+			return d.Key(ctx, id, optNum(a, 1), key)
+		}),
+		"text": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			text, err := str(a, 2)
+			if err != nil || len(text) > 4096 {
+				return errArgs
+			}
+			return d.Text(ctx, id, optNum(a, 1), text)
+		}),
+		"act": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			var sel agenttools.Selector
+			var ac agenttools.Action
+			if err := into(a, 2, &sel); err != nil {
+				return err
+			}
+			if err := into(a, 3, &ac); err != nil {
+				return err
+			}
+			return d.Act(ctx, id, optNum(a, 1), sel, ac)
+		}),
+		"launch": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			pkg, err := str(a, 2)
+			if err != nil || !agenttools.ValidPackage(pkg) {
+				return errArgs
+			}
+			if !appGranted(granted, pkg) {
+				return fmt.Errorf("%w: needs apps:%s", scripthost.ErrCapability, pkg)
+			}
+			return d.LaunchApp(ctx, id, optNum(a, 1), pkg)
+		}),
+		"stop": act(func(ctx context.Context, a []any) error {
+			id, err := str(a, 0)
+			if err != nil {
+				return err
+			}
+			pkg, err := str(a, 1)
+			if err != nil || !agenttools.ValidPackage(pkg) {
+				return errArgs
+			}
+			if !appGranted(granted, pkg) {
+				return fmt.Errorf("%w: needs apps:%s", scripthost.ErrCapability, pkg)
+			}
+			return d.StopApp(ctx, id, pkg)
+		}),
+		"shell": {Need: "devices.shell", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			cmd, err := str(a, 1)
+			if err != nil {
+				return nil, err
+			}
+			var args map[string]string
+			if len(a) > 2 {
+				if err := into(a, 2, &args); err != nil {
+					return nil, err
+				}
+			}
+			res, err := terminal.Run(ctx, d, id, cmd, args, false)
+			return res, toolErr(err)
+		}},
+		"page": {Need: "web", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			p, err := wc.Page(ctx, id, optNum(a, 1), agenttools.PageOptions{Format: optStr(a, 2), MaxBytes: 1 << 20})
+			return p, toolErr(err)
+		}},
+	}
+}
+
+type httpDoer interface {
+	Do(ctx context.Context, req fetch.Request) (fetch.Response, error)
+}
+
+func httpModule(c httpDoer) scripthost.Module {
+	var count atomic.Int32
+	return scripthost.Module{
+		"fetch": {Need: "net", Call: func(ctx context.Context, a []any) (any, error) {
+			if count.Add(1) > MaxRequestsPerRun {
+				return nil, fmt.Errorf("%w: requests per run", scripthost.ErrTooLarge)
+			}
+			url, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			var opts fetch.Request
+			if len(a) > 1 && a[1] != nil {
+				if err := into(a, 1, &opts); err != nil {
+					return nil, err
+				}
+			}
+			opts.URL = url
+			res, err := c.Do(ctx, opts)
+			return res, toolErr(err)
+		}},
+	}
+}
+
+func decodeB64Image(args []any, i int) (agenttools.Image, error) {
+	s, err := str(args, i)
+	if err != nil {
+		return agenttools.Image{}, err
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return agenttools.Image{}, errArgs
+	}
+	return agenttools.Image{Data: b}, nil
+}
+
+func imageModule() scripthost.Module {
+	op := func(f func(a []any) (any, error)) scripthost.Func {
+		return scripthost.Func{Need: "image", Call: func(_ context.Context, a []any) (any, error) { v, err := f(a); return v, toolErr(err) }}
+	}
+	load := func(a []any) (agenttools.Image, error) {
+		raw, err := decodeB64Image(a, 0)
+		if err != nil {
+			return agenttools.Image{}, err
+		}
+		return raw, nil
+	}
+	return scripthost.Module{
+		"info": op(func(a []any) (any, error) {
+			raw, err := load(a)
+			if err != nil {
+				return nil, err
+			}
+			_, info, err := images.Decode(raw.Data)
+			return info, err
+		}),
+		"crop": op(func(a []any) (any, error) {
+			raw, err := load(a)
+			if err != nil {
+				return nil, err
+			}
+			img, _, err := images.Decode(raw.Data)
+			if err != nil {
+				return nil, err
+			}
+			c, err := images.Crop(img, optNum(a, 1), optNum(a, 2), optNum(a, 3), optNum(a, 4))
+			if err != nil {
+				return nil, err
+			}
+			b, err := images.Encode(c, "png", 0)
+			return base64.StdEncoding.EncodeToString(b), err
+		}),
+		"resize": op(func(a []any) (any, error) {
+			raw, err := load(a)
+			if err != nil {
+				return nil, err
+			}
+			img, _, err := images.Decode(raw.Data)
+			if err != nil {
+				return nil, err
+			}
+			r, err := images.Resize(img, optNum(a, 1), optNum(a, 2))
+			if err != nil {
+				return nil, err
+			}
+			b, err := images.Encode(r, "png", 0)
+			return base64.StdEncoding.EncodeToString(b), err
+		}),
+		"compare": op(func(a []any) (any, error) {
+			x, err := decodeB64Image(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			y, err := decodeB64Image(a, 1)
+			if err != nil {
+				return nil, err
+			}
+			ix, _, err := images.Decode(x.Data)
+			if err != nil {
+				return nil, err
+			}
+			iy, _, err := images.Decode(y.Data)
+			if err != nil {
+				return nil, err
+			}
+			return images.Compare(ix, iy, optNum(a, 2))
+		}),
+	}
+}
+
+func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scripthost.Module {
+	if st == nil {
+		return nil
+	}
+	return map[string]scripthost.Module{
+		"kv": {
+			"get": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
+				k, err := str(a, 0)
+				if err != nil {
+					return nil, err
+				}
+				e, err := st.KVGet(ctx, owner, k)
+				if errors.Is(err, agentdata.ErrNotFound) {
+					return nil, nil
+				}
+				if err != nil {
+					return nil, toolErr(err)
+				}
+				return e.Value, nil
+			}},
+			"set": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
+				k, err := str(a, 0)
+				if err != nil || len(a) < 2 {
+					return nil, errArgs
+				}
+				v, _ := json.Marshal(a[1])
+				return nil, toolErr(st.KVSet(ctx, owner, k, v, owner.String()))
+			}},
+			"delete": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
+				k, err := str(a, 0)
+				if err != nil {
+					return nil, err
+				}
+				return nil, toolErr(st.KVDelete(ctx, owner, k))
+			}},
+			"list": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
+				es, err := st.KVList(ctx, owner, optStr(a, 0), 1000)
+				return es, toolErr(err)
+			}},
+		},
+		"db": {
+			"exec": {Need: "db", Call: func(ctx context.Context, a []any) (any, error) {
+				file, q, params, err := sqlArgs(a)
+				if err != nil {
+					return nil, err
+				}
+				r, err := st.Exec(ctx, owner, file, q, params, agentdata.ModeWrite)
+				return r, toolErr(err)
+			}},
+			"query": {Need: "db", Call: func(ctx context.Context, a []any) (any, error) {
+				file, q, params, err := sqlArgs(a)
+				if err != nil {
+					return nil, err
+				}
+				r, err := st.Query(ctx, owner, file, q, params, agentdata.ModeWrite)
+				return r, toolErr(err)
+			}},
+		},
+	}
+}
+
+func sqlArgs(a []any) (string, string, []any, error) {
+	file, err := str(a, 0)
+	if err != nil {
+		return "", "", nil, err
+	}
+	q, err := str(a, 1)
+	if err != nil {
+		return "", "", nil, err
+	}
+	var params []any
+	if len(a) > 2 && a[2] != nil {
+		p, ok := a[2].([]any)
+		if !ok {
+			return "", "", nil, errArgs
+		}
+		params = p
+	}
+	return file, q, params, nil
+}
+
+func widgetModule(svc *widgets.Service, owner string) scripthost.Module {
+	if svc == nil {
+		return nil
+	}
+	return scripthost.Module{
+		"define": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			var def widgets.Definition
+			if err := into(a, 1, &def); err != nil {
+				return nil, err
+			}
+			w, err := svc.Define(ctx, owner, id, def)
+			return w, toolErr(err)
+		}},
+		"update": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			var blocks []widgets.Block
+			if err := into(a, 1, &blocks); err != nil {
+				return nil, err
+			}
+			w, err := svc.Update(ctx, owner, id, blocks)
+			return w, toolErr(err)
+		}},
+		"remove": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			return nil, toolErr(svc.Remove(ctx, owner, id))
+		}},
+		"list": {Need: "widgets", Call: func(ctx context.Context, _ []any) (any, error) {
+			ws, err := svc.List(ctx, owner)
+			return ws, toolErr(err)
+		}},
+	}
+}
+
+func notifyModule(f func(ctx context.Context, owner, title, body string) error, owner string) scripthost.Module {
+	return scripthost.Module{
+		"send": {Need: "notify", Call: func(ctx context.Context, a []any) (any, error) {
+			title, err := str(a, 0)
+			if err != nil || len(title) > 200 {
+				return nil, errArgs
+			}
+			body := optStr(a, 1)
+			if len(body) > 4000 {
+				return nil, errArgs
+			}
+			if f == nil {
+				return nil, toolErr(agenttools.ErrUnavailable)
+			}
+			return nil, toolErr(f(ctx, owner, title, body))
+		}},
+	}
+}
+
+func (s *Service) modules(slug string, granted, hosts []string) map[string]scripthost.Module {
+	owner := "skill:" + slug
+	policy := func(ctx context.Context) fetch.Policy {
+		p := fetch.Policy{HTTPSOnly: true}
+		if s.deps.HTTPPolicy != nil {
+			p = s.deps.HTTPPolicy(ctx)
+		}
+		p.Allow = hosts
+		return p
+	}
+	m := map[string]scripthost.Module{
+		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted),
+		"http":    httpModule(fetch.New(policy)),
+		"image":   imageModule(),
+		"notify":  notifyModule(s.deps.Notify, owner),
+	}
+	maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
+	if w := widgetModule(s.deps.Widgets, owner); w != nil {
+		m["widgets"] = w
+	}
+	return m
+}
+
+func (s *Service) stubModules() map[string]scripthost.Module {
+	return s.modules("describe", nil, nil)
+}
+
+type fixtureHTTP struct {
+	responses map[string]fetch.Response
+}
+
+func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, error) {
+	method := req.Method
+	if method == "" {
+		method = "GET"
+	}
+	r, ok := f.responses[method+" "+req.URL]
+	if !ok {
+		return fetch.Response{}, agenttools.ErrNotFound
+	}
+	if r.Headers == nil {
+		r.Headers = map[string]string{}
+	}
+	if r.Encoding == "" {
+		r.Encoding = "text"
+	}
+	r.URL = req.URL
+	return r, nil
+}
+
+func testModules(files scripthost.Files) map[string]scripthost.Module {
+	fx := fixtureHTTP{responses: map[string]fetch.Response{}}
+	if raw, ok := files["fixtures/http.json"]; ok {
+		_ = json.Unmarshal([]byte(raw), &fx.responses)
+	}
+	devs := fake.New()
+	if raw, ok := files["fixtures/ui.json"]; ok {
+		var tree agenttools.UINode
+		if json.Unmarshal([]byte(raw), &tree) == nil {
+			devs.SetTree("pixel-1", tree)
+		}
+	}
+	var mu sync.Mutex
+	kv := map[string]json.RawMessage{}
+	ws := map[string]any{}
+	return map[string]scripthost.Module{
+		"devices": deviceModule(devs, fake.WebContent{}, []string{"*"}),
+		"http":    httpModule(fx),
+		"image":   imageModule(),
+		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
+		"kv": {
+			"get": {Call: func(_ context.Context, a []any) (any, error) {
+				k, _ := str(a, 0)
+				mu.Lock()
+				defer mu.Unlock()
+				if v, ok := kv[k]; ok {
+					return v, nil
+				}
+				return nil, nil
+			}},
+			"set": {Call: func(_ context.Context, a []any) (any, error) {
+				k, err := str(a, 0)
+				if err != nil || len(a) < 2 {
+					return nil, errArgs
+				}
+				v, _ := json.Marshal(a[1])
+				mu.Lock()
+				defer mu.Unlock()
+				if len(kv) >= 1000 {
+					return nil, errArgs
+				}
+				kv[k] = v
+				return nil, nil
+			}},
+			"delete": {Call: func(_ context.Context, a []any) (any, error) {
+				k, _ := str(a, 0)
+				mu.Lock()
+				delete(kv, k)
+				mu.Unlock()
+				return nil, nil
+			}},
+		},
+		"widgets": {
+			"define": {Call: func(_ context.Context, a []any) (any, error) {
+				id, err := str(a, 0)
+				if err != nil {
+					return nil, err
+				}
+				var def widgets.Definition
+				if err := into(a, 1, &def); err != nil || def.Validate() != nil {
+					return nil, errArgs
+				}
+				mu.Lock()
+				ws[id] = def
+				mu.Unlock()
+				return map[string]any{"id": id}, nil
+			}},
+			"update": {Call: func(_ context.Context, a []any) (any, error) {
+				var blocks []widgets.Block
+				if err := into(a, 1, &blocks); err != nil || widgets.ValidateBlocks(blocks) != nil {
+					return nil, errArgs
+				}
+				return nil, nil
+			}},
+		},
+	}
+}

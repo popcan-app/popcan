@@ -70,6 +70,37 @@ type SetupToken struct {
 	ExpiresAt int64
 }
 
+type Skill struct {
+	Slug       string
+	TreeHash   string
+	CommitHash string
+	Meta       string
+	UpdatedAt  int64
+}
+
+type SkillApproval struct {
+	Slug       string
+	Name       string
+	TreeHash   string
+	Needs      string
+	Hosts      string
+	ApprovedAt int64
+}
+
+type SkillFunction struct {
+	Slug string
+	Name string
+	Spec string
+}
+
+type SkillTest struct {
+	Slug     string
+	TreeHash string
+	Results  string
+	Error    string
+	RanAt    int64
+}
+
 type Widget struct {
 	ID        string
 	Owner     string

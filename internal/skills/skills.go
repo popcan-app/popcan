@@ -1,0 +1,545 @@
+package skills
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+var (
+	ErrInvalid     = errors.New("skills: invalid skill")
+	ErrNotFound    = errors.New("skills: not found")
+	ErrStorage     = errors.New("skills: storage failure")
+	ErrNotApproved = errors.New("skills: function not approved by the owner")
+	ErrDenied      = errors.New("skills: caller may not use this function")
+)
+
+const (
+	StatusApproved = "approved"
+	StatusPending  = "pending"
+)
+
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "widgets", "notify", "sandbox", "keyboard", "camera"}
+
+func ValidNeed(n string) bool {
+	if pkg, ok := strings.CutPrefix(n, "apps:"); ok {
+		return pkg == "*" || agenttools.ValidPackage(pkg)
+	}
+	return slices.Contains(Needs, n)
+}
+
+type Meta struct {
+	Name        string   `json:"name"`
+	App         string   `json:"app,omitempty"`
+	Version     string   `json:"version,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Hosts       []string `json:"hosts"`
+	Needs       []string `json:"needs"`
+}
+
+type Function struct {
+	scripthost.FnSpec
+	Status        string   `json:"status" enum:"approved,pending"`
+	ApprovedNeeds []string `json:"approvedNeeds"`
+	NewNeeds      []string `json:"newNeeds"`
+	NewHosts      []string `json:"newHosts"`
+	ApprovedAt    int64    `json:"approvedAt,omitempty"`
+}
+
+type TestRun struct {
+	TreeHash string                  `json:"treeHash"`
+	Results  []scripthost.TestResult `json:"results"`
+	Error    string                  `json:"error,omitempty"`
+	RanAt    int64                   `json:"ranAt"`
+}
+
+type Skill struct {
+	Slug      string     `json:"slug"`
+	TreeHash  string     `json:"treeHash"`
+	Commit    string     `json:"commit"`
+	Meta      Meta       `json:"meta"`
+	Functions []Function `json:"functions"`
+	Tests     *TestRun   `json:"tests,omitempty"`
+	UpdatedAt int64      `json:"updatedAt"`
+}
+
+type Caller struct {
+	Kind  string
+	ID    string
+	Allow func(need string) bool
+}
+
+func (c Caller) owner() bool { return c.Kind == "owner" }
+
+type Deps struct {
+	Devices    agenttools.Devices
+	WebContent agenttools.WebContent
+	HTTPPolicy func(ctx context.Context) fetch.Policy
+	Data       *agentdata.Store
+	Widgets    *widgets.Service
+	Notify     func(ctx context.Context, owner, title, body string) error
+}
+
+type Service struct {
+	repo   *Repo
+	q      *db.Queries
+	host   *scripthost.Host
+	deps   Deps
+	now    func() time.Time
+	limits scripthost.Limits
+}
+
+func New(repo *Repo, q *db.Queries, host *scripthost.Host, deps Deps, now func() time.Time) *Service {
+	return &Service{repo: repo, q: q, host: host, deps: deps, now: now, limits: scripthost.DefaultLimits()}
+}
+
+func (s *Service) Repo() *Repo { return s.repo }
+
+func parseMeta(raw json.RawMessage) (Meta, error) {
+	var m Meta
+	if len(raw) > 16<<10 || json.Unmarshal(raw, &m) != nil {
+		return Meta{}, fmt.Errorf("%w: meta", ErrInvalid)
+	}
+	if len(m.Name) > 80 || len(m.App) > 255 || len(m.Version) > 40 || len(m.Description) > 500 || len(m.Hosts) > 32 || len(m.Needs) > 32 {
+		return Meta{}, fmt.Errorf("%w: meta", ErrInvalid)
+	}
+	if m.App != "" && !agenttools.ValidPackage(m.App) {
+		return Meta{}, fmt.Errorf("%w: meta.app", ErrInvalid)
+	}
+	for _, h := range m.Hosts {
+		if !fetch.HostAllowed(fetch.Policy{Allow: []string{"*"}}, strings.TrimPrefix(h, "*.")) || strings.Contains(h, "*") && !strings.HasPrefix(h, "*.") {
+			return Meta{}, fmt.Errorf("%w: meta.hosts", ErrInvalid)
+		}
+	}
+	for _, n := range m.Needs {
+		if !ValidNeed(n) {
+			return Meta{}, fmt.Errorf("%w: meta.needs", ErrInvalid)
+		}
+	}
+	m.Hosts = sortedSet(m.Hosts)
+	m.Needs = sortedSet(m.Needs)
+	return m, nil
+}
+
+func sortedSet(in []string) []string {
+	out := slices.Clone(in)
+	if out == nil {
+		out = []string{}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func validFnName(n string) bool {
+	if n == "" || len(n) > 64 || n == "meta" {
+		return false
+	}
+	for i, c := range n {
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
+		digit := i > 0 && c >= '0' && c <= '9'
+		if !letter && !digit {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, []scripthost.FnSpec, error) {
+	d, err := s.host.Describe(ctx, files, "index.ts", scripthost.Env{Modules: s.stubModules(), Limits: scripthost.Limits{Timeout: 10 * time.Second}})
+	if err != nil {
+		return Meta{}, nil, err
+	}
+	meta, err := parseMeta(d.Meta)
+	if err != nil {
+		return Meta{}, nil, err
+	}
+	if len(d.Functions) > 100 {
+		return Meta{}, nil, fmt.Errorf("%w: too many functions", ErrInvalid)
+	}
+	for _, f := range d.Functions {
+		if !validFnName(f.Name) || len(f.Why) > 500 || len(f.Needs) > 32 || len(f.Risk) > 8 {
+			return Meta{}, nil, fmt.Errorf("%w: function %s", ErrInvalid, truncate(f.Name, 64))
+		}
+		for _, n := range f.Needs {
+			if !ValidNeed(n) || len(meta.Needs) > 0 && !slices.Contains(meta.Needs, n) {
+				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s", ErrInvalid, f.Name, truncate(n, 64))
+			}
+		}
+		for _, r := range f.Risk {
+			if !slices.Contains([]string{"pays", "sends", "deletes", "signsIn"}, r) {
+				return Meta{}, nil, fmt.Errorf("%w: function %s risk", ErrInvalid, f.Name)
+			}
+		}
+		for _, sc := range []json.RawMessage{f.Params, f.Returns} {
+			if _, err := scripthost.ParseSchema(sc); err != nil {
+				return Meta{}, nil, fmt.Errorf("%w: function %s schema", ErrInvalid, f.Name)
+			}
+		}
+	}
+	return meta, d.Functions, nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (s *Service) Check(ctx context.Context, files scripthost.Files) (Meta, []scripthost.FnSpec, error) {
+	if err := CheckFiles(files); err != nil {
+		return Meta{}, nil, err
+	}
+	return s.describe(ctx, files)
+}
+
+func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files, msg, author string) (Skill, error) {
+	if !ValidSlug(slug) {
+		return Skill{}, ErrInvalid
+	}
+	meta, fns, err := s.Check(ctx, files)
+	if err != nil {
+		return Skill{}, err
+	}
+	commit, err := s.repo.Save(slug, files, msg, author)
+	if err != nil {
+		return Skill{}, err
+	}
+	_, tree, err := s.repo.Files(slug, "")
+	if err != nil {
+		return Skill{}, err
+	}
+	if err := s.index(ctx, slug, tree, commit, meta, fns); err != nil {
+		return Skill{}, err
+	}
+	return s.Get(ctx, slug)
+}
+
+func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Meta, fns []scripthost.FnSpec) error {
+	mb, _ := json.Marshal(meta)
+	if err := s.q.PutSkill(ctx, db.PutSkillParams{Slug: slug, TreeHash: tree, CommitHash: commit, Meta: string(mb), UpdatedAt: s.now().Unix()}); err != nil {
+		return ErrStorage
+	}
+	if err := s.q.DeleteSkillFunctions(ctx, slug); err != nil {
+		return ErrStorage
+	}
+	for _, f := range fns {
+		b, _ := json.Marshal(f)
+		if err := s.q.InsertSkillFunction(ctx, db.InsertSkillFunctionParams{Slug: slug, Name: f.Name, Spec: string(b)}); err != nil {
+			return ErrStorage
+		}
+	}
+	return nil
+}
+
+func (s *Service) Sync(ctx context.Context) error {
+	slugs, err := s.repo.Slugs()
+	if err != nil {
+		return err
+	}
+	rows, err := s.q.ListSkills(ctx)
+	if err != nil {
+		return ErrStorage
+	}
+	for _, r := range rows {
+		if !slices.Contains(slugs, r.Slug) {
+			_ = s.q.DeleteSkill(ctx, r.Slug)
+		}
+	}
+	for _, slug := range slugs {
+		files, tree, err := s.repo.Files(slug, "")
+		if err != nil {
+			continue
+		}
+		if cur, err := s.q.GetSkill(ctx, slug); err == nil && cur.TreeHash == tree {
+			continue
+		}
+		meta, fns, err := s.describe(ctx, files)
+		if err != nil {
+			meta, fns = Meta{Name: slug, Hosts: []string{}, Needs: []string{}}, nil
+		}
+		hist, _ := s.repo.History(slug, 1)
+		commit := ""
+		if len(hist) > 0 {
+			commit = hist[0].Hash
+		}
+		if err := s.index(ctx, slug, tree, commit, meta, fns); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) Delete(ctx context.Context, slug, author string) error {
+	if _, err := s.repo.Delete(slug, author); err != nil {
+		return err
+	}
+	if err := s.q.DeleteSkillApprovals(ctx, slug); err != nil {
+		return ErrStorage
+	}
+	if err := s.q.DeleteSkill(ctx, slug); err != nil {
+		return ErrStorage
+	}
+	return nil
+}
+
+func decodeList(s string) []string {
+	var out []string
+	if json.Unmarshal([]byte(s), &out) != nil || out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func minus(a, b []string) []string {
+	out := []string{}
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
+	sk := Skill{Slug: row.Slug, TreeHash: row.TreeHash, Commit: row.CommitHash, UpdatedAt: row.UpdatedAt, Functions: []Function{}}
+	if err := json.Unmarshal([]byte(row.Meta), &sk.Meta); err != nil {
+		return Skill{}, ErrStorage
+	}
+	if sk.Meta.Hosts == nil {
+		sk.Meta.Hosts = []string{}
+	}
+	if sk.Meta.Needs == nil {
+		sk.Meta.Needs = []string{}
+	}
+	fns, err := s.q.ListSkillFunctions(ctx, row.Slug)
+	if err != nil {
+		return Skill{}, ErrStorage
+	}
+	approvals, err := s.q.ListSkillApprovals(ctx, row.Slug)
+	if err != nil {
+		return Skill{}, ErrStorage
+	}
+	for _, f := range fns {
+		var spec scripthost.FnSpec
+		if json.Unmarshal([]byte(f.Spec), &spec) != nil {
+			continue
+		}
+		fn := Function{FnSpec: spec, Status: StatusPending, ApprovedNeeds: []string{}, NewNeeds: spec.Needs, NewHosts: sk.Meta.Hosts}
+		if i := slices.IndexFunc(approvals, func(a db.SkillApproval) bool { return a.Name == f.Name }); i >= 0 {
+			a := approvals[i]
+			fn.ApprovedNeeds = decodeList(a.Needs)
+			fn.NewNeeds = minus(spec.Needs, fn.ApprovedNeeds)
+			fn.NewHosts = minus(sk.Meta.Hosts, decodeList(a.Hosts))
+			fn.ApprovedAt = a.ApprovedAt
+			if a.TreeHash == row.TreeHash {
+				fn.Status = StatusApproved
+			}
+		}
+		sk.Functions = append(sk.Functions, fn)
+	}
+	if t, err := s.q.GetSkillTests(ctx, row.Slug); err == nil {
+		tr := &TestRun{TreeHash: t.TreeHash, Error: t.Error, RanAt: t.RanAt}
+		_ = json.Unmarshal([]byte(t.Results), &tr.Results)
+		if tr.Results == nil {
+			tr.Results = []scripthost.TestResult{}
+		}
+		sk.Tests = tr
+	}
+	return sk, nil
+}
+
+func (s *Service) Get(ctx context.Context, slug string) (Skill, error) {
+	row, err := s.q.GetSkill(ctx, slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Skill{}, ErrNotFound
+	}
+	if err != nil {
+		return Skill{}, ErrStorage
+	}
+	return s.build(ctx, row)
+}
+
+func (s *Service) List(ctx context.Context) ([]Skill, error) {
+	rows, err := s.q.ListSkills(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]Skill, 0, len(rows))
+	for _, r := range rows {
+		sk, err := s.build(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sk)
+	}
+	return out, nil
+}
+
+func (s *Service) Approve(ctx context.Context, slug, name string) (Skill, error) {
+	sk, err := s.Get(ctx, slug)
+	if err != nil {
+		return Skill{}, err
+	}
+	names := []string{name}
+	if name == "" {
+		names = names[:0]
+		for _, f := range sk.Functions {
+			names = append(names, f.Name)
+		}
+	}
+	for _, n := range names {
+		i := slices.IndexFunc(sk.Functions, func(f Function) bool { return f.Name == n })
+		if i < 0 {
+			return Skill{}, ErrNotFound
+		}
+		needs, _ := json.Marshal(sk.Functions[i].Needs)
+		hosts, _ := json.Marshal(sk.Meta.Hosts)
+		if err := s.q.PutSkillApproval(ctx, db.PutSkillApprovalParams{Slug: slug, Name: n, TreeHash: sk.TreeHash, Needs: string(needs), Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+			return Skill{}, ErrStorage
+		}
+	}
+	return s.Get(ctx, slug)
+}
+
+func (s *Service) Revoke(ctx context.Context, slug, name string) (Skill, error) {
+	if err := s.q.DeleteSkillApproval(ctx, db.DeleteSkillApprovalParams{Slug: slug, Name: name}); err != nil {
+		return Skill{}, ErrStorage
+	}
+	return s.Get(ctx, slug)
+}
+
+func ParseRef(ref string) (slug, fn string, err error) {
+	slug, fn, ok := strings.Cut(ref, "#")
+	if !ok || !ValidSlug(slug) || !validFnName(fn) {
+		return "", "", fmt.Errorf("%w: ref", ErrInvalid)
+	}
+	return slug, fn, nil
+}
+
+type Hooks struct {
+	Step func(label string)
+	Log  func(scripthost.Line)
+}
+
+type Grant struct {
+	Function Function
+	Skill    Skill
+	Needs    []string
+	Hosts    []string
+}
+
+func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
+	sk, err := s.Get(ctx, slug)
+	if err != nil {
+		return Grant{}, err
+	}
+	i := slices.IndexFunc(sk.Functions, func(f Function) bool { return f.Name == name })
+	if i < 0 {
+		return Grant{}, ErrNotFound
+	}
+	fn := sk.Functions[i]
+	g := Grant{Function: fn, Skill: sk}
+	if c.owner() {
+		g.Needs, g.Hosts = fn.Needs, sk.Meta.Hosts
+		return g, nil
+	}
+	if fn.Status != StatusApproved {
+		return Grant{}, ErrNotApproved
+	}
+	a, err := s.q.GetSkillApproval(ctx, db.GetSkillApprovalParams{Slug: slug, Name: name})
+	if err != nil || a.TreeHash != sk.TreeHash {
+		return Grant{}, ErrNotApproved
+	}
+	approved := decodeList(a.Needs)
+	for _, n := range fn.Needs {
+		if !slices.Contains(approved, n) || (c.Allow != nil && !c.Allow(n)) {
+			return Grant{}, fmt.Errorf("%w: needs %s", ErrDenied, n)
+		}
+	}
+	g.Needs, g.Hosts = fn.Needs, decodeList(a.Hosts)
+	return g, nil
+}
+
+func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.RawMessage, h Hooks) (json.RawMessage, error) {
+	slug, name, err := ParseRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.Authorize(ctx, c, slug, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(params) == 0 {
+		params = json.RawMessage("{}")
+	}
+	if err := scripthost.Validate(g.Function.Params, params, 1<<20); err != nil {
+		return nil, err
+	}
+	files, tree, err := s.repo.Files(slug, "")
+	if err != nil {
+		return nil, err
+	}
+	if tree != g.Skill.TreeHash {
+		return nil, ErrNotApproved
+	}
+	lim := s.limits
+	if g.Function.Timeout > 0 {
+		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
+	}
+	env := scripthost.Env{
+		Modules: s.modules(slug, g.Needs, g.Hosts),
+		Granted: g.Needs,
+		Now:     s.now,
+		Limits:  lim,
+		Step:    h.Step,
+		Log:     h.Log,
+	}
+	return s.host.Call(ctx, files, "index.ts", name, params, g.Function.Mutates, env)
+}
+
+func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
+	files, tree, err := s.repo.Files(slug, "")
+	if err != nil {
+		return TestRun{}, err
+	}
+	run := TestRun{TreeHash: tree, Results: []scripthost.TestResult{}, RanAt: s.now().Unix()}
+	names := make([]string, 0)
+	for n := range files {
+		if strings.HasSuffix(n, ".test.ts") {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		env := scripthost.Env{Modules: testModules(files), Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: 30 * time.Second}}
+		res, err := s.host.Test(ctx, files, n, env)
+		for i := range res {
+			res[i].Name = n + " › " + res[i].Name
+		}
+		run.Results = append(run.Results, res...)
+		if err != nil {
+			run.Error = truncate(n+": "+err.Error(), 2000)
+			break
+		}
+	}
+	b, _ := json.Marshal(run.Results)
+	if err := s.q.PutSkillTests(ctx, db.PutSkillTestsParams{Slug: slug, TreeHash: tree, Results: string(b), Error: run.Error, RanAt: run.RanAt}); err != nil {
+		return TestRun{}, ErrStorage
+	}
+	return run, nil
+}
+
+func fixedTestClock() time.Time { return time.Date(2026, 1, 15, 9, 0, 0, 0, time.UTC) }

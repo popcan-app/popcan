@@ -1,0 +1,17 @@
+import { expect, test } from "popcan/test"
+import { openPromos, promos, showPoints } from "./index"
+
+test("lists promos from the API", async () => {
+  const list = await promos({})
+  expect(list).toHaveLength(2)
+  expect(list[0]).toEqual({ id: "p1", title: "Milk 1 L for 0.99", until: "2026-01-18" })
+  expect(list[1].until).toBe(null)
+})
+
+test("shows the points widget", async () => {
+  expect(await showPoints({})).toBe(18450)
+})
+
+test("opens the promos tab", async () => {
+  expect(await openPromos({ device: "pixel-1" })).toBe(true)
+})

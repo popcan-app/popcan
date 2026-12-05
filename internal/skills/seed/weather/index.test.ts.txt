@@ -1,0 +1,18 @@
+import { expect, test } from "popcan/test"
+import { today } from "./index"
+
+test("fetches and caches", async () => {
+  const first = await today({ city: "Exampleton" })
+  expect(first).toEqual({ city: "Exampleton", tempC: 4.5, summary: "Light rain" })
+  expect(await today({ city: "Exampleton" })).toEqual(first)
+})
+
+test("unknown city fails", async () => {
+  let failed = false
+  try {
+    await today({ city: "Nowhere" })
+  } catch (e) {
+    failed = true
+  }
+  expect(failed).toBe(true)
+})

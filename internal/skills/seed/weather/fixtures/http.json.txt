@@ -1,0 +1,3 @@
+{
+  "GET https://weather.example.com/v1/today?city=Exampleton": { "status": 200, "body": "{\"temp\":4.5,\"text\":\"Light rain\"}" }
+}

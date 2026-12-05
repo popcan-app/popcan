@@ -1,0 +1,89 @@
+package skills
+
+const Declarations = `declare module "popcan" {
+  type Schema = Record<string, unknown>
+  export interface FnSpec {
+    why?: string
+    params?: Schema
+    returns?: Schema
+    needs?: string[]
+    mutates?: boolean
+    risk?: ("pays" | "sends" | "deletes" | "signsIn")[]
+    timeoutMs?: number
+  }
+  export function fn<P, R>(spec: FnSpec, impl: (params: P) => R | Promise<R>): (params: P) => Promise<R>
+  export const s: {
+    string(o?: { minLength?: number; maxLength?: number; description?: string }): Schema
+    number(o?: { minimum?: number; maximum?: number; description?: string }): Schema
+    integer(o?: { minimum?: number; maximum?: number; description?: string }): Schema
+    boolean(o?: { description?: string }): Schema
+    any(o?: { description?: string }): Schema
+    array(items: Schema, o?: { maxItems?: number }): Schema
+    object(props: Record<string, Schema>, o?: { description?: string }): Schema
+    record(values: Schema): Schema
+    optional(x: Schema): Schema
+    nullable(x: Schema): Schema
+    enum(values: (string | number)[]): Schema
+    literal(value: string | number | boolean): Schema
+  }
+  export function log(...values: unknown[]): void
+  export function warn(...values: unknown[]): void
+  export function step(label: string): void
+  export interface Image { format: string; width: number; height: number; data: string }
+  export interface Selector { text?: string; resource?: string; desc?: string; class?: string; index?: number }
+  export interface Action { kind: "click" | "longClick" | "setText" | "scroll" | "focus"; text?: string; direction?: "up" | "down" | "left" | "right" }
+  export const devices: {
+    list(): { id: string; name: string; state: string; displays: { id: number; width: number; height: number }[] }[]
+    screenshot(device: string, display?: number): Image
+    tree(device: string, display?: number): unknown
+    apps(device: string): { package: string; label: string; system: boolean }[]
+    tap(device: string, display: number, x: number, y: number): void
+    swipe(device: string, display: number, x1: number, y1: number, x2: number, y2: number, ms?: number): void
+    key(device: string, display: number, key: string): void
+    text(device: string, display: number, text: string): void
+    act(device: string, display: number, selector: Selector, action: Action): void
+    launch(device: string, display: number, pkg: string): void
+    stop(device: string, pkg: string): void
+    shell(device: string, command: string, args?: Record<string, string>): { exitCode: number; output: string; truncated: boolean }
+    page(device: string, display?: number, format?: "markdown" | "html" | "links" | "images"): { url: string; title: string; markdown?: string; html?: string; links?: { href: string; text: string }[]; images?: { src: string; alt: string }[] }
+  }
+  export const http: {
+    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
+  }
+  export const image: {
+    info(png: string): { format: string; width: number; height: number }
+    crop(png: string, x: number, y: number, w: number, h: number): string
+    resize(png: string, w: number, h: number): string
+    compare(a: string, b: string, tolerance?: number): { changed: number; box: [number, number, number, number]; hamming: number }
+  }
+  export const kv: {
+    get(key: string): unknown
+    set(key: string, value: unknown): void
+    delete(key: string): void
+    list(prefix?: string): { key: string; value: unknown; writtenBy: string; updatedAt: number }[]
+  }
+  export const db: {
+    exec(file: string, sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
+    query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+  }
+  export const widgets: {
+    define(id: string, def: { title: string; icon?: string; accent?: string; blocks: unknown[] }): unknown
+    update(id: string, blocks: unknown[]): unknown
+    remove(id: string): void
+    list(): unknown[]
+  }
+  export const notify: { send(title: string, body?: string): void }
+}
+declare module "popcan/test" {
+  export function test(name: string, f: () => unknown): void
+  export function expect(actual: unknown): {
+    toBe(x: unknown): void
+    toEqual(x: unknown): void
+    toBeTruthy(): void
+    toBeFalsy(): void
+    toContain(x: unknown): void
+    toHaveLength(n: number): void
+    toThrow(): void
+  }
+}
+`

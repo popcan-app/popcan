@@ -1,0 +1,269 @@
+package skills
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/scripthost"
+)
+
+func NeedScope(need string) string {
+	switch {
+	case need == "devices" || need == "web":
+		return "devices.read"
+	case need == "devices.control" || need == "devices.shell" || need == "keyboard" || need == "camera" || strings.HasPrefix(need, "apps:"):
+		return "devices.control"
+	case need == "net":
+		return "net.fetch"
+	case need == "db" || need == "kv":
+		return "data.write"
+	case need == "widgets":
+		return "widgets.write"
+	case need == "notify":
+		return "inbox.write"
+	case need == "sandbox":
+		return "sandbox.exec"
+	case need == "image":
+		return ""
+	}
+	return "never"
+}
+
+func CallerFor(p auth.Principal) Caller {
+	if p.Kind == "owner" {
+		return Caller{Kind: "owner"}
+	}
+	return Caller{Kind: "token", ID: p.TokenID, Allow: func(need string) bool {
+		sc := NeedScope(need)
+		return sc == "" || p.Can(sc)
+	}}
+}
+
+func OwnerOnly(ctx context.Context) error {
+	if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+		return huma.Error403Forbidden("only the owner can do this")
+	}
+	return nil
+}
+
+func ErrToHTTP(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotFound), errors.Is(err, scripthost.ErrNotFound) && !errors.Is(err, scripthost.ErrScript):
+		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrNotApproved):
+		return huma.Error409Conflict("the owner has not approved this version of the function")
+	case errors.Is(err, ErrDenied):
+		return huma.Error403Forbidden("token lacks a scope this function needs")
+	case errors.Is(err, ErrInvalid), errors.Is(err, scripthost.ErrCompile), errors.Is(err, scripthost.ErrDescribe),
+		errors.Is(err, scripthost.ErrBadPath), errors.Is(err, scripthost.ErrInvalid):
+		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, scripthost.ErrScript), errors.Is(err, scripthost.ErrCapability), errors.Is(err, scripthost.ErrMutates),
+		errors.Is(err, scripthost.ErrTimeout), errors.Is(err, scripthost.ErrTooLarge), errors.Is(err, scripthost.ErrPending):
+		return huma.Error422UnprocessableEntity(err.Error())
+	}
+	return api.Err(err)
+}
+
+type File struct {
+	Path    string `json:"path" maxLength:"200"`
+	Content string `json:"content" maxLength:"524288"`
+}
+
+type FilesOut struct {
+	TreeHash string `json:"treeHash"`
+	Files    []File `json:"files"`
+}
+
+type slugIn struct {
+	Slug string `path:"slug" maxLength:"40"`
+}
+
+func toFiles(in []File) scripthost.Files {
+	out := scripthost.Files{}
+	for _, f := range in {
+		out[f.Path] = f.Content
+	}
+	return out
+}
+
+func fromFiles(in scripthost.Files) []File {
+	out := make([]File, 0, len(in))
+	for p, c := range in {
+		out = append(out, File{Path: p, Content: c})
+	}
+	slices.SortFunc(out, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
+	return out
+}
+
+type CheckOut struct {
+	Meta      Meta                `json:"meta"`
+	Functions []scripthost.FnSpec `json:"functions"`
+}
+
+func Register(s *api.Server, svc *Service) {
+	tags := []string{"Skills"}
+	op := func(id, method, path, summary, scope string) huma.Operation {
+		return api.Scoped(huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: tags}, scope)
+	}
+	api.Register(s, op("skills-list", http.MethodGet, "/api/v1/skills", "List skills with their functions and review state", "skills.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []Skill }, error) {
+			l, err := svc.List(ctx)
+			return &struct{ Body []Skill }{Body: l}, ErrToHTTP(err)
+		})
+	api.Register(s, op("skills-get", http.MethodGet, "/api/v1/skills/{slug}", "One skill", "skills.read"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
+			sk, err := svc.Get(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-files", http.MethodGet, "/api/v1/skills/{slug}/files", "The files of a skill at a revision", "skills.read"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Rev  string `query:"rev" maxLength:"40"`
+		},
+		) (*struct{ Body FilesOut }, error) {
+			files, tree, err := svc.Repo().Files(in.Slug, in.Rev)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body FilesOut }{Body: FilesOut{TreeHash: tree, Files: fromFiles(files)}}, nil
+		})
+	api.Register(s, op("skills-check", http.MethodPost, "/api/v1/skills/{slug}/check", "Compile and describe files without saving", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body struct {
+				Files []File `json:"files" maxItems:"64"`
+			}
+		},
+		) (*struct{ Body CheckOut }, error) {
+			meta, fns, err := svc.Check(ctx, toFiles(in.Body.Files))
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			if fns == nil {
+				fns = []scripthost.FnSpec{}
+			}
+			return &struct{ Body CheckOut }{Body: CheckOut{Meta: meta, Functions: fns}}, nil
+		})
+	api.Register(s, op("skills-save", http.MethodPut, "/api/v1/skills/{slug}", "Save a skill as a new commit; changed functions need review again", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body struct {
+				Files   []File `json:"files" maxItems:"64"`
+				Message string `json:"message,omitempty" maxLength:"200"`
+			}
+		},
+		) (*struct{ Body Skill }, error) {
+			author := "Owner"
+			if p, ok := api.PrincipalFrom(ctx); ok && p.Kind != "owner" {
+				author = "Token " + p.TokenID
+			}
+			sk, err := svc.Save(ctx, in.Slug, toFiles(in.Body.Files), in.Body.Message, author)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-delete", http.MethodDelete, "/api/v1/skills/{slug}", "Delete a skill (a commit removes its files)", "skills.write"),
+		func(ctx context.Context, in *slugIn) (*struct{}, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, ErrToHTTP(svc.Delete(ctx, in.Slug, "Owner"))
+		})
+	api.Register(s, op("skills-history", http.MethodGet, "/api/v1/skills/{slug}/history", "Commits that changed a skill, newest first", "skills.read"),
+		func(ctx context.Context, in *struct {
+			Slug  string `path:"slug" maxLength:"40"`
+			Limit int    `query:"limit" minimum:"0" maximum:"200"`
+		},
+		) (*struct{ Body []Commit }, error) {
+			h, err := svc.Repo().History(in.Slug, in.Limit)
+			return &struct{ Body []Commit }{Body: h}, ErrToHTTP(err)
+		})
+	api.Register(s, op("skills-diff", http.MethodGet, "/api/v1/skills/{slug}/diff", "What a commit changed in a skill", "skills.read"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Rev  string `query:"rev" maxLength:"40"`
+		},
+		) (*struct{ Body []FileDiff }, error) {
+			d, err := svc.Repo().Diff(in.Slug, in.Rev)
+			return &struct{ Body []FileDiff }{Body: d}, ErrToHTTP(err)
+		})
+	api.Register(s, op("skills-revert", http.MethodPost, "/api/v1/skills/{slug}/revert", "Restore a skill as it was at a commit (a new commit)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body struct {
+				Rev string `json:"rev" maxLength:"40"`
+			}
+		},
+		) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			files, _, err := svc.Repo().Files(in.Slug, in.Body.Rev)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			sk, err := svc.Save(ctx, in.Slug, files, "Revert to "+in.Body.Rev, "Owner")
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	type fnBody struct {
+		Function string `json:"function,omitempty" maxLength:"64" doc:"Empty approves every function"`
+	}
+	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the current version of a function (owner only)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body fnBody
+		},
+		) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.Approve(ctx, in.Slug, in.Body.Function)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-revoke", http.MethodPost, "/api/v1/skills/{slug}/revoke", "Withdraw the approval of a function (owner only)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body fnBody
+		},
+		) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.Revoke(ctx, in.Slug, in.Body.Function)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-test", http.MethodPost, "/api/v1/skills/{slug}/test", "Run a skill's tests against fakes and fixtures", "skills.write"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body TestRun }, error) {
+			r, err := svc.Test(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body TestRun }{Body: r}, nil
+		})
+	api.Register(s, op("skills-types", http.MethodGet, "/api/v1/skills/types", "TypeScript declarations of the popcan module", "skills.read"),
+		func(_ context.Context, _ *struct{}) (*struct{ Body string }, error) {
+			return &struct{ Body string }{Body: Declarations}, nil
+		})
+}

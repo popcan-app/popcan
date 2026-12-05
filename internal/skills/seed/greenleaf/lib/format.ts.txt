@@ -1,0 +1,9 @@
+export interface ApiPromo {
+  id: string
+  title: string
+  ends?: string
+}
+
+export function toPromo(p: ApiPromo) {
+  return { id: p.id, title: p.title.trim(), until: p.ends ?? null }
+}

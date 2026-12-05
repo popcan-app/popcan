@@ -60,11 +60,20 @@ const preludeJS = `(function () {
   function testNames() { return tests.map(function (t) { return t.name; }); }
   function runTest(i) { return tests[i].f({}); }
   function show(v) { try { return JSON.stringify(v); } catch (e) { return String(v); } }
+  function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === "object") {
+      var o = {};
+      Object.keys(v).sort().forEach(function (k) { o[k] = canon(v[k]); });
+      return o;
+    }
+    return v;
+  }
   function fail(msg) { throw new Error(msg); }
   function expect(actual) {
     return {
       toBe: function (x) { if (actual !== x) fail("expected " + show(actual) + " to be " + show(x)); },
-      toEqual: function (x) { if (show(actual) !== show(x)) fail("expected " + show(actual) + " to equal " + show(x)); },
+      toEqual: function (x) { if (show(canon(actual)) !== show(canon(x))) fail("expected " + show(actual) + " to equal " + show(x)); },
       toBeTruthy: function () { if (!actual) fail("expected " + show(actual) + " to be truthy"); },
       toBeFalsy: function () { if (actual) fail("expected " + show(actual) + " to be falsy"); },
       toContain: function (x) { if (actual == null || actual.indexOf(x) < 0) fail("expected " + show(actual) + " to contain " + show(x)); },
