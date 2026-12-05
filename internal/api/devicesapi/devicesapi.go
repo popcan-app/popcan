@@ -1,0 +1,156 @@
+package devicesapi
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/sidecar"
+)
+
+const (
+	scopeRead  = "devices.read"
+	scopeWrite = "devices.write"
+	tag        = "Devices"
+	callWait   = 30 * time.Second
+)
+
+type Handler struct {
+	m       *fleet.Manager
+	log     *slog.Logger
+	streams *limiter
+	uploads *limiter
+}
+
+type Options struct {
+	MaxStreams int
+	MaxUploads int
+	Log        *slog.Logger
+}
+
+func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
+	if o.MaxStreams <= 0 {
+		o.MaxStreams = 4
+	}
+	if o.MaxUploads <= 0 {
+		o.MaxUploads = 2
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	h := &Handler{m: m, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads)}
+	h.registerDevices(s)
+	h.registerControl(s)
+	h.registerApps(s)
+	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
+	s.Mux.Handle("PUT /api/v1/devices/{id}/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
+	return h
+}
+
+func op(id, method, path, summary, scope string) huma.Operation {
+	return api.Scoped(huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}}, scope)
+}
+
+type DeviceID struct {
+	ID string `path:"id" pattern:"^[a-z][a-z0-9]{1,31}$" doc:"Device id"`
+}
+
+type Empty struct{}
+
+func Err(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[huma.StatusError](err); ok {
+		return err
+	}
+	if code := deviceapi.Code(err); code != "" {
+		msg := "device error " + code
+		switch code {
+		case "not_found":
+			return huma.Error404NotFound(msg)
+		case "bad_params", "bad_request", "unknown_method", "invalid":
+			return huma.Error400BadRequest(msg)
+		case "unsupported":
+			return huma.Error501NotImplemented(msg)
+		case "busy", "conflict", "downgrade", "signature", "incompatible", "no_editor", "rejected", "nothing_pending":
+			return huma.Error409Conflict(msg)
+		case "not_ready", "helper_unavailable", "hal_unavailable":
+			return huma.Error503ServiceUnavailable(msg)
+		case "timeout":
+			return huma.Error504GatewayTimeout(msg)
+		}
+		return huma.Error502BadGateway(msg)
+	}
+	switch {
+	case errors.Is(err, devices.ErrNotFound):
+		return huma.Error404NotFound("device not found")
+	case errors.Is(err, devices.ErrInvalid), errors.Is(err, deviceapi.ErrInvalid):
+		return huma.Error422UnprocessableEntity("invalid request")
+	case errors.Is(err, devices.ErrExists):
+		return huma.Error409Conflict("already exists")
+	case errors.Is(err, devices.ErrState):
+		return huma.Error409Conflict("not possible in the device's current state")
+	case errors.Is(err, devices.ErrLimit):
+		return huma.Error409Conflict("limit reached")
+	case errors.Is(err, fleet.ErrNotRunning):
+		return huma.Error409Conflict("device is not running")
+	case errors.Is(err, fleet.ErrBusy), errors.Is(err, sidecar.ErrBusy):
+		return huma.Error503ServiceUnavailable("device is busy")
+	case errors.Is(err, devices.ErrUnavailable), errors.Is(err, sidecar.ErrUnavailable):
+		return huma.Error503ServiceUnavailable("device is unavailable")
+	case errors.Is(err, context.DeadlineExceeded):
+		return huma.Error504GatewayTimeout("device did not answer in time")
+	case errors.Is(err, deviceapi.ErrClosed), errors.Is(err, deviceapi.ErrProtocol), errors.Is(err, deviceapi.ErrTooLarge),
+		errors.Is(err, deviceapi.ErrVersion), errors.Is(err, sidecar.ErrUnauthorized), errors.Is(err, sidecar.ErrBadEndpoint):
+		return huma.Error502BadGateway("device connection failed")
+	}
+	return huma.Error500InternalServerError("internal error")
+}
+
+func (h *Handler) do(ctx context.Context, id string, f func(context.Context, *deviceapi.Client) error) error {
+	ctx, cancel := context.WithTimeout(ctx, callWait)
+	defer cancel()
+	return Err(h.m.Do(ctx, id, func(c *deviceapi.Client) error { return f(ctx, c) }))
+}
+
+type limiter struct{ ch chan struct{} }
+
+func newLimiter(n int) *limiter { return &limiter{ch: make(chan struct{}, n)} }
+
+func (l *limiter) try() bool {
+	select {
+	case l.ch <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l *limiter) done() { <-l.ch }
+
+func registerList[O any](s *api.Server, h *Handler, id, path, summary string, f func(context.Context, *deviceapi.Client) ([]O, error)) {
+	api.Register(s, op(id, http.MethodGet, path, summary, scopeRead), func(ctx context.Context, in *DeviceID) (*struct{ Body []O }, error) {
+		var out []O
+		err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			var err error
+			out, err = f(ctx, c)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = []O{}
+		}
+		return &struct{ Body []O }{Body: out}, nil
+	})
+}

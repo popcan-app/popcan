@@ -27,6 +27,19 @@ type Audit struct {
 	Detail string
 }
 
+type Device struct {
+	ID           string
+	Name         string
+	Kind         string
+	State        string
+	CpuMillis    int64
+	MemoryMib    int64
+	Identity     string
+	SidecarToken string
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string
