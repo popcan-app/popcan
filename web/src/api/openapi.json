@@ -731,6 +731,523 @@
         ],
         "type": "object"
       },
+      "Stash-importRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "csv": {
+            "maxLength": 1048576,
+            "type": "string"
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "type": "object"
+      },
+      "StashActor": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "you",
+              "agent",
+              "skill",
+              "task",
+              "mcp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "StashCard": {
+        "additionalProperties": false,
+        "properties": {
+          "askFirst": {
+            "type": "boolean"
+          },
+          "billing": {
+            "type": "string"
+          },
+          "boundOnly": {
+            "type": "boolean"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "last": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "last",
+          "holder",
+          "expires",
+          "askFirst",
+          "boundOnly"
+        ],
+        "type": "object"
+      },
+      "StashChange": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "change": {
+            "enum": [
+              "create",
+              "value",
+              "edit",
+              "read",
+              "reveal"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "change",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "StashEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "changes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hasValue": {
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/StashChange"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/StashMeta"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "meta",
+          "sites",
+          "apps",
+          "devices",
+          "history",
+          "changes",
+          "snippet",
+          "createdAt",
+          "hasValue",
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "isRef",
+          "by",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StashField": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "StashImportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "imported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imported",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "StashInput": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "cvc": {
+            "maxLength": 8,
+            "type": "string"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/StashMeta"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 16384,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StashListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StashSummary"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "counts",
+          "total"
+        ],
+        "type": "object"
+      },
+      "StashMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/StashCard"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "type": "array"
+          },
+          "readers": {
+            "$ref": "#/components/schemas/StashMetaReadersStruct"
+          }
+        },
+        "required": [
+          "readers"
+        ],
+        "type": "object"
+      },
+      "StashMetaReadersStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          "mcp": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          "skills": {
+            "enum": [
+              "bound",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "skills",
+          "agents",
+          "mcp"
+        ],
+        "type": "object"
+      },
+      "StashOTP": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "issuedAt",
+          "period"
+        ],
+        "type": "object"
+      },
+      "StashSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "cvc": {
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "StashSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "isRef",
+          "by",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "StateOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -2271,6 +2788,455 @@
         "summary": "Counts, activity and status for the window shell",
         "tags": [
           "Shell"
+        ]
+      }
+    },
+    "/api/v1/stash": {
+      "get": {
+        "operationId": "stash-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "password",
+                "otp",
+                "passkey",
+                "key",
+                "variable",
+                "persona",
+                "card",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashListResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List Stash entries (never values)",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "post": {
+        "operationId": "stash-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StashInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Create an entry",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/import": {
+      "post": {
+        "operationId": "stash-import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-importRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Import logins from a CSV export (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}": {
+      "delete": {
+        "operationId": "stash-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Delete an entry",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "get": {
+        "operationId": "stash-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "Get an entry without its value",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "put": {
+        "operationId": "stash-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StashInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Change an entry; the value changes only when sent",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/otp": {
+      "post": {
+        "operationId": "stash-otp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashOTP"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "The current one-time code (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/reveal": {
+      "post": {
+        "operationId": "stash-reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashSecret"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Reveal a value (owner session signed in recently)",
+        "tags": [
+          "Stash"
         ]
       }
     },

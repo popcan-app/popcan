@@ -5,12 +5,13 @@ import app from "./pending/app.json"
 import auth from "./pending/auth.json"
 import commands from "./pending/commands.json"
 import inbox from "./pending/inbox.json"
+import stash from "./pending/stash.json"
 
 type Messages = Record<string, string>
 
 export const locale: string = meta.source
 
-const pending: Record<string, Messages> = { app, auth, commands, inbox }
+const pending: Record<string, Messages> = { app, auth, commands, inbox, stash }
 
 const messages: Messages = {}
 for (const [ns, file] of Object.entries(pending)) {

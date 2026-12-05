@@ -176,6 +176,126 @@ export type SignInRequest = {
   password: string
 }
 
+export type StashImportRequest = {
+  csv: string
+}
+
+export type StashActor = {
+  kind: "you" | "agent" | "skill" | "task" | "mcp"
+  name?: string
+}
+
+export type StashCard = {
+  askFirst: boolean
+  billing?: string
+  boundOnly: boolean
+  brand: string
+  expires: string
+  holder: string
+  last: string
+  limit?: string
+}
+
+export type StashChange = {
+  actor: StashActor
+  at: number
+  change: "create" | "value" | "edit" | "read" | "reveal"
+  id: number
+  summary: string
+}
+
+export type StashEntry = {
+  apps: string[]
+  by: StashActor
+  changes: number
+  createdAt: number
+  devices: string[]
+  hasValue: boolean
+  history: StashChange[]
+  id: string
+  isRef: boolean
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  meta: StashMeta
+  name: string
+  note: string
+  ref?: string
+  sites: string[]
+  slug: string
+  snippet: string
+  updatedAt: number
+  username?: string
+}
+
+export type StashField = {
+  label: string
+  secret: boolean
+  value: string
+}
+
+export type StashImportResult = {
+  imported: number
+  skipped: number
+}
+
+export type StashInput = {
+  apps?: string[]
+  cvc?: string
+  devices?: string[]
+  fields?: StashField[]
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  meta?: StashMeta
+  name: string
+  note?: string
+  sites?: string[]
+  slug?: string
+  username?: string
+  value?: string
+}
+
+export type StashListResult = {
+  counts: Record<string, number>
+  items: StashSummary[]
+  next?: string
+  total: number
+}
+
+export type StashMeta = {
+  card?: StashCard
+  fields?: StashField[]
+  readers: StashMetaReadersStruct
+}
+
+export type StashMetaReadersStruct = {
+  agents: "ask" | "always" | "never"
+  mcp: "ask" | "always" | "never"
+  skills: "bound" | "always" | "never"
+}
+
+export type StashOTP = {
+  code: string
+  issuedAt: number
+  period: number
+}
+
+export type StashSecret = {
+  cvc?: string
+  fields?: StashField[]
+  ref?: string
+  resolved: boolean
+  value: string
+}
+
+export type StashSummary = {
+  by: StashActor
+  id: string
+  isRef: boolean
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  name: string
+  slug: string
+  updatedAt: number
+  username?: string
+}
+
 export type StateOutBody = {
   hasOwner: boolean
   hasPassword: boolean
@@ -365,6 +485,46 @@ export function signIn(body: SignInRequest, options?: RequestOptions): Promise<C
 /** Sign out */
 export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
+}
+
+/** Create an entry */
+export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
+}
+
+/** Delete an entry */
+export function stashDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Get an entry without its value */
+export function stashGet(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("GET", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import logins from a CSV export (owner session only) */
+export function stashImport(body: StashImportRequest, options?: RequestOptions): Promise<StashImportResult> {
+  return request<StashImportResult>("POST", `/api/v1/stash/import`, undefined, body, options)
+}
+
+/** List Stash entries (never values) */
+export function stashList(params: { kind?: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card" | ""; q?: string; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<StashListResult> {
+  return request<StashListResult>("GET", `/api/v1/stash`, { "kind": params.kind, "q": params.q, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** The current one-time code (owner session signed in recently) */
+export function stashOtp(params: { id: string }, options?: RequestOptions): Promise<StashOTP> {
+  return request<StashOTP>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/otp`, undefined, undefined, options)
+}
+
+/** Reveal a value (owner session signed in recently) */
+export function stashReveal(params: { id: string }, options?: RequestOptions): Promise<StashSecret> {
+  return request<StashSecret>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/reveal`, undefined, undefined, options)
+}
+
+/** Change an entry; the value changes only when sent */
+export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Create an API token */

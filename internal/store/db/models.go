@@ -104,3 +104,32 @@ type SetupToken struct {
 	Purpose   string
 	ExpiresAt int64
 }
+
+type StashEntry struct {
+	ID        string
+	Kind      string
+	Name      string
+	Slug      string
+	Username  string
+	Note      string
+	Sealed    []byte
+	Ref       string
+	Meta      string
+	Sites     string
+	Apps      string
+	Devices   string
+	ByKind    string
+	ByName    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type StashHistory struct {
+	ID        int64
+	EntryID   string
+	At        int64
+	ActorKind string
+	Actor     string
+	Change    string
+	Summary   string
+}
