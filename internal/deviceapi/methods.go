@@ -1,6 +1,7 @@
 package deviceapi
 
 import (
+	"strings"
 	"context"
 	"encoding/json"
 	"strconv"
@@ -179,7 +180,24 @@ func (c *Client) Packages(ctx context.Context, thirdParty bool) ([]Package, erro
 		Packages []Package `json:"packages"`
 	}
 	err := c.Call(ctx, "packages.list", map[string]bool{"thirdParty": thirdParty}, &out)
-	return capSlice(out.Packages, 5000), err
+	ps := capSlice(out.Packages, 5000)
+	for i := range ps {
+		ps[i].Signers = cleanSigners(ps[i].Signers)
+	}
+	return ps, err
+}
+
+func cleanSigners(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if len(out) == 8 {
+			break
+		}
+		if len(s) == 64 && strings.Trim(s, "0123456789abcdef") == "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error) {

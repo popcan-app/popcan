@@ -270,6 +270,27 @@
         ],
         "type": "object"
       },
+      "Apps-update-sources-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "The repository's https address, the folder holding entry.json",
+            "maxLength": 2048,
+            "minLength": 9,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "type": "object"
+      },
       "Attempt": {
         "additionalProperties": false,
         "properties": {
@@ -2174,6 +2195,13 @@
           },
           "package": {
             "type": "string"
+          },
+          "signers": {
+            "description": "SHA-256 digests of the signing certificates, lower-case hex",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "splits": {
             "items": {
@@ -7009,6 +7037,40 @@
         ],
         "type": "object"
       },
+      "Source": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last check failed, as a code",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "createdAt",
+          "checkedAt"
+        ],
+        "type": "object"
+      },
       "StartBody": {
         "additionalProperties": false,
         "properties": {
@@ -7956,6 +8018,35 @@
         ],
         "type": "object"
       },
+      "Update": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "installedCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "package": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "required": [
+          "device",
+          "package",
+          "installedCode",
+          "source",
+          "version"
+        ],
+        "type": "object"
+      },
       "UsageDay": {
         "additionalProperties": false,
         "properties": {
@@ -8089,6 +8180,49 @@
           "output",
           "cached",
           "seconds"
+        ],
+        "type": "object"
+      },
+      "Version": {
+        "additionalProperties": false,
+        "properties": {
+          "package": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "versionCode",
+          "sha256",
+          "size",
+          "signers",
+          "permissions"
         ],
         "type": "object"
       },
@@ -9518,6 +9652,232 @@
         "summary": "Change the data policy of an owner",
         "tags": [
           "Agent data"
+        ]
+      }
+    },
+    "/api/v1/apps/update-sources": {
+      "get": {
+        "operationId": "apps-update-sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Source"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "List app update sources",
+        "tags": [
+          "Apps"
+        ]
+      },
+      "post": {
+        "operationId": "apps-update-sources-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Apps-update-sources-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Source"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Add an F-Droid index v2 repository",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/update-sources/{source}": {
+      "delete": {
+        "operationId": "apps-update-sources-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Remove an app update source",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/updates": {
+      "get": {
+        "operationId": "apps-updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Update"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Updates found for installed apps",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/updates/check": {
+      "post": {
+        "operationId": "apps-updates-check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Update"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Check every source now",
+        "tags": [
+          "Apps"
         ]
       }
     },
@@ -11790,6 +12150,70 @@
           }
         ],
         "summary": "Force-stop an app",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/update": {
+      "post": {
+        "operationId": "devices-apps-update",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceInstallResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install the update found for an app",
         "tags": [
           "Devices"
         ]

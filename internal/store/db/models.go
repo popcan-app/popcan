@@ -56,6 +56,15 @@ type AppPolicy struct {
 	UpdatedAt     int64
 }
 
+type AppUpdateSource struct {
+	ID        string
+	Name      string
+	Url       string
+	CreatedAt int64
+	CheckedAt int64
+	Error     string
+}
+
 type Audit struct {
 	ID     int64
 	At     int64
