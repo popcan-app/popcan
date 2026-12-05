@@ -37,7 +37,7 @@ func TestAgentsAllowed(t *testing.T) {
 	if ok, _ := s.AgentsAllowed(ctx, "d1", "com.example.bank"); !ok {
 		t.Fatal("not allowed again")
 	}
-	for _, bad := range [][2]string{{"", "com.example.a"}, {"d1", ""}, {"d1", "../x"}, {"d1", "com.example.‮a"}} {
+	for _, bad := range [][2]string{{"", "com.example.a"}, {"d1", ""}, {"d1", "../x"}, {"d1", "com.example.\u202ea"}} {
 		if err := s.SetAgentsAllowed(ctx, bad[0], bad[1], false); !errors.Is(err, ErrInvalid) {
 			t.Fatal(bad, err)
 		}

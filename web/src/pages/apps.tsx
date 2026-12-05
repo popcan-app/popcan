@@ -320,7 +320,7 @@ function StorageGroup({ entry, onChanged }: { entry: Entry; onChanged: () => voi
                 return
               }
               setConfirm(false)
-              run(devicesAppsClearData({ id: entry.device, package: entry.pkg }))
+              void run(devicesAppsClearData({ id: entry.device, package: entry.pkg }))
             }}
           >
             {confirm ? t("apps.storage.clearDataConfirm") : t("apps.storage.clearData")}

@@ -42,7 +42,7 @@ func TestAppControlAgainstFake(t *testing.T) {
 	if err := c.StopApp(ctx, "com.example.missing"); deviceapi.Code(err) != "not_found" {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"", "x", "../etc", "com.example.a b", "com.example.‮"} {
+	for _, bad := range []string{"", "x", "../etc", "com.example.a b", "com.example.\u202e"} {
 		if err := c.ClearAppData(ctx, bad); !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Fatal(bad, err)
 		}
