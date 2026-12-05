@@ -3,10 +3,7 @@
   "empty.title": "No news yet",
   "empty.unpinned": "This build has no popcan.app signing key yet, so news cannot be checked and is not fetched.",
   "filter.all": "All",
-  "filter.critical": "Critical",
-  "filter.info": "Info",
   "filter.unread": "Unread",
-  "filter.warning": "Warnings",
   "never": "never",
   "newsOff.description": "The popcan.app link is on, but news is switched off. Nothing is fetched for this page.",
   "newsOff.title": "News is off",
@@ -14,5 +11,9 @@
   "relay.waiting": "Waits for the popcan.app relay",
   "severity.critical": "Critical",
   "severity.info": "Info",
-  "severity.warning": "Warning"
+  "severity.warning": "Warning",
+  "tag.image": "Image update",
+  "tag.product": "Product",
+  "tag.release": "Release notes",
+  "tag.tip": "Tip"
 }

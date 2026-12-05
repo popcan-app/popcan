@@ -1,6 +1,6 @@
 # mailbox
 
-The contract between the mail service and the protocols that reach a mail provider: `Fetcher` pulls new messages from a folder, `Sender` submits one message. Implementations: `imap` (Fetcher) and `smtp` (Sender). The conformance suite is `mailboxtest`.
+The contract between the mail service and the protocols that reach a mail provider: `Fetcher` pulls new messages from a folder, `Lister` lists the folders, `Watcher` waits for changes in one folder, `Sender` submits one message. Implementations: `imap` (Fetcher, Lister, Watcher) and `smtp` (Sender). The conformance suite is `mailboxtest`.
 
 ## What an implementation must do
 
@@ -12,6 +12,10 @@ The contract between the mail service and the protocols that reach a mail provid
 - skips messages larger than 8 MiB (the cursor still moves past them);
 - maps a rejected sign-in to `ErrAuth`, a dial or TLS failure to `ErrConnect`, anything else from the server to `ErrProtocol`; errors carry no server text (SEC-3, MOD-6);
 - honours the context's deadline and cancellation.
+
+`Folders(ctx, srv)` returns the selectable folders with their special-use role (`inbox`, `sent`, `archive` for Archive and All Mail, `trash`, `junk`, `drafts`, or none), at most `MaxFolders` (500), the inbox first and then by name; errors as for `Fetch`.
+
+`Watch(ctx, srv, folder, changed)` keeps a connection open on the folder (IMAP IDLE) and calls `changed` when the server reports new or removed mail; it returns the context's error when the context ends, or an error as for `Fetch` when the connection fails, and the caller decides when to watch again.
 
 `Send(ctx, srv, from, to, raw)` submits `raw` as is (the caller builds the message), authenticating with PLAIN when `srv.Username` is set. A rejected sign-in is `ErrAuth`, a refused sender, recipient or message `ErrRejected`.
 

@@ -32,6 +32,24 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the provider refused these credentials")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the provider did not take the message")
+	case errors.Is(err, ErrForbidden):
+		return huma.Error403Forbidden("the owner does not allow this for agents")
+	case errors.Is(err, ErrPaused):
+		return huma.Error409Conflict("the monthly spending limit is reached; sending is paused")
+	case errors.Is(err, ErrRelease):
+		return huma.Error502BadGateway("the provider did not release the number")
+	case errors.Is(err, ErrConfirm):
+		return huma.Error422UnprocessableEntity("type the number to confirm")
+	case errors.Is(err, ErrNoAgent):
+		return huma.Error409Conflict("turn on the built-in agent and allow an external model first")
+	case errors.Is(err, ErrDraft):
+		return huma.Error502BadGateway("the agent wrote no draft")
+	case errors.Is(err, ErrPriceUnknown):
+		return huma.Error409Conflict("the price of an SMS on this service is not known yet, so the money limit cannot be enforced; remove the money limit and use the message limit")
+	case errors.Is(err, ErrPartial):
+		return huma.Error502BadGateway("the provider sent only part of the message")
+	case errors.Is(err, ErrTooMany):
+		return huma.Error429TooManyRequests("too many messages already wait for the owner's approval")
 	}
 	return api.Err(err)
 }
@@ -47,6 +65,11 @@ func ownerOnly(ctx context.Context) error {
 	return nil
 }
 
+func viewer(ctx context.Context) Viewer {
+	p, _ := api.PrincipalFrom(ctx)
+	return Viewer{Owner: p.Kind == "owner", TokenID: p.TokenID}
+}
+
 type idIn struct {
 	ID string `path:"id" maxLength:"40"`
 }
@@ -59,6 +82,12 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			o, err := svc.Overview(ctx)
 			if err != nil {
 				return nil, apiErr(err)
+			}
+			if svc.readPolicy(ctx, viewer(ctx)) != ReadEverything {
+				o.Blocked = []string{}
+			}
+			if origin != nil {
+				o.HookOrigin = strings.TrimRight(origin(ctx), "/")
 			}
 			return &struct{ Body NumbersOverview }{Body: o}, nil
 		})
@@ -109,6 +138,9 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			Body NumbersLineInput
 		},
 		) (*struct{ Body NumbersLine }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
 			l, err := svc.UpdateLine(ctx, in.ID, in.Body)
 			if err != nil {
 				return nil, apiErr(err)
@@ -122,7 +154,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body SmsThreadList }, error) {
-			l, err := svc.Threads(ctx, in.Line, in.Cursor, in.Limit)
+			l, err := svc.Threads(ctx, viewer(ctx), in.Line, in.Cursor, in.Limit)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -130,7 +162,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 		})
 	api.Register(s, op("numbers-threads-get", http.MethodGet, "/api/v1/numbers/threads/{id}", "A conversation with its latest 200 messages", "numbers.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body SmsThreadDetail }, error) {
-			t, err := svc.Thread(ctx, in.ID)
+			t, err := svc.Thread(ctx, viewer(ctx), in.ID)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -144,10 +176,16 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 		},
 		) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
 			return &struct{}{}, apiErr(svc.MarkThread(ctx, in.ID, in.Body.Unread))
 		})
 	api.Register(s, op("numbers-threads-delete", http.MethodDelete, "/api/v1/numbers/threads/{id}", "Delete a conversation from this server", "numbers.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
 			return &struct{}{}, apiErr(svc.DeleteThread(ctx, in.ID))
 		})
 	api.Register(s, op("numbers-block", http.MethodPost, "/api/v1/numbers/blocked", "Block or unblock a number; SMS from it are dropped", "numbers.write"),
@@ -163,16 +201,60 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 			return &struct{}{}, apiErr(svc.Block(ctx, in.Body.Number, in.Body.Blocked))
 		})
-	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line", "numbers.write"),
-		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsThreadDetail }, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			t, err := svc.Send(ctx, in.Body)
+	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval", "numbers.write"),
+		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsSendResult }, error) {
+			r, err := svc.Send(ctx, viewer(ctx), in.Body)
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body SmsThreadDetail }{Body: t}, nil
+			return &struct{ Body SmsSendResult }{Body: r}, nil
+		})
+	api.Register(s, op("numbers-draft", http.MethodPost, "/api/v1/numbers/threads/{id}/draft", "Draft a reply with the built-in agent", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct {
+			Body struct {
+				Text string `json:"text"`
+			}
+		}, error,
+		) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			text, err := svc.Draft(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			o := &struct {
+				Body struct {
+					Text string `json:"text"`
+				}
+			}{}
+			o.Body.Text = text
+			return o, nil
+		})
+	api.Register(s, op("numbers-lines-release", http.MethodPost, "/api/v1/numbers/lines/{id}/release", "Release a number at the provider, or unlink it when the provider cannot", "numbers.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Confirm string `json:"confirm" maxLength:"64"`
+			}
+		},
+		) (*struct{ Body NumbersRelease }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			r, err := svc.Release(ctx, in.ID, in.Body.Confirm)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersRelease }{Body: r}, nil
+		})
+	api.Register(s, op("numbers-usage", http.MethodGet, "/api/v1/numbers/usage", "This month's recorded spend, provider balances and the spending limit", "numbers.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body NumbersUsage }, error) {
+			u, err := svc.Usage(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersUsage }{Body: u}, nil
 		})
 	api.Register(s, op("numbers-calls", http.MethodGet, "/api/v1/numbers/calls", "Recent calls, newest first", "numbers.read"),
 		func(ctx context.Context, in *struct {
@@ -184,7 +266,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 		}, error,
 		) {
-			c, err := svc.Calls(ctx, in.Limit)
+			c, err := svc.Calls(ctx, viewer(ctx), in.Limit)
 			if err != nil {
 				return nil, apiErr(err)
 			}

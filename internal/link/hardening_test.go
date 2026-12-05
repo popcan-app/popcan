@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/contractstest"
+	"github.com/popcan-app/contracts/sign"
 )
 
 func TestAssetsHonourBusy(t *testing.T) {
@@ -130,5 +132,85 @@ func TestPriceSortComparesLikeWithLike(t *testing.T) {
 	want := []string{"yearly", "monthly", "mixed", "hourly", "yen-host", "empty"}
 	if !equal(got, want) {
 		t.Fatalf("price order %v, want %v", got, want)
+	}
+}
+
+func sealUnchecked(t *testing.T, doc bundle.Bundle) []byte {
+	t.Helper()
+	c, err := contractstest.Cert(contractstest.BundleKey(), bundle.PurposeBundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := bundle.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := sign.Sign(contractstest.BundleKey(), sign.ContextBundle, append([]byte(string(bundle.KindBundle)+"\n"), payload...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := bundle.Envelope{Kind: bundle.KindBundle, Payload: payload, Signature: sig, Cert: c}.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestHostileHostingAndNewsTextsRefused(t *testing.T) {
+	tests := []struct {
+		name  string
+		spoil func(b *bundle.Bundle)
+	}{
+		{"clean control", nil},
+		{"bidi provider name", func(b *bundle.Bundle) {
+			b.Providers[0].Texts["en"] = bundle.ProviderText{Name: "Zeta\u202egnp.exe", Description: "Zeta"}
+		}},
+		{"control char promo title", func(b *bundle.Bundle) {
+			b.Providers[0].Texts["en"] = bundle.ProviderText{Name: "Zeta", Description: "Zeta", PromoTitle: "a\x07b"}
+		}},
+		{"giant promo text", func(b *bundle.Bundle) {
+			b.Providers[0].Texts["en"] = bundle.ProviderText{Name: "Zeta", Description: "Zeta", PromoText: strings.Repeat("x", 100_000)}
+		}},
+		{"bidi plan name", func(b *bundle.Bundle) {
+			b.Providers[0].Plans[0].Texts = map[string]bundle.PlanText{"en": {Name: "\u2066Starter"}}
+		}},
+		{"plan name without english", func(b *bundle.Bundle) {
+			b.Providers[0].Plans[0].Texts = map[string]bundle.PlanText{"pt-BR": {Name: "Inicial"}}
+		}},
+		{"unknown news tag", func(b *bundle.Bundle) { b.News[0].Tag = "security" }},
+		{"upper-case news tag", func(b *bundle.Bundle) { b.News[0].Tag = "Release" }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := setupRich(t)
+			ctx := t.Context()
+			b := sampleBundle(4)
+			b.Providers = []bundle.Provider{{
+				Slug: "zeta-cloud", Region: "eu",
+				Texts: map[string]bundle.ProviderText{"en": {Name: "Zeta", Description: "Zeta"}},
+				Plans: []bundle.Plan{{ID: "z4", CPU: 4, RAMMB: 8192, DiskGB: 160, DiskKind: "nvme", TrafficTB: 20, Location: "Other Town", PriceMinor: 990, Currency: "EUR", Period: "month"}},
+			}}
+			if tc.spoil == nil {
+				r.fetch.bundle = sealUnchecked(t, b)
+				if err := r.svc.Refresh(ctx); err != nil || r.svc.Hosting(ctx, "en", "").Providers[0].Name != "Zeta" {
+					t.Fatalf("clean bundle refused: %v", err)
+				}
+				return
+			}
+			tc.spoil(&b)
+			r.fetch.bundle = sealUnchecked(t, b)
+			if err := r.svc.Refresh(ctx); err == nil {
+				t.Fatal("hostile bundle accepted")
+			}
+			h := r.svc.Hosting(ctx, "en", "")
+			if len(h.Providers) != 2 || h.Providers[0].Name != "Zeta Cloud" {
+				t.Fatalf("stored bundle replaced: %+v", h.Providers)
+			}
+			for _, it := range r.svc.News(ctx, "en", FilterAll).Items {
+				if it.Tag != "" && it.Tag != bundle.TagRelease && it.Tag != bundle.TagTip {
+					t.Fatalf("tag %q leaked", it.Tag)
+				}
+			}
+		})
 	}
 }

@@ -26,10 +26,6 @@ The display stream polls `display.screenshot` and transcodes PNG to JPEG on the 
 
 `internal/mitm` is ready but the sidecar does not start it yet: it needs the server's `network.Service` decisions and per-device CA over the sidecar link. Recommended: add a server-to-sidecar control channel (pushed policy and CA leaf material) in the next devices change rather than having the sidecar call the server.
 
-## 7. The popcan.app root key and the server's popcan.app ID
-
-`internal/link` needs the root public key it pins and an identity (`pop1…`) to sign state requests. Neither exists yet, so news, achievements and support stay empty. Recommended: compile the root public key into the binary as a constant once the portal has generated it offline, and let the owner create or restore an ID (24-word phrase) from Settings → popcan.app, kept sealed in the Stash.
-
 ## 8. Support checkout parameters
 
 The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `period` (`month` or `once`). Recommended: the portal accepts exactly these three query parameters on that page and nothing else. With an ID, `link-support-pay` returns `siteUrl#t=<paytoken>` (scope `checkout` by default; `history` and `cancel` on request; the token's audience is the host of `siteUrl`), so the pay site at `siteUrl` must be the host that verifies tokens.
@@ -58,14 +54,21 @@ Relay, DDNS and joins over the relay need an iroh client, and iroh is Rust while
 
 On Android 16 netd sends every resolver lookup itself (uid 1051), so a route carries only an app's own DNS sockets and its ordinary lookups go out directly, outside the app's VPN location. The device can send every resolver lookup to a DNS listener in the sidecar (`net.dns.set` with `all:true`), but it cannot tell which app asked. Recommended: turn on `all:true` with Popcan's DNS listener on every device that has a routed app, and have the listener resolve through the device's default exit (or one exit chosen per device in the Internet page); per-app DNS location stays out of reach until Android tells lookups apart.
 
-## 13. Hosting and news fields the bundle lacks
-
-The Hosting design shows a provider name, plan names and a promo title and text; the bundle's `Provider` has a slug, per-locale description, logo, badges and a bare promo code, and `Plan` has an id but no name. News has a severity but no category tag, so the design's Releases/Images/Tips/Product filter cannot be built; the panel filters by `all`, `unread` and severity instead. Recommended: add an optional per-locale `name` to `Provider` and `Plan`, a per-locale promo `title`/`text`, and an optional `tag` (closed list: `release`, `image`, `tip`, `product`) to `News` in `contracts/bundle`, filled by the portal admin; until then the panel shows the slug and plan id.
-
-## 14. Where the server's popcan.app ID lives
-
-Identity actions (pay link, merge, delete, export) and the state read all need `Options.Identity`, which nothing implements yet, so they answer 409 "no popcan.app ID". Recommended (as in 7): the owner creates or restores the 12-word phrase in Settings → popcan.app, stored sealed in Stash; merge takes the other ID's phrase once and never stores it.
-
 ## 15. Support page figures and achievement levels
 
 The Support design shows where the money goes (percentages), a monthly goal with supporters and days left, and a short project timeline; the Achievements design shows a named level. The bundle carries none of these, so the panel leaves the first three out and derives levels from the catalog's maximum points (DECISIONS 44). Recommended: add to `contracts/bundle` an optional `support.spending` (closed list of slugs with integer percentages summing to 100), `support.goal` (per-locale title, goal and current in minor units, supporters, end date) and per-locale `support.story` entries, and a `levels` list (points threshold and per-locale title) next to the catalog, all filled by the portal admin.
+
+## 16. Mail extras that need another component
+
+- **DavMail gateway.** Should Popcan run DavMail (Exchange and Microsoft 365 as plain IMAP, SMTP and CalDAV) as a managed container on the owner's Docker host, on an internal network, with its sign-in token in Stash? Recommended: yes, as separate work with its own image pinned by digest, the GPL licence recorded in NOTICE, and a provider through the existing docker.sock mount. Until then the Mail page shows no DavMail group, and its COVERAGE rows stay todo-external.
+- **Parcels in the mail reader.** Should parcel detection (carrier, tracking number, steps) live in Wallet, with Mail showing a ParcelCard and linking to /wallet? Recommended: yes. Wallet owns parcels, and Mail shows the card once Wallet offers a parcel-by-message lookup.
+
+## 17. Contacts access defaults
+
+- **Default level for tokens.** `contacts.access.token` ships as `all`, so tokens that already hold a contacts scope keep reading the whole book. Recommended: keep `all`, since the scope is already the owner's explicit choice.
+- **Per-token levels.** The story lists individual tokens in the access matrix. Recommended: add a contacts level per token (a column owned by the auth stream), with the per-kind level as the default.
+- **Stars and groups from devices.** Should they be accepted after an owner approval, for example through a per-device "trust stars and groups" switch? Recommended: no for now; favourites and shared labels are set in Popcan only.
+
+## 18. SMS money limit on a service with no price yet
+
+While a money limit is set, a newly connected service sends nothing until Popcan has seen one real price for it, because SMS prices depend on the destination and Popcan invents none. The owner has to send one message with the money limit off; Zadarma and Vonage then learn the price at once, and Twilio, Plivo and Telnyx after the next price lookup. Recommended: keep this conservative rule, and later let the owner enter a per-service price ceiling in the Spending group to be used until a real price is known.

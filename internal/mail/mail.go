@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -34,6 +35,9 @@ var (
 	ErrNoOriginal  = errors.New("mail: the original was not kept")
 	ErrSend        = errors.New("mail: the server did not take the message")
 	ErrUnavailable = errors.New("mail: mail sync is not connected")
+	ErrForbidden   = errors.New("mail: agents may not do this")
+	ErrNoDomain    = errors.New("mail: no alias domain is set")
+	ErrExists      = errors.New("mail: already exists")
 )
 
 const (
@@ -64,7 +68,7 @@ const (
 
 var (
 	accents   = []string{"primary", "ok", "warn", "danger", "agent", "brand"}
-	providers = []string{"raw", "mailgun", "sendgrid", "postmark"}
+	providers = []string{"raw", "mailgun", "sendgrid", "postmark", "mailjet", "brevo"}
 	folders   = []string{FolderInbox, FolderArchive, FolderTrash, FolderSent}
 )
 
@@ -85,7 +89,7 @@ type MailAccountInput struct {
 	SMTP         *MailServerConfig `json:"smtp,omitempty"`
 	Password     string            `json:"password,omitempty" maxLength:"4096"`
 	SMTPPassword string            `json:"smtpPassword,omitempty" maxLength:"4096"`
-	HookProvider string            `json:"hookProvider,omitempty" enum:"raw,mailgun,sendgrid,postmark"`
+	HookProvider string            `json:"hookProvider,omitempty" enum:"raw,mailgun,sendgrid,postmark,mailjet,brevo"`
 	SigningKey   string            `json:"signingKey,omitempty" maxLength:"4096"`
 	DisplayName  string            `json:"displayName,omitempty" maxLength:"200"`
 	Signature    string            `json:"signature,omitempty" maxLength:"2000"`
@@ -93,7 +97,7 @@ type MailAccountInput struct {
 }
 
 type MailHook struct {
-	Provider string `json:"provider" enum:"raw,mailgun,sendgrid,postmark"`
+	Provider string `json:"provider" enum:"raw,mailgun,sendgrid,postmark,mailjet,brevo"`
 	Path     string `json:"path"`
 	HasKey   bool   `json:"hasKey"`
 }
@@ -111,6 +115,8 @@ type MailAccount struct {
 	Hook        *MailHook         `json:"hook,omitempty"`
 	DisplayName string            `json:"displayName"`
 	Signature   string            `json:"signature"`
+	SendAs      []string          `json:"sendAs"`
+	Folders     []string          `json:"folders"`
 	Enabled     bool              `json:"enabled"`
 	Error       string            `json:"error,omitempty" enum:"auth,connect,server,secret,invalid"`
 	SyncedAt    int64             `json:"syncedAt"`
@@ -141,20 +147,27 @@ type MailMessageSummary struct {
 	Unread      bool        `json:"unread"`
 	Attachments int         `json:"attachments"`
 	At          int64       `json:"at"`
+	Alias       string      `json:"alias,omitempty"`
+	Leak        bool        `json:"leak"`
+	Receipt     bool        `json:"receipt"`
 }
 
 type MailMessage struct {
 	MailMessageSummary
-	MessageID   string        `json:"messageId,omitempty"`
-	InReplyTo   string        `json:"inReplyTo,omitempty"`
-	References  []string      `json:"references"`
-	ReplyTo     string        `json:"replyTo,omitempty"`
-	To          []MailAddress `json:"to"`
-	Cc          []MailAddress `json:"cc"`
-	Body        string        `json:"body"`
-	HTML        bool          `json:"html"`
-	Source      string        `json:"source" enum:"imap,hook,sent"`
-	HasOriginal bool          `json:"hasOriginal"`
+	MessageID     string        `json:"messageId,omitempty"`
+	InReplyTo     string        `json:"inReplyTo,omitempty"`
+	References    []string      `json:"references"`
+	ReplyTo       string        `json:"replyTo,omitempty"`
+	To            []MailAddress `json:"to"`
+	Cc            []MailAddress `json:"cc"`
+	Body          string        `json:"body"`
+	HTML          bool          `json:"html"`
+	Source        string        `json:"source" enum:"imap,hook,smtp,sent"`
+	HasOriginal   bool          `json:"hasOriginal"`
+	Received      int64         `json:"received"`
+	Images        int           `json:"images"`
+	ImagesAllowed bool          `json:"imagesAllowed"`
+	AliasInfo     *MailAliasRef `json:"aliasInfo,omitempty"`
 }
 
 type MailMessageList struct {
@@ -170,10 +183,28 @@ type MailMessagePatch struct {
 type MailFilter struct {
 	Account string
 	Folder  string
+	Alias   string
 	Codes   bool
 	Q       string
 	Cursor  string
 	Limit   int
+	view    view
+}
+
+type Config interface {
+	Get(ctx context.Context, key string) string
+}
+
+type ImageFetcher interface {
+	Image(ctx context.Context, url string) ([]byte, error)
+}
+
+type Approval struct {
+	Ref     string
+	Sender  string
+	Title   string
+	Body    string
+	Details string
 }
 
 type Options struct {
@@ -181,21 +212,43 @@ type Options struct {
 	Secrets secrets.Store
 	Fetcher mailbox.Fetcher
 	Sender  mailbox.Sender
+	Lister  mailbox.Lister
+	Watcher mailbox.Watcher
+	Images  ImageFetcher
+	Config  Config
+	Approve func(ctx context.Context, a Approval) (string, error)
+	Rand    io.Reader
 	Now     func() time.Time
 	Log     *slog.Logger
 }
 
 type Service struct {
-	st      *store.Store
-	secrets secrets.Store
-	fetcher mailbox.Fetcher
-	sender  mailbox.Sender
-	now     func() time.Time
-	log     *slog.Logger
-	syncMu  sync.Mutex
-	pruneMu sync.Mutex
-	onNew   func(ctx context.Context, n int)
+	st        *store.Store
+	secrets   secrets.Store
+	fetcher   mailbox.Fetcher
+	sender    mailbox.Sender
+	lister    mailbox.Lister
+	watcher   mailbox.Watcher
+	images    ImageFetcher
+	cfg       Config
+	approve   func(ctx context.Context, a Approval) (string, error)
+	rand      io.Reader
+	now       func() time.Time
+	log       *slog.Logger
+	syncMu    sync.Mutex
+	pruneMu   sync.Mutex
+	aliasMu   sync.Mutex
+	dropMu    sync.Mutex
+	drops     map[string]struct{}
+	dropOrder []string
+	pushMu    sync.Mutex
+	pushers   map[string]pusher
+	onNew     func(ctx context.Context, n int)
 }
+
+type staticConfig map[string]string
+
+func (c staticConfig) Get(_ context.Context, key string) string { return c[key] }
 
 func New(o Options) *Service {
 	if o.Now == nil {
@@ -204,7 +257,16 @@ func New(o Options) *Service {
 	if o.Log == nil {
 		o.Log = store.NopLogger()
 	}
-	return &Service{st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, now: o.Now, log: o.Log}
+	if o.Config == nil {
+		o.Config = staticConfig{}
+	}
+	if o.Rand == nil {
+		o.Rand = rand.Reader
+	}
+	return &Service{
+		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister, watcher: o.Watcher,
+		images: o.Images, cfg: o.Config, approve: o.Approve, rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
+	}
 }
 
 func (s *Service) OnNew(f func(ctx context.Context, n int)) { s.onNew = f }
@@ -279,7 +341,10 @@ func (s *Service) toAccount(r db.MailAccount, unread map[string]int) MailAccount
 		ID: r.ID, Name: r.Name, Address: r.Address, Kind: r.Kind, Accent: r.Accent,
 		IMAP: decodeServer(r.Imap), SMTP: decodeServer(r.Smtp), HasPassword: r.SecretID != "",
 		DisplayName: r.DisplayName, Signature: r.Signature, Enabled: r.Enabled == 1, Error: r.Error,
-		SyncedAt: r.SyncedAt, Unread: unread[r.ID], Created: r.CreatedAt,
+		SyncedAt: r.SyncedAt, Unread: unread[r.ID], Created: r.CreatedAt, SendAs: decodeList(r.SendAs), Folders: []string{},
+	}
+	if a.IMAP != nil {
+		a.IMAP.Folder = ""
 	}
 	if a.SMTP != nil {
 		a.SMTP.Folder = ""
@@ -310,12 +375,51 @@ func (s *Service) Accounts(ctx context.Context) (MailAccountList, error) {
 	un := s.unread(ctx)
 	out := MailAccountList{Items: make([]MailAccount, 0, len(rows))}
 	for _, r := range rows {
-		a := s.toAccount(r, un)
+		a := s.withFolders(ctx, s.toAccount(r, un))
 		out.Items = append(out.Items, a)
 		out.Unread += a.Unread
 	}
 	codes, _ := s.st.Q.MailCodeCount(ctx)
 	out.Codes = int(codes)
+	return out, nil
+}
+
+func (s *Service) withFolders(ctx context.Context, a MailAccount) MailAccount {
+	if a.Kind != KindIMAP {
+		return a
+	}
+	rows, _ := s.st.Q.MailFolderList(ctx, a.ID)
+	for _, f := range rows {
+		a.Folders = append(a.Folders, f.Folder)
+	}
+	return a
+}
+
+func decodeList(s string) []string {
+	out := []string{}
+	_ = json.Unmarshal([]byte(s), &out)
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
+func (s *Service) AccountsFor(ctx context.Context, v view) (MailAccountList, error) {
+	if v.agent && v.read == ReadNothing {
+		return MailAccountList{}, ErrForbidden
+	}
+	l, err := s.Accounts(ctx)
+	if err != nil || !v.agent {
+		return l, err
+	}
+	out := MailAccountList{Items: make([]MailAccount, 0, len(l.Items))}
+	for _, a := range l.Items {
+		if v.sees(a.ID) {
+			a.Hook = nil
+			out.Items = append(out.Items, a)
+			out.Unread += a.Unread
+		}
+	}
 	return out, nil
 }
 
@@ -327,7 +431,7 @@ func (s *Service) Account(ctx context.Context, id string) (MailAccount, error) {
 	if err != nil {
 		return MailAccount{}, err
 	}
-	return s.toAccount(r, s.unread(ctx)), nil
+	return s.withFolders(ctx, s.toAccount(r, s.unread(ctx))), nil
 }
 
 type cleaned struct {
@@ -464,6 +568,13 @@ func (s *Service) Create(ctx context.Context, in MailAccountInput) (MailAccount,
 		undo()
 		return MailAccount{}, err
 	}
+	if c.kind == KindIMAP {
+		folder := c.imap.Folder
+		if folder == "" {
+			folder = "INBOX"
+		}
+		_ = s.st.Q.MailFolderInsert(ctx, db.MailFolderInsertParams{AccountID: id, Folder: folder, Target: FolderInbox})
+	}
 	s.log.Info("mail account added", "account", id, "kind", c.kind)
 	return s.Account(ctx, id)
 }
@@ -504,6 +615,11 @@ func (s *Service) Update(ctx context.Context, id string, in MailAccountInput) (M
 			return MailAccount{}, err
 		}
 	}
+	if c.imap != nil {
+		if old := decodeServer(prev.Imap); old != nil {
+			c.imap.Folder = old.Folder
+		}
+	}
 	if err := s.st.Q.MailAccountUpdate(ctx, db.MailAccountUpdateParams{
 		Name: c.name, Address: c.address, Accent: c.accent, Imap: encodeServer(c.imap), Smtp: encodeServer(c.smtp),
 		SecretID: sec, SmtpSecretID: smtpSec, HookProvider: c.provider, HookSecretID: hookSec,
@@ -512,9 +628,11 @@ func (s *Service) Update(ctx context.Context, id string, in MailAccountInput) (M
 		return MailAccount{}, err
 	}
 	old := decodeServer(prev.Imap)
-	if old != nil && c.imap != nil && (old.Host != c.imap.Host || old.Username != c.imap.Username || old.Folder != c.imap.Folder) {
+	if old != nil && c.imap != nil && (old.Host != c.imap.Host || old.Username != c.imap.Username) {
 		_ = s.st.Q.MailAccountResetSync(ctx, id)
+		_ = s.st.Q.MailFolderReset(ctx, id)
 	}
+	s.stopPush(id)
 	return s.Account(ctx, id)
 }
 
@@ -529,6 +647,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if _, err := s.st.Q.MailAccountDelete(ctx, id); err != nil {
 		return err
 	}
+	s.stopPush(id)
 	for _, sec := range []string{prev.SecretID, prev.SmtpSecretID, prev.HookSecretID} {
 		if sec != "" {
 			_ = s.secrets.Delete(ctx, sec)
@@ -561,12 +680,25 @@ func searchText(parts ...string) string {
 }
 
 func (s *Service) ingest(ctx context.Context, acc db.MailAccount, raw []byte, source, folder string, seen bool) (string, error) {
-	p, err := mailparse.Parse(raw)
+	return s.deliver(ctx, delivery{acc: acc, raw: raw, source: source, folder: folder, seen: seen})
+}
+
+type delivery struct {
+	acc    db.MailAccount
+	raw    []byte
+	source string
+	folder string
+	seen   bool
+	rcpts  []string
+}
+
+func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
+	p, err := mailparse.Parse(d.raw)
 	if err != nil {
 		return "", err
 	}
 	if p.MessageID == "" {
-		p.MessageID = syntheticID(raw)
+		p.MessageID = syntheticID(d.raw)
 	}
 	now := s.now()
 	at := now
@@ -576,25 +708,44 @@ func (s *Service) ingest(ctx context.Context, acc db.MailAccount, raw []byte, so
 	head := textcap.Clean(p.Text, 2000)
 	scan := p.Subject + "\n" + head
 	var keep []byte
-	if len(raw) <= MaxOriginal {
-		keep = raw
+	if len(d.raw) <= MaxOriginal {
+		keep = d.raw
 	}
 	replyTo := ""
 	if len(p.ReplyTo) > 0 {
 		replyTo = p.ReplyTo[0].Addr
 	}
+	accountID, folder := d.acc.ID, d.folder
+	var r route
+	if d.source != "sent" {
+		r = s.route(ctx, p, d.rcpts)
+		if r.drop {
+			if s.firstDrop(r.alias + "\x00" + p.MessageID) {
+				r.apply(ctx)
+			}
+			return "", nil
+		}
+		if r.trash {
+			folder = FolderTrash
+		}
+		if r.account != "" {
+			accountID = r.account
+		}
+	}
 	id := ids.New(messagePrefix)
 	n, err := s.st.Q.MailMessageInsert(ctx, db.MailMessageInsertParams{
-		ID: id, AccountID: acc.ID, Folder: folder, MessageID: p.MessageID, InReplyTo: p.InReplyTo,
+		ID: id, AccountID: accountID, Folder: folder, MessageID: p.MessageID, InReplyTo: p.InReplyTo,
 		Refs: jsonOf(nonNil(p.References)), FromName: p.From.Name, FromAddr: p.From.Addr, ReplyTo: replyTo,
 		ToAddrs: jsonOf(addrList(p.To)), CcAddrs: jsonOf(addrList(p.Cc)), Subject: p.Subject,
 		Preview: textcap.Line(p.Text, previewRunes), Body: p.Text, Html: b2i(p.HTML), Attachments: int64(p.Attachments),
 		Code: msgscan.Code(scan), Lure: b2i(msgscan.Lure(scan)), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
-		Unread: b2i(!seen), Source: source, Raw: keep, At: at.Unix(), CreatedAt: now.Unix(),
+		Unread: b2i(!d.seen), Source: d.source, Raw: keep, At: at.Unix(), CreatedAt: now.Unix(),
+		AliasID: r.alias, Leak: b2i(r.leak), Receipt: b2i(Receipt(scan)), Images: jsonOf(nonNil(p.Images)),
 	})
 	if err != nil || n == 0 {
 		return "", err
 	}
+	r.apply(ctx)
 	return id, nil
 }
 
@@ -664,34 +815,52 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 		return fail(errSecret)
 	}
 	srv := mailbox.Server{Host: cfg.Host, Port: cfg.Port, Security: mailbox.Security(cfg.Security), Username: cfg.Username, Password: pw}
-	cur := mailbox.Cursor{UIDValidity: uint32(r.UidValidity), LastUID: uint32(r.LastUid)}
+	folders, err := s.st.Q.MailFolderList(ctx, r.ID)
+	if err != nil {
+		return 0, err
+	}
 	added := 0
-	for range fetchRounds {
-		msgs, next, err := s.fetcher.Fetch(ctx, srv, cfg.Folder, cur, fetchBatch)
+	for _, f := range folders {
+		n, err := s.syncFolder(ctx, r, srv, f)
+		added += n
 		if err != nil {
 			if added > 0 {
 				s.notify(ctx, added)
 			}
 			return fail(classify(err))
 		}
+	}
+	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
+	if added > 0 {
+		s.prune(ctx)
+		s.notify(ctx, added)
+	}
+	s.log.Info("mail synced", "account", r.ID, "added", added, "folders", len(folders))
+	return added, nil
+}
+
+func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.Server, f db.MailFolder) (int, error) {
+	cur := mailbox.Cursor{UIDValidity: uint32(f.UidValidity), LastUID: uint32(f.LastUid)}
+	added := 0
+	for range fetchRounds {
+		msgs, next, err := s.fetcher.Fetch(ctx, srv, f.Folder, cur, fetchBatch)
+		if err != nil {
+			return added, err
+		}
 		for _, m := range msgs {
-			if id, err := s.ingest(ctx, r, m.Raw, "imap", FolderInbox, m.Seen); err == nil && id != "" {
+			seen := m.Seen || f.Target == FolderSent
+			if id, err := s.ingest(ctx, r, m.Raw, "imap", f.Target, seen); err == nil && id != "" {
 				added++
 			}
 		}
 		cur = next
-		if err := s.st.Q.MailAccountSyncState(ctx, db.MailAccountSyncStateParams{Error: "", SyncedAt: s.now().Unix(), UidValidity: int64(cur.UIDValidity), LastUid: int64(cur.LastUID), ID: r.ID}); err != nil {
+		if err := s.st.Q.MailFolderCursor(ctx, db.MailFolderCursorParams{UidValidity: int64(cur.UIDValidity), LastUid: int64(cur.LastUID), AccountID: r.ID, Folder: f.Folder}); err != nil {
 			return added, err
 		}
 		if len(msgs) < fetchBatch {
 			break
 		}
 	}
-	if added > 0 {
-		s.prune(ctx)
-		s.notify(ctx, added)
-	}
-	s.log.Info("mail synced", "account", r.ID, "added", added)
 	return added, nil
 }
 
@@ -721,7 +890,12 @@ func (s *Service) SyncDue(ctx context.Context, every time.Duration) {
 func (s *Service) Run(ctx context.Context, tick time.Duration, every func(context.Context) time.Duration) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
+	var swept time.Time
 	for {
+		if now := s.now(); now.Sub(swept) >= time.Hour {
+			s.Sweep(ctx)
+			swept = now
+		}
 		s.SyncDue(ctx, every(ctx))
 		select {
 		case <-ctx.Done():
@@ -739,9 +913,18 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 	if f.Folder != "" && !slices.Contains(folders, f.Folder) {
 		return MailMessageList{}, ErrInvalid
 	}
+	if f.view.agent {
+		if f.view.read == ReadNothing {
+			return MailMessageList{}, ErrForbidden
+		}
+		if f.Account != "" && !f.view.sees(f.Account) {
+			return MailMessageList{Items: []MailMessageSummary{}}, nil
+		}
+	}
 	lim := page.Limit(f.Limit)
 	rows, err := s.st.Q.MailMessageList(ctx, db.MailMessageListParams{
-		Account: f.Account, Folder: f.Folder, Codes: b2i(f.Codes), Q: strings.ToLower(textcap.Line(f.Q, 100)),
+		Account: f.Account, Allowed: f.view.allowedArg(), Folder: f.Folder, Alias: f.Alias, Codes: b2i(f.Codes),
+		Limited: b2i(f.view.agent && f.view.read != ReadAll), Q: strings.ToLower(textcap.Line(f.Q, 100)),
 		BeforeAt: cur.At, BeforeID: cur.ID, Lim: int64(lim) + 1,
 	})
 	if err != nil {
@@ -756,39 +939,75 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 		out.Items = append(out.Items, MailMessageSummary{
 			ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
 			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
-			Attachments: int(r.Attachments), At: r.At,
+			Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1, Receipt: r.Receipt == 1,
 		})
 	}
 	return out, nil
 }
 
 func (s *Service) Message(ctx context.Context, id string) (MailMessage, error) {
-	r, err := s.st.Q.MailMessageGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return MailMessage{}, ErrNotFound
-	}
+	m, _, err := s.message(ctx, id)
+	return m, err
+}
+
+func (s *Service) MessageFor(ctx context.Context, id string, v view) (MailMessage, error) {
+	m, _, err := s.message(ctx, id)
 	if err != nil {
 		return MailMessage{}, err
 	}
-	m := MailMessage{
-		ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
-		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
-		Attachments: int(r.Attachments), At: r.At,
-		MessageID: r.MessageID, InReplyTo: r.InReplyTo, ReplyTo: r.ReplyTo, Body: r.Body, HTML: r.Html == 1,
-		Source: r.Source, HasOriginal: r.HasRaw, References: []string{}, To: []MailAddress{}, Cc: []MailAddress{},
-	}
-	_ = json.Unmarshal([]byte(r.Refs), &m.References)
-	_ = json.Unmarshal([]byte(r.ToAddrs), &m.To)
-	_ = json.Unmarshal([]byte(r.CcAddrs), &m.Cc)
-	if strings.HasSuffix(m.MessageID, "@popcan.invalid") && strings.HasPrefix(m.MessageID, "sha256-") {
-		m.MessageID = ""
+	if !v.mayRead(m.MailMessageSummary) {
+		return MailMessage{}, ErrNotFound
 	}
 	return m, nil
 }
 
+func (s *Service) message(ctx context.Context, id string) (MailMessage, []string, error) {
+	r, err := s.st.Q.MailMessageGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MailMessage{}, nil, ErrNotFound
+	}
+	if err != nil {
+		return MailMessage{}, nil, err
+	}
+	m := MailMessage{
+		ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
+		Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
+		Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1, Receipt: r.Receipt == 1,
+		MessageID: r.MessageID, InReplyTo: r.InReplyTo, ReplyTo: r.ReplyTo, Body: r.Body, HTML: r.Html == 1,
+		Source: r.Source, HasOriginal: r.HasRaw, References: []string{}, To: []MailAddress{}, Cc: []MailAddress{},
+		Received: r.CreatedAt,
+	}
+	_ = json.Unmarshal([]byte(r.Refs), &m.References)
+	_ = json.Unmarshal([]byte(r.ToAddrs), &m.To)
+	_ = json.Unmarshal([]byte(r.CcAddrs), &m.Cc)
+	images := decodeList(r.Images)
+	m.Images = len(images)
+	if strings.HasSuffix(m.MessageID, "@popcan.invalid") && strings.HasPrefix(m.MessageID, "sha256-") {
+		m.MessageID = ""
+	}
+	if r.AliasID != "" {
+		if a, err := s.st.Q.MailAliasGet(ctx, r.AliasID); err == nil {
+			ref := aliasRef(a)
+			ref.Leaks = s.leakCount(ctx, a.ID)
+			m.AliasInfo = &ref
+		}
+	}
+	if m.Images > 0 {
+		m.ImagesAllowed = s.imagesAllowed(ctx, m.From.Address)
+	}
+	return m, images, nil
+}
+
 func (s *Service) Patch(ctx context.Context, id string, p MailMessagePatch) (MailMessage, error) {
+	return s.PatchFor(ctx, id, p, view{})
+}
+
+func (s *Service) PatchFor(ctx context.Context, id string, p MailMessagePatch, v view) (MailMessage, error) {
 	if p.Folder != nil && (!slices.Contains(folders, *p.Folder) || *p.Folder == FolderSent) {
 		return MailMessage{}, ErrInvalid
+	}
+	if _, err := s.MessageFor(ctx, id, v); err != nil {
+		return MailMessage{}, err
 	}
 	if p.Unread != nil {
 		n, err := s.st.Q.MailMessageSetUnread(ctx, db.MailMessageSetUnreadParams{Unread: b2i(*p.Unread), ID: id})
@@ -812,7 +1031,11 @@ func (s *Service) Patch(ctx context.Context, id string, p MailMessagePatch) (Mai
 }
 
 func (s *Service) Remove(ctx context.Context, id string) (bool, error) {
-	m, err := s.Message(ctx, id)
+	return s.RemoveFor(ctx, id, view{})
+}
+
+func (s *Service) RemoveFor(ctx context.Context, id string, v view) (bool, error) {
+	m, err := s.MessageFor(ctx, id, v)
 	if err != nil {
 		return false, err
 	}
@@ -825,6 +1048,16 @@ func (s *Service) Remove(ctx context.Context, id string) (bool, error) {
 }
 
 func (s *Service) Original(ctx context.Context, id string) ([]byte, error) {
+	return s.OriginalFor(ctx, id, view{})
+}
+
+func (s *Service) OriginalFor(ctx context.Context, id string, v view) ([]byte, error) {
+	if v.agent && v.read != ReadAll {
+		return nil, ErrForbidden
+	}
+	if _, err := s.MessageFor(ctx, id, v); err != nil {
+		return nil, err
+	}
 	raw, err := s.st.Q.MailMessageRaw(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

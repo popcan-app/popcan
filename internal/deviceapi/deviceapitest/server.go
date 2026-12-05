@@ -85,6 +85,7 @@ type Server struct {
 	next     int
 	files    *storage
 	apps     *appData
+	book     *contactBook
 }
 
 type conn struct {
@@ -104,7 +105,7 @@ func (c *conn) send(v any) error {
 }
 
 func New(st State) *Server {
-	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, sockets: map[string]func(net.Conn){}, files: newStorage(), apps: newAppData(), next: 1}
+	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, sockets: map[string]func(net.Conn){}, files: newStorage(), apps: newAppData(), book: newContactBook(), next: 1}
 	for _, d := range st.Displays {
 		s.next = max(s.next, d.ID+1)
 	}
@@ -112,6 +113,7 @@ func New(st State) *Server {
 	s.fileHandlers()
 	s.cameraHandlers()
 	s.appDataHandlers()
+	s.contactHandlers()
 	return s
 }
 

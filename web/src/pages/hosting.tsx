@@ -32,11 +32,12 @@ const text: HostingText = {
   perHour: (price) => t("hostingp.plan.perHour", { price }),
   perYear: (price) => t("hostingp.plan.perYear", { price }),
   promo: t("hostingp.promo"),
+  offer: t("hostingp.offer"),
 }
 
 export default function Page() {
   const [sort, setSort] = useState<HostingSort>("popular")
-  const q = useQuery(`link-hosting-${sort}`, () => linkHosting({ sort }), 300_000)
+  const q = useQuery(`link-hosting-${sort}`, () => linkHosting({ sort, locale }), 300_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
   const [busy, setBusy] = useState(false)
   const data = q.data

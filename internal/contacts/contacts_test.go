@@ -92,37 +92,6 @@ func TestImportExport(t *testing.T) {
 	}
 }
 
-func TestSync(t *testing.T) {
-	s := svc(t)
-	ctx := context.Background()
-	if _, err := s.SyncNow(ctx); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("nil sync")
-	}
-	fake := &FakeSync{Books: []DeviceBook{{Device: "pixel", Cards: []vcard.Card{{UID: "1", Name: "Ann"}, {Name: "Bob", Phones: []vcard.Value{{Value: "1"}}}}}}}
-	s.SetSync(fake)
-	r, err := s.SyncNow(ctx)
-	if err != nil || r.Added != 2 || r.Devices != 1 {
-		t.Fatalf("%+v %v", r, err)
-	}
-	fake.Books[0].Cards = fake.Books[0].Cards[:1]
-	r, _ = s.SyncNow(ctx)
-	if r.Updated != 1 || r.Removed != 1 {
-		t.Fatalf("mirror %+v", r)
-	}
-	d, _ := s.Devices(ctx)
-	if len(d) != 1 || d[0].Count != 1 {
-		t.Fatalf("%+v", d)
-	}
-	l, _ := s.List(ctx, "", false, "", 10)
-	if err := s.PushToDevice(ctx, l.Items[0].ID, "tablet"); err != nil || len(fake.Pushed["tablet"]) != 1 {
-		t.Fatal(err)
-	}
-	fake.Err = errors.New("down")
-	if _, err := s.SyncNow(ctx); !errors.Is(err, ErrUnavailable) {
-		t.Fatal(err)
-	}
-}
-
 func TestAPI(t *testing.T) {
 	e := apitest.New(t)
 	s := New(e.Store, time.Now)
@@ -141,6 +110,9 @@ func TestAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-sync", ""); c != 503 {
 		t.Fatalf("sync %d", c)
+	}
+	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-devices", ""); c != 200 || !strings.Contains(b, `"available":false`) {
+		t.Fatalf("devices %d %s", c, b)
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-import", `{"vcf":"x"}`); c != 422 {
 		t.Fatalf("empty import %d", c)

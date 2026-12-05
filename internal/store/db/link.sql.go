@@ -136,6 +136,47 @@ func (q *Queries) LinkExportsClear(ctx context.Context) error {
 	return err
 }
 
+const linkIdentityDelete = `-- name: LinkIdentityDelete :exec
+DELETE FROM link_identity
+`
+
+func (q *Queries) LinkIdentityDelete(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, linkIdentityDelete)
+	return err
+}
+
+const linkIdentityGet = `-- name: LinkIdentityGet :one
+SELECT slot, secret_id, pop_id, created_at FROM link_identity WHERE slot = 1
+`
+
+func (q *Queries) LinkIdentityGet(ctx context.Context) (LinkIdentity, error) {
+	row := q.db.QueryRowContext(ctx, linkIdentityGet)
+	var i LinkIdentity
+	err := row.Scan(
+		&i.Slot,
+		&i.SecretID,
+		&i.PopID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const linkIdentityPut = `-- name: LinkIdentityPut :exec
+INSERT INTO link_identity (slot, secret_id, pop_id, created_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at
+`
+
+type LinkIdentityPutParams struct {
+	SecretID  string
+	PopID     string
+	CreatedAt int64
+}
+
+func (q *Queries) LinkIdentityPut(ctx context.Context, arg LinkIdentityPutParams) error {
+	_, err := q.db.ExecContext(ctx, linkIdentityPut, arg.SecretID, arg.PopID, arg.CreatedAt)
+	return err
+}
+
 const linkNewsRead = `-- name: LinkNewsRead :exec
 INSERT INTO link_news_read (id, read_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING
 `

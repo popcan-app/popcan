@@ -9,8 +9,49 @@ import (
 	"context"
 )
 
+const mailAccountAddresses = `-- name: MailAccountAddresses :many
+SELECT id, address, kind, send_as, enabled FROM mail_accounts ORDER BY created_at, id LIMIT 100
+`
+
+type MailAccountAddressesRow struct {
+	ID      string
+	Address string
+	Kind    string
+	SendAs  string
+	Enabled int64
+}
+
+func (q *Queries) MailAccountAddresses(ctx context.Context) ([]MailAccountAddressesRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailAccountAddresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailAccountAddressesRow{}
+	for rows.Next() {
+		var i MailAccountAddressesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Address,
+			&i.Kind,
+			&i.SendAs,
+			&i.Enabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mailAccountByHook = `-- name: MailAccountByHook :one
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at FROM mail_accounts WHERE hook_id = ? AND hook_id != ''
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts WHERE hook_id = ? AND hook_id != ''
 `
 
 func (q *Queries) MailAccountByHook(ctx context.Context, hookID string) (MailAccount, error) {
@@ -38,6 +79,7 @@ func (q *Queries) MailAccountByHook(ctx context.Context, hookID string) (MailAcc
 		&i.LastUid,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SendAs,
 	)
 	return i, err
 }
@@ -66,7 +108,7 @@ func (q *Queries) MailAccountDelete(ctx context.Context, id string) (int64, erro
 }
 
 const mailAccountGet = `-- name: MailAccountGet :one
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at FROM mail_accounts WHERE id = ?
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts WHERE id = ?
 `
 
 func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, error) {
@@ -94,6 +136,7 @@ func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, e
 		&i.LastUid,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SendAs,
 	)
 	return i, err
 }
@@ -147,7 +190,7 @@ func (q *Queries) MailAccountInsert(ctx context.Context, arg MailAccountInsertPa
 }
 
 const mailAccountList = `-- name: MailAccountList :many
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at FROM mail_accounts ORDER BY created_at, id LIMIT 100
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
@@ -181,6 +224,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 			&i.LastUid,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SendAs,
 		); err != nil {
 			return nil, err
 		}
@@ -216,6 +260,29 @@ type MailAccountSetErrorParams struct {
 
 func (q *Queries) MailAccountSetError(ctx context.Context, arg MailAccountSetErrorParams) error {
 	_, err := q.db.ExecContext(ctx, mailAccountSetError, arg.Error, arg.SyncedAt, arg.ID)
+	return err
+}
+
+const mailAccountSetSendAs = `-- name: MailAccountSetSendAs :exec
+UPDATE mail_accounts SET display_name = ?, signature = ?, send_as = ?, updated_at = ? WHERE id = ?
+`
+
+type MailAccountSetSendAsParams struct {
+	DisplayName string
+	Signature   string
+	SendAs      string
+	UpdatedAt   int64
+	ID          string
+}
+
+func (q *Queries) MailAccountSetSendAs(ctx context.Context, arg MailAccountSetSendAsParams) error {
+	_, err := q.db.ExecContext(ctx, mailAccountSetSendAs,
+		arg.DisplayName,
+		arg.Signature,
+		arg.SendAs,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	return err
 }
 
@@ -284,6 +351,402 @@ func (q *Queries) MailAccountUpdate(ctx context.Context, arg MailAccountUpdatePa
 	return err
 }
 
+const mailAliasBlockedHit = `-- name: MailAliasBlockedHit :exec
+UPDATE mail_aliases SET blocked = blocked + 1, last_at = ? WHERE id = ?
+`
+
+type MailAliasBlockedHitParams struct {
+	LastAt int64
+	ID     string
+}
+
+func (q *Queries) MailAliasBlockedHit(ctx context.Context, arg MailAliasBlockedHitParams) error {
+	_, err := q.db.ExecContext(ctx, mailAliasBlockedHit, arg.LastAt, arg.ID)
+	return err
+}
+
+const mailAliasByAddress = `-- name: MailAliasByAddress :one
+SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases WHERE address = ?
+`
+
+func (q *Queries) MailAliasByAddress(ctx context.Context, address string) (MailAlias, error) {
+	row := q.db.QueryRowContext(ctx, mailAliasByAddress, address)
+	var i MailAlias
+	err := row.Scan(
+		&i.ID,
+		&i.Address,
+		&i.Site,
+		&i.SiteDomain,
+		&i.Note,
+		&i.Creator,
+		&i.CreatorKind,
+		&i.Enabled,
+		&i.Mails,
+		&i.Blocked,
+		&i.LastAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const mailAliasCount = `-- name: MailAliasCount :one
+SELECT COUNT(*) FROM mail_aliases
+`
+
+func (q *Queries) MailAliasCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailAliasCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailAliasDelete = `-- name: MailAliasDelete :execrows
+DELETE FROM mail_aliases WHERE id = ?
+`
+
+func (q *Queries) MailAliasDelete(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailAliasDelete, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailAliasGet = `-- name: MailAliasGet :one
+SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases WHERE id = ?
+`
+
+func (q *Queries) MailAliasGet(ctx context.Context, id string) (MailAlias, error) {
+	row := q.db.QueryRowContext(ctx, mailAliasGet, id)
+	var i MailAlias
+	err := row.Scan(
+		&i.ID,
+		&i.Address,
+		&i.Site,
+		&i.SiteDomain,
+		&i.Note,
+		&i.Creator,
+		&i.CreatorKind,
+		&i.Enabled,
+		&i.Mails,
+		&i.Blocked,
+		&i.LastAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const mailAliasHit = `-- name: MailAliasHit :exec
+UPDATE mail_aliases SET mails = mails + 1, last_at = ? WHERE id = ?
+`
+
+type MailAliasHitParams struct {
+	LastAt int64
+	ID     string
+}
+
+func (q *Queries) MailAliasHit(ctx context.Context, arg MailAliasHitParams) error {
+	_, err := q.db.ExecContext(ctx, mailAliasHit, arg.LastAt, arg.ID)
+	return err
+}
+
+const mailAliasInsert = `-- name: MailAliasInsert :exec
+INSERT INTO mail_aliases (id, address, site, site_domain, note, creator, creator_kind, enabled, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+`
+
+type MailAliasInsertParams struct {
+	ID          string
+	Address     string
+	Site        string
+	SiteDomain  string
+	Note        string
+	Creator     string
+	CreatorKind string
+	CreatedAt   int64
+}
+
+func (q *Queries) MailAliasInsert(ctx context.Context, arg MailAliasInsertParams) error {
+	_, err := q.db.ExecContext(ctx, mailAliasInsert,
+		arg.ID,
+		arg.Address,
+		arg.Site,
+		arg.SiteDomain,
+		arg.Note,
+		arg.Creator,
+		arg.CreatorKind,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const mailAliasLeaks = `-- name: MailAliasLeaks :many
+SELECT alias_id, COUNT(*) AS senders FROM mail_alias_senders GROUP BY alias_id ORDER BY alias_id LIMIT 1000
+`
+
+type MailAliasLeaksRow struct {
+	AliasID string
+	Senders int64
+}
+
+func (q *Queries) MailAliasLeaks(ctx context.Context) ([]MailAliasLeaksRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailAliasLeaks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailAliasLeaksRow{}
+	for rows.Next() {
+		var i MailAliasLeaksRow
+		if err := rows.Scan(&i.AliasID, &i.Senders); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailAliasList = `-- name: MailAliasList :many
+SELECT id, address, site, site_domain, note, creator, creator_kind, enabled, mails, blocked, last_at, created_at FROM mail_aliases ORDER BY created_at DESC, id DESC LIMIT 1000
+`
+
+func (q *Queries) MailAliasList(ctx context.Context) ([]MailAlias, error) {
+	rows, err := q.db.QueryContext(ctx, mailAliasList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailAlias{}
+	for rows.Next() {
+		var i MailAlias
+		if err := rows.Scan(
+			&i.ID,
+			&i.Address,
+			&i.Site,
+			&i.SiteDomain,
+			&i.Note,
+			&i.Creator,
+			&i.CreatorKind,
+			&i.Enabled,
+			&i.Mails,
+			&i.Blocked,
+			&i.LastAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailAliasRecentSenders = `-- name: MailAliasRecentSenders :many
+SELECT from_addr, COUNT(*) AS mails FROM mail_messages WHERE alias_id = ? AND from_addr != '' GROUP BY from_addr ORDER BY mails DESC, from_addr LIMIT 20
+`
+
+type MailAliasRecentSendersRow struct {
+	FromAddr string
+	Mails    int64
+}
+
+func (q *Queries) MailAliasRecentSenders(ctx context.Context, aliasID string) ([]MailAliasRecentSendersRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailAliasRecentSenders, aliasID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailAliasRecentSendersRow{}
+	for rows.Next() {
+		var i MailAliasRecentSendersRow
+		if err := rows.Scan(&i.FromAddr, &i.Mails); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailAliasSenderCount = `-- name: MailAliasSenderCount :one
+SELECT COUNT(*) FROM mail_alias_senders WHERE alias_id = ?
+`
+
+func (q *Queries) MailAliasSenderCount(ctx context.Context, aliasID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailAliasSenderCount, aliasID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailAliasSenderHit = `-- name: MailAliasSenderHit :exec
+INSERT INTO mail_alias_senders (alias_id, domain, mails) VALUES (?, ?, 1)
+ON CONFLICT DO UPDATE SET mails = mails + 1
+`
+
+type MailAliasSenderHitParams struct {
+	AliasID string
+	Domain  string
+}
+
+func (q *Queries) MailAliasSenderHit(ctx context.Context, arg MailAliasSenderHitParams) error {
+	_, err := q.db.ExecContext(ctx, mailAliasSenderHit, arg.AliasID, arg.Domain)
+	return err
+}
+
+const mailAliasSetEnabled = `-- name: MailAliasSetEnabled :execrows
+UPDATE mail_aliases SET enabled = ? WHERE id = ?
+`
+
+type MailAliasSetEnabledParams struct {
+	Enabled int64
+	ID      string
+}
+
+func (q *Queries) MailAliasSetEnabled(ctx context.Context, arg MailAliasSetEnabledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailAliasSetEnabled, arg.Enabled, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailAliasSetNote = `-- name: MailAliasSetNote :execrows
+UPDATE mail_aliases SET note = ? WHERE id = ?
+`
+
+type MailAliasSetNoteParams struct {
+	Note string
+	ID   string
+}
+
+func (q *Queries) MailAliasSetNote(ctx context.Context, arg MailAliasSetNoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailAliasSetNote, arg.Note, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailAliasSetSiteDomain = `-- name: MailAliasSetSiteDomain :exec
+UPDATE mail_aliases SET site_domain = ? WHERE id = ? AND site_domain = ''
+`
+
+type MailAliasSetSiteDomainParams struct {
+	SiteDomain string
+	ID         string
+}
+
+func (q *Queries) MailAliasSetSiteDomain(ctx context.Context, arg MailAliasSetSiteDomainParams) error {
+	_, err := q.db.ExecContext(ctx, mailAliasSetSiteDomain, arg.SiteDomain, arg.ID)
+	return err
+}
+
+const mailBlockedCount = `-- name: MailBlockedCount :one
+SELECT COUNT(*) FROM mail_blocked
+`
+
+func (q *Queries) MailBlockedCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailBlockedCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailBlockedDelete = `-- name: MailBlockedDelete :execrows
+DELETE FROM mail_blocked WHERE sender = ?
+`
+
+func (q *Queries) MailBlockedDelete(ctx context.Context, sender string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailBlockedDelete, sender)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailBlockedHit = `-- name: MailBlockedHit :exec
+UPDATE mail_blocked SET hits = hits + 1 WHERE sender = ?
+`
+
+func (q *Queries) MailBlockedHit(ctx context.Context, sender string) error {
+	_, err := q.db.ExecContext(ctx, mailBlockedHit, sender)
+	return err
+}
+
+const mailBlockedInsert = `-- name: MailBlockedInsert :exec
+INSERT INTO mail_blocked (sender, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type MailBlockedInsertParams struct {
+	Sender    string
+	CreatedAt int64
+}
+
+func (q *Queries) MailBlockedInsert(ctx context.Context, arg MailBlockedInsertParams) error {
+	_, err := q.db.ExecContext(ctx, mailBlockedInsert, arg.Sender, arg.CreatedAt)
+	return err
+}
+
+const mailBlockedList = `-- name: MailBlockedList :many
+SELECT sender, hits, created_at FROM mail_blocked ORDER BY created_at DESC, sender LIMIT 1000
+`
+
+func (q *Queries) MailBlockedList(ctx context.Context) ([]MailBlocked, error) {
+	rows, err := q.db.QueryContext(ctx, mailBlockedList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailBlocked{}
+	for rows.Next() {
+		var i MailBlocked
+		if err := rows.Scan(&i.Sender, &i.Hits, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailBlockedMatch = `-- name: MailBlockedMatch :one
+SELECT sender FROM mail_blocked WHERE sender = ?1 OR sender = ?2 LIMIT 1
+`
+
+type MailBlockedMatchParams struct {
+	Addr   string
+	Domain string
+}
+
+func (q *Queries) MailBlockedMatch(ctx context.Context, arg MailBlockedMatchParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, mailBlockedMatch, arg.Addr, arg.Domain)
+	var sender string
+	err := row.Scan(&sender)
+	return sender, err
+}
+
 const mailCodeCount = `-- name: MailCodeCount :one
 SELECT COUNT(*) FROM mail_messages WHERE folder = 'inbox' AND code != ''
 `
@@ -293,6 +756,149 @@ func (q *Queries) MailCodeCount(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const mailContactKnown = `-- name: MailContactKnown :one
+SELECT COUNT(*) FROM contacts WHERE instr(lower(emails), ?1) > 0
+`
+
+func (q *Queries) MailContactKnown(ctx context.Context, quoted string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailContactKnown, quoted)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailDropHit = `-- name: MailDropHit :exec
+INSERT INTO mail_drops (day, blocked) VALUES (?, 1) ON CONFLICT DO UPDATE SET blocked = blocked + 1
+`
+
+func (q *Queries) MailDropHit(ctx context.Context, day int64) error {
+	_, err := q.db.ExecContext(ctx, mailDropHit, day)
+	return err
+}
+
+const mailDropsPrune = `-- name: MailDropsPrune :exec
+DELETE FROM mail_drops WHERE day < ?
+`
+
+func (q *Queries) MailDropsPrune(ctx context.Context, day int64) error {
+	_, err := q.db.ExecContext(ctx, mailDropsPrune, day)
+	return err
+}
+
+const mailDropsSince = `-- name: MailDropsSince :one
+SELECT CAST(COALESCE(SUM(blocked), 0) AS INTEGER) FROM mail_drops WHERE day >= ?
+`
+
+func (q *Queries) MailDropsSince(ctx context.Context, day int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailDropsSince, day)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const mailFolderCount = `-- name: MailFolderCount :one
+SELECT COUNT(*) FROM mail_folders WHERE account_id = ?
+`
+
+func (q *Queries) MailFolderCount(ctx context.Context, accountID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailFolderCount, accountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailFolderCursor = `-- name: MailFolderCursor :exec
+UPDATE mail_folders SET uid_validity = ?, last_uid = ? WHERE account_id = ? AND folder = ?
+`
+
+type MailFolderCursorParams struct {
+	UidValidity int64
+	LastUid     int64
+	AccountID   string
+	Folder      string
+}
+
+func (q *Queries) MailFolderCursor(ctx context.Context, arg MailFolderCursorParams) error {
+	_, err := q.db.ExecContext(ctx, mailFolderCursor,
+		arg.UidValidity,
+		arg.LastUid,
+		arg.AccountID,
+		arg.Folder,
+	)
+	return err
+}
+
+const mailFolderDelete = `-- name: MailFolderDelete :exec
+DELETE FROM mail_folders WHERE account_id = ? AND folder = ?
+`
+
+type MailFolderDeleteParams struct {
+	AccountID string
+	Folder    string
+}
+
+func (q *Queries) MailFolderDelete(ctx context.Context, arg MailFolderDeleteParams) error {
+	_, err := q.db.ExecContext(ctx, mailFolderDelete, arg.AccountID, arg.Folder)
+	return err
+}
+
+const mailFolderInsert = `-- name: MailFolderInsert :exec
+INSERT INTO mail_folders (account_id, folder, target) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET target = excluded.target
+`
+
+type MailFolderInsertParams struct {
+	AccountID string
+	Folder    string
+	Target    string
+}
+
+func (q *Queries) MailFolderInsert(ctx context.Context, arg MailFolderInsertParams) error {
+	_, err := q.db.ExecContext(ctx, mailFolderInsert, arg.AccountID, arg.Folder, arg.Target)
+	return err
+}
+
+const mailFolderList = `-- name: MailFolderList :many
+SELECT account_id, folder, target, uid_validity, last_uid FROM mail_folders WHERE account_id = ? ORDER BY folder LIMIT 50
+`
+
+func (q *Queries) MailFolderList(ctx context.Context, accountID string) ([]MailFolder, error) {
+	rows, err := q.db.QueryContext(ctx, mailFolderList, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MailFolder{}
+	for rows.Next() {
+		var i MailFolder
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Folder,
+			&i.Target,
+			&i.UidValidity,
+			&i.LastUid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailFolderReset = `-- name: MailFolderReset :exec
+UPDATE mail_folders SET uid_validity = 0, last_uid = 0 WHERE account_id = ?
+`
+
+func (q *Queries) MailFolderReset(ctx context.Context, accountID string) error {
+	_, err := q.db.ExecContext(ctx, mailFolderReset, accountID)
+	return err
 }
 
 const mailMessageCount = `-- name: MailMessageCount :one
@@ -319,7 +925,7 @@ func (q *Queries) MailMessageDelete(ctx context.Context, id string) (int64, erro
 }
 
 const mailMessageGet = `-- name: MailMessageGet :one
-SELECT id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, unread, source, raw IS NOT NULL AS has_raw, at
+SELECT id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, unread, source, raw IS NOT NULL AS has_raw, at, created_at, alias_id, leak, receipt, images
 FROM mail_messages WHERE id = ?
 `
 
@@ -346,6 +952,11 @@ type MailMessageGetRow struct {
 	Source      string
 	HasRaw      bool
 	At          int64
+	CreatedAt   int64
+	AliasID     string
+	Leak        int64
+	Receipt     int64
+	Images      string
 }
 
 func (q *Queries) MailMessageGet(ctx context.Context, id string) (MailMessageGetRow, error) {
@@ -374,13 +985,18 @@ func (q *Queries) MailMessageGet(ctx context.Context, id string) (MailMessageGet
 		&i.Source,
 		&i.HasRaw,
 		&i.At,
+		&i.CreatedAt,
+		&i.AliasID,
+		&i.Leak,
+		&i.Receipt,
+		&i.Images,
 	)
 	return i, err
 }
 
 const mailMessageInsert = `-- name: MailMessageInsert :execrows
-INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at, alias_id, leak, receipt, images)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -409,6 +1025,10 @@ type MailMessageInsertParams struct {
 	Raw         []byte
 	At          int64
 	CreatedAt   int64
+	AliasID     string
+	Leak        int64
+	Receipt     int64
+	Images      string
 }
 
 func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertParams) (int64, error) {
@@ -437,6 +1057,10 @@ func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertPa
 		arg.Raw,
 		arg.At,
 		arg.CreatedAt,
+		arg.AliasID,
+		arg.Leak,
+		arg.Receipt,
+		arg.Images,
 	)
 	if err != nil {
 		return 0, err
@@ -445,21 +1069,27 @@ func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertPa
 }
 
 const mailMessageList = `-- name: MailMessageList :many
-SELECT id, account_id, folder, from_name, from_addr, subject, preview, code, lure, unread, attachments, at
+SELECT id, account_id, folder, from_name, from_addr, subject, preview, code, lure, unread, attachments, at, alias_id, leak, receipt
 FROM mail_messages
 WHERE (CAST(?1 AS TEXT) = '' OR account_id = ?1)
-  AND (CAST(?2 AS TEXT) = '' OR folder = ?2)
-  AND (CAST(?3 AS INTEGER) = 0 OR code != '')
-  AND (CAST(?4 AS TEXT) = '' OR instr(search, ?4) > 0)
-  AND (at < ?5 OR (at = ?5 AND id < ?6))
+  AND (CAST(?2 AS TEXT) = '' OR instr(?2, ',' || account_id || ',') > 0)
+  AND (CAST(?3 AS TEXT) = '' OR folder = ?3)
+  AND (CAST(?4 AS TEXT) = '' OR alias_id = ?4)
+  AND (CAST(?5 AS INTEGER) = 0 OR code != '')
+  AND (CAST(?6 AS INTEGER) = 0 OR code != '' OR receipt = 1)
+  AND (CAST(?7 AS TEXT) = '' OR instr(search, ?7) > 0)
+  AND (at < ?8 OR (at = ?8 AND id < ?9))
 ORDER BY at DESC, id DESC
-LIMIT ?7
+LIMIT ?10
 `
 
 type MailMessageListParams struct {
 	Account  string
+	Allowed  string
 	Folder   string
+	Alias    string
 	Codes    int64
+	Limited  int64
 	Q        string
 	BeforeAt int64
 	BeforeID string
@@ -479,13 +1109,19 @@ type MailMessageListRow struct {
 	Unread      int64
 	Attachments int64
 	At          int64
+	AliasID     string
+	Leak        int64
+	Receipt     int64
 }
 
 func (q *Queries) MailMessageList(ctx context.Context, arg MailMessageListParams) ([]MailMessageListRow, error) {
 	rows, err := q.db.QueryContext(ctx, mailMessageList,
 		arg.Account,
+		arg.Allowed,
 		arg.Folder,
+		arg.Alias,
 		arg.Codes,
+		arg.Limited,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -511,6 +1147,9 @@ func (q *Queries) MailMessageList(ctx context.Context, arg MailMessageListParams
 			&i.Unread,
 			&i.Attachments,
 			&i.At,
+			&i.AliasID,
+			&i.Leak,
+			&i.Receipt,
 		); err != nil {
 			return nil, err
 		}
@@ -547,6 +1186,20 @@ func (q *Queries) MailMessageRaw(ctx context.Context, id string) ([]byte, error)
 	return raw, err
 }
 
+const mailMessageSetAccount = `-- name: MailMessageSetAccount :exec
+UPDATE mail_messages SET account_id = ? WHERE id = ?
+`
+
+type MailMessageSetAccountParams struct {
+	AccountID string
+	ID        string
+}
+
+func (q *Queries) MailMessageSetAccount(ctx context.Context, arg MailMessageSetAccountParams) error {
+	_, err := q.db.ExecContext(ctx, mailMessageSetAccount, arg.AccountID, arg.ID)
+	return err
+}
+
 const mailMessageSetFolder = `-- name: MailMessageSetFolder :execrows
 UPDATE mail_messages SET folder = ? WHERE id = ?
 `
@@ -579,6 +1232,161 @@ func (q *Queries) MailMessageSetUnread(ctx context.Context, arg MailMessageSetUn
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const mailMessagesBefore = `-- name: MailMessagesBefore :execrows
+DELETE FROM mail_messages WHERE at < ?
+`
+
+func (q *Queries) MailMessagesBefore(ctx context.Context, at int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailMessagesBefore, at)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailOutboxFinish = `-- name: MailOutboxFinish :execrows
+UPDATE mail_outbox SET status = ?, sent_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'
+`
+
+type MailOutboxFinishParams struct {
+	Status    string
+	SentID    string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) MailOutboxFinish(ctx context.Context, arg MailOutboxFinishParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, mailOutboxFinish,
+		arg.Status,
+		arg.SentID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const mailOutboxGet = `-- name: MailOutboxGet :one
+SELECT id, account_id, draft, token_id, status, approval, sent_id, created_at, updated_at FROM mail_outbox WHERE id = ?
+`
+
+func (q *Queries) MailOutboxGet(ctx context.Context, id string) (MailOutbox, error) {
+	row := q.db.QueryRowContext(ctx, mailOutboxGet, id)
+	var i MailOutbox
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Draft,
+		&i.TokenID,
+		&i.Status,
+		&i.Approval,
+		&i.SentID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const mailOutboxInsert = `-- name: MailOutboxInsert :exec
+INSERT INTO mail_outbox (id, account_id, draft, token_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)
+`
+
+type MailOutboxInsertParams struct {
+	ID        string
+	AccountID string
+	Draft     string
+	TokenID   string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+func (q *Queries) MailOutboxInsert(ctx context.Context, arg MailOutboxInsertParams) error {
+	_, err := q.db.ExecContext(ctx, mailOutboxInsert,
+		arg.ID,
+		arg.AccountID,
+		arg.Draft,
+		arg.TokenID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const mailOutboxPending = `-- name: MailOutboxPending :one
+SELECT COUNT(*) FROM mail_outbox WHERE status = 'pending'
+`
+
+func (q *Queries) MailOutboxPending(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mailOutboxPending)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const mailOutboxPrune = `-- name: MailOutboxPrune :exec
+DELETE FROM mail_outbox WHERE status != 'pending' AND updated_at < ?
+`
+
+func (q *Queries) MailOutboxPrune(ctx context.Context, updatedAt int64) error {
+	_, err := q.db.ExecContext(ctx, mailOutboxPrune, updatedAt)
+	return err
+}
+
+const mailOutboxSetApproval = `-- name: MailOutboxSetApproval :exec
+UPDATE mail_outbox SET approval = ? WHERE id = ?
+`
+
+type MailOutboxSetApprovalParams struct {
+	Approval string
+	ID       string
+}
+
+func (q *Queries) MailOutboxSetApproval(ctx context.Context, arg MailOutboxSetApprovalParams) error {
+	_, err := q.db.ExecContext(ctx, mailOutboxSetApproval, arg.Approval, arg.ID)
+	return err
+}
+
+const mailOutboxSetSent = `-- name: MailOutboxSetSent :exec
+UPDATE mail_outbox SET sent_id = ? WHERE id = ?
+`
+
+type MailOutboxSetSentParams struct {
+	SentID string
+	ID     string
+}
+
+func (q *Queries) MailOutboxSetSent(ctx context.Context, arg MailOutboxSetSentParams) error {
+	_, err := q.db.ExecContext(ctx, mailOutboxSetSent, arg.SentID, arg.ID)
+	return err
+}
+
+const mailOutboxSetStatus = `-- name: MailOutboxSetStatus :exec
+UPDATE mail_outbox SET status = ? WHERE id = ?
+`
+
+type MailOutboxSetStatusParams struct {
+	Status string
+	ID     string
+}
+
+func (q *Queries) MailOutboxSetStatus(ctx context.Context, arg MailOutboxSetStatusParams) error {
+	_, err := q.db.ExecContext(ctx, mailOutboxSetStatus, arg.Status, arg.ID)
+	return err
+}
+
+const mailTokenName = `-- name: MailTokenName :one
+SELECT name FROM api_tokens WHERE id = ?
+`
+
+func (q *Queries) MailTokenName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, mailTokenName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const mailUnreadByAccount = `-- name: MailUnreadByAccount :many

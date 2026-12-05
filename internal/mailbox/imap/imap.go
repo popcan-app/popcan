@@ -5,7 +5,9 @@ import (
 	"crypto/tls"
 	"net"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -13,23 +15,31 @@ import (
 	"github.com/popcan-app/popcan/internal/mailbox"
 )
 
-const maxSize = 8 << 20
+const (
+	maxSize       = 8 << 20
+	maxFolderName = 200
+)
 
 type Options struct {
 	TLSConfig *tls.Config
 	Timeout   time.Duration
+	IdleEvery time.Duration
 }
 
 type Fetcher struct {
-	tls     *tls.Config
-	timeout time.Duration
+	tls       *tls.Config
+	timeout   time.Duration
+	idleEvery time.Duration
 }
 
 func New(o Options) *Fetcher {
 	if o.Timeout <= 0 {
 		o.Timeout = 30 * time.Second
 	}
-	return &Fetcher{tls: o.TLSConfig, timeout: o.Timeout}
+	if o.IdleEvery <= 0 {
+		o.IdleEvery = 25 * time.Minute
+	}
+	return &Fetcher{tls: o.TLSConfig, timeout: o.Timeout, idleEvery: o.IdleEvery}
 }
 
 func (f *Fetcher) tlsFor(host string) *tls.Config {
@@ -44,43 +54,212 @@ func (f *Fetcher) tlsFor(host string) *tls.Config {
 }
 
 func (f *Fetcher) dial(ctx context.Context, srv mailbox.Server) (*imapclient.Client, error) {
+	c, _, err := f.dialWith(ctx, srv, nil)
+	return c, err
+}
+
+func (f *Fetcher) dialWith(ctx context.Context, srv mailbox.Server, handler *imapclient.UnilateralDataHandler) (*imapclient.Client, net.Conn, error) {
 	if !srv.Valid() {
-		return nil, mailbox.ErrInvalid
+		return nil, nil, mailbox.ErrInvalid
 	}
 	d := net.Dialer{Timeout: f.timeout}
 	conn, err := d.DialContext(ctx, "tcp", srv.Addr())
 	if err != nil {
-		return nil, mailbox.ErrConnect
+		return nil, nil, mailbox.ErrConnect
 	}
 	deadline := time.Now().Add(4 * f.timeout)
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
 	_ = conn.SetDeadline(deadline)
-	opts := &imapclient.Options{TLSConfig: f.tlsFor(srv.Host)}
+	opts := &imapclient.Options{TLSConfig: f.tlsFor(srv.Host), UnilateralDataHandler: handler}
 	var c *imapclient.Client
 	switch srv.Security {
 	case mailbox.SecurityTLS:
 		tc := tls.Client(conn, opts.TLSConfig)
 		if err := tc.HandshakeContext(ctx); err != nil {
 			_ = conn.Close()
-			return nil, mailbox.ErrConnect
+			return nil, nil, mailbox.ErrConnect
 		}
 		c = imapclient.New(tc, opts)
 	case mailbox.SecuritySTARTTLS:
 		c, err = imapclient.NewStartTLS(conn, opts)
 		if err != nil {
 			_ = conn.Close()
-			return nil, mailbox.ErrConnect
+			return nil, nil, mailbox.ErrConnect
 		}
 	default:
 		c = imapclient.New(conn, opts)
 	}
 	if err := c.WaitGreeting(); err != nil {
 		_ = c.Close()
-		return nil, mailbox.ErrConnect
+		return nil, nil, mailbox.ErrConnect
 	}
-	return c, nil
+	return c, conn, nil
+}
+
+func (f *Fetcher) login(ctx context.Context, c *imapclient.Client, srv mailbox.Server) error {
+	if err := c.Login(srv.Username, srv.Password).Wait(); err != nil {
+		if ctx.Err() != nil {
+			return mailbox.ErrConnect
+		}
+		return mailbox.ErrAuth
+	}
+	return nil
+}
+
+func roleOf(name string, attrs []goimap.MailboxAttr) mailbox.Role {
+	if strings.EqualFold(name, "INBOX") {
+		return mailbox.RoleInbox
+	}
+	for _, a := range attrs {
+		switch a {
+		case goimap.MailboxAttrSent:
+			return mailbox.RoleSent
+		case goimap.MailboxAttrArchive, goimap.MailboxAttrAll:
+			return mailbox.RoleArchive
+		case goimap.MailboxAttrTrash:
+			return mailbox.RoleTrash
+		case goimap.MailboxAttrJunk:
+			return mailbox.RoleJunk
+		case goimap.MailboxAttrDrafts:
+			return mailbox.RoleDrafts
+		}
+	}
+	leaf := strings.ToLower(name)
+	if i := strings.LastIndexAny(leaf, "/."); i >= 0 {
+		leaf = leaf[i+1:]
+	}
+	switch leaf {
+	case "sent", "sent items", "sent messages", "sent mail":
+		return mailbox.RoleSent
+	case "archive", "archives", "all mail":
+		return mailbox.RoleArchive
+	case "trash", "deleted items", "deleted messages", "bin":
+		return mailbox.RoleTrash
+	case "junk", "spam", "junk e-mail", "junk email":
+		return mailbox.RoleJunk
+	case "drafts":
+		return mailbox.RoleDrafts
+	}
+	return mailbox.RoleNone
+}
+
+func validFolder(name string) bool {
+	if name == "" || len(name) > maxFolderName || !utf8.ValidString(name) {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func (f *Fetcher) Folders(ctx context.Context, srv mailbox.Server) ([]mailbox.Folder, error) {
+	c, err := f.dial(ctx, srv)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	defer func() { _ = c.Close() }()
+	if err := f.login(ctx, c, srv); err != nil {
+		return nil, err
+	}
+	var lo *goimap.ListOptions
+	if c.Caps().Has(goimap.CapSpecialUse) {
+		lo = &goimap.ListOptions{ReturnSpecialUse: true}
+	}
+	list, err := c.List("", "*", lo).Collect()
+	if err != nil {
+		return nil, mailbox.ErrProtocol
+	}
+	out := make([]mailbox.Folder, 0, min(len(list), mailbox.MaxFolders))
+	for _, l := range list {
+		if len(out) == mailbox.MaxFolders {
+			break
+		}
+		if !validFolder(l.Mailbox) || slices.Contains(l.Attrs, goimap.MailboxAttrNoSelect) || slices.Contains(l.Attrs, goimap.MailboxAttrNonExistent) {
+			continue
+		}
+		out = append(out, mailbox.Folder{Name: l.Mailbox, Role: roleOf(l.Mailbox, l.Attrs)})
+	}
+	slices.SortFunc(out, func(a, b mailbox.Folder) int {
+		if (a.Role == mailbox.RoleInbox) != (b.Role == mailbox.RoleInbox) {
+			if a.Role == mailbox.RoleInbox {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out, logout(c)
+}
+
+func (f *Fetcher) Watch(ctx context.Context, srv mailbox.Server, folder string, changed func()) error {
+	if folder == "" {
+		folder = "INBOX"
+	}
+	bell := make(chan struct{}, 1)
+	ring := func() {
+		select {
+		case bell <- struct{}{}:
+		default:
+		}
+	}
+	handler := &imapclient.UnilateralDataHandler{Mailbox: func(d *imapclient.UnilateralDataMailbox) {
+		if d.NumMessages != nil {
+			ring()
+		}
+	}}
+	c, conn, err := f.dialWith(ctx, srv, handler)
+	if err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	defer func() { _ = c.Close() }()
+	if err := f.login(ctx, c, srv); err != nil {
+		return err
+	}
+	if _, err := c.Select(folder, &goimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return mailbox.ErrProtocol
+	}
+	for {
+		_ = conn.SetDeadline(time.Now().Add(f.idleEvery + f.timeout))
+		idle, err := c.Idle()
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return mailbox.ErrProtocol
+		}
+		timer := time.NewTimer(f.idleEvery)
+		restart := false
+		for !restart {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				_ = idle.Close()
+				return ctx.Err()
+			case <-bell:
+				changed()
+			case <-timer.C:
+				restart = true
+			}
+		}
+		if err := idle.Close(); err != nil {
+			return mailbox.ErrConnect
+		}
+		if err := idle.Wait(); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return mailbox.ErrConnect
+		}
+	}
 }
 
 func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, cur mailbox.Cursor, limit int) ([]mailbox.Fetched, mailbox.Cursor, error) {
@@ -97,11 +276,8 @@ func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, 
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	defer func() { _ = c.Close() }()
-	if err := c.Login(srv.Username, srv.Password).Wait(); err != nil {
-		if ctx.Err() != nil {
-			return nil, cur, mailbox.ErrConnect
-		}
-		return nil, cur, mailbox.ErrAuth
+	if err := f.login(ctx, c, srv); err != nil {
+		return nil, cur, err
 	}
 	sel, err := c.Select(folder, &goimap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {

@@ -26,8 +26,9 @@ const (
 )
 
 type fake struct {
-	mu   sync.Mutex
-	sent []telephonytest.Sent
+	mu    sync.Mutex
+	sent  []telephonytest.Sent
+	calls map[string][]map[string]any
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +52,15 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.sent = append(f.sent, telephonytest.Sent{From: params.Get("caller_id"), To: params.Get("number"), Text: params.Get("message")})
 		f.mu.Unlock()
 		_, _ = io.WriteString(w, `{"status":"success","messages":1,"cost":0.05,"currency":"USD"}`)
+	case "/v1/info/balance/":
+		_, _ = io.WriteString(w, `{"status":"success","balance":10.34,"currency":"USD"}`)
+	case "/v1/statistics/":
+		_, _ = io.WriteString(w, `{"status":"success","cost":38.094,"currency":"USD","seconds":9785}`)
+	case "/v1/statistics/pbx/":
+		f.mu.Lock()
+		stats := f.calls[params.Get("call_type")]
+		f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "stats": stats})
 	default:
 		http.NotFound(w, r)
 	}
@@ -85,7 +95,24 @@ func TestConformance(t *testing.T) {
 				defer f.mu.Unlock()
 				return append([]telephonytest.Sent(nil), f.sent...)
 			},
-			Now: time.Unix(1_800_000_000, 0),
+			Now:      time.Unix(1_800_000_000, 0),
+			Balance:  10_340_000,
+			SendCost: 50_000,
+			SeedCall: func(c telephony.Call) {
+				kind, disp := "in", "answered"
+				if c.Direction == telephony.Out {
+					kind, disp = "out", "no answer"
+				}
+				f.mu.Lock()
+				if f.calls == nil {
+					f.calls = map[string][]map[string]any{}
+				}
+				f.calls[kind] = append(f.calls[kind], map[string]any{
+					"call_id": 1439981389.27, "pbx_call_id": "in_" + c.RemoteID, "callstart": c.At.UTC().Format("2006-01-02 15:04:05"),
+					"clid": strings.TrimPrefix(c.From, "+"), "destination": strings.TrimPrefix(c.To, "+"), "disposition": disp, "seconds": int(c.Duration.Seconds()),
+				})
+				f.mu.Unlock()
+			},
 		}
 	})
 }
@@ -109,6 +136,15 @@ func TestOtherEventsIgnored(t *testing.T) {
 	evs, reply, err := zadarma.New("", nil).Webhook(t.Context(), telephony.Credentials{Secret: secret}, req, time.Now())
 	if err != nil || len(evs) != 0 || reply.Status != 200 {
 		t.Fatalf("%v %d", err, len(evs))
+	}
+}
+
+func TestBalanceMonthSpend(t *testing.T) {
+	srv := httptest.NewServer(&fake{})
+	t.Cleanup(srv.Close)
+	b, err := zadarma.New(srv.URL, srv.Client()).Balance(t.Context(), telephony.Credentials{Account: key, Secret: secret}, time.Unix(1_800_000_000, 0))
+	if err != nil || !b.HasSpend || b.MonthSpend.Micros != 38_094_000 || b.MonthSpend.Currency != "USD" {
+		t.Fatalf("%v %+v", err, b)
 	}
 }
 

@@ -1301,6 +1301,83 @@
         ],
         "type": "object"
       },
+      "Code": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mailbox": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "remainingSeconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "mail",
+              "sms",
+              "notification"
+            ],
+            "type": "string"
+          },
+          "totalSeconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "source",
+          "ref",
+          "sender",
+          "at",
+          "expiresAt",
+          "remainingSeconds",
+          "totalSeconds"
+        ],
+        "type": "object"
+      },
+      "CodeList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Code"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Column": {
         "additionalProperties": false,
         "properties": {
@@ -1374,20 +1451,183 @@
         ],
         "type": "object"
       },
-      "ContactDevice": {
+      "ContactAppAccess": {
         "additionalProperties": false,
         "properties": {
+          "contacts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "all",
+              "none",
+              "some"
+            ],
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "visible": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "package",
+          "label",
+          "mode",
+          "contacts",
+          "groups",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "ContactAuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
           "count": {
             "format": "int64",
             "type": "integer"
           },
-          "device": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "token",
+              "agent",
+              "task"
+            ],
+            "type": "string"
+          },
+          "target": {
             "type": "string"
           }
         },
         "required": [
-          "device",
+          "id",
+          "at",
+          "kind",
+          "action",
           "count"
+        ],
+        "type": "object"
+      },
+      "ContactAuditPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContactAuditEntry"
+            },
+            "type": "array"
+          },
+          "next": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ContactDeviceApps": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/ContactAppAccess"
+            },
+            "type": "array"
+          },
+          "device": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "supported": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "device",
+          "supported",
+          "ready",
+          "apps"
+        ],
+        "type": "object"
+      },
+      "ContactDevicesResult": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/ContactSyncDevice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "ContactDuplicate": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "other": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "phone",
+              "email",
+              "name"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "other",
+          "reason"
         ],
         "type": "object"
       },
@@ -1441,6 +1681,13 @@
             "maxLength": 1000,
             "type": "string"
           },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
           "name": {
             "maxLength": 1000,
             "type": "string"
@@ -1489,6 +1736,12 @@
           "device": {
             "type": "string"
           },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "emails": {
             "items": {
               "$ref": "#/components/schemas/ContactValue"
@@ -1506,6 +1759,12 @@
           },
           "id": {
             "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -1536,6 +1795,10 @@
           "updated": {
             "format": "int64",
             "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -1544,8 +1807,11 @@
           "phones",
           "emails",
           "addresses",
+          "labels",
           "favorite",
           "source",
+          "devices",
+          "version",
           "created",
           "updated"
         ],
@@ -1574,6 +1840,73 @@
         ],
         "type": "object"
       },
+      "ContactMergeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "drop": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "keep": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "keep",
+          "drop"
+        ],
+        "type": "object"
+      },
+      "ContactSyncDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "syncedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "connected",
+          "supported",
+          "visibility",
+          "enabled",
+          "count",
+          "syncedAt"
+        ],
+        "type": "object"
+      },
       "ContactSyncResult": {
         "additionalProperties": false,
         "properties": {
@@ -1582,6 +1915,14 @@
             "type": "integer"
           },
           "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kept": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pushed": {
             "format": "int64",
             "type": "integer"
           },
@@ -1598,7 +1939,9 @@
           "devices",
           "added",
           "updated",
-          "removed"
+          "removed",
+          "pushed",
+          "kept"
         ],
         "type": "object"
       },
@@ -1619,22 +1962,46 @@
         ],
         "type": "object"
       },
-      "Contacts-devicesResponse": {
+      "ContactVisibilityInput": {
         "additionalProperties": false,
         "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "devices": {
+          "contacts": {
             "items": {
-              "$ref": "#/components/schemas/ContactDevice"
+              "type": "string"
             },
+            "maxItems": 10000,
             "type": "array"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "all",
+              "none",
+              "some"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "available",
-          "devices"
+          "mode"
+        ],
+        "type": "object"
+      },
+      "Contacts-device-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },
@@ -5417,6 +5784,23 @@
         ],
         "type": "object"
       },
+      "Link-id-restoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phrase"
+        ],
+        "type": "object"
+      },
       "Link-support-payRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5622,6 +6006,26 @@
         ],
         "type": "object"
       },
+      "LinkCreatedID": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "shortId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortId",
+          "phrase"
+        ],
+        "type": "object"
+      },
       "LinkExportRequested": {
         "additionalProperties": false,
         "properties": {
@@ -5699,6 +6103,9 @@
           "location": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "period": {
             "type": "string"
           },
@@ -5717,6 +6124,7 @@
         },
         "required": [
           "id",
+          "name",
           "cpu",
           "ramMb",
           "diskGb",
@@ -5754,6 +6162,9 @@
           "logo": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/LinkHostingPlan"
@@ -5761,6 +6172,12 @@
             "type": "array"
           },
           "promoCode": {
+            "type": "string"
+          },
+          "promoText": {
+            "type": "string"
+          },
+          "promoTitle": {
             "type": "string"
           },
           "region": {
@@ -5772,12 +6189,38 @@
         },
         "required": [
           "slug",
+          "name",
           "region",
           "description",
           "badges",
           "locations",
           "plans"
         ],
+        "type": "object"
+      },
+      "LinkID": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "shortId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortId"
+        ],
+        "type": "object"
+      },
+      "LinkIDReplace": {
+        "additionalProperties": false,
+        "properties": {
+          "replace": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "LinkNews": {
@@ -5846,6 +6289,15 @@
             ],
             "type": "string"
           },
+          "tag": {
+            "enum": [
+              "release",
+              "image",
+              "tip",
+              "product"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -5908,6 +6360,9 @@
           },
           "hosting": {
             "type": "boolean"
+          },
+          "id": {
+            "type": "string"
           },
           "identity": {
             "type": "boolean"
@@ -6022,6 +6477,23 @@
         ],
         "type": "object"
       },
+      "Mail-accounts-folders-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folders": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "folders"
+        ],
+        "type": "object"
+      },
       "Mail-accounts-syncResponse": {
         "additionalProperties": false,
         "properties": {
@@ -6036,6 +6508,19 @@
         "required": [
           "added",
           "account"
+        ],
+        "type": "object"
+      },
+      "Mail-blocked-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "sender": {
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender"
         ],
         "type": "object"
       },
@@ -6091,6 +6576,12 @@
             ],
             "type": "string"
           },
+          "folders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "hasPassword": {
             "type": "boolean"
           },
@@ -6112,6 +6603,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "sendAs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "signature": {
             "type": "string"
@@ -6138,6 +6635,8 @@
           "canSend",
           "displayName",
           "signature",
+          "sendAs",
+          "folders",
           "enabled",
           "syncedAt",
           "unread",
@@ -6175,7 +6674,9 @@
               "raw",
               "mailgun",
               "sendgrid",
-              "postmark"
+              "postmark",
+              "mailjet",
+              "brevo"
             ],
             "type": "string"
           },
@@ -6260,6 +6761,252 @@
         ],
         "type": "object"
       },
+      "MailAgentSend": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "sent",
+              "denied",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "MailAlias": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "blocked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "creator": {
+            "type": "string"
+          },
+          "creatorKind": {
+            "enum": [
+              "owner",
+              "token"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "leaks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mails": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "siteDomain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "site",
+          "note",
+          "creator",
+          "creatorKind",
+          "enabled",
+          "mails",
+          "blocked",
+          "leaks",
+          "last",
+          "created"
+        ],
+        "type": "object"
+      },
+      "MailAliasInput": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "site": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MailAliasList": {
+        "additionalProperties": false,
+        "properties": {
+          "blockedWeek": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forwarded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MailAlias"
+            },
+            "type": "array"
+          },
+          "leaked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "leaks": {
+            "enum": [
+              "ask",
+              "auto",
+              "never"
+            ],
+            "type": "string"
+          },
+          "mailbox": {
+            "type": "string"
+          },
+          "naming": {
+            "enum": [
+              "site",
+              "words",
+              "letters"
+            ],
+            "type": "string"
+          },
+          "perSignup": {
+            "type": "boolean"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "domains",
+          "total",
+          "forwarded",
+          "leaked",
+          "blockedWeek",
+          "naming",
+          "perSignup",
+          "leaks",
+          "mailbox"
+        ],
+        "type": "object"
+      },
+      "MailAliasPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MailAliasRef": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "leaks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "site",
+          "enabled",
+          "leaks"
+        ],
+        "type": "object"
+      },
+      "MailBlocked": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender",
+          "hits",
+          "created"
+        ],
+        "type": "object"
+      },
       "MailHook": {
         "additionalProperties": false,
         "properties": {
@@ -6274,7 +7021,9 @@
               "raw",
               "mailgun",
               "sendgrid",
-              "postmark"
+              "postmark",
+              "mailjet",
+              "brevo"
             ],
             "type": "string"
           }
@@ -6286,11 +7035,43 @@
         ],
         "type": "object"
       },
+      "MailIdentityInput": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "sendAs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "signature": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "signature",
+          "sendAs"
+        ],
+        "type": "object"
+      },
       "MailMessage": {
         "additionalProperties": false,
         "properties": {
           "account": {
             "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "aliasInfo": {
+            "$ref": "#/components/schemas/MailAliasRef"
           },
           "at": {
             "format": "int64",
@@ -6333,8 +7114,18 @@
           "id": {
             "type": "string"
           },
+          "images": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imagesAllowed": {
+            "type": "boolean"
+          },
           "inReplyTo": {
             "type": "string"
+          },
+          "leak": {
+            "type": "boolean"
           },
           "lure": {
             "type": "boolean"
@@ -6344,6 +7135,13 @@
           },
           "preview": {
             "type": "string"
+          },
+          "receipt": {
+            "type": "boolean"
+          },
+          "received": {
+            "format": "int64",
+            "type": "integer"
           },
           "references": {
             "items": {
@@ -6358,6 +7156,7 @@
             "enum": [
               "imap",
               "hook",
+              "smtp",
               "sent"
             ],
             "type": "string"
@@ -6383,6 +7182,9 @@
           "html",
           "source",
           "hasOriginal",
+          "received",
+          "images",
+          "imagesAllowed",
           "id",
           "account",
           "folder",
@@ -6392,7 +7194,9 @@
           "lure",
           "unread",
           "attachments",
-          "at"
+          "at",
+          "leak",
+          "receipt"
         ],
         "type": "object"
       },
@@ -6437,6 +7241,9 @@
           "account": {
             "type": "string"
           },
+          "alias": {
+            "type": "string"
+          },
           "at": {
             "format": "int64",
             "type": "integer"
@@ -6463,11 +7270,17 @@
           "id": {
             "type": "string"
           },
+          "leak": {
+            "type": "boolean"
+          },
           "lure": {
             "type": "boolean"
           },
           "preview": {
             "type": "string"
+          },
+          "receipt": {
+            "type": "boolean"
           },
           "subject": {
             "type": "string"
@@ -6486,7 +7299,9 @@
           "lure",
           "unread",
           "attachments",
-          "at"
+          "at",
+          "leak",
+          "receipt"
         ],
         "type": "object"
       },
@@ -6507,6 +7322,10 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "from": {
+            "maxLength": 320,
+            "type": "string"
           },
           "replyTo": {
             "maxLength": 40,
@@ -6529,6 +7348,23 @@
           "to",
           "subject",
           "body"
+        ],
+        "type": "object"
+      },
+      "MailSender": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "mails": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "mails"
         ],
         "type": "object"
       },
@@ -6566,6 +7402,60 @@
           "host",
           "port",
           "security"
+        ],
+        "type": "object"
+      },
+      "MailServerFolder": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "",
+              "inbox",
+              "sent",
+              "archive",
+              "trash",
+              "junk",
+              "drafts"
+            ],
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "target": {
+            "enum": [
+              "inbox",
+              "archive",
+              "trash",
+              "sent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "target",
+          "selected"
+        ],
+        "type": "object"
+      },
+      "MailServerFolderList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MailServerFolder"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -6702,6 +7592,31 @@
         ],
         "type": "object"
       },
+      "Numbers-draftResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "Numbers-lines-releaseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
       "Numbers-threads-updateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6719,6 +7634,9 @@
         "properties": {
           "account": {
             "type": "string"
+          },
+          "calls": {
+            "type": "boolean"
           },
           "checkedAt": {
             "format": "int64",
@@ -6756,12 +7674,20 @@
             "enum": [
               "zadarma",
               "twilio",
-              "telnyx"
+              "telnyx",
+              "vonage",
+              "plivo"
             ],
             "type": "string"
           },
           "publicKey": {
             "type": "string"
+          },
+          "releases": {
+            "type": "boolean"
+          },
+          "signsUrl": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6770,7 +7696,10 @@
           "name",
           "hasSecret",
           "hookPath",
+          "signsUrl",
           "polls",
+          "calls",
+          "releases",
           "checkedAt",
           "created"
         ],
@@ -6791,7 +7720,9 @@
             "enum": [
               "zadarma",
               "twilio",
-              "telnyx"
+              "telnyx",
+              "vonage",
+              "plivo"
             ],
             "type": "string"
           },
@@ -6802,11 +7733,52 @@
           "secret": {
             "maxLength": 4096,
             "type": "string"
+          },
+          "signatureSecret": {
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "required": [
           "provider",
           "name"
+        ],
+        "type": "object"
+      },
+      "NumbersAccountUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/NumbersMoney"
+          },
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasBalance": {
+            "type": "boolean"
+          },
+          "hasSpend": {
+            "type": "boolean"
+          },
+          "monthSpend": {
+            "$ref": "#/components/schemas/NumbersMoney"
+          },
+          "priceUnknown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "hasBalance",
+          "balance",
+          "hasSpend",
+          "monthSpend",
+          "checkedAt",
+          "priceUnknown"
         ],
         "type": "object"
       },
@@ -6816,6 +7788,9 @@
           "at": {
             "format": "int64",
             "type": "integer"
+          },
+          "blocked": {
+            "type": "boolean"
           },
           "direction": {
             "enum": [
@@ -6832,6 +7807,9 @@
             "type": "string"
           },
           "line": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           },
           "peer": {
@@ -6856,6 +7834,7 @@
           "direction",
           "status",
           "duration",
+          "blocked",
           "at"
         ],
         "type": "object"
@@ -6907,9 +7886,14 @@
             "enum": [
               "zadarma",
               "twilio",
-              "telnyx"
+              "telnyx",
+              "vonage",
+              "plivo"
             ],
             "type": "string"
+          },
+          "sms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6921,6 +7905,7 @@
           "accent",
           "caps",
           "enabled",
+          "sms",
           "polledAt",
           "created"
         ],
@@ -6946,11 +7931,55 @@
           "label": {
             "maxLength": 60,
             "type": "string"
+          },
+          "sms": {
+            "type": "boolean"
           }
         },
         "required": [
           "label",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "NumbersLineUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersMoney"
+            },
+            "type": "array"
+          },
+          "line": {
+            "type": "string"
+          },
+          "sent": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line",
+          "sent",
+          "cost"
+        ],
+        "type": "object"
+      },
+      "NumbersMoney": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "micros": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "micros",
+          "currency"
         ],
         "type": "object"
       },
@@ -6969,11 +7998,20 @@
             },
             "type": "array"
           },
+          "hookOrigin": {
+            "type": "string"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/NumbersLine"
             },
             "type": "array"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "signupLine": {
+            "type": "string"
           },
           "threads": {
             "format": "int64",
@@ -6989,7 +8027,73 @@
           "lines",
           "unread",
           "threads",
-          "blocked"
+          "blocked",
+          "paused"
+        ],
+        "type": "object"
+      },
+      "NumbersRelease": {
+        "additionalProperties": false,
+        "properties": {
+          "released": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "released"
+        ],
+        "type": "object"
+      },
+      "NumbersUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersAccountUsage"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersLineUsage"
+            },
+            "type": "array"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "sent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "spend": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersMoney"
+            },
+            "type": "array"
+          },
+          "stopAtCents": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stopAtMessages": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "sent",
+          "spend",
+          "accounts",
+          "lines",
+          "stopAtCents",
+          "stopAtMessages",
+          "paused"
         ],
         "type": "object"
       },
@@ -8168,6 +9272,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "blocked": {
+            "type": "boolean"
+          },
           "code": {
             "type": "string"
           },
@@ -8192,6 +9299,13 @@
             ],
             "type": "string"
           },
+          "status": {
+            "enum": [
+              "failed",
+              "partial"
+            ],
+            "type": "string"
+          },
           "text": {
             "type": "string"
           }
@@ -8201,6 +9315,7 @@
           "direction",
           "text",
           "lure",
+          "blocked",
           "source",
           "at"
         ],
@@ -8226,6 +9341,28 @@
           "line",
           "to",
           "text"
+        ],
+        "type": "object"
+      },
+      "SmsSendResult": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "sent",
+              "pending"
+            ],
+            "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/SmsThreadDetail"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },
@@ -8260,6 +9397,9 @@
           },
           "lure": {
             "type": "boolean"
+          },
+          "name": {
+            "type": "string"
           },
           "peer": {
             "type": "string"
@@ -8320,6 +9460,9 @@
               "$ref": "#/components/schemas/SmsMessage"
             },
             "type": "array"
+          },
+          "name": {
+            "type": "string"
           },
           "peer": {
             "type": "string"
@@ -12959,6 +14102,47 @@
         ]
       }
     },
+    "/api/v1/codes": {
+      "get": {
+        "operationId": "codes-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "One-time codes from mail, SMS and device notifications that have not expired, newest first",
+        "tags": [
+          "Codes"
+        ]
+      }
+    },
     "/api/v1/contacts": {
       "get": {
         "operationId": "contacts-list",
@@ -13088,15 +14272,38 @@
         ]
       }
     },
-    "/api/v1/contacts-devices": {
+    "/api/v1/contacts-audit": {
       "get": {
-        "operationId": "contacts-devices",
+        "operationId": "contacts-audit",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Contacts-devicesResponse"
+                  "$ref": "#/components/schemas/ContactAuditPage"
                 }
               }
             },
@@ -13123,7 +14330,270 @@
             ]
           }
         ],
-        "summary": "Devices whose address books are synced, with counts",
+        "summary": "Reads of contacts by tokens and changes to app access, newest first",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-devices": {
+      "get": {
+        "operationId": "contacts-devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDevicesResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.read"
+            ]
+          }
+        ],
+        "summary": "Devices that can share the address book, with their sync state",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-devices/{device}": {
+      "put": {
+        "operationId": "contacts-device-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contacts-device-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.write"
+            ]
+          }
+        ],
+        "summary": "Turn address book sync on or off for a device",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-devices/{device}/apps": {
+      "get": {
+        "operationId": "contacts-apps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDeviceApps"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.read"
+            ]
+          }
+        ],
+        "summary": "Apps on a device and which contacts each can read",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-devices/{device}/apps/{package}": {
+      "put": {
+        "operationId": "contacts-visibility-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactVisibilityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactAppAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.write"
+            ]
+          }
+        ],
+        "summary": "Choose which contacts an app on a device can read",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-duplicates": {
+      "get": {
+        "operationId": "contacts-duplicates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContactDuplicate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.read"
+            ]
+          }
+        ],
+        "summary": "Likely duplicate contacts",
         "tags": [
           "Contacts"
         ]
@@ -13214,6 +14684,101 @@
         ]
       }
     },
+    "/api/v1/contacts-labels": {
+      "get": {
+        "operationId": "contacts-labels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.read"
+            ]
+          }
+        ],
+        "summary": "Every label used in the address book",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts-merge": {
+      "post": {
+        "operationId": "contacts-merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactMergeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "contacts.write"
+            ]
+          }
+        ],
+        "summary": "Merge two contacts into one",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
     "/api/v1/contacts-sync": {
       "post": {
         "operationId": "contacts-sync",
@@ -13249,7 +14814,7 @@
             ]
           }
         ],
-        "summary": "Pull address books from devices now",
+        "summary": "Sync address books with devices now",
         "tags": [
           "Contacts"
         ]
@@ -13459,7 +15024,7 @@
             ]
           }
         ],
-        "summary": "Add a contact to a device's address book",
+        "summary": "Add a contact to a device's address book now",
         "tags": [
           "Contacts"
         ]
@@ -19539,6 +21104,15 @@
           {
             "explode": false,
             "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
             "name": "sort",
             "schema": {
               "default": "popular",
@@ -19583,6 +21157,63 @@
           }
         ],
         "summary": "Hosting providers and plans from popcan.app",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/create": {
+      "post": {
+        "operationId": "link-id-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIDReplace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCreatedID"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Create this server's popcan.app ID; the recovery phrase is in this response only",
         "tags": [
           "popcan.app"
         ]
@@ -19695,6 +21326,40 @@
         ]
       }
     },
+    "/api/v1/link/id/forget": {
+      "post": {
+        "operationId": "link-id-forget",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Forget this server's popcan.app ID here; popcan.app keeps it",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/id/merge": {
       "post": {
         "operationId": "link-id-merge",
@@ -19739,10 +21404,70 @@
         ]
       }
     },
+    "/api/v1/link/id/restore": {
+      "post": {
+        "operationId": "link-id-restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-id-restoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkID"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Restore this server's popcan.app ID from its recovery phrase",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/news": {
       "get": {
         "operationId": "link-news",
         "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",
@@ -19754,7 +21479,11 @@
                 "unread",
                 "info",
                 "warning",
-                "critical"
+                "critical",
+                "release",
+                "image",
+                "tip",
+                "product"
               ],
               "type": "string"
             }
@@ -20171,6 +21900,180 @@
         ]
       }
     },
+    "/api/v1/mail/accounts/{id}/folders": {
+      "get": {
+        "operationId": "mail-accounts-folders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailServerFolderList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "List an IMAP mailbox's folders on the server and which are synced",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "put": {
+        "operationId": "mail-accounts-folders-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mail-accounts-folders-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Choose which IMAP folders to sync",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/accounts/{id}/identity": {
+      "put": {
+        "operationId": "mail-accounts-identity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailIdentityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Set a mailbox's name on sent mail, signature and send-as addresses",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
     "/api/v1/mail/accounts/{id}/sync": {
       "post": {
         "operationId": "mail-accounts-sync",
@@ -20223,6 +22126,497 @@
         ]
       }
     },
+    "/api/v1/mail/agent-send": {
+      "post": {
+        "operationId": "mail-agent-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailSendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAgentSend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/agent-send/{id}": {
+      "get": {
+        "operationId": "mail-agent-send-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAgentSend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "The state of a send request",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/aliases": {
+      "get": {
+        "operationId": "mail-aliases-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAliasList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "List aliases with counts and the alias settings",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "post": {
+        "operationId": "mail-aliases-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAliasInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAlias"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Make a new alias named by the owner's naming setting; agents may call this for sign-ups",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/aliases/{id}": {
+      "delete": {
+        "operationId": "mail-aliases-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Remove an alias; mail to it is no longer tagged",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "patch": {
+        "operationId": "mail-aliases-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAliasPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAlias"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Turn an alias on or off or change its note",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/aliases/{id}/senders": {
+      "get": {
+        "operationId": "mail-aliases-senders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailSender"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "The senders whose mail reached an alias, most first",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/blocked": {
+      "get": {
+        "operationId": "mail-blocked-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailBlocked"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "List blocked senders",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "post": {
+        "operationId": "mail-blocked-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mail-blocked-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailBlocked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Block a sender address or a whole domain (@example.com); later mail goes to Trash",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/blocked/{sender}": {
+      "delete": {
+        "operationId": "mail-blocked-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sender",
+            "required": true,
+            "schema": {
+              "maxLength": 320,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.write"
+            ]
+          }
+        ],
+        "summary": "Unblock a sender",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
     "/api/v1/mail/messages": {
       "get": {
         "operationId": "mail-messages-list",
@@ -20249,6 +22643,15 @@
                 "sent",
                 "all"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "alias",
+            "schema": {
+              "maxLength": 40,
               "type": "string"
             }
           },
@@ -20485,6 +22888,62 @@
           }
         ],
         "summary": "Mark a message read or unread, or move it to a folder",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages/{id}/images/{n}": {
+      "get": {
+        "operationId": "mail-messages-image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 19,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "mail.read"
+            ]
+          }
+        ],
+        "summary": "Fetch one remote image of a message through the server",
         "tags": [
           "Mail"
         ]
@@ -21603,14 +24062,25 @@
         ]
       }
     },
-    "/api/v1/numbers/send": {
+    "/api/v1/numbers/lines/{id}/release": {
       "post": {
-        "operationId": "numbers-send",
+        "operationId": "numbers-lines-release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SmsSendInput"
+                "$ref": "#/components/schemas/Numbers-lines-releaseRequest"
               }
             }
           },
@@ -21621,7 +24091,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SmsThreadDetail"
+                  "$ref": "#/components/schemas/NumbersRelease"
                 }
               }
             },
@@ -21648,7 +24118,58 @@
             ]
           }
         ],
-        "summary": "Send an SMS from a line",
+        "summary": "Release a number at the provider, or unlink it when the provider cannot",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/send": {
+      "post": {
+        "operationId": "numbers-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsSendResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval",
         "tags": [
           "Numbers"
         ]
@@ -21869,6 +24390,99 @@
           }
         ],
         "summary": "Mark a conversation read or unread",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/threads/{id}/draft": {
+      "post": {
+        "operationId": "numbers-draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Numbers-draftResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Draft a reply with the built-in agent",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/usage": {
+      "get": {
+        "operationId": "numbers-usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "This month's recorded spend, provider balances and the spending limit",
         "tags": [
           "Numbers"
         ]

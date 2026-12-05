@@ -29,6 +29,7 @@ type MailSendInput struct {
 	Subject string   `json:"subject" maxLength:"1000"`
 	Body    string   `json:"body" maxLength:"65536"`
 	ReplyTo string   `json:"replyTo,omitempty" maxLength:"40"`
+	From    string   `json:"from,omitempty" maxLength:"320"`
 }
 
 func cleanRecipients(in []string) ([]*gomail.Address, error) {
@@ -62,6 +63,10 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 	acc := s.toAccount(r, nil)
 	if !acc.CanSend || s.sender == nil {
 		return MailMessage{}, ErrNoSMTP
+	}
+	from, err := fromAddress(acc, in.From)
+	if err != nil {
+		return MailMessage{}, err
 	}
 	to, err := cleanRecipients(in.To)
 	if err != nil {
@@ -98,10 +103,10 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 		}
 	}
 	now := s.now()
-	msgID := strings.TrimPrefix(ids.New("p"), "p") + "@" + domainOf(acc.Address)
+	msgID := strings.TrimPrefix(ids.New("p"), "p") + "@" + domainOf(from)
 	var h gomail.Header
 	h.SetDate(now)
-	h.SetAddressList("From", []*gomail.Address{{Name: acc.DisplayName, Address: acc.Address}})
+	h.SetAddressList("From", []*gomail.Address{{Name: acc.DisplayName, Address: from}})
 	h.SetAddressList("To", to)
 	if len(cc) > 0 {
 		h.SetAddressList("Cc", cc)
@@ -141,7 +146,7 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 	for _, a := range append(append([]*gomail.Address{}, to...), cc...) {
 		rcpt = append(rcpt, a.Address)
 	}
-	if err := s.sender.Send(ctx, srv, acc.Address, rcpt, raw); err != nil {
+	if err := s.sender.Send(ctx, srv, from, rcpt, raw); err != nil {
 		s.log.Warn("mail send failed", "account", r.ID, "error", classify(err))
 		if errors.Is(err, mailbox.ErrAuth) {
 			_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: errAuth, SyncedAt: r.SyncedAt, ID: r.ID})

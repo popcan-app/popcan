@@ -138,6 +138,7 @@ func (a *App) Serve(ctx context.Context) error {
 		return err
 	}
 	a.Log.Info("listening", "addr", ln.Addr().String())
+	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

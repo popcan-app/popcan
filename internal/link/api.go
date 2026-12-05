@@ -16,9 +16,18 @@ const tag = "popcan.app"
 
 func apiErr(err error) error {
 	var busy *Busy
+	var phrase *PhraseError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &phrase):
+		msg := phrase.Reason
+		if phrase.Position > 0 {
+			msg += ":" + strconv.Itoa(phrase.Position)
+		}
+		return huma.Error422UnprocessableEntity("invalid recovery phrase ("+msg+")", &huma.ErrorDetail{Location: "body.phrase", Message: msg})
+	case errors.Is(err, ErrHasIdentity):
+		return huma.Error409Conflict("this server already has a popcan.app ID")
 	case errors.As(err, &busy):
 		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("popcan.app asks to retry later"), http.Header{"Retry-After": {retrySeconds(err)}})
 	case errors.Is(err, ErrNotFound):
@@ -61,6 +70,16 @@ func (a Auth) recent(ctx context.Context, now time.Time) error {
 	return api.RecentOwner(ctx, a.SignIns, a.Window(ctx), now)
 }
 
+type LinkIDReplace struct {
+	Replace bool `json:"replace,omitempty"`
+}
+
+type idReplaceIn struct {
+	Body *LinkIDReplace
+}
+
+func (in *idReplaceIn) replace() bool { return in.Body != nil && in.Body.Replace }
+
 type LinkExportRequested struct {
 	RequestedAt int64 `json:"requestedAt"`
 }
@@ -79,8 +98,8 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("link-news", http.MethodGet, "/api/v1/link/news", "News from popcan.app, pinned first, newest first", "link.read"),
 		func(ctx context.Context, in *struct {
-			localeIn
-			Filter string `query:"filter" enum:"all,unread,info,warning,critical" default:"all"`
+			Locale string `query:"locale" maxLength:"35"`
+			Filter string `query:"filter" enum:"all,unread,info,warning,critical,release,image,tip,product" default:"all"`
 		},
 		) (*struct{ Body LinkNews }, error) {
 			return &struct{ Body LinkNews }{Body: svc.News(ctx, in.Locale, in.Filter)}, nil
@@ -98,8 +117,8 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("link-hosting", http.MethodGet, "/api/v1/link/hosting", "Hosting providers and plans from popcan.app", "link.read"),
 		func(ctx context.Context, in *struct {
-			localeIn
-			Sort string `query:"sort" enum:"popular,price" default:"popular"`
+			Locale string `query:"locale" maxLength:"35"`
+			Sort   string `query:"sort" enum:"popular,price" default:"popular"`
 		},
 		) (*struct{ Body LinkHosting }, error) {
 			return &struct{ Body LinkHosting }{Body: svc.Hosting(ctx, in.Locale, in.Sort)}, nil
@@ -189,5 +208,47 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 				hc.SetHeader("X-Content-Type-Options", "nosniff")
 				_, _ = hc.BodyWriter().Write(raw)
 			}}, nil
+		})
+	api.Register(s, op("link-id-create", http.MethodPost, "/api/v1/link/id/create", "Create this server's popcan.app ID; the recovery phrase is in this response only", "link.write"),
+		func(ctx context.Context, in *idReplaceIn) (*struct {
+			CacheControl string `header:"Cache-Control"`
+			Body         LinkCreatedID
+		}, error,
+		) {
+			if err := auth.recent(ctx, svc.opt.Now()); err != nil {
+				return nil, err
+			}
+			out, err := svc.CreateID(ctx, in.replace())
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct {
+				CacheControl string `header:"Cache-Control"`
+				Body         LinkCreatedID
+			}{CacheControl: "no-store", Body: out}, nil
+		})
+	api.Register(s, op("link-id-restore", http.MethodPost, "/api/v1/link/id/restore", "Restore this server's popcan.app ID from its recovery phrase", "link.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Phrase  string `json:"phrase" minLength:"1" maxLength:"1024"`
+				Replace bool   `json:"replace,omitempty"`
+			}
+		},
+		) (*struct{ Body LinkID }, error) {
+			if err := auth.recent(ctx, svc.opt.Now()); err != nil {
+				return nil, err
+			}
+			out, err := svc.RestoreID(ctx, in.Body.Phrase, in.Body.Replace)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body LinkID }{Body: out}, nil
+		})
+	api.Register(s, op("link-id-forget", http.MethodPost, "/api/v1/link/id/forget", "Forget this server's popcan.app ID here; popcan.app keeps it", "link.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := auth.recent(ctx, svc.opt.Now()); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.ForgetID(ctx))
 		})
 }

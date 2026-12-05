@@ -15,6 +15,7 @@ const (
 
 type LinkHostingPlan struct {
 	ID         string   `json:"id"`
+	Name       string   `json:"name"`
 	CPU        int      `json:"cpu"`
 	RAMMB      int      `json:"ramMb"`
 	DiskGB     int      `json:"diskGb"`
@@ -30,8 +31,11 @@ type LinkHostingPlan struct {
 
 type LinkHostingProvider struct {
 	Slug        string            `json:"slug"`
+	Name        string            `json:"name"`
 	Region      string            `json:"region"`
 	Description string            `json:"description"`
+	PromoTitle  string            `json:"promoTitle,omitempty"`
+	PromoText   string            `json:"promoText,omitempty"`
 	Logo        string            `json:"logo,omitempty"`
 	Badges      []string          `json:"badges"`
 	PromoCode   string            `json:"promoCode,omitempty"`
@@ -144,16 +148,19 @@ func rankProvider(p bundle.Provider, locale, base, primary string) rankedProvide
 		return cmp.Or(cmp.Compare(a.Sort, b.Sort), cmp.Compare(a.PriceMinor, b.PriceMinor), cmp.Compare(a.ID, b.ID))
 	})
 	out := LinkHostingProvider{
-		Slug: p.Slug, Region: p.Region, Description: pick(p.Texts, locale).Description,
-		Badges: nonNil(p.Badges), PromoCode: p.PromoCode, Locations: []string{}, Plans: []LinkHostingPlan{},
+		Slug: p.Slug, Region: p.Region,
+		Name:        field(p.Texts, locale, p.Slug, func(t bundle.ProviderText) string { return t.Name }),
+		Description: field(p.Texts, locale, "", func(t bundle.ProviderText) string { return t.Description }),
+		Badges:      nonNil(p.Badges), PromoCode: p.PromoCode, Locations: []string{}, Plans: []LinkHostingPlan{},
 	}
+	out.PromoTitle, out.PromoText = promo(p.Texts, locale)
 	if p.Logo != nil {
 		out.Logo = AssetPath(p.Logo.SHA256)
 	}
 	r := rankedProvider{sort: p.Sort, tier: 2, cheapest: 1 << 62}
 	for _, pl := range plans {
 		it := LinkHostingPlan{
-			ID: pl.ID, CPU: pl.CPU, RAMMB: pl.RAMMB, DiskGB: pl.DiskGB, DiskKind: pl.DiskKind, TrafficTB: pl.TrafficTB,
+			ID: pl.ID, Name: field(pl.Texts, locale, pl.ID, func(t bundle.PlanText) string { return t.Name }), CPU: pl.CPU, RAMMB: pl.RAMMB, DiskGB: pl.DiskGB, DiskKind: pl.DiskKind, TrafficTB: pl.TrafficTB,
 			Location: pl.Location, PriceMinor: pl.PriceMinor, Currency: pl.Currency, Period: pl.Period, Badges: nonNil(pl.Badges),
 		}
 		it.Href = referral(base, p.Slug, pl.ID)
@@ -187,4 +194,12 @@ func nonNil(v []string) []string {
 		return []string{}
 	}
 	return slices.Clone(v)
+}
+
+func promo(m map[string]bundle.ProviderText, locale string) (title, text string) {
+	if t, ok := m[locale]; ok && (t.PromoTitle != "" || t.PromoText != "") {
+		return t.PromoTitle, t.PromoText
+	}
+	t := m[fallbackLocale]
+	return t.PromoTitle, t.PromoText
 }

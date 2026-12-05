@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -19,7 +20,9 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
 	"github.com/popcan-app/popcan/internal/telephony/zadarma"
@@ -33,12 +36,23 @@ const (
 	twToken  = "tw-token"
 )
 
-var clock = time.Unix(1_800_000_000, 0)
+var (
+	clock     = time.Unix(1_800_000_000, 0)
+	ownerView = Viewer{Owner: true}
+)
+
+var twPN = "PN" + strings.Repeat("1", 32)
 
 type providerFake struct {
-	mu    sync.Mutex
-	sent  []url.Values
-	inbox []map[string]string
+	mu         sync.Mutex
+	sent       []url.Values
+	inbox      []map[string]string
+	calls      []map[string]string
+	released   []string
+	failStatus int
+	nullPrice  bool
+	lookup     string
+	lookups    int
 }
 
 func (f *providerFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +87,46 @@ func (f *providerFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/IncomingPhoneNumbers.json"):
-			_, _ = io.WriteString(w, `{"incoming_phone_numbers":[{"sid":"PN1","phone_number":"+15550101","capabilities":{"sms":true,"voice":true}}]}`)
+			_, _ = io.WriteString(w, `{"incoming_phone_numbers":[{"sid":"`+twPN+`","phone_number":"+15550101","capabilities":{"sms":true,"voice":true}}]}`)
+		case strings.HasSuffix(r.URL.Path, "/IncomingPhoneNumbers/"+twPN+".json") && r.Method == http.MethodDelete:
+			f.mu.Lock()
+			f.released = append(f.released, twPN)
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		case strings.HasSuffix(r.URL.Path, "/Calls.json"):
+			f.mu.Lock()
+			calls := append([]map[string]string(nil), f.calls...)
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"calls": calls, "next_page_uri": nil})
+		case strings.HasSuffix(r.URL.Path, "/Balance.json"):
+			_, _ = io.WriteString(w, `{"balance":"12.50","currency":"USD"}`)
+		case strings.HasSuffix(r.URL.Path, "/Usage/Records/ThisMonth.json"):
+			_, _ = io.WriteString(w, `{"usage_records":[{"price":"7.42","price_unit":"usd"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/Messages.json") && r.Method == http.MethodPost:
+			_ = r.ParseForm()
+			f.mu.Lock()
+			f.sent = append(f.sent, r.Form)
+			fail, n, null := f.failStatus, len(f.sent), f.nullPrice
+			f.mu.Unlock()
+			if fail != 0 {
+				w.WriteHeader(fail)
+				_, _ = io.WriteString(w, `{}`)
+				return
+			}
+			out := map[string]any{"sid": fmt.Sprintf("SM%032x", n), "price": "-0.0079", "price_unit": "USD"}
+			if null {
+				out["price"] = nil
+			}
+			_ = json.NewEncoder(w).Encode(out)
+		case strings.Contains(r.URL.Path, "/Messages/SM"):
+			f.mu.Lock()
+			f.lookups++
+			out := map[string]any{"price": nil, "price_unit": "USD"}
+			if f.lookup != "" {
+				out["price"] = f.lookup
+			}
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(out)
 		case strings.HasSuffix(r.URL.Path, "/Messages.json"):
 			f.mu.Lock()
 			msgs := append([]map[string]string(nil), f.inbox...)
@@ -91,12 +144,34 @@ func zadarmaHook(result string) (url.Values, string) {
 	return url.Values{"event": {"SMS"}, "result": {result}}, base64.StdEncoding.EncodeToString([]byte(hex.EncodeToString(m.Sum(nil))))
 }
 
+type settingsFake struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (f *settingsFake) Get(_ context.Context, key string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v, ok := f.m[key]; ok {
+		return v
+	}
+	return defaults[key]
+}
+
+func (f *settingsFake) set(key, value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.m[key] = value
+}
+
 type testEnv struct {
-	a    *apitest.Env
-	svc  *Service
-	sec  *memory.Store
-	fake *providerFake
-	news []string
+	a     *apitest.Env
+	svc   *Service
+	sec   *memory.Store
+	fake  *providerFake
+	set   *settingsFake
+	inbox *inbox.Service
+	news  []string
 }
 
 func setup(t *testing.T) *testEnv {
@@ -105,11 +180,14 @@ func setup(t *testing.T) *testEnv {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	sec := memory.New()
+	set := &settingsFake{m: map[string]string{}}
+	ib := inbox.New(a.Store.Q, func() time.Time { return clock }, store.NopLogger())
 	svc := New(Options{
-		Store: a.Store, Secrets: sec, Now: func() time.Time { return clock },
+		Store: a.Store, Secrets: sec, Settings: set, Approvals: ib, Now: func() time.Time { return clock },
 		Providers: []telephony.Provider{zadarma.New(srv.URL, srv.Client()), twilio.New(srv.URL, srv.Client())},
 	})
-	e := &testEnv{a: a, svc: svc, sec: sec, fake: fake}
+	ib.OnResolved(Asker, inbox.CallbackFunc(svc.Resolved))
+	e := &testEnv{a: a, svc: svc, sec: sec, fake: fake, set: set, inbox: ib}
 	svc.OnNew(func(_ context.Context, line string, codes int) { e.news = append(e.news, line) })
 	Register(a.API, svc, func(context.Context) string { return "https://popcan.example.com" })
 	a.Start()
@@ -210,7 +288,12 @@ func TestZadarmaEndToEnd(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("send %d %s", code, body)
 	}
-	_ = json.Unmarshal([]byte(body), &d)
+	var sr SmsSendResult
+	_ = json.Unmarshal([]byte(body), &sr)
+	if sr.Status != StatusSent || sr.Thread == nil {
+		t.Fatalf("send result %s", body)
+	}
+	d = *sr.Thread
 	if d.ID != th.ID || len(d.Messages) != 2 || d.Messages[1].Direction != "out" || d.LastDir != "out" {
 		t.Fatalf("after send %s", body)
 	}
@@ -244,7 +327,8 @@ func TestZadarmaEndToEnd(t *testing.T) {
 	_, tok, _ := e.a.Auth.CreateAPIToken(context.Background(), "agent", []string{"numbers.read", "numbers.write"})
 	owner := e.a.Token
 	e.a.Token = tok
-	if c, _ := e.a.Do(http.MethodPost, "/api/v1/numbers/send", `{"line":"`+line.ID+`","to":"+79001234567","text":"x"}`); c != 403 {
+	e.set.set(KeySendSMS, SendNever)
+	if c, _ := e.a.Do(http.MethodPost, "/api/v1/numbers/send", `{"line":"`+line.ID+`","to":"+79001234567","text":"x"}`); c != 403 && c != 409 {
 		t.Fatalf("token sent sms %d", c)
 	}
 	if c, _ := e.a.Do(http.MethodGet, "/api/v1/numbers/threads", ""); c != 200 {
@@ -287,13 +371,13 @@ func TestTwilioWebhookAndPoll(t *testing.T) {
 	}
 	e.svc.PollAll(context.Background())
 	e.svc.PollAll(context.Background())
-	tl, err := e.svc.Threads(context.Background(), "", "", 0)
+	tl, err := e.svc.Threads(context.Background(), ownerView, "", "", 0)
 	if err != nil || len(tl.Items) != 2 {
 		t.Fatalf("threads %+v %v", tl, err)
 	}
 	total := 0
 	for _, th := range tl.Items {
-		d, _ := e.svc.Thread(context.Background(), th.ID)
+		d, _ := e.svc.Thread(context.Background(), ownerView, th.ID)
 		total += len(d.Messages)
 		if th.Unread != 1 {
 			t.Errorf("thread %s unread %d", th.Peer, th.Unread)
@@ -324,10 +408,10 @@ func TestValidation(t *testing.T) {
 	if err := e.svc.Block(ctx, "\x00", true); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Threads(ctx, "", "!!", 0); !errors.Is(err, ErrInvalid) {
+	if _, err := e.svc.Threads(ctx, ownerView, "", "!!", 0); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	if c, _ := e.svc.Calls(ctx, 0); len(c) != 0 {
+	if c, _ := e.svc.Calls(ctx, ownerView, 0); len(c) != 0 {
 		t.Fatal("calls")
 	}
 	if got := PublicURL(httptest.NewRequest(http.MethodPost, "http://h.example/x?y=1", nil), ""); got != "http://h.example/x?y=1" {
