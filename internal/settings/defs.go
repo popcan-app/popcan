@@ -66,7 +66,7 @@ var Builtin = []Def{
 	{Key: "mail.aliasDomains", Kind: String, Default: "", Group: "mail", Owner: true},
 	{Key: "mail.aliasNaming", Kind: Enum, Default: "site", Options: []string{"site", "words", "letters"}, Group: "mail"},
 	{Key: "mail.aliasPerSignup", Kind: Bool, Default: "true", Group: "mail"},
-	{Key: "mail.aliasLeaks", Kind: Enum, Default: "ask", Options: []string{"ask", "auto", "never"}, Group: "mail"},
+	{Key: "mail.aliasLeaks", Kind: Enum, Default: "ask", Options: []string{"ask", "auto", "never"}, Group: "mail", Owner: true},
 	{Key: "mail.aliasMailbox", Kind: String, Default: "", Group: "mail", Owner: true},
 	{Key: "mail.smtpListen", Kind: String, Default: "", Group: "mail", Owner: true},
 	{Key: "mail.checkEvery", Kind: Enum, Default: "5", Options: []string{"push", "5", "15"}, Group: "mail"},

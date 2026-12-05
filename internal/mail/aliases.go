@@ -18,6 +18,7 @@ const (
 	MaxAliases       = 1000
 	MaxBlocked       = 1000
 	maxAliasSenders  = 100
+	maxRecentDrops   = 1024
 	maxCandidates    = 60
 	aliasPrefix      = "mal_"
 	creatorOwner     = "owner"
@@ -91,6 +92,35 @@ type route struct {
 	leak    bool
 	drop    bool
 	trash   bool
+	effects []func(ctx context.Context)
+}
+
+func (r *route) then(f func(ctx context.Context)) {
+	r.effects = append(r.effects, f)
+}
+
+func (r route) apply(ctx context.Context) {
+	for _, f := range r.effects {
+		f(ctx)
+	}
+}
+
+func (s *Service) firstDrop(key string) bool {
+	s.dropMu.Lock()
+	defer s.dropMu.Unlock()
+	if _, ok := s.drops[key]; ok {
+		return false
+	}
+	if s.drops == nil {
+		s.drops = map[string]struct{}{}
+	}
+	if len(s.dropOrder) >= maxRecentDrops {
+		delete(s.drops, s.dropOrder[0])
+		s.dropOrder = s.dropOrder[1:]
+	}
+	s.drops[key] = struct{}{}
+	s.dropOrder = append(s.dropOrder, key)
+	return true
 }
 
 func aliasRef(a db.MailAlias) MailAliasRef {
@@ -145,8 +175,10 @@ func (s *Service) route(ctx context.Context, p mailparse.Message, rcpts []string
 	if from != "" {
 		if hit, err := s.st.Q.MailBlockedMatch(ctx, db.MailBlockedMatchParams{Addr: from, Domain: "@" + mailalias.Domain(from)}); err == nil {
 			r.trash = true
-			_ = s.st.Q.MailBlockedHit(ctx, hit)
-			s.dropHit(ctx)
+			r.then(func(ctx context.Context) {
+				_ = s.st.Q.MailBlockedHit(ctx, hit)
+				s.dropHit(ctx)
+			})
 		}
 	}
 	domains := s.aliasDomains(ctx)
@@ -176,33 +208,41 @@ func (s *Service) route(ctx context.Context, p mailparse.Message, rcpts []string
 		r.alias = a.ID
 		r.account = s.aliasMailbox(ctx)
 		if a.Enabled != 1 {
+			trashed := r.trash
 			r.drop = true
-			_ = s.st.Q.MailAliasBlockedHit(ctx, db.MailAliasBlockedHitParams{LastAt: now, ID: a.ID})
-			if !r.trash {
-				s.dropHit(ctx)
-			}
+			r.then(func(ctx context.Context) {
+				_ = s.st.Q.MailAliasBlockedHit(ctx, db.MailAliasBlockedHitParams{LastAt: now, ID: a.ID})
+				if !trashed {
+					s.dropHit(ctx)
+				}
+			})
 			return r
 		}
 		if r.trash {
-			_ = s.st.Q.MailAliasBlockedHit(ctx, db.MailAliasBlockedHitParams{LastAt: now, ID: a.ID})
+			r.then(func(ctx context.Context) {
+				_ = s.st.Q.MailAliasBlockedHit(ctx, db.MailAliasBlockedHitParams{LastAt: now, ID: a.ID})
+			})
 			return r
 		}
-		_ = s.st.Q.MailAliasHit(ctx, db.MailAliasHitParams{LastAt: now, ID: a.ID})
 		sd := mailalias.SiteDomain(mailalias.Domain(from))
-		switch {
-		case sd == "":
-		case a.SiteDomain == "":
-			_ = s.st.Q.MailAliasSetSiteDomain(ctx, db.MailAliasSetSiteDomainParams{SiteDomain: mailalias.Registrable(sd), ID: a.ID})
-		case !mailalias.SameSite(sd, a.SiteDomain):
-			r.leak = true
-			if s.leakCount(ctx, a.ID) < maxAliasSenders {
-				_ = s.st.Q.MailAliasSenderHit(ctx, db.MailAliasSenderHitParams{AliasID: a.ID, Domain: mailalias.Registrable(sd)})
+		r.leak = sd != "" && a.SiteDomain != "" && !mailalias.SameSite(sd, a.SiteDomain)
+		leak := r.leak
+		r.then(func(ctx context.Context) {
+			_ = s.st.Q.MailAliasHit(ctx, db.MailAliasHitParams{LastAt: now, ID: a.ID})
+			switch {
+			case sd == "":
+			case a.SiteDomain == "":
+				_ = s.st.Q.MailAliasSetSiteDomain(ctx, db.MailAliasSetSiteDomainParams{SiteDomain: mailalias.Registrable(sd), ID: a.ID})
+			case leak:
+				if s.leakCount(ctx, a.ID) < maxAliasSenders {
+					_ = s.st.Q.MailAliasSenderHit(ctx, db.MailAliasSenderHitParams{AliasID: a.ID, Domain: mailalias.Registrable(sd)})
+				}
+				if s.leakPolicy(ctx) == LeaksAuto {
+					_, _ = s.st.Q.MailAliasSetEnabled(ctx, db.MailAliasSetEnabledParams{Enabled: 0, ID: a.ID})
+					s.log.Info("mail alias turned off after a leak", "alias", a.ID)
+				}
 			}
-			if s.leakPolicy(ctx) == LeaksAuto {
-				_, _ = s.st.Q.MailAliasSetEnabled(ctx, db.MailAliasSetEnabledParams{Enabled: 0, ID: a.ID})
-				s.log.Info("mail alias turned off after a leak", "alias", a.ID)
-			}
-		}
+		})
 		return r
 	}
 	return r

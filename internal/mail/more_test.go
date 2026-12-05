@@ -212,6 +212,48 @@ func TestAliasesRouteLeaksAndBlocks(t *testing.T) {
 	}
 }
 
+func TestDuplicateDeliveryCountsOnce(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAliasDomains: "alias.example"})
+	ctx := context.Background()
+	inbox := hookAccount(t, e, "inbox@example.com")
+	al, err := e.svc.CreateAlias(ctx, MailAliasInput{Site: "Greenleaf Market"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice := func(raw []byte) {
+		t.Helper()
+		receive(t, e, inbox, raw)
+		if receive(t, e, inbox, raw) {
+			t.Fatal("duplicate stored")
+		}
+	}
+	twice(mailTo("d1@shop.example.com", "no-reply@shop.example.com", al.Address, "Welcome", "x"))
+	twice(mailTo("d2@deals.example.org", "promo@deals.example.org", al.Address, "Prize", "x"))
+	if _, err := e.svc.Block(ctx, "spam@example.net"); err != nil {
+		t.Fatal(err)
+	}
+	twice(mailTo("d3@example.net", "spam@example.net", "inbox@example.com", "Spam", "x"))
+	if _, err := e.svc.PatchAlias(ctx, al.ID, MailAliasPatch{Enabled: new(false)}); err != nil {
+		t.Fatal(err)
+	}
+	twice(mailTo("d4@shop.example.com", "no-reply@shop.example.com", al.Address, "Dropped", "x"))
+	got, _ := e.svc.Alias(ctx, al.ID)
+	if got.Mails != 2 || got.Blocked != 1 || got.Leaks != 1 {
+		t.Fatalf("alias counters after duplicates %+v", got)
+	}
+	var mails int64
+	if err := e.svc.st.DB.QueryRowContext(ctx, `SELECT mails FROM mail_alias_senders WHERE alias_id = ?`, al.ID).Scan(&mails); err != nil || mails != 1 {
+		t.Fatalf("leak sender hits %d %v", mails, err)
+	}
+	bl, _ := e.svc.Blocked(ctx)
+	if len(bl) != 1 || bl[0].Hits != 1 {
+		t.Fatalf("blocked hits %+v", bl)
+	}
+	if list, _ := e.svc.Aliases(ctx); list.BlockedWeek != 2 {
+		t.Fatalf("blocked this week %d", list.BlockedWeek)
+	}
+}
+
 func TestAliasAutoTurnOffAndNaming(t *testing.T) {
 	e := newFull(t, nil, map[string]string{KeyAliasDomains: "alias.example", KeyAliasLeaks: LeaksAuto, KeyAliasNaming: "letters"})
 	ctx := context.Background()
@@ -416,6 +458,17 @@ func TestAgentSend(t *testing.T) {
 	if c, _ := req(`{"account":"` + acc.ID + `","to":["x@example.org"],"subject":"x","body":"x","replyTo":"` + hiddenID + `"}`); c != 404 {
 		t.Fatalf("reply across mailboxes: %d", c)
 	}
+	for name, body := range map[string]string{
+		"foreign to": `{"account":"` + acc.ID + `","to":["anyone@example.net"],"subject":"Re","body":"x","replyTo":"` + codeID + `"}`,
+		"foreign cc": `{"account":"` + acc.ID + `","to":["no-reply@shop.example.com"],"cc":["anyone@example.net"],"subject":"Re","body":"x","replyTo":"` + codeID + `"}`,
+	} {
+		if c, _ := req(body); c != 403 {
+			t.Fatalf("replies only, %s: %d", name, c)
+		}
+	}
+	if len(e.apr.asks) != 0 {
+		t.Fatalf("approval asked for a reply to strangers: %+v", e.apr.asks)
+	}
 	c, r := req(reply)
 	if c != 200 || r.Status != OutboxPending || r.Approval == "" || len(outbox.Received()) != 0 {
 		t.Fatalf("reply request %d %+v", c, r)
@@ -427,6 +480,12 @@ func TestAgentSend(t *testing.T) {
 	c, r2 := req(fresh)
 	if c != 200 || r2.Status != OutboxPending {
 		t.Fatalf("ask first %d %+v", c, r2)
+	}
+	if c, _ := req(`{"account":"` + acc.ID + `","to":["anyone@example.net"],"subject":"Re","body":"x","replyTo":"` + codeID + `"}`); c != 200 {
+		t.Fatalf("ask first, reply to someone else: %d", c)
+	}
+	if last := e.apr.asks[len(e.apr.asks)-1]; !strings.Contains(last.Title, "anyone@example.net") || strings.Contains(last.Title, "no-reply@shop.example.com") {
+		t.Fatalf("approval title hides the recipients: %q", last.Title)
 	}
 	for name, body := range map[string]string{
 		"header injection": `{"account":"` + acc.ID + `","to":["a@example.com\r\nBcc: x@example.net"],"subject":"x","body":"x"}`,

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	gomail "github.com/emersion/go-message/mail"
+
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -83,6 +85,9 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
 		return MailAgentSend{}, ErrInvalid
 	}
+	if policy == SendReplies && !onlyReplyParties(orig, append(append(to[:0:0], to...), cc...)) {
+		return MailAgentSend{}, ErrForbidden
+	}
 	draft := MailSendInput{
 		Account: in.Account, To: in.To, Cc: in.Cc, Subject: textcap.Line(in.Subject, 1000), Body: textcap.Clean(in.Body, maxBody),
 		ReplyTo: in.ReplyTo, From: from,
@@ -109,7 +114,7 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	}
 	title := "Send mail to " + strings.Join(rcpt, ", ")
 	if orig.ID != "" {
-		title = "Reply to " + orig.From.Address
+		title = "Reply to " + strings.Join(rcpt, ", ")
 	}
 	details := "From: " + from + "\nTo: " + strings.Join(rcpt, ", ") + "\nSubject: " + draft.Subject + "\n\n" + draft.Body
 	ticket, err := s.approve(ctx, Approval{
@@ -124,6 +129,26 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	_ = s.st.Q.MailOutboxSetApproval(ctx, db.MailOutboxSetApprovalParams{Approval: ticket, ID: id})
 	s.log.Info("mail send requested", "outbox", id, "account", in.Account, "recipients", len(rcpt))
 	return s.AgentSend(ctx, id)
+}
+
+func onlyReplyParties(orig MailMessage, rcpts []*gomail.Address) bool {
+	parties := map[string]bool{}
+	add := func(a string) {
+		if a = strings.ToLower(strings.TrimSpace(a)); a != "" {
+			parties[a] = true
+		}
+	}
+	add(orig.From.Address)
+	add(orig.ReplyTo)
+	for _, a := range append(append([]MailAddress{}, orig.To...), orig.Cc...) {
+		add(a.Address)
+	}
+	for _, r := range rcpts {
+		if !parties[r.Address] {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) AgentSend(ctx context.Context, id string) (MailAgentSend, error) {

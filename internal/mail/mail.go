@@ -223,24 +223,27 @@ type Options struct {
 }
 
 type Service struct {
-	st      *store.Store
-	secrets secrets.Store
-	fetcher mailbox.Fetcher
-	sender  mailbox.Sender
-	lister  mailbox.Lister
-	watcher mailbox.Watcher
-	images  ImageFetcher
-	cfg     Config
-	approve func(ctx context.Context, a Approval) (string, error)
-	rand    io.Reader
-	now     func() time.Time
-	log     *slog.Logger
-	syncMu  sync.Mutex
-	pruneMu sync.Mutex
-	aliasMu sync.Mutex
-	pushMu  sync.Mutex
-	pushers map[string]pusher
-	onNew   func(ctx context.Context, n int)
+	st        *store.Store
+	secrets   secrets.Store
+	fetcher   mailbox.Fetcher
+	sender    mailbox.Sender
+	lister    mailbox.Lister
+	watcher   mailbox.Watcher
+	images    ImageFetcher
+	cfg       Config
+	approve   func(ctx context.Context, a Approval) (string, error)
+	rand      io.Reader
+	now       func() time.Time
+	log       *slog.Logger
+	syncMu    sync.Mutex
+	pruneMu   sync.Mutex
+	aliasMu   sync.Mutex
+	dropMu    sync.Mutex
+	drops     map[string]struct{}
+	dropOrder []string
+	pushMu    sync.Mutex
+	pushers   map[string]pusher
+	onNew     func(ctx context.Context, n int)
 }
 
 type staticConfig map[string]string
@@ -717,6 +720,9 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 	if d.source != "sent" {
 		r = s.route(ctx, p, d.rcpts)
 		if r.drop {
+			if s.firstDrop(r.alias + "\x00" + p.MessageID) {
+				r.apply(ctx)
+			}
 			return "", nil
 		}
 		if r.trash {
@@ -739,6 +745,7 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 	if err != nil || n == 0 {
 		return "", err
 	}
+	r.apply(ctx)
 	return id, nil
 }
 

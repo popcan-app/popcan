@@ -86,3 +86,13 @@ func TestForget(t *testing.T) {
 		t.Fatalf("secret keys %v", keys)
 	}
 }
+
+func TestProtectionsAreOwnerOnly(t *testing.T) {
+	keys := []string{"mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages"}
+	for _, k := range keys {
+		i := slices.IndexFunc(Builtin, func(d Def) bool { return d.Key == k })
+		if i < 0 || !Builtin[i].Owner {
+			t.Errorf("%s can be changed by an API token", k)
+		}
+	}
+}

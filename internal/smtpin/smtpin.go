@@ -16,12 +16,13 @@ import (
 )
 
 const (
-	DefaultMaxBytes      = 8 << 20
-	DefaultMaxRecipients = 20
-	DefaultMaxConns      = 32
-	DefaultPerMinute     = 30
-	maxAddress           = 254
-	maxPeers             = 4096
+	DefaultMaxBytes        = 8 << 20
+	DefaultMaxRecipients   = 20
+	DefaultMaxConns        = 32
+	DefaultPerMinute       = 30
+	DefaultGlobalPerMinute = 600
+	maxAddress             = 254
+	maxPeers               = 4096
 )
 
 var ErrRejected = errors.New("smtpin: message rejected")
@@ -32,15 +33,16 @@ type Sink interface {
 }
 
 type Options struct {
-	Sink          Sink
-	Domain        string
-	MaxBytes      int64
-	MaxRecipients int
-	MaxConns      int
-	PerMinute     int
-	Timeout       time.Duration
-	Now           func() time.Time
-	Log           *slog.Logger
+	Sink            Sink
+	Domain          string
+	MaxBytes        int64
+	MaxRecipients   int
+	MaxConns        int
+	PerMinute       int
+	GlobalPerMinute int
+	Timeout         time.Duration
+	Now             func() time.Time
+	Log             *slog.Logger
 }
 
 type Listener struct {
@@ -51,7 +53,8 @@ type Listener struct {
 	ln     net.Listener
 	rateMu sync.Mutex
 	window int64
-	counts map[netip.Addr]int
+	total  int
+	counts map[netip.Prefix]int
 }
 
 func New(o Options) *Listener {
@@ -67,6 +70,9 @@ func New(o Options) *Listener {
 	if o.PerMinute <= 0 {
 		o.PerMinute = DefaultPerMinute
 	}
+	if o.GlobalPerMinute <= 0 {
+		o.GlobalPerMinute = DefaultGlobalPerMinute
+	}
 	if o.Timeout <= 0 {
 		o.Timeout = time.Minute
 	}
@@ -79,7 +85,7 @@ func New(o Options) *Listener {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Listener{o: o, counts: map[netip.Addr]int{}}
+	return &Listener{o: o, counts: map[netip.Prefix]int{}}
 }
 
 func CleanAddress(s string) (string, bool) {
@@ -150,15 +156,31 @@ func (l *Listener) allow(peer netip.Addr) bool {
 	l.rateMu.Lock()
 	defer l.rateMu.Unlock()
 	w := l.o.Now().Unix() / 60
-	if w != l.window || len(l.counts) >= maxPeers {
+	if w != l.window {
 		clear(l.counts)
+		l.total = 0
 		l.window = w
 	}
-	if l.counts[peer] >= l.o.PerMinute {
+	key := peerKey(peer)
+	n, known := l.counts[key]
+	if l.total >= l.o.GlobalPerMinute || n >= l.o.PerMinute || (!known && len(l.counts) >= maxPeers) {
 		return false
 	}
-	l.counts[peer]++
+	l.counts[key] = n + 1
+	l.total++
 	return true
+}
+
+func peerKey(a netip.Addr) netip.Prefix {
+	bits := 32
+	if a.Is6() {
+		bits = 64
+	}
+	p, err := a.Prefix(bits)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	return p
 }
 
 func peerOf(c *gosmtp.Conn) netip.Addr {
