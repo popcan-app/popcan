@@ -4,7 +4,7 @@ export {
   maxPublicIdLength,
   maxVariableName,
   phraseItems,
-  phraseLengths,
+  phraseWordCount,
   publicIdGroups,
   stepStates,
   variableNameProblem,

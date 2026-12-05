@@ -1,4 +1,4 @@
-export const phraseLengths = [12, 24] as const
+export const phraseWordCount = 12
 export const maxPhraseWords = 24
 export const maxPublicIdLength = 64
 
@@ -11,8 +11,8 @@ export function phraseItems(words: readonly string[]): PhraseItem[] {
   return words.slice(0, maxPhraseWords).map((word, index) => ({ number: index + 1, word: word.trim() }))
 }
 
-export function isPhraseLength(count: number): boolean {
-  return count === 12 || count === 24
+export function isPhraseLength(count: number, expected: number = phraseWordCount): boolean {
+  return Number.isInteger(expected) && expected > 0 && count === expected
 }
 
 export type StepState = "complete" | "current" | "upcoming"

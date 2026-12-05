@@ -46,3 +46,41 @@ export function phraseProblem(e: unknown): PhraseProblem {
   }
   return { kind: m[1] as "wordCount" | "checksum" }
 }
+
+export const DELETE_WORD = "delete"
+
+export function deleteConfirmed(typed: string): boolean {
+  return typed.length <= 64 && typed.trim().toLowerCase() === DELETE_WORD
+}
+
+export type ActionProblem = "phrase" | "busy" | "gone" | "notReady" | "other"
+
+export function actionProblem(e: unknown): ActionProblem {
+  if (!(e instanceof ApiError)) return "other"
+  switch (e.status) {
+    case 404:
+      return "notReady"
+    case 410:
+      return "gone"
+    case 422:
+      return "phrase"
+    case 503:
+      return "busy"
+    default:
+      return "other"
+  }
+}
+
+export const EXPORT_LIFETIME = 24 * 60 * 60
+
+export type ExportState = { kind: "none" } | { kind: "pending"; since: number; until: number }
+
+export function exportState(requestedAt: number | undefined, nowMs: number): ExportState {
+  if (requestedAt === undefined || !Number.isFinite(requestedAt) || requestedAt <= 0) return { kind: "none" }
+  const until = requestedAt + EXPORT_LIFETIME
+  if (nowMs / 1000 >= until) return { kind: "none" }
+  return { kind: "pending", since: Math.min(requestedAt, nowMs / 1000), until }
+}
+
+export const EXPORT_PATH = "/api/v1/link/id/export"
+export const EXPORT_FILE = "popcan-id-export.json"
