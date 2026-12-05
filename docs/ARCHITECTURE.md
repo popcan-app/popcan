@@ -2,7 +2,7 @@
 
 ```
 browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock ── per device:
-          /api/v1/devices/{id}/displays/{n}/stream (WS)     │            ┌ android container (device:16), named data volume
+          /api/v1/devices/{id}/displays/{n}/video|stream (WS) │            ┌ android container (device:16), named data volume
           /mcp (MCP)                           │            └ sidecar container (popcan sidecar), netns of the android
                                                │                 ├ @popcan.device / @popcan.packages … (abstract sockets)
                                                └── sidecar API ──┤ MITM and route listeners in the device netns
@@ -23,5 +23,5 @@ browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock �
 - The panel holds no secrets; the session cookie is HttpOnly, SameSite=Strict, and cookie-authenticated writes need the `X-Popcan: 1` header.
 - Everything a device sends is untrusted (SEC-2): parsed in `internal/deviceapi` with line and message caps. Screenshots are re-encoded on the server before they reach a browser; icons are checked to be PNGs.
 - The sidecar admits only its own device's token (constant-time compare); the token lives in a per-device volume, never in the container's environment or labels, and is never logged.
-- The display stream and the package upload are raw handlers: a bearer token, or the session cookie with a same-origin `Origin` (and `X-Popcan: 1` for writes); both need `devices.write`.
+- The display streams (`video`: the device's H.264 from `@popcan.screen`, decoded in the panel with WebCodecs; `stream`: polled JPEG screenshots, the fallback) and the package upload are raw handlers: a bearer token, or the session cookie with a same-origin `Origin` (and `X-Popcan: 1` for writes); both need `devices.write`.
 - Model and script output never grants anything (SEC-12).
