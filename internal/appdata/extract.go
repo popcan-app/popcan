@@ -141,6 +141,12 @@ func (s *Store) extract(ctx context.Context, r io.Reader, dir string) (extracted
 			if os.Rename(filepath.Join(dir, w), filepath.Join(dir, d.File+"-wal")) == nil {
 				x.dbs[i].WAL = true
 			}
+			delete(wals, d.Path)
+		}
+	}
+	for _, w := range wals {
+		if os.Remove(filepath.Join(dir, w)) != nil {
+			return extracted{}, ErrFailed
 		}
 	}
 	return x, nil
