@@ -91,3 +91,18 @@ DELETE FROM inbox_device_mutes WHERE device_id = ?;
 
 -- name: InboxDeviceMuted :one
 SELECT COUNT(*) FROM inbox_device_mutes WHERE device_id = ?;
+
+-- name: InboxOpenNotification :one
+SELECT * FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
+-- name: InboxUpdateNotification :exec
+UPDATE inbox_items
+SET title = sqlc.arg(title), body = sqlc.arg(body), actions = sqlc.arg(actions), thread = sqlc.arg(thread), color = sqlc.arg(color),
+    reply = sqlc.arg(reply), device = sqlc.arg(device),
+    created_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN sqlc.arg(now) ELSE created_at END,
+    read_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE read_at END,
+    answered_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE answered_at END
+WHERE id = sqlc.arg(id);

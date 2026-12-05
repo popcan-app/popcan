@@ -204,22 +204,30 @@ type NotificationAction struct {
 	Inputs []NotificationInput `json:"inputs,omitempty"`
 }
 
+type NotificationMessage struct {
+	Time   int64  `json:"time,omitempty"`
+	Sender string `json:"sender,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
 type Notification struct {
-	Key              string               `json:"key"`
-	Package          string               `json:"package"`
-	AppLabel         string               `json:"appLabel,omitempty"`
-	ID               int                  `json:"id"`
-	PostTime         int64                `json:"postTime"`
-	Category         string               `json:"category,omitempty"`
-	Ongoing          bool                 `json:"ongoing,omitempty"`
-	Clearable        bool                 `json:"clearable,omitempty"`
-	Color            string               `json:"color,omitempty"`
-	Title            string               `json:"title,omitempty"`
-	Text             string               `json:"text,omitempty"`
-	BigText          string               `json:"bigText,omitempty"`
-	SubText          string               `json:"subText,omitempty"`
-	HasContentIntent bool                 `json:"hasContentIntent,omitempty"`
-	Actions          []NotificationAction `json:"actions,omitempty"`
+	Key               string                `json:"key"`
+	Package           string                `json:"package"`
+	AppLabel          string                `json:"appLabel,omitempty"`
+	ID                int                   `json:"id"`
+	PostTime          int64                 `json:"postTime"`
+	Category          string                `json:"category,omitempty"`
+	Ongoing           bool                  `json:"ongoing,omitempty"`
+	Clearable         bool                  `json:"clearable,omitempty"`
+	Color             string                `json:"color,omitempty"`
+	Title             string                `json:"title,omitempty"`
+	Text              string                `json:"text,omitempty"`
+	BigText           string                `json:"bigText,omitempty"`
+	SubText           string                `json:"subText,omitempty"`
+	HasContentIntent  bool                  `json:"hasContentIntent,omitempty"`
+	Actions           []NotificationAction  `json:"actions,omitempty"`
+	Messages          []NotificationMessage `json:"messages,omitempty"`
+	ConversationTitle string                `json:"conversationTitle,omitempty"`
 }
 
 type Location struct {

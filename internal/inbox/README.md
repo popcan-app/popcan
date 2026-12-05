@@ -6,10 +6,10 @@ The owner's inbox: approvals for risky agent steps, questions agents ask, notifi
 
 - `RequestApproval` (agent platform): creates a pending approval with a TTL (default 10 min, at most 24 h) and a random nonce. When a standing grant (`GrantKey`, created by "allow always") exists, it returns `AllowAlways` at once without creating an item.
 - `Ask`: a question with up to 8 options (and optionally free text).
-- `Notify` (devices, wired by the coordinator): a notification from an app on a device; dropped when the sender is muted.
+- `Notify` (devices, wired in `internal/app/bridge.go`): a notification from an app on a device; dropped when the sender or the device is muted. A notification with the same device and key as an item not yet done updates that item instead of adding one: the device's conversation (MessagingStyle messages, own messages without a sender are `out`) replaces the thread; without one, a reply notification appends its new body as an incoming message. When the newest message is incoming the item moves to the top and becomes unread and waiting for a reply again; an echo of the owner's own reply changes neither. A reply notification without a conversation starts its thread with its body.
 - `Post`: a message or info item.
 
-Answers flow back through `Callback`s registered per asker with `OnResolved`; the callback receives the item id, the asker's own `Ref`, the decision (`allow-once`, `allow-always`, `deny`, `answered`, `expired`) and the answer. `Run`/`Sweep` expire pending items and report `expired` (treat it as deny). Reply and action buttons of notifications go to the `Devices` interface; while it is nil they answer 503 (`ErrUnavailable`). `FakeDevices` records calls for tests.
+Answers flow back through `Callback`s registered per asker with `OnResolved`; the callback receives the item id, the asker's own `Ref`, the decision (`allow-once`, `allow-always`, `deny`, `answered`, `expired`) and the answer. `Run`/`Sweep` expire pending items and report `expired` (treat it as deny). Reply and action buttons of notifications go to the `Devices` interface (the fleet's device API: `notifications.action`, with the reply text as the remote input); while it is nil or the device does not answer they answer 503 (`ErrUnavailable`). A reply is added to the thread and an action marks the item read only after the device accepted it. `FakeDevices` records calls for tests.
 
 ## Guarantees
 
