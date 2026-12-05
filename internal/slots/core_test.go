@@ -25,7 +25,7 @@ func TestParallelDisplays(t *testing.T) {
 		displays = append(displays, d.Lease.Display)
 	}
 	slices.Sort(displays)
-	if slices.Compact(displays); len(displays) != 3 || displays[0] == MainDisplay {
+	if displays = slices.Compact(displays); len(displays) != 3 || displays[0] == MainDisplay {
 		t.Fatalf("displays %v", displays)
 	}
 	d, _ := c.Submit(req(KindRun, "r4", SurfaceAny, "a.four"), t0)

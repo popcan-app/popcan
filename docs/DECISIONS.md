@@ -33,3 +33,7 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 ## 8. JSX in props allowed in the panel (2026-12-05)
 
 `react-perf/jsx-no-jsx-as-prop` is off for `web/src/**/*.tsx` only (an `overrides` entry). The kit's API takes icons and slots as JSX props everywhere; memoizing each one by hand in an app adds noise the React Compiler era does not need.
+
+## 9. Traffic core is pure; the sidecar owns the sockets (2026-12-05)
+
+`internal/traffic` holds the per-device CA (ECDSA P-256, ten years, leaves for 90 days from a bounded LRU), the ClientHello reader, decrypt policies and the flow ring, with no I/O. The transparent listener runs inside each device's sidecar (it shares the Android network namespace and reads `SO_ORIGINAL_DST`) and asks the server for a decision per connection. Decryption needs both a policy (`always`, or `task` with an open window tied to a slot lease, at most 30 minutes) and the owner's consent for that app. Pinning is inferred only from client TLS alerts (two within ten minutes), never from resets; a pinned host passes through. Flow headers that carry credentials are redacted before they are stored, bodies are capped at 256 KiB, and the ring keeps 2000 flows in memory only.
