@@ -516,6 +516,26 @@ export type DeviceApp = {
   system: boolean
 }
 
+export type DeviceAppAccess = {
+  backgroundData: boolean
+  battery: "unrestricted" | "optimized" | "restricted"
+  installUnknown: boolean
+  installUnknownRequested: boolean
+  openLinks: boolean
+  overlay: boolean
+  overlayRequested: boolean
+  package: string
+  verifiedDomains: string[]
+}
+
+export type DeviceAppAccessSet = {
+  backgroundData?: boolean
+  battery?: "unrestricted" | "optimized" | "restricted"
+  installUnknown?: boolean
+  openLinks?: boolean
+  overlay?: boolean
+}
+
 export type DeviceAppContacts = {
   /** Popcan contact ids when mode is pick */
   contacts: string[]
@@ -532,6 +552,12 @@ export type DeviceAppContactsInput = {
   mode: "everyone" | "none" | "favorites" | "pick"
 }
 
+export type DeviceAppPermissions = {
+  notRequested: string[]
+  package: string
+  permissions: DevicePermissionLevel[]
+}
+
 export type DeviceAppPolicy = {
   /** Agents may open the app, tap it and read its screen */
   agents: boolean
@@ -544,6 +570,13 @@ export type DeviceAppPolicyPatch = {
   forward?: boolean
   /** The app's label, shown in Inbox's mute list */
   label?: string
+}
+
+export type DeviceAppSize = {
+  app: number
+  cache: number
+  data: number
+  package: string
 }
 
 export type DeviceBattery = {
@@ -686,6 +719,13 @@ export type DevicePackage = {
   versionName?: string
 }
 
+export type DevicePermissionLevel = {
+  fixed?: boolean
+  group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby"
+  level: "allow" | "use" | "ask" | "deny"
+  levels: string[]
+}
+
 export type DevicePrefs = {
   camera: "back" | "front" | "both"
   cameraMode: "test-card" | "none" | "file" | "live"
@@ -789,6 +829,10 @@ export type DeviceWindow = {
   windowId: number
 }
 
+export type DevicesAppsEnabledSetRequest = {
+  enabled: boolean
+}
+
 export type DevicesAppsLaunchRequest = {
   activity?: string
   display: number
@@ -797,6 +841,10 @@ export type DevicesAppsLaunchRequest = {
 
 export type DevicesAppsLaunchResponse = {
   component: string
+}
+
+export type DevicesAppsPermissionsSetRequest = {
+  level: "allow" | "use" | "ask" | "deny"
 }
 
 export type DevicesCameraSetRequest = {
@@ -2805,6 +2853,16 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Battery use, background data, overlay, unknown sources and links of an app */
+export function devicesAppsAccess(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/access`, undefined, undefined, options)
+}
+
+/** Change the special access of an app */
+export function devicesAppsAccessSet(params: { id: string; package: string }, body: DeviceAppAccessSet, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/access`, undefined, body, options)
+}
+
 /** Delete an app's cache */
 export function devicesAppsClearCache(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-cache`, undefined, undefined, options)
@@ -2825,6 +2883,11 @@ export function devicesAppsContactsSet(params: { id: string; package: string }, 
   return request<DeviceAppContacts>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, body, options)
 }
 
+/** Enable or disable an app */
+export function devicesAppsEnabledSet(params: { id: string; package: string }, body: DevicesAppsEnabledSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/enabled`, undefined, body, options)
+}
+
 /** Get an app icon */
 export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
@@ -2840,6 +2903,16 @@ export function devicesAppsList(params: { id: string; hidden?: boolean }, option
   return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
 }
 
+/** Android permission levels of an app */
+export function devicesAppsPermissions(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/permissions`, undefined, undefined, options)
+}
+
+/** Change one permission group of an app */
+export function devicesAppsPermissionsSet(params: { id: string; package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, undefined, body, options)
+}
+
 /** An app's Popcan rules */
 export function devicesAppsPolicy(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppPolicy> {
   return request<DeviceAppPolicy>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, undefined, options)
@@ -2853,6 +2926,11 @@ export function devicesAppsPolicySet(params: { id: string; package: string }, bo
 /** List running app processes */
 export function devicesAppsRunning(params: { id: string }, options?: RequestOptions): Promise<DeviceProcess[]> {
   return request<DeviceProcess[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/running`, undefined, undefined, options)
+}
+
+/** Bytes an app takes for its code, data and cache */
+export function devicesAppsSize(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppSize> {
+  return request<DeviceAppSize>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/size`, undefined, undefined, options)
 }
 
 /** Force-stop an app */

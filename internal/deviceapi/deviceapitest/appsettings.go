@@ -1,0 +1,154 @@
+package deviceapitest
+
+import (
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+)
+
+const SystemApp = "app.popcan.system"
+
+func (s *Server) permissionsOf(pkg string) deviceapi.AppPermissions {
+	if p, ok := s.st.Permissions[pkg]; ok {
+		return p
+	}
+	return deviceapi.AppPermissions{
+		Package: pkg,
+		Permissions: []deviceapi.PermissionLevel{
+			{Group: "camera", Level: "ask", Levels: []string{"allow", "use", "ask", "deny"}},
+			{Group: "notifications", Level: "allow", Levels: []string{"allow", "deny"}},
+			{Group: "location", Level: "use", Levels: []string{"allow", "use", "ask", "deny"}, Fixed: true},
+		},
+		NotRequested: []string{"contacts", "phone", "sms", "calendar", "mic", "files", "nearby"},
+	}
+}
+
+func (s *Server) accessOf(pkg string) deviceapi.AppAccess {
+	if a, ok := s.st.Access[pkg]; ok {
+		return a
+	}
+	return deviceapi.AppAccess{Package: pkg, Battery: "optimized", BackgroundData: true, VerifiedDomains: []string{"notes.example.com"}, OverlayRequested: true}
+}
+
+func (s *Server) appSettings() {
+	type ref struct {
+		Package        string `json:"package"`
+		Group          string `json:"group"`
+		Level          string `json:"level"`
+		Enabled        *bool  `json:"enabled"`
+		Battery        string `json:"battery"`
+		BackgroundData *bool  `json:"backgroundData"`
+		Overlay        *bool  `json:"overlay"`
+		InstallUnknown *bool  `json:"installUnknown"`
+		OpenLinks      *bool  `json:"openLinks"`
+	}
+	guard := func(feature string, f func(ref) (any, error)) Handler {
+		return func(c *Call) (any, error) {
+			var p ref
+			if err := decode(c, &p); err != nil || p.Package == "" {
+				return nil, bad()
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if !slices.Contains(s.st.Features, feature) {
+				return nil, &deviceapi.Error{Code: "unknown_method"}
+			}
+			if !s.installed(p.Package) && p.Package != SystemApp {
+				return nil, notFound()
+			}
+			return f(p)
+		}
+	}
+	rejected := &deviceapi.Error{Code: "rejected"}
+	s.handlers["apps.permissions"] = guard(deviceapi.FeatureAppPermissions, func(p ref) (any, error) {
+		return s.permissionsOf(p.Package), nil
+	})
+	s.handlers["apps.permissions.set"] = guard(deviceapi.FeatureAppPermissions, func(p ref) (any, error) {
+		if p.Package == SystemApp {
+			return nil, rejected
+		}
+		cur := s.permissionsOf(p.Package)
+		i := slices.IndexFunc(cur.Permissions, func(e deviceapi.PermissionLevel) bool { return e.Group == p.Group })
+		switch {
+		case i < 0:
+			return nil, notFound()
+		case cur.Permissions[i].Fixed:
+			return nil, rejected
+		case !slices.Contains(cur.Permissions[i].Levels, p.Level):
+			return nil, bad()
+		}
+		cur.Permissions = slices.Clone(cur.Permissions)
+		cur.Permissions[i].Level = p.Level
+		if s.st.Permissions == nil {
+			s.st.Permissions = map[string]deviceapi.AppPermissions{}
+		}
+		s.st.Permissions[p.Package] = cur
+		return cur, nil
+	})
+	s.handlers["apps.enabled.set"] = guard(deviceapi.FeatureAppEnabled, func(p ref) (any, error) {
+		if p.Enabled == nil {
+			return nil, bad()
+		}
+		if p.Package == SystemApp {
+			return nil, rejected
+		}
+		for i := range s.st.Packages {
+			if s.st.Packages[i].Package == p.Package {
+				s.st.Packages[i].Enabled = *p.Enabled
+			}
+		}
+		return map[string]any{"package": p.Package, "enabled": *p.Enabled}, nil
+	})
+	s.handlers["apps.sizes"] = func(c *Call) (any, error) {
+		var p struct {
+			Packages []string `json:"packages"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeatureAppSizes) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		sizes := []deviceapi.AppSize{}
+		for _, pkg := range p.Packages {
+			if s.installed(pkg) {
+				sizes = append(sizes, deviceapi.AppSize{Package: pkg, App: 12 << 20, Data: 3 << 20, Cache: 1 << 20})
+			}
+		}
+		return map[string]any{"sizes": sizes}, nil
+	}
+	s.handlers["apps.access"] = guard(deviceapi.FeatureAppAccess, func(p ref) (any, error) {
+		return s.accessOf(p.Package), nil
+	})
+	s.handlers["apps.access.set"] = guard(deviceapi.FeatureAppAccess, func(p ref) (any, error) {
+		if p.Package == SystemApp {
+			return nil, rejected
+		}
+		a := s.accessOf(p.Package)
+		if p.Battery != "" {
+			if !slices.Contains(deviceapi.BatteryModes, p.Battery) {
+				return nil, bad()
+			}
+			a.Battery = p.Battery
+		}
+		if p.Overlay != nil && *p.Overlay && !a.OverlayRequested || p.InstallUnknown != nil && *p.InstallUnknown && !a.InstallUnknownRequested {
+			return nil, rejected
+		}
+		set := func(dst *bool, v *bool) {
+			if v != nil {
+				*dst = *v
+			}
+		}
+		set(&a.BackgroundData, p.BackgroundData)
+		set(&a.Overlay, p.Overlay)
+		set(&a.InstallUnknown, p.InstallUnknown)
+		set(&a.OpenLinks, p.OpenLinks)
+		if s.st.Access == nil {
+			s.st.Access = map[string]deviceapi.AppAccess{}
+		}
+		s.st.Access[p.Package] = a
+		return a, nil
+	})
+}

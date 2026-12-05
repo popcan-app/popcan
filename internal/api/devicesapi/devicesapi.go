@@ -68,6 +68,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
+	h.registerAppSettings(s)
 	h.registerInspector(s)
 	h.registerContacts(s)
 	h.registerPolicy(s)

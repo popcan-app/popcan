@@ -58,10 +58,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /apps/:package | devices-list, devices-packages-list, devices-apps-list | partial |
-| story: SystemApp | /apps/:package | devices-packages-list | partial |
+| story: Default | /apps/:package | devices-list, devices-packages-list, devices-apps-list, devices-apps-size, devices-apps-permissions, devices-apps-access | done |
+| story: SystemApp | /apps/:package | devices-packages-list, devices-apps-permissions, devices-apps-access | done |
 | story: NoMatches | /apps/:package | devices-packages-list | done |
-| control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-packages-uninstall | partial |
+| control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-apps-stop, devices-apps-enabled-set, devices-packages-uninstall | done |
 | control: ActionTile.onClick: Force stop | /apps/:package | devices-apps-stop, devices-apps-running | done |
 | control: ActionTile.onClick: Open | /apps/:package | devices-apps-launch | done |
 | control: ActionTile.onClick: Uninstall | /apps/:package | devices-packages-uninstall | done |
@@ -78,16 +78,16 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: DeviceChip.onClick | /apps/:package | client | done |
 | control: ExitPicker.onValueChange |  |  | planned |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
-| control: LevelSelect.onValueChange |  |  | todo-external |
-| control: PermissionRow.onLevelChange |  |  | todo-external |
-| control: SegmentedControl.onValueChange: Battery |  |  | todo-external |
+| control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
+| control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
+| control: SegmentedControl.onValueChange: Battery | /apps/:package | devices-apps-access-set | done |
 | control: SegmentedControl.onValueChange: Phone | /apps/:package | devices-list | done |
 | control: Select.onValueChange | /apps/:package | devices-apps-contacts, devices-apps-contacts-set, contacts-list | done |
 | control: Switch.onCheckedChange | /apps/:package | devices-apps-policy, devices-apps-policy-set | done |
-| control: Switch.onCheckedChange: Background data |  |  | todo-external |
-| control: Switch.onCheckedChange: Display over other apps |  |  | todo-external |
-| control: Switch.onCheckedChange: Install unknown apps |  |  | todo-external |
-| control: Switch.onCheckedChange: Open supported links |  |  | todo-external |
+| control: Switch.onCheckedChange: Background data | /apps/:package | devices-apps-access-set | done |
+| control: Switch.onCheckedChange: Display over other apps | /apps/:package | devices-apps-access-set | done |
+| control: Switch.onCheckedChange: Install unknown apps | /apps/:package | devices-apps-access-set | done |
+| control: Switch.onCheckedChange: Open supported links | /apps/:package | devices-apps-access-set | done |
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
 
 ## Pages/Backups

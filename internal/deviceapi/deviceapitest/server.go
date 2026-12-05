@@ -47,6 +47,8 @@ type State struct {
 	AudioPackets  int
 	Suppressed    *bool
 	Storage       *deviceapi.Storage
+	Permissions   map[string]deviceapi.AppPermissions
+	Access        map[string]deviceapi.AppAccess
 }
 
 type PeerPipe struct {
@@ -521,6 +523,7 @@ func (s *Server) builtin() {
 		return map[string]any{"package": p.Package, "png": Frame(48, 48, len(p.Package))}, nil
 	}
 	s.appControl()
+	s.appSettings()
 	s.handlers["packages.list"] = func(c *Call) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

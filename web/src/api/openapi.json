@@ -2009,6 +2009,84 @@
         ],
         "type": "object"
       },
+      "DeviceAppAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "backgroundData": {
+            "type": "boolean"
+          },
+          "battery": {
+            "enum": [
+              "unrestricted",
+              "optimized",
+              "restricted"
+            ],
+            "type": "string"
+          },
+          "installUnknown": {
+            "type": "boolean"
+          },
+          "installUnknownRequested": {
+            "type": "boolean"
+          },
+          "openLinks": {
+            "type": "boolean"
+          },
+          "overlay": {
+            "type": "boolean"
+          },
+          "overlayRequested": {
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          },
+          "verifiedDomains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "battery",
+          "backgroundData",
+          "overlay",
+          "installUnknown",
+          "openLinks",
+          "verifiedDomains",
+          "overlayRequested",
+          "installUnknownRequested"
+        ],
+        "type": "object"
+      },
+      "DeviceAppAccessSet": {
+        "additionalProperties": false,
+        "properties": {
+          "backgroundData": {
+            "type": "boolean"
+          },
+          "battery": {
+            "enum": [
+              "unrestricted",
+              "optimized",
+              "restricted"
+            ],
+            "type": "string"
+          },
+          "installUnknown": {
+            "type": "boolean"
+          },
+          "openLinks": {
+            "type": "boolean"
+          },
+          "overlay": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "DeviceAppContacts": {
         "additionalProperties": false,
         "properties": {
@@ -2071,6 +2149,32 @@
         ],
         "type": "object"
       },
+      "DeviceAppPermissions": {
+        "additionalProperties": false,
+        "properties": {
+          "notRequested": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "package": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DevicePermissionLevel"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "permissions",
+          "notRequested"
+        ],
+        "type": "object"
+      },
       "DeviceAppPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -2104,6 +2208,33 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DeviceAppSize": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cache": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "data": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "package": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "app",
+          "data",
+          "cache"
+        ],
         "type": "object"
       },
       "DeviceBattery": {
@@ -2597,6 +2728,50 @@
         ],
         "type": "object"
       },
+      "DevicePermissionLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "fixed": {
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "contacts",
+              "phone",
+              "sms",
+              "calendar",
+              "camera",
+              "mic",
+              "location",
+              "files",
+              "notifications",
+              "nearby"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "allow",
+              "use",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "group",
+          "level",
+          "levels"
+        ],
+        "type": "object"
+      },
       "DevicePrefs": {
         "additionalProperties": false,
         "properties": {
@@ -3020,6 +3195,18 @@
         ],
         "type": "object"
       },
+      "Devices-apps-enabled-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "Devices-apps-launchRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3051,6 +3238,24 @@
         },
         "required": [
           "component"
+        ],
+        "type": "object"
+      },
+      "Devices-apps-permissions-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "allow",
+              "use",
+              "ask",
+              "deny"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
         ],
         "type": "object"
       },
@@ -13636,6 +13841,142 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/apps/{package}/access": {
+      "get": {
+        "operationId": "devices-apps-access",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Battery use, background data, overlay, unknown sources and links of an app",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "patch": {
+        "operationId": "devices-apps-access-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceAppAccessSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Change the special access of an app",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/apps/{package}/clear-cache": {
       "post": {
         "operationId": "devices-apps-clear-cache",
@@ -13886,6 +14227,73 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/apps/{package}/enabled": {
+      "put": {
+        "operationId": "devices-apps-enabled-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-apps-enabled-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Enable or disable an app",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/apps/{package}/icon": {
       "get": {
         "operationId": "devices-apps-icon",
@@ -14032,6 +14440,164 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/apps/{package}/permissions": {
+      "get": {
+        "operationId": "devices-apps-permissions",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppPermissions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Android permission levels of an app",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/permissions/{group}": {
+      "put": {
+        "operationId": "devices-apps-permissions-set",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "enum": [
+                "contacts",
+                "phone",
+                "sms",
+                "calendar",
+                "camera",
+                "mic",
+                "location",
+                "files",
+                "notifications",
+                "nearby"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-apps-permissions-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppPermissions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Change one permission group of an app",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/apps/{package}/policy": {
       "get": {
         "operationId": "devices-apps-policy",
@@ -14163,6 +14729,70 @@
           }
         ],
         "summary": "Change an app's Popcan rules",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/apps/{package}/size": {
+      "get": {
+        "operationId": "devices-apps-size",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAppSize"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Bytes an app takes for its code, data and cache",
         "tags": [
           "Devices"
         ]
