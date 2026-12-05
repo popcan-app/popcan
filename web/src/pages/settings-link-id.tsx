@@ -79,6 +79,7 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
   const status = q.data
   const [flow, setFlow] = useState<Flow | null>(null)
   const [action, setAction] = useState<IdAction | null>(null)
+  const [deletions, setDeletions] = useState(0)
   const has = status?.identity === true && !!status.id
   const close = () => {
     setFlow(null)
@@ -162,7 +163,13 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
                 onConfirm={() => void guarded(() => linkIdForget().then(q.reload))}
               />
             </SettingsRow>
-            <LinkIdRows status={status} guarded={guarded} setAction={setAction} reload={q.reload} />
+            <LinkIdRows
+              status={status}
+              guarded={guarded}
+              setAction={setAction}
+              reload={q.reload}
+              deletions={deletions}
+            />
           </>
         ) : (
           <SettingsRow
@@ -232,6 +239,7 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
             guarded={guarded}
             setAction={setAction}
             close={closeAction}
+            onDeleted={() => setDeletions((n) => n + 1)}
           />
         ) : null}
       </Dialog>
