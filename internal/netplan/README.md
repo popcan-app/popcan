@@ -1,6 +1,6 @@
 # netplan
 
-Pure compiler and evaluator of a device's network plan (DECISIONS 51, [docs/INTERNET-PLAN.md](../../docs/INTERNET-PLAN.md)).
+Pure compiler and evaluator of a device's network plan (DECISIONS 53, [docs/INTERNET-PLAN.md](../../docs/INTERNET-PLAN.md)).
 No I/O, no clock: the caller passes `Input.Now` and the generation. Time zones come from the embedded `time/tzdata`.
 
 ## Compile
