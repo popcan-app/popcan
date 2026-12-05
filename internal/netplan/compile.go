@@ -1,0 +1,264 @@
+package netplan
+
+import (
+	"cmp"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+type Features struct {
+	DNSSteering   bool
+	Windows       bool
+	RoutedLookups bool
+}
+
+type Exit struct {
+	ID      string
+	Enabled bool
+	DNS     []string
+}
+
+type Input struct {
+	Device     string
+	Generation uint64
+	Location   string
+	Now        time.Time
+	Features   Features
+	DNS        routing.DNS
+	DNSAll     bool
+	Safety     routing.Safety
+	Rules      routing.Rules
+	Exits      []Exit
+	AppExits   map[string]string
+	Policies   []traffic.AppPolicy
+	Windows    []traffic.Window
+	Pins       []traffic.Pin
+	UIDs       []UID
+	CertPEM    []byte
+	KeyPEM     []byte
+	Egress     Egress
+	Blocklists map[string]string
+}
+
+type Plan struct {
+	Routes      []deviceapi.Route
+	Mitm        deviceapi.Mitm
+	Default     string
+	Apps        []deviceapi.NetAppChoice
+	DNS         deviceapi.NetDNS
+	Isolation   []int
+	CAPEM       []byte
+	MitmWindows []MitmWindow
+	Sidecar     Sidecar
+}
+
+type MitmWindow struct {
+	Packages   []string
+	DurationMs int64
+}
+
+func Compile(in Input) (Plan, error) {
+	s := Sidecar{
+		Version:    Version,
+		Generation: in.Generation,
+		Device:     in.Device,
+		Location:   in.Location,
+		Listeners:  Listeners{TCP: PortTCP, DNS: PortDNS, Mitm: PortMitm},
+		Egress:     in.Egress,
+		KillSwitch: in.Safety.KillSwitch,
+		Rules:      routing.Rules{Default: in.Rules.Default, Rules: slices.Clone(in.Rules.Rules)},
+		UIDs:       sortedUIDs(in.UIDs),
+		Apps:       []AppExit{},
+		Exits:      []string{},
+	}
+	if s.Rules.Rules == nil {
+		s.Rules.Rules = []routing.Rule{}
+	}
+	for _, e := range in.Exits {
+		if e.Enabled {
+			s.Exits = append(s.Exits, e.ID)
+		}
+	}
+	slices.Sort(s.Exits)
+	for p, e := range in.AppExits {
+		s.Apps = append(s.Apps, AppExit{Package: p, Exit: e})
+	}
+	slices.SortFunc(s.Apps, func(a, b AppExit) int { return cmp.Compare(a.Package, b.Package) })
+	s.DNS = compileDNS(in)
+	mitm, windows := compileMitm(in)
+	s.Mitm = mitm
+	if err := s.Validate(); err != nil {
+		return Plan{}, err
+	}
+
+	ix := NewIndex(&s)
+	p := Plan{
+		Routes:      []deviceapi.Route{{ID: RouteID, TCP: PortTCP, DNS: PortDNS}},
+		Mitm:        deviceapi.Mitm{TCP: PortMitm, Ports: []int{80, 443}},
+		Default:     routing.ExitDirect,
+		Apps:        []deviceapi.NetAppChoice{},
+		Isolation:   IsolationPorts(0),
+		CAPEM:       in.CertPEM,
+		MitmWindows: windows,
+		Sidecar:     s,
+	}
+	if ix.MayLeaveDirect(nil) {
+		p.Default = RouteID
+	}
+	if in.Features.DNSSteering {
+		p.DNS = deviceapi.NetDNS{Port: PortDNS, All: in.DNSAll}
+	}
+	modes := map[string]traffic.Mode{}
+	for _, a := range s.Mitm.Apps {
+		modes[a.Package] = a.Mode
+	}
+	for _, u := range s.UIDs {
+		route := routing.ExitDirect
+		if ix.MayLeaveDirect(u.Packages) {
+			route = RouteID
+		}
+		mode := traffic.Never
+		for _, pkg := range u.Packages {
+			if m, ok := modes[pkg]; ok && (mode == traffic.Never || m == traffic.Always) {
+				mode = m
+			}
+		}
+		mitm := mode != traffic.Never
+		c := deviceapi.NetAppChoice{Package: u.Packages[0], Route: &route, Mitm: &mitm}
+		if len(u.Packages) > 1 {
+			c.UID = u.UID
+		}
+		if mitm && in.Features.Windows {
+			d := "always"
+			if mode == traffic.Task {
+				d = "window"
+			}
+			c.Decrypt = &d
+		}
+		p.Apps = append(p.Apps, c)
+	}
+	return p, nil
+}
+
+func sortedUIDs(in []UID) []UID {
+	out := make([]UID, 0, len(in))
+	for _, u := range in {
+		pk := slices.Clone(u.Packages)
+		slices.Sort(pk)
+		out = append(out, UID{UID: u.UID, Packages: slices.Compact(pk)})
+	}
+	slices.SortFunc(out, func(a, b UID) int { return cmp.Compare(a.UID, b.UID) })
+	return out
+}
+
+func resolverFor(in Input) routing.Resolver {
+	id := in.DNS.Resolver
+	if dev, ok := in.DNS.Devices[in.Device]; ok {
+		id = dev
+	}
+	for _, r := range routing.Resolvers {
+		if r.ID == id {
+			return r
+		}
+	}
+	return routing.Resolvers[0]
+}
+
+func plain(servers []string) []Upstream {
+	out := []Upstream{}
+	for _, s := range servers {
+		if _, err := netip.ParseAddr(s); err == nil {
+			out = append(out, Upstream{Protocol: "plain", Addr: s})
+		}
+	}
+	return out
+}
+
+func compileDNS(in Input) DNS {
+	d := DNS{Fallback: []Upstream{}, Blocklists: []BlocklistRef{}, Allow: slices.Clone(in.DNS.Allow), VPNDNS: in.Safety.VPNDNS, ExitDNS: []ExitDNS{}}
+	if d.Allow == nil {
+		d.Allow = []string{}
+	}
+	slices.Sort(d.Allow)
+	r := resolverFor(in)
+	switch {
+	case r.ID == "custom" && in.DNS.Resolver == "custom":
+		for _, s := range in.DNS.Custom {
+			if u, err := url.Parse(s); err == nil && u.Scheme == "https" {
+				d.Upstreams = append(d.Upstreams, Upstream{Protocol: "doh", URL: s})
+			}
+		}
+		d.Upstreams = append(d.Upstreams, plain(in.DNS.Custom)...)
+	case r.ID == "default" || r.ID == "custom":
+		d.Upstreams = []Upstream{{Protocol: "system"}}
+	case in.DNS.Protocol == "doh" && r.DoH != "":
+		d.Upstreams = []Upstream{{Protocol: "doh", URL: r.DoH}}
+		if in.DNS.Fallback {
+			d.Fallback = plain(r.Servers)
+		}
+	case in.DNS.Protocol == "dot" && r.DoT != "":
+		for _, s := range r.Servers {
+			d.Upstreams = append(d.Upstreams, Upstream{Protocol: "dot", Addr: s, ServerName: r.DoT})
+		}
+		if in.DNS.Fallback {
+			d.Fallback = plain(r.Servers)
+		}
+	default:
+		d.Upstreams = plain(r.Servers)
+	}
+	if len(d.Upstreams) == 0 {
+		d.Upstreams = []Upstream{{Protocol: "system"}}
+	}
+	on := map[string]bool{"ads": in.DNS.Blocks.Ads, "malware": in.DNS.Blocks.Malware, "adult": in.DNS.Blocks.Adult}
+	for _, id := range Blocklists {
+		if h, ok := in.Blocklists[id]; ok && on[id] {
+			d.Blocklists = append(d.Blocklists, BlocklistRef{ID: id, SHA256: strings.ToLower(h)})
+		}
+	}
+	for _, e := range in.Exits {
+		if e.Enabled && len(plain(e.DNS)) > 0 {
+			sv := []string{}
+			for _, u := range plain(e.DNS) {
+				sv = append(sv, u.Addr)
+			}
+			d.ExitDNS = append(d.ExitDNS, ExitDNS{Exit: e.ID, Servers: sv[:min(len(sv), 4)]})
+		}
+	}
+	slices.SortFunc(d.ExitDNS, func(a, b ExitDNS) int { return cmp.Compare(a.Exit, b.Exit) })
+	return d
+}
+
+func compileMitm(in Input) (Mitm, []MitmWindow) {
+	m := Mitm{CertPEM: in.CertPEM, KeyPEM: in.KeyPEM, Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
+	for _, ap := range in.Policies {
+		if ap.Device == in.Device && ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
+			m.Apps = append(m.Apps, Decrypt{Package: ap.Package, Mode: ap.Mode})
+		}
+	}
+	slices.SortFunc(m.Apps, func(a, b Decrypt) int { return cmp.Compare(a.Package, b.Package) })
+	windows := []MitmWindow{}
+	for _, w := range in.Windows {
+		if w.Device == in.Device && w.Until.After(in.Now) {
+			m.Windows = append(m.Windows, Window{Package: w.Package, Until: w.Until.UTC()})
+			windows = append(windows, MitmWindow{Packages: []string{w.Package}, DurationMs: w.Until.Sub(in.Now).Milliseconds()})
+		}
+	}
+	slices.SortFunc(m.Windows, func(a, b Window) int {
+		return cmp.Or(cmp.Compare(a.Package, b.Package), a.Until.Compare(b.Until))
+	})
+	slices.SortFunc(windows, func(a, b MitmWindow) int { return cmp.Compare(a.Packages[0], b.Packages[0]) })
+	for _, p := range in.Pins {
+		if p.Device == in.Device {
+			m.Pins = append(m.Pins, Pin{Package: p.Package, Host: p.Host})
+		}
+	}
+	slices.SortFunc(m.Pins, func(a, b Pin) int { return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host)) })
+	return m, windows
+}

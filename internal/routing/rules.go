@@ -39,6 +39,7 @@ type Request struct {
 	Device string
 	App    string
 	Host   string
+	Addr   netip.Addr
 	Time   time.Time
 }
 
@@ -126,10 +127,14 @@ func matches(c Condition, q Request) bool {
 		}
 		return host == c.Value
 	case "net":
-		a, err := netip.ParseAddr(host)
-		if err != nil {
-			return false
+		a := q.Addr
+		if !a.IsValid() {
+			var err error
+			if a, err = netip.ParseAddr(host); err != nil {
+				return false
+			}
 		}
+		a = a.Unmap()
 		if c.Value == "local" {
 			return local(a)
 		}

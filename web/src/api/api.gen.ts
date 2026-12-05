@@ -1146,6 +1146,7 @@ export type Flow = {
   dst: string
   duration: number
   error?: string
+  exit?: string
   host: string
   id: number
   method?: string
@@ -1169,6 +1170,7 @@ export type FlowDetail = {
   dst: string
   duration: number
   error?: string
+  exit?: string
   host: string
   id: number
   method?: string

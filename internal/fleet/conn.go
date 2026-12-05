@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/sidecar"
 )
 
@@ -164,7 +165,7 @@ func (c *conn) isolate(ctx context.Context, cl *deviceapi.Client) {
 	}
 	ictx, cancel := context.WithTimeout(ctx, dialWait)
 	defer cancel()
-	if _, err := cl.IsolationSet(ictx, []int{port}, nil); err != nil {
+	if _, err := cl.IsolationSet(ictx, netplan.IsolationPorts(port), nil); err != nil {
 		c.log.Warn("device isolation refused", "device", c.id, "code", deviceapi.Code(err))
 		return
 	}

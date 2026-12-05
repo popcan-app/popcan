@@ -27,7 +27,7 @@ Phone calls (the telephony contract leaves room for them), VPN provider sign-ins
 ## Next
 
 1. Translations: the pending namespaces in `web/src/i18n/pending` move to translations (it has none of their keys yet); then `t` can take the typed `MessageKey`.
-2. Internet page on `netapi` and `trafficapi`; start `mitm` in the sidecar and compile routing rules to `net.routes.set`.
+2. Internet page: the contract is in `internal/netplan` and `internal/exits` (DECISIONS 51); the three streams and every operation are in [INTERNET-PLAN.md](INTERNET-PLAN.md).
 3. Wire the agent's sandbox backend in `internal/app/agent.go`.
 4. Use the kit pieces label 8e4de9a added instead of page-local markup: the Wallet views (LoyaltyCardStack, OfferCard, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, OrderDetail, PromoCodesPane), Home's ServerCard, WidgetLookMenu and AddWidgetTile, Panel, IconTile, DeviceChip, NotificationDetailHeader, AccessMatrix, RouteTestForm, and the Files dialogs.
 5. Device API wave 2: logs and app data in the panel; reopen browser windows on `browser.closed`.

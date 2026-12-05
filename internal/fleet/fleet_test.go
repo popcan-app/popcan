@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -339,8 +341,8 @@ func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {
 	for dev.State().Isolated == nil && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := dev.State().Isolated; len(got) != 1 || got[0] != port {
-		t.Fatalf("isolated %v, want [%d]", got, port)
+	if got := dev.State().Isolated; !slices.Equal(got, netplan.IsolationPorts(port)) || !slices.Contains(got, port) {
+		t.Fatalf("isolated %v, want %v", got, netplan.IsolationPorts(port))
 	}
 
 	impostor := uint32(10099)

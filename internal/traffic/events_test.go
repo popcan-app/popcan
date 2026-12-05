@@ -31,6 +31,22 @@ func TestEventRoundTrip(t *testing.T) {
 	if e, err := DecodeEvent(line[:len(line)-1]); err != nil || e.Alert == nil || e.Alert.Code != 48 {
 		t.Fatal(e, err)
 	}
+	at := time.Unix(1_700_000_000, 0).UTC()
+	for _, ev := range []Event{
+		{DNS: &DNSQuery{Package: "com.example.shop", UID: 10123, Name: "ads.example", Type: 1, Exit: "block", Blocked: "ads", Ms: 3, Time: at}},
+		{Miss: &Miss{Kind: "owner", UID: -1, Dst: "203.0.113.7:443", Count: 2, Time: at}},
+		{Health: &Health{Part: "exit:wg-home", Up: false, Error: "exit-down", Generation: 7, Time: at}},
+		{Health: &Health{Part: "dns", Up: true, Generation: 7, Time: at}},
+	} {
+		line, err := EncodeEvent(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := DecodeEvent(bytes.TrimSpace(line))
+		if err != nil || (ev.DNS != nil) != (got.DNS != nil) || (ev.Miss != nil) != (got.Miss != nil) || (ev.Health != nil) != (got.Health != nil) {
+			t.Fatalf("%s: %v", line, err)
+		}
+	}
 	if _, err := EncodeEvent(Event{}); err == nil {
 		t.Fatal("empty event encoded")
 	}
@@ -47,6 +63,15 @@ func TestDecodeEventRefusesHostileInput(t *testing.T) {
 		`{"flow":{"duration":-1}}`,
 		`{"flow":{"url":"` + strings.Repeat("u", 9000) + `"}}`,
 		`{"flow":{"host":"\xff"}}`,
+		`{"flow":{"exit":"` + strings.Repeat("e", 65) + `"}}`,
+		`{"dns":{},"miss":{}}`,
+		`{"dns":{"ms":-1}}`,
+		`{"dns":{"rcode":5000}}`,
+		`{"miss":{"kind":"other","count":1}}`,
+		`{"miss":{"kind":"owner","count":0}}`,
+		`{"health":{"part":"exit:"}}`,
+		`{"health":{"part":"exit:Bad!"}}`,
+		`{"health":{"part":"disk"}}`,
 		strings.Repeat(" ", MaxEventLine+1),
 	} {
 		if _, err := DecodeEvent([]byte(in)); err == nil {
@@ -66,6 +91,9 @@ func TestDecodeEventRefusesHostileInput(t *testing.T) {
 func FuzzDecodeEvent(f *testing.F) {
 	f.Add([]byte(`{"flow":{"host":"a.example","reqBody":"cQ=="}}`))
 	f.Add([]byte(`{"alert":{"package":"p","host":"h","code":42}}`))
+	f.Add([]byte(`{"dns":{"package":"p","uid":10001,"name":"a.example","type":28,"exit":"direct","ms":4}}`))
+	f.Add([]byte(`{"miss":{"kind":"owner","uid":-1,"dst":"[2001:db8::1]:443","count":1}}`))
+	f.Add([]byte(`{"health":{"part":"exit:wg-1","up":true,"generation":3}}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		e, err := DecodeEvent(b)
 		if err != nil {
@@ -74,7 +102,7 @@ func FuzzDecodeEvent(f *testing.F) {
 		if e.Flow != nil && (len(e.Flow.ReqBody) > BodyCap || len(e.Flow.RespBody) > BodyCap) {
 			t.Fatal("body over cap")
 		}
-		if _, err := EncodeEvent(e); err != nil && e.Flow == nil && e.Alert == nil {
+		if _, err := EncodeEvent(e); err != nil && e.Flow == nil {
 			t.Fatal(err)
 		}
 	})

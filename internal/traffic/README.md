@@ -4,3 +4,8 @@ Server-side core of the device network proxy: the per-device CA and leaf cache, 
 ClientHello reader, decrypt policies (`never`, `task`, `always`) with task windows tied
 to slot leases, pinning evidence from client TLS alerts, and the flow ring the Internet
 page reads. It has no I/O of its own; the sidecar listener and the API use it.
+
+`EncodeEvent` and `DecodeEvent` are the sidecar's event stream (`GET /v1/net/events`, DECISIONS 51): exactly one of
+`flow` (with the `exit` it took), `alert`, `dns` (a query: app, name, type, exit, block list, rcode, latency), `miss`
+(`owner`, `uid` or `host` lookups that failed, counted) and `health` (`tcp`, `dns`, `mitm`, `config`, `egress` or
+`exit:<id>`) per line, at most 1 MiB, every string capped and checked as UTF-8; anything else is refused.
