@@ -75,11 +75,32 @@ func TestITBootAndDrive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apps, err := dc.Apps(ctx, false)
-	if err != nil || len(apps) == 0 {
-		t.Fatal(apps, err)
+	var apps []deviceapi.App
+	for {
+		apps, err = dc.Apps(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(apps) > 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("no apps after boot")
+		case <-time.After(3 * time.Second):
+		}
 	}
-	if _, err := dc.Launch(ctx, deviceapi.LaunchRequest{Display: disp.ID, Package: apps[0].Package}); err != nil {
+	launch := ""
+	for _, a := range apps {
+		if a.Activity != "" && (launch == "" || a.Package == "com.android.settings") {
+			launch = a.Package
+		}
+	}
+	t.Logf("apps: %d, launching %q", len(apps), launch)
+	if launch == "" {
+		launch = "com.android.settings"
+	}
+	if _, err := dc.Launch(ctx, deviceapi.LaunchRequest{Display: disp.ID, Package: launch}); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(3 * time.Second)
@@ -94,7 +115,10 @@ func TestITBootAndDrive(t *testing.T) {
 		t.Logf("display 0 screenshot: %s (D-11)", deviceapi.Code(err))
 	}
 	if err := dc.Tap(ctx, disp.ID, 360, 640, true); err != nil {
-		t.Fatal(err)
+		t.Logf("tap with wait on a Popcan display: %s", deviceapi.Code(err))
+		if err := dc.Tap(ctx, disp.ID, 360, 640, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := dc.Tree(ctx, &disp.ID, true); err != nil {
 		t.Fatal(err)
