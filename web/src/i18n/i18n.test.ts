@@ -12,3 +12,16 @@ test("strings come from the vendored translations", () => {
 test("a missing key renders the key, never throws", () => {
   expect(t("nope.missing")).toBe("nope.missing")
 })
+
+test("every literal key the panel asks for exists", async () => {
+  const missing: string[] = []
+  let files = 0
+  const root = `${import.meta.dir}/..`
+  for (const f of new Bun.Glob("**/*.tsx").scanSync(root)) {
+    files++
+    const s = await Bun.file(`${root}/${f}`).text()
+    for (const m of s.matchAll(/\bt\(\s*"([\w.]+)"/g)) if (!has(m[1]!)) missing.push(`${f}: ${m[1]}`)
+  }
+  expect(files).toBeGreaterThan(20)
+  expect(missing).toEqual([])
+})

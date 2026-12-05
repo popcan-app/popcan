@@ -3,10 +3,11 @@
   "edit.badParams": "Parameters must be a JSON object.",
   "edit.device": "Device",
   "edit.deviceHint": "Leave empty to let the skill or the agent pick one.",
+  "event.apk-installed": "When a new APK is installed",
+  "event.device-started": "When a device starts",
   "event.schedule": "On a schedule",
   "event.server-started": "When Popcan starts",
-  "event.device-started": "When a device starts",
-  "event.apk-installed": "When a new APK is installed",
   "new.noSkills": "Approve a skill function on the Skills page first.",
-  "runs.none": "No runs yet"
+  "runs.none": "No runs yet",
+  "when.trigger": "Trigger"
 }
