@@ -47,7 +47,7 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 	r.proxy = &Proxy{
 		Device:  "d1",
 		OrigDst: func(net.Conn) (string, error) { return target, nil },
-		Owner:   func(net.Conn) (int, string) { return 10123, "com.example.shop" },
+		Owner:   func(net.Conn) Owner { return Owner{UID: 10123, Package: "com.example.shop", Decrypting: true} },
 		Decide: func(c Conn) traffic.Decision {
 			if r.pins.Pinned(c.Device, c.Package, c.Host) {
 				return traffic.Decision{Reason: "pinned"}
