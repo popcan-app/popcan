@@ -10,6 +10,7 @@ const text: HostingText = {
   perHour: (price) => `${price} hourly`,
   perYear: (price) => `${price} yearly`,
   promo: "Promo code",
+  offer: "Offer",
 }
 
 const plan = (over: Partial<LinkHostingPlan>): LinkHostingPlan => ({
@@ -115,7 +116,11 @@ test("promo shows the bundle's title and text, then the code alone", () => {
       { promoTitle: "First month free", promoText: "New accounts.\nEU only.", promoCode: "POPCAN" },
       { title: "First month free", text: "New accounts.\nEU only.", code: "POPCAN" },
     ],
-    [{ promoText: "Only text" }, { title: "Promo code", text: "Only text", code: undefined }],
+    [{ promoText: "Only text" }, { title: "Offer", text: "Only text", code: undefined }],
+    [
+      { promoText: "Only text", promoCode: "POPCAN" },
+      { title: "Promo code", text: "Only text", code: "POPCAN" },
+    ],
   ] as const) {
     expect(promoView(provider(over), text)).toEqual(want)
     expect(providerView(provider(over), "en", text).promo).toEqual(want)

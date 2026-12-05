@@ -18,6 +18,7 @@ export interface HostingText {
   perHour: (price: string) => string
   perYear: (price: string) => string
   promo: string
+  offer: string
 }
 
 export interface ProviderView {
@@ -52,7 +53,7 @@ export function promoView(p: LinkHostingProvider, text: HostingText): ProviderPr
   const body = clip(p.promoText, MAX_PROMO_TEXT)
   const code = p.promoCode || undefined
   if (!title && !body && !code) return undefined
-  return { title: title || text.promo, text: body || undefined, code }
+  return { title: title || (code ? text.promo : text.offer), text: body || undefined, code }
 }
 
 function gb(mb: number): number {

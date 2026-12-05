@@ -79,7 +79,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("link-news", http.MethodGet, "/api/v1/link/news", "News from popcan.app, pinned first, newest first", "link.read"),
 		func(ctx context.Context, in *struct {
-			localeIn
+			Locale string `query:"locale" maxLength:"35"`
 			Filter string `query:"filter" enum:"all,unread,info,warning,critical,release,image,tip,product" default:"all"`
 		},
 		) (*struct{ Body LinkNews }, error) {
@@ -98,8 +98,8 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("link-hosting", http.MethodGet, "/api/v1/link/hosting", "Hosting providers and plans from popcan.app", "link.read"),
 		func(ctx context.Context, in *struct {
-			localeIn
-			Sort string `query:"sort" enum:"popular,price" default:"popular"`
+			Locale string `query:"locale" maxLength:"35"`
+			Sort   string `query:"sort" enum:"popular,price" default:"popular"`
 		},
 		) (*struct{ Body LinkHosting }, error) {
 			return &struct{ Body LinkHosting }{Body: svc.Hosting(ctx, in.Locale, in.Sort)}, nil
