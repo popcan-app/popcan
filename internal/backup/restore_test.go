@@ -112,7 +112,7 @@ func TestDeviceBackups(t *testing.T) {
 	}
 	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "dv_a"}, {Device: "dv_b"}}}
 	svc.SetDevices(devs)
-	for _, bad := range []string{"", "app:", "app:../x", "app:com.example/x", "other", "app:" + strings.Repeat("a", 300), "app:com.example‮"} {
+	for _, bad := range []string{"", "app:", "app:../x", "app:com.example/x", "other", "app:" + strings.Repeat("a", 300), "app:com.example\u202e"} {
 		if _, err := svc.CreateDevice(ctx, "dv_a", bad); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("label %q accepted", bad)
 		}

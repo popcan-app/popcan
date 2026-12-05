@@ -206,7 +206,7 @@ func (s snapshots) connected(ctx context.Context, id string) error {
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
 	for {
-		if d, err := s.m.Get(ctx, id); err == nil && d.Connected && d.State == devices.Running {
+		if d, err := s.m.Get(ctx, id); err == nil && d.Connected && d.Ready && d.State == devices.Running {
 			return nil
 		}
 		select {

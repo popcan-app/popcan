@@ -19,6 +19,7 @@ const (
 	Batch           = deviceapi.MaxCalendarBatch
 	maxRounds       = calendar.MaxEvents/Batch + 2
 	fallbackName    = "Device"
+	DeviceWait      = 2 * time.Minute
 )
 
 type Fleet interface {
@@ -26,9 +27,12 @@ type Fleet interface {
 	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
 }
 
-type Engine struct{ fl Fleet }
+type Engine struct {
+	fl   Fleet
+	wait time.Duration
+}
 
-func New(fl Fleet) *Engine { return &Engine{fl: fl} }
+func New(fl Fleet) *Engine { return &Engine{fl: fl, wait: DeviceWait} }
 
 func eligible(d fleet.Device) bool {
 	return d.Connected && d.State == devices.Running && slices.Contains(d.Features, FeatureCalendar)
@@ -45,11 +49,13 @@ func (e *Engine) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) {
 			continue
 		}
 		var cals []calendar.DeviceCalendar
-		err := e.fl.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		dctx, cancel := context.WithTimeout(ctx, e.wait)
+		err := e.fl.Do(dctx, d.ID, func(c *deviceapi.Client) error {
 			var err error
-			cals, err = pullDevice(ctx, c, d)
+			cals, err = pullDevice(dctx, c, d)
 			return err
 		})
+		cancel()
 		if err != nil {
 			continue
 		}
@@ -135,17 +141,15 @@ func convert(le deviceapi.ListedCalendarEvent) (calendar.DeviceEvent, bool) {
 		}
 	}
 	return calendar.DeviceEvent{
-		Event: ical.Event{
-			UID:      "l:" + string(le.LocalID),
-			Title:    e.Title,
-			Location: e.Location,
-			Note:     e.Description,
-			Start:    start,
-			End:      end,
-			AllDay:   e.AllDay,
-			RRule:    strings.ToUpper(e.RRule),
-		},
-		LocalID: string(le.LocalID),
+		UID:      "l:" + string(le.LocalID),
+		Title:    e.Title,
+		Location: e.Location,
+		Note:     e.Description,
+		Start:    start,
+		End:      end,
+		AllDay:   e.AllDay,
+		RRule:    strings.ToUpper(e.RRule),
+		LocalID:  string(le.LocalID),
 	}, true
 }
 

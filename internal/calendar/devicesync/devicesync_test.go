@@ -98,7 +98,7 @@ func TestMirrorAndOpen(t *testing.T) {
 		offsets = append(offsets, p.Offset)
 		if p.Offset == 0 {
 			return json.RawMessage(`{"events":[
-				{"localId":10,"event":{"localCalendarId":1,"title":"Stand-up","start":1796716800000,"rrule":"freq=daily","duration":"PT15M"}},
+				{"localId":10,"event":{"localCalendarId":1,"title":"Stand-up","start":1796716800000,"rrule":"freq=weekly;byday=MO","duration":"PT15M"}},
 				{"localId":11,"event":{"localCalendarId":9,"title":"Orphan","start":1796716800000,"end":1796720400000}},
 				{"localId":12,"event":{"localCalendarId":1,"title":"Gone","start":1796716800000,"end":1796720400000,"status":"cancelled"}},
 				{"localId":"s1","event":{"localCalendarId":1,"title":"String ref","start":1796716800000,"end":1796720400000}}
@@ -128,14 +128,17 @@ func TestMirrorAndOpen(t *testing.T) {
 		t.Fatalf("%v", names)
 	}
 	from := time.UnixMilli(1796716800000).Unix()
-	rg, _ := svc.Range(ctx, from-60, from+86400)
+	rg, _ := svc.Range(ctx, from-60, from+8*86400)
 	var standup calendar.CalendarEventItem
 	for _, e := range rg.Events {
-		if e.Title == "Stand-up" {
+		if e.Title == "Stand-up" && standup.ID == "" {
 			standup = e
 		}
 	}
-	if standup.End-standup.Start != 900 || standup.RRule != "FREQ=DAILY" || !standup.OnDevice {
+	if time.Unix(standup.Start, 0).UTC().Weekday() != time.Monday {
+		t.Fatalf("weekly occurrence not on Monday: %+v", standup)
+	}
+	if standup.End-standup.Start != 900 || standup.RRule != "FREQ=WEEKLY;BYDAY=MO" || !standup.OnDevice {
 		t.Fatalf("%+v", standup)
 	}
 	if err := svc.OpenOnDevice(ctx, standup.ID); err != nil || launched["uri"] != "content://com.android.calendar/events/10" {
@@ -160,7 +163,7 @@ func TestHostileDevice(t *testing.T) {
 	calls := 0
 	d.srv.Handle("calendar.list", func(*deviceapitest.Call) (any, error) {
 		calls++
-		return json.RawMessage(`{"events":[{"localId":` + itoa(calls) + `,"event":{"title":"` + strings.Repeat("‮", 10) + `x","start":1796716800000,"end":1796720400000}}],"total":1000000000}`), nil
+		return json.RawMessage(`{"events":[{"localId":` + itoa(calls) + `,"event":{"title":"` + strings.Repeat("\u202e", 10) + `x","start":1796716800000,"end":1796720400000}}],"total":1000000000}`), nil
 	})
 	d.srv.Handle("display.launch", func(*deviceapitest.Call) (any, error) {
 		return nil, &deviceapi.Error{Code: "not_found"}
@@ -175,11 +178,31 @@ func TestHostileDevice(t *testing.T) {
 		t.Fatalf("unbounded paging: %d calls", calls)
 	}
 	rg, _ := svc.Range(ctx, time.UnixMilli(1796716800000).Unix()-60, time.UnixMilli(1796716800000).Unix()+60)
-	if len(rg.Events) == 0 || strings.ContainsRune(rg.Events[0].Title, '‮') {
+	if len(rg.Events) == 0 || strings.ContainsRune(rg.Events[0].Title, '\u202e') {
 		t.Fatalf("%+v", rg.Events[:min(1, len(rg.Events))])
 	}
 	if err := svc.OpenOnDevice(ctx, rg.Events[0].ID); !errors.Is(err, calendar.ErrOpenFailed) {
 		t.Fatal(err)
+	}
+}
+
+func TestSilentDeviceDoesNotHoldThePass(t *testing.T) {
+	svc, e, fl := setup(t)
+	e.wait = 50 * time.Millisecond
+	ctx := t.Context()
+	silent := fl.add(t, "dv_a", FeatureCalendar)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	silent.srv.Handle("calendar.calendars", func(*deviceapitest.Call) (any, error) {
+		<-release
+		return nil, nil
+	})
+	good := fl.add(t, "dv_b", FeatureCalendar)
+	good.srv.Handle("calendar.calendars", raw(`{"calendars":[]}`))
+	good.srv.Handle("calendar.list", raw(`{"events":[{"localId":1,"event":{"title":"Kept","start":1796716800000,"end":1796720400000}}],"total":1}`))
+	res, err := svc.SyncNow(ctx)
+	if err != nil || res.Devices != 1 || res.Added != 1 {
+		t.Fatalf("%+v %v", res, err)
 	}
 }
 

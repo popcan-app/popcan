@@ -92,8 +92,8 @@ func TestImportExportSync(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	fake := &FakeSync{Calendars: []DeviceCalendar{
-		{Device: "pixel", DeviceName: "Pixel", Name: "Personal", Events: []DeviceEvent{{Event: ical.Event{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour)}, LocalID: "41"}, {Event: ical.Event{UID: "b", Title: "Call", Start: at, End: at}, LocalID: "42"}}},
-		{Device: "pixel", Name: "Work", Events: []DeviceEvent{{Event: ical.Event{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}}},
+		{Device: "pixel", DeviceName: "Pixel", Name: "Personal", Events: []DeviceEvent{{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), LocalID: "41"}, {UID: "b", Title: "Call", Start: at, End: at, LocalID: "42"}}},
+		{Device: "pixel", Name: "Work", Events: []DeviceEvent{{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}},
 	}}
 	s.SetSync(fake)
 	sr, err := s.SyncNow(ctx)
@@ -130,9 +130,9 @@ func TestOpenOnDevice(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	s.SetSync(&FakeSync{Calendars: []DeviceCalendar{{Device: "dv_1", DeviceName: "Phone", Name: "Personal", Events: []DeviceEvent{
-		{Event: ical.Event{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), RRule: "FREQ=DAILY"}, LocalID: "17"},
-		{Event: ical.Event{UID: "b", Title: "Hostile ref", Start: at, End: at.Add(time.Hour)}, LocalID: "17/../../1"},
-		{Event: ical.Event{UID: "c", Title: "Huge ref", Start: at, End: at.Add(time.Hour)}, LocalID: strings.Repeat("9", 40)},
+		{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), RRule: "FREQ=DAILY", LocalID: "17"},
+		{UID: "b", Title: "Hostile ref", Start: at, End: at.Add(time.Hour), LocalID: "17/../../1"},
+		{UID: "c", Title: "Huge ref", Start: at, End: at.Add(time.Hour), LocalID: strings.Repeat("9", 40)},
 	}}}})
 	if _, err := s.SyncNow(ctx); err != nil {
 		t.Fatal(err)

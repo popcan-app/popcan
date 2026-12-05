@@ -56,17 +56,17 @@ type CalendarInput struct {
 }
 
 type CalendarEventItem struct {
-	ID       string `json:"id"`
-	EventID  string `json:"eventId"`
-	Calendar string `json:"calendar"`
-	Tone     string `json:"tone"`
-	Title    string `json:"title"`
-	Location string `json:"location,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Start    int64  `json:"start"`
-	End      int64  `json:"end"`
-	AllDay   bool   `json:"allDay"`
-	RRule    string `json:"rrule,omitempty"`
+	ID         string `json:"id"`
+	EventID    string `json:"eventId"`
+	Calendar   string `json:"calendar"`
+	Tone       string `json:"tone"`
+	Title      string `json:"title"`
+	Location   string `json:"location,omitempty"`
+	Note       string `json:"note,omitempty"`
+	Start      int64  `json:"start"`
+	End        int64  `json:"end"`
+	AllDay     bool   `json:"allDay"`
+	RRule      string `json:"rrule,omitempty"`
 	Source     string `json:"source" enum:"local,import,device"`
 	Device     string `json:"device,omitempty"`
 	DeviceName string `json:"deviceName,omitempty"`
@@ -79,13 +79,13 @@ type CalendarRange struct {
 }
 
 type CalendarSource struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
 	Source     string `json:"source"`
 	Device     string `json:"device,omitempty"`
 	DeviceName string `json:"deviceName,omitempty"`
 	Tone       string `json:"tone"`
-	Count  int    `json:"count"`
+	Count      int    `json:"count"`
 }
 
 type CalendarImportResult struct {

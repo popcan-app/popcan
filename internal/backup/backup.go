@@ -21,9 +21,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("backup: not found")
-	ErrBusy     = errors.New("backup: another backup or restore is running")
-	ErrInvalid  = errors.New("backup: invalid request")
+	ErrNotFound  = errors.New("backup: not found")
+	ErrBusy      = errors.New("backup: another backup or restore is running")
+	ErrInvalid   = errors.New("backup: invalid request")
 	ErrNotDone   = errors.New("backup: the backup did not finish")
 	ErrPinned    = errors.New("backup: the backup is pinned")
 	ErrNoArchive = errors.New("backup: the backup has no archive")
@@ -68,14 +68,14 @@ type BackupListResult struct {
 }
 
 type BackupStatus struct {
-	Schedule      string      `json:"schedule"`
-	ScheduleValid bool        `json:"scheduleValid"`
-	Next          int64       `json:"next,omitempty"`
-	Keep          int         `json:"keep"`
-	Count         int         `json:"count"`
-	Bytes         int64       `json:"bytes"`
-	Last          *BackupItem `json:"last,omitempty"`
-	Running       bool        `json:"running"`
+	Schedule      string              `json:"schedule"`
+	ScheduleValid bool                `json:"scheduleValid"`
+	Next          int64               `json:"next,omitempty"`
+	Keep          int                 `json:"keep"`
+	Count         int                 `json:"count"`
+	Bytes         int64               `json:"bytes"`
+	Last          *BackupItem         `json:"last,omitempty"`
+	Running       bool                `json:"running"`
 	Pending       string              `json:"pendingRestore,omitempty"`
 	DevicesReady  bool                `json:"devicesReady"`
 	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
@@ -172,7 +172,11 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	at := s.now()
 	var pub *PublicKey
 	keyID := ""
-	if k, ok := s.key(ctx); ok {
+	k, ok, err := s.key(ctx)
+	if err != nil {
+		return BackupItem{}, err
+	}
+	if ok {
 		pub, keyID = &k, k.ID()
 	}
 	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli(), KeyID: keyID}); err != nil {
@@ -526,7 +530,7 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 		it := toItem(last[0])
 		st.Last = &it
 	}
-	if k, ok := s.key(ctx); ok {
+	if k, ok, _ := s.key(ctx); ok {
 		st.EncryptKeyID = k.ID()
 	}
 	s.mu.Lock()
@@ -584,12 +588,18 @@ func (s *Service) Run(ctx context.Context, every time.Duration, spec func(contex
 	}
 }
 
-func (s *Service) key(ctx context.Context) (PublicKey, bool) {
+func (s *Service) key(ctx context.Context) (PublicKey, bool, error) {
 	k, err := s.q.BackupKeyGet(ctx)
-	if err != nil || len(k.PublicKey) != 32 {
-		return PublicKey{}, false
+	if errors.Is(err, sql.ErrNoRows) {
+		return PublicKey{}, false, nil
 	}
-	return PublicKey(k.PublicKey), true
+	if err != nil {
+		return PublicKey{}, false, err
+	}
+	if len(k.PublicKey) != 32 {
+		return PublicKey{}, false, ErrKey
+	}
+	return PublicKey(k.PublicKey), true, nil
 }
 
 func (s *Service) CreateKey(ctx context.Context) (BackupKeyCreated, error) {

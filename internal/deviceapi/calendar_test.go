@@ -61,7 +61,7 @@ func TestCalendarAgainstFake(t *testing.T) {
 
 func TestDecodeCalendarHostile(t *testing.T) {
 	long := strings.Repeat("x", 100000)
-	raw, _ := json.Marshal(map[string]any{"events": []any{map[string]any{"localId": 1, "event": map[string]any{"title": long + "‮", "description": long, "rrule": long, "reminders": make([]int, 500)}}}, "total": -5})
+	raw, _ := json.Marshal(map[string]any{"events": []any{map[string]any{"localId": 1, "event": map[string]any{"title": long + "\u202e", "description": long, "rrule": long, "reminders": make([]int, 500)}}}, "total": -5})
 	out, err := deviceapi.DecodeCalendarList(raw, 10)
 	if err != nil || len(out.Events) != 1 || out.Total != 0 {
 		t.Fatalf("%+v %v", out, err)

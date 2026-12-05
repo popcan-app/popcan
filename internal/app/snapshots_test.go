@@ -53,7 +53,7 @@ func (f *snapFleet) Stop(_ context.Context, id string) error {
 }
 
 func (f *snapFleet) Start(_ context.Context, id string) error {
-	f.devs[id].State, f.devs[id].Desired, f.devs[id].Connected = devices.Running, "running", f.fail != "connect"
+	f.devs[id].State, f.devs[id].Desired, f.devs[id].Connected, f.devs[id].Ready = devices.Running, "running", f.fail != "connect", f.fail != "connect"
 	return f.call("start", id)
 }
 
@@ -71,7 +71,9 @@ func (f *snapFleet) RestoreSnapshot(_ context.Context, id, _ string) error {
 	return f.call("restore", id)
 }
 
-func (f *snapFleet) DeleteSnapshot(_ context.Context, id, _ string) error { return f.call("delete", id) }
+func (f *snapFleet) DeleteSnapshot(_ context.Context, id, _ string) error {
+	return f.call("delete", id)
+}
 
 func newSnapFleet() *snapFleet {
 	return &snapFleet{devs: map[string]*fleet.Device{
