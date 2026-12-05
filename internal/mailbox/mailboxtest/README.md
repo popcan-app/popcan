@@ -1,0 +1,3 @@
+# mailboxtest
+
+The conformance suite of the `mailbox` contract, plus in-process servers for tests: `IMAPServer` (go-imap's in-memory server, one user, INBOX, plain loopback) and `SMTPServer` (go-smtp, PLAIN auth, refuses `reject@example.com`, records messages and recipients). `RunFetcher(t, factory)` and `RunSender(t, factory)` run every property `mailbox/README.md` lists against a fresh in-process server from `factory`: first sync takes only the newest messages, incremental paging, idle fetches, never marking mail read, UIDVALIDITY resets, wrong passwords, unreachable servers, invalid settings, canceled contexts; delivery, rejected recipients and CRLF smuggled into an address. `Message(n)` builds a small numbered test message. It never reaches beyond loopback.

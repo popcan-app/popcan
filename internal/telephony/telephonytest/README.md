@@ -1,0 +1,3 @@
+# telephonytest
+
+The conformance suite of the `telephony` contract. `Run(t, factory)` takes an `Env` with the adapter (pointed at an `httptest` fake of the provider), good and bad credentials, a number the fake owns, a builder of a correctly signed inbound-SMS webhook, a view of what the fake received, and for pollers a seeding hook. It checks listing numbers, sending (and that invalid sends never reach the provider), inbound parsing and normalization, caps on hostile text, and the webhook attacks every adapter must refuse: tampered bodies, stripped signatures, wrong or empty secrets, garbage, oversized bodies and, for timestamped schemes, replays an hour later.

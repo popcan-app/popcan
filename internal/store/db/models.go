@@ -199,6 +199,57 @@ type LinkNewsRead struct {
 	ReadAt int64
 }
 
+type MailAccount struct {
+	ID           string
+	Name         string
+	Address      string
+	Kind         string
+	Accent       string
+	Imap         string
+	Smtp         string
+	SecretID     string
+	SmtpSecretID string
+	HookProvider string
+	HookID       string
+	HookSecretID string
+	DisplayName  string
+	Signature    string
+	Enabled      int64
+	Error        string
+	SyncedAt     int64
+	UidValidity  int64
+	LastUid      int64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+type MailMessage struct {
+	ID          string
+	AccountID   string
+	Folder      string
+	MessageID   string
+	InReplyTo   string
+	Refs        string
+	FromName    string
+	FromAddr    string
+	ReplyTo     string
+	ToAddrs     string
+	CcAddrs     string
+	Subject     string
+	Preview     string
+	Body        string
+	Html        int64
+	Attachments int64
+	Code        string
+	Lure        int64
+	Search      string
+	Unread      int64
+	Source      string
+	Raw         []byte
+	At          int64
+	CreatedAt   int64
+}
+
 type NetworkConfig struct {
 	Key       string
 	Value     string
@@ -347,6 +398,74 @@ type Task struct {
 	LastRunID  string
 	CreatedAt  int64
 	UpdatedAt  int64
+}
+
+type TelAccount struct {
+	ID        string
+	Provider  string
+	Name      string
+	Account   string
+	SecretID  string
+	PublicKey string
+	HookID    string
+	Error     string
+	CheckedAt int64
+	CreatedAt int64
+}
+
+type TelBlocked struct {
+	Number    string
+	CreatedAt int64
+}
+
+type TelCall struct {
+	ID        string
+	LineID    string
+	Peer      string
+	Direction string
+	Status    string
+	Duration  int64
+	RemoteID  string
+	At        int64
+}
+
+type TelLine struct {
+	ID        string
+	AccountID string
+	Number    string
+	RemoteID  string
+	Label     string
+	Accent    string
+	Caps      string
+	Enabled   int64
+	PolledAt  int64
+	CreatedAt int64
+}
+
+type TelMessage struct {
+	Seq       int64
+	ID        string
+	ThreadID  string
+	Direction string
+	Text      string
+	Code      string
+	Lure      int64
+	RemoteID  string
+	Source    string
+	At        int64
+	CreatedAt int64
+}
+
+type TelThread struct {
+	ID       string
+	LineID   string
+	Peer     string
+	LastText string
+	LastDir  string
+	LastAt   int64
+	Unread   int64
+	HasCode  int64
+	Lure     int64
 }
 
 type TrafficPolicy struct {

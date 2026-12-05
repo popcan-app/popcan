@@ -15,6 +15,8 @@ import devices from "./pending/devices.json"
 import files from "./pending/files.json"
 import home from "./pending/home.json"
 import inbox from "./pending/inbox.json"
+import mailp from "./pending/mailp.json"
+import numbersp from "./pending/numbersp.json"
 import settings from "./pending/settings.json"
 import skillsp from "./pending/skillsp.json"
 import stash from "./pending/stash.json"
@@ -43,6 +45,8 @@ const pending: Record<string, Messages> = {
   files,
   home,
   inbox,
+  mailp,
+  numbersp,
   settings,
   skillsp,
   stash,
