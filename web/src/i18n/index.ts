@@ -1,14 +1,23 @@
 import { IntlMessageFormat, type PrimitiveType } from "intl-messageformat"
 import vendored from "../../vendor/translations/messages.json"
 import meta from "../../vendor/translations/locales/meta.json"
+import achievements from "./pending/achievements.json"
 import agentdata from "./pending/agentdata.json"
 import agentp from "./pending/agentp.json"
 import app from "./pending/app.json"
+import apps from "./pending/apps.json"
 import auth from "./pending/auth.json"
+import backups from "./pending/backups.json"
+import calendar from "./pending/calendar.json"
 import commands from "./pending/commands.json"
+import contacts from "./pending/contacts.json"
+import devices from "./pending/devices.json"
+import home from "./pending/home.json"
 import inbox from "./pending/inbox.json"
+import settings from "./pending/settings.json"
 import skillsp from "./pending/skillsp.json"
 import stash from "./pending/stash.json"
+import support from "./pending/support.json"
 import tasks from "./pending/tasks.json"
 import usage from "./pending/usage.json"
 import wallet from "./pending/wallet.json"
@@ -18,14 +27,23 @@ type Messages = Record<string, string>
 export const locale: string = meta.source
 
 const pending: Record<string, Messages> = {
+  achievements,
   agentdata,
   agentp,
   app,
+  apps,
   auth,
+  backups,
+  calendar,
   commands,
+  contacts,
+  devices,
+  home,
   inbox,
+  settings,
   skillsp,
   stash,
+  support,
   tasks,
   usage,
   wallet,

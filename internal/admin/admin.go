@@ -1,0 +1,355 @@
+package admin
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+var (
+	ErrNotFound = errors.New("admin: not found")
+	ErrCurrent  = errors.New("admin: this is the current session")
+	ErrConfirm  = errors.New("admin: the confirmation does not match")
+)
+
+const (
+	maxSessions = 200
+	maxTokens   = 200
+	sessionID   = 16
+	ResetPhrase = "reset"
+)
+
+type AdminSession struct {
+	ID        string `json:"id"`
+	Created   int64  `json:"created"`
+	Expires   int64  `json:"expires"`
+	UserAgent string `json:"userAgent"`
+	Current   bool   `json:"current"`
+}
+
+type AdminToken struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Scopes   []string `json:"scopes"`
+	Created  int64    `json:"created"`
+	LastUsed int64    `json:"lastUsed,omitempty"`
+	Revoked  int64    `json:"revoked,omitempty"`
+}
+
+type AdminAbout struct {
+	Version   string `json:"version"`
+	Go        string `json:"go"`
+	OS        string `json:"os"`
+	Arch      string `json:"arch"`
+	Started   int64  `json:"started"`
+	DataDir   string `json:"dataDir"`
+	DBBytes   int64  `json:"dbBytes"`
+	Migration int64  `json:"migration"`
+}
+
+type AdminCheck struct {
+	ID     string `json:"id"`
+	Status string `json:"status" enum:"ok,warn,fail"`
+	Detail string `json:"detail"`
+}
+
+type Service struct {
+	db      *sql.DB
+	q       *db.Queries
+	data    string
+	version string
+	now     func() time.Time
+	started time.Time
+	probe   doctor.Probe
+	secrets []string
+	resets  []func(context.Context) error
+}
+
+type Options struct {
+	DB      *sql.DB
+	Q       *db.Queries
+	DataDir string
+	Version string
+	Now     func() time.Time
+	Probe   doctor.Probe
+	Secrets []string
+}
+
+func New(o Options) *Service {
+	sec := slices.Clone(o.Secrets)
+	slices.Sort(sec)
+	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, secrets: sec}
+}
+
+func (s *Service) OnReset(f func(context.Context) error) { s.resets = append(s.resets, f) }
+
+func sessionKey(hash string) string { return hash[:min(len(hash), sessionID)] }
+
+func (s *Service) Sessions(ctx context.Context, current string) ([]AdminSession, error) {
+	rows, err := s.q.ListSessions(ctx, s.now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	cur := ""
+	if current != "" {
+		cur = auth.HashToken(current)
+	}
+	out := make([]AdminSession, 0, min(len(rows), maxSessions))
+	for _, r := range rows {
+		if len(out) == maxSessions {
+			break
+		}
+		out = append(out, AdminSession{ID: sessionKey(r.TokenHash), Created: r.CreatedAt, Expires: r.ExpiresAt, UserAgent: textcap.Line(r.UserAgent, 200), Current: r.TokenHash == cur})
+	}
+	slices.SortStableFunc(out, func(a, b AdminSession) int {
+		switch {
+		case a.Current != b.Current:
+			if a.Current {
+				return -1
+			}
+			return 1
+		case a.Created != b.Created:
+			return int(b.Created - a.Created)
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (s *Service) RevokeSession(ctx context.Context, id, current string) error {
+	if len(id) != sessionID {
+		return ErrNotFound
+	}
+	rows, err := s.q.ListSessions(ctx, s.now().Unix())
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if sessionKey(r.TokenHash) != id {
+			continue
+		}
+		if current != "" && r.TokenHash == auth.HashToken(current) {
+			return ErrCurrent
+		}
+		return s.q.DeleteSession(ctx, r.TokenHash)
+	}
+	return ErrNotFound
+}
+
+func (s *Service) RevokeOtherSessions(ctx context.Context, current string) (int, error) {
+	rows, err := s.q.ListSessions(ctx, s.now().Unix())
+	if err != nil {
+		return 0, err
+	}
+	cur := auth.HashToken(current)
+	n := 0
+	for _, r := range rows {
+		if r.TokenHash == cur {
+			continue
+		}
+		if err := s.q.DeleteSession(ctx, r.TokenHash); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
+	rows, err := s.q.ListAPITokens(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AdminToken, 0, min(len(rows), maxTokens))
+	for _, r := range rows {
+		if len(out) == maxTokens {
+			break
+		}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Revoked: r.RevokedAt.Int64, Scopes: []string{}}
+		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
+		if t.Scopes == nil {
+			t.Scopes = []string{}
+		}
+		slices.Sort(t.Scopes)
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+func (s *Service) About(ctx context.Context) AdminAbout {
+	a := AdminAbout{Version: s.version, Go: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH, Started: s.started.Unix(), DataDir: s.data}
+	for _, suffix := range []string{"", "-wal"} {
+		if st, err := os.Stat(filepath.Join(s.data, "popcan.db"+suffix)); err == nil {
+			a.DBBytes += st.Size()
+		}
+	}
+	_ = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version").Scan(&a.Migration)
+	return a
+}
+
+func (s *Service) Doctor() []AdminCheck {
+	if s.probe == nil {
+		return []AdminCheck{}
+	}
+	res := doctor.Evaluate(s.probe)
+	out := make([]AdminCheck, 0, len(res))
+	for _, r := range res {
+		out = append(out, AdminCheck{ID: r.ID, Status: string(r.Status), Detail: r.Detail})
+	}
+	return out
+}
+
+func (s *Service) userTables(ctx context.Context, conn interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+},
+) ([]string, error) {
+	rows, err := conn.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'goose_db_version' ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
+
+func (s *Service) Export(ctx context.Context, w io.Writer) error {
+	dir, err := os.MkdirTemp(s.data, ".export-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	snap := filepath.Join(dir, "popcan.db")
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", snap); err != nil {
+		return err
+	}
+	if err := s.scrub(ctx, snap); err != nil {
+		return err
+	}
+	at := s.now()
+	manifest, _ := json.Marshal(map[string]any{
+		"format":   1,
+		"kind":     "export",
+		"id":       ids.New("ex_"),
+		"created":  at.Unix(),
+		"version":  s.version,
+		"contains": []string{"database"},
+		"omits":    []string{"sessions", "api tokens", "setup links", "password hash", "passkeys", "secret settings", "Stash key (Stash values stay sealed)", "device data"},
+	})
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	if err := addFile(tw, "popcan.db", snap, at); err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "manifest.json", Mode: 0o600, Size: int64(len(manifest)), ModTime: at, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	if _, err := tw.Write(manifest); err != nil {
+		return err
+	}
+	return errors.Join(tw.Close(), gz.Close())
+}
+
+func addFile(tw *tar.Writer, name, path string, at time.Time) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: st.Size(), ModTime: at, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	_, err = io.CopyN(tw, f, st.Size())
+	return err
+}
+
+func (s *Service) scrub(ctx context.Context, path string) error {
+	x, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		return err
+	}
+	defer x.Close()
+	stmts := []string{
+		"DELETE FROM sessions",
+		"DELETE FROM setup_tokens",
+		"DELETE FROM api_tokens",
+		"DELETE FROM passkeys",
+		"UPDATE owner SET password_hash = ''",
+	}
+	for _, st := range stmts {
+		if _, err := x.ExecContext(ctx, st); err != nil {
+			return err
+		}
+	}
+	for _, k := range s.secrets {
+		if _, err := x.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", k); err != nil {
+			return err
+		}
+	}
+	_, err = x.ExecContext(ctx, "VACUUM")
+	return err
+}
+
+func (s *Service) Reset(ctx context.Context, confirm string) error {
+	if confirm != ResetPhrase {
+		return ErrConfirm
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys = ON"); err != nil {
+		return err
+	}
+	tables, err := s.userTables(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, t := range tables {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+quote(t)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	var errs []error
+	for _, f := range s.resets {
+		errs = append(errs, f(ctx))
+	}
+	return errors.Join(errs...)
+}

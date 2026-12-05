@@ -1,5 +1,661 @@
-import { Planned } from "./planned"
+import {
+  Button,
+  DeviceStage,
+  Dialog,
+  DialogContent,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Empty,
+  Field,
+  IconButton,
+  Input,
+  InspectorBox,
+  InspectorGroup,
+  KeyValueRow,
+  LauncherGrid,
+  LoadError,
+  SegmentedControl,
+  SegmentedControlItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  StageControls,
+  StageOverlay,
+  StatusDot,
+  SwitchRow,
+  type LauncherApp,
+} from "@popcan/ui"
+import { Camera, Ellipsis, Monitor, Plus, Power, RotateCw, Smartphone, Trash2 } from "lucide-react"
+import { useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react"
+import {
+  devicesAppsLaunch,
+  devicesAppsList,
+  devicesCreate,
+  devicesDelete,
+  devicesDisplaysCreate,
+  devicesDisplaysList,
+  devicesList,
+  devicesNotificationsDismiss,
+  devicesNotificationsList,
+  devicesNotificationsOpen,
+  devicesPackagesUninstall,
+  devicesRestart,
+  devicesSettings,
+  devicesSnapshotsCreate,
+  devicesSnapshotsDelete,
+  devicesSnapshotsList,
+  devicesSnapshotsRestore,
+  devicesStart,
+  devicesState,
+  devicesStop,
+  type Device,
+  type DeviceDisplay,
+} from "../api/api.gen"
+import { t } from "../i18n"
+import {
+  gesture,
+  KEY_BACK,
+  KEY_HOME,
+  KEY_POWER,
+  KEY_RECENTS,
+  keyInput,
+  toDevice,
+  useDeviceStream,
+  type DeviceStream,
+} from "../lib/device-stream"
+import { formText } from "../lib/form"
+import { dateTime } from "../lib/format"
+import { navigate } from "../lib/router"
+import { useQuery } from "../lib/use-query"
+import type { RouteProps } from "../routes"
+import { PageShell } from "../shell/page-shell"
 
-export default function Page() {
-  return <Planned section="devices" />
+const ROTATIONS = ["0", "1", "2", "3"] as const
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : t("app.error")
+}
+
+function statusDot(d: Device) {
+  const live = d.state === "running" && d.connected
+  const label = d.state === "running" && !d.connected ? t("devices.status.connecting") : t(`devices.status.${d.state}`)
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <StatusDot status={live ? "ok" : d.state === "failed" || d.state === "missing" ? "error" : "off"} label={null} />
+      {label}
+    </span>
+  )
+}
+
+function pickDisplay(displays: readonly DeviceDisplay[] | undefined, chosen: number | undefined): number {
+  if (chosen !== undefined && displays?.some((d) => d.id === chosen)) return chosen
+  return displays?.find((d) => d.popcan)?.id ?? 0
+}
+
+function Screen({ stream, label }: { stream: DeviceStream; label: string }) {
+  const start = useRef<{ x: number; y: number; at: number } | null>(null)
+  const point = (e: PointerEvent<HTMLDivElement>) => {
+    if (!stream.size) return null
+    const r = e.currentTarget.getBoundingClientRect()
+    return toDevice(e.clientX, e.clientY, { left: r.left, top: r.top, width: r.width, height: r.height }, stream.size)
+  }
+  return (
+    <div
+      role="application"
+      aria-label={label}
+      tabIndex={0}
+      className="relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+      onPointerDown={(e) => {
+        const p = point(e)
+        if (!p) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        start.current = { ...p, at: e.timeStamp }
+      }}
+      onPointerUp={(e) => {
+        const s = start.current
+        start.current = null
+        const p = point(e)
+        if (s && p) stream.send(gesture(s, p, e.timeStamp - s.at))
+      }}
+      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        const input = keyInput(e.key, e.ctrlKey, e.metaKey)
+        if (!input) return
+        e.preventDefault()
+        stream.send(input)
+      }}
+    >
+      {stream.frame ? <img src={stream.frame} alt="" draggable={false} className="size-full object-contain" /> : null}
+    </div>
+  )
+}
+
+function NewDeviceDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  onCreated: (d: Device) => void
+}) {
+  const [kind, setKind] = useState<Device["kind"]>("phone")
+  const [start, setStart] = useState(true)
+  const [error, setError] = useState<string>()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title={t("devices.new.title")}>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            devicesCreate({ name: formText(e.currentTarget, "name").trim(), kind, start })
+              .then((d) => {
+                onOpenChange(false)
+                onCreated(d)
+              })
+              .catch((err: unknown) => setError(errorText(err)))
+          }}
+        >
+          <Field label={t("devices.new.name")}>
+            <Input name="name" required maxLength={64} defaultValue="Pixel" />
+          </Field>
+          <Field label={t("devices.new.kind")}>
+            <Select value={kind} onValueChange={(v) => setKind(v === "tablet" ? "tablet" : "phone")}>
+              <SelectTrigger />
+              <SelectContent>
+                <SelectItem value="phone">{t("devices.new.kind.phone")}</SelectItem>
+                <SelectItem value="tablet">{t("devices.new.kind.tablet")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <SwitchRow label={t("devices.new.start")} checked={start} onCheckedChange={setStart} />
+          {error ? <p className="text-danger">{error}</p> : null}
+          <Button type="submit" variant="primary">
+            {t("devices.new.create")}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DeleteDialog({
+  device,
+  onOpenChange,
+  onDeleted,
+}: {
+  device: Device | undefined
+  onOpenChange: (o: boolean) => void
+  onDeleted: () => void
+}) {
+  const [error, setError] = useState<string>()
+  return (
+    <Dialog open={device !== undefined} onOpenChange={onOpenChange}>
+      <DialogContent
+        title={t("devices.delete.title", { name: device?.name ?? "" })}
+        description={t("devices.delete.description")}
+        footer={
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (!device) return
+              devicesDelete({ id: device.id })
+                .then(() => {
+                  onOpenChange(false)
+                  onDeleted()
+                })
+                .catch((err: unknown) => setError(errorText(err)))
+            }}
+          >
+            {t("devices.delete.confirm")}
+          </Button>
+        }
+      >
+        {error ? <p className="text-danger">{error}</p> : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Inspector({
+  device,
+  running,
+  display,
+  displays,
+  onDisplayChange,
+  onChanged,
+}: {
+  device: Device
+  running: boolean
+  display: number
+  displays: readonly DeviceDisplay[]
+  onDisplayChange: (id: number) => void
+  onChanged: () => void
+}) {
+  const snapshots = useQuery(`device-snapshots:${device.id}`, () => devicesSnapshotsList({ id: device.id }))
+  const apps = useQuery(`device-apps:${device.id}:${running}`, () =>
+    running ? devicesAppsList({ id: device.id }) : Promise.resolve([]),
+  )
+  const notes = useQuery(
+    `device-notes:${device.id}:${running}`,
+    () => (running ? devicesNotificationsList({ id: device.id }) : Promise.resolve([])),
+    running ? 10_000 : 0,
+  )
+  const [error, setError] = useState<string>()
+  const act = (p: Promise<unknown>, after: () => void) =>
+    p.then(after).catch((err: unknown) => setError(errorText(err)))
+  const sections = useMemo(
+    () => [
+      {
+        id: "apps",
+        apps: (apps.data ?? []).map((a): LauncherApp => ({
+          id: a.package,
+          name: a.label || a.package,
+          system: a.system,
+          src: `/api/v1/devices/${encodeURIComponent(device.id)}/apps/${encodeURIComponent(a.package)}/icon`,
+        })),
+      },
+    ],
+    [apps.data, device.id],
+  )
+  const r = device.resources
+  return (
+    <div className="grid min-w-0 gap-4">
+      <InspectorGroup title={t("devices.details.label")}>
+        <InspectorBox>
+          <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
+          <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
+          <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
+          <KeyValueRow
+            label={t("devices.details.resources")}
+            value={
+              r.cpuMillis || r.memoryMiB
+                ? t("devices.details.resourcesValue", {
+                    cpu: r.cpuMillis ? r.cpuMillis / 1000 : "∞",
+                    memory: r.memoryMiB ? `${r.memoryMiB} MiB` : "∞",
+                  })
+                : t("devices.details.unlimited")
+            }
+          />
+          <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
+        </InspectorBox>
+      </InspectorGroup>
+      {running && displays.length > 1 ? (
+        <InspectorGroup title={t("devices.display.label")}>
+          <SegmentedControl
+            aria-label={t("devices.display.label")}
+            value={String(display)}
+            onValueChange={(v) => onDisplayChange(Number(v))}
+          >
+            {displays.map((d) => (
+              <SegmentedControlItem key={d.id} value={String(d.id)}>
+                {d.id === 0 ? t("devices.display.main") : t("devices.display.popcan", { id: d.id })}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </InspectorGroup>
+      ) : null}
+      {running ? (
+        <InspectorGroup>
+          <LauncherGrid
+            label={t("devices.launcher.label", { name: device.name })}
+            variant="panel"
+            sections={sections}
+            loading={apps.loading && !apps.data}
+            onOpen={(a) => act(devicesAppsLaunch({ id: device.id, package: a.id }, { display }), () => undefined)}
+            onUninstall={(a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)}
+          />
+        </InspectorGroup>
+      ) : null}
+      {running ? (
+        <InspectorGroup title={t("devices.notifications.title")}>
+          <InspectorBox>
+            {(notes.data ?? []).length === 0 ? (
+              <p className="text-muted-foreground">{t("devices.notifications.empty")}</p>
+            ) : (
+              (notes.data ?? []).map((n) => (
+                <div key={n.key} className="flex min-w-0 items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium" dir="auto">
+                      {n.appLabel || n.package}
+                    </p>
+                    <p className="truncate text-muted-foreground" dir="auto">
+                      {n.title || n.text}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    {n.hasContentIntent ? (
+                      <Button
+                        size="sm"
+                        variant="flat"
+                        onClick={() => act(devicesNotificationsOpen({ id: device.id, key: n.key }), notes.reload)}
+                      >
+                        {t("devices.notifications.open")}
+                      </Button>
+                    ) : null}
+                    {n.clearable ? (
+                      <Button
+                        size="sm"
+                        variant="flat"
+                        onClick={() => act(devicesNotificationsDismiss({ id: device.id, key: n.key }), notes.reload)}
+                      >
+                        {t("devices.notifications.dismiss")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ))
+            )}
+          </InspectorBox>
+        </InspectorGroup>
+      ) : null}
+      <InspectorGroup title={t("devices.snapshot.title")}>
+        <InspectorBox>
+          {running ? <p className="text-muted-foreground">{t("devices.snapshot.needsStop")}</p> : null}
+          {(snapshots.data ?? []).length === 0 ? (
+            <p className="text-muted-foreground">{t("devices.snapshot.empty")}</p>
+          ) : (
+            (snapshots.data ?? []).map((s) => (
+              <div key={s.id} className="flex min-w-0 items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate" dir="auto">
+                    {s.name}
+                  </p>
+                  <p className="text-muted-foreground tabular-nums">{dateTime(Date.parse(s.created) / 1000)}</p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    disabled={running}
+                    onClick={() =>
+                      act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
+                        snapshots.reload()
+                        onChanged()
+                      })
+                    }
+                  >
+                    {t("devices.snapshot.restore")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
+                  >
+                    {t("devices.snapshot.delete")}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+          {error ? <p className="text-danger">{error}</p> : null}
+        </InspectorBox>
+      </InspectorGroup>
+    </div>
+  )
+}
+
+export default function DevicesPage({ match }: RouteProps) {
+  const list = useQuery("devices", () => devicesList(), 5_000)
+  const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<Device>()
+  const [chosenDisplay, setChosenDisplay] = useState<number>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const devices = list.data ?? []
+  const device = devices.find((d) => d.id === match.params["id"]) ?? devices[0]
+  const running = device?.state === "running"
+  const live = device?.state === "running" && device.connected
+  const displays = useQuery(`device-displays:${device?.id ?? ""}:${live}`, () =>
+    device && live ? devicesDisplaysList({ id: device.id }) : Promise.resolve([]),
+  )
+  const display = pickDisplay(displays.data, chosenDisplay)
+  const stream = useDeviceStream(device?.id, display, live)
+  const act = (p: Promise<unknown>) => {
+    setBusy(true)
+    setError(undefined)
+    p.then(() => list.reload())
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setBusy(false))
+  }
+  const rotate = () => {
+    if (!device) return
+    act(
+      devicesState({ id: device.id }).then((st) => {
+        const i = Math.max(
+          0,
+          ROTATIONS.findIndex((r) => r === st.rotation),
+        )
+        return devicesSettings({ id: device.id }, { rotation: ROTATIONS[(i + 1) % ROTATIONS.length] })
+      }),
+    )
+  }
+  const screenshot = () => {
+    if (!device) return
+    window.open(
+      `/api/v1/devices/${encodeURIComponent(device.id)}/displays/${display}/screenshot`,
+      "_blank",
+      "noopener,noreferrer",
+    )
+  }
+  const newDisplay = () => {
+    if (!device) return
+    act(
+      devicesDisplaysCreate({ id: device.id }, {}).then((d) => {
+        setChosenDisplay(d.id)
+        displays.reload()
+      }),
+    )
+  }
+  const power = () => {
+    if (!device) return
+    act(running ? devicesStop({ id: device.id }) : devicesStart({ id: device.id }))
+  }
+  const snapshot = () => {
+    if (!device) return
+    act(
+      devicesSnapshotsCreate(
+        { id: device.id },
+        { name: t("devices.snapshot.default", { date: new Date().toISOString().slice(0, 16).replace("T", " ") }) },
+      ),
+    )
+  }
+
+  if (list.error && !list.data) {
+    return (
+      <PageShell section="devices" title={t("shell.section.devices")}>
+        <LoadError onRetry={list.reload} />
+      </PageShell>
+    )
+  }
+
+  const newButton = (
+    <IconButton label={t("devices.new.open")} onClick={() => setCreating(true)}>
+      <Plus aria-hidden />
+    </IconButton>
+  )
+  const dialogs = (
+    <>
+      <NewDeviceDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(d) => {
+          list.reload()
+          navigate(`/devices/${d.id}`)
+        }}
+      />
+      <DeleteDialog
+        device={deleting}
+        onOpenChange={(o) => !o && setDeleting(undefined)}
+        onDeleted={() => {
+          list.reload()
+          navigate("/devices", true)
+        }}
+      />
+    </>
+  )
+
+  if (!device) {
+    return (
+      <PageShell section="devices" title={t("shell.section.devices")} actions={newButton}>
+        {list.loading ? null : (
+          <Empty
+            icon={<Smartphone />}
+            title={t("devices.empty.title")}
+            description={t("devices.empty.description")}
+            action={
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                {t("devices.new.open")}
+              </Button>
+            }
+          />
+        )}
+        {dialogs}
+      </PageShell>
+    )
+  }
+
+  const tabs =
+    devices.length > 1 ? (
+      <SegmentedControl
+        aria-label={t("devices.tabs.label")}
+        value={device.id}
+        onValueChange={(v) => {
+          setChosenDisplay(undefined)
+          navigate(`/devices/${v}`)
+        }}
+      >
+        {devices.map((d) => (
+          <SegmentedControlItem key={d.id} value={d.id}>
+            <bdi>{d.name}</bdi>
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    ) : undefined
+
+  const actions = (
+    <>
+      {newButton}
+      <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy || device.state === "missing"}>
+        <Power aria-hidden />
+      </IconButton>
+      <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
+        <Camera aria-hidden />
+      </IconButton>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton label={t("common.action.more")}>
+            <Ellipsis aria-hidden />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={!running} onSelect={rotate}>
+            <RotateCw aria-hidden />
+            {t("devices.menu.rotate")}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!running} onSelect={screenshot}>
+            <Camera aria-hidden />
+            {t("devices.menu.screenshot")}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!running} onSelect={newDisplay}>
+            <Monitor aria-hidden />
+            {t("devices.menu.newDisplay")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={busy} onSelect={() => act(devicesRestart({ id: device.id }))}>
+            <Power aria-hidden />
+            {t("devices.menu.restart")}
+          </DropdownMenuItem>
+          <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
+            <Trash2 aria-hidden />
+            {t("devices.menu.delete")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  )
+
+  let overlay
+  if (device.state === "stopped") {
+    overlay = <StageOverlay state="asleep" description={t("devices.stage.stopped")} onWake={power} />
+  } else if (device.state === "starting") {
+    overlay = <StageOverlay state="waking" />
+  } else if (device.state === "failed" || device.state === "missing") {
+    overlay = (
+      <StageOverlay
+        state="failed"
+        description={t(device.state === "failed" ? "devices.stage.failed" : "devices.stage.missing")}
+        error={error}
+        onRetry={device.state === "failed" ? () => act(devicesRestart({ id: device.id })) : undefined}
+        retrying={busy}
+      />
+    )
+  } else if (stream.status === "unsupported") {
+    overlay = (
+      <StageOverlay
+        state="failed"
+        description={t("devices.stage.unsupported")}
+        onRetry={newDisplay}
+        retryLabel={t("devices.stage.createDisplay")}
+        retrying={busy}
+      />
+    )
+  } else if (stream.status !== "live") {
+    overlay = <StageOverlay state={stream.status === "closed" ? "reconnecting" : "connecting"} />
+  }
+
+  const disabledReason = running ? undefined : t("devices.stage.stopped")
+  const controls = (
+    <StageControls
+      onBack={() => stream.send({ type: "key", code: KEY_BACK })}
+      onHome={() => stream.send({ type: "key", code: KEY_HOME })}
+      onRecents={() => stream.send({ type: "key", code: KEY_RECENTS })}
+      onPower={() => stream.send({ type: "key", code: KEY_POWER })}
+      onRotate={rotate}
+      onScreenshot={screenshot}
+      disabledReason={disabledReason}
+    />
+  )
+
+  return (
+    <PageShell
+      section="devices"
+      title={<bdi>{device.name}</bdi>}
+      subtitle={error ?? t(`devices.status.${device.state}`)}
+      tabs={tabs}
+      actions={actions}
+      inspector={
+        <Inspector
+          key={device.id}
+          device={device}
+          running={running && device.connected}
+          display={display}
+          displays={displays.data ?? []}
+          onDisplayChange={setChosenDisplay}
+          onChanged={list.reload}
+        />
+      }
+      inspectorLabel={t("devices.details.label")}
+      status={t("devices.status.summary", {
+        name: device.name,
+        status: running && device.connected ? "online" : "asleep",
+      })}
+    >
+      <DeviceStage
+        key={`${device.id}:${display}`}
+        label={t("devices.stage.label", { name: device.name })}
+        kind={device.kind}
+        aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
+        overlay={overlay}
+        controls={controls}
+      >
+        {running ? <Screen stream={stream} label={t("devices.stage.label", { name: device.name })} /> : null}
+      </DeviceStage>
+      {dialogs}
+    </PageShell>
+  )
 }

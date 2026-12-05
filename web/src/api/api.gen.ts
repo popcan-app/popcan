@@ -8,6 +8,40 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AdminAbout = {
+  arch: string
+  dataDir: string
+  dbBytes: number
+  go: string
+  migration: number
+  os: string
+  started: number
+  version: string
+}
+
+export type AdminCheck = {
+  detail: string
+  id: string
+  status: "ok" | "warn" | "fail"
+}
+
+export type AdminSession = {
+  created: number
+  current: boolean
+  expires: number
+  id: string
+  userAgent: string
+}
+
+export type AdminToken = {
+  created: number
+  id: string
+  lastUsed?: number
+  name: string
+  revoked?: number
+  scopes: string[]
+}
+
 export type AgentChatCreateRequest = {
   device?: string
   text?: string
@@ -46,6 +80,48 @@ export type Attempt = {
   state: string
 }
 
+export type BackupDeviceSnapshot = {
+  device: string
+  ref: string
+  size: number
+}
+
+export type BackupItem = {
+  created: number
+  devices: BackupDeviceSnapshot[]
+  error?: string
+  finished?: number
+  id: string
+  parts: string[]
+  size: number
+  status: "running" | "done" | "failed"
+  trigger: "manual" | "schedule"
+}
+
+export type BackupListResult = {
+  items: BackupItem[]
+  next?: string
+}
+
+export type BackupRestore = {
+  devicesSkipped: boolean
+  id: string
+  needsRestart: boolean
+}
+
+export type BackupStatus = {
+  bytes: number
+  count: number
+  devicesReady: boolean
+  keep: number
+  last?: BackupItem
+  next?: number
+  pendingRestore?: string
+  running: boolean
+  schedule: string
+  scheduleValid: boolean
+}
+
 export type Block = {
   caption?: string
   chart?: string
@@ -65,6 +141,70 @@ export type Block = {
 export type CA = {
   fingerprint: string
   pem: string
+}
+
+export type CalendarImportRequest = {
+  calendar?: string
+  ics: string
+}
+
+export type CalendarSourcesResponse = {
+  sources: CalendarSource[]
+  syncAvailable: boolean
+}
+
+export type CalendarEventItem = {
+  allDay: boolean
+  calendar: string
+  device?: string
+  end: number
+  eventId: string
+  id: string
+  location?: string
+  note?: string
+  rrule?: string
+  source: "local" | "import" | "device"
+  start: number
+  title: string
+  tone: string
+}
+
+export type CalendarImportResult = {
+  added: number
+  calendar: string
+  updated: number
+}
+
+export type CalendarInput = {
+  allDay?: boolean
+  calendar?: string
+  end: number
+  location?: string
+  note?: string
+  rrule?: string
+  start: number
+  title: string
+}
+
+export type CalendarRange = {
+  events: CalendarEventItem[]
+  truncated: boolean
+}
+
+export type CalendarSource = {
+  count: number
+  device?: string
+  id: string
+  name: string
+  source: string
+  tone: string
+}
+
+export type CalendarSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
 }
 
 export type CeremonyOutBody = {
@@ -130,6 +270,80 @@ export type Condition = {
   value: string
 }
 
+export type ContactDevice = {
+  count: number
+  device: string
+}
+
+export type ContactImportResult = {
+  added: number
+  updated: number
+}
+
+export type ContactInput = {
+  addresses?: ContactValue[]
+  birthday?: string
+  emails?: ContactValue[]
+  family?: string
+  favorite?: boolean
+  given?: string
+  name: string
+  note?: string
+  org?: string
+  phones?: ContactValue[]
+  title?: string
+}
+
+export type ContactItem = {
+  addresses: ContactValue[]
+  birthday?: string
+  created: number
+  device?: string
+  emails: ContactValue[]
+  family?: string
+  favorite: boolean
+  given?: string
+  id: string
+  name: string
+  note?: string
+  org?: string
+  phones: ContactValue[]
+  source: "local" | "import" | "device"
+  title?: string
+  updated: number
+}
+
+export type ContactListResult = {
+  items: ContactItem[]
+  next?: string
+  total: number
+}
+
+export type ContactSyncResult = {
+  added: number
+  devices: number
+  removed: number
+  updated: number
+}
+
+export type ContactValue = {
+  label?: string
+  value: string
+}
+
+export type ContactsDevicesResponse = {
+  available: boolean
+  devices: ContactDevice[]
+}
+
+export type ContactsImportRequest = {
+  vcf: string
+}
+
+export type ContactsPushRequest = {
+  device: string
+}
+
 export type CookieOutBody = {
   ok: boolean
 }
@@ -148,6 +362,339 @@ export type DNSBlocks = {
   ads: boolean
   adult: boolean
   malware: boolean
+}
+
+export type Device = {
+  connected: boolean
+  created: string
+  desired: "running" | "stopped"
+  features: string[]
+  id: string
+  identity: Record<string, string>
+  image?: string
+  kind: "phone" | "tablet"
+  name: string
+  resources: Resources
+  state: "stopped" | "starting" | "running" | "failed" | "missing"
+}
+
+export type DeviceActRequest = {
+  above?: DeviceSelector
+  action?: "click" | "longClick" | "tap" | "setText" | "clear" | "focus" | "showOnScreen" | "scrollForward" | "scrollBackward"
+  below?: DeviceSelector
+  checked?: boolean
+  class?: string
+  clickable?: boolean
+  desc?: string
+  display?: number
+  editable?: boolean
+  exact?: boolean
+  has?: DeviceSelector
+  id?: string
+  index?: number
+  inside?: DeviceSelector
+  leftOf?: DeviceSelector
+  maxDistance?: number
+  name?: string
+  near?: DeviceSelector
+  package?: string
+  ref?: string
+  rightOf?: DeviceSelector
+  role?: string
+  text?: string
+  timeoutMs?: number
+  value?: string
+  visibleOnly?: boolean
+}
+
+export type DeviceActResult = {
+  ref: string
+  via: string
+}
+
+export type DeviceApp = {
+  activity?: string
+  hidden?: boolean
+  label: string
+  package: string
+  system: boolean
+}
+
+export type DeviceBattery = {
+  charging?: boolean
+  level?: number
+  plugged?: "none" | "ac" | "usb" | "wireless"
+  powerSave?: boolean
+}
+
+export type DeviceBatteryState = {
+  level: number
+  plugged?: string
+}
+
+export type DeviceDeviceState = {
+  accent?: string
+  airplane: boolean
+  battery?: DeviceBatteryState
+  dark: boolean
+  hour24: boolean
+  locales?: string
+  location?: DeviceLocation
+  rotation?: string
+  style?: string
+  timezone?: string
+  wifi: boolean
+}
+
+export type DeviceDisplay = {
+  dpi: number
+  height: number
+  id: number
+  name?: string
+  popcan: boolean
+  state?: number
+  width: number
+}
+
+export type DeviceHealth = {
+  connected: boolean
+  features: string[]
+}
+
+export type DeviceInstallResult = {
+  /** Failure code from the device when not installed */
+  code?: string
+  id: string
+  installed: boolean
+  package?: string
+  versionCode?: number
+  versionName?: string
+}
+
+export type DeviceLocation = {
+  accuracy?: number
+  altitude?: number
+  bearing?: number
+  latitude: number
+  longitude: number
+  speed?: number
+}
+
+export type DeviceNode = {
+  bounds?: number[]
+  checked?: boolean
+  children?: DeviceNode[]
+  class?: string
+  clickable?: boolean
+  desc?: string
+  editable?: boolean
+  enabled?: boolean
+  focused?: boolean
+  hint?: string
+  id?: string
+  longClickable?: boolean
+  name?: string
+  package?: string
+  password?: boolean
+  ref: string
+  role?: string
+  scrollable?: boolean
+  selected?: boolean
+  text?: string
+  visible?: boolean
+}
+
+export type DeviceNotification = {
+  actions?: DeviceNotificationAction[]
+  appLabel?: string
+  bigText?: string
+  category?: string
+  clearable?: boolean
+  color?: string
+  hasContentIntent?: boolean
+  id: number
+  key: string
+  ongoing?: boolean
+  package: string
+  postTime: number
+  subText?: string
+  text?: string
+  title?: string
+}
+
+export type DeviceNotificationAction = {
+  index: number
+  inputs?: DeviceNotificationInput[]
+  title: string
+}
+
+export type DeviceNotificationInput = {
+  freeForm?: boolean
+  key: string
+  label?: string
+}
+
+export type DevicePackage = {
+  enabled: boolean
+  firstInstall: number
+  installer?: string
+  lastUpdate: number
+  package: string
+  splits?: string[]
+  system: boolean
+  versionCode: number
+  versionName?: string
+}
+
+export type DeviceSelector = {
+  above?: DeviceSelector
+  below?: DeviceSelector
+  checked?: boolean
+  class?: string
+  clickable?: boolean
+  desc?: string
+  display?: number
+  editable?: boolean
+  exact?: boolean
+  has?: DeviceSelector
+  id?: string
+  index?: number
+  inside?: DeviceSelector
+  leftOf?: DeviceSelector
+  maxDistance?: number
+  name?: string
+  near?: DeviceSelector
+  package?: string
+  rightOf?: DeviceSelector
+  role?: string
+  text?: string
+  visibleOnly?: boolean
+}
+
+export type DeviceSettings = {
+  airplane?: boolean
+  battery?: DeviceBattery
+  hour24?: boolean
+  locales?: string
+  location?: DeviceLocation
+  reset?: ("battery" | "location")[]
+  rotation?: "auto" | "0" | "1" | "2" | "3"
+  theme?: DeviceTheme
+  timezone?: string
+  wifi?: boolean
+}
+
+export type DeviceSnapshot = {
+  created: string
+  id: string
+  name: string
+}
+
+export type DeviceTheme = {
+  accent?: string
+  dark?: boolean
+  style?: "TONAL_SPOT" | "VIBRANT" | "EXPRESSIVE" | "SPRITZ" | "RAINBOW" | "FRUIT_SALAD" | "CONTENT" | "MONOCHROMATIC" | "NEUTRAL"
+}
+
+export type DeviceTree = {
+  truncated: boolean
+  windows: DeviceWindow[]
+}
+
+export type DeviceWindow = {
+  active?: boolean
+  bounds?: number[]
+  display: number
+  focused?: boolean
+  layer: number
+  nodes: DeviceNode[]
+  package?: string
+  title?: string
+  type?: string
+  windowId: number
+}
+
+export type DevicesAppsLaunchRequest = {
+  activity?: string
+  display: number
+  newTask?: boolean
+}
+
+export type DevicesAppsLaunchResponse = {
+  component: string
+}
+
+export type DevicesCreateRequest = {
+  identity?: Record<string, string>
+  kind: "phone" | "tablet"
+  name: string
+  resources?: Resources
+  start?: boolean
+}
+
+export type DevicesDisplaysCreateRequest = {
+  decorations?: boolean
+  dpi?: number
+  height?: number
+  name?: string
+  width?: number
+}
+
+export type DevicesInputKeyRequest = {
+  /** Android KEYCODE_* value */
+  code: number
+  meta?: number
+  wait?: boolean
+}
+
+export type DevicesInputSwipeRequest = {
+  ms?: number
+  wait?: boolean
+  x1: number
+  x2: number
+  y1: number
+  y2: number
+}
+
+export type DevicesInputTapRequest = {
+  wait?: boolean
+  x: number
+  y: number
+}
+
+export type DevicesInputTextRequest = {
+  text: string
+}
+
+export type DevicesNotificationsActionRequest = {
+  index: number
+  inputs?: Record<string, string>
+}
+
+export type DevicesPackagesInstallRequest = {
+  downgrade?: boolean
+  splits?: "device" | "all"
+  uploads: string[]
+}
+
+export type DevicesSnapshotsCreateRequest = {
+  name: string
+}
+
+export type DevicesUiFindRequest = {
+  limit?: number
+  selector: DeviceSelector
+}
+
+export type DevicesUpdateRequest = {
+  name?: string
+  resources?: Resources
+}
+
+export type Display = {
+  created: boolean
+  id: number
+  idleSince?: string
 }
 
 export type Emoji = {
@@ -264,6 +811,66 @@ export type Function = {
   status: "approved" | "pending"
   timeoutMs?: number
   why: string
+}
+
+export type Holder = {
+  id: string
+  kind: string
+  name: string
+}
+
+export type HomeLayoutEntry = {
+  hidden?: boolean
+  id: string
+  size?: "s" | "m" | "l" | "w"
+  tone?: "plain" | "tint" | "solid"
+}
+
+export type HomeLayoutRequest = {
+  widgets: HomeLayoutEntry[]
+}
+
+export type HomeWidget = {
+  accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  body: HomeWidgetBody
+  builtin: boolean
+  by: string
+  hidden: boolean
+  icon: string
+  id: string
+  size: "s" | "m" | "l" | "w"
+  source: string
+  title: string
+  tone: "plain" | "tint" | "solid"
+  updatedAt?: number
+}
+
+export type HomeWidgetBody = {
+  args?: Record<string, string>
+  caption?: string
+  current?: number
+  delta?: string
+  items?: HomeWidgetItem[]
+  kind: "stat" | "list" | "text" | "progress" | "chart"
+  link?: string
+  max?: number
+  text?: string
+  unit?: string
+  value?: string
+  values?: number[]
+}
+
+export type HomeWidgetItem = {
+  detail?: string
+  id: string
+  status?: "ok" | "warn" | "off" | "error" | "busy"
+  title: string
+  value?: string
+}
+
+export type HomeWidgets = {
+  hidden: HomeWidget[]
+  items: HomeWidget[]
 }
 
 export type InboxActionRequest = {
@@ -386,9 +993,107 @@ export type Layout = {
   tone: "plain" | "tint" | "solid"
 }
 
+export type Lease = {
+  AtomicMax: number
+  acquired: string
+  apps?: string[]
+  display: number
+  holder: Holder
+  id: string
+  lost: boolean
+  paused: boolean
+  preempt: boolean
+  preemptAt?: string
+  resources?: string[]
+  revoked: boolean
+}
+
 export type Line = {
   level: string
   text: string
+}
+
+export type LinkAchievement = {
+  category: string
+  current: number
+  description: string
+  hidden: boolean
+  points: number
+  rarityBp: number
+  rarityNew: boolean
+  series?: string
+  slug: string
+  source?: string
+  tabIcon: string
+  target: number
+  tier: "bronze" | "silver" | "gold" | "platinum"
+  title: string
+  unit?: string
+  unlocked: boolean
+  unlockedAt?: string
+}
+
+export type LinkAchievements = {
+  identity: boolean
+  instances: number
+  items: LinkAchievement[]
+  maxPoints: number
+  off: boolean
+  points: number
+  shortId?: string
+  unlocked: number
+}
+
+export type LinkBanner = {
+  severity: "info" | "warning" | "critical"
+  text: string
+  url?: string
+}
+
+export type LinkNews = {
+  banner?: LinkBanner
+  items: LinkNewsItem[]
+  off: boolean
+  unread: number
+}
+
+export type LinkNewsItem = {
+  body: string
+  expiresAt?: number
+  id: string
+  pinned: boolean
+  publishAt: number
+  read: boolean
+  severity: "info" | "warning" | "critical"
+  title: string
+}
+
+export type LinkStatus = {
+  achievements: boolean
+  bundleVersion: number
+  enabled: boolean
+  fetchedAt?: number
+  identity: boolean
+  lastError?: "rollback" | "document" | "unreachable" | "failed"
+  lastTry?: number
+  news: boolean
+  pinned: boolean
+}
+
+export type LinkSupport = {
+  months: number
+  off: boolean
+  oneTimeAt?: string
+  regions: LinkSupportRegion[]
+  siteUrl?: string
+  subscription?: "active" | "inactive"
+}
+
+export type LinkSupportRegion = {
+  currency: string
+  monthly: number[]
+  oneTime: number[]
+  region: string
 }
 
 export type Meta = {
@@ -495,6 +1200,14 @@ export type RecoverRequest = {
   token: string
 }
 
+export type Request = {
+  apps?: string[]
+  atomicMax?: number
+  holder: Holder
+  resources?: string[]
+  surface: string
+}
+
 export type Resolver = {
   doh?: string
   dot?: string
@@ -502,6 +1215,11 @@ export type Resolver = {
   name: string
   servers: string[]
   tags: string[]
+}
+
+export type Resources = {
+  cpuMillis: number
+  memoryMiB: number
 }
 
 export type Result = {
@@ -573,6 +1291,10 @@ export type Server = {
   name: string
   role: string
   short: string
+}
+
+export type SessionsRevokeOthersResponse = {
+  revoked: number
 }
 
 export type Setting = {
@@ -653,6 +1375,14 @@ export type SkillsRevertRequest = {
 export type SkillsSaveRequest = {
   files: File[]
   message?: string
+}
+
+export type Snapshot = {
+  displays: Display[]
+  leases: Lease[]
+  maxDisplays: number
+  ownerPresent: boolean
+  queue: Waiter[]
 }
 
 export type StartBody = {
@@ -798,6 +1528,7 @@ export type Status = {
   devices: number
   freeBytes: number
   host: string
+  look: string
   running: number
   serverName: string
   version: string
@@ -807,6 +1538,10 @@ export type Step = {
   detail?: string
   id: string
   label: string
+}
+
+export type SystemResetRequest = {
+  confirm: string
 }
 
 export type Table = {
@@ -916,6 +1651,14 @@ export type UsageRow = {
   requests: number
   seconds: number
   subject: string
+}
+
+export type Waiter = {
+  id: string
+  position: number
+  reason: string
+  request: Request
+  since: string
 }
 
 export type WalletStatusRequest = {
@@ -1104,6 +1847,341 @@ export function agentdataTables(params: { kind: "skill" | "task" | "agent"; id: 
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
 }
 
+/** Back up now */
+export function backupsCreate(options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("POST", `/api/v1/backups`, undefined, undefined, options)
+}
+
+/** Delete a backup */
+export function backupsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download a backup archive (owner session signed in recently; it holds the Stash key) */
+export function backupsDownload(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}/archive`, undefined, undefined, options)
+}
+
+/** Get a backup */
+export function backupsGet(params: { id: string }, options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** List backups, newest first */
+export function backupsList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
+  return request<BackupListResult>("GET", `/api/v1/backups`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Stage a restore; it finishes when Popcan restarts (owner session signed in recently) */
+export function backupsRestore(params: { id: string }, options?: RequestOptions): Promise<BackupRestore> {
+  return request<BackupRestore>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
+}
+
+/** Cancel a staged restore */
+export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-restore`, undefined, undefined, options)
+}
+
+/** Schedule, totals, the last backup and a pending restore */
+export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
+  return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
+}
+
+/** Create an event */
+export function calendarCreate(body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("POST", `/api/v1/calendar`, undefined, body, options)
+}
+
+/** Delete an event */
+export function calendarDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Download every event as an iCalendar file */
+export function calendarExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/calendar-export`, undefined, undefined, options)
+}
+
+/** Get an event */
+export function calendarGet(params: { id: string }, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("GET", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import an iCalendar file */
+export function calendarImport(body: CalendarImportRequest, options?: RequestOptions): Promise<CalendarImportResult> {
+  return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
+}
+
+/** Events and expanded occurrences overlapping a window (at most 400 days) */
+export function calendarRange(params: { from: number; to: number }, options?: RequestOptions): Promise<CalendarRange> {
+  return request<CalendarRange>("GET", `/api/v1/calendar`, { "from": params.from, "to": params.to }, undefined, options)
+}
+
+/** Calendars with their event counts */
+export function calendarSources(options?: RequestOptions): Promise<CalendarSourcesResponse> {
+  return request<CalendarSourcesResponse>("GET", `/api/v1/calendar-sources`, undefined, undefined, options)
+}
+
+/** Pull calendars from devices now */
+export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResult> {
+  return request<CalendarSyncResult>("POST", `/api/v1/calendar-sync`, undefined, undefined, options)
+}
+
+/** Change an event kept by Popcan or imported */
+export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+  return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Create a contact */
+export function contactsCreate(body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("POST", `/api/v1/contacts`, undefined, body, options)
+}
+
+/** Delete a contact */
+export function contactsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Devices whose address books are synced, with counts */
+export function contactsDevices(options?: RequestOptions): Promise<ContactsDevicesResponse> {
+  return request<ContactsDevicesResponse>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
+}
+
+/** Download every contact as a vCard file */
+export function contactsExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/contacts-export`, undefined, undefined, options)
+}
+
+/** Get a contact */
+export function contactsGet(params: { id: string }, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("GET", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Import a vCard file */
+export function contactsImport(body: ContactsImportRequest, options?: RequestOptions): Promise<ContactImportResult> {
+  return request<ContactImportResult>("POST", `/api/v1/contacts-import`, undefined, body, options)
+}
+
+/** List contacts by name */
+export function contactsList(params: { q?: string; favorites?: boolean; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<ContactListResult> {
+  return request<ContactListResult>("GET", `/api/v1/contacts`, { "q": params.q, "favorites": params.favorites, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Add a contact to a device's address book */
+export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
+}
+
+/** Pull address books from devices now */
+export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
+  return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
+}
+
+/** Change a contact */
+export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+  return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Get an app icon */
+export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
+}
+
+/** Launch an app on a display */
+export function devicesAppsLaunch(params: { id: string; package: string }, body: DevicesAppsLaunchRequest, options?: RequestOptions): Promise<DevicesAppsLaunchResponse> {
+  return request<DevicesAppsLaunchResponse>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/launch`, undefined, body, options)
+}
+
+/** List launchable apps */
+export function devicesAppsList(params: { id: string; hidden?: boolean }, options?: RequestOptions): Promise<DeviceApp[]> {
+  return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
+}
+
+/** Create a device */
+export function devicesCreate(body: DevicesCreateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices`, undefined, body, options)
+}
+
+/** Delete a device and its data */
+export function devicesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Create a Popcan display */
+export function devicesDisplaysCreate(params: { id: string }, body: DevicesDisplaysCreateRequest, options?: RequestOptions): Promise<DeviceDisplay> {
+  return request<DeviceDisplay>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, body, options)
+}
+
+/** List displays */
+export function devicesDisplaysList(params: { id: string }, options?: RequestOptions): Promise<DeviceDisplay[]> {
+  return request<DeviceDisplay[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, undefined, options)
+}
+
+/** Remove a Popcan display */
+export function devicesDisplaysRemove(params: { id: string; display: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
+}
+
+/** Get a device */
+export function devicesGet(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Whether the server holds a live connection to the device */
+export function devicesHealth(params: { id: string }, options?: RequestOptions): Promise<DeviceHealth> {
+  return request<DeviceHealth>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/health`, undefined, undefined, options)
+}
+
+/** Press a key */
+export function devicesInputKey(params: { id: string; display: number }, body: DevicesInputKeyRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/key`, undefined, body, options)
+}
+
+/** Swipe between two points */
+export function devicesInputSwipe(params: { id: string; display: number }, body: DevicesInputSwipeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/swipe`, undefined, body, options)
+}
+
+/** Tap a point */
+export function devicesInputTap(params: { id: string; display: number }, body: DevicesInputTapRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/tap`, undefined, body, options)
+}
+
+/** Type text into the focused field */
+export function devicesInputText(params: { id: string }, body: DevicesInputTextRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/text`, undefined, body, options)
+}
+
+/** List devices */
+export function devicesList(options?: RequestOptions): Promise<Device[]> {
+  return request<Device[]>("GET", `/api/v1/devices`, undefined, undefined, options)
+}
+
+/** Run a notification action */
+export function devicesNotificationsAction(params: { id: string; key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
+}
+
+/** Dismiss every clearable notification */
+export function devicesNotificationsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+}
+
+/** Dismiss a notification */
+export function devicesNotificationsDismiss(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** List notifications */
+export function devicesNotificationsList(params: { id: string }, options?: RequestOptions): Promise<DeviceNotification[]> {
+  return request<DeviceNotification[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+}
+
+/** Open a notification */
+export function devicesNotificationsOpen(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
+}
+
+/** Install uploaded files and wait for the outcome */
+export function devicesPackagesInstall(params: { id: string }, body: DevicesPackagesInstallRequest, options?: RequestOptions): Promise<DeviceInstallResult> {
+  return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, undefined, body, options)
+}
+
+/** List installed packages */
+export function devicesPackagesList(params: { id: string; thirdParty?: boolean }, options?: RequestOptions): Promise<DevicePackage[]> {
+  return request<DevicePackage[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, { "thirdParty": params.thirdParty }, undefined, options)
+}
+
+/** Uninstall a package */
+export function devicesPackagesUninstall(params: { id: string; package: string; keepData?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
+}
+
+/** Restart a device */
+export function devicesRestart(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/restart`, undefined, undefined, options)
+}
+
+/** Take a screenshot of a display */
+export function devicesScreenshot(params: { id: string; display: number; format?: "png" | "jpeg"; maxSize?: number; quality?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/screenshot`, { "format": params.format, "maxSize": params.maxSize, "quality": params.quality }, undefined, options)
+}
+
+/** Change device settings */
+export function devicesSettings(params: { id: string }, body: DeviceSettings, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/settings`, undefined, body, options)
+}
+
+/** Snapshot a stopped device */
+export function devicesSnapshotsCreate(params: { id: string }, body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<DeviceSnapshot> {
+  return request<DeviceSnapshot>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, body, options)
+}
+
+/** Delete a snapshot */
+export function devicesSnapshotsDelete(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
+}
+
+/** List snapshots of a device */
+export function devicesSnapshotsList(params: { id: string }, options?: RequestOptions): Promise<DeviceSnapshot[]> {
+  return request<DeviceSnapshot[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, undefined, options)
+}
+
+/** Restore a stopped device from a snapshot */
+export function devicesSnapshotsRestore(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
+}
+
+/** Start a device */
+export function devicesStart(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/start`, undefined, undefined, options)
+}
+
+/** Read the device state */
+export function devicesState(params: { id: string }, options?: RequestOptions): Promise<DeviceDeviceState> {
+  return request<DeviceDeviceState>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/state`, undefined, undefined, options)
+}
+
+/** Stop a device */
+export function devicesStop(params: { id: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** Act on an element */
+export function devicesUiAct(params: { id: string }, body: DeviceActRequest, options?: RequestOptions): Promise<DeviceActResult> {
+  return request<DeviceActResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/act`, undefined, body, options)
+}
+
+/** Find elements by selector */
+export function devicesUiFind(params: { id: string }, body: DevicesUiFindRequest, options?: RequestOptions): Promise<DeviceNode[]> {
+  return request<DeviceNode[]>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/find`, undefined, body, options)
+}
+
+/** Read the accessibility tree */
+export function devicesUiTree(params: { id: string; display?: number; compact?: boolean }, options?: RequestOptions): Promise<DeviceTree> {
+  return request<DeviceTree>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
+}
+
+/** Rename a device or change its resources */
+export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Save the order, sizes, tones and hidden widgets */
+export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
+}
+
+/** Forget the layout and show every widget again */
+export function homeLayoutReset(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/home/layout`, undefined, undefined, options)
+}
+
+/** Widgets in the owner's order, hidden ones apart */
+export function homeWidgets(options?: RequestOptions): Promise<HomeWidgets> {
+  return request<HomeWidgets>("GET", `/api/v1/home/widgets`, undefined, undefined, options)
+}
+
 /** Run one of the notification's actions (owner session only) */
 export function inboxAction(params: { id: string }, body: InboxActionRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/action`, undefined, body, options)
@@ -1202,6 +2280,36 @@ export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
 /** Revoke a sync token */
 export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Achievements from the signed catalog and this ID's state */
+export function linkAchievements(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkAchievements> {
+  return request<LinkAchievements>("GET", `/api/v1/link/achievements`, { "locale": params.locale }, undefined, options)
+}
+
+/** News from popcan.app, pinned first, newest first */
+export function linkNews(params: { locale?: string } = {}, options?: RequestOptions): Promise<LinkNews> {
+  return request<LinkNews>("GET", `/api/v1/link/news`, { "locale": params.locale }, undefined, options)
+}
+
+/** Mark a news item read */
+export function linkNewsRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/news/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Fetch news and achievements from popcan.app now */
+export function linkRefresh(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("POST", `/api/v1/link/refresh`, undefined, undefined, options)
+}
+
+/** State of the popcan.app link */
+export function linkStatus(options?: RequestOptions): Promise<LinkStatus> {
+  return request<LinkStatus>("GET", `/api/v1/link`, undefined, undefined, options)
+}
+
+/** Support amounts and this ID's support status */
+export function linkSupport(options?: RequestOptions): Promise<LinkSupport> {
+  return request<LinkSupport>("GET", `/api/v1/link/support`, undefined, undefined, options)
 }
 
 /** DNS settings */
@@ -1339,9 +2447,24 @@ export function serversRemove(params: { id: string }, options?: RequestOptions):
   return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Sign out another browser */
+export function sessionRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/sessions/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Sign-in state */
 export function sessionState(options?: RequestOptions): Promise<StateOutBody> {
   return request<StateOutBody>("GET", `/api/v1/session`, undefined, undefined, options)
+}
+
+/** Signed-in browsers, the current one first */
+export function sessionsList(options?: RequestOptions): Promise<AdminSession[]> {
+  return request<AdminSession[]>("GET", `/api/v1/sessions`, undefined, undefined, options)
+}
+
+/** Sign out every other browser */
+export function sessionsRevokeOthers(options?: RequestOptions): Promise<SessionsRevokeOthersResponse> {
+  return request<SessionsRevokeOthersResponse>("DELETE", `/api/v1/sessions`, undefined, undefined, options)
 }
 
 /** List settings */
@@ -1449,6 +2572,21 @@ export function skillsTypes(options?: RequestOptions): Promise<string> {
   return request<string>("GET", `/api/v1/skills/types`, undefined, undefined, options)
 }
 
+/** Pause, resume, stop, take over or release a display */
+export function slotsAction(params: { id: string; display: number; action: "pause" | "resume" | "stop" | "takeover" | "release" }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots/${encodeURIComponent(String(params.display))}/${encodeURIComponent(String(params.action))}`, undefined, undefined, options)
+}
+
+/** Displays, leases and the queue of a device */
+export function slotsGet(params: { id: string }, options?: RequestOptions): Promise<Snapshot> {
+  return request<Snapshot>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots`, undefined, undefined, options)
+}
+
+/** Tell the scheduler the owner is using display 0 */
+export function slotsPresence(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/presence`, undefined, undefined, options)
+}
+
 /** Create an entry */
 export function stashCreate(body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash`, undefined, body, options)
@@ -1487,6 +2625,26 @@ export function stashReveal(params: { id: string }, options?: RequestOptions): P
 /** Change an entry; the value changes only when sent */
 export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Version and runtime facts */
+export function systemAbout(options?: RequestOptions): Promise<AdminAbout> {
+  return request<AdminAbout>("GET", `/api/v1/system/about`, undefined, undefined, options)
+}
+
+/** Host checks for running devices */
+export function systemDoctor(options?: RequestOptions): Promise<AdminCheck[]> {
+  return request<AdminCheck[]>("GET", `/api/v1/system/doctor`, undefined, undefined, options)
+}
+
+/** Download an export without secrets (owner session signed in recently) */
+export function systemExport(options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/system/export`, undefined, undefined, options)
+}
+
+/** Erase every setting, secret and record and start over (owner session signed in recently) */
+export function systemReset(body: SystemResetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/reset`, undefined, body, options)
 }
 
 /** Create a task */
@@ -1532,6 +2690,11 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<TokensCreateResponse> {
   return request<TokensCreateResponse>("POST", `/api/v1/tokens`, undefined, body, options)
+}
+
+/** API tokens, newest first (never their values) */
+export function tokensList(options?: RequestOptions): Promise<AdminToken[]> {
+  return request<AdminToken[]>("GET", `/api/v1/tokens`, undefined, undefined, options)
 }
 
 /** Revoke an API token */

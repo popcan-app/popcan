@@ -91,3 +91,12 @@ func TestRP(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixSchemas(t *testing.T) {
+	e := apitest.New(t)
+	e.API.PrefixSchemas("github.com/popcan-app/popcan/internal/api_test", "Pre")
+	api.Register(e.API, huma.Operation{OperationID: "named", Method: http.MethodGet, Path: "/api/named"}, func(context.Context, *struct{}) (*struct{ Body []out }, error) { return nil, nil })
+	if _, ok := e.API.API.OpenAPI().Components.Schemas.Map()["PreOut"]; !ok {
+		t.Fatalf("schemas: %v", e.API.API.OpenAPI().Components.Schemas.Map())
+	}
+}

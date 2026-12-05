@@ -18,10 +18,12 @@ import (
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/webui"
 )
@@ -38,7 +40,11 @@ type App struct {
 	Network  *network.Service
 	Surfaces Surfaces
 	Agents   Agents
-	closers  []func() error
+	Fleet    *fleet.Manager
+	Slots    *slots.Manager
+
+	watchNotifications func(context.Context, fleet.Device)
+	closers            []func() error
 }
 
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {

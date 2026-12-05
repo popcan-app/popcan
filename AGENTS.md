@@ -14,6 +14,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
+- `images/popcan`: the Dockerfile of the server and sidecar image
 - `scripts/`: `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`
 - `docs/`: repository documents
 
@@ -29,7 +30,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 
 ## Rules for this repository
 
-- Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML), `internal/scripthost` (script output), `internal/agent` (model responses), `internal/mcp` (MCP client requests) and `internal/agenttools/*` (HTTP responses, images), with caps.
+- Untrusted content (SEC-2) is parsed only in `internal/deviceapi` (everything a device sends), `internal/traffic` (proxied traffic), `internal/webcontent` (page HTML), `internal/scripthost` (script and model output), `internal/agent` (model responses), `internal/mcp` (MCP client requests), `internal/agenttools/*` (HTTP responses, images), `internal/vcard`, `internal/ical` and `internal/contentline` (contact and calendar imports and device sync), `internal/vault/csvimport` (password manager CSV), `internal/backup` (`Extract`, backup archives before a restore) and `internal/link` (popcan.app documents, opened only through `contracts/bundle` against the pinned root), with caps. Widgets from any source are cleaned in `internal/home` before they are shown; Inbox, Wallet, Contacts and Calendar store text through `internal/textcap`.
 - Devices are reached only through the device API over the sidecar; no package runs adb, Frida or a shell string on a device.
 - Environment variables: only `POPCAN_DATA` and `POPCAN_LISTEN`. Every other setting is a definition in `internal/settings` edited in the panel.
 - Every UI string comes from `web/vendor/translations`; strings not there yet live in `web/src/i18n/pending/*.json` until they move to translations.

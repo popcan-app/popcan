@@ -25,6 +25,7 @@ import {
   StatusDot,
   Switch,
   Tag,
+  TokenList,
 } from "@popcan/ui"
 import { Bot, KeyRound, MessageSquare, Plus, Square, Trash2 } from "lucide-react"
 import { useState } from "react"
@@ -39,6 +40,8 @@ import {
   settingsList,
   settingsPut,
   tokensCreate,
+  tokensList,
+  tokensRevoke,
   type AgentStatus,
   type Chat,
   type Setting,
@@ -48,7 +51,16 @@ import { clock, when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { backendStatus, MCP_SCOPES, parseBudget, problemOf, settingMap, toMessages } from "./agent-model"
+import {
+  backendStatus,
+  MCP_SCOPE,
+  MCP_SCOPES,
+  mcpTokenScopes,
+  parseBudget,
+  problemOf,
+  settingMap,
+  toMessages,
+} from "./agent-model"
 
 type AgentTab = "chats" | "conn" | "set"
 
@@ -221,8 +233,29 @@ function McpClients() {
   const [token, setToken] = useState<string>()
   const [error, setError] = useState<string>()
   const endpoint = `${location.origin}/mcp`
+  const now = useNow(60_000)
+  const tokens = useQuery("mcp-tokens", () => tokensList())
+  const caps = MCP_SCOPES.map((id) => ({ id, label: id, group: id.split(".")[0] ?? id }))
   return (
     <SettingsGroup title={t("agent.data.access.mcp")}>
+      <TokenList
+        tokens={(tokens.data ?? [])
+          .filter((x) => !x.revoked && x.scopes.includes(MCP_SCOPE))
+          .map((x) => ({
+            id: x.id,
+            name: x.name,
+            capabilities: x.scopes.filter((c) => c !== MCP_SCOPE),
+            lastUsedAt: x.lastUsed ? x.lastUsed * 1000 : null,
+            expiresAt: null,
+          }))}
+        capabilities={caps}
+        now={now}
+        loading={tokens.loading && !tokens.data}
+        error={tokens.error ? t("app.error") : undefined}
+        onRetry={tokens.reload}
+        onRevoke={(id) => void tokensRevoke({ id }).then(tokens.reload)}
+        className="rounded-none border-0"
+      />
       <SettingsRow label={t("agentp.mcp.endpoint")} description={t("agentp.mcp.endpointHint")}>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-mono text-sm">{endpoint}</span>
@@ -255,10 +288,11 @@ function McpClients() {
           onSubmit={(e) => {
             e.preventDefault()
             setError(undefined)
-            tokensCreate({ name: name.trim(), scopes })
+            tokensCreate({ name: name.trim(), scopes: mcpTokenScopes(scopes) })
               .then((r) => {
                 setToken(r.token)
                 setName("")
+                tokens.reload()
               })
               .catch((err: unknown) => setError(errText(err)))
           }}

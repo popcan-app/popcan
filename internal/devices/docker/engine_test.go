@@ -1,0 +1,360 @@
+package docker
+
+import (
+	"archive/tar"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type fakeContainer struct {
+	ID      string
+	Name    string
+	Config  containerConfig
+	Status  string
+	Exit    int
+	IPs     map[string]string
+	Archive map[string][]byte
+}
+
+type fakeEngine struct {
+	mu          sync.Mutex
+	images      map[string]bool
+	networks    map[string]bool
+	volumes     map[string]map[string]string
+	content     map[string]map[string]string
+	containers  map[string]*fakeContainer
+	subs        []chan []byte
+	failDMAHeap bool
+	copyStatus  int
+	seq         int
+	requests    []string
+}
+
+func newFakeEngine() *fakeEngine {
+	return &fakeEngine{images: map[string]bool{}, networks: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+}
+
+func (f *fakeEngine) emit(c *fakeContainer, action string) {
+	attrs := maps.Clone(c.Config.Labels)
+	attrs["name"] = c.Name
+	b, _ := json.Marshal(map[string]any{"Type": "container", "Action": action, "Actor": map[string]any{"ID": c.ID, "Attributes": attrs}})
+	for _, s := range f.subs {
+		select {
+		case s <- b:
+		default:
+		}
+	}
+}
+
+func (f *fakeEngine) inUse(vol string) bool {
+	for _, c := range f.containers {
+		for _, m := range c.Config.HostConfig.Mounts {
+			if m.Source == vol {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (f *fakeEngine) labelMatch(labels map[string]string, q url.Values) bool {
+	var fl map[string][]string
+	_ = json.Unmarshal([]byte(q.Get("filters")), &fl)
+	for _, l := range fl["label"] {
+		k, v, hasV := strings.Cut(l, "=")
+		got, ok := labels[k]
+		if !ok || (hasV && got != v) {
+			return false
+		}
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"message": msg})
+}
+
+func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, apiVersion)
+	q := r.URL.Query()
+	if path == "/events" {
+		f.events(w, r)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, r.Method+" "+path)
+	switch {
+	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
+		if !f.images[strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")] {
+			fail(w, 404, "no such image")
+			return
+		}
+		writeJSON(w, 200, map[string]string{})
+	case path == "/images/create":
+		ref := q.Get("fromImage")
+		if strings.Contains(ref, "missing") {
+			_, _ = io.WriteString(w, `{"status":"pulling"}`+"\n"+`{"error":"manifest unknown"}`+"\n")
+			return
+		}
+		f.images[ref] = true
+		_, _ = io.WriteString(w, `{"status":"done"}`+"\n")
+	case path == "/networks/create":
+		var b struct {
+			Name     string
+			Internal bool
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if b.Internal {
+			fail(w, 500, "test: devices need egress on their only network")
+			return
+		}
+		f.networks[b.Name] = true
+		writeJSON(w, 201, map[string]string{"Id": b.Name})
+	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/connect"):
+		n := strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/connect")
+		var b struct{ Container string }
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		c := f.containers[b.Container]
+		if !f.networks[n] || c == nil {
+			fail(w, 404, "no such network or container")
+			return
+		}
+		f.seq++
+		c.IPs[n] = fmt.Sprintf("172.30.0.%d", f.seq)
+		w.WriteHeader(http.StatusOK)
+	case strings.HasPrefix(path, "/networks/"):
+		if !f.networks[strings.TrimPrefix(path, "/networks/")] {
+			fail(w, 404, "no such network")
+			return
+		}
+		writeJSON(w, 200, map[string]string{})
+	case path == "/volumes/create":
+		var b struct {
+			Name   string
+			Labels map[string]string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if _, ok := f.volumes[b.Name]; !ok {
+			f.volumes[b.Name] = b.Labels
+			f.content[b.Name] = map[string]string{}
+		}
+		writeJSON(w, 201, map[string]string{"Name": b.Name})
+	case path == "/volumes" && r.Method == http.MethodGet:
+		out := []volumeInfo{}
+		for _, n := range slices.Sorted(maps.Keys(f.volumes)) {
+			if f.labelMatch(f.volumes[n], q) {
+				out = append(out, volumeInfo{Name: n, Labels: f.volumes[n]})
+			}
+		}
+		writeJSON(w, 200, map[string]any{"Volumes": out})
+	case strings.HasPrefix(path, "/volumes/") && r.Method == http.MethodDelete:
+		n := strings.TrimPrefix(path, "/volumes/")
+		if _, ok := f.volumes[n]; !ok {
+			fail(w, 404, "no such volume")
+			return
+		}
+		if f.inUse(n) {
+			fail(w, 409, "volume in use")
+			return
+		}
+		delete(f.volumes, n)
+		delete(f.content, n)
+		w.WriteHeader(http.StatusNoContent)
+	case path == "/containers/create":
+		name := q.Get("name")
+		if _, ok := f.containers[name]; ok {
+			fail(w, 409, "name in use")
+			return
+		}
+		var cc containerConfig
+		_ = json.NewDecoder(r.Body).Decode(&cc)
+		if !f.images[cc.Image] {
+			fail(w, 404, "no such image")
+			return
+		}
+		for _, m := range cc.HostConfig.Mounts {
+			if _, ok := f.volumes[m.Source]; !ok {
+				f.volumes[m.Source] = map[string]string{}
+				f.content[m.Source] = map[string]string{}
+			}
+		}
+		f.seq++
+		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Config: cc, Status: "created", IPs: map[string]string{}, Archive: map[string][]byte{}}
+		if nm := cc.HostConfig.NetworkMode; f.networks[nm] {
+			f.containers[name].IPs[nm] = fmt.Sprintf("172.30.0.%d", f.seq)
+		}
+		writeJSON(w, 201, map[string]string{"Id": name})
+	case path == "/containers/json":
+		out := []map[string]any{}
+		for _, n := range slices.Sorted(maps.Keys(f.containers)) {
+			c := f.containers[n]
+			if f.labelMatch(c.Config.Labels, q) {
+				out = append(out, map[string]any{"Id": c.ID, "Labels": c.Config.Labels})
+			}
+		}
+		writeJSON(w, 200, out)
+	case strings.HasPrefix(path, "/containers/"):
+		rest := strings.TrimPrefix(path, "/containers/")
+		name, op, _ := strings.Cut(rest, "/")
+		c := f.containers[name]
+		if c == nil {
+			fail(w, 404, "no such container")
+			return
+		}
+		f.container(w, r, c, op)
+	default:
+		fail(w, 500, "test: unhandled "+r.Method+" "+path)
+	}
+}
+
+func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeContainer, op string) {
+	switch op {
+	case "json":
+		var ci containerInfo
+		ci.ID, ci.Name = c.ID, "/"+c.Name
+		ci.State.Status, ci.State.Running, ci.State.ExitCode = c.Status, c.Status == "running", c.Exit
+		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
+		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory
+		b, _ := json.Marshal(ci)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		nets := map[string]any{}
+		for n, ip := range c.IPs {
+			nets[n] = map[string]string{"IPAddress": ip}
+		}
+		m["NetworkSettings"] = map[string]any{"Networks": nets}
+		writeJSON(w, 200, m)
+	case "start":
+		if c.Status == "running" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if f.failDMAHeap && slices.ContainsFunc(c.Config.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {
+			fail(w, 500, `error gathering device information while adding custom device "/dev/dma_heap/system": no such file or directory`)
+			return
+		}
+		if target, ok := strings.CutPrefix(c.Config.HostConfig.NetworkMode, "container:"); ok {
+			if t := f.containers[target]; t == nil || t.Status != "running" {
+				fail(w, 409, "cannot join network of a non running container")
+				return
+			}
+		}
+		if c.Config.Labels[labelRole] == roleHelper {
+			from, to := c.Config.HostConfig.Mounts[0].Source, c.Config.HostConfig.Mounts[1].Source
+			if slices.Contains(c.Config.Cmd, "-clean") {
+				f.content[to] = map[string]string{}
+			}
+			maps.Copy(f.content[to], f.content[from])
+			c.Status, c.Exit = "exited", f.copyStatus
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		c.Status = "running"
+		f.emit(c, "start")
+		w.WriteHeader(http.StatusNoContent)
+	case "restart":
+		c.Status = "running"
+		f.emit(c, "restart")
+		w.WriteHeader(http.StatusNoContent)
+	case "stop":
+		if c.Status != "running" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		c.Status, c.Exit = "exited", 137
+		f.emit(c, "die")
+		w.WriteHeader(http.StatusNoContent)
+	case "wait":
+		writeJSON(w, 200, map[string]int{"StatusCode": c.Exit})
+	case "update":
+		var b struct{ NanoCpus, Memory int64 }
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory = b.NanoCpus, b.Memory
+		writeJSON(w, 200, map[string]any{})
+	case "archive":
+		if r.Method != http.MethodPut {
+			fail(w, 500, "test: archive method")
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		c.Archive[r.URL.Query().Get("path")] = b
+		w.WriteHeader(http.StatusOK)
+	case "":
+		if r.Method != http.MethodDelete {
+			fail(w, 500, "test: container method")
+			return
+		}
+		if c.Status == "running" && r.URL.Query().Get("force") != "1" {
+			fail(w, 409, "running")
+			return
+		}
+		f.emit(c, "destroy")
+		delete(f.containers, c.Name)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		fail(w, 500, "test: unhandled container op "+op)
+	}
+}
+
+func (f *fakeEngine) events(w http.ResponseWriter, r *http.Request) {
+	ch := make(chan []byte, 64)
+	f.mu.Lock()
+	f.subs = append(f.subs, ch)
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusOK)
+	fl, _ := w.(http.Flusher)
+	if fl != nil {
+		fl.Flush()
+	}
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case b := <-ch:
+			_, _ = w.Write(append(b, '\n'))
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+	}
+}
+
+func untar(t *testing.T, b []byte) map[string]*tar.Header {
+	t.Helper()
+	out := map[string]*tar.Header{}
+	tr := tar.NewReader(bytes.NewReader(b))
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return out
+		}
+		data, _ := io.ReadAll(tr)
+		h.Linkname = string(data)
+		out[h.Name] = h
+	}
+}
+
+func startFake(t *testing.T) (*fakeEngine, *httptest.Server) {
+	t.Helper()
+	f := newFakeEngine()
+	hs := httptest.NewServer(f)
+	t.Cleanup(hs.Close)
+	return f, hs
+}

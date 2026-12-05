@@ -81,6 +81,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 
 	ag.Widgets = widgets.New(q, now)
 	widgets.Register(a.API, ag.Widgets)
+	if a.Surfaces.Home != nil {
+		a.Surfaces.Home.Add(ag.Widgets.Home())
+	}
 
 	post := func(ctx context.Context, sender, title, body string) error {
 		if a.Surfaces.Inbox == nil {
