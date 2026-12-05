@@ -7,6 +7,7 @@ import app from "./pending/app.json"
 import auth from "./pending/auth.json"
 import commands from "./pending/commands.json"
 import inbox from "./pending/inbox.json"
+import skillsp from "./pending/skillsp.json"
 import stash from "./pending/stash.json"
 import tasks from "./pending/tasks.json"
 import usage from "./pending/usage.json"
@@ -16,7 +17,19 @@ type Messages = Record<string, string>
 
 export const locale: string = meta.source
 
-const pending: Record<string, Messages> = { agentdata, agentp, app, auth, commands, inbox, stash, tasks, usage, wallet }
+const pending: Record<string, Messages> = {
+  agentdata,
+  agentp,
+  app,
+  auth,
+  commands,
+  inbox,
+  skillsp,
+  stash,
+  tasks,
+  usage,
+  wallet,
+}
 
 const messages: Messages = {}
 for (const [ns, file] of Object.entries(pending)) {
