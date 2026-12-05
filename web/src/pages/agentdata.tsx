@@ -1,5 +1,6 @@
 import {
   Button,
+  DataDropTarget,
   DatabaseStack,
   DatabaseStackGrid,
   DataGrid,
@@ -18,26 +19,46 @@ import {
   SqlConsole,
   SwitchRow,
   TableChips,
+  UploadDialog,
+  databaseAccept,
+  type DropZoneItem,
+  type Rejection,
 } from "@popcan/ui"
-import { Code, Database, Search, Sparkles, Trash2 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { Archive, Code, Database, DatabaseZap, Download, Search, Sparkles, Trash2 } from "lucide-react"
+import { useRef, useState, type ReactNode } from "react"
 import {
+  agentdataExec,
   agentdataOwners,
   agentdataPolicy,
   agentdataPolicySet,
   agentdataQuery,
   agentdataReset,
   agentdataRows,
+  agentdataSnapshot,
   agentdataTables,
   tasksList,
+  type FileInfo,
   type OwnerInfo,
   type Policy,
 } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
-import { bytes } from "../lib/format"
+import { bytes, dateTime } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { columnsOf, filterOwners, ownerKey, ownerName, resultColumns, toRows, type Group } from "./agentdata-model"
+import {
+  columnsOf,
+  filterOwners,
+  isDatabaseName,
+  MAX_UPLOAD_BYTES,
+  needsApproval,
+  ownerKey,
+  ownerName,
+  resultColumns,
+  toRows,
+  type Group,
+} from "./agentdata-model"
+import { downloadDatabase, uploadDatabase } from "./agentdata-upload"
 import { kitProps } from "../i18n/kit.gen"
 
 type View = "data" | "schema" | "sql"
@@ -48,20 +69,23 @@ const GROUPS: readonly { kind: Group; label: string }[] = [
   { kind: "task", label: "agent.data.group.tasks" },
   { kind: "skill", label: "agent.data.group.skills" },
   { kind: "agent", label: "agent.data.group.memory" },
+  { kind: "upload", label: "agentdata.group.uploads" },
 ]
 const tones: Record<Group, string> = {
   task: "bg-agent-soft text-agent",
   skill: "bg-warn-soft text-warn",
   agent: "bg-primary-soft text-primary",
+  upload: "bg-ok-soft text-ok",
 }
 const describe: Record<Group, string> = {
   task: "agent.data.owner.scriptTask",
   skill: "agent.data.owner.skill",
   agent: "agent.data.owner.memory",
+  upload: "agentdata.owner.upload",
 }
 
 function OwnerIcon({ kind }: { kind: Group }) {
-  const Icon = kind === "skill" ? Code : Sparkles
+  const Icon = kind === "skill" ? Code : kind === "upload" ? Database : Sparkles
   return (
     <span className={`squircle-strong grid size-5 place-items-center rounded-sm-plus ${tones[kind]}`}>
       <Icon className="size-3.5" />
@@ -70,6 +94,15 @@ function OwnerIcon({ kind }: { kind: Group }) {
 }
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+const uploadsName = () => t("agentdata.group.uploads")
+
+function uploadError(name: string, err: unknown): string {
+  if (err instanceof ApiError && err.status === 422) return t("agent.data.import.dropRejected", { name })
+  if (err instanceof ApiError && err.status === 403) return t("agentdata.import.refused", { name })
+  if (err instanceof ApiError && err.status === 413)
+    return t("agentdata.import.full", { name, files: 16, size: bytes(MAX_UPLOAD_BYTES) })
+  return t("agentdata.import.failed", { name })
+}
 
 function PolicyBox({ owner }: { owner: OwnerInfo }) {
   const key = ownerKey(owner)
@@ -116,9 +149,23 @@ function PolicyBox({ owner }: { owner: OwnerInfo }) {
   )
 }
 
-function Inspector({ owner, name, onReset }: { owner: OwnerInfo; name: string; onReset: () => void }) {
+function Inspector({
+  owner,
+  name,
+  file,
+  onReset,
+  onSnapshot,
+}: {
+  owner: OwnerInfo
+  name: string
+  file: FileInfo | undefined
+  onReset: () => void
+  onSnapshot: (file: FileInfo) => void
+}) {
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string>()
   const used = owner.size
   return (
     <div className="grid min-w-0 content-start">
@@ -126,6 +173,13 @@ function Inspector({ owner, name, onReset }: { owner: OwnerInfo; name: string; o
         <KeyValueList>
           <KeyValueRow label={t("agent.data.file.owner")} value={<span dir="auto">{name}</span>} />
           <KeyValueRow label={t("agentdata.kind")} value={t(describe[owner.owner.kind])} />
+          {file && (
+            <KeyValueRow
+              label={t("agent.data.file.lastWrite")}
+              value={file.modTime ? dateTime(file.modTime) : t("agentdata.never")}
+            />
+          )}
+          {file && <KeyValueRow label={t("agent.data.file.schemaVersion")} value={String(file.schemaVersion)} />}
         </KeyValueList>
       </InspectorGroup>
       <InspectorGroup title={t("agent.data.limits.title")}>
@@ -154,6 +208,41 @@ function Inspector({ owner, name, onReset }: { owner: OwnerInfo; name: string; o
       </InspectorGroup>
       <InspectorGroup>
         <div className="grid min-w-0 gap-1.5">
+          <div className="flex min-w-0 flex-wrap gap-1.5">
+            <Button
+              disabled={!file}
+              onClick={() => {
+                if (file) downloadDatabase(owner.owner.kind, owner.owner.id, file.name)
+              }}
+            >
+              <Download aria-hidden />
+              {t("agent.data.actions.export")}
+            </Button>
+            <Button
+              disabled={!file || busy}
+              onClick={() => {
+                if (!file) return
+                setBusy(true)
+                setError(undefined)
+                setNote(undefined)
+                agentdataSnapshot({ ...owner.owner, file: file.name })
+                  .then((f) => {
+                    setNote(t("agentdata.snapshot.done", { name: f.name }))
+                    onSnapshot(f)
+                  })
+                  .catch((err: unknown) => setError(errText(err)))
+                  .finally(() => setBusy(false))
+              }}
+            >
+              <Archive aria-hidden />
+              {t("agent.data.actions.snapshot")}
+            </Button>
+          </div>
+          {note && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {note}
+            </p>
+          )}
           <Button
             variant="danger-ghost"
             onClick={() => {
@@ -181,7 +270,7 @@ function Inspector({ owner, name, onReset }: { owner: OwnerInfo; name: string; o
   )
 }
 
-function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
+function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; onChanged: () => void }) {
   const [query, setQuery] = useState("")
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string>()
@@ -192,19 +281,39 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
     truncated: boolean
   }>()
   const [history, setHistory] = useState<string[]>([])
+  const [pending, setPending] = useState<string>()
+  const [changed, setChanged] = useState<number>()
+  const remember = (sql: string) => setHistory((h) => [sql, ...h.filter((x) => x !== sql)].slice(0, 20))
   const run = (sql: string) => {
     setRunning(true)
     setError(undefined)
+    setPending(undefined)
+    setChanged(undefined)
     const started = performance.now()
     agentdataQuery({ ...owner.owner, file }, { sql })
       .then((r) => {
         setResult({ names: r.columns, rows: toRows(r.rows), ms: performance.now() - started, truncated: r.truncated })
-        setHistory((h) => [sql, ...h.filter((x) => x !== sql)].slice(0, 20))
+        remember(sql)
       })
       .catch((err: unknown) => {
         setResult(undefined)
-        setError(errText(err))
+        if (needsApproval(err instanceof ApiError ? err.status : undefined)) setPending(sql)
+        else setError(errText(err))
       })
+      .finally(() => setRunning(false))
+  }
+  const approve = () => {
+    if (!pending) return
+    const sql = pending
+    setRunning(true)
+    setPending(undefined)
+    agentdataExec({ ...owner.owner, file }, { sql })
+      .then((r) => {
+        setChanged(r.rowsAffected)
+        remember(sql)
+        onChanged()
+      })
+      .catch((err: unknown) => setError(errText(err)))
       .finally(() => setRunning(false))
   }
   return (
@@ -216,7 +325,7 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
         onRun={run}
         running={running}
         error={error}
-        note={t("agentdata.sqlNote")}
+        note={t("agent.data.sql.note")}
         history={history}
         onHistorySelect={setQuery}
         maxQueryLength={100_000}
@@ -224,6 +333,22 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
           result ? { rowCount: result.rows.length, durationMs: result.ms, truncated: result.truncated } : undefined
         }
       />
+      {pending !== undefined && (
+        <div
+          role="alert"
+          className="squircle flex min-w-0 flex-wrap items-center gap-2.5 rounded-lg bg-warn-soft px-3 py-2 text-sm"
+        >
+          <span className="min-w-0 flex-1">{t("agentdata.approve.text")}</span>
+          <Button variant="primary" onClick={approve}>
+            {t("agentdata.approve.run")}
+          </Button>
+        </div>
+      )}
+      {changed !== undefined && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("agentdata.approve.done", { count: changed })}
+        </p>
+      )}
       {result && (
         <div className="squircle min-h-60 min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
           <DataGrid
@@ -240,7 +365,17 @@ function SqlView({ owner, file }: { owner: OwnerInfo; file: string }) {
   )
 }
 
-function Browser({ owner, file, view }: { owner: OwnerInfo; file: string; view: View }) {
+function Browser({
+  owner,
+  file,
+  view,
+  onChanged,
+}: {
+  owner: OwnerInfo
+  file: string
+  view: View
+  onChanged: () => void
+}) {
   const key = `${ownerKey(owner)}/${file}`
   const tables = useQuery(`agentdata-tables:${key}`, () => agentdataTables({ ...owner.owner, file }))
   const [picked, setPicked] = useState<string>()
@@ -252,7 +387,18 @@ function Browser({ owner, file, view }: { owner: OwnerInfo; file: string; view: 
       ? agentdataRows({ ...owner.owner, file, table: table.name, limit: PAGE, offset })
       : Promise.resolve(undefined),
   )
-  if (view === "sql") return <SqlView key={key} owner={owner} file={file} />
+  if (view === "sql")
+    return (
+      <SqlView
+        key={key}
+        owner={owner}
+        file={file}
+        onChanged={() => {
+          tables.reload()
+          onChanged()
+        }}
+      />
+    )
   if (tables.error && !tables.data) return <LoadError {...kitProps.loadError} onRetry={tables.reload} />
   if (list.length === 0)
     return <Empty icon={<Database />} title={tables.loading ? t("app.loading") : t("agentdata.noTables")} />
@@ -315,12 +461,76 @@ export default function AgentDataPage() {
   const [selected, setSelected] = useState<string>()
   const [file, setFile] = useState<string>()
   const [view, setView] = useState<View>("data")
+  const [uploads, setUploads] = useState<DropZoneItem[]>([])
+  const [importOpen, setImportOpen] = useState(false)
+  const [dropError, setDropError] = useState<string>()
+  const running = useRef(new Map<string, () => void>())
   const all = owners.data ?? []
   const owner = all.find((o) => ownerKey(o) === selected) ?? all[0]
   const fileName = owner?.files.find((f) => f.name === file)?.name ?? owner?.files[0]?.name
   const shown = filterOwners(all, query, tasks.data)
   const fileCount = all.reduce((n, o) => n + o.files.length, 0)
-  const name = owner ? ownerName(owner, tasks.data) : ""
+  const name = owner ? ownerName(owner, tasks.data, uploadsName()) : ""
+  const fileInfo = owner?.files.find((f) => f.name === fileName)
+  const patch = (id: string, next: Partial<DropZoneItem>) =>
+    setUploads((list) => list.map((it) => (it.id === id ? { ...it, ...next } : it)))
+  const upload = (accepted: File[], rejected: Rejection<File>[]) => {
+    const refused = rejected[0]?.file ?? accepted.find((f) => !isDatabaseName(f.name))
+    const files = accepted.filter((f) => isDatabaseName(f.name)).slice(0, 1)
+    setDropError(
+      refused && files.length === 0
+        ? isDatabaseName(refused.name)
+          ? t("agentdata.import.full", { name: refused.name, files: 16, size: bytes(MAX_UPLOAD_BYTES) })
+          : t("agent.data.import.dropRejected", { name: refused.name })
+        : undefined,
+    )
+    const first = files[0]
+    if (!first) return
+    const id = `${first.name}:${first.size}:${first.lastModified}`
+    setUploads([{ id, name: first.name, size: first.size, status: "uploading", progress: 0 }])
+    setImportOpen(true)
+    const job = uploadDatabase(first, (progress) => patch(id, { progress }))
+    running.current.set(id, job.abort)
+    job.done
+      .then((f) => {
+        patch(id, { status: "done", progress: 1 })
+        setSelected("upload/owner")
+        setFile(f.name)
+        owners.reload()
+      })
+      .catch((err: unknown) => {
+        const message = uploadError(first.name, err)
+        patch(id, { status: "error", progress: null, error: message })
+      })
+      .finally(() => running.current.delete(id))
+  }
+  const cancelUploads = () => {
+    for (const abort of running.current.values()) abort()
+    running.current.clear()
+    setUploads([])
+  }
+  const importButton = (
+    <UploadDialog
+      {...kitProps.uploadDialog}
+      open={importOpen}
+      onOpenChange={setImportOpen}
+      trigger={
+        <Button>
+          <DatabaseZap aria-hidden />
+          {t("agent.data.import.button")}
+        </Button>
+      }
+      destination={t("agent.data.import.destination")}
+      accept={databaseAccept}
+      maxFiles={1}
+      maxSize={MAX_UPLOAD_BYTES}
+      items={uploads}
+      labels={{ ...kitProps.uploadDialog.labels, title: t("agent.data.import.dialogTitle") }}
+      onUpload={upload}
+      onCancel={cancelUploads}
+      onDone={() => setUploads([])}
+    />
+  )
   let main: ReactNode
   if (owners.error && !owners.data) main = <LoadError {...kitProps.loadError} onRetry={owners.reload} />
   else if (!owner || !fileName)
@@ -329,6 +539,7 @@ export default function AgentDataPage() {
         icon={<Database />}
         title={owners.loading ? t("app.loading") : t("agentdata.empty.title")}
         description={t("agentdata.empty.description")}
+        action={importButton}
       />
     )
   else
@@ -346,6 +557,7 @@ export default function AgentDataPage() {
               {name}
             </span>
           </div>
+          {importButton}
           <SegmentedControl
             aria-label={t("agentdata.view")}
             value={view}
@@ -364,7 +576,13 @@ export default function AgentDataPage() {
             onValueChange={setFile}
           />
         )}
-        <Browser key={`${ownerKey(owner)}/${fileName}`} owner={owner} file={fileName} view={view} />
+        <Browser
+          key={`${ownerKey(owner)}/${fileName}`}
+          owner={owner}
+          file={fileName}
+          view={view}
+          onChanged={owners.reload}
+        />
       </>
     )
   return (
@@ -378,6 +596,11 @@ export default function AgentDataPage() {
             key={ownerKey(owner)}
             owner={owner}
             name={name}
+            file={fileInfo}
+            onSnapshot={(f) => {
+              setFile(f.name)
+              owners.reload()
+            }}
             onReset={() => {
               setSelected(undefined)
               owners.reload()
@@ -418,7 +641,7 @@ export default function AgentDataPage() {
                       <DatabaseStack
                         {...kitProps.databaseStack}
                         key={ownerKey(o)}
-                        name={ownerName(o, tasks.data)}
+                        name={ownerName(o, tasks.data, uploadsName())}
                         description={t(describe[o.owner.kind])}
                         icon={<OwnerIcon kind={o.owner.kind} />}
                         files={o.files.map((f) => ({ name: f.name, size: bytes(f.size) }))}
@@ -435,7 +658,18 @@ export default function AgentDataPage() {
             })}
           </div>
         </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{main}</div>
+        <DataDropTarget
+          {...kitProps.dataDropTarget}
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          title={t("agent.data.import.dropTitle")}
+          description={t("agent.data.import.dropDescription")}
+          maxSize={MAX_UPLOAD_BYTES}
+          error={dropError}
+          onDismissError={() => setDropError(undefined)}
+          onFiles={upload}
+        >
+          {main}
+        </DataDropTarget>
       </div>
     </PageShell>
   )

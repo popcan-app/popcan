@@ -799,6 +799,11 @@ export type Emoji = {
   name: string
 }
 
+export type ExecResult = {
+  lastInsertId: number
+  rowsAffected: number
+}
+
 export type Exit = {
   addresses: string[]
   dns: string[]
@@ -822,7 +827,9 @@ export type FileDiff = {
 }
 
 export type FileInfo = {
+  modTime: number
   name: string
+  schemaVersion: number
   size: number
 }
 
@@ -1532,7 +1539,7 @@ export type NumbersOverview = {
 
 export type Owner = {
   id: string
-  kind: "skill" | "task" | "agent"
+  kind: "skill" | "task" | "agent" | "upload"
 }
 
 export type OwnerInfo = {
@@ -1593,6 +1600,17 @@ export type Policy = {
 export type Preview = {
   cron: string
   next: number[]
+}
+
+export type Price = {
+  cacheRead: number
+  cacheWrite1h: number
+  cacheWrite5m: number
+  custom: boolean
+  input: number
+  model: string
+  name?: string
+  output: number
 }
 
 export type QueryBody = {
@@ -2129,6 +2147,7 @@ export type TrafficWindowOpenRequest = {
 
 export type UsageDay = {
   cached: number
+  cost: number
   day: string
   input: number
   model: string
@@ -2140,6 +2159,11 @@ export type UsageReport = {
   daily: UsageDay[]
   dailyBudget: number
   from: string
+  monthCost: number
+  monthFrom: string
+  monthlyBudget: number
+  prices: Price[]
+  pricesInvalid: boolean
   rows: UsageRow[]
   today: string
   tokensToday: number
@@ -2147,6 +2171,7 @@ export type UsageReport = {
 
 export type UsageRow = {
   cached: number
+  cost: number
   failed: number
   input: number
   kind: "model" | "task" | "chat" | "skill" | "client" | "device"
@@ -2154,8 +2179,10 @@ export type UsageRow = {
   model?: string
   output: number
   requests: number
+  saved: number
   seconds: number
   subject: string
+  written: number
 }
 
 export type Waiter = {
@@ -2322,39 +2349,59 @@ export function agentStatus(options?: RequestOptions): Promise<AgentStatus> {
   return request<AgentStatus>("GET", `/api/v1/agent/status`, undefined, undefined, options)
 }
 
+/** Run a statement that changes data or schema, approved by the owner */
+export function agentdataExec(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<ExecResult> {
+  return request<ExecResult>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/exec`, undefined, body, options)
+}
+
+/** Download a consistent copy of a data file */
+export function agentdataExport(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/export`, undefined, undefined, options)
+}
+
 /** Owners of agent data with their files and sizes */
 export function agentdataOwners(options?: RequestOptions): Promise<OwnerInfo[]> {
   return request<OwnerInfo[]>("GET", `/api/v1/agentdata`, undefined, undefined, options)
 }
 
 /** Who may write and change the schema of an owner's data */
-export function agentdataPolicy(params: { kind: "skill" | "task" | "agent"; id: string }, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicy(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, undefined, options)
 }
 
 /** Change the data policy of an owner */
-export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
+export function agentdataPolicySet(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, body: Policy, options?: RequestOptions): Promise<Policy> {
   return request<Policy>("PUT", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/policy`, undefined, body, options)
 }
 
 /** Run a read-only SQL statement */
-export function agentdataQuery(params: { kind: "skill" | "task" | "agent"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
+export function agentdataQuery(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, body: QueryBody, options?: RequestOptions): Promise<Result> {
   return request<Result>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/query`, undefined, body, options)
 }
 
 /** Delete every data file of an owner */
-export function agentdataReset(params: { kind: "skill" | "task" | "agent"; id: string }, options?: RequestOptions): Promise<void> {
+export function agentdataReset(params: { kind: "skill" | "task" | "agent" | "upload"; id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** A page of rows of one table */
-export function agentdataRows(params: { kind: "skill" | "task" | "agent"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
+export function agentdataRows(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
   return request<Result>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables/${encodeURIComponent(String(params.table))}/rows`, { "limit": params.limit, "offset": params.offset }, undefined, options)
 }
 
+/** Save a consistent copy of a data file next to it */
+export function agentdataSnapshot(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<FileInfo> {
+  return request<FileInfo>("POST", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/snapshot`, undefined, undefined, options)
+}
+
 /** Tables of one data file with columns, indexes and row counts */
-export function agentdataTables(params: { kind: "skill" | "task" | "agent"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
+export function agentdataTables(params: { kind: "skill" | "task" | "agent" | "upload"; id: string; file: string }, options?: RequestOptions): Promise<Table[]> {
   return request<Table[]>("GET", `/api/v1/agentdata/${encodeURIComponent(String(params.kind))}/${encodeURIComponent(String(params.id))}/files/${encodeURIComponent(String(params.file))}/tables`, undefined, undefined, options)
+}
+
+/** Add an SQLite database; the body is the raw file and Content-Length is required */
+export function agentdataUpload(params: { name?: string } = {}, options?: RequestOptions): Promise<FileInfo> {
+  return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
 /** The whole audit log as JSON lines, with a signed trailer */

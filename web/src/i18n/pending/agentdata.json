@@ -4,7 +4,6 @@
   "cap": "cap {size}",
   "resetConfirm": "Delete every file",
   "resetHint": "Click again to delete these databases. This cannot be undone.",
-  "sqlNote": "Read-only. Statements that write or change the schema are refused.",
   "result": "Query result",
   "noRows": "No rows",
   "noTables": "No tables yet",
@@ -17,5 +16,15 @@
   "files": "Database files",
   "fileCount": "{count, plural, one {# file} other {# files}}",
   "empty.title": "No agent data yet",
-  "empty.description": "Skills, tasks and the built-in agent create databases here when they store something."
+  "empty.description": "Skills, tasks and the built-in agent create databases here when they store something.",
+  "group.uploads": "Added by you",
+  "owner.upload": "Uploaded database",
+  "approve.text": "This statement changes the database. Run it only if you meant to.",
+  "approve.run": "Run with writes",
+  "approve.done": "{count, plural, one {# row changed} other {# rows changed}}",
+  "import.failed": "{name} could not be added.",
+  "import.full": "{name} does not fit: the limit is {files} files and {size} per owner.",
+  "import.refused": "{name} has triggers or virtual tables, which Popcan does not accept.",
+  "snapshot.done": "Saved as {name}",
+  "never": "Never"
 }

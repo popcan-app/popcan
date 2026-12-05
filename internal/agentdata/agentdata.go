@@ -3,8 +3,10 @@ package agentdata
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -37,7 +39,6 @@ const (
 	MaxSQLBytes    = 100_000
 	MaxOpen        = 32
 	StmtTimeout    = 5 * time.Second
-	pageCount      = MaxOwnerBytes / 4096
 )
 
 type Mode int32
@@ -46,10 +47,11 @@ const (
 	ModeRead Mode = iota
 	ModeWrite
 	ModeData
+	modeCopy
 )
 
 type Owner struct {
-	Kind string `json:"kind" enum:"skill,task,agent"`
+	Kind string `json:"kind" enum:"skill,task,agent,upload"`
 	ID   string `json:"id"`
 }
 
@@ -65,7 +67,7 @@ func ParseOwner(s string) (Owner, error) {
 }
 
 func (o Owner) Valid() bool {
-	if o.Kind != "skill" && o.Kind != "task" && o.Kind != "agent" {
+	if o.Kind != "skill" && o.Kind != "task" && o.Kind != "agent" && o.Kind != "upload" {
 		return false
 	}
 	return validName(o.ID, 64, "abcdefghijklmnopqrstuvwxyz0123456789-_")
@@ -126,6 +128,9 @@ func (s *Store) path(o Owner, file string) string {
 func authorizer(c *conn) sqlite.AuthorizerFn {
 	return func(action sqlite.AuthorizerActionCode, arg1, _, _, _ string) sqlite.AuthorizerReturnCode {
 		mode := Mode(c.mode.Load())
+		if mode == modeCopy {
+			return sqlite.AuthorizerOK
+		}
 		switch action {
 		case sqlite.AuthSelect, sqlite.AuthRead, sqlite.AuthRecursive:
 			return sqlite.AuthorizerOK
@@ -191,7 +196,7 @@ func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*c
 		_ = s.open[oldest].close()
 		delete(s.open, oldest)
 	}
-	dsn := "file:" + p + fmt.Sprintf("?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=max_page_count(%d)&_pragma=trusted_schema(0)", pageCount)
+	dsn := "file:" + p + fmt.Sprintf("?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=max_page_count(%d)&_pragma=trusted_schema(0)", maxPages(p))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, ErrFailed
@@ -387,8 +392,10 @@ func cell(v any, total int) (any, int) {
 }
 
 type FileInfo struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name          string `json:"name"`
+	Size          int64  `json:"size"`
+	ModTime       int64  `json:"modTime"`
+	SchemaVersion int64  `json:"schemaVersion"`
 }
 
 type OwnerInfo struct {
@@ -411,13 +418,7 @@ func (s *Store) files(o Owner) ([]FileInfo, error) {
 		if !ok || !ValidFile(name) || !e.Type().IsRegular() {
 			continue
 		}
-		size := int64(0)
-		for _, suffix := range []string{".db", ".db-wal"} {
-			if st, err := os.Stat(filepath.Join(s.dir, o.Kind, o.ID, name+suffix)); err == nil {
-				size += st.Size()
-			}
-		}
-		out = append(out, FileInfo{Name: name, Size: size})
+		out = append(out, s.fileInfo(o, name))
 	}
 	slices.SortFunc(out, func(a, b FileInfo) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
@@ -434,7 +435,7 @@ func (s *Store) Size(o Owner) (int64, error) {
 
 func (s *Store) Owners() ([]OwnerInfo, error) {
 	out := []OwnerInfo{}
-	for _, kind := range []string{"agent", "skill", "task"} {
+	for _, kind := range []string{"agent", "skill", "task", "upload"} {
 		entries, err := os.ReadDir(filepath.Join(s.dir, kind))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -484,4 +485,21 @@ func (s *Store) Reset(o Owner) error {
 		return ErrFailed
 	}
 	return nil
+}
+
+func maxPages(path string) int {
+	page := 4096
+	if f, err := os.Open(path); err == nil {
+		h := make([]byte, headerSize)
+		if _, err := io.ReadFull(f, h); err == nil && string(h[:16]) == sqliteMagic {
+			switch v := int(binary.BigEndian.Uint16(h[16:18])); {
+			case v == 1:
+				page = 65536
+			case v >= 512 && v&(v-1) == 0:
+				page = v
+			}
+		}
+		_ = f.Close()
+	}
+	return MaxOwnerBytes / page
 }

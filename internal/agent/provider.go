@@ -53,6 +53,7 @@ type Request struct {
 	Messages  []Message
 	Tools     []ToolDef
 	MaxTokens int
+	CacheTTL  string
 }
 
 type Usage struct {
