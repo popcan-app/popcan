@@ -15,7 +15,7 @@ import (
 type ops struct{ n int }
 
 func (o *ops) CreateDisplay(context.Context, string) (int, error) { o.n++; return o.n, nil }
-func (o *ops) RemoveDisplay(context.Context, string, int) error  { return nil }
+func (o *ops) RemoveDisplay(context.Context, string, int) error   { return nil }
 
 func TestSlotsAPI(t *testing.T) {
 	e := apitest.New(t)

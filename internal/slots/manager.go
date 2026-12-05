@@ -73,8 +73,8 @@ type Handle struct {
 	lease  Lease
 }
 
-func (h *Handle) Display() int  { return h.lease.Display }
-func (h *Handle) ID() string    { return h.lease.ID }
+func (h *Handle) Display() int   { return h.lease.Display }
+func (h *Handle) ID() string     { return h.lease.ID }
 func (h *Handle) Device() string { return h.device }
 
 func (h *Handle) Check() error {
