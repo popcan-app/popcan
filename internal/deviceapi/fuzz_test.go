@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
@@ -88,5 +89,42 @@ func FuzzUploadReplyStream(f *testing.F) {
 			io.Writer
 		}{bufio.NewReader(bytes.NewReader(data)), io.Discard}
 		_, _ = deviceapi.Upload(t.Context(), conn, deviceapi.UploadHeader{ID: "a", Size: 3}, bytes.NewReader([]byte("abc")))
+	})
+}
+
+func FuzzDecodeWeb(f *testing.F) {
+	f.Add([]byte(`{"pages":[{"page":"chrome_devtools_remote/AB","kind":"chromium","title":"t","url":"https://a.example.com/","display":0}],"unreachable":["x"]}`))
+	f.Add([]byte(`{"page":"p/1","format":"markdown","content":"# t","links":[{"url":"u","text":"t"}],"images":[{"alt":"a"}]}`))
+	f.Add([]byte(`{"forms":[{"fields":[{"tag":"input","options":[{"value":"v","text":"t"}]}]}]}`))
+	f.Add([]byte(`{"entries":[{"time":1,"level":"I","tag":"t","message":"m","buffer":"main"}]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if p, err := deviceapi.DecodeWebPages(data); err == nil {
+			for _, x := range p.Pages {
+				if !deviceapi.ValidPageID(x.Page) || len(x.Title) > 4096 || len(x.URL) > 8192 {
+					t.Fatal("page caps")
+				}
+			}
+			if len(p.Pages) > 256 || len(p.Unreachable) > 64 {
+				t.Fatal("list caps")
+			}
+		}
+		if s, err := deviceapi.DecodeWebSnapshot(data, 1024); err == nil {
+			if len(s.Content) > 1024 || len(s.Links) > 2000 || len(s.Images) > 2000 || !utf8.ValidString(s.Content) {
+				t.Fatal("snapshot caps")
+			}
+		}
+		if fs, err := deviceapi.DecodeWebForms(data); err == nil && len(fs.Forms) > 200 {
+			t.Fatal("form caps")
+		}
+		if l, err := deviceapi.DecodeLogs(data, 100); err == nil {
+			if len(l.Entries) > 100 {
+				t.Fatal("log caps")
+			}
+			for _, e := range l.Entries {
+				if len(e.Message) > 4096 || len(e.Tag) > 128 || len(e.Level) != 1 {
+					t.Fatal("entry caps")
+				}
+			}
+		}
 	})
 }

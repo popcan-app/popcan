@@ -25,6 +25,7 @@ import (
 type Agents struct {
 	Devices        agenttools.Devices
 	WebContent     agenttools.WebContent
+	Logs           agenttools.Logs
 	SandboxBackend sandbox.Backend
 
 	Skills  *skills.Service
@@ -147,7 +148,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		sb = sandbox.New(ag.SandboxBackend, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "sandbox.enabled") }, now)
 	}
 	ag.Box, err = toolbox.Default(toolbox.Deps{
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb,
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)
 		},

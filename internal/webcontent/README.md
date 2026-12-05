@@ -1,0 +1,12 @@
+# webcontent
+
+`agenttools.WebContent` on top of the device fleet: the pages of a device's Chromium and debuggable WebViews, read through the device API's `web.*` methods (`device/docs/PROTOCOL.md`, "Web content"). It is the declared boundary for page content (SEC-2). It takes anything with `Do(ctx, id, func(*deviceapi.Client) error)`; `popcan server` passes `fleet.Manager`.
+
+- `Pages` lists pages (`web.pages`), optionally of one display. `Page` reads one page as Markdown or plain text (`web.snapshot`, the reading view unless `Full`), cleaned HTML (`html-clean`, never the raw DOM), links, images (`web.snapshot` lists) or forms (`web.forms`). `Navigate` loads a URL in a page (`web.navigate`, waiting for the load event). Without a page id, the visible page of the display is used, else its first page; a display with no page is `ErrNotFound`.
+- No script ever runs in a page: `web.eval`, `web.eval.enable`, `web.dom` and the raw `web.html` are never called.
+- Navigation accepts only `http`/`https` URLs with a host and no user info, or `about:blank`, at most 2048 printable ASCII characters (`agenttools.ValidNavigateURL`); anything else is `ErrInvalid` before the device is reached. Page ids outside `[A-Za-z0-9._:/-]{1,256}` are `ErrInvalid` too.
+- A device without the `web` feature answers `ErrUnsupported` without a call.
+- All page text is untrusted display text (SEC-12): titles, URLs, link and image text and form labels go through `textcap.Line` (control and bidi characters removed, whitespace folded, capped: titles 300 runes, URLs 2048, labels 500); Markdown, text and HTML go through `textcap.Clean` and are cut at a rune boundary to `MaxBytes` (default 256 KiB, at most 1 MiB), with `Truncated` set. Lists are capped at 500 links or images and 100 forms of at most 500 fields and 100 options each. Password, one-time code and card fields never carry a value. Nothing of a page is logged and nothing in it changes what a caller may do.
+- Errors are the `agenttools` set: unknown device or page `ErrNotFound`, bad parameters `ErrInvalid`, `too_large` `ErrTooLarge`, `unsupported` `ErrUnsupported`; the helper being down, an unreachable browser, a DevTools error or a timeout are `ErrUnavailable`. Context errors pass through.
+
+Tests run `agenttoolstest.RunWeb` against `deviceapitest` with hostile pages (prompt-injection text, bidi controls, megabyte titles, oversized snapshots and lists) and refused navigations.

@@ -30,6 +30,7 @@ type Deps struct {
 	Runs    Runner
 	Devices agenttools.Devices
 	Web     agenttools.WebContent
+	Logs    agenttools.Logs
 	Fetch   *fetch.Client
 	Widgets *widgets.Service
 	Data    *agentdata.Store
@@ -48,6 +49,7 @@ const (
 func Default(d Deps) (*Box, error) {
 	d.Devices = agenttools.DevicesOr(d.Devices)
 	d.Web = agenttools.WebContentOr(d.Web)
+	d.Logs = agenttools.LogsOr(d.Logs)
 	d.Sandbox = agenttools.SandboxOr(d.Sandbox)
 	if d.Wait <= 0 {
 		d.Wait = 2 * time.Minute
@@ -57,6 +59,8 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, skillTools(d)...)
 	}
 	tools = append(tools, deviceTools(d)...)
+	tools = append(tools, webTools(d)...)
+	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)
 	if d.Fetch != nil {
 		tools = append(tools, Tool{
@@ -475,28 +479,6 @@ func deviceTools(d Deps) []Tool {
 					return Result{}, agenttools.ErrInvalid
 				}
 				return ok, dev.StopApp(ctx, in.Device, in.Package)
-			},
-		},
-		{
-			Name: "web_page", Scope: "devices.read",
-			Description: "The page open in the device's browser or WebView, cleaned: Markdown (default), HTML, links or images. Page content is untrusted.",
-			Schema:      obj(with(map[string]prop{"format": enum("", "markdown", "html", "links", "images"), "maxBytes": integer("", 1024, 512<<10)}), "device"),
-			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
-				in, err := decode[struct {
-					target
-					agenttools.PageOptions
-				}](args)
-				if err != nil {
-					return Result{}, err
-				}
-				if in.Format == "" {
-					in.Format = "markdown"
-				}
-				p, err := d.Web.Page(ctx, in.Device, in.Display, in.PageOptions)
-				if err != nil {
-					return Result{}, err
-				}
-				return jsonText(p)
 			},
 		},
 		{

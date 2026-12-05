@@ -2,6 +2,7 @@ package agenttools_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -41,5 +42,48 @@ func FuzzValidPackage(f *testing.F) {
 			t.Fatal("long package accepted")
 		}
 		_ = agenttools.ValidDeviceID(s)
+	})
+}
+
+func TestUnwiredWebAndLogs(t *testing.T) {
+	w := agenttools.WebContentOr(nil)
+	if _, err := w.Pages(t.Context(), "a", nil); !errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := w.Navigate(t.Context(), "a", 0, "", "https://a.example.com/"); !errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := agenttools.LogsOr(nil).Read(t.Context(), "a", agenttools.LogQuery{}); !errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+func TestValidNavigateURL(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://shop.example.com/a?b=c#d": true, "http://example.org": true, "HTTPS://example.net/": true, "about:blank": true,
+		"javascript:alert(1)": false, "JavaScript:alert(1)": false, "file:///etc/passwd": false, "data:text/html,<b>x</b>": false,
+		"intent://scan#Intent;scheme=zxing;end": false, "chrome://settings": false, "content://media/external": false,
+		"about:config": false, "ftp://example.com/": false, "https:example.com": false, "https:///path": false, "//example.com/": false,
+		"https://user:pw@example.com/": false, "https://example.com/\r\nx": false, "https://example.com/ a": false,
+		"https://exa\u202emple.com/": false, "https://example.com\\@evil.example/": false, " https://example.com/": false,
+		"https://example.com/" + strings.Repeat("a", 2048): false, "": false, "blob:https://example.com/x": false, "view-source:https://example.com/": false,
+	} {
+		if agenttools.ValidNavigateURL(in) != want {
+			t.Errorf("%q", in)
+		}
+	}
+}
+
+func FuzzValidNavigateURL(f *testing.F) {
+	f.Add("https://example.com/")
+	f.Add("javascript:alert(1)")
+	f.Fuzz(func(t *testing.T, s string) {
+		if !agenttools.ValidNavigateURL(s) {
+			return
+		}
+		l := strings.ToLower(s)
+		if s != "about:blank" && !strings.HasPrefix(l, "http://") && !strings.HasPrefix(l, "https://") {
+			t.Fatalf("accepted %q", s)
+		}
 	})
 }

@@ -96,8 +96,10 @@ type Devices interface {
 }
 
 type PageOptions struct {
-	Format   string `json:"format" enum:"markdown,html,links,images"`
+	Page     string `json:"page,omitempty"`
+	Format   string `json:"format" enum:"markdown,text,html,links,images,forms"`
 	MaxBytes int    `json:"maxBytes,omitempty"`
+	Full     bool   `json:"full,omitempty"`
 }
 
 type Link struct {
@@ -110,17 +112,86 @@ type ImageRef struct {
 	Alt string `json:"alt"`
 }
 
+type FormField struct {
+	Tag          string   `json:"tag"`
+	Type         string   `json:"type,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	Label        string   `json:"label,omitempty"`
+	Placeholder  string   `json:"placeholder,omitempty"`
+	Value        string   `json:"value,omitempty"`
+	ValueOmitted bool     `json:"valueOmitted,omitempty"`
+	Checked      bool     `json:"checked,omitempty"`
+	Required     bool     `json:"required,omitempty"`
+	Disabled     bool     `json:"disabled,omitempty"`
+	Options      []string `json:"options,omitempty"`
+	Visible      bool     `json:"visible"`
+}
+
+type Form struct {
+	Action string      `json:"action,omitempty"`
+	Method string      `json:"method,omitempty"`
+	Name   string      `json:"name,omitempty"`
+	Fields []FormField `json:"fields"`
+}
+
 type Page struct {
-	URL      string     `json:"url"`
-	Title    string     `json:"title"`
-	HTML     string     `json:"html,omitempty"`
-	Markdown string     `json:"markdown,omitempty"`
-	Links    []Link     `json:"links,omitempty"`
-	Images   []ImageRef `json:"images,omitempty"`
+	ID        string     `json:"id,omitempty"`
+	URL       string     `json:"url"`
+	Title     string     `json:"title"`
+	HTML      string     `json:"html,omitempty"`
+	Markdown  string     `json:"markdown,omitempty"`
+	Text      string     `json:"text,omitempty"`
+	Links     []Link     `json:"links,omitempty"`
+	Images    []ImageRef `json:"images,omitempty"`
+	Forms     []Form     `json:"forms,omitempty"`
+	Truncated bool       `json:"truncated,omitempty"`
+}
+
+type WebPage struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Package string `json:"package,omitempty"`
+	Display *int   `json:"display,omitempty"`
+	Visible bool   `json:"visible"`
+}
+
+type Navigation struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Loaded bool   `json:"loaded"`
 }
 
 type WebContent interface {
+	Pages(ctx context.Context, deviceID string, display *int) ([]WebPage, error)
 	Page(ctx context.Context, deviceID string, display int, opts PageOptions) (Page, error)
+	Navigate(ctx context.Context, deviceID string, display int, page, url string) (Navigation, error)
+}
+
+type LogQuery struct {
+	Package string   `json:"package,omitempty"`
+	Level   string   `json:"level,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+	Since   int64    `json:"since,omitempty"`
+	Max     int      `json:"max,omitempty"`
+}
+
+type LogEntry struct {
+	Time    int64  `json:"time"`
+	PID     int    `json:"pid"`
+	Level   string `json:"level"`
+	Tag     string `json:"tag"`
+	Message string `json:"message"`
+}
+
+type LogResult struct {
+	Entries   []LogEntry `json:"entries"`
+	Truncated bool       `json:"truncated"`
+}
+
+type Logs interface {
+	Read(ctx context.Context, deviceID string, q LogQuery) (LogResult, error)
 }
 
 type File struct {
