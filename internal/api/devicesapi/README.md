@@ -20,6 +20,22 @@ HTTP operations for devices, under `/api/v1/devices`. Reads need the scope `devi
 
 The server polls `display.screenshot` at that rate and sends each frame as a binary JPEG message. A text message `{"type":"size","width","height"}` precedes the first frame and every size change; the width and height are display pixels, the coordinates input uses. The client sends text messages: `{"type":"tap","x","y"}`, `{"type":"swipe","x","y","x2","y2","ms"}`, `{"type":"key","code","meta"}`, `{"type":"text","text"}`, `{"type":"touch","touch":[...]}`; each is decoded by `DecodeInput` with caps (coordinates 0–100000, 64 touch events, 10 pointers, 64 KiB text) and a bad one answers `{"type":"error","code":"bad_input"}` without closing. A display the device cannot capture ends the stream with `{"type":"error","code":"unsupported"}`. At most 4 streams run at once; each holds one pooled device connection.
 
+## Video stream
+
+`GET /api/v1/devices/{id}/displays/{display}/video` is a WebSocket carrying the device's H.264 screen stream (`@popcan.screen`), authenticated and limited like the display stream (the two share the 4-stream cap). Query: `maxSize` 0–4096 (default 1280), `maxFps` 1–60 (default 30), `bitRate` 100000–20000000 (default 4000000); keyframes every 10 s.
+
+A device without the `screen` feature, or a display it refuses to mirror, ends the stream with `{"type":"error","code":"unsupported"}`; clients then use the display stream above. Otherwise the server sends two text messages, `{"type":"video","width","height","codec":"h264"}` (the encoded size from the device) and `{"type":"size","width","height"}` (display pixels, the coordinates input uses), then one binary message per access unit:
+
+| Bytes |                                                                                                                                                                                                                  |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | flags: bit 0 set for a keyframe; a keyframe always starts with SPS and PPS (the server prepends the last ones the device sent when an IDR comes without them), so a decoder can start or restart at any keyframe |
+| 1–8   | timestamp, microseconds since the stream opened, big-endian unsigned                                                                                                                                             |
+| 9–    | the access unit, H.264 Annex B with 4-byte start codes, Constrained Baseline                                                                                                                                     |
+
+A new `size` message follows when a new SPS arrives and the display's size changed (rotation, resize); sizes inside the video come from the SPS. A still screen sends almost nothing and a fresh virtual display may send nothing at all: silence is not a stall. Input messages are those of the display stream, plus `{"type":"keyframe"}`, forwarded to the device as `{"keyframe":true}` at most every 250 ms. The stream ends with `{"type":"error","code"}`: `not_found`, `busy`, `failed`, `disconnected` or `ended` (the display went away).
+
+Memory per connection is bounded: one access unit at most 4 MiB (`deviceapi.Splitter`), and the outgoing queue at most 16 units and 8 MiB. When a client reads too slowly, or the splitter reports a gap, the server drops units until the next keyframe and asks the device for one, instead of buffering.
+
 ## Errors
 
 Device error codes map to statuses: `not_found` 404, `bad_params` 400, `unsupported` 501, `busy` and install conflicts 409, `not_ready` 503, `timeout` 504, anything else 502. A stopped device answers 409, a full pool 503. Error bodies carry codes, never device content.

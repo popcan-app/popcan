@@ -129,6 +129,7 @@ function Screen({ stream, label }: { stream: DeviceStream; label: string }) {
         stream.send(input)
       }}
     >
+      {stream.mode === "video" ? <canvas ref={stream.canvas} className="size-full object-contain" /> : null}
       {stream.frame ? <img src={stream.frame} alt="" draggable={false} className="size-full object-contain" /> : null}
     </div>
   )
@@ -417,7 +418,7 @@ export default function DevicesPage({ match }: RouteProps) {
     device && live ? devicesDisplaysList({ id: device.id }) : Promise.resolve([]),
   )
   const display = pickDisplay(displays.data, chosenDisplay)
-  const stream = useDeviceStream(device?.id, display, live)
+  const stream = useDeviceStream(device?.id, display, live, device?.features.includes("screen") ?? false)
   const act = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)

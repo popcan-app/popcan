@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test"
-import { gesture, keyInput, parseNotice, toDevice } from "./device-stream"
+import { gesture, keyInput, parseNotice, pickMode, streamPath, toDevice } from "./device-stream"
+
+test("pickMode uses H.264 only with the screen feature and WebCodecs, and falls back", () => {
+  expect(pickMode(true, true, false)).toBe("video")
+  expect(pickMode(false, true, false)).toBe("jpeg")
+  expect(pickMode(true, false, false)).toBe("jpeg")
+  expect(pickMode(true, true, true)).toBe("jpeg")
+})
+
+test("streamPath picks the endpoint and escapes the device id", () => {
+  expect(streamPath("pixel1", 0, "video", 8)).toBe("/api/v1/devices/pixel1/displays/0/video")
+  expect(streamPath("a/b", 2, "jpeg", 8)).toBe("/api/v1/devices/a%2Fb/displays/2/stream?fps=8")
+})
 
 test("toDevice maps letterboxed clicks to display pixels", () => {
   const size = { width: 1080, height: 2400 }
