@@ -26,8 +26,10 @@ var wordsTxt string
 
 var wordList = sync.OnceValue(func() []string { return strings.Fields(wordsTxt) })
 
-const letters = "abcdefghijklmnopqrstuvwxyz"
-const suffixChars = "abcdefghijklmnopqrstuvwxyz0123456789"
+const (
+	letters     = "abcdefghijklmnopqrstuvwxyz"
+	suffixChars = "abcdefghijklmnopqrstuvwxyz0123456789"
+)
 
 func pick(r io.Reader, n int) (int, error) {
 	if n <= 0 || n > 256 {
@@ -135,13 +137,13 @@ func validHost(h string) bool {
 	if _, err := netip.ParseAddr(h); err == nil {
 		return false
 	}
-	for _, label := range strings.Split(h, ".") {
+	for label := range strings.SplitSeq(h, ".") {
 		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
 		for i := 0; i < len(label); i++ {
 			c := label[i]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
 				return false
 			}
 		}
@@ -204,11 +206,11 @@ func SameSite(senderDomain, siteDomain string) bool {
 }
 
 func Domain(addr string) string {
-	at := strings.LastIndexByte(addr, '@')
-	if at < 0 {
+	_, after, ok := strings.CutLast(addr, "@")
+	if !ok {
 		return ""
 	}
-	return strings.ToLower(addr[at+1:])
+	return strings.ToLower(after)
 }
 
 func ParseDomains(s string) []string {
@@ -232,7 +234,7 @@ func ValidLocal(local string) bool {
 	}
 	for i := 0; i < len(local); i++ {
 		c := local[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '_') {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '.' && c != '-' && c != '_' {
 			return false
 		}
 	}

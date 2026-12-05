@@ -89,7 +89,7 @@ func newFull(t *testing.T, st *store.Store, cfg map[string]string) fullEnv {
 		Store: st, Secrets: sec, Fetcher: f, Lister: f, Watcher: f, Sender: smtp.New(smtp.Options{Timeout: 5 * time.Second}),
 		Images: imgs, Config: c, Approve: apr.approve, Now: func() time.Time { return clock },
 	})
-	return fullEnv{env: env{svc: svc, sec: sec, st: st}, cfg: c, imgs: imgs, apr: apr}
+	return fullEnv{svc: svc, sec: sec, st: st, cfg: c, imgs: imgs, apr: apr}
 }
 
 func mailTo(id, from, to, subject, body string) []byte {
@@ -372,8 +372,10 @@ func TestAgentSend(t *testing.T) {
 	a.Owner()
 	ctx := context.Background()
 	smtpSrv, outbox := mailboxtest.SMTPServer(t, "alex", "secret")
-	acc, err := e.svc.Create(ctx, MailAccountInput{Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
-		SMTP: &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret"})
+	acc, err := e.svc.Create(ctx, MailAccountInput{
+		Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
+		SMTP: &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,10 +476,12 @@ func TestFoldersIdentityAndSendAs(t *testing.T) {
 	add("INBOX", mailboxtest.Message(1))
 	add("Sent", mailboxtest.Message(2))
 	add("Work", mailboxtest.Message(3))
-	acc, err := e.svc.Create(ctx, MailAccountInput{Name: "P", Address: "alex@example.com", Kind: KindIMAP,
+	acc, err := e.svc.Create(ctx, MailAccountInput{
+		Name: "P", Address: "alex@example.com", Kind: KindIMAP,
 		IMAP:     &MailServerConfig{Host: imapSrv.Host, Port: imapSrv.Port, Security: "none", Username: "alex"},
 		SMTP:     &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"},
-		Password: "secret"})
+		Password: "secret",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,8 +619,10 @@ func TestNewProvidersThroughHooks(t *testing.T) {
 func TestPushSyncsOnNewMail(t *testing.T) {
 	e := newFull(t, nil, map[string]string{KeyCheckEvery: CheckPush})
 	imapSrv, add := mailboxtest.IMAPServer(t, "alex", "secret")
-	acc, err := e.svc.Create(context.Background(), MailAccountInput{Name: "P", Address: "alex@example.com", Kind: KindIMAP,
-		IMAP: &MailServerConfig{Host: imapSrv.Host, Port: imapSrv.Port, Security: "none", Username: "alex"}, Password: "secret"})
+	acc, err := e.svc.Create(context.Background(), MailAccountInput{
+		Name: "P", Address: "alex@example.com", Kind: KindIMAP,
+		IMAP: &MailServerConfig{Host: imapSrv.Host, Port: imapSrv.Port, Security: "none", Username: "alex"}, Password: "secret",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

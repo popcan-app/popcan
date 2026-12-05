@@ -1,22 +1,25 @@
-import type { MailAccount, MailAccountInput, MailMessage, MailMessageSummary } from "../api/api.gen"
+import type { Code, MailAccount, MailAccountInput, MailAlias, MailMessage, MailMessageSummary } from "../api/api.gen"
 
 export type Box =
   | { kind: "all" }
   | { kind: "account"; id: string }
   | { kind: "folder"; folder: "archive" | "sent" | "trash" }
   | { kind: "codes" }
+  | { kind: "alias"; id: string }
 
 export const folderBoxes = ["archive", "sent", "trash"] as const
 
 export function boxId(b: Box): string {
   if (b.kind === "account") return `acc:${b.id}`
   if (b.kind === "folder") return `f:${b.folder}`
+  if (b.kind === "alias") return `al:${b.id}`
   return b.kind
 }
 
 export function parseBox(id: string): Box {
   if (id === "codes") return { kind: "codes" }
   if (id.startsWith("acc:") && id.length > 4) return { kind: "account", id: id.slice(4) }
+  if (id.startsWith("al:") && id.length > 3) return { kind: "alias", id: id.slice(3) }
   const f = id.slice(2)
   if (id.startsWith("f:") && (folderBoxes as readonly string[]).includes(f)) {
     return { kind: "folder", folder: f as (typeof folderBoxes)[number] }
@@ -29,6 +32,7 @@ export function listParams(b: Box, q: string) {
   if (b.kind === "codes") return { folder: "inbox" as const, codes: true, q: query }
   if (b.kind === "account") return { folder: "inbox" as const, account: b.id, q: query }
   if (b.kind === "folder") return { folder: b.folder, q: query }
+  if (b.kind === "alias") return { folder: "all" as const, alias: b.id, q: query }
   return { folder: "inbox" as const, q: query }
 }
 
@@ -76,7 +80,7 @@ export interface AccountForm {
   smtpSecurity: "tls" | "starttls" | "none"
   smtpUser: string
   smtpPassword: string
-  hookProvider: "raw" | "mailgun" | "sendgrid" | "postmark"
+  hookProvider: "raw" | "mailgun" | "sendgrid" | "postmark" | "mailjet" | "brevo"
   signingKey: string
   displayName: string
   signature: string
@@ -178,4 +182,67 @@ export function formProblem(
   }
   if (f.kind === "webhook" && f.hookProvider === "mailgun" && !editing && !f.signingKey) return "key"
   return undefined
+}
+
+export const providers = ["raw", "mailgun", "sendgrid", "postmark", "mailjet", "brevo"] as const
+
+export const quickReplies = [
+  "inbox.mail.reply.quick.thanks",
+  "inbox.mail.reply.quick.move",
+  "inbox.mail.reply.quick.cancel",
+] as const
+
+export function quickReplyBody(text: string, m: Pick<MailMessage, "body">): string {
+  return `${text}\n\n${quote(m)}`
+}
+
+export function filterAliases(list: readonly MailAlias[], query: string): MailAlias[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return [...list]
+  return list.filter((a) => `${a.address} ${a.site} ${a.note}`.toLowerCase().includes(q))
+}
+
+export function aliasPurpose(a: Pick<MailAlias, "site" | "note">): string {
+  return a.site || a.note
+}
+
+export function codeFor(codes: readonly Code[], messageId: string): Code | undefined {
+  return codes.find((c) => c.source === "mail" && c.ref === messageId)
+}
+
+export function remaining(c: Pick<Code, "expiresAt">, nowMs: number): number {
+  return Math.max(0, Math.floor(c.expiresAt - nowMs / 1000))
+}
+
+export function parseIdList(s: string): string[] {
+  return s
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)
+}
+
+export function toggleId(list: readonly string[], id: string, on: boolean): string {
+  const set = list.filter((x) => x !== id)
+  if (on) set.push(id)
+  return set.join(",")
+}
+
+export function normalizeDomains(s: string): string {
+  const seen: string[] = []
+  for (const raw of s.split(/[\s,;]+/)) {
+    const d = raw.trim().toLowerCase().replace(/^@/, "")
+    if (d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && !seen.includes(d)) seen.push(d)
+  }
+  return seen.slice(0, 10).join(", ")
+}
+
+export function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i])
+}
+
+export function senderBlockValue(address: string, wholeDomain: boolean): string {
+  const a = address.trim().toLowerCase()
+  if (!wholeDomain) return a
+  const at = a.lastIndexOf("@")
+  return at >= 0 ? `@${a.slice(at + 1)}` : a
 }

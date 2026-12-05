@@ -329,55 +329,55 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /mail | mail-accounts-list, mail-messages-list, mail-messages-get | done |
-| story: Aliases |  |  | planned |
-| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync | partial |
+| story: Aliases | /mail | mail-aliases-list, mail-aliases-create, mail-aliases-update, mail-aliases-delete | done |
+| story: Accounts | /mail | mail-accounts-list, mail-accounts-create, mail-accounts-update, mail-accounts-delete, mail-accounts-sync, mail-accounts-identity, mail-accounts-folders, settings-put | partial |
 | story: EmptyMailbox | /mail | mail-messages-list | done |
 | control: AccountCard.onReconnect | /mail | mail-accounts-update | done |
 | control: AccountCard.onRemove | /mail | mail-accounts-delete | done |
-| control: AliasCard.onCopy |  |  | planned |
-| control: AliasCard.onEnabledChange |  |  | planned |
-| control: AliasCard.onRemove |  |  | planned |
+| control: AliasCard.onCopy | /mail | client | done |
+| control: AliasCard.onEnabledChange | /mail | mail-aliases-update | done |
+| control: AliasCard.onRemove | /mail | mail-aliases-delete | done |
 | control: Button.onClick | /mail | mail-accounts-create | done |
-| control: Button.onClick: Make a new one |  |  | planned |
-| control: Button.onClick: Manage |  |  | planned |
-| control: Button.onClick: Open |  |  | planned |
-| control: Button.onClick: Open logs |  |  | planned |
-| control: Button.onClick: Renew |  |  | planned |
-| control: Button.onClick: Restart |  |  | planned |
-| control: Button.onClick: Turn off alias |  |  | planned |
-| control: Chip.onClick | /mail | mail-send | partial |
-| control: CodeCard.onCopy | /mail | client | done |
-| control: DropdownMenuItem.onSelect: Block a sender |  |  | planned |
+| control: Button.onClick: Make a new one | /mail | mail-aliases-create | done |
+| control: Button.onClick: Manage | /mail | settings-put | done |
+| control: Button.onClick: Open |  |  | todo-external |
+| control: Button.onClick: Open logs |  |  | todo-external |
+| control: Button.onClick: Renew |  |  | todo-external |
+| control: Button.onClick: Restart |  |  | todo-external |
+| control: Button.onClick: Turn off alias | /mail | mail-aliases-update | done |
+| control: Chip.onClick | /mail | mail-send | done |
+| control: CodeCard.onCopy | /mail | codes-list, client | done |
+| control: DropdownMenuItem.onSelect: Block a sender | /mail | mail-blocked-create, mail-aliases-senders | done |
 | control: DropdownMenuItem.onSelect: Edit | /mail | mail-accounts-update | done |
-| control: DropdownMenuItem.onSelect: Folders to sync | /mail | mail-accounts-update | partial |
-| control: DropdownMenuItem.onSelect: Load remote images |  |  | planned |
+| control: DropdownMenuItem.onSelect: Folders to sync | /mail | mail-accounts-folders, mail-accounts-folders-update | done |
+| control: DropdownMenuItem.onSelect: Load remote images | /mail | mail-messages-image | done |
 | control: DropdownMenuItem.onSelect: Mark as unread | /mail | mail-messages-update | done |
-| control: DropdownMenuItem.onSelect: Rename note |  |  | planned |
-| control: DropdownMenuItem.onSelect: Show mail |  |  | planned |
+| control: DropdownMenuItem.onSelect: Rename note | /mail | mail-aliases-update | done |
+| control: DropdownMenuItem.onSelect: Show mail | /mail | mail-messages-list | done |
 | control: DropdownMenuItem.onSelect: Show original | /mail | mail-messages-original | done |
 | control: IconButton.onClick: Archive | /mail | mail-messages-update | done |
 | control: IconButton.onClick: Delete | /mail | mail-messages-delete | done |
 | control: IconButton.onClick: Reply | /mail | mail-send | done |
 | control: IconButton.onClick: Write | /mail | mail-send | done |
-| control: Input.onChange: Find an alias |  |  | planned |
-| control: MailAccountSettings.onChange: Personal · alex@example.com |  |  | planned |
+| control: Input.onChange: Find an alias | /mail | client | done |
+| control: MailAccountSettings.onChange: Personal · alex@example.com | /mail | mail-accounts-identity | done |
 | control: MailComposer.onDiscard | /mail | client | done |
 | control: MailComposer.onSend | /mail | mail-send | done |
 | control: MailFolderList.onSelect: Mailboxes | /mail | mail-messages-list | done |
 | control: MessageList.onSelect: Messages | /mail | mail-messages-get, mail-messages-update | done |
 | control: SegmentedControl.onValueChange: Mail view | /mail | client | done |
-| control: SettingsSelect.onValueChange: Agents may read |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may send |  |  | planned |
-| control: SettingsSelect.onValueChange: Check for new mail |  |  | planned |
-| control: SettingsSelect.onValueChange: DavMail mode |  |  | planned |
-| control: SettingsSelect.onValueChange: Forward aliases to |  |  | planned |
-| control: SettingsSelect.onValueChange: Keep a copy |  |  | planned |
-| control: SettingsSelect.onValueChange: Load remote images |  |  | planned |
-| control: SettingsSelect.onValueChange: Name aliases after |  |  | planned |
-| control: SettingsSelect.onValueChange: Turn off leaking aliases |  |  | planned |
-| control: Switch.onCheckedChange: Make a new alias for every sign-up |  |  | planned |
-| control: Switch.onCheckedChange: Share calendars and contacts |  |  | planned |
-| control: Switch.onCheckedChange: Use codes from mail |  |  | planned |
+| control: SettingsSelect.onValueChange: Agents may read | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Agents may send | /mail | settings-put, mail-agent-send | done |
+| control: SettingsSelect.onValueChange: Check for new mail | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: DavMail mode |  |  | todo-external |
+| control: SettingsSelect.onValueChange: Forward aliases to | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Keep a copy | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Load remote images | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Name aliases after | /mail | settings-put | done |
+| control: SettingsSelect.onValueChange: Turn off leaking aliases | /mail | settings-put | done |
+| control: Switch.onCheckedChange: Make a new alias for every sign-up | /mail | settings-put | done |
+| control: Switch.onCheckedChange: Share calendars and contacts |  |  | todo-external |
+| control: Switch.onCheckedChange: Use codes from mail | /mail | settings-put, codes-list | done |
 
 ## Pages/Internet
 
