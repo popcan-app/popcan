@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -63,7 +64,7 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	return agent.Settings{
 		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
 		Provider: s.Get(ctx, "agent.provider"), Model: s.Get(ctx, "agent.model"), APIKey: s.Get(ctx, "agent.apiKey"), BaseURL: s.Get(ctx, "agent.baseUrl"),
-		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), Scopes: scopes,
+		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
 	}
 }
 
@@ -106,7 +107,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	skills.Register(a.API, ag.Skills)
 
-	ag.Usage = usage.New(q, now, time.Local)
+	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
+		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
+		MonthlyBudget: func(ctx context.Context) int64 {
+			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
+		},
+	})
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(time.Hour)
@@ -138,6 +144,13 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 		_ = ag.Usage.RecordRun(bg, r.Skill, r.Status == runs.StatusFailed, secs)
 		ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
+		if r.TaskID != "" && r.Status == runs.StatusFailed {
+			name := r.TaskID
+			if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
+				name = t.Name
+			}
+			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + " failed. Open Tasks to see its steps."})
+		}
 	})
 
 	agentFetch := fetch.New(func(ctx context.Context) fetch.Policy {

@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const linkDocumentDelete = `-- name: LinkDocumentDelete :exec
+DELETE FROM link_documents WHERE kind = ?
+`
+
+func (q *Queries) LinkDocumentDelete(ctx context.Context, kind string) error {
+	_, err := q.db.ExecContext(ctx, linkDocumentDelete, kind)
+	return err
+}
+
 const linkDocumentGet = `-- name: LinkDocumentGet :one
 SELECT kind, version, raw, fetched_at FROM link_documents WHERE kind = ?
 `
@@ -53,6 +62,77 @@ DELETE FROM link_documents
 
 func (q *Queries) LinkDocumentsClear(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, linkDocumentsClear)
+	return err
+}
+
+const linkExportGet = `-- name: LinkExportGet :one
+SELECT recipient, seed, created_at FROM link_exports WHERE recipient = ? AND created_at > ?
+`
+
+type LinkExportGetParams struct {
+	Recipient string
+	CreatedAt int64
+}
+
+func (q *Queries) LinkExportGet(ctx context.Context, arg LinkExportGetParams) (LinkExport, error) {
+	row := q.db.QueryRowContext(ctx, linkExportGet, arg.Recipient, arg.CreatedAt)
+	var i LinkExport
+	err := row.Scan(&i.Recipient, &i.Seed, &i.CreatedAt)
+	return i, err
+}
+
+const linkExportLatest = `-- name: LinkExportLatest :one
+SELECT created_at FROM link_exports ORDER BY created_at DESC, recipient LIMIT 1
+`
+
+func (q *Queries) LinkExportLatest(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, linkExportLatest)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const linkExportOldest = `-- name: LinkExportOldest :one
+SELECT created_at FROM link_exports ORDER BY created_at, recipient LIMIT 1
+`
+
+func (q *Queries) LinkExportOldest(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, linkExportOldest)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const linkExportPrune = `-- name: LinkExportPrune :exec
+DELETE FROM link_exports WHERE link_exports.created_at <= ?1 OR link_exports.recipient NOT IN (SELECT e.recipient FROM link_exports e ORDER BY e.created_at DESC, e.recipient LIMIT 4)
+`
+
+func (q *Queries) LinkExportPrune(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, linkExportPrune, before)
+	return err
+}
+
+const linkExportPut = `-- name: LinkExportPut :exec
+INSERT INTO link_exports (recipient, seed, created_at) VALUES (?, ?, ?)
+`
+
+type LinkExportPutParams struct {
+	Recipient string
+	Seed      []byte
+	CreatedAt int64
+}
+
+func (q *Queries) LinkExportPut(ctx context.Context, arg LinkExportPutParams) error {
+	_, err := q.db.ExecContext(ctx, linkExportPut, arg.Recipient, arg.Seed, arg.CreatedAt)
+	return err
+}
+
+const linkExportsClear = `-- name: LinkExportsClear :exec
+DELETE FROM link_exports
+`
+
+func (q *Queries) LinkExportsClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, linkExportsClear)
 	return err
 }
 

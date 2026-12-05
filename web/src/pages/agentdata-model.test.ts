@@ -1,6 +1,18 @@
 import { expect, test } from "bun:test"
 import type { OwnerInfo, Task } from "../api/api.gen"
-import { columnsOf, filterOwners, ownerName, resultColumns, toCell, toRows } from "./agentdata-model"
+import {
+  columnsOf,
+  exportUrl,
+  filterOwners,
+  isDatabaseName,
+  needsApproval,
+  ownerName,
+  parseUploaded,
+  resultColumns,
+  toCell,
+  toRows,
+  uploadUrl,
+} from "./agentdata-model"
 
 test("cells decode blobs and never pass objects through", () => {
   expect(toCell(null)).toBeNull()
@@ -43,8 +55,16 @@ test("result columns infer from the first non-null value", () => {
 })
 
 const owners: OwnerInfo[] = [
-  { owner: { kind: "task", id: "tsk_1" }, files: [{ name: "parcels.db", size: 10 }], size: 10 },
-  { owner: { kind: "skill", id: "weather" }, files: [{ name: "kv.db", size: 5 }], size: 5 },
+  {
+    owner: { kind: "task", id: "tsk_1" },
+    files: [{ name: "parcels.db", size: 10, modTime: 0, schemaVersion: 0 }],
+    size: 10,
+  },
+  {
+    owner: { kind: "skill", id: "weather" },
+    files: [{ name: "kv.db", size: 5, modTime: 0, schemaVersion: 0 }],
+    size: 5,
+  },
 ]
 
 test("owner names and filter", () => {
@@ -56,4 +76,36 @@ test("owner names and filter", () => {
   expect(filterOwners(owners, "PARCEL", tasks).length).toBe(1)
   expect(filterOwners(owners, "kv", tasks).map((o) => o.owner.id)).toEqual(["weather"])
   expect(filterOwners(owners, "  ", tasks).length).toBe(2)
+})
+
+test("upload owner, names and urls", () => {
+  const up: OwnerInfo = { owner: { kind: "upload", id: "owner" }, files: [], size: 0 }
+  expect(ownerName(up, undefined, "Added by you")).toBe("Added by you")
+  for (const [name, ok] of [
+    ["recipes.sqlite", true],
+    ["A.DB", true],
+    ["x.db3", true],
+    ["notes.txt", false],
+    ["db", false],
+    ["x.db.exe", false],
+  ] as const)
+    expect(isDatabaseName(name)).toBe(ok)
+  expect(uploadUrl("a b&c=d.db")).toBe("/api/v1/agentdata/upload?name=a+b%26c%3Dd.db")
+  expect(uploadUrl("x".repeat(400)).length).toBeLessThan(300)
+  expect(exportUrl("skill", "a/b", "f")).toBe("/api/v1/agentdata/skill/a%2Fb/files/f/export")
+})
+
+test("upload responses are parsed defensively", () => {
+  expect(parseUploaded('{"name":"r","size":4,"modTime":5,"schemaVersion":7}')).toEqual({
+    name: "r",
+    size: 4,
+    modTime: 5,
+    schemaVersion: 7,
+  })
+  expect(parseUploaded('{"name":"r","size":4}')?.modTime).toBe(0)
+  expect(parseUploaded("not json")).toBeUndefined()
+  expect(parseUploaded("null")).toBeUndefined()
+  expect(parseUploaded('{"name":1,"size":4}')).toBeUndefined()
+  expect(needsApproval(403)).toBe(true)
+  expect(needsApproval(422)).toBe(false)
 })

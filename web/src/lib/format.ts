@@ -1,15 +1,35 @@
 import { locale } from "../i18n"
 
-const timeFmt = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-const dateFmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" })
-const dateTimeFmt = new Intl.DateTimeFormat(locale, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-})
+export type HourCycle = "h23" | "h12"
+
+let hourCycle: HourCycle = "h23"
+
+function formatters(hc: HourCycle) {
+  return {
+    time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: hc }),
+    date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
+    dateTime: new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: hc,
+    }),
+  }
+}
+
+let fmt = formatters(hourCycle)
+
+export function setHourCycle(next: HourCycle): void {
+  if (next === hourCycle) return
+  hourCycle = next
+  fmt = formatters(next)
+}
+
+export function currentHourCycle(): HourCycle {
+  return hourCycle
+}
 
 export type Day = "today" | "yesterday" | "earlier"
 
@@ -23,15 +43,15 @@ export function dayOf(unixSeconds: number, nowMs: number): Day {
 }
 
 export function clock(unixSeconds: number): string {
-  return timeFmt.format(new Date(unixSeconds * 1000))
+  return fmt.time.format(new Date(unixSeconds * 1000))
 }
 
 export function shortDate(unixSeconds: number): string {
-  return dateFmt.format(new Date(unixSeconds * 1000))
+  return fmt.date.format(new Date(unixSeconds * 1000))
 }
 
 export function dateTime(unixSeconds: number): string {
-  return dateTimeFmt.format(new Date(unixSeconds * 1000))
+  return fmt.dateTime.format(new Date(unixSeconds * 1000))
 }
 
 export function when(unixSeconds: number, nowMs: number): string {

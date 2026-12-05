@@ -31,8 +31,8 @@ type cookieOut struct {
 	}
 }
 
-func signedIn(r api.Request, token string) *cookieOut {
-	o := &cookieOut{SetCookie: api.SessionCookieFor(r, token, int((30 * 24 * time.Hour).Seconds()))}
+func signedIn(r api.Request, token string, ttl time.Duration) *cookieOut {
+	o := &cookieOut{SetCookie: api.SessionCookieFor(r, token, int(ttl.Seconds()))}
 	o.Body.OK = true
 	return o
 }
@@ -50,7 +50,20 @@ type TokenOut struct {
 	Scopes   []string `json:"scopes"`
 	Created  int64    `json:"created"`
 	LastUsed int64    `json:"lastUsed,omitempty"`
+	Expires  int64    `json:"expires,omitempty"`
 	Revoked  bool     `json:"revoked"`
+}
+
+type CreatedTokenOut struct {
+	ID      string `json:"id"`
+	Token   string `json:"token"`
+	Expires int64  `json:"expires,omitempty"`
+}
+
+type RecoveryCodesOut struct {
+	Left  int      `json:"left"`
+	Total int      `json:"total"`
+	Codes []string `json:"codes,omitempty"`
 }
 
 type ceremonyOut struct {
@@ -115,7 +128,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return signedIn(r, t), nil
+			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
 	api.Register(s, api.Public(huma.Operation{OperationID: "recover", Method: http.MethodPost, Path: "/api/v1/session/recover", Summary: "Set a new password from a recovery link", Tags: []string{tag}}),
@@ -131,7 +144,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return signedIn(r, t), nil
+			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
 	api.Register(s, api.Public(huma.Operation{OperationID: "sign-in", Method: http.MethodPost, Path: "/api/v1/session/password", Summary: "Sign in with the password", Tags: []string{tag}}),
@@ -146,7 +159,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return signedIn(r, t), nil
+			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
 	api.Register(s, api.Public(huma.Operation{OperationID: "passkey-sign-in-begin", Method: http.MethodPost, Path: "/api/v1/session/passkey/begin", Summary: "Start a passkey sign-in", Tags: []string{tag}}),
@@ -173,7 +186,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return signedIn(r, t), nil
+			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
 	api.Register(s, huma.Operation{OperationID: "sign-out", Method: http.MethodDelete, Path: "/api/v1/session", Summary: "Sign out", Tags: []string{tag}},
@@ -263,29 +276,71 @@ func Register(s *api.Server, a *auth.Service) {
 			Body struct {
 				Name   string   `json:"name" maxLength:"80"`
 				Scopes []string `json:"scopes" maxItems:"64"`
+				Days   int      `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"Lifetime in days; 0 or more than the owner's limit gives the limit"`
 			}
 		},
-		) (*struct {
-			Body struct {
-				ID    string `json:"id"`
-				Token string `json:"token"`
-			}
-		}, error,
+		) (*struct{ Body CreatedTokenOut }, error,
 		) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("owner only")
 			}
-			id, tok, err := a.CreateAPIToken(ctx, in.Body.Name, in.Body.Scopes)
+			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			o := &struct{ Body CreatedTokenOut }{Body: CreatedTokenOut{ID: id, Token: tok}}
+			if !exp.IsZero() {
+				o.Body.Expires = exp.Unix()
+			}
+			return o, nil
+		})
+
+	api.Register(s, huma.Operation{OperationID: "recovery-codes", Method: http.MethodGet, Path: "/api/v1/session/recovery-codes", Summary: "How many recovery codes are left", Tags: []string{tag}},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body RecoveryCodesOut }, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("owner only")
+			}
+			n, err := a.RecoveryCodesLeft(ctx)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return &struct{ Body RecoveryCodesOut }{Body: RecoveryCodesOut{Left: n, Total: auth.RecoveryCodes}}, nil
+		})
+
+	api.Register(s, huma.Operation{OperationID: "recovery-codes-new", Method: http.MethodPost, Path: "/api/v1/session/recovery-codes", Summary: "Replace every recovery code with a new set and show it once (signed in recently)", Tags: []string{tag}},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body RecoveryCodesOut }, error) {
+			if err := recentOwner(ctx, a); err != nil {
+				return nil, err
+			}
+			codes, err := a.NewRecoveryCodes(ctx)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return &struct{ Body RecoveryCodesOut }{Body: RecoveryCodesOut{Left: len(codes), Total: auth.RecoveryCodes, Codes: codes}}, nil
+		})
+
+	api.Register(s, api.Public(huma.Operation{OperationID: "recover-code", Method: http.MethodPost, Path: "/api/v1/session/recover/code", Summary: "Trade a recovery code for a short-lived recovery link", Tags: []string{tag}}),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Code string `json:"code" maxLength:"64"`
+			}
+		},
+		) (*struct {
+			Body struct {
+				Token string `json:"token"`
+			}
+		}, error,
+		) {
+			t, err := a.RedeemRecoveryCode(ctx, in.Body.Code)
 			if err != nil {
 				return nil, api.Err(err)
 			}
 			o := &struct {
 				Body struct {
-					ID    string `json:"id"`
 					Token string `json:"token"`
 				}
 			}{}
-			o.Body.ID, o.Body.Token = id, tok
+			o.Body.Token = t
 			return o, nil
 		})
 
@@ -299,4 +354,10 @@ func Register(s *api.Server, a *auth.Service) {
 			}
 			return &struct{}{}, api.Err(a.RevokeAPIToken(ctx, in.ID))
 		})
+}
+
+const recentWindow = 10 * time.Minute
+
+func recentOwner(ctx context.Context, a *auth.Service) error {
+	return api.RecentOwner(ctx, a, recentWindow, a.Now())
 }

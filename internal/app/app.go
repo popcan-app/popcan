@@ -18,10 +18,13 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/session"
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
+	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/network"
+	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -45,6 +48,10 @@ type App struct {
 	Fleet    *fleet.Manager
 	Slots    *slots.Manager
 	Apps     *apppolicy.Service
+
+	Audit        *audit.Log
+	Notify       *notify.Router
+	Housekeeping *housekeeping.Service
 
 	watchNotifications func(context.Context, fleet.Device)
 	closers            []func() error

@@ -1,103 +1,172 @@
 import {
+  AsyncView,
   Button,
   Empty,
+  IntegrationOffNotice,
   KeyValueList,
   KeyValueRow,
   LoadError,
+  Panel,
+  SectionHeading,
   SegmentedControl,
   SegmentedControlItem,
   SupportAmounts,
   selectionAmount,
   type SupportSelection,
 } from "@popcan/ui"
-import { Heart, Settings } from "lucide-react"
-import { useState, type ReactNode } from "react"
-import { linkSupport, type LinkSupportRegion } from "../api/api.gen"
+import { Heart } from "lucide-react"
+import { useState } from "react"
+import { linkSupport, linkSupportPay, type LinkSupportRegion } from "../api/api.gen"
 import { locale, t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { supportUrl } from "../lib/support"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { kitProps } from "../i18n/kit.gen"
+import { needsReauth, Reauth } from "../shell/reauth"
+import { money, viewStatus } from "./link-model"
+import { firstAmount, regionFor, type Frequency } from "./support-model"
 
-type Frequency = "month" | "once"
-
-const card = "squircle min-w-0 rounded-xl bg-surface inset-ring inset-ring-border"
-
-function Heading({ id, children }: { id?: string; children: ReactNode }) {
+function CanArt() {
   return (
-    <h2 id={id} className="mx-1 mt-3.5 mb-1.5 text-label font-semibold text-muted-foreground first:mt-0.5">
-      {children}
-    </h2>
+    <svg
+      viewBox="0 0 120 120"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      aria-hidden
+      className="size-27.5 shrink-0 text-brand"
+    >
+      <path
+        d="M34 40c0-6 11.6-10 26-10s26 4 26 10v52c0 6-11.6 10-26 10s-26-4-26-10z"
+        fill="currentColor"
+        fillOpacity={0.1}
+      />
+      <path d="M34 40c0 6 11.6 10 26 10s26-4 26-10" />
+      <path d="M52 34l14 2" />
+      <circle cx="46" cy="16" r="4" opacity={0.7} />
+      <circle cx="64" cy="8" r="3" opacity={0.5} />
+      <circle cx="78" cy="18" r="5" opacity={0.8} />
+      <path d="M48 70c4 5 20 5 24 0" />
+      <circle cx="50" cy="60" r="2" fill="currentColor" />
+      <circle cx="70" cy="60" r="2" fill="currentColor" />
+    </svg>
   )
 }
 
-function money(currency: string) {
-  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency })
-  return (minor: number) => fmt.format(minor / 100)
+function Heading({ id, first = false, children }: { id?: string; first?: boolean; children: string }) {
+  return (
+    <SectionHeading
+      as="h2"
+      headingId={id}
+      title={children}
+      className={first ? "mt-0.5 mb-1.5 px-0" : "mt-3.5 mb-1.5 px-0"}
+    />
+  )
 }
 
-function regionFor(regions: readonly LinkSupportRegion[]): LinkSupportRegion | undefined {
-  return regions.find((r) => r.region === "*") ?? regions[0]
-}
+const HELPS = ["star", "tell", "bug"] as const
 
 function Giving({ region, siteUrl }: { region: LinkSupportRegion; siteUrl: string }) {
   const [frequency, setFrequency] = useState<Frequency>(region.monthly.length > 0 ? "month" : "once")
   const amounts = frequency === "month" ? region.monthly : region.oneTime
-  const [selection, setSelection] = useState<SupportSelection>({ kind: "preset", amount: amounts[0] ?? 500 })
+  const [selection, setSelection] = useState<SupportSelection>({ kind: "preset", amount: firstAmount(amounts) })
+  const [busy, setBusy] = useState(false)
+  const [reauth, setReauth] = useState<null | (() => void)>(null)
   const parsed = selectionAmount(selection)
-  const format = money(region.currency)
+  const format = (minor: number) => money(minor, region.currency, locale)
+
   const choose = (next: Frequency) => {
     setFrequency(next)
-    const list = next === "month" ? region.monthly : region.oneTime
-    setSelection({ kind: "preset", amount: list[0] ?? 500 })
+    setSelection({ kind: "preset", amount: firstAmount(next === "month" ? region.monthly : region.oneTime) })
   }
-  const open = () => {
+
+  const give = async () => {
     if (!parsed.ok) return
+    const amount = parsed.amount
+    const win = window.open("", "_blank")
+    if (win) win.opener = null
+    setBusy(true)
+    let target: string | undefined
     try {
-      window.open(supportUrl(siteUrl, parsed.amount, region.currency, frequency), "_blank", "noopener,noreferrer")
-    } catch {
+      const pay = await linkSupportPay({ scope: ["checkout"] })
+      target = supportUrl(pay.url, amount, region.currency, frequency, true)
+    } catch (e) {
+      if (needsReauth(e)) {
+        win?.close()
+        setBusy(false)
+        setReauth(() => () => void give())
+        return
+      }
+      try {
+        target = supportUrl(siteUrl, amount, region.currency, frequency)
+      } catch {
+        target = undefined
+      }
+    }
+    setBusy(false)
+    if (!target) {
+      win?.close()
       return
     }
+    if (win) win.location.href = target
+    else window.open(target, "_blank", "noopener,noreferrer")
   }
+
   return (
-    <section aria-labelledby="sup-how" className={`grid p-4 ${card}`}>
-      <Heading id="sup-how">{t("support.frequency")}</Heading>
+    <Panel as="section" padding="lg" aria-labelledby="sup-how" className="gap-0">
+      <Heading id="sup-how" first>
+        {t("support.how.title")}
+      </Heading>
       <SegmentedControl
         aria-labelledby="sup-how"
         value={frequency}
-        onValueChange={(v) => choose(v as Frequency)}
+        onValueChange={(v) => choose(v === "once" ? "once" : "month")}
         className="w-full"
       >
         <SegmentedControlItem value="month" disabled={region.monthly.length === 0}>
-          {t("support.monthly")}
+          {t("support.how.monthly")}
         </SegmentedControlItem>
         <SegmentedControlItem value="once" disabled={region.oneTime.length === 0}>
-          {t("support.once")}
+          {t("support.how.once")}
         </SegmentedControlItem>
       </SegmentedControl>
-      <Heading>{t("support.amount")}</Heading>
+      <Heading>{t("support.amount.title")}</Heading>
       <SupportAmounts
         {...kitProps.supportAmounts}
         amounts={amounts}
         value={selection}
         onValueChange={setSelection}
-        label={t("support.amount")}
-        customLabel={t("support.custom")}
-        customPlaceholder={t("support.customPlaceholder")}
-        periodText={frequency === "month" ? t("support.perMonth") : t("support.oneTime")}
+        label={t("support.amount.title")}
+        customLabel={t("support.amount.custom")}
+        customPlaceholder={t("support.amount.customPlaceholder")}
+        periodText={frequency === "month" ? t("support.amount.perMonth") : t("support.amount.once")}
         format={format}
       />
-      <Button variant="brand" size="lg" className="mt-3.5 w-full" disabled={!parsed.ok} onClick={open}>
+      <Button
+        variant="brand"
+        size="lg"
+        className="mt-3.5 w-full"
+        disabled={!parsed.ok || busy}
+        onClick={() => void give()}
+      >
         <Heart aria-hidden />
         <span className="truncate">
-          {parsed.ok
-            ? t(frequency === "month" ? "support.giveMonthly" : "support.giveOnce", { amount: format(parsed.amount) })
-            : t("support.choose")}
+          {parsed.ok ? t("support.cta.support", { frequency, amount: format(parsed.amount) }) : t("support.cta.choose")}
         </span>
       </Button>
-      <p className="mt-2 text-center text-sm text-muted-foreground">{t("support.where")}</p>
-    </section>
+      <p className="mt-2 text-center text-sm text-muted-foreground">{t("support.cta.note")}</p>
+      <Reauth
+        open={reauth !== null}
+        onOpenChange={(o) => !o && setReauth(null)}
+        onDone={() => {
+          const r = reauth
+          setReauth(null)
+          r?.()
+        }}
+      />
+    </Panel>
   )
 }
 
@@ -107,60 +176,79 @@ export default function Page() {
   const region = data ? regionFor(data.regions) : undefined
 
   let body
-  if (q.error && !data) {
-    body = <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
-  } else if (data?.off) {
+  if (data?.off) {
     body = (
-      <Empty
-        icon={<Heart />}
-        title={t("support.off.title")}
-        description={t("support.off.description")}
-        action={
-          <Button size="sm" onClick={() => navigate("/settings/link")}>
-            <Settings aria-hidden />
-            {t("support.off.action")}
-          </Button>
-        }
-      />
+      <div className="grid max-w-260 min-w-0 px-4.5 py-4">
+        <IntegrationOffNotice
+          title={t("support.off.title")}
+          description={t("support.off.description")}
+          actionLabel={t("support.off.action")}
+          onOpenSettings={() => navigate("/settings/link")}
+        />
+      </div>
     )
-  } else if (data) {
+  } else {
     body = (
-      <div className="grid max-w-260 min-w-0 gap-5.5 px-4.5 py-4">
-        <section aria-labelledby="sup-title" className="grid min-w-0">
-          <h2 id="sup-title" className="text-xl leading-tight font-semibold tracking-tight">
-            {t("support.title")}
-          </h2>
-          <p className="mt-0.5 max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("support.lead")}</p>
+      <AsyncView
+        {...kitProps.asyncView}
+        status={viewStatus({ error: q.error, hasData: !!data, empty: false })}
+        error={<LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />}
+        className="grid max-w-260 min-w-0 gap-5.5 px-4.5 py-4"
+      >
+        <section aria-labelledby="sup-title" className="flex min-w-0 flex-wrap items-center gap-5">
+          <CanArt />
+          <div className="grid min-w-0 flex-1 basis-72">
+            <h2 id="sup-title" className="text-xl leading-tight font-semibold tracking-tight">
+              {t("support.hero.title")}
+            </h2>
+            <p className="mt-0.5 max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("support.hero.body")}</p>
+          </div>
         </section>
         <div className="grid min-w-0 items-start gap-4.5 md:grid-cols-2">
-          {region && data.siteUrl ? (
+          {region && data?.siteUrl ? (
             <Giving key={`${region.region}-${region.currency}`} region={region} siteUrl={data.siteUrl} />
           ) : (
             <Empty icon={<Heart />} title={t("support.empty.title")} description={t("support.empty.description")} />
           )}
           <div className="grid min-w-0">
-            <Heading id="sup-status">{t("support.status.title")}</Heading>
-            <KeyValueList aria-labelledby="sup-status">
-              <KeyValueRow
-                label={t("support.status.subscription")}
-                value={t(data.subscription === "active" ? "support.status.active" : "support.status.none")}
-              />
-              <KeyValueRow label={t("support.status.months")} value={String(data.months)} />
-              <KeyValueRow label={t("support.status.oneTime")} value={data.oneTimeAt ?? t("support.status.never")} />
-            </KeyValueList>
-            <Heading id="sup-help">{t("support.help.title")}</Heading>
-            <KeyValueList aria-labelledby="sup-help">
-              <KeyValueRow label={t("support.help.tell")} value={t("support.help.tellDetail")} />
-              <KeyValueRow label={t("support.help.bug")} value={t("support.help.bugDetail")} />
-            </KeyValueList>
+            {data ? (
+              <section aria-labelledby="sup-status" className="grid min-w-0">
+                <Heading id="sup-status" first>
+                  {t("support.status.title")}
+                </Heading>
+                <KeyValueList aria-labelledby="sup-status">
+                  <KeyValueRow
+                    label={t("support.status.subscription")}
+                    value={t(data.subscription === "active" ? "support.status.active" : "support.status.none")}
+                  />
+                  <KeyValueRow label={t("support.status.months")} value={String(data.months)} />
+                  <KeyValueRow
+                    label={t("support.status.oneTime")}
+                    value={data.oneTimeAt ?? t("support.status.never")}
+                  />
+                </KeyValueList>
+              </section>
+            ) : null}
+            <section aria-labelledby="sup-help" className="grid min-w-0">
+              <Heading id="sup-help">{t("support.help.title")}</Heading>
+              <KeyValueList aria-labelledby="sup-help">
+                {HELPS.map((h) => (
+                  <KeyValueRow
+                    key={h}
+                    label={<span className="text-foreground">{t(`support.help.${h}.label`)}</span>}
+                    value={<span className="text-muted-foreground">{t(`support.help.${h}.detail`)}</span>}
+                  />
+                ))}
+              </KeyValueList>
+            </section>
           </div>
         </div>
-      </div>
+      </AsyncView>
     )
   }
 
   return (
-    <PageShell section="support" subtitle={t("support.subtitle")}>
+    <PageShell section="support" title={t("support.page.title")} subtitle={t("support.page.subtitle")}>
       {body}
     </PageShell>
   )

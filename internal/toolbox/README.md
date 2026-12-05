@@ -10,3 +10,5 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 - Devices, web content, logs and the sandbox may be nil: their tools return `agenttools.ErrUnavailable`.
 - Results are bounded: text at 96 KiB (cut on a rune boundary, marked `[truncated]`), at most four images, UI trees at 400 nodes, page content at 64 KiB (48 KiB by default; text formats come as a JSON header line, a blank line and the content), log reads at 1000 entries, screenshots at 1600 px on the longest side, image inputs at 6 MiB. A panicking tool returns an error instead of crashing.
 - `Message` turns an error into what a client may see: known contract errors pass through, everything else becomes "the tool failed" so storage paths and internals do not leak.
+
+`Deps.ScreenText` is asked on every call: when it answers false (the owner set `privacy.screenText` to no apps), `device_ui_tree` keeps classes, resource ids and bounds but drops text and descriptions, and `web_page` refuses with `ErrScreenText`.

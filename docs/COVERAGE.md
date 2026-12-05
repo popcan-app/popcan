@@ -6,9 +6,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /achievements | link-achievements, link-status, link-refresh | partial |
+| story: Default | /achievements | link-achievements, link-status, link-refresh, link-asset | partial |
 | story: Skills | /achievements | link-achievements | partial |
-| story: Secret |  |  | planned |
+| story: Secret | /achievements | link-achievements, link-asset | partial |
 | control: CategoryTabs.onValueChange | /achievements | client | done |
 | control: SegmentedControl.onValueChange: Category | /achievements | client | done |
 
@@ -45,11 +45,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /agent-data | agentdata-owners, agentdata-tables, agentdata-rows | done |
 | story: AgentMemory | /agent-data | agentdata-owners, agentdata-rows | done |
-| story: Sql | /agent-data | agentdata-query | partial |
-| story: AddDatabase |  |  | planned |
-| story: DropOverlay |  |  | planned |
-| story: NotSqlite |  |  | planned |
-| control: Button.onClick | /agent-data | agentdata-reset | partial |
+| story: Sql | /agent-data | agentdata-query, agentdata-exec | done |
+| story: AddDatabase | /agent-data | agentdata-upload | done |
+| story: DropOverlay | /agent-data | agentdata-upload | done |
+| story: NotSqlite | /agent-data | agentdata-upload | done |
+| control: Button.onClick | /agent-data | agentdata-export, agentdata-snapshot, agentdata-reset | done |
 | control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner writes | /agent-data | agentdata-policy, agentdata-policy-set | done |
@@ -269,37 +269,37 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | / | home-widgets, shell-status, inbox-list, servers-list, calendar-range | partial |
+| story: Default | / | home-widgets, home-server, shell-status, inbox-list, servers-list, calendar-range | partial |
 | story: Arranging | / | home-widgets, home-layout-put, home-layout-reset | done |
 | story: NoWidgets | / | home-widgets | done |
-| control: AddWidgetTile.onClick |  |  | planned |
+| control: AddWidgetTile.onClick | / | client | done |
 | control: Button.onClick | / | home-layout-put | done |
 | control: Button.onClick: Calendar | / | client | done |
-| control: Camera.onAction |  |  | planned |
+| control: Camera.onAction | / | runs-start | done |
 | control: EventCard.onSelect | / | client | done |
 | control: HomeWidget.onLook | / | home-layout-put | done |
 | control: HomeWidget.onRemove | / | home-layout-put | done |
 | control: IconButton.onClick | / | home-layout-put | done |
-| control: NeedsYouItem.onClick |  |  | planned |
-| control: ServerCard.onCleanUp |  |  | planned |
-| control: TextButton.onClick: Open Inbox |  |  | planned |
-| control: WidgetGallery.onOpen |  |  | planned |
-| control: WidgetLookMenu.onAsk |  |  | planned |
-| control: WidgetLookMenu.onOpenSkill |  |  | planned |
-| control: WidgetLookMenu.onRemove |  |  | planned |
-| control: WidgetLookMenu.onSizeChange |  |  | planned |
-| control: WidgetLookMenu.onToneChange |  |  | planned |
-| control: WidgetShortcuts.onRun |  |  | planned |
+| control: NeedsYouItem.onClick | / | client | done |
+| control: ServerCard.onCleanUp | / | client | done |
+| control: TextButton.onClick: Open Inbox | / | client | done |
+| control: WidgetGallery.onOpen | / | runs-get | done |
+| control: WidgetLookMenu.onAsk | / | client | done |
+| control: WidgetLookMenu.onOpenSkill | / | client | done |
+| control: WidgetLookMenu.onRemove | / | home-layout-put | done |
+| control: WidgetLookMenu.onSizeChange | / | home-layout-put | done |
+| control: WidgetLookMenu.onToneChange | / | home-layout-put | done |
+| control: WidgetShortcuts.onRun | / | runs-start | done |
 | control: WidgetSummary.onClick | / | client | done |
 
 ## Pages/Hosting
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: IntegrationOff |  |  | planned |
-| control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link |  |  | planned |
-| control: SegmentedControl.onValueChange: Sort providers |  |  | planned |
+| story: Default | /hosting | link-hosting, link-status, link-asset | partial |
+| story: IntegrationOff | /hosting | link-hosting | done |
+| control: IntegrationOffNotice.onOpenSettings: Offers need the popcan.app link | /hosting | client | done |
+| control: SegmentedControl.onValueChange: Sort providers | /hosting | link-hosting | done |
 
 ## Pages/Inbox
 
@@ -422,18 +422,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: ImageUpdate |  |  | planned |
-| story: Loading |  |  | planned |
-| story: LoadFailed |  |  | planned |
-| story: LinkOff |  |  | planned |
-| control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off |  |  | planned |
-| control: NewsList.onOpen: News |  |  | planned |
-| control: NewsList.onRetry: News |  |  | planned |
-| control: SegmentedControl.onValueChange: News filter |  |  | planned |
-| control: Switch.onCheckedChange: Achievements |  |  | planned |
-| control: Switch.onCheckedChange: News from popcan.app |  |  | planned |
-| control: Switch.onCheckedChange: Relay with DDNS |  |  | planned |
+| story: Default | /news | link-news, link-status, link-asset | partial |
+| story: ImageUpdate | /news | link-news, link-asset | partial |
+| story: Loading | /news | link-news | done |
+| story: LoadFailed | /news | link-news, link-status, link-refresh | done |
+| story: LinkOff | /news | link-news, link-status | done |
+| control: IntegrationOffNotice.onOpenSettings: The popcan.app link is off | /news | client | done |
+| control: NewsList.onOpen: News | /news | link-news-read | done |
+| control: NewsList.onRetry: News | /news | link-refresh | done |
+| control: SegmentedControl.onValueChange: News filter | /news | link-news | partial |
+| control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
+| control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
+| control: Switch.onCheckedChange: Relay with DDNS |  |  | todo-external |
 
 ## Pages/Settings
 
@@ -441,57 +441,57 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /settings | settings-list, settings-put | done |
 | story: SignInAndSecurity | /settings/:tab | passkeys-list, passkey-add-begin, passkey-add-finish, passkey-delete, password-change, sessions-list, session-revoke, sessions-revoke-others | done |
-| story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke | partial |
-| story: StorageAndRetention | /settings/:tab | system-about, settings-list | partial |
+| story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke, settings-put | done |
+| story: StorageAndRetention | /settings/:tab | storage-usage, cleanup-plan, cleanup-run, settings-list, settings-put | done |
 | story: NothingMatches | /settings | client | done |
 | control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
 | control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
-| control: Button.onClick: Check now |  |  | planned |
-| control: Button.onClick: Connect |  |  | planned |
+| control: Button.onClick: Check now |  |  | todo-external |
+| control: Button.onClick: Connect |  |  | todo-external |
 | control: Button.onClick: Edit |  |  | planned |
-| control: Button.onClick: Edit list |  |  | planned |
+| control: Button.onClick: Edit list | /settings/:tab | settings-put | done |
 | control: Button.onClick: Open | /settings/:tab | client | done |
-| control: Button.onClick: Open Internet |  |  | planned |
-| control: Button.onClick: Open log |  |  | planned |
-| control: Button.onClick: Reset appearance |  |  | planned |
+| control: Button.onClick: Open Internet | /settings/:tab | client | done |
+| control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |
+| control: Button.onClick: Reset appearance | /settings/:tab | settings-reset | done |
 | control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
 | control: Button.onClick: Rotate now |  |  | planned |
-| control: Button.onClick: Show |  |  | planned |
-| control: Button.onClick: Show new codes |  |  | planned |
+| control: Button.onClick: Show | /settings/:tab | system-licences | done |
+| control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
 | control: Button.onClick: Show public key |  |  | planned |
 | control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: InlineConfirm.onConfirm: Forget |  |  | planned |
+| control: DropdownMenuItem.onSelect | /settings/:tab | servers-remove | done |
+| control: InlineConfirm.onConfirm: Forget | /settings/:tab | agent-forget | done |
 | control: InlineConfirm.onConfirm: Revoke | /settings/:tab | session-revoke | done |
 | control: Input.onChange: Find a setting | /settings | client | done |
 | control: PasskeyList.onAdd | /settings/:tab | passkey-add-begin, passkey-add-finish | done |
 | control: PasskeyList.onRemove | /settings/:tab | passkey-delete | done |
-| control: SegmentedControl.onValueChange |  |  | planned |
+| control: SegmentedControl.onValueChange | /settings/:tab | settings-put | done |
 | control: SettingsLayout.onLinkClick | /settings | client | done |
 | control: SettingsLayout.onValueChange | /settings/:tab | client | done |
-| control: SettingsSelect.onValueChange: Agent needs approval |  |  | planned |
-| control: SettingsSelect.onValueChange: Agents may read screen text |  |  | planned |
-| control: SettingsSelect.onValueChange: App notifications |  |  | planned |
-| control: SettingsSelect.onValueChange: Captured traffic |  |  | planned |
-| control: SettingsSelect.onValueChange: Cleanup threshold |  |  | planned |
-| control: SettingsSelect.onValueChange: Failed tasks and backups |  |  | planned |
-| control: SettingsSelect.onValueChange: Language |  |  | planned |
-| control: SettingsSelect.onValueChange: Logcat |  |  | planned |
-| control: SettingsSelect.onValueChange: New devices go to |  |  | planned |
-| control: SettingsSelect.onValueChange: Open on start |  |  | planned |
-| control: SettingsSelect.onValueChange: Session recordings |  |  | planned |
-| control: SettingsSelect.onValueChange: Skill artifacts |  |  | planned |
-| control: SettingsSelect.onValueChange: Stay signed in for |  |  | planned |
-| control: SettingsSelect.onValueChange: Task run history |  |  | planned |
-| control: SettingsSelect.onValueChange: Time zone |  |  | planned |
-| control: SettingsSelect.onValueChange: Token lifetime |  |  | planned |
-| control: Slider.onValueChange |  |  | planned |
-| control: StorageCleanup.onCleanUp |  |  | planned |
+| control: SettingsSelect.onValueChange: Agent needs approval | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Agents may read screen text | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: App notifications | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Captured traffic | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Cleanup threshold | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Logcat | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: New devices go to | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Stay signed in for | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Task run history | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Time zone | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Token lifetime | /settings/:tab | settings-put | done |
+| control: Slider.onValueChange | /settings/:tab | settings-put | done |
+| control: StorageCleanup.onCleanUp | /settings/:tab | cleanup-plan, cleanup-run | done |
 | control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
-| control: Switch.onCheckedChange: Frosted glass |  |  | planned |
+| control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
-| control: TokenList.onRevoke: MCP clients |  |  | planned |
+| control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 
 ## Pages/Numbers
 
@@ -571,7 +571,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /support | link-support | partial |
 | story: OneTime | /support | link-support | partial |
-| control: Button.onClick | /support | client | partial |
+| control: Button.onClick | /support | link-support-pay | done |
 | control: SegmentedControl.onValueChange | /support | client | done |
 | control: SupportAmounts.onValueChange: Amount | /support | client | done |
 
@@ -598,13 +598,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /usage | usage-get | partial |
-| story: TodayByChat | /usage | usage-get | partial |
-| story: McpClients | /usage | usage-get | partial |
-| control: SegmentedControl.onValueChange: Cache lifetime |  |  | planned |
+| story: Default | /usage | usage-get, settings-list, settings-put | done |
+| story: TodayByChat | /usage | usage-get, settings-list, settings-put | done |
+| story: McpClients | /usage | usage-get, settings-list, settings-put | done |
+| control: SegmentedControl.onValueChange: Cache lifetime | /usage | settings-put | done |
 | control: SegmentedControl.onValueChange: Group by | /usage | client | done |
 | control: SegmentedControl.onValueChange: Period | /usage | usage-get | done |
-| control: Select.onValueChange |  |  | planned |
+| control: Select.onValueChange | /usage | settings-put | done |
 
 ## Pages/Stash
 

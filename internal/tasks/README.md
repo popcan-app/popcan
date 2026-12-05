@@ -8,7 +8,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 
 ## Guarantees
 
-- Times are evaluated in the location passed to `New` (the server's local zone in wiring); stored times are Unix seconds.
+- Times are evaluated in the location passed to `New` and later to `SetLocation` (wiring passes the `server.timeZone` setting, the host's zone when unset); `SetLocation` recomputes the next time of every enabled scheduled task. Stored times are Unix seconds.
 - `Tick` runs each due, enabled cron task once and moves `next_at` to the next time after now: missed runs during downtime are not replayed, and turning a task on never back-fills.
 - A task never overlaps itself: if a run with its id is queued or running, the new run is recorded as `skipped`. A full run queue also records `skipped`.
 - Script tasks run as caller `{kind: task, id}`, so `skills.Authorize` lets them run only approved functions whose approval still matches the skill's tree hash; the owner editing a task never bypasses review. Agent tasks fail with `ErrUnavailable` until `SetAgent` is called.

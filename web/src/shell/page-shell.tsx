@@ -23,9 +23,11 @@ import {
 } from "@popcan/ui"
 import { Cylinder, Search } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
-import type { Run } from "../api/api.gen"
+import { settingsPut, type Run } from "../api/api.gen"
 import { t } from "../i18n"
+import { sidebarWidth as prefSidebarWidth } from "../lib/prefs"
 import { navigate } from "../lib/router"
+import { useDebounced } from "../lib/use-debounced"
 import { openCommandPalette } from "./commands"
 import { SECTION_GROUPS, sectionOf, type Section, type SectionId } from "./sections"
 import { useShellStatus } from "./status"
@@ -145,9 +147,19 @@ export function PageShell({
   activity = true,
   children,
 }: PageShellProps) {
-  const [sidebarWidth, setSidebarWidth] = useState(276)
-  const [inspectorWidth, setInspectorWidth] = useState(300)
   const st = useShellStatus().data
+  const [dragged, setDragged] = useState<number | null>(null)
+  const sidebarWidth = dragged ?? prefSidebarWidth(st?.prefs)
+  const [inspectorWidth, setInspectorWidth] = useState(300)
+  const saveWidth = useDebounced(
+    (w: number) => void settingsPut({ key: "appearance.sidebarWidth" }, { value: String(w) }),
+    600,
+  )
+  const setSidebarWidth = (w: number) => {
+    const next = Math.round(w)
+    setDragged(next)
+    saveWidth(next)
+  }
   const counts = st?.counts ?? {}
   const live = st?.activity.live ?? []
   const queued = st?.activity.queued ?? []

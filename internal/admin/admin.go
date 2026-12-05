@@ -49,6 +49,7 @@ type AdminToken struct {
 	Scopes   []string `json:"scopes"`
 	Created  int64    `json:"created"`
 	LastUsed int64    `json:"lastUsed,omitempty"`
+	Expires  int64    `json:"expires,omitempty"`
 	Revoked  int64    `json:"revoked,omitempty"`
 }
 
@@ -79,6 +80,7 @@ type Service struct {
 	probe   doctor.Probe
 	secrets []string
 	resets  []func(context.Context) error
+	forget  func(context.Context) (Forgotten, error)
 }
 
 type Options struct {
@@ -89,12 +91,13 @@ type Options struct {
 	Now     func() time.Time
 	Probe   doctor.Probe
 	Secrets []string
+	Forget  func(ctx context.Context) (Forgotten, error)
 }
 
 func New(o Options) *Service {
 	sec := slices.Clone(o.Secrets)
 	slices.Sort(sec)
-	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, secrets: sec}
+	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, secrets: sec, forget: o.Forget}
 }
 
 func (s *Service) OnReset(f func(context.Context) error) { s.resets = append(s.resets, f) }
@@ -181,7 +184,7 @@ func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
 		if len(out) == maxTokens {
 			break
 		}
-		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Revoked: r.RevokedAt.Int64, Scopes: []string{}}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Scopes: []string{}}
 		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
 		if t.Scopes == nil {
 			t.Scopes = []string{}

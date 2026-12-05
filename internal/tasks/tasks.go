@@ -87,6 +87,7 @@ type Service struct {
 	q     *db.Queries
 	runs  Runs
 	now   func() time.Time
+	locMu sync.RWMutex
 	loc   *time.Location
 	mu    sync.Mutex
 	agent Agent
@@ -100,6 +101,35 @@ func New(q *db.Queries, r Runs, now func() time.Time, loc *time.Location) *Servi
 		loc = time.UTC
 	}
 	return &Service{q: q, runs: r, now: now, loc: loc, early: map[string]string{}}
+}
+
+func (s *Service) location() *time.Location {
+	s.locMu.RLock()
+	defer s.locMu.RUnlock()
+	return s.loc
+}
+
+func (s *Service) SetLocation(ctx context.Context, loc *time.Location) error {
+	if loc == nil {
+		loc = time.UTC
+	}
+	s.locMu.Lock()
+	s.loc = loc
+	s.locMu.Unlock()
+	rows, err := s.q.ListTasks(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for _, r := range rows {
+		if r.Enabled == 0 || r.Cron == "" {
+			continue
+		}
+		if err := s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: r.ID, NextAt: s.nextAt(true, r.Cron, now)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) SetAgent(a Agent) {
@@ -164,7 +194,7 @@ func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
 	if err != nil {
 		return 0
 	}
-	t, ok := c.Next(after.In(s.loc))
+	t, ok := c.Next(after.In(s.location()))
 	if !ok {
 		return 0
 	}

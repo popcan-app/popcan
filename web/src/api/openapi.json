@@ -98,6 +98,41 @@
         ],
         "type": "object"
       },
+      "AdminLicences": {
+        "additionalProperties": false,
+        "properties": {
+          "license": {
+            "type": "string"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/AdminModule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "license",
+          "modules"
+        ],
+        "type": "object"
+      },
+      "AdminModule": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "version"
+        ],
+        "type": "object"
+      },
       "AdminSession": {
         "additionalProperties": false,
         "properties": {
@@ -132,6 +167,10 @@
         "additionalProperties": false,
         "properties": {
           "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires": {
             "format": "int64",
             "type": "integer"
           },
@@ -448,6 +487,64 @@
         ],
         "type": "object"
       },
+      "AuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "action"
+        ],
+        "type": "object"
+      },
+      "AuditPage": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "keepDays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "total",
+          "keepDays"
+        ],
+        "type": "object"
+      },
       "BackupDeviceSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -619,6 +716,9 @@
       "Block": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "type": "string"
+          },
           "caption": {
             "type": "string"
           },
@@ -644,7 +744,10 @@
               "chart",
               "list",
               "text",
-              "progress"
+              "progress",
+              "shortcuts",
+              "gallery",
+              "cta"
             ],
             "type": "string"
           },
@@ -660,6 +763,21 @@
           "max": {
             "format": "double",
             "type": "number"
+          },
+          "run": {
+            "type": "string"
+          },
+          "shortcuts": {
+            "items": {
+              "$ref": "#/components/schemas/Shortcut"
+            },
+            "type": "array"
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/Shot"
+            },
+            "type": "array"
           },
           "text": {
             "type": "string"
@@ -1112,6 +1230,77 @@
         ],
         "type": "object"
       },
+      "Cleanup-runRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CleanupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keep": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "bytes",
+          "count"
+        ],
+        "type": "object"
+      },
+      "CleanupResult": {
+        "additionalProperties": false,
+        "properties": {
+          "freed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "freed",
+          "items"
+        ],
+        "type": "object"
+      },
       "Column": {
         "additionalProperties": false,
         "properties": {
@@ -1484,6 +1673,26 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "CreatedTokenOut": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
         ],
         "type": "object"
       },
@@ -3252,6 +3461,24 @@
         },
         "type": "object"
       },
+      "ExecResult": {
+        "additionalProperties": false,
+        "properties": {
+          "lastInsertId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rowsAffected": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rowsAffected",
+          "lastInsertId"
+        ],
+        "type": "object"
+      },
       "Exit": {
         "additionalProperties": false,
         "properties": {
@@ -3344,8 +3571,16 @@
       "FileInfo": {
         "additionalProperties": false,
         "properties": {
+          "modTime": {
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "schemaVersion": {
+            "format": "int64",
+            "type": "integer"
           },
           "size": {
             "format": "int64",
@@ -3354,7 +3589,9 @@
         },
         "required": [
           "name",
-          "size"
+          "size",
+          "modTime",
+          "schemaVersion"
         ],
         "type": "object"
       },
@@ -3940,6 +4177,29 @@
         ],
         "type": "object"
       },
+      "Forgotten": {
+        "additionalProperties": false,
+        "properties": {
+          "artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chats": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stores": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chats",
+          "stores",
+          "artifacts"
+        ],
+        "type": "object"
+      },
       "Function": {
         "additionalProperties": false,
         "properties": {
@@ -4124,6 +4384,9 @@
             ],
             "type": "string"
           },
+          "skill": {
+            "type": "string"
+          },
           "source": {
             "type": "string"
           },
@@ -4161,6 +4424,9 @@
       "HomeWidgetBody": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "type": "string"
+          },
           "args": {
             "additionalProperties": {
               "type": "string"
@@ -4189,7 +4455,10 @@
               "list",
               "text",
               "progress",
-              "chart"
+              "chart",
+              "shortcuts",
+              "gallery",
+              "cta"
             ],
             "type": "string"
           },
@@ -4199,6 +4468,21 @@
           "max": {
             "format": "double",
             "type": "number"
+          },
+          "run": {
+            "type": "string"
+          },
+          "shortcuts": {
+            "items": {
+              "$ref": "#/components/schemas/HomeWidgetShortcut"
+            },
+            "type": "array"
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/HomeWidgetShot"
+            },
+            "type": "array"
           },
           "text": {
             "type": "string"
@@ -4251,6 +4535,64 @@
         "required": [
           "id",
           "title"
+        ],
+        "type": "object"
+      },
+      "HomeWidgetShortcut": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "enum": [
+              "primary",
+              "brand",
+              "agent",
+              "ok",
+              "warn",
+              "danger",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "icon",
+          "run"
+        ],
+        "type": "object"
+      },
+      "HomeWidgetShot": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
         ],
         "type": "object"
       },
@@ -4856,11 +5198,46 @@
         ],
         "type": "object"
       },
+      "Link-id-mergeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phrase"
+        ],
+        "type": "object"
+      },
+      "Link-support-payRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "items": {
+              "enum": [
+                "checkout",
+                "history",
+                "cancel"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "LinkAchievement": {
         "additionalProperties": false,
         "properties": {
           "category": {
             "type": "string"
+          },
+          "colors": {
+            "$ref": "#/components/schemas/LinkCanColors"
           },
           "current": {
             "format": "int64",
@@ -4876,11 +5253,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "preview": {
+            "type": "string"
+          },
           "rarityBp": {
             "format": "int64",
             "type": "integer"
           },
           "rarityNew": {
+            "type": "boolean"
+          },
+          "secret": {
             "type": "boolean"
           },
           "series": {
@@ -4927,9 +5310,11 @@
           "tier",
           "points",
           "hidden",
+          "secret",
           "title",
           "description",
           "tabIcon",
+          "colors",
           "current",
           "target",
           "unlocked",
@@ -5008,6 +5393,188 @@
         ],
         "type": "object"
       },
+      "LinkCanColors": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "ink": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base",
+          "ink",
+          "tab",
+          "accent"
+        ],
+        "type": "object"
+      },
+      "LinkExportRequested": {
+        "additionalProperties": false,
+        "properties": {
+          "requestedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requestedAt"
+        ],
+        "type": "object"
+      },
+      "LinkHosting": {
+        "additionalProperties": false,
+        "properties": {
+          "off": {
+            "type": "boolean"
+          },
+          "plans": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/LinkHostingProvider"
+            },
+            "type": "array"
+          },
+          "sort": {
+            "enum": [
+              "popular",
+              "price"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "off",
+          "sort",
+          "providers",
+          "plans"
+        ],
+        "type": "object"
+      },
+      "LinkHostingPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cpu": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "diskGb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diskKind": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ramMb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "trafficTb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "cpu",
+          "ramMb",
+          "diskGb",
+          "diskKind",
+          "trafficTb",
+          "location",
+          "priceMinor",
+          "currency",
+          "period",
+          "badges"
+        ],
+        "type": "object"
+      },
+      "LinkHostingProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/LinkHostingPlan"
+            },
+            "type": "array"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "region",
+          "description",
+          "badges",
+          "locations",
+          "plans"
+        ],
+        "type": "object"
+      },
       "LinkNews": {
         "additionalProperties": false,
         "properties": {
@@ -5023,6 +5590,10 @@
           "off": {
             "type": "boolean"
           },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
           "unread": {
             "format": "int64",
             "type": "integer"
@@ -5030,6 +5601,7 @@
         },
         "required": [
           "off",
+          "total",
           "items",
           "unread"
         ],
@@ -5046,6 +5618,9 @@
             "type": "integer"
           },
           "id": {
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "pinned": {
@@ -5081,6 +5656,30 @@
         ],
         "type": "object"
       },
+      "LinkPayLink": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "scope",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "LinkStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5094,17 +5693,27 @@
           "enabled": {
             "type": "boolean"
           },
+          "exportRequestedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
           "fetchedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "hosting": {
+            "type": "boolean"
           },
           "identity": {
             "type": "boolean"
           },
           "lastError": {
             "enum": [
+              "busy",
               "rollback",
               "document",
+              "merged",
+              "deleted",
               "unreachable",
               "failed"
             ],
@@ -5119,12 +5728,20 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "retryAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shortId": {
+            "type": "string"
           }
         },
         "required": [
           "enabled",
           "news",
           "achievements",
+          "hosting",
           "pinned",
           "identity",
           "bundleVersion"
@@ -6181,7 +6798,8 @@
             "enum": [
               "skill",
               "task",
-              "agent"
+              "agent",
+              "upload"
             ],
             "type": "string"
           }
@@ -6407,6 +7025,50 @@
         ],
         "type": "object"
       },
+      "Price": {
+        "additionalProperties": false,
+        "properties": {
+          "cacheRead": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWrite1h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWrite5m": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "input": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "input",
+          "output",
+          "cacheRead",
+          "cacheWrite5m",
+          "cacheWrite1h",
+          "custom"
+        ],
+        "type": "object"
+      },
       "QueryBody": {
         "additionalProperties": false,
         "properties": {
@@ -6426,6 +7088,31 @@
         ],
         "type": "object"
       },
+      "Recover-codeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "Recover-codeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "RecoverRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6441,6 +7128,30 @@
         "required": [
           "token",
           "password"
+        ],
+        "type": "object"
+      },
+      "RecoveryCodesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "left",
+          "total"
         ],
         "type": "object"
       },
@@ -6823,6 +7534,60 @@
         ],
         "type": "object"
       },
+      "ServerStats": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "cpu": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "cpuNow": {
+            "format": "double",
+            "type": "number"
+          },
+          "diskTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diskUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memoryTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "memoryUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tempC": {
+            "format": "double",
+            "type": "number"
+          },
+          "uptimeSec": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "cpu",
+          "cpuNow",
+          "memoryUsed",
+          "memoryTotal",
+          "diskUsed",
+          "diskTotal",
+          "uptimeSec"
+        ],
+        "type": "object"
+      },
       "Sessions-revoke-othersResponse": {
         "additionalProperties": false,
         "properties": {
@@ -6954,6 +7719,54 @@
           "token",
           "name",
           "password"
+        ],
+        "type": "object"
+      },
+      "Shortcut": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "run"
+        ],
+        "type": "object"
+      },
+      "Shot": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
         ],
         "type": "object"
       },
@@ -8021,6 +8834,12 @@
           "look": {
             "type": "string"
           },
+          "prefs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "running": {
             "format": "int64",
             "type": "integer"
@@ -8062,6 +8881,56 @@
         "required": [
           "id",
           "label"
+        ],
+        "type": "object"
+      },
+      "StoragePart": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "StorageUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "diskFree": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "diskTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incomplete": {
+            "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/StoragePart"
+            },
+            "type": "array"
+          },
+          "threshold": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parts",
+          "diskTotal",
+          "diskFree",
+          "threshold"
         ],
         "type": "object"
       },
@@ -8289,6 +9158,13 @@
       "Tokens-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "days": {
+            "description": "Lifetime in days; 0 or more than the owner's limit gives the limit",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
           "name": {
             "maxLength": 80,
             "type": "string"
@@ -8304,22 +9180,6 @@
         "required": [
           "name",
           "scopes"
-        ],
-        "type": "object"
-      },
-      "Tokens-createResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "token"
         ],
         "type": "object"
       },
@@ -8404,6 +9264,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
           "day": {
             "type": "string"
           },
@@ -8429,7 +9293,8 @@
           "requests",
           "input",
           "output",
-          "cached"
+          "cached",
+          "cost"
         ],
         "type": "object"
       },
@@ -8448,6 +9313,26 @@
           },
           "from": {
             "type": "string"
+          },
+          "monthCost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "monthFrom": {
+            "type": "string"
+          },
+          "monthlyBudget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            },
+            "type": "array"
+          },
+          "pricesInvalid": {
+            "type": "boolean"
           },
           "rows": {
             "items": {
@@ -8469,7 +9354,12 @@
           "rows",
           "daily",
           "tokensToday",
-          "dailyBudget"
+          "dailyBudget",
+          "monthFrom",
+          "monthCost",
+          "monthlyBudget",
+          "prices",
+          "pricesInvalid"
         ],
         "type": "object"
       },
@@ -8477,6 +9367,10 @@
         "additionalProperties": false,
         "properties": {
           "cached": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
             "format": "int64",
             "type": "integer"
           },
@@ -8513,12 +9407,20 @@
             "format": "int64",
             "type": "integer"
           },
+          "saved": {
+            "format": "int64",
+            "type": "integer"
+          },
           "seconds": {
             "format": "int64",
             "type": "integer"
           },
           "subject": {
             "type": "string"
+          },
+          "written": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -8529,6 +9431,9 @@
           "input",
           "output",
           "cached",
+          "written",
+          "cost",
+          "saved",
           "seconds"
         ],
         "type": "object"
@@ -9543,6 +10448,53 @@
         ]
       }
     },
+    "/api/v1/agentdata/upload": {
+      "put": {
+        "operationId": "agentdata-upload",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInfo"
+                }
+              }
+            },
+            "description": "Added"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Add an SQLite database; the body is the raw file and Content-Length is required",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}": {
       "delete": {
         "operationId": "agentdata-reset",
@@ -9555,7 +10507,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9601,6 +10554,162 @@
         ]
       }
     },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/exec": {
+      "post": {
+        "operationId": "agentdata-exec",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Run a statement that changes data or schema, approved by the owner",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/export": {
+      "get": {
+        "operationId": "agentdata-export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.sqlite3": {}
+            },
+            "description": "SQLite database bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "Download a consistent copy of a data file",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}/files/{file}/query": {
       "post": {
         "operationId": "agentdata-query",
@@ -9613,7 +10722,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9685,6 +10795,81 @@
         ]
       }
     },
+    "/api/v1/agentdata/{kind}/{id}/files/{file}/snapshot": {
+      "post": {
+        "operationId": "agentdata-snapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skill",
+                "task",
+                "agent",
+                "upload"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Save a consistent copy of a data file next to it",
+        "tags": [
+          "Agent data"
+        ]
+      }
+    },
     "/api/v1/agentdata/{kind}/{id}/files/{file}/tables": {
       "get": {
         "operationId": "agentdata-tables",
@@ -9697,7 +10882,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9774,7 +10960,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9879,7 +11066,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -9942,7 +11130,8 @@
               "enum": [
                 "skill",
                 "task",
-                "agent"
+                "agent",
+                "upload"
               ],
               "type": "string"
             }
@@ -10681,6 +11870,84 @@
         "summary": "Check every source now",
         "tags": [
           "Apps"
+        ]
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "operationId": "audit-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Changes made by the owner, tokens, agents and tasks, newest first",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/audit/export": {
+      "get": {
+        "operationId": "audit-export",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The whole audit log as JSON lines, with a signed trailer",
+        "tags": [
+          "Audit"
         ]
       }
     },
@@ -16716,6 +17983,47 @@
         ]
       }
     },
+    "/api/v1/home/server": {
+      "get": {
+        "operationId": "home-server",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.read"
+            ]
+          }
+        ],
+        "summary": "This server's CPU, memory, disk, uptime and temperature",
+        "tags": [
+          "Overview"
+        ]
+      }
+    },
     "/api/v1/home/widgets": {
       "get": {
         "operationId": "home-widgets",
@@ -17547,6 +18855,260 @@
         ]
       }
     },
+    "/api/v1/link/assets/{sha256}": {
+      "get": {
+        "operationId": "link-asset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sha256",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "An image the signed bundle references (news image, achievement preview, provider logo)",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/hosting": {
+      "get": {
+        "operationId": "link-hosting",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "popular",
+              "enum": [
+                "popular",
+                "price"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkHosting"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "Hosting providers and plans from popcan.app",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/delete": {
+      "post": {
+        "operationId": "link-id-delete",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app to delete this server's ID and its data",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/export": {
+      "get": {
+        "operationId": "link-id-export-download",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Download the export once popcan.app has sealed it (404 while pending)",
+        "tags": [
+          "popcan.app"
+        ]
+      },
+      "post": {
+        "operationId": "link-id-export-request",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkExportRequested"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app for a sealed export of this server's ID data",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/id/merge": {
+      "post": {
+        "operationId": "link-id-merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-id-mergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Merge another popcan.app ID, given by its phrase, into this server's ID",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
     "/api/v1/link/news": {
       "get": {
         "operationId": "link-news",
@@ -17554,9 +19116,16 @@
           {
             "explode": false,
             "in": "query",
-            "name": "locale",
+            "name": "filter",
             "schema": {
-              "maxLength": 35,
+              "default": "all",
+              "enum": [
+                "all",
+                "unread",
+                "info",
+                "warning",
+                "critical"
+              ],
               "type": "string"
             }
           }
@@ -17679,7 +19248,7 @@
             ]
           }
         ],
-        "summary": "Fetch news and achievements from popcan.app now",
+        "summary": "Fetch news, achievements and offers from popcan.app now",
         "tags": [
           "popcan.app"
         ]
@@ -17721,6 +19290,57 @@
           }
         ],
         "summary": "Support amounts and this ID's support status",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/support/pay": {
+      "post": {
+        "operationId": "link-support-pay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-support-payRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPayLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "A link to the payment site carrying a pay token signed by this server's ID",
         "tags": [
           "popcan.app"
         ]
@@ -20595,6 +22215,107 @@
         ]
       }
     },
+    "/api/v1/session/recover/code": {
+      "post": {
+        "operationId": "recover-code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recover-codeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recover-codeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Trade a recovery code for a short-lived recovery link",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/session/recovery-codes": {
+      "get": {
+        "operationId": "recovery-codes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How many recovery codes are left",
+        "tags": [
+          "Session"
+        ]
+      },
+      "post": {
+        "operationId": "recovery-codes-new",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace every recovery code with a new set and show it once (signed in recently)",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
     "/api/v1/session/setup": {
       "post": {
         "operationId": "setup",
@@ -22227,6 +23948,140 @@
         ]
       }
     },
+    "/api/v1/storage": {
+      "get": {
+        "operationId": "storage-usage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "Disk use of the data directory by kind",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storage/cleanup": {
+      "get": {
+        "operationId": "cleanup-plan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CleanupItem"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "What a clean-up would remove now under the retention settings",
+        "tags": [
+          "Storage"
+        ]
+      },
+      "post": {
+        "operationId": "cleanup-run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cleanup-runRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Remove what the plan lists for the chosen items",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
     "/api/v1/system/about": {
       "get": {
         "operationId": "system-about",
@@ -22331,6 +24186,78 @@
           }
         },
         "summary": "Download an export without secrets (owner session signed in recently)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/forget-agents": {
+      "post": {
+        "operationId": "agent-forget",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forgotten"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/licences": {
+      "get": {
+        "operationId": "system-licences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLicences"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "The licence of Popcan and the Go modules built into it",
         "tags": [
           "Admin"
         ]
@@ -22834,7 +24761,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Tokens-createResponse"
+                  "$ref": "#/components/schemas/CreatedTokenOut"
                 }
               }
             },

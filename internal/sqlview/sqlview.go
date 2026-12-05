@@ -37,11 +37,15 @@ const (
 	ModeRead Mode = iota
 	ModeWrite
 	ModeData
+	ModeCopy
 )
 
 func Authorizer(mode func() Mode) sqlite.AuthorizerFn {
 	return func(action sqlite.AuthorizerActionCode, arg1, _, _, _ string) sqlite.AuthorizerReturnCode {
 		m := mode()
+		if m == ModeCopy {
+			return sqlite.AuthorizerOK
+		}
 		switch action {
 		case sqlite.AuthSelect, sqlite.AuthRead, sqlite.AuthRecursive:
 			return sqlite.AuthorizerOK

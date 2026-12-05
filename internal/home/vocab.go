@@ -1,6 +1,6 @@
 package home
 
-var icons = []string{"bell", "bot", "calendar", "hard-drive", "key-round", "layout-grid", "list-checks", "newspaper", "package", "smartphone", "star", "trophy", "wallet"}
+var icons = []string{"bell", "bot", "calendar", "camera", "cart", "chart", "clock", "code", "globe", "hard-drive", "heart", "key-round", "layout-grid", "list-checks", "mail", "newspaper", "package", "play", "smartphone", "sparkles", "star", "trophy", "wallet", "zap"}
 
 var links = []string{"/achievements", "/backups", "/calendar", "/contacts", "/inbox", "/settings", "/stash", "/support", "/wallet"}
 
