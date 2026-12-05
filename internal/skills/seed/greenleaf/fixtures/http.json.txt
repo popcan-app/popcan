@@ -1,0 +1,7 @@
+{
+  "GET https://api.greenleaf.example/v2/promos": {
+    "status": 200,
+    "body": "{\"items\":[{\"id\":\"p1\",\"title\":\" Milk 1 L for 0.99 \",\"ends\":\"2026-01-18\"},{\"id\":\"p2\",\"title\":\"Rye bread -20%\"}]}"
+  },
+  "GET https://api.greenleaf.example/v2/points": { "status": 200, "body": "{\"points\":18450}" }
+}

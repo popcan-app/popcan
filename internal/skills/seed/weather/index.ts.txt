@@ -1,0 +1,36 @@
+import { fn, http, kv, s } from "popcan"
+
+export const meta = {
+  name: "Weather",
+  version: "1.0.0",
+  description: "Today's forecast from an invented weather service, cached for an hour",
+  hosts: ["weather.example.com"],
+  needs: ["net", "kv"],
+}
+
+const Forecast = s.object({ city: s.string(), tempC: s.number(), summary: s.string() })
+
+interface Cached {
+  at: number
+  forecast: { city: string; tempC: number; summary: string }
+}
+
+export const today = fn(
+  {
+    why: "Today's forecast for a city",
+    needs: ["net", "kv"],
+    params: s.object({ city: s.string({ minLength: 1, maxLength: 80 }) }),
+    returns: Forecast,
+  },
+  async ({ city }: { city: string }) => {
+    const key = "forecast:" + city.toLowerCase()
+    const cached = kv.get(key) as Cached | null
+    if (cached && Date.now() - cached.at < 3600_000) return cached.forecast
+    const res = http.fetch("https://weather.example.com/v1/today?city=" + encodeURIComponent(city))
+    if (res.status !== 200) throw new Error("forecast unavailable")
+    const data = JSON.parse(res.body) as { temp: number; text: string }
+    const forecast = { city, tempC: data.temp, summary: data.text }
+    kv.set(key, { at: Date.now(), forecast })
+    return forecast
+  },
+)

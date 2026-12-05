@@ -1,0 +1,54 @@
+import { devices, fn, http, s, step, widgets } from "popcan"
+import { toPromo, type ApiPromo } from "./lib/format"
+
+export const meta = {
+  name: "Greenleaf",
+  app: "com.greenleaf.example",
+  version: "1.0.0",
+  description: "Promos and points from the Greenleaf grocery app (an invented example)",
+  hosts: ["api.greenleaf.example"],
+  needs: ["net", "widgets", "devices", "devices.control", "apps:com.greenleaf.example"],
+}
+
+const Promo = s.object({ id: s.string(), title: s.string(), until: s.nullable(s.string()) })
+
+export const promos = fn(
+  { why: "List current promos from the Greenleaf API", needs: ["net"], returns: s.array(Promo) },
+  async () => {
+    const res = http.fetch("https://api.greenleaf.example/v2/promos")
+    if (res.status !== 200) throw new Error("promos unavailable")
+    const body = JSON.parse(res.body) as { items: ApiPromo[] }
+    return body.items.map(toPromo)
+  },
+)
+
+export const showPoints = fn(
+  { why: "Show the points balance as a widget on the Overview", needs: ["net", "widgets"], returns: s.integer() },
+  async () => {
+    const res = http.fetch("https://api.greenleaf.example/v2/points")
+    const { points } = JSON.parse(res.body) as { points: number }
+    widgets.define("greenleaf-points", {
+      title: "Greenleaf points",
+      icon: "star",
+      accent: "ok",
+      blocks: [{ kind: "stat", value: String(points), unit: "pts", caption: "balance" }],
+    })
+    return points
+  },
+)
+
+export const openPromos = fn(
+  {
+    why: "Open the Promos tab of the Greenleaf app on a device",
+    needs: ["devices", "devices.control", "apps:com.greenleaf.example"],
+    mutates: true,
+    params: s.object({ device: s.string({ maxLength: 64 }), display: s.optional(s.integer({ minimum: 0 })) }),
+  },
+  async ({ device, display = 0 }: { device: string; display?: number }) => {
+    step("Launch Greenleaf")
+    devices.launch(device, display, "com.greenleaf.example")
+    step("Open the Promos tab")
+    devices.act(device, display, { text: "Promos" }, { kind: "click" })
+    return true
+  },
+)
