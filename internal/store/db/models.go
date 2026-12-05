@@ -91,6 +91,14 @@ type Endpoint struct {
 	CreatedAt int64
 }
 
+type HomeLayout struct {
+	WidgetID string
+	Position int64
+	Size     string
+	Tone     string
+	Hidden   int64
+}
+
 type InboxGrant struct {
 	GrantKey  string
 	Sender    string
@@ -132,6 +140,18 @@ type InboxMute struct {
 	SenderKey string
 	Sender    string
 	CreatedAt int64
+}
+
+type LinkDocument struct {
+	Kind      string
+	Version   int64
+	Raw       []byte
+	FetchedAt int64
+}
+
+type LinkNewsRead struct {
+	ID     string
+	ReadAt int64
 }
 
 type NetworkConfig struct {
