@@ -177,6 +177,12 @@ func (h *Handler) registerInspector(s *api.Server) {
 		func(ctx context.Context, in *DeviceID) (*struct{ Body fleet.ImageUpdate }, error) {
 			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateWait)
 			defer cancel()
+			if _, err := h.m.Get(uctx, in.ID); err != nil {
+				return nil, Err(err)
+			}
+			if err := h.beforeUpdate(uctx, in.ID, "image"); err != nil {
+				return nil, err
+			}
 			u, err := h.m.UpdateImage(uctx, in.ID, h.health)
 			if err != nil {
 				return nil, Err(err)

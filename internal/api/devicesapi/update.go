@@ -14,6 +14,7 @@ import (
 )
 
 type Updates interface {
+	Find(device, pkg string) (appupdates.Update, bool)
 	Open(ctx context.Context, device, pkg string) (appupdates.Update, io.ReadCloser, error)
 	Done(device, pkg string)
 }
@@ -23,6 +24,12 @@ func (h *Handler) registerUpdate(s *api.Server) {
 		func(ctx context.Context, in *PackagePath) (*struct{ Body InstallResult }, error) {
 			if h.updates == nil {
 				return nil, huma.Error501NotImplemented("app updates are not available")
+			}
+			if _, ok := h.updates.Find(in.ID, in.Package); !ok {
+				return nil, huma.Error404NotFound("no update for this app")
+			}
+			if err := h.beforeUpdate(ctx, in.ID, "app:"+in.Package); err != nil {
+				return nil, err
 			}
 			if !h.uploads.try() {
 				return nil, huma.Error503ServiceUnavailable("too many uploads")

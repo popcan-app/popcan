@@ -10,7 +10,9 @@ type FakeDevices struct {
 	Snaps    []BackupDeviceSnapshot
 	Restored [][]BackupDeviceSnapshot
 	Dropped  [][]BackupDeviceSnapshot
+	Single   []string
 	Err      error
+	Hold     chan struct{}
 }
 
 func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDeviceSnapshot, error) {
@@ -27,7 +29,20 @@ func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDevi
 	return out, nil
 }
 
+func (f *FakeDevices) SnapshotDevice(_ context.Context, device, backupID string) (BackupDeviceSnapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return BackupDeviceSnapshot{}, f.Err
+	}
+	f.Single = append(f.Single, device)
+	return BackupDeviceSnapshot{Device: device, Name: "Device " + device, Ref: backupID + "/" + device}, nil
+}
+
 func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) error {
+	if f.Hold != nil {
+		<-f.Hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Restored = append(f.Restored, snaps)

@@ -53,7 +53,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.Apps = apppolicy.New(a.Store.Q, now)
 	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
 	appupdates.Register(a.API, updates)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates}
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox

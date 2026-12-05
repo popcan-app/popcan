@@ -1,0 +1,18 @@
+-- +goose Up
+ALTER TABLE backups ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE backups ADD COLUMN device TEXT NOT NULL DEFAULT '';
+ALTER TABLE backups ADD COLUMN label TEXT NOT NULL DEFAULT '';
+ALTER TABLE backups ADD COLUMN key_id TEXT NOT NULL DEFAULT '';
+CREATE TABLE backup_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  key_id TEXT NOT NULL,
+  public_key BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- +goose Down
+DROP TABLE backup_key;
+ALTER TABLE backups DROP COLUMN key_id;
+ALTER TABLE backups DROP COLUMN label;
+ALTER TABLE backups DROP COLUMN device;
+ALTER TABLE backups DROP COLUMN pinned;

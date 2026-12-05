@@ -16,6 +16,7 @@ HTTP operations for devices, under `/api/v1/devices`. Reads need the scope `devi
 - App rules (`apps/{package}/policy`): `agents` (stored per device in `internal/apppolicy`, enforced in the agent device layer) and `forward` (the app's notifications go to Inbox; a mute of the sender `app:<package>` in `internal/inbox`, so it holds for that package on every device). Both need `Options.Policy` and `Options.Forwarding`; without them the operations answer 501.
 - Packages: list, uninstall, and install in two steps: `PUT /api/v1/devices/{id}/packages/uploads/{upload}?name=` streams the body (Content-Length required, at most 4 GiB, at most 2 uploads at once) to the sidecar, then `POST /api/v1/devices/{id}/packages` installs the uploads and waits up to 5 minutes for `packages.installed` or `packages.failed`.
 - Notifications: list, open, action, dismiss, clear all.
+- Updates: `POST image/update` (snapshot, pull, recreate, roll back) and `POST apps/{package}/update` (the update `Options.Updates` found). When `Options.BeforeUpdate` is set it runs first with the device id and `image` or `app:<package>`; an error answers 409 and nothing is updated. An app without an update answers 404 before the hook runs.
 
 ## Display stream
 
