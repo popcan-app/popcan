@@ -52,7 +52,12 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.Apps = apppolicy.New(a.Store.Q, now)
 	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
 	appupdates.Register(a.API, updates)
-	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log, Policy: a.Apps, Forwarding: a.Surfaces.Inbox, Updates: updates})
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates}
+	if a.Surfaces.Inbox != nil {
+		o.Forwarding = a.Surfaces.Inbox
+		o.AppForwarding = a.Surfaces.Inbox
+	}
+	devicesapi.Register(a.API, m, o)
 	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {

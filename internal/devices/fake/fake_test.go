@@ -18,6 +18,49 @@ func TestConformance(t *testing.T) {
 	})
 }
 
+func TestImagesAndUsage(t *testing.T) {
+	p := fake.New(nil)
+	defer p.Close()
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dev1", Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("z", 40)}); err != nil {
+		t.Fatal(err)
+	}
+	p.PublishImage(fake.DefaultImage, "sha256:fake0002", false)
+	for _, tc := range []struct {
+		name      string
+		ref       string
+		wantTo    string
+		changed   bool
+		startFail bool
+	}{
+		{"broken new image", "", "sha256:fake0002", true, true},
+		{"roll back by id", fake.DefaultImageID, fake.DefaultImageID, true, false},
+		{"unknown ref", "nosuch", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch, err := p.UpdateImage(ctx, "dev1", tc.ref)
+			if tc.wantTo == "" {
+				if err == nil {
+					t.Fatal("unknown ref accepted")
+				}
+				return
+			}
+			if err != nil || ch.To != tc.wantTo || ch.Changed != tc.changed {
+				t.Fatalf("%+v %v", ch, err)
+			}
+			err = p.Start(ctx, "dev1")
+			if (err != nil) != tc.startFail {
+				t.Fatalf("start: %v", err)
+			}
+			_ = p.Stop(ctx, "dev1")
+		})
+	}
+	p.SetDataUsage("dev1", 42)
+	if n, err := p.DataUsage(ctx, "dev1"); n != 42 || err != nil {
+		t.Fatal(n, err)
+	}
+}
+
 func TestSidecarServesTheFakeDevice(t *testing.T) {
 	p := fake.New(nil)
 	defer p.Close()

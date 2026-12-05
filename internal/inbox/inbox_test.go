@@ -316,3 +316,42 @@ func TestAPIOnlyOwnerApproves(t *testing.T) {
 		t.Fatalf("bad cursor: %d", c)
 	}
 }
+
+func TestDeviceForwarding(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	n := Notification{DeviceID: "dphone", Device: "Phone", App: "com.example.notes", AppLabel: "Notes", Key: "k1", Title: "Reminder"}
+	for _, tc := range []struct {
+		name   string
+		set    bool
+		on     bool
+		posted bool
+	}{
+		{"default forwards", false, true, true},
+		{"switched off drops", true, false, false},
+		{"switched on again forwards", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.set {
+				if err := s.SetDeviceForwarding(ctx, "dphone", tc.on); err != nil {
+					t.Fatal(err)
+				}
+			}
+			id, err := s.Notify(ctx, n)
+			if err != nil || (id != "") != tc.posted {
+				t.Fatalf("notify: %q %v, want posted %v", id, err, tc.posted)
+			}
+			if s.DeviceForwarding(ctx, "dphone") != tc.posted {
+				t.Fatal("forwarding state disagrees")
+			}
+		})
+	}
+	for _, bad := range []string{"", strings.Repeat("d", 201)} {
+		if err := s.SetDeviceForwarding(ctx, bad, false); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("bad id %d: %v", len(bad), err)
+		}
+	}
+	if _, err := s.Notify(ctx, Notification{DeviceID: "dother", App: "x", Title: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+}

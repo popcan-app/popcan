@@ -41,6 +41,11 @@ type State struct {
 	Visibility    map[string]deviceapi.ContactsVisibility
 	Running       map[string]bool
 	Cleared       map[string]string
+	Cameras       map[string]string
+	CameraImages  int
+	FeedFrames    int
+	Suppressed    *bool
+	Storage       *deviceapi.Storage
 }
 
 type PeerPipe struct {
@@ -101,6 +106,7 @@ func New(st State) *Server {
 	}
 	s.builtin()
 	s.fileHandlers()
+	s.cameraHandlers()
 	return s
 }
 
