@@ -1,4 +1,10 @@
-import { civilFromDays, type CalendarEvent, type CalendarEventDetail, type CalendarSource, type EventTone } from "@popcan/ui"
+import {
+  civilFromDays,
+  type CalendarEvent,
+  type CalendarEventDetail,
+  type CalendarSource,
+  type EventTone,
+} from "@popcan/ui"
 import type { CalendarEventItem, CalendarSource as ApiSource } from "../api/api.gen"
 
 export interface SourceNames {

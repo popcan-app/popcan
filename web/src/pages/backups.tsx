@@ -168,7 +168,9 @@ export default function Page() {
                 aria-label={t("backups.settings.schedule.beforeUpdatesSwitch")}
                 checked={beforeUpdates}
                 disabled={!settings.ready || !st?.devicesReady}
-                onCheckedChange={(on) => void guarded(() => settings.put("backups.beforeUpdates", on ? "true" : "false"))}
+                onCheckedChange={(on) =>
+                  void guarded(() => settings.put("backups.beforeUpdates", on ? "true" : "false"))
+                }
               />
             }
           />
@@ -397,7 +399,9 @@ export default function Page() {
                       )
                   : undefined
               }
-              onPin={(b) => void guarded(() => backupsPin({ id: b.id }, { pinned: !b.pinned }).then(() => {})).then(reload)}
+              onPin={(b) =>
+                void guarded(() => backupsPin({ id: b.id }, { pinned: !b.pinned }).then(() => {})).then(reload)
+              }
               onDelete={(b) => void guarded(() => backupsDelete({ id: b.id })).then(reload)}
               empty={
                 <Empty

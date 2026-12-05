@@ -25,7 +25,15 @@ describe("calendar model", () => {
   test("sources are grouped by device name, then Popcan and imported", () => {
     const rows = sourceRows(
       [
-        { id: "device:dv_a:Work", name: "Work", source: "device", device: "dv_a", deviceName: "Phone", tone: "ok", count: 3 },
+        {
+          id: "device:dv_a:Work",
+          name: "Work",
+          source: "device",
+          device: "dv_a",
+          deviceName: "Phone",
+          tone: "ok",
+          count: 3,
+        },
         { id: "device:dv_b:Home", name: "Home", source: "device", device: "dv_b", tone: "ok", count: 1 },
         { id: "local::Popcan", name: "Popcan", source: "local", tone: "agent", count: 2 },
         { id: "import::Trips", name: "Trips", source: "import", tone: "warn", count: 0 },

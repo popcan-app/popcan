@@ -19,7 +19,13 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
 
 const items = [
   b({ id: "bk_full", devices: [{ device: "dv_b", name: "Tablet", ref: "s1", size: 0 }] }),
-  b({ id: "bk_one", trigger: "before-update", device: "dv_a", label: "app:com.example.notes", devices: [{ device: "dv_a", name: "Phone", ref: "s2", size: 0 }] }),
+  b({
+    id: "bk_one",
+    trigger: "before-update",
+    device: "dv_a",
+    label: "app:com.example.notes",
+    devices: [{ device: "dv_a", name: "Phone", ref: "s2", size: 0 }],
+  }),
   b({ id: "bk_bad", trigger: "before-update", status: "failed", device: "dv_c", label: "image" }),
 ]
 

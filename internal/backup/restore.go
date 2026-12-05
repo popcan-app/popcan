@@ -82,8 +82,9 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 		zero := 0
 		state.Progress = &zero
 	}
+	live := state
 	s.mu.Lock()
-	s.progress = &state
+	s.progress = &live
 	s.mu.Unlock()
 	report := func(n int64, total int64) {
 		pct := 0
