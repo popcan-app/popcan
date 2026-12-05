@@ -32,7 +32,7 @@ test("metaOf joins the parts that exist with the day and time", () => {
 })
 
 test("metaOf keeps hostile text as plain text", () => {
-  const sender = "‮evil<script>alert(1)</script>" + "x".repeat(5000)
+  const sender = "\u202eevil<script>alert(1)</script>" + "x".repeat(5000)
   const out = metaOf({ sender, createdAt: 0 }, 0)
   expect(out.startsWith(sender)).toBe(true)
 })

@@ -429,7 +429,7 @@ func TestNotificationThreadAttacks(t *testing.T) {
 	s, _ := newSvc(t)
 	flood := make([]InboxMessage, 0, 5001)
 	for i := range 5000 {
-		flood = append(flood, InboxMessage{Sender: strings.Repeat("s", 1000) + "‮", Text: strings.Repeat("t", 5000) + string(rune('a'+i%26))})
+		flood = append(flood, InboxMessage{Sender: strings.Repeat("s", 1000) + "\u202e", Text: strings.Repeat("t", 5000) + string(rune('a'+i%26))})
 	}
 	flood = append(flood, InboxMessage{Sender: "x", Text: "\x00\x07"})
 	key := strings.Repeat("k", 5000)
@@ -443,7 +443,7 @@ func TestNotificationThreadAttacks(t *testing.T) {
 		t.Fatalf("thread not capped: %d", len(it.Thread))
 	}
 	for _, m := range it.Thread {
-		if m.Text == "" || len([]rune(m.Text)) > maxThreadText || len([]rune(m.Sender)) > maxTitle || strings.ContainsAny(m.Text+m.Sender, "\x00\x07‮") {
+		if m.Text == "" || len([]rune(m.Text)) > maxThreadText || len([]rune(m.Sender)) > maxTitle || strings.ContainsAny(m.Text+m.Sender, "\x00\x07\u202e") {
 			t.Fatalf("message not cleaned: %d %d", len(m.Text), len(m.Sender))
 		}
 	}
