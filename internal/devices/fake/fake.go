@@ -1,0 +1,306 @@
+package fake
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/sidecar"
+)
+
+const maxDevices = 64
+
+type snapshot struct {
+	meta devices.Snapshot
+	data deviceapitest.State
+}
+
+type device struct {
+	d     devices.Device
+	token string
+	data  deviceapitest.State
+	dev   *deviceapitest.Server
+	srv   *http.Server
+	snaps map[string]snapshot
+}
+
+type Provider struct {
+	mu      sync.Mutex
+	devs    map[string]*device
+	subs    map[chan devices.Event]struct{}
+	now     func() time.Time
+	seq     int
+	initial func() deviceapitest.State
+}
+
+func New(now func() time.Time) *Provider {
+	if now == nil {
+		now = time.Now
+	}
+	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default}
+}
+
+func (p *Provider) Device(id string) *deviceapitest.Server {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d, ok := p.devs[id]; ok {
+		return d.dev
+	}
+	return nil
+}
+
+func (p *Provider) emit(id string, s devices.State) {
+	for ch := range p.subs {
+		select {
+		case ch <- devices.Event{DeviceID: id, State: s}:
+		default:
+		}
+	}
+}
+
+func (p *Provider) get(id string) (*device, error) {
+	if !devices.ValidID(id) {
+		return nil, devices.ErrNotFound
+	}
+	d, ok := p.devs[id]
+	if !ok {
+		return nil, devices.ErrNotFound
+	}
+	return d, nil
+}
+
+func clone(d devices.Device) devices.Device {
+	d.Identity = maps.Clone(d.Identity)
+	if d.Identity == nil {
+		d.Identity = map[string]string{}
+	}
+	return d
+}
+
+func (p *Provider) Create(_ context.Context, spec devices.Spec) (devices.Device, error) {
+	if err := spec.Validate(); err != nil {
+		return devices.Device{}, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.devs[spec.ID]; ok {
+		return devices.Device{}, devices.ErrExists
+	}
+	if len(p.devs) >= maxDevices {
+		return devices.Device{}, devices.ErrLimit
+	}
+	d := &device{
+		d:     devices.Device{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, State: devices.Stopped, Resources: spec.Resources, Identity: maps.Clone(spec.Identity), Image: "fake", Created: p.now()},
+		token: spec.SidecarToken,
+		data:  p.initial(),
+		snaps: map[string]snapshot{},
+	}
+	if spec.Kind == devices.Tablet {
+		d.data.Displays[0].Width, d.data.Displays[0].Height, d.data.Displays[0].DPI = 1600, 2560, 320
+	}
+	p.devs[spec.ID] = d
+	return clone(d.d), nil
+}
+
+func (p *Provider) Get(_ context.Context, id string) (devices.Device, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return devices.Device{}, err
+	}
+	return clone(d.d), nil
+}
+
+func (p *Provider) List(context.Context) ([]devices.Device, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]devices.Device, 0, len(p.devs))
+	for _, id := range slices.Sorted(maps.Keys(p.devs)) {
+		out = append(out, clone(p.devs[id].d))
+	}
+	return out, nil
+}
+
+func (p *Provider) Start(_ context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	if d.d.State == devices.Running {
+		return nil
+	}
+	d.dev = deviceapitest.New(d.data)
+	dev := d.dev
+	sc := &sidecar.Server{Token: d.token, Dialer: sidecar.DialerFunc(func(_ context.Context, s sidecar.Socket) (net.Conn, error) {
+		switch s {
+		case sidecar.SocketDevice:
+			return dev.Pipe(), nil
+		case sidecar.SocketPackages:
+			return dev.UploadPipe(), nil
+		}
+		return nil, sidecar.ErrUnsupported
+	})}
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return devices.ErrUnavailable
+	}
+	d.srv = &http.Server{Handler: sc.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func(s *http.Server) { _ = s.Serve(ln) }(d.srv)
+	d.d.Endpoint = "http://" + ln.Addr().String()
+	d.d.State = devices.Running
+	p.emit(id, devices.Running)
+	return nil
+}
+
+func (p *Provider) stop(d *device) {
+	if d.d.State != devices.Running {
+		return
+	}
+	_ = d.srv.Close()
+	d.data = d.dev.State()
+	d.srv, d.dev = nil, nil
+	d.d.Endpoint = ""
+	d.d.State = devices.Stopped
+	p.emit(d.d.ID, devices.Stopped)
+}
+
+func (p *Provider) Stop(_ context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	p.stop(d)
+	return nil
+}
+
+func (p *Provider) Delete(_ context.Context, id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	p.stop(d)
+	delete(p.devs, id)
+	p.emit(id, devices.Missing)
+	return nil
+}
+
+func (p *Provider) Update(_ context.Context, id string, r devices.Resources) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	if !r.Valid() {
+		return devices.ErrInvalid
+	}
+	d.d.Resources = r
+	return nil
+}
+
+func (p *Provider) CreateSnapshot(_ context.Context, id, name string) (devices.Snapshot, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return devices.Snapshot{}, err
+	}
+	if !devices.ValidSnapshotName(name) {
+		return devices.Snapshot{}, devices.ErrInvalid
+	}
+	if d.d.State == devices.Running {
+		return devices.Snapshot{}, devices.ErrState
+	}
+	if len(d.snaps) >= 32 {
+		return devices.Snapshot{}, devices.ErrLimit
+	}
+	p.seq++
+	s := snapshot{meta: devices.Snapshot{ID: fmt.Sprintf("s%06d", p.seq), DeviceID: id, Name: name, Created: p.now()}, data: d.data}
+	d.snaps[s.meta.ID] = s
+	return s.meta, nil
+}
+
+func (p *Provider) ListSnapshots(_ context.Context, id string) ([]devices.Snapshot, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]devices.Snapshot, 0, len(d.snaps))
+	for _, k := range slices.Sorted(maps.Keys(d.snaps)) {
+		out = append(out, d.snaps[k].meta)
+	}
+	return out, nil
+}
+
+func (p *Provider) RestoreSnapshot(_ context.Context, id, snap string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	s, ok := d.snaps[snap]
+	if !ok {
+		return devices.ErrNotFound
+	}
+	if d.d.State == devices.Running {
+		return devices.ErrState
+	}
+	d.data = s.data
+	return nil
+}
+
+func (p *Provider) DeleteSnapshot(_ context.Context, id, snap string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return err
+	}
+	if _, ok := d.snaps[strings.TrimSpace(snap)]; !ok {
+		return devices.ErrNotFound
+	}
+	delete(d.snaps, snap)
+	return nil
+}
+
+func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {
+	ch := make(chan devices.Event, 64)
+	p.mu.Lock()
+	p.subs[ch] = struct{}{}
+	p.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		p.mu.Lock()
+		delete(p.subs, ch)
+		close(ch)
+		p.mu.Unlock()
+	}()
+	return ch, nil
+}
+
+func (p *Provider) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, d := range p.devs {
+		p.stop(d)
+	}
+	return nil
+}
