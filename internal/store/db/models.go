@@ -49,6 +49,13 @@ type ApiToken struct {
 	RevokedAt  sql.NullInt64
 }
 
+type AppPolicy struct {
+	Device        string
+	Package       string
+	AgentsBlocked int64
+	UpdatedAt     int64
+}
+
 type Audit struct {
 	ID     int64
 	At     int64

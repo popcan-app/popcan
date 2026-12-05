@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/popcan-app/popcan/internal/apppolicy"
 	"context"
 	"errors"
 	"fmt"
@@ -42,6 +43,7 @@ type App struct {
 	Agents   Agents
 	Fleet    *fleet.Manager
 	Slots    *slots.Manager
+	Apps     *apppolicy.Service
 
 	watchNotifications func(context.Context, fleet.Device)
 	closers            []func() error

@@ -6,6 +6,7 @@
   "edit.title": "Edit {name}",
   "edit.valueKeep": "Leave empty to keep the current value",
   "fields.empty": "No fields yet.",
+  "filter.app": "Bound to {app}",
   "import.action": "Import",
   "import.description": "A CSV export from a browser or a password manager, up to 1 MB. Each login becomes a password entry.",
   "import.file": "CSV file",

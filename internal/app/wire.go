@@ -17,7 +17,7 @@ func (a *App) wire(ctx context.Context) error {
 	if err := a.wireSlots(ctx); err != nil {
 		return err
 	}
-	a.Agents.Devices = agentDevices{m: a.Fleet, slots: a.Slots}
+	a.Agents.Devices = agentDevices{m: a.Fleet, slots: a.Slots, policy: a.Apps}
 	a.Agents.WebContent = webcontent.New(a.Fleet)
 	a.Agents.Logs = agentLogs{m: a.Fleet}
 	return a.wireAgent(ctx)

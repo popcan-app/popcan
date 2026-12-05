@@ -12,6 +12,7 @@ SELECT * FROM stash_entries WHERE slug = ?;
 SELECT id, kind, name, slug, username, ref, by_kind, by_name, created_at, updated_at FROM stash_entries
 WHERE (CAST(sqlc.arg(kind) AS TEXT) = '' OR kind = sqlc.arg(kind))
   AND (CAST(sqlc.arg(q) AS TEXT) = '' OR instr(lower(name || ' ' || slug), lower(sqlc.arg(q))) > 0)
+  AND (CAST(sqlc.arg(app) AS TEXT) = '' OR EXISTS (SELECT 1 FROM json_each(stash_entries.apps) WHERE json_each.value = sqlc.arg(app)))
   AND (lower(name) > lower(sqlc.arg(after_name)) OR (lower(name) = lower(sqlc.arg(after_name)) AND id > sqlc.arg(after_id)))
 ORDER BY lower(name), id
 LIMIT sqlc.arg(lim);

@@ -470,7 +470,7 @@ func decodeCursor(c string) (string, string, bool) {
 	return string(b), id, true
 }
 
-func (s *Service) List(ctx context.Context, kind, q, cursor string, limit int) (StashListResult, error) {
+func (s *Service) List(ctx context.Context, kind, q, app, cursor string, limit int) (StashListResult, error) {
 	if kind != "" && !validKind(Kind(kind)) {
 		return StashListResult{}, ErrInvalid
 	}
@@ -479,7 +479,7 @@ func (s *Service) List(ctx context.Context, kind, q, cursor string, limit int) (
 		return StashListResult{}, ErrInvalid
 	}
 	lim := page.Limit(limit)
-	rows, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: kind, Q: textcap.Line(q, 100), AfterName: afterName, AfterID: afterID, Lim: int64(lim) + 1})
+	rows, err := s.st.Q.StashList(ctx, db.StashListParams{Kind: kind, Q: textcap.Line(q, 100), App: textcap.Line(app, 255), AfterName: afterName, AfterID: afterID, Lim: int64(lim) + 1})
 	if err != nil {
 		return StashListResult{}, err
 	}

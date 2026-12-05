@@ -162,7 +162,7 @@ func TestListAndImport(t *testing.T) {
 	var names []string
 	cursor := ""
 	for {
-		l, err := s.List(ctx, "", "", cursor, 1)
+		l, err := s.List(ctx, "", "", "", cursor, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,14 +180,23 @@ func TestListAndImport(t *testing.T) {
 	if strings.Join(names, ",") != "Mail,Mail 2FA,Shop" {
 		t.Fatalf("order %v", names)
 	}
-	l, _ := s.List(ctx, "password", "sho", "", 0)
+	l, _ := s.List(ctx, "password", "sho", "", "", 0)
 	if len(l.Items) != 1 || l.Items[0].Slug != "shop" {
 		t.Fatalf("filter %+v", l.Items)
+	}
+	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Bound", Apps: []string{"com.example.shop"}}, you); err != nil {
+		t.Fatal(err)
+	}
+	for app, want := range map[string]int{"com.example.shop": 1, "com.example": 0, "%": 0, `com.example.shop" OR 1=1`: 0} {
+		l, err := s.List(ctx, "", "", app, "", 0)
+		if err != nil || len(l.Items) != want {
+			t.Fatalf("app %q: %+v %v", app, l.Items, err)
+		}
 	}
 	if _, err := s.Import(ctx, []byte("a,b\n1,2\n"), you); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad csv accepted")
 	}
-	if _, err := s.List(ctx, "", "", "%%%", 0); !errors.Is(err, ErrInvalid) {
+	if _, err := s.List(ctx, "", "", "", "%%%", 0); !errors.Is(err, ErrInvalid) {
 		t.Fatal("bad cursor")
 	}
 }
