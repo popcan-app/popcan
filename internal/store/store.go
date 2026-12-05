@@ -45,7 +45,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 func Migrate(ctx context.Context, sqldb *sql.DB) error {
-	p, err := goose.NewProvider(goose.DialectSQLite3, sqldb, migrationsFS(), goose.WithLogger(goose.NopLogger()))
+	p, err := goose.NewProvider(goose.DialectSQLite3, sqldb, migrationsFS(), goose.WithLogger(goose.NopLogger()), goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return fmt.Errorf("%w: migrations: %s", ErrOpen, err.Error())
 	}
