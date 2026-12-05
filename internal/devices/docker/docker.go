@@ -59,7 +59,6 @@ type Config struct {
 	ProcDevices  string
 	Self         string
 	SidecarPort  int
-	OpenNetwork  bool
 	Log          *slog.Logger
 }
 
@@ -203,7 +202,7 @@ func (p *Provider) binder(c Config) (int, error) {
 func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid)}
 	hc := &cc.HostConfig
-	hc.NetworkMode = "bridge"
+	hc.NetworkMode = c.Network
 	hc.CapDrop = []string{"ALL"}
 	hc.CapAdd = slices.Clone(androidCaps)
 	hc.SecurityOpt = []string{"apparmor=unconfined"}
@@ -289,7 +288,7 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error {
 	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, nil)
 	if errors.Is(err, errMissing) {
-		body := map[string]any{"Name": c.Network, "Driver": "bridge", "Internal": !c.OpenNetwork, "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
+		body := map[string]any{"Name": c.Network, "Driver": "bridge", "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
 		err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
 		if errors.Is(err, errConflict) {
 			err = nil
@@ -344,9 +343,6 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 	}
 	if err := p.createContainer(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder)); err != nil {
 		return err
-	}
-	if err := e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": androidName(m.ID)}, nil); err != nil {
-		return mapErr(err)
 	}
 	return p.createContainer(ctx, e, sidecarName(m.ID), p.sidecarConfig(c, image, m))
 }

@@ -121,8 +121,8 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Internal bool
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
-		if !b.Internal {
-			fail(w, 500, "test: network must be internal")
+		if b.Internal {
+			fail(w, 500, "test: devices need egress on their only network")
 			return
 		}
 		f.networks[b.Name] = true
@@ -197,6 +197,9 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.seq++
 		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Config: cc, Status: "created", IPs: map[string]string{}, Archive: map[string][]byte{}}
+		if nm := cc.HostConfig.NetworkMode; f.networks[nm] {
+			f.containers[name].IPs[nm] = fmt.Sprintf("172.30.0.%d", f.seq)
+		}
 		writeJSON(w, 201, map[string]string{"Id": name})
 	case path == "/containers/json":
 		out := []map[string]any{}
