@@ -40,6 +40,49 @@ type Endpoint struct {
 	CreatedAt int64
 }
 
+type InboxGrant struct {
+	GrantKey  string
+	Sender    string
+	Title     string
+	CreatedAt int64
+}
+
+type InboxItem struct {
+	ID         string
+	Kind       string
+	Source     string
+	Sender     string
+	SenderKey  string
+	Task       string
+	Device     string
+	DeviceID   string
+	Ref        string
+	Asker      string
+	GrantKey   string
+	Nonce      string
+	Title      string
+	Body       string
+	Details    string
+	Options    string
+	Actions    string
+	Thread     string
+	Color      string
+	Reply      int64
+	Status     string
+	Answer     string
+	CreatedAt  int64
+	ExpiresAt  int64
+	ReadAt     int64
+	DoneAt     int64
+	AnsweredAt int64
+}
+
+type InboxMute struct {
+	SenderKey string
+	Sender    string
+	CreatedAt int64
+}
+
 type NetworkConfig struct {
 	Key       string
 	Value     string
@@ -90,6 +133,35 @@ type SetupToken struct {
 	ExpiresAt int64
 }
 
+type StashEntry struct {
+	ID        string
+	Kind      string
+	Name      string
+	Slug      string
+	Username  string
+	Note      string
+	Sealed    []byte
+	Ref       string
+	Meta      string
+	Sites     string
+	Apps      string
+	Devices   string
+	ByKind    string
+	ByName    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type StashHistory struct {
+	ID        int64
+	EntryID   string
+	At        int64
+	ActorKind string
+	Actor     string
+	Change    string
+	Summary   string
+}
+
 type TrafficPolicy struct {
 	Device    string
 	Package   string
@@ -105,4 +177,38 @@ type VpnExit struct {
 	Config    string
 	Enabled   int64
 	CreatedAt int64
+}
+
+type WalletItem struct {
+	ID         string
+	Kind       string
+	ParentID   string
+	Title      string
+	Subtitle   string
+	App        string
+	Color      string
+	Number     string
+	CodeFormat string
+	Balance    string
+	Unit       string
+	Status     string
+	Deadline   int64
+	Action     string
+	ActionRef  string
+	StashSlug  string
+	Data       string
+	ByKind     string
+	ByName     string
+	Device     string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type WalletTx struct {
+	ID     int64
+	ItemID string
+	At     int64
+	Kind   string
+	What   string
+	Amount string
 }

@@ -553,6 +553,309 @@
         ],
         "type": "object"
       },
+      "Inbox-actionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "Inbox-answerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer",
+          "nonce"
+        ],
+        "type": "object"
+      },
+      "Inbox-decideRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "allow-once",
+              "allow-always",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "nonce"
+        ],
+        "type": "object"
+      },
+      "Inbox-replyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "InboxCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "needs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
+          "needs"
+        ],
+        "type": "object"
+      },
+      "InboxGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "sender",
+          "title",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "InboxItem": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allowText": {
+            "type": "boolean"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "canAlways": {
+            "type": "boolean"
+          },
+          "color": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "details": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "approval",
+              "question",
+              "notification",
+              "message",
+              "info"
+            ],
+            "type": "string"
+          },
+          "needsYou": {
+            "type": "boolean"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reply": {
+            "type": "boolean"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "senderKey": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "app",
+              "agent",
+              "system"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "pending",
+              "allowed",
+              "denied",
+              "answered",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "thread": {
+            "items": {
+              "$ref": "#/components/schemas/InboxMessage"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "sender",
+          "senderKey",
+          "title",
+          "body",
+          "options",
+          "allowText",
+          "canAlways",
+          "actions",
+          "thread",
+          "reply",
+          "status",
+          "createdAt",
+          "unread",
+          "needsYou"
+        ],
+        "type": "object"
+      },
+      "InboxListOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/InboxCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "InboxMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "out": {
+            "type": "boolean"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "out",
+          "sender",
+          "text"
+        ],
+        "type": "object"
+      },
+      "InboxMute": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "senderKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "senderKey",
+          "sender",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "Join-decideRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1211,6 +1514,523 @@
         ],
         "type": "object"
       },
+      "Stash-importRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "csv": {
+            "maxLength": 1048576,
+            "type": "string"
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "type": "object"
+      },
+      "StashActor": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "you",
+              "agent",
+              "skill",
+              "task",
+              "mcp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "StashCard": {
+        "additionalProperties": false,
+        "properties": {
+          "askFirst": {
+            "type": "boolean"
+          },
+          "billing": {
+            "type": "string"
+          },
+          "boundOnly": {
+            "type": "boolean"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "last": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "last",
+          "holder",
+          "expires",
+          "askFirst",
+          "boundOnly"
+        ],
+        "type": "object"
+      },
+      "StashChange": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "change": {
+            "enum": [
+              "create",
+              "value",
+              "edit",
+              "read",
+              "reveal"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "change",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "StashEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "changes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hasValue": {
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/StashChange"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/StashMeta"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "meta",
+          "sites",
+          "apps",
+          "devices",
+          "history",
+          "changes",
+          "snippet",
+          "createdAt",
+          "hasValue",
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "isRef",
+          "by",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StashField": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "StashImportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "imported": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imported",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "StashInput": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "cvc": {
+            "maxLength": 8,
+            "type": "string"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/StashMeta"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 16384,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StashListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StashSummary"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "counts",
+          "total"
+        ],
+        "type": "object"
+      },
+      "StashMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/StashCard"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "type": "array"
+          },
+          "readers": {
+            "$ref": "#/components/schemas/StashMetaReadersStruct"
+          }
+        },
+        "required": [
+          "readers"
+        ],
+        "type": "object"
+      },
+      "StashMetaReadersStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          "mcp": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          "skills": {
+            "enum": [
+              "bound",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "skills",
+          "agents",
+          "mcp"
+        ],
+        "type": "object"
+      },
+      "StashOTP": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "issuedAt",
+          "period"
+        ],
+        "type": "object"
+      },
+      "StashSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "cvc": {
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/StashField"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "resolved"
+        ],
+        "type": "object"
+      },
+      "StashSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/StashActor"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isRef": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "slug",
+          "isRef",
+          "by",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "StateOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -1430,6 +2250,413 @@
         "required": [
           "package",
           "minutes"
+        ],
+        "type": "object"
+      },
+      "Wallet-statusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "active",
+              "done",
+              "later",
+              "expired",
+              "archived"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "WalletActor": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "you",
+              "agent",
+              "skill",
+              "task",
+              "mcp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "WalletData": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/WalletPair"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/WalletPair"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "month",
+              "year",
+              ""
+            ],
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stamps": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "tierNext": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WalletInput": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "actionRef": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "app": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "balance": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "codeFormat": {
+            "enum": [
+              "none",
+              "barcode",
+              "qr",
+              ""
+            ],
+            "type": "string"
+          },
+          "color": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WalletData"
+          },
+          "deadline": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "device": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "card",
+              "order",
+              "ticket",
+              "subscription",
+              "receipt",
+              "giftcard",
+              "pass",
+              "promo",
+              "offer"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "parentId": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "stashSlug": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "done",
+              "later",
+              "expired",
+              "archived",
+              ""
+            ],
+            "type": "string"
+          },
+          "subtitle": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "data"
+        ],
+        "type": "object"
+      },
+      "WalletItem": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/WalletActor"
+          },
+          "codeFormat": {
+            "enum": [
+              "none",
+              "barcode",
+              "qr"
+            ],
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WalletData"
+          },
+          "deadline": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device": {
+            "type": "string"
+          },
+          "hasAction": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "card",
+              "order",
+              "ticket",
+              "subscription",
+              "receipt",
+              "giftcard",
+              "pass",
+              "promo",
+              "offer"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "stashSlug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "done",
+              "later",
+              "expired",
+              "archived"
+            ],
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "codeFormat",
+          "status",
+          "hasAction",
+          "data",
+          "by",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "WalletListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WalletItem"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WalletPair": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "WalletSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "needs": {
+            "items": {
+              "$ref": "#/components/schemas/WalletItem"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "counts",
+          "total",
+          "needs"
+        ],
+        "type": "object"
+      },
+      "WalletTx": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "what"
         ],
         "type": "object"
       },
@@ -2186,6 +3413,703 @@
         "summary": "Close a decrypt window",
         "tags": [
           "Traffic"
+        ]
+      }
+    },
+    "/api/v1/inbox": {
+      "get": {
+        "operationId": "inbox-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "needs",
+                "app",
+                "agent"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxListOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.read"
+            ]
+          }
+        ],
+        "summary": "List inbox items, newest first",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox-grants": {
+      "get": {
+        "operationId": "inbox-grants-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxGrant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.read"
+            ]
+          }
+        ],
+        "summary": "List standing approvals (allowed always)",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox-grants/{key}": {
+      "delete": {
+        "operationId": "inbox-grant-revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Revoke a standing approval",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox-mutes": {
+      "get": {
+        "operationId": "inbox-mutes-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxMute"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.read"
+            ]
+          }
+        ],
+        "summary": "List muted senders",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox-mutes/{key}": {
+      "delete": {
+        "operationId": "inbox-unmute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Unmute a sender",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/read": {
+      "post": {
+        "operationId": "inbox-read-all",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Mark everything as read",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}": {
+      "get": {
+        "operationId": "inbox-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.read"
+            ]
+          }
+        ],
+        "summary": "Get one inbox item",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/action": {
+      "post": {
+        "operationId": "inbox-action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inbox-actionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Run one of the notification's actions (owner session only)",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/answer": {
+      "post": {
+        "operationId": "inbox-answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inbox-answerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Answer an agent's question (owner session only)",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/decision": {
+      "post": {
+        "operationId": "inbox-decide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inbox-decideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Allow or deny a risky step (owner session only)",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/done": {
+      "post": {
+        "operationId": "inbox-done",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Mark an item as done",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/mute": {
+      "post": {
+        "operationId": "inbox-mute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Mute the sender of an item",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/read": {
+      "post": {
+        "operationId": "inbox-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Mark an item as read",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/reply": {
+      "post": {
+        "operationId": "inbox-reply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inbox-replyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Reply through the notification's reply action (owner session only)",
+        "tags": [
+          "Inbox"
         ]
       }
     },
@@ -3861,6 +5785,455 @@
         ]
       }
     },
+    "/api/v1/stash": {
+      "get": {
+        "operationId": "stash-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "password",
+                "otp",
+                "passkey",
+                "key",
+                "variable",
+                "persona",
+                "card",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashListResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List Stash entries (never values)",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "post": {
+        "operationId": "stash-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StashInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Create an entry",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/import": {
+      "post": {
+        "operationId": "stash-import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-importRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Import logins from a CSV export (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}": {
+      "delete": {
+        "operationId": "stash-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Delete an entry",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "get": {
+        "operationId": "stash-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "Get an entry without its value",
+        "tags": [
+          "Stash"
+        ]
+      },
+      "put": {
+        "operationId": "stash-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StashInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Change an entry; the value changes only when sent",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/otp": {
+      "post": {
+        "operationId": "stash-otp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashOTP"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "The current one-time code (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/reveal": {
+      "post": {
+        "operationId": "stash-reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashSecret"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Reveal a value (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
     "/api/v1/tokens": {
       "post": {
         "operationId": "tokens-create",
@@ -3934,6 +6307,562 @@
         "summary": "Revoke an API token",
         "tags": [
           "Session"
+        ]
+      }
+    },
+    "/api/v1/wallet": {
+      "get": {
+        "operationId": "wallet-summary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "Counts per kind and what needs action, soonest first",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items": {
+      "get": {
+        "operationId": "wallet-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "card",
+                "order",
+                "ticket",
+                "subscription",
+                "receipt",
+                "giftcard",
+                "pass",
+                "promo",
+                "offer"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "parent",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletListResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "List items of one kind, newest first",
+        "tags": [
+          "Wallet"
+        ]
+      },
+      "post": {
+        "operationId": "wallet-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Add an item",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}": {
+      "delete": {
+        "operationId": "wallet-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Delete an item (and a card's offers)",
+        "tags": [
+          "Wallet"
+        ]
+      },
+      "get": {
+        "operationId": "wallet-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "Get an item",
+        "tags": [
+          "Wallet"
+        ]
+      },
+      "put": {
+        "operationId": "wallet-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletItem"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Change an item",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/act": {
+      "post": {
+        "operationId": "wallet-act",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Run the item's action (a skill function, owner session only)",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/status": {
+      "put": {
+        "operationId": "wallet-status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Wallet-statusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Mark an item done, for later, expired or archived",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/transactions": {
+      "get": {
+        "operationId": "wallet-tx-list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WalletTx"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "Transactions of an item, newest first",
+        "tags": [
+          "Wallet"
+        ]
+      },
+      "post": {
+        "operationId": "wallet-tx-add",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletTx"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.write"
+            ]
+          }
+        ],
+        "summary": "Record a transaction",
+        "tags": [
+          "Wallet"
         ]
       }
     }

@@ -138,3 +138,22 @@ func FuzzCheckPassword(f *testing.F) {
 		_ = CheckPassword(enc, pw)
 	})
 }
+
+func TestSignedInAt(t *testing.T) {
+	s, now := newSvc(t)
+	ctx := context.Background()
+	tok, _ := s.NewSetupToken(ctx, PurposeSetup, time.Hour)
+	sess, err := s.Setup(ctx, tok, "Owner", "correct horse battery", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := s.SignedInAt(ctx, sess)
+	if err != nil || at.Unix() != now.Unix() {
+		t.Fatalf("%v %v", at, err)
+	}
+	for _, bad := range []string{"", "pc_x", "pcs_unknown"} {
+		if _, err := s.SignedInAt(ctx, bad); err == nil {
+			t.Errorf("SignedInAt(%q) ok", bad)
+		}
+	}
+}
