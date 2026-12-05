@@ -1,0 +1,231 @@
+import { describe, expect, test } from "bun:test"
+import type { WalletItem } from "../api/api.gen"
+import {
+  activatable,
+  canOpen,
+  charges,
+  chargesInYear,
+  colorOf,
+  daysLeft,
+  filterOffers,
+  monthlyTotal,
+  needTone,
+  needValue,
+  offerFilters,
+  offerKind,
+  offerState,
+  orderLocker,
+  orderSteps,
+  parcelSource,
+  parseMoney,
+  returnWindow,
+  rowBadge,
+  rowDescription,
+  selectedFromQuery,
+  toLoyaltyCard,
+  toOffer,
+  toPromoCode,
+  trialOf,
+  warranty,
+} from "./wallet-model"
+
+const NOW_S = 1_800_000_000
+const NOW = NOW_S * 1000
+const DAY = 86_400
+
+const item = (over: Partial<WalletItem>): WalletItem => ({
+  id: "wal_1",
+  kind: "card",
+  title: "Greenleaf",
+  codeFormat: "none",
+  status: "active",
+  hasAction: false,
+  hasSecret: false,
+  actions: [],
+  data: {},
+  by: { kind: "agent", name: "Built-in agent" },
+  createdAt: NOW_S - DAY,
+  updatedAt: NOW_S - DAY,
+  ...over,
+})
+
+describe("time", () => {
+  test("days left round up and never go negative", () => {
+    expect(daysLeft(undefined, NOW)).toBe(0)
+    expect(daysLeft(NOW_S - 10, NOW)).toBe(0)
+    expect(daysLeft(NOW_S + 1, NOW)).toBe(1)
+    expect(daysLeft(NOW_S + 2 * DAY, NOW)).toBe(2)
+  })
+  test("needs values by distance", () => {
+    expect(needValue(undefined, NOW)).toBe("")
+    expect(needValue(NOW_S - 1, NOW)).toBe("Overdue")
+    expect(needValue(NOW_S + 42 * 60, NOW)).toBe("42 min")
+    expect(needValue(NOW_S + 3 * DAY, NOW)).toBe("3 days")
+  })
+  test("needs tones by kind, overdue is danger", () => {
+    expect(needTone(item({ kind: "pass", deadline: NOW_S + 60 }), NOW)).toBe("warn")
+    expect(needTone(item({ kind: "ticket", deadline: NOW_S + 60 }), NOW)).toBe("primary")
+    expect(needTone(item({ kind: "subscription", deadline: NOW_S + 60 }), NOW)).toBe("danger")
+    expect(needTone(item({ kind: "receipt", deadline: NOW_S + 60 }), NOW)).toBe("ok")
+    expect(needTone(item({ kind: "receipt", deadline: NOW_S - 60 }), NOW)).toBe("danger")
+  })
+})
+
+describe("links and hostile ids", () => {
+  test("only wallet ids are taken from the query", () => {
+    expect(selectedFromQuery("/wallet?item=wal_01ABC")).toBe("wal_01ABC")
+    expect(selectedFromQuery("/wallet")).toBeUndefined()
+    expect(selectedFromQuery("/wallet?item=../../x")).toBeUndefined()
+    expect(selectedFromQuery("/wallet?item=wal_%3Cscript%3E")).toBeUndefined()
+    expect(selectedFromQuery(`/wallet?item=wal_${"a".repeat(80)}`)).toBeUndefined()
+  })
+  test("parcel sources accept only plain message ids", () => {
+    expect(parcelSource("mail_01J9")).toBe("mail:mail_01J9")
+    expect(parcelSource("")).toBeUndefined()
+    expect(parcelSource("a b")).toBeUndefined()
+    expect(parcelSource("x‮")).toBeUndefined()
+    expect(parcelSource("a".repeat(151))).toBeUndefined()
+  })
+  test("colors outside the kit's palette are dropped", () => {
+    expect(colorOf("green")).toBe("green")
+    expect(colorOf("gray")).toBeUndefined()
+    expect(colorOf("red; background:url(x)")).toBeUndefined()
+  })
+  test("open needs both a package and a device", () => {
+    expect(canOpen({ package: "com.example.app", device: "dev_1" })).toBe(true)
+    expect(canOpen({ package: "com.example.app" })).toBe(false)
+  })
+})
+
+describe("cards and offers", () => {
+  test("loyalty card from an item", () => {
+    const c = toLoyaltyCard(
+      item({
+        app: "Greenleaf Market",
+        subtitle: "Points",
+        balance: "1 240",
+        unit: "pts",
+        color: "green",
+        data: { stamps: [3, 10], note: "200 pts expire\nmore" },
+      }),
+    )
+    expect(c).toMatchObject({
+      name: "Greenleaf Market",
+      kind: "Points",
+      balance: "1 240",
+      stamps: { have: 3, of: 10 },
+      note: "200 pts expire",
+    })
+    expect(toLoyaltyCard(item({ data: { stamps: [1] } })).stamps).toBeUndefined()
+  })
+  test("offer kind and state", () => {
+    expect(offerKind(item({ kind: "offer", actions: ["activate"] }))).toBe("activate")
+    expect(offerKind(item({ kind: "offer", number: "BREAD20" }))).toBe("code")
+    expect(offerKind(item({ kind: "offer", number: "123", codeFormat: "barcode" }))).toBe("coupon")
+    expect(offerKind(item({ kind: "offer" }))).toBe("info")
+    expect(offerKind(item({ kind: "offer", data: { offerKind: "coupon" } }))).toBe("coupon")
+    const o = item({ id: "wal_o", kind: "offer", actions: ["activate"] })
+    expect(offerState(o, new Set())).toBe("todo")
+    expect(offerState(o, new Set(["wal_o"]))).toBe("activating")
+    expect(offerState({ ...o, status: "done" }, new Set(["wal_o"]))).toBe("done")
+    expect(offerState({ ...o, status: "later" }, new Set())).toBe("later")
+    expect(offerState(item({ kind: "offer" }), new Set())).toBe("info")
+  })
+  test("filters, activate all and the offer shape", () => {
+    const list = [
+      item({ id: "wal_a", kind: "offer", actions: ["activate"] }),
+      item({ id: "wal_b", kind: "offer", actions: ["activate"], status: "done" }),
+      item({ id: "wal_c", kind: "offer", number: "C1" }),
+      item({ id: "wal_d", kind: "offer", data: { offerKind: "activate" } }),
+    ]
+    const offers = list.map((o) => toOffer(o, new Set()))
+    expect(offerFilters(offers)).toEqual(["all", "activate", "code"])
+    expect(filterOffers(offers, "code").map((o) => o.id)).toEqual(["wal_c"])
+    expect(activatable(list, new Set())).toEqual(["wal_a"])
+    expect(activatable(list, new Set(["wal_a"]))).toEqual([])
+    expect(offers[2]).toMatchObject({ code: "C1", tone: "primary", source: "agent", sourceDetail: "Built-in agent" })
+    expect(offerFilters([])).toEqual(["all"])
+  })
+})
+
+describe("promo codes", () => {
+  test("states from status and deadline", () => {
+    const p = (over: Partial<WalletItem>) => toPromoCode(item({ kind: "promo", number: "BREAD20", ...over }), NOW)
+    expect(p({ deadline: NOW_S + 5 * DAY }).state).toBe("active")
+    expect(p({ deadline: NOW_S + 3600 }).state).toBe("expiring")
+    expect(p({ deadline: NOW_S - 1 }).state).toBe("used")
+    expect(p({ status: "done" }).state).toBe("used")
+    expect(p({}).code).toBe("BREAD20")
+    expect(toPromoCode(item({ kind: "promo", title: "SPRING" }), NOW).code).toBe("SPRING")
+    expect(p({ color: "nope" }).color).toBe("slate")
+  })
+})
+
+describe("orders, receipts, subscriptions", () => {
+  test("locker and steps", () => {
+    const o = item({
+      kind: "order",
+      deadline: NOW_S + 2 * DAY,
+      data: { locker: "14", pickupDays: 3, steps: ["Ordered", "In locker"], step: 1 },
+    })
+    expect(orderLocker(o, NOW)).toEqual({ number: "14", daysLeft: 2, days: 3 })
+    expect(orderLocker(item({ kind: "order" }), NOW)).toBeUndefined()
+    expect(orderSteps(o)).toEqual([
+      { id: "0", label: "Ordered" },
+      { id: "1", label: "In locker" },
+    ])
+    expect(rowBadge(o, NOW)?.label).toBe("Locker")
+    expect(rowDescription(o)).toContain("In locker")
+  })
+  test("return window only while it is open", () => {
+    const r = item({ kind: "receipt", deadline: NOW_S + 8 * DAY, data: { returnDays: 30, warranty: "2 years" } })
+    expect(returnWindow(r, NOW)).toEqual({ daysLeft: 8, days: 30 })
+    expect(returnWindow({ ...r, status: "done" }, NOW)).toBeUndefined()
+    expect(returnWindow({ ...r, deadline: NOW_S - 1 }, NOW)).toBeUndefined()
+    expect(returnWindow({ ...r, data: {} }, NOW)).toBeUndefined()
+    expect(rowBadge(r, NOW)).toEqual({ tone: "warn", label: "8 d to return" })
+    expect(warranty(r)).toEqual({ value: "2 years", until: "" })
+  })
+  test("trial shows until kept", () => {
+    const s = item({
+      kind: "subscription",
+      deadline: NOW_S + DAY,
+      data: { trial: true, price: "€4.99", period: "month" },
+    })
+    expect(trialOf(s)?.priceAfter).toBe("€4.99 a month")
+    expect(trialOf({ ...s, data: { ...s.data, trialKept: true } })).toBeUndefined()
+    expect(rowBadge(s, NOW)?.label).toBe("Trial")
+  })
+  test("charges and the year count", () => {
+    const tx = [
+      { id: 2, at: NOW_S - 10 * DAY, what: "Charged", amount: "€9.99" },
+      { id: 1, at: NOW_S - 400 * DAY, what: "Charged", amount: "€9.99" },
+    ]
+    expect(charges(tx)[0]).toMatchObject({ id: "2", what: "Charged", amount: "€9.99" })
+    expect(chargesInYear(tx, NOW)).toBe(1)
+  })
+})
+
+const sub = (price: string, over: Partial<WalletItem["data"]> = {}, status: WalletItem["status"] = "active") =>
+  item({ kind: "subscription", status, data: { price, period: "month", ...over } })
+
+describe("money", () => {
+  test("parses common price shapes", () => {
+    expect(parseMoney("€9.99")).toEqual({ value: 9.99, prefix: "€", suffix: "" })
+    expect(parseMoney("9,99 €")).toEqual({ value: 9.99, prefix: "", suffix: "€" })
+    expect(parseMoney("$1,240.50")).toEqual({ value: 1240.5, prefix: "$", suffix: "" })
+    expect(parseMoney("1 240 kr")?.value).toBe(1240)
+  })
+  test("rejects hostile and odd input", () => {
+    for (const s of [undefined, "", "free", "€", "1.2.3.4x5", "9" + "9".repeat(60), "€9.99 or €5", "1e9"])
+      expect(parseMoney(s)).toBeUndefined()
+  })
+  test("monthly total sums active paid plans in one currency", () => {
+    expect(monthlyTotal([sub("€9.99"), sub("€120.00", { period: "year" }), sub("€4.99", { trial: true })])).toBe(
+      "€19.99",
+    )
+    expect(monthlyTotal([sub("€9.99"), sub("€5.00", {}, "archived")])).toBe("€9.99")
+    expect(monthlyTotal([sub("€9.99"), sub("$5.00")])).toBe("")
+    expect(monthlyTotal([])).toBe("")
+  })
+})

@@ -652,39 +652,40 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /wallet | wallet-summary, wallet-list, wallet-get | partial |
-| story: NoOffers | /wallet | wallet-list | partial |
-| story: ParcelInLocker | /wallet | wallet-get | partial |
-| story: TrialEnding | /wallet | wallet-get, wallet-act | partial |
-| story: PromoCodes | /wallet | wallet-list | partial |
-| story: TrainTicket |  |  | planned |
-| story: ReturnWindow |  |  | planned |
-| story: GiftCard |  |  | planned |
-| story: Parking |  |  | planned |
-| control: Button.onClick | /wallet | wallet-status, wallet-act | partial |
-| control: Button.onClick: Cancel subscription | /wallet | wallet-act | partial |
-| control: Button.onClick: Stop parking | /wallet | wallet-act | partial |
-| control: CardMain.onActivate | /wallet | wallet-act | partial |
+| story: Default | /wallet | wallet-summary, wallet-list, wallet-get, wallet-tx-list | partial |
+| story: NoOffers | /wallet | wallet-list, wallet-get | done |
+| story: ParcelInLocker | /wallet | wallet-get, wallet-secret-reveal | done |
+| story: TrialEnding | /wallet | wallet-get, wallet-act, wallet-tx-list | done |
+| story: PromoCodes | /wallet | wallet-list | done |
+| story: TrainTicket | /wallet | wallet-get | done |
+| story: ReturnWindow | /wallet | wallet-get, wallet-act | done |
+| story: GiftCard | /wallet | wallet-get, wallet-secret-reveal, wallet-act | done |
+| story: Parking | /wallet | wallet-get, wallet-act | done |
+| control: Button.onClick | /wallet | wallet-status, wallet-act, wallet-open, wallet-secret-reveal | partial |
+| control: Button.onClick: Cancel subscription | /wallet | wallet-act | done |
+| control: Button.onClick: Stop parking | /wallet | wallet-act | done |
+| control: CardMain.onActivate | /wallet | wallet-act | done |
 | control: CardStack.onSelect | /wallet | wallet-get | done |
-| control: Chip.onClick |  |  | planned |
-| control: Detail.onActivate | /wallet | wallet-act | partial |
+| control: Chip.onClick | /wallet | client | done |
+| control: Detail.onActivate | /wallet | wallet-act | done |
 | control: Detail.onSelect | /wallet | wallet-get | done |
 | control: IconButton.onClick: Add a card | /wallet | wallet-create | done |
-| control: LoyaltyCardStack.onSelect: Cards |  |  | planned |
+| control: LoyaltyCardStack.onSelect: Cards | /wallet | wallet-get, wallet-list | done |
 | control: NeedsLane.onOpen | /wallet | wallet-summary, wallet-get | done |
-| control: NeedsYouCard.onClick |  |  | planned |
-| control: OfferCard.onActivate | /wallet | wallet-act | partial |
-| control: OfferCard.onOpen |  |  | planned |
-| control: OfferDialog.onActivate |  |  | planned |
-| control: OfferDialog.onClose |  |  | planned |
-| control: OfferDialog.onCopy |  |  | planned |
-| control: OfferDialog.onOpenInApp |  |  | planned |
-| control: OfferDialog.onRedeem |  |  | planned |
-| control: OrderDetail.onRevealCode |  |  | planned |
-| control: PromoCodesPane.onAdd |  |  | planned |
-| control: PromoCodesPane.onCheckout |  |  | planned |
-| control: PromoCodesPane.onCopy |  |  | planned |
-| control: PromoCodesPane.onSelect |  |  | planned |
+| control: NeedsYouCard.onClick | /wallet | wallet-summary, wallet-get | done |
+| control: OfferCard.onActivate | /wallet | wallet-act | done |
+| control: OfferCard.onOpen | /wallet | client | done |
+| control: OfferDialog.onActivate | /wallet | wallet-act | done |
+| control: OfferDialog.onClose | /wallet | client | done |
+| control: OfferDialog.onCopy | /wallet | client | done |
+| control: OfferDialog.onOpenInApp | /wallet | wallet-open | done |
+| control: OfferDialog.onRedeem | /wallet | wallet-act | done |
+| control: OrderDetail.onRevealCode | /wallet | wallet-secret-reveal | done |
+| control: PromoCodesPane.onAdd | /wallet | wallet-create | done |
+| control: PromoCodesPane.onCheckout | /wallet | wallet-act | done |
+| control: PromoCodesPane.onCopy | /wallet | client | done |
+| control: PromoCodesPane.onSelect | /wallet | wallet-get | done |
 | control: SourceListItem.onClick | /wallet | wallet-list | done |
-| control: SubscriptionView.onCancelTrial |  |  | planned |
-| control: SubscriptionView.onKeepTrial |  |  | planned |
+| control: SubscriptionView.onCancelTrial | /wallet | wallet-act | done |
+| control: SubscriptionView.onKeepTrial | /wallet | wallet-act | done |
+| panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
