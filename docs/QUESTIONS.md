@@ -53,7 +53,6 @@ The Support design shows where the money goes (percentages), a monthly goal with
 ## 16. Mail extras that need another component
 
 - **DavMail gateway.** Should Popcan run DavMail (Exchange and Microsoft 365 as plain IMAP, SMTP and CalDAV) as a managed container on the owner's Docker host, on an internal network, with its sign-in token in Stash? Recommended: yes, as separate work with its own image pinned by digest, the GPL licence recorded in NOTICE, and a provider through the existing docker.sock mount. Until then the Mail page shows no DavMail group, and its COVERAGE rows stay todo-external.
-- **Parcels in the mail reader.** Should parcel detection (carrier, tracking number, steps) live in Wallet, with Mail showing a ParcelCard and linking to /wallet? Recommended: yes. Wallet owns parcels, and Mail shows the card once Wallet offers a parcel-by-message lookup.
 
 ## 17. Contacts access defaults
 
