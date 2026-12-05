@@ -1,0 +1,57 @@
+package docker
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/egress"
+)
+
+var _ egress.AddrSource = (*Provider)(nil)
+
+func TestEgressAddr(t *testing.T) {
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case apiVersion + "/containers/popcan-server/json":
+			_, _ = w.Write([]byte(`{"Id":"x","NetworkSettings":{"Networks":{"popcan-devices":{"IPAddress":"172.30.0.5"},"popcan-uplink":{"IPAddress":"172.31.0.5"}}}}`))
+		case apiVersion + "/containers/lonely/json":
+			_, _ = w.Write([]byte(`{"Id":"y","NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.17.0.2"}}}}`))
+		case apiVersion + "/networks/popcan-devices":
+			_, _ = w.Write([]byte(`{"IPAM":{"Config":[{"Gateway":""},{"Gateway":"172.30.0.1"}]}}`))
+		case apiVersion + "/networks/broken":
+			_, _ = w.Write([]byte(`{"IPAM":{"Config":[{"Gateway":"0.0.0.0"}]}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"no such object"}`))
+		}
+	}))
+	defer hs.Close()
+	for _, c := range []struct {
+		self, network string
+		want          string
+		err           error
+	}{
+		{"popcan-server", "", "172.30.0.5", nil},
+		{"", "", "172.30.0.1", nil},
+		{"lonely", "", "", devices.ErrUnavailable},
+		{"", "broken", "", devices.ErrUnavailable},
+		{"", "missing", "", devices.ErrNotFound},
+	} {
+		p := New(func(context.Context) Config { return Config{Socket: hs.URL, Self: c.self, Network: c.network} }, nil)
+		got, err := p.EgressAddr(t.Context())
+		if c.err != nil {
+			if !errors.Is(err, c.err) {
+				t.Fatalf("%+v: %v", c, err)
+			}
+			continue
+		}
+		if err != nil || got != netip.MustParseAddr(c.want) {
+			t.Fatalf("%+v: %v %v", c, got, err)
+		}
+	}
+}
