@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
+	"github.com/popcan-app/popcan/internal/api/filesapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/devices/fake"
@@ -45,6 +46,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.closers = append(a.closers, m.Close)
 	a.Fleet = m
 	devicesapi.Register(a.API, m, devicesapi.Options{Log: a.Log})
+	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		total, running := m.Counts(ctx)
 		s.Devices, s.Running = total, running

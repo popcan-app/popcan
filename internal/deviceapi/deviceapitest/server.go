@@ -71,6 +71,7 @@ type Server struct {
 	uploads  map[string]deviceapi.UploadEntry
 	frame    int
 	next     int
+	files    *storage
 }
 
 type conn struct {
@@ -90,11 +91,12 @@ func (c *conn) send(v any) error {
 }
 
 func New(st State) *Server {
-	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, next: 1}
+	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, sockets: map[string]func(net.Conn){}, files: newStorage(), next: 1}
 	for _, d := range st.Displays {
 		s.next = max(s.next, d.ID+1)
 	}
 	s.builtin()
+	s.fileHandlers()
 	return s
 }
 
@@ -105,7 +107,7 @@ func Default() State {
 		UID:       &uid,
 		SocketUID: &uid,
 		Ready:     &t,
-		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready"},
+		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready", "files"},
 		Displays:  []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
 		Windows: []deviceapi.Window{{
 			WindowID: 1, Display: 0, Type: "application", Layer: 1, Bounds: []int{0, 0, 1080, 2400}, Package: "app.popcan.device", Focused: true, Active: true,
