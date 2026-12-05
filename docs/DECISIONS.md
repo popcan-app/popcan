@@ -262,3 +262,14 @@ Settings → popcan.app gains three rows under an existing ID. Merge: the owner 
 ## 56. Wallet v2: named skill actions, sealed codes, open in app and parcels by source (2026-12-05)
 
 The Wallet page now uses the kit's wallet views (LoyaltyCardStack, OfferCard and OfferDialog, OrderDetail, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, PromoCodesPane, NeedsYouCard). One `actionRef` per item could not carry "Extend" and "Stop parking" or "Cancel the trial" and "Manage", so an item holds a map from a closed list of action names to skill refs; refs stay server-side and `wallet-act` takes the name. The runner is the run queue with an owner caller, so an action runs only a reviewed skill function, and its outcome is the skill's job (it updates the item through the API); the panel shows the offer as "activating" until then. "Keep the trial" needs no skill: it is a local change that drops the item from Needs action. Codes that open money or doors are sealed in Stash as private entries through the existing `secrets` contract instead of a second sealing scheme, and revealing a gift card, card or pass code needs a recent sign-in, the same window and 428 flow as Stash reveals and backups; locker and ticket codes need only the owner's session. "Open in app" goes through the fleet's device API (`apps.launch` on display 0) as the owner's action, so the agents' per-app policy does not apply to it. Parcels (QUESTIONS 16, recommended answer taken): Wallet owns them and Mail shows a ParcelCard from `wallet-parcel` by the message's source reference. Wallet does not parse mail text, so it adds no SEC-2 boundary; the agent or skill that reads a message records `sourceRef` when it creates the order.
+
+## 57. Block list sources, and fetching only the lists the owner turned on (2026-12-05)
+
+Review of Stream B (53). The server fetches the three DNS block lists from fixed sources, chosen without the maintainer
+and open to change: `ads` from the StevenBlack unified hosts file, `adult` from its `porn-only` alternate, `malware` from
+the URLhaus hostfile. A list is fetched only while the owner has it turned on in the DNS settings (checked every
+minute), then every 24 h, an hour after a failure, and not again on a restart while the saved copy is younger than a
+day, so a server with blocking off never contacts these publishers. An answer with no domains or fewer than a tenth of
+the saved copy's is a failed fetch and the saved list stays, so a rate-limit page or a captive portal never switches
+blocking off silently. The sources are not a setting yet; a per-list URL in the panel can follow if owners ask for
+other lists.

@@ -147,10 +147,96 @@ func TestFetcher(t *testing.T) {
 			t.Fatal(u, err)
 		}
 	}
+}
+
+func TestFetchRefusesEmptyOrShrunk(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/html":
+			_, _ = io.WriteString(w, "<html><body>Too many requests</body></html>\n")
+		case "/empty":
+		default:
+			_, _ = io.WriteString(w, "a.example.com\nb.example.com\n")
+		}
+	}))
+	defer srv.Close()
+	prev := 0
+	f := &Fetcher{Client: srv.Client(), Previous: func(string) int { return prev }}
+	for _, p := range []string{"/html", "/empty"} {
+		if _, err := f.Fetch(t.Context(), Source{"ads", srv.URL + p}); !errors.Is(err, ErrShrunk) || !errors.Is(err, ErrFetch) {
+			t.Fatal(p, err)
+		}
+	}
+	prev = 21
+	if _, err := f.Fetch(t.Context(), Source{"ads", srv.URL + "/two"}); !errors.Is(err, ErrShrunk) {
+		t.Fatal(err)
+	}
+	prev = 20
+	if l, err := f.Fetch(t.Context(), Source{"ads", srv.URL + "/two"}); err != nil || len(l.Domains) != 2 {
+		t.Fatal(l, err)
+	}
+}
+
+func TestSchedule(t *testing.T) {
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits[r.URL.Path]++
+		if r.URL.Path == "/malware" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, "a.example.com\n")
+	}))
+	defer srv.Close()
+	now := time.Unix(1_800_000_000, 0)
+	var on []string
+	f := &Fetcher{Client: srv.Client(), Sources: []Source{{"ads", srv.URL + "/ads"}, {"malware", srv.URL + "/malware"}, {"adult", srv.URL + "/adult"}}}
+	sc := f.schedule(Schedule{
+		Every:   24 * time.Hour,
+		Retry:   time.Hour,
+		Enabled: func(context.Context) []string { return on },
+		Fetched: func(id string) time.Time {
+			if id == "adult" {
+				return now.Add(-time.Hour)
+			}
+			return time.Time{}
+		},
+		Now: func() time.Time { return now },
+	})
+	sunk := map[string]error{}
+	poll := func(d time.Duration, enabled ...string) {
+		now, on = now.Add(d), enabled
+		clear(sunk)
+		sc.poll(t.Context(), func(id string, _ List, err error) { sunk[id] = err })
+	}
+	poll(0)
+	if len(hits) != 0 {
+		t.Fatal("fetched with nothing enabled", hits)
+	}
+	poll(0, "ads", "malware", "adult")
+	if hits["/ads"] != 1 || hits["/malware"] != 1 || hits["/adult"] != 0 || sunk["ads"] != nil || !errors.Is(sunk["malware"], ErrFetch) {
+		t.Fatal(hits, sunk)
+	}
+	poll(59*time.Minute, "ads", "malware", "adult")
+	if len(sunk) != 0 {
+		t.Fatal(sunk)
+	}
+	poll(time.Minute, "ads", "malware", "adult")
+	if hits["/malware"] != 2 || hits["/ads"] != 1 {
+		t.Fatal(hits)
+	}
+	poll(22*time.Hour, "ads", "adult")
+	if hits["/adult"] != 1 || hits["/ads"] != 1 || hits["/malware"] != 2 {
+		t.Fatal(hits)
+	}
+	poll(time.Hour, "ads")
+	if hits["/ads"] != 2 {
+		t.Fatal(hits)
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	runs := 0
-	(&Fetcher{Client: srv.Client(), Sources: f.Sources[:1]}).Run(ctx, time.Hour, func(string, List, error) {
+	f.Run(ctx, Schedule{Enabled: func(context.Context) []string { return []string{"ads"} }}, func(string, List, error) {
 		runs++
 		cancel()
 	})
@@ -177,6 +263,9 @@ func TestDir(t *testing.T) {
 	}
 	if _, err := d.Load("malware"); err == nil {
 		t.Fatal("missing list loaded")
+	}
+	if d.Count("ads") != 2 || d.Count("malware") != 0 || d.Fetched("ads").IsZero() || !d.Fetched("malware").IsZero() || !d.Fetched("../x").IsZero() {
+		t.Fatal("count or fetched time")
 	}
 }
 

@@ -117,7 +117,8 @@ Files:
 
 - `internal/exits/wireguard/` (new implementation): one userspace WireGuard device per spec on
   `golang.zx2c4.com/wireguard/tun/netstack`, `Apply`, `Dial`, `Health` from the device's IPC (`last_handshake_time`,
-  `rx_bytes`, `tx_bytes`), `Probe` (TCP connect time to the peer's endpoint through the tunnel), reconnect after
+  `rx_bytes`, `tx_bytes`), `Probe` (TCP connect time through the tunnel to the first routed DNS server, else the
+  peer's endpoint when routed), reconnect after
   `Spec.Reconnect`, `Down` after 180 s without a handshake.
 - `internal/exits/exitstest/` (conformance `Run(t, factory)`: unknown exit, down exit, apply idempotence, hostile specs,
   same key twice, concurrent Dial/Apply) and `internal/exits/fake/` for tests of other streams.
@@ -128,10 +129,11 @@ Files:
   device and exit; answers `403 token`, `403 exit-unknown`, `503 exit-down`, `502 dial-failed`, `503 busy`,
   `400 bad-request`; never logs `Proxy-Authorization`. `egress.AddrSource` (`EgressAddr(ctx) (netip.Addr, error)`).
 - `internal/devices/docker/egress.go`, `internal/devices/fake/egress.go` (new files, no change to `Provider`): implement
-  `egress.AddrSource` (docker: the server's endpoint on the management network; fake: a loopback).
+  `egress.AddrSource` (docker: the server's endpoint on the management network; fake: a loopback, which the wiring binds
+  while it advertises `192.0.2.1` in the plan, because `netplan` accepts only a global unicast egress address).
 - `internal/blocklist/` (new, added to the AGENTS.md SEC-2 list with it): parses hosts and domain-list formats with caps
   (500000 domains, 32 MiB) and `FuzzParse` into a normalized sorted list with its SHA-256; `Fetcher` for the daily
-  fetch (an `http.Client` injected).
+  fetch of the lists the owner turned on (an `http.Client` injected; sources in DECISIONS 57).
 - `internal/app/egress.go`: wiring of egress, the pool and the block list fetch (called from `app.go` by C's one line).
 
 ### Stream C: control plane and API

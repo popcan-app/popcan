@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,7 +16,10 @@ import (
 var (
 	ErrFetch  = errors.New("blocklist: fetch failed")
 	ErrSource = errors.New("blocklist: invalid source")
+	ErrShrunk = fmt.Errorf("%w: list empty or shrank", ErrFetch)
 )
+
+const ShrinkFactor = 10
 
 type Source struct {
 	ID  string
@@ -23,8 +27,18 @@ type Source struct {
 }
 
 type Fetcher struct {
-	Client  *http.Client
-	Sources []Source
+	Client   *http.Client
+	Sources  []Source
+	Previous func(id string) int
+}
+
+type Schedule struct {
+	Every   time.Duration
+	Retry   time.Duration
+	Poll    time.Duration
+	Enabled func(ctx context.Context) []string
+	Fetched func(id string) time.Time
+	Now     func() time.Time
 }
 
 var idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -58,7 +72,17 @@ func (f *Fetcher) Fetch(ctx context.Context, src Source) (List, error) {
 	if errors.Is(err, ErrList) {
 		return List{}, ErrFetch
 	}
-	return l, err
+	if err != nil {
+		return List{}, err
+	}
+	prev := 0
+	if f.Previous != nil {
+		prev = f.Previous(src.ID)
+	}
+	if len(l.Domains) == 0 || len(l.Domains)*ShrinkFactor < prev {
+		return List{}, ErrShrunk
+	}
+	return l, nil
 }
 
 func (f *Fetcher) FetchAll(ctx context.Context, sink func(id string, l List, err error)) {
@@ -71,18 +95,77 @@ func (f *Fetcher) FetchAll(ctx context.Context, sink func(id string, l List, err
 	}
 }
 
-func (f *Fetcher) Run(ctx context.Context, every time.Duration, sink func(id string, l List, err error)) {
-	f.FetchAll(ctx, sink)
-	t := time.NewTicker(every)
+func (f *Fetcher) Run(ctx context.Context, s Schedule, sink func(id string, l List, err error)) {
+	sc := f.schedule(s)
+	sc.poll(ctx, sink)
+	t := time.NewTicker(sc.s.Poll)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			f.FetchAll(ctx, sink)
+			sc.poll(ctx, sink)
 		}
 	}
+}
+
+type scheduler struct {
+	f    *Fetcher
+	s    Schedule
+	next map[string]time.Time
+}
+
+func (f *Fetcher) schedule(s Schedule) *scheduler {
+	if s.Now == nil {
+		s.Now = time.Now
+	}
+	s.Every = positive(s.Every, 24*time.Hour)
+	s.Retry = positive(s.Retry, time.Hour)
+	s.Poll = positive(s.Poll, time.Minute)
+	sc := &scheduler{f: f, s: s, next: map[string]time.Time{}}
+	for _, src := range f.Sources {
+		if s.Fetched != nil {
+			if at := s.Fetched(src.ID); !at.IsZero() {
+				sc.next[src.ID] = at.Add(s.Every)
+			}
+		}
+	}
+	return sc
+}
+
+func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err error)) {
+	on := map[string]bool{}
+	if sc.s.Enabled != nil {
+		for _, id := range sc.s.Enabled(ctx) {
+			on[id] = true
+		}
+	}
+	for _, src := range sc.f.Sources {
+		if ctx.Err() != nil {
+			return
+		}
+		if !on[src.ID] || sc.s.Now().Before(sc.next[src.ID]) {
+			continue
+		}
+		l, err := sc.f.Fetch(ctx, src)
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			sc.next[src.ID] = sc.s.Now().Add(sc.s.Every)
+		} else {
+			sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
+		}
+		sink(src.ID, l, err)
+	}
+}
+
+func positive(v, def time.Duration) time.Duration {
+	if v <= 0 {
+		return def
+	}
+	return v
 }
 
 type Dir struct {
@@ -117,6 +200,26 @@ func (d Dir) Save(id string, l List) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), p)
+}
+
+func (d Dir) Fetched(id string) time.Time {
+	p, ok := d.file(id)
+	if !ok {
+		return time.Time{}
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return time.Time{}
+	}
+	return fi.ModTime()
+}
+
+func (d Dir) Count(id string) int {
+	l, err := d.Load(id)
+	if err != nil {
+		return 0
+	}
+	return len(l.Domains)
 }
 
 func (d Dir) Load(id string) (List, error) {
