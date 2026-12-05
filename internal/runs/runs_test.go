@@ -1,0 +1,172 @@
+package runs_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+type fakeSkills struct {
+	gate chan struct{}
+}
+
+func (f *fakeSkills) Call(ctx context.Context, _ skills.Caller, ref string, _ json.RawMessage, h skills.Hooks) (json.RawMessage, error) {
+	h.Step("first step")
+	h.Log(scripthost.Line{Level: "info", Text: "hello\x1b[31m"})
+	switch {
+	case strings.HasSuffix(ref, "#block"):
+		select {
+		case <-f.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	case strings.HasSuffix(ref, "#fail"):
+		return nil, errors.New("script error: boom")
+	case strings.HasSuffix(ref, "#panic"):
+		var r []int
+		_ = r[len(ref)]
+	}
+	return json.RawMessage(`{"ok":true}`), nil
+}
+
+func newService(t *testing.T, cfg runs.Config) (*runs.Service, *fakeSkills) {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f := &fakeSkills{gate: make(chan struct{})}
+	svc := runs.New(st.Q, f, func() time.Time { return time.Unix(1000, 0) }, cfg)
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc, f
+}
+
+func TestRuns(t *testing.T) {
+	svc, _ := newService(t, runs.Config{Workers: 2})
+	ctx := t.Context()
+	var mu sync.Mutex
+	var finished []string
+	svc.OnFinish(func(r runs.Run) { mu.Lock(); finished = append(finished, r.Status); mu.Unlock() })
+	cases := []struct {
+		ref, status string
+	}{
+		{"demo#ok", runs.StatusDone},
+		{"demo#fail", runs.StatusFailed},
+		{"demo#panic", runs.StatusFailed},
+	}
+	for _, c := range cases {
+		r, err := svc.Submit(ctx, runs.Request{Ref: c.ref, CallerLabel: "You", Caller: skills.Caller{Kind: "owner"}})
+		if err != nil || r.Status != runs.StatusQueued {
+			t.Fatal(err, r)
+		}
+		r, err = svc.Wait(ctx, r.ID, 5*time.Second)
+		if err != nil || r.Status != c.status {
+			t.Fatalf("%s: %v %+v", c.ref, err, r)
+		}
+		if len(r.Steps) != 1 || r.Logs[0].Text != "hello[31m" {
+			t.Fatalf("steps %v logs %v", r.Steps, r.Logs)
+		}
+	}
+	list, err := svc.List(ctx, "demo", "", 10)
+	if err != nil || len(list) != 3 {
+		t.Fatal(err, len(list))
+	}
+	if _, err := svc.Submit(ctx, runs.Request{Ref: "bad ref"}); err == nil {
+		t.Fatal("bad ref accepted")
+	}
+	if _, err := svc.Get(ctx, "run_missing"); !errors.Is(err, runs.ErrNotFound) {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(finished) != 3 {
+		t.Fatal(finished)
+	}
+}
+
+func TestQueueAndCancel(t *testing.T) {
+	svc, f := newService(t, runs.Config{Workers: 1, Queue: 2})
+	ctx := t.Context()
+	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", CallerLabel: "Built-in agent", Device: "pixel-1"})
+	for {
+		r, _ := svc.Get(ctx, first.ID)
+		if r.Status == runs.StatusRunning {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	second, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block"})
+	third, err := svc.Submit(ctx, runs.Request{Ref: "demo#block"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Submit(ctx, runs.Request{Ref: "demo#block"}); !errors.Is(err, runs.ErrQueueFull) {
+		t.Fatalf("queue not bounded: %v", err)
+	}
+	st := shell.Status{Counts: map[string]int{}}
+	svc.Contribute(ctx, &st)
+	if len(st.Activity.Live) != 1 || len(st.Activity.Queued) != 2 || st.Activity.Live[0].Agent != "Built-in agent" || st.Activity.Queued[0].Position != "#1" {
+		t.Fatalf("%+v", st.Activity)
+	}
+	if r, _ := svc.Cancel(ctx, second.ID); r.Status != runs.StatusCancelled {
+		t.Fatal(r)
+	}
+	if r, _ := svc.Cancel(ctx, first.ID); r.Status != runs.StatusCancelled {
+		t.Fatal(r)
+	}
+	close(f.gate)
+	for _, id := range []string{first.ID, second.ID, third.ID} {
+		r, _ := svc.Wait(ctx, id, 5*time.Second)
+		want := runs.StatusCancelled
+		if id == third.ID {
+			want = runs.StatusDone
+		}
+		if r.Status != want {
+			t.Fatalf("%s: %s", id, r.Status)
+		}
+	}
+}
+
+func TestAPI(t *testing.T) {
+	e := apitest.New(t)
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	sk := skills.New(skills.MemoryRepo(clock), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := runs.New(e.Store.Q, sk, clock, runs.Config{})
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	runs.Register(e.API, svc, sk)
+	e.Start()
+	ownerTok := e.Owner()
+	src := `import { fn, s, step } from "popcan"
+export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a }: { a: number }) => { step("adding"); return a + 1 })`
+	if _, err := sk.Save(t.Context(), "demo", scripthost.Files{"index.ts": src}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/functions/add/run", `{"params":{"a":1},"waitMs":5000}`)
+	if c != 200 || !strings.Contains(b, `"result":2`) || !strings.Contains(b, `"done"`) {
+		t.Fatal(c, b)
+	}
+	_, tok, _ := e.Auth.CreateAPIToken(t.Context(), "agent", []string{"skills.run", "skills.read"})
+	e.Token = tok
+	if c, _ := e.Do(http.MethodPost, "/api/v1/skills/demo/functions/add/run", `{"params":{"a":1}}`); c != 409 {
+		t.Fatalf("unapproved function ran for a token: %d", c)
+	}
+	e.Token = ownerTok
+	if c, b := e.Do(http.MethodGet, "/api/v1/runs?skill=demo", ""); c != 200 || !strings.Contains(b, "adding") {
+		t.Fatal(c, b)
+	}
+}

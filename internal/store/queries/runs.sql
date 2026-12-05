@@ -1,0 +1,18 @@
+-- name: InsertRun :exec
+INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET status = excluded.status, steps = excluded.steps, logs = excluded.logs, result = excluded.result,
+  error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at;
+
+-- name: GetRun :one
+SELECT * FROM runs WHERE id = ?;
+
+-- name: ListRuns :many
+SELECT * FROM runs WHERE (CAST(sqlc.arg(skill) AS TEXT) = '' OR skill = sqlc.arg(skill)) AND (CAST(sqlc.arg(task_id) AS TEXT) = '' OR task_id = sqlc.arg(task_id))
+ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim);
+
+-- name: PruneRuns :exec
+DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));
+
+-- name: FailInterruptedRuns :exec
+UPDATE runs SET status = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE status IN ('queued', 'running');
