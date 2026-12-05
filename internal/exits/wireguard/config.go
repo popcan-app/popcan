@@ -105,7 +105,13 @@ func parse(s exits.Spec) (config, error) {
 
 func prefixOrAddr(s string) (netip.Prefix, bool) {
 	if p, err := netip.ParsePrefix(s); err == nil {
-		return netip.PrefixFrom(p.Addr().Unmap(), min(p.Bits(), p.Addr().Unmap().BitLen())), p.Addr().Zone() == ""
+		if p.Addr().Is4In6() {
+			if p.Bits() < 96 {
+				return netip.Prefix{}, false
+			}
+			return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96), p.Addr().Zone() == ""
+		}
+		return p, p.Addr().Zone() == ""
 	}
 	a, err := netip.ParseAddr(s)
 	if err != nil || a.Zone() != "" {

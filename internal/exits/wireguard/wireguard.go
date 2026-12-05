@@ -25,11 +25,14 @@ const (
 	defaultTick    = 5 * time.Second
 	resolveTimeout = 10 * time.Second
 	probeTimeout   = 5 * time.Second
+	statsMaxAge    = time.Second
+	retryMax       = 5 * time.Minute
 )
 
 var (
 	ErrNetwork = errors.New("wireguard: only tcp to an IP literal")
 	ErrNoRoute = errors.New("wireguard: target outside the exit's allowed IPs")
+	ErrNoProbe = errors.New("wireguard: no probe target inside the tunnel")
 )
 
 type Options struct {
@@ -66,6 +69,10 @@ type tunnel struct {
 	setupErr bool
 	cancel   context.CancelFunc
 	restarts int
+	failures int
+	retryAt  time.Time
+	cached   stats
+	statsAt  time.Time
 }
 
 func New(o Options) *Pool {
@@ -153,8 +160,9 @@ func (p *Pool) start(t *tunnel) {
 	t.mu.Lock()
 	t.cancel = cancel
 	t.started = p.o.Now()
-	t.downAt = time.Time{}
+	t.downAt, t.retryAt = time.Time{}, time.Time{}
 	t.err, t.setupErr = "", false
+	t.cached, t.statsAt = stats{}, time.Time{}
 	t.mu.Unlock()
 	p.wg.Go(func() { p.connect(ctx, t) })
 }
@@ -188,6 +196,7 @@ func (p *Pool) connect(ctx context.Context, t *tunnel) {
 		return
 	}
 	t.dev, t.tnet, t.endpoint = dev, tnet, ep
+	t.statsAt = time.Time{}
 }
 
 func (t *tunnel) fail(ctx context.Context, code string, setup bool) {
@@ -235,6 +244,7 @@ func (t *tunnel) detach() func() {
 	}
 	dev := t.dev
 	t.dev, t.tnet = nil, nil
+	t.cached, t.statsAt = stats{}, time.Time{}
 	return func() {
 		if dev != nil {
 			dev.Close()
@@ -253,11 +263,19 @@ type stats struct {
 	rx, tx    uint64
 }
 
-func (t *tunnel) stats() stats {
-	var s stats
+func (t *tunnel) stats(maxAge time.Duration) stats {
 	if t.dev == nil {
-		return s
+		return stats{}
 	}
+	if !t.statsAt.IsZero() && time.Since(t.statsAt) < maxAge {
+		return t.cached
+	}
+	t.cached, t.statsAt = t.readStats(), time.Now()
+	return t.cached
+}
+
+func (t *tunnel) readStats() stats {
+	var s stats
 	text, err := t.dev.IpcGet()
 	if err != nil {
 		return s
@@ -283,8 +301,8 @@ func (t *tunnel) stats() stats {
 	return s
 }
 
-func (p *Pool) healthLocked(id string, t *tunnel, now time.Time) exits.Health {
-	st := t.stats()
+func (p *Pool) healthLocked(id string, t *tunnel, now time.Time, maxAge time.Duration) exits.Health {
+	st := t.stats(maxAge)
 	h := exits.Health{ID: id, LastHandshake: st.handshake, RX: st.rx, TX: st.tx, Latency: t.latency, Error: t.err}
 	switch {
 	case t.setupErr:
@@ -320,7 +338,7 @@ func (p *Pool) Health() []exits.Health {
 	out := make([]exits.Health, 0, len(ids))
 	for i, t := range tunnels {
 		t.mu.Lock()
-		out = append(out, p.healthLocked(ids[i], t, now))
+		out = append(out, p.healthLocked(ids[i], t, now, 0))
 		t.mu.Unlock()
 	}
 	return out
@@ -337,15 +355,26 @@ func (p *Pool) tick() {
 	now := p.o.Now()
 	for id, t := range p.tunnels {
 		t.mu.Lock()
-		h := p.healthLocked(id, t, now)
+		h := p.healthLocked(id, t, now, 0)
 		restart := false
 		switch {
 		case h.State != exits.Down:
 			t.downAt = time.Time{}
+			if h.State == exits.Up {
+				t.failures = 0
+			}
 		case t.downAt.IsZero():
 			t.downAt = now
 		default:
 			restart = t.spec.Reconnect > 0 && now.Sub(t.downAt) >= t.spec.Reconnect
+		}
+		if !restart && !t.setupErr && (t.err == "resolve" || t.err == "bind") {
+			if t.retryAt.IsZero() {
+				t.retryAt = now.Add(min(p.o.Tick<<min(t.failures, 16), retryMax))
+			} else if !now.Before(t.retryAt) {
+				restart = true
+				t.failures++
+			}
 		}
 		if restart {
 			t.restarts++
@@ -379,7 +408,7 @@ func (p *Pool) ready(exit string) (*tunnel, *netstack.Net, error) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if p.healthLocked(exit, t, p.o.Now()).State != exits.Up || t.tnet == nil {
+	if p.healthLocked(exit, t, p.o.Now(), statsMaxAge).State != exits.Up || t.tnet == nil {
 		return nil, nil, exits.ErrDown
 	}
 	return t, t.tnet, nil
@@ -411,11 +440,11 @@ func (p *Pool) Probe(ctx context.Context, exit string) (time.Duration, error) {
 		return 0, err
 	}
 	t.mu.Lock()
-	target := t.endpoint
-	if len(t.cfg.dns) > 0 {
-		target = netip.AddrPortFrom(t.cfg.dns[0], 53)
-	}
+	target, ok := t.probeTarget()
 	t.mu.Unlock()
+	if !ok {
+		return 0, ErrNoProbe
+	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	begin := time.Now()
@@ -433,6 +462,21 @@ func (p *Pool) Probe(ctx context.Context, exit string) (time.Duration, error) {
 	t.latency, t.err = d, ""
 	t.mu.Unlock()
 	return d, nil
+}
+
+func (t *tunnel) probeTarget() (netip.AddrPort, bool) {
+	usable := func(a netip.Addr) bool {
+		return a.IsValid() && t.cfg.routes(a) && slices.ContainsFunc(t.cfg.addrs, func(own netip.Addr) bool { return own.Is4() == a.Is4() })
+	}
+	for _, d := range t.cfg.dns {
+		if usable(d) {
+			return netip.AddrPortFrom(d, 53), true
+		}
+	}
+	if usable(t.endpoint.Addr()) {
+		return t.endpoint, true
+	}
+	return netip.AddrPort{}, false
 }
 
 func (p *Pool) Close() error {

@@ -24,17 +24,24 @@ system resolver, used only for the peer's endpoint, never for an app's target), 
   closed after the pool lock is released.
 - The persistent keepalive defaults to 25 s when the config has none: it starts the first handshake right away and
   keeps handshakes fresh on an idle tunnel, which the health below depends on.
-- `Health` reads the device's IPC for every exit, in id order: `up` with a handshake in the last `DownAfter`,
+- `Health` (and the background tick) reads the device's IPC for every exit, in id order: `up` with a handshake in the last `DownAfter`,
   `connecting` before the first handshake (for at most `DownAfter` after a start), `down` otherwise (error
   `handshake`, or `resolve` / `bind` / `probe`), `off` when the device could not be built from the config (`setup`).
   `RX` and `TX` are bytes since the device started.
 - `Dial` accepts only `tcp`, `tcp4`, `tcp6` to an IP literal inside the exit's allowed IPs (`ErrNetwork`,
-  `ErrNoRoute`), returns `ErrUnknown` for an exit not applied and `ErrDown` unless it is `up`.
-- `Probe` measures a TCP connect through the tunnel to the exit's first DNS server on port 53, or to its endpoint
-  when it has none; a refused connection counts (the reset came back through the tunnel). A probe that gets nothing
-  back within 5 s is `ErrDown` and sets the error `probe`.
+  `ErrNoRoute`), returns `ErrUnknown` for an exit not applied and `ErrDown` unless it is `up`. `Dial` decides from
+  counters at most 1 s old instead of reading the device's IPC (which renders the whole device state, key included)
+  on every connection.
+- `Probe` measures a TCP connect through the tunnel to the first DNS server (port 53) that lies inside the allowed IPs
+  and has the family of one of the exit's addresses, else to the endpoint under the same condition; with neither it
+  is `ErrNoProbe` and the exit's health is untouched. A refused connection counts (the reset came back through the
+  tunnel). A probe that gets nothing back within 5 s is `ErrDown` and sets the error `probe`.
 - Reconnect: an exit `down` for `Spec.Reconnect` is torn down and started again (endpoint resolved anew); zero means
   never, though WireGuard keeps retrying handshakes on its own and the exit comes back `up` when one succeeds.
+  Whatever `Reconnect` says, an exit that failed to resolve its endpoint or bind its UDP socket is started again with
+  a backoff of `Tick` doubling up to 5 min, reset once it is `up`.
+- Allowed IPs and addresses given as IPv4-mapped IPv6 (`::ffff:10.0.0.0/104`) become the IPv4 prefix (`10.0.0.0/8`);
+  a mapped prefix shorter than /96 is `ErrSpec`.
 - `Close` stops every device and the background loop and waits for them.
 
 Tests run real peer pairs in-process (two netstack devices over loopback UDP) through `exitstest.Run`, plus silence,
