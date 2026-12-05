@@ -8,6 +8,14 @@ import (
 	"database/sql"
 )
 
+type AgentdataPolicy struct {
+	Owner       string
+	OwnerWrites int64
+	OwnerSchema int64
+	OthersRead  int64
+	UpdatedAt   int64
+}
+
 type ApiToken struct {
 	ID         string
 	Name       string
@@ -60,4 +68,19 @@ type SetupToken struct {
 	TokenHash string
 	Purpose   string
 	ExpiresAt int64
+}
+
+type Widget struct {
+	ID        string
+	Owner     string
+	Title     string
+	Icon      string
+	Accent    string
+	Blocks    string
+	Size      string
+	Tone      string
+	Position  int64
+	Hidden    int64
+	CreatedAt int64
+	UpdatedAt int64
 }
