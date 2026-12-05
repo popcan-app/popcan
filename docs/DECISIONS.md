@@ -37,3 +37,11 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 ## 9. Scripts run in goja, transpiled by esbuild's Go API (2026-12-05)
 
 Skills and their tests are TypeScript run inside the server. `github.com/dop251/goja` (pure Go, ES2017+ with async functions, interruptible, no cgo) runs them; `github.com/evanw/esbuild` (`pkg/api.Transform`, pure Go, no binary download) strips types file by file to CommonJS. A fresh runtime per call keeps runs isolated. goja has no heap limit, so `scripthost.HeapGuard` interrupts every running script when the process heap passes a cap; values crossing the host boundary are JSON with byte caps. Type checking on save (`tsgo`) is not done yet: TypeScript 7 ships no in-process API, and running a binary per save is left for later (QUESTIONS).
+
+## 10. Agent tools sit on consumer-side contracts; the sandbox is a container behind an interface (2026-12-05)
+
+The agent platform is built while the device fleet is built elsewhere, so `internal/agenttools` holds the contracts it consumes: `Devices`, `WebContent` and `Sandbox`, with nil-safe fallbacks that answer `ErrUnavailable` and a conformance suite in `agenttoolstest`. The coordinator wires the fleet, the web content API and the sandbox backend to them.
+
+The device terminal is a closed catalog (`agenttools/terminal`): typed parameters, positional arguments, the device API maps each command id to its own operation; no shell string ever reaches a device (SEC-13). The sandbox is a separate container (PLAN §10.4.4): non-root uid, read-only rootfs with a tmpfs workspace (≤ 512 MiB), `CapDrop ALL`, no `docker.sock`, not on `popcan-devices`, egress only through the server's fetch policy, image from the `sandbox.image` setting, off unless `sandbox.enabled`. Its commands are free-form but reach neither devices nor hosts, which is how SEC-13 holds. `agenttools/sandbox.Runner` enforces the request limits; the Docker backend that creates the container is left for the devices provider work, which owns the Docker client (one Docker client, MOD-10).
+
+HTTP requests go through `agenttools/fetch`, whose dialer checks the address it actually connects to (DNS rebinding cannot reach private ranges) and re-checks every redirect. `golang.org/x/image` adds WebP decoding and good resampling for the image tools; it is the Go project's own module.
