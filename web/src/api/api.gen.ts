@@ -418,6 +418,7 @@ export type DeviceApp = {
   hidden?: boolean
   label: string
   package: string
+  running?: boolean
   system: boolean
 }
 
@@ -548,6 +549,14 @@ export type DevicePackage = {
   system: boolean
   versionCode: number
   versionName?: string
+}
+
+export type DeviceProcess = {
+  importance: number
+  packages: string[]
+  pid: number
+  process: string
+  uid: number
 }
 
 export type DeviceSelector = {
@@ -2316,6 +2325,16 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Delete an app's cache */
+export function devicesAppsClearCache(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-cache`, undefined, undefined, options)
+}
+
+/** Delete an app's data */
+export function devicesAppsClearData(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-data`, undefined, undefined, options)
+}
+
 /** Get an app icon */
 export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
@@ -2329,6 +2348,16 @@ export function devicesAppsLaunch(params: { id: string; package: string }, body:
 /** List launchable apps */
 export function devicesAppsList(params: { id: string; hidden?: boolean }, options?: RequestOptions): Promise<DeviceApp[]> {
   return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
+}
+
+/** List running app processes */
+export function devicesAppsRunning(params: { id: string }, options?: RequestOptions): Promise<DeviceProcess[]> {
+  return request<DeviceProcess[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/running`, undefined, undefined, options)
+}
+
+/** Force-stop an app */
+export function devicesAppsStop(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/stop`, undefined, undefined, options)
 }
 
 /** Create a device */

@@ -239,6 +239,19 @@ func TestAppsAndPackages(t *testing.T) {
 		t.Fatalf("icon %d", code)
 	}
 	e.json(http.MethodPost, base+"/apps/com.example.notes/launch", `{"display":0}`, http.StatusOK, nil)
+	var procs []deviceapi.Process
+	e.json(http.MethodGet, base+"/apps/running", "", http.StatusOK, &procs)
+	if len(procs) != 1 || procs[0].Packages[0] != "com.example.notes" {
+		t.Fatalf("%+v", procs)
+	}
+	for _, a := range []string{"stop", "clear-cache", "clear-data"} {
+		e.json(http.MethodPost, base+"/apps/com.example.notes/"+a, "", http.StatusNoContent, nil)
+	}
+	e.json(http.MethodGet, base+"/apps/running", "", http.StatusOK, &procs)
+	if len(procs) != 0 {
+		t.Fatalf("%+v", procs)
+	}
+	e.json(http.MethodPost, base+"/apps/com.example.gone/stop", "", http.StatusNotFound, nil)
 
 	apk := bytes.Repeat([]byte{1}, 4096)
 	code, _, b := e.raw(http.MethodPut, base+"/packages/uploads/tool?name=Tool.apk", apk)
