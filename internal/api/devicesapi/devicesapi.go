@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -46,6 +47,8 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
+	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
+	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
 	h := &Handler{m: m, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads)}
 	h.registerDevices(s)
 	h.registerControl(s)
