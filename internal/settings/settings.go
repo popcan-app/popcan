@@ -26,6 +26,7 @@ const (
 	Bool   Kind = "bool"
 	Int    Kind = "int"
 	Enum   Kind = "enum"
+	Zone   Kind = "timezone"
 )
 
 type Def struct {
@@ -57,6 +58,16 @@ func (d Def) Validate(v string) error {
 		}
 	case String:
 		if len(v) > 4096 || strings.ContainsRune(v, 0) {
+			return ErrInvalid
+		}
+	case Zone:
+		if v == "" {
+			return nil
+		}
+		if len(v) > 64 || strings.HasPrefix(v, "/") || strings.Contains(v, "..") {
+			return ErrInvalid
+		}
+		if _, err := time.LoadLocation(v); err != nil || v == "Local" {
 			return ErrInvalid
 		}
 	}
@@ -153,8 +164,21 @@ func (s *Store) Reset(ctx context.Context, key string) error {
 	}
 	s.mu.Lock()
 	s.cache[key] = d.Default
+	subs := slices.Clone(s.subs)
 	s.mu.Unlock()
+	for _, f := range subs {
+		f(key, d.Default)
+	}
 	return nil
+}
+
+func (s *Store) Location(ctx context.Context) *time.Location {
+	if v := s.Get(ctx, "server.timeZone"); v != "" {
+		if loc, err := time.LoadLocation(v); err == nil {
+			return loc
+		}
+	}
+	return time.Local
 }
 
 func (s *Store) Subscribe(f func(key, value string)) {

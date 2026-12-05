@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/home"
 )
@@ -20,9 +21,20 @@ func ToHome(w Widget) (home.HomeWidget, bool) {
 	for _, it := range b.Items {
 		body.Items = append(body.Items, home.HomeWidgetItem{ID: it.ID, Title: it.Title, Detail: it.Detail, Value: it.Value, Status: it.Status})
 	}
+	for _, sc := range b.Shortcuts {
+		body.Shortcuts = append(body.Shortcuts, home.HomeWidgetShortcut{ID: sc.ID, Label: sc.Label, Icon: sc.Icon, Accent: sc.Accent, Run: sc.Run})
+	}
+	for _, sh := range b.Shots {
+		body.Shots = append(body.Shots, home.HomeWidgetShot{ID: sh.ID, Label: sh.Label, Failed: sh.Failed, Run: sh.Run})
+	}
+	body.Action, body.Run = b.Action, b.Run
+	skill, _ := strings.CutPrefix(w.Owner, "skill:")
+	if skill == w.Owner {
+		skill = ""
+	}
 	return home.HomeWidget{
 		ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Size: w.Size, Tone: w.Tone,
-		By: w.Owner, UpdatedAt: w.UpdatedAt, Body: body,
+		By: w.Owner, Skill: skill, UpdatedAt: w.UpdatedAt, Body: body,
 	}, true
 }
 

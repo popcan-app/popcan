@@ -43,16 +43,17 @@ type Activity struct {
 }
 
 type Status struct {
-	ServerName string         `json:"serverName"`
-	Host       string         `json:"host"`
-	Devices    int            `json:"devices"`
-	Running    int            `json:"running"`
-	Agents     int            `json:"agents"`
-	FreeBytes  int64          `json:"freeBytes"`
-	Counts     map[string]int `json:"counts"`
-	Activity   Activity       `json:"activity"`
-	Version    string         `json:"version"`
-	Look       string         `json:"look"`
+	ServerName string            `json:"serverName"`
+	Host       string            `json:"host"`
+	Devices    int               `json:"devices"`
+	Running    int               `json:"running"`
+	Agents     int               `json:"agents"`
+	FreeBytes  int64             `json:"freeBytes"`
+	Counts     map[string]int    `json:"counts"`
+	Activity   Activity          `json:"activity"`
+	Version    string            `json:"version"`
+	Look       string            `json:"look"`
+	Prefs      map[string]string `json:"prefs,omitempty"`
 }
 
 type Source interface {

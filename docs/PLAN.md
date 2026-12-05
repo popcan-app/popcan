@@ -31,5 +31,5 @@ Phone calls (the telephony contract leaves room for them), VPN provider sign-ins
 3. Wire the agent's sandbox backend in `internal/app/agent.go`.
 4. Use the kit pieces label 8e4de9a added instead of page-local markup: the Wallet views (LoyaltyCardStack, OfferCard, TicketView, ReceiptView, GiftCardView, SubscriptionView, PassView, OrderDetail, PromoCodesPane), Home's ServerCard, WidgetLookMenu and AddWidgetTile, Panel, IconTile, DeviceChip, NotificationDetailHeader, AccessMatrix, RouteTestForm, and the Files dialogs.
 5. Device API wave 2: logs and app data in the panel; reopen browser windows on `browser.closed`.
-6. The `planned` rows in docs/COVERAGE.md, largest first: Internet, Settings, Apps, Devices.
+6. The `planned` rows in docs/COVERAGE.md, largest first: Internet, Apps, Devices. Settings still lacks three backends: rotating the server's signing key (Nodes), outgoing webhooks and the skills git remote with its deploy key (Integrations); the Integrations and Updates sections stay hidden until they exist.
 7. Relay and DDNS once the portal relay is live; production root key and the server's popcan.app ID (docs/QUESTIONS.md).

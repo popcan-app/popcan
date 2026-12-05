@@ -2,7 +2,9 @@ import { CommandPalette, type PaletteCommand } from "@popcan/ui"
 import { useEffect, useSyncExternalStore } from "react"
 import { deleteSession } from "./session"
 import { t } from "../i18n"
+import { shortcutsOn } from "../lib/prefs"
 import { navigate } from "../lib/router"
+import { useShellStatus } from "./status"
 import { SECTIONS } from "./sections"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -25,16 +27,17 @@ export function Commands() {
     () => open,
     () => false,
   )
+  const shortcuts = shortcutsOn(useShellStatus().data?.prefs)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (shortcuts && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()
         set(!open)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  }, [shortcuts])
   const go: PaletteCommand[] = SECTIONS.map((s) => {
     const Icon = s.icon
     return { id: `go:${s.path}`, label: t(`shell.section.${s.id}`), icon: <Icon /> }

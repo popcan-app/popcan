@@ -12,10 +12,12 @@ import (
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/home"
+	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/link"
 	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/mail"
+	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -62,7 +64,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return err
 	}
 	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {
-		_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Backups", SenderKey: "system:backups", Title: "A backup failed", Body: "Backup " + id + " failed (" + code + "). Open Backups to try again."})
+		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: "Backup " + id + " failed (" + code + "). Open Backups to try again."})
 	})
 	backupCfg := backup.Settings{
 		Schedule: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.schedule") },
@@ -76,7 +78,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})
 
-	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys()})
+	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents})
 	a.Surfaces.Link = link.New(link.Options{
 		Q:     a.Store.Q,
 		Fetch: portal.New(now),
@@ -109,7 +111,13 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
 	})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, backupCfg.Window)
-	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Look = a.Settings.Get(ctx, "appearance.look") }))
+	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
+		s.Look = a.Settings.Get(ctx, "appearance.look")
+		s.Prefs = map[string]string{}
+		for _, k := range panelPrefs {
+			s.Prefs[k] = a.Settings.Get(ctx, k)
+		}
+	}))
 
 	a.Surfaces.Home = home.New(a.Store, a.Log)
 	a.Surfaces.Home.AddBuiltin(home.InboxSource(func(ctx context.Context) home.InboxCounts {
@@ -133,6 +141,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		}
 		return f
 	}))
+	a.Surfaces.Home.SetServer(host.New(host.OS{}, a.Config.DataDir, now))
 	home.Register(a.API, a.Surfaces.Home)
 
 	a.Surfaces.Contacts = contacts.New(a.Store, now)

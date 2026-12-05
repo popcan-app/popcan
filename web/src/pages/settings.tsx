@@ -6,27 +6,18 @@ import {
   Field,
   InlineConfirm,
   Input,
-  NewToken,
-  PasskeyList,
-  PasswordForm,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SettingsAction,
+  SegmentedControl,
+  SegmentedControlItem,
   SettingsGroup,
   SettingsLayout,
-  SettingsNote,
   SettingsRow,
-  Switch,
+  Slider,
   Tag,
-  TokenList,
-  type CapabilityDef,
-  type CreatedToken,
   type SettingsSectionItem,
 } from "@popcan/ui"
 import type { LookId } from "@popcan/tokens/looks"
 import {
+  Bell,
   Box,
   Download,
   Eye,
@@ -36,7 +27,6 @@ import {
   KeyRound,
   Link,
   Plug,
-  Plus,
   Search,
   Settings as SettingsGlyph,
   Shield,
@@ -44,40 +34,40 @@ import {
   TriangleAlert,
   Wand,
 } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
-import {
-  passkeyAddBegin,
-  passkeyAddFinish,
-  passkeyDelete,
-  passkeysList,
-  passwordChange,
-  sessionRevoke,
-  sessionsList,
-  sessionsRevokeOthers,
-  systemAbout,
-  systemDoctor,
-  systemReset,
-  tokensCreate,
-  tokensList,
-  tokensRevoke,
-} from "../api/api.gen"
-import { ApiError } from "../api/request"
+import { useMemo, useState } from "react"
+import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset } from "../api/api.gen"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
-import { bytes, dateTime, when } from "../lib/format"
+import { dateTime } from "../lib/format"
 import { resolveLook, syncLook } from "../lib/look"
+import { APPEARANCE_KEYS, DEFAULT_BLUR, sidebarWidth } from "../lib/prefs"
 import { navigate } from "../lib/router"
-import { dailyAt, useSettings, type Settings } from "../lib/settings"
+import { useSettings, type Settings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
-import { createPasskey, passkeysAvailable } from "../lib/webauthn"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { useShellStatus } from "../shell/status"
-import { kitProps } from "../i18n/kit.gen"
+import { Access, Security } from "./settings-account"
+import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { supportedZones, timeZones } from "./settings-model"
+import { Network, Nodes, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 
-type CategoryId = "general" | "appearance" | "security" | "access" | "link" | "storage" | "danger" | "about"
+type CategoryId =
+  | "general"
+  | "appearance"
+  | "security"
+  | "access"
+  | "nodes"
+  | "network"
+  | "notify"
+  | "storage"
+  | "privacy"
+  | "link"
+  | "danger"
+  | "about"
 
 interface Category extends SettingsSectionItem {
   id: CategoryId
@@ -111,7 +101,25 @@ function categories(): Category[] {
       label: t("settings.nav.access.label"),
       icon: <Plug />,
       keywords: t("settings.nav.access.keywords"),
-      intro: t("settings.panel.access.intro"),
+      intro: t("settings.nav.access.intro"),
+    },
+    {
+      id: "nodes",
+      label: t("settings.nav.nodes.label"),
+      icon: <HardDrive />,
+      keywords: t("settings.nav.nodes.keywords"),
+    },
+    {
+      id: "network",
+      label: t("settings.nav.network.label"),
+      icon: <Globe />,
+      keywords: t("settings.nav.network.keywords"),
+    },
+    {
+      id: "notify",
+      label: t("settings.nav.notify.label"),
+      icon: <Bell />,
+      keywords: t("settings.nav.notify.keywords"),
     },
     {
       id: "link",
@@ -126,6 +134,12 @@ function categories(): Category[] {
       keywords: t("settings.nav.storage.keywords"),
     },
     {
+      id: "privacy",
+      label: t("settings.nav.privacy.label"),
+      icon: <Eye />,
+      keywords: t("settings.nav.privacy.keywords"),
+    },
+    {
       id: "danger",
       label: t("settings.nav.danger.label"),
       icon: <TriangleAlert />,
@@ -136,134 +150,19 @@ function categories(): Category[] {
   ]
 }
 
-const SCOPES = [
-  "inbox.read",
-  "inbox.write",
-  "stash.read",
-  "stash.write",
-  "wallet.read",
-  "wallet.write",
-  "backups.read",
-  "backups.write",
-  "contacts.read",
-  "contacts.write",
-  "calendar.read",
-  "calendar.write",
-  "widgets.read",
-  "widgets.write",
-  "link.read",
-  "link.write",
-  "network.read",
-  "network.write",
-  "traffic.read",
-  "traffic.write",
-  "servers.read",
-  "servers.write",
-  "settings.read",
-  "settings.write",
-  "shell.read",
-  "mcp.use",
-  "skills.read",
-  "skills.write",
-  "skills.run",
-  "tasks.read",
-  "tasks.write",
-  "tasks.run",
-  "agent.read",
-  "agent.chat",
-  "usage.read",
-  "data.read",
-  "data.write",
-  "devices.read",
-  "devices.control",
-  "devices.shell",
-  "net.fetch",
-  "sandbox.exec",
-] as const
-
-const RISKY = new Set([
-  "stash.read",
-  "stash.write",
-  "settings.write",
-  "backups.write",
-  "traffic.read",
-  "servers.write",
-  "skills.write",
-  "devices.control",
-  "devices.shell",
-  "net.fetch",
-  "sandbox.exec",
-])
-
-function capabilityDefs(): CapabilityDef[] {
-  return SCOPES.map((id) => ({
-    id,
-    label: t(`settings.panel.scope.${id}`),
-    group: id.split(".")[0] ?? id,
-    risky: RISKY.has(id),
-  }))
-}
-
-function Muted({ children }: { children: ReactNode }) {
-  return <span className="min-w-0 text-sm text-muted-foreground">{children}</span>
-}
-
-function Mono({ children }: { children: ReactNode }) {
-  return <code className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{children}</code>
-}
-
-function TextSetting({ s, k, label, placeholder }: { s: Settings; k: string; label: string; placeholder?: string }) {
-  const value = s.get(k)
-  return (
-    <Input
-      aria-label={label}
-      key={value}
-      defaultValue={value}
-      placeholder={placeholder}
-      disabled={!s.ready}
-      className="w-60 max-w-full"
-      onBlur={(e) => {
-        const next = e.currentTarget.value.trim()
-        if (next !== value) void s.put(k, next)
-      }}
-    />
-  )
-}
-
-function Toggle({ s, k, label, disabled }: { s: Settings; k: string; label: string; disabled?: boolean }) {
-  return (
-    <Switch
-      aria-label={label}
-      checked={s.get(k) === "true"}
-      disabled={!s.ready || disabled}
-      onCheckedChange={(on) => void s.put(k, on ? "true" : "false")}
-    />
-  )
-}
-
-function Choice({ s, k, label, options }: { s: Settings; k: string; label: string; options: [string, string][] }) {
-  const value = s.get(k)
-  const all: [string, string][] = options.some(([v]) => v === value) || !value ? options : [[value, value], ...options]
-  return (
-    <Select value={value} disabled={!s.ready} onValueChange={(v) => void s.put(k, v)}>
-      <SelectTrigger aria-label={label} className="w-40" />
-      <SelectContent>
-        {all.map(([v, text]) => (
-          <SelectItem key={v} value={v}>
-            {text}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
 function General({ s }: { s: Settings }) {
+  const zones = useMemo(() => supportedZones(), [])
+  const zone = s.get("server.timeZone")
+  const shell = useShellStatus()
+  const panel = (k: string) => (v: string) => void s.put(k, v).then(shell.reload)
   return (
     <>
       <SettingsGroup title={t("settings.general.server.title")}>
         <SettingsRow label={t("settings.general.name.label")} description={t("settings.general.name.description")}>
           <TextSetting s={s} k="server.name" label={t("settings.general.name.aria")} />
+        </SettingsRow>
+        <SettingsRow label={t("settings.general.owner.label")} description={t("settings.general.owner.description")}>
+          <TextSetting s={s} k="server.ownerName" label={t("settings.general.owner.aria")} />
         </SettingsRow>
         <SettingsRow
           label={t("settings.network.publicAddress.label")}
@@ -282,160 +181,77 @@ function General({ s }: { s: Settings }) {
           label={t("settings.general.language.label")}
           description={t("settings.panel.general.languageNote")}
         >
-          <Muted>English</Muted>
+          <Choice
+            s={s}
+            k="panel.language"
+            label={t("settings.general.language.label")}
+            options={(s.def("panel.language")?.options ?? ["en"]).map((l) => [l, languageName(l)] as const)}
+          />
         </SettingsRow>
-      </SettingsGroup>
-    </>
-  )
-}
-
-function Appearance({ s }: { s: Settings }) {
-  const setting = s.get("appearance.look") || "system"
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches
-  const set = (v: string) => {
-    syncLook(v)
-    void s.put("appearance.look", v)
-  }
-  return (
-    <SettingsGroup title={t("settings.appearance.look.title")}>
-      <AppearancePanel
-        {...kitProps.appearancePanel}
-        className="p-3"
-        look={resolveLook(setting, dark)}
-        onLookChange={(next: LookId) => set(next)}
-        followSystem={setting === "system"}
-        onFollowSystemChange={(on) => set(on ? "system" : resolveLook("system", dark))}
-        followSystemLabel={t("settings.appearance.followSystem.label")}
-        followSystemDescription={t("settings.appearance.followSystem.description")}
-        lookLabel={null}
-        looksLabel={t("settings.appearance.look.label")}
-        disabled={!s.ready}
-      />
-    </SettingsGroup>
-  )
-}
-
-function Security({ s, now }: { s: Settings; now: number }) {
-  const passkeys = useQuery("settings-passkeys", () => passkeysList())
-  const sessions = useQuery("settings-sessions", () => sessionsList())
-  const [adding, setAdding] = useState(false)
-  const [pwError, setPwError] = useState<string>()
-  const [pwDone, setPwDone] = useState(false)
-  const [pwPending, setPwPending] = useState(false)
-  const add = async () => {
-    setAdding(true)
-    try {
-      const begin = await passkeyAddBegin({ name: t("settings.panel.security.passkeyName") })
-      const response = await createPasskey(begin.options)
-      await passkeyAddFinish({ ceremony: begin.ceremony, response })
-    } catch {
-      // the browser dialog was dismissed or the ceremony failed; the list stays as it was
-    }
-    setAdding(false)
-    passkeys.reload()
-  }
-  return (
-    <>
-      <SettingsGroup title={t("settings.security.passkeys.title")}>
-        <PasskeyList
-          {...kitProps.passkeyList}
-          passkeys={(passkeys.data ?? []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            createdAt: p.created * 1000,
-            lastUsedAt: p.lastUsed ? p.lastUsed * 1000 : null,
-          }))}
-          now={now}
-          loading={passkeys.loading && !passkeys.data}
-          error={passkeys.error ? t("app.error") : undefined}
-          onRetry={passkeys.reload}
-          onAdd={passkeysAvailable() ? () => void add() : undefined}
-          adding={adding}
-          onRemove={(id) => void passkeyDelete({ id }).then(passkeys.reload)}
-          text={{
-            ...kitProps.passkeyList.text,
-            remove: t("settings.revoke.label"),
-            removeQuestion: (name) => t("settings.revoke.question", { name }),
-          }}
-          className="rounded-none border-0"
-        />
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.panel.security.password.title")}>
-        <PasswordForm
-          {...kitProps.passwordForm}
-          className="p-3"
-          minLength={10}
-          maxLength={1024}
-          pending={pwPending}
-          errors={pwError ? { current: pwError } : undefined}
-          success={pwDone ? t("settings.panel.security.password.done") : undefined}
-          onSubmit={(v) => {
-            setPwPending(true)
-            setPwError(undefined)
-            setPwDone(false)
-            passwordChange(v)
-              .then(() => setPwDone(true))
-              .catch((e: unknown) =>
-                setPwError(
-                  e instanceof ApiError && e.status < 500
-                    ? t("settings.panel.security.password.wrong")
-                    : t("app.error"),
-                ),
-              )
-              .finally(() => setPwPending(false))
-          }}
-        />
-      </SettingsGroup>
-      <SettingsGroup
-        title={t("settings.security.signedIn.title")}
-        action={
-          (sessions.data?.length ?? 0) > 1 ? (
-            <Button size="sm" variant="ghost" onClick={() => void sessionsRevokeOthers().then(sessions.reload)}>
-              {t("settings.security.signedIn.signOutOthers")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {(sessions.data ?? []).map((ss) => (
-          <SettingsRow
-            key={ss.id}
-            icon={<Globe />}
-            label={<bdi className="truncate">{ss.userAgent || t("settings.panel.security.unknownBrowser")}</bdi>}
-            description={
-              ss.current ? (
-                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                  <Tag size="sm" tone="ok">
-                    {t("settings.security.thisBrowser.current")}
-                  </Tag>
-                  {t("settings.panel.security.since", { time: when(ss.created, now) })}
-                </span>
-              ) : (
-                t("settings.panel.security.since", { time: when(ss.created, now) })
-              )
-            }
-          >
-            {ss.current ? null : (
-              <InlineConfirm
-                {...kitProps.inlineConfirm}
-                label={t("settings.revoke.label")}
-                question={t("settings.revoke.question", { name: ss.userAgent || ss.id })}
-                confirmLabel={t("settings.revoke.label")}
-                onConfirm={() => void sessionRevoke({ id: ss.id }).then(sessions.reload)}
-              />
-            )}
-          </SettingsRow>
-        ))}
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.security.sessions.title")}>
         <SettingsRow
-          label={t("settings.panel.security.reveal.label")}
-          description={t("settings.panel.security.reveal.description")}
+          label={t("settings.general.timeZone.label")}
+          description={t("settings.general.timeZone.description")}
         >
           <Choice
             s={s}
-            k="stash.revealMinutes"
-            label={t("settings.panel.security.reveal.label")}
-            options={["5", "10", "30", "60"].map((m) => [m, t("settings.panel.minutes", { count: Number(m) })])}
+            k="server.timeZone"
+            label={t("settings.general.timeZone.label")}
+            options={[
+              ["", t("settings.panel.general.serverZone")] as const,
+              ...timeZones(zone, zones).map((z) => [z, z] as const),
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("settings.general.weekStart.label")}>
+          <Seg
+            s={s}
+            k="panel.weekStart"
+            label={t("settings.general.weekStart.label")}
+            options={[
+              ["mon", t("settings.general.weekStart.monday")],
+              ["sun", t("settings.general.weekStart.sunday")],
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("settings.general.timeFormat.label")}>
+          <SegmentedControl
+            aria-label={t("settings.general.timeFormat.label")}
+            value={s.get("panel.timeFormat")}
+            onValueChange={(v) => v && panel("panel.timeFormat")(v)}
+          >
+            <SegmentedControlItem value="24" disabled={!s.ready}>
+              {t("settings.general.timeFormat.hours24")}
+            </SegmentedControlItem>
+            <SegmentedControlItem value="12" disabled={!s.ready}>
+              {t("settings.general.timeFormat.hours12")}
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.general.behaviour.title")}>
+        <SettingsRow label={t("settings.general.openOn.label")}>
+          <Choice
+            s={s}
+            k="panel.openOn"
+            label={t("settings.general.openOn.label")}
+            onChange={panel("panel.openOn")}
+            options={[
+              ["overview", t("settings.general.openOn.overview")],
+              ["devices", t("settings.general.openOn.devices")],
+              ["inbox", t("settings.general.openOn.inbox")],
+              ["last", t("settings.general.openOn.lastPage")],
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={t("settings.general.shortcuts.label")}
+          description={t("settings.general.shortcuts.description")}
+        >
+          <Toggle
+            s={s}
+            k="panel.shortcuts"
+            label={t("settings.general.shortcuts.label")}
+            onChange={panel("panel.shortcuts")}
           />
         </SettingsRow>
       </SettingsGroup>
@@ -443,146 +259,115 @@ function Security({ s, now }: { s: Settings; now: number }) {
   )
 }
 
-function Access({ now }: { now: number }) {
-  const tokens = useQuery("settings-tokens", () => tokensList())
-  const caps = useMemo(() => capabilityDefs(), [])
-  const [open, setOpen] = useState(false)
-  const [created, setCreated] = useState<CreatedToken | null>(null)
-  const [pending, setPending] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const live = (tokens.data ?? []).filter((x) => !x.revoked)
-  const close = () => {
-    setOpen(false)
-    setCreated(null)
-    setCopied(false)
-    tokens.reload()
+function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code
+  } catch {
+    return code
   }
+}
+
+const px = (value: number) => t("settings.appearance.unit.px", { value })
+
+function Appearance({ s }: { s: Settings }) {
+  const shell = useShellStatus()
+  const setting = s.get("appearance.look") || "system"
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const stored = Number(s.get("appearance.blur"))
+  const [blur, setBlur] = useState<number | null>(null)
+  const shown = blur ?? (Number.isFinite(stored) && s.get("appearance.blur") !== "" ? stored : DEFAULT_BLUR)
+  const save = (k: string, v: string) => s.put(k, v).then(shell.reload)
+  const set = (v: string) => {
+    syncLook(v)
+    void save("appearance.look", v)
+  }
+  const glass = s.get("appearance.glass") !== "false"
   return (
     <>
-      <SettingsGroup title={t("settings.access.tokens.title")}>
-        <TokenList
-          {...kitProps.tokenList}
-          tokens={live.map((x) => ({
-            id: x.id,
-            name: x.name,
-            capabilities: x.scopes,
-            lastUsedAt: x.lastUsed ? x.lastUsed * 1000 : null,
-            expiresAt: null,
-          }))}
-          capabilities={caps}
-          now={now}
-          loading={tokens.loading && !tokens.data}
-          error={tokens.error ? t("app.error") : undefined}
-          onRetry={tokens.reload}
-          onRevoke={(id) => void tokensRevoke({ id }).then(tokens.reload)}
-          className="rounded-none border-0"
+      <SettingsGroup title={t("settings.appearance.look.title")}>
+        <AppearancePanel
+          {...kitProps.appearancePanel}
+          className="p-3"
+          look={resolveLook(setting, dark)}
+          onLookChange={(next: LookId) => set(next)}
+          followSystem={setting === "system"}
+          onFollowSystemChange={(on) => set(on ? "system" : resolveLook("system", dark))}
+          followSystemLabel={t("settings.appearance.followSystem.label")}
+          followSystemDescription={t("settings.appearance.followSystem.description")}
+          lookLabel={null}
+          looksLabel={t("settings.appearance.look.label")}
+          disabled={!s.ready}
         />
-        <SettingsAction>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus aria-hidden />
-            {t("settings.access.tokens.new")}
-          </Button>
-        </SettingsAction>
       </SettingsGroup>
-      <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
-      <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent {...kitProps.dialogContent} title={t("settings.access.tokens.new")}>
-          <NewToken
-            {...kitProps.newToken}
-            capabilities={caps}
-            devices={[]}
-            expiryOptions={[{ value: "never", label: t("settings.panel.access.never") }]}
-            defaultValue={{ name: "", capabilities: [], scope: { mode: "all" }, expiry: "never" }}
-            pending={pending}
-            created={created}
-            secretCopied={copied}
-            onCopySecret={(secret) => void navigator.clipboard.writeText(secret).then(() => setCopied(true))}
-            onCancel={close}
-            onDone={close}
-            onSubmit={(v) => {
-              setPending(true)
-              tokensCreate({ name: v.name, scopes: [...v.capabilities] })
-                .then((r) => setCreated({ name: v.name, secret: r.token }))
-                .catch(() => undefined)
-                .finally(() => setPending(false))
-            }}
+      <SettingsGroup title={t("settings.appearance.glass.title")}>
+        <SettingsRow
+          label={t("settings.appearance.frosted.label")}
+          description={t("settings.appearance.frosted.description")}
+        >
+          <Toggle
+            s={s}
+            k="appearance.glass"
+            label={t("settings.appearance.frosted.label")}
+            onChange={(v) => void save("appearance.glass", v)}
           />
-        </DialogContent>
-      </Dialog>
+        </SettingsRow>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2">
+          <span className="min-w-0 truncate text-sm leading-snug font-medium">{t("settings.appearance.blur")}</span>
+          <output aria-hidden className="text-xs text-muted-foreground tabular-nums">
+            {px(shown)}
+          </output>
+          <Slider
+            aria-label={t("settings.appearance.blur")}
+            className="col-span-full"
+            min={0}
+            max={40}
+            step={1}
+            value={[shown]}
+            disabled={!s.ready || !glass}
+            onValueChange={([next]) => setBlur(next ?? DEFAULT_BLUR)}
+            onValueCommit={([next]) =>
+              void save("appearance.blur", String(next ?? DEFAULT_BLUR)).then(() => setBlur(null))
+            }
+            valueText={px}
+          />
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.appearance.motion.title")}>
+        <SettingsRow
+          label={t("settings.appearance.reducedMotion.label")}
+          description={t("settings.appearance.reducedMotion.description")}
+        >
+          <Muted>{reduced ? t("settings.panel.appearance.on") : t("settings.appearance.reducedMotion.value")}</Muted>
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.appearance.layout.title")}>
+        <SettingsRow
+          label={t("settings.appearance.sidebarWidth.label")}
+          description={t("settings.appearance.sidebarWidth.description")}
+        >
+          <span className="text-sm tabular-nums">
+            {t("settings.appearance.sidebarWidth.value", { width: sidebarWidth(shell.data?.prefs) })}
+          </span>
+        </SettingsRow>
+      </SettingsGroup>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <Button
+          size="sm"
+          disabled={!s.ready}
+          onClick={() => {
+            syncLook("system")
+            void Promise.all(APPEARANCE_KEYS.map((k) => s.reset(k))).then(shell.reload)
+          }}
+        >
+          {t("settings.appearance.reset")}
+        </Button>
+      </div>
     </>
   )
 }
 
-function PopcanLink({ s }: { s: Settings }) {
-  const on = s.get("link.enabled") === "true"
-  return (
-    <>
-      <SettingsNote icon={<Eye />}>{t("settings.panel.link.note")}</SettingsNote>
-      <SettingsGroup title={t("settings.panel.link.title")}>
-        <SettingsRow label={t("settings.panel.link.enabled.label")} description={<Mono>{s.get("link.portal")}</Mono>}>
-          <Toggle s={s} k="link.enabled" label={t("settings.panel.link.enabled.label")} />
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.news.label")}
-          description={t("settings.panel.link.news.description")}
-        >
-          <Toggle s={s} k="link.news" label={t("settings.panel.link.news.label")} disabled={!on} />
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.achievements.label")}
-          description={t("settings.panel.link.achievements.description")}
-        >
-          <Toggle s={s} k="link.achievements" label={t("settings.panel.link.achievements.label")} disabled={!on} />
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.relay.label")}
-          description={t("settings.panel.link.relay.description")}
-        >
-          <Toggle s={s} k="link.relay" label={t("settings.panel.link.relay.label")} disabled={!on} />
-        </SettingsRow>
-      </SettingsGroup>
-    </>
-  )
-}
-
-function Storage({ s }: { s: Settings }) {
-  const about = useQuery("settings-about", () => systemAbout())
-  const free = useShellStatus().data?.freeBytes
-  const time = dailyAt(s.get("backups.schedule"))
-  return (
-    <>
-      <SettingsGroup title={t("settings.panel.storage.disk.title")}>
-        <SettingsRow icon={<HardDrive />} label={t("settings.panel.storage.free.label")}>
-          <span className="text-sm tabular-nums">{free === undefined ? "—" : bytes(free)}</span>
-        </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.storage.db.label")}
-          description={<Mono>{about.data?.dataDir ?? ""}</Mono>}
-        >
-          <span className="text-sm tabular-nums">{about.data ? bytes(about.data.dbBytes) : "—"}</span>
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.storage.backups")}>
-        <SettingsRow
-          icon={<HardDriveDownload />}
-          label={t("backups.settings.schedule.automatic")}
-          description={
-            time ? t("backups.settings.schedule.timeValue", { time }) : <Mono>{s.get("backups.schedule")}</Mono>
-          }
-        >
-          <Button size="sm" onClick={() => navigate("/backups")}>
-            {t("common.action.open")}
-          </Button>
-        </SettingsRow>
-        <SettingsRow label={t("backups.keep.label")}>
-          <span className="text-sm tabular-nums">{s.get("backups.keep")}</span>
-        </SettingsRow>
-      </SettingsGroup>
-    </>
-  )
-}
-
-function Danger({ guarded }: { guarded: (fn: () => Promise<void>) => Promise<void> }) {
+function Danger({ guarded }: { guarded: Guarded }) {
   const [open, setOpen] = useState(false)
   const [word, setWord] = useState("")
   return (
@@ -602,6 +387,15 @@ function Danger({ guarded }: { guarded: (fn: () => Promise<void>) => Promise<voi
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("settings.danger.zone.title")} tone="danger">
+        <SettingsRow label={t("settings.danger.memory.label")} description={t("settings.danger.memory.description")}>
+          <InlineConfirm
+            {...kitProps.inlineConfirm}
+            label={t("settings.danger.memory.button")}
+            question={t("settings.danger.memory.question")}
+            confirmLabel={t("settings.danger.memory.button")}
+            onConfirm={() => void guarded(() => agentForget().then(() => undefined))}
+          />
+        </SettingsRow>
         <SettingsRow
           label={t("settings.danger.reset.label")}
           description={t("settings.panel.danger.reset.description")}
@@ -641,6 +435,7 @@ function Danger({ guarded }: { guarded: (fn: () => Promise<void>) => Promise<voi
 function About() {
   const about = useQuery("settings-about", () => systemAbout())
   const doctor = useQuery("settings-doctor", () => systemDoctor())
+  const [licences, setLicences] = useState(false)
   const a = about.data
   return (
     <>
@@ -665,6 +460,11 @@ function About() {
         <SettingsRow label={t("settings.panel.about.schema")}>
           <span className="text-sm tabular-nums">{a?.migration ?? ""}</span>
         </SettingsRow>
+        <SettingsRow label={t("settings.about.licences.label")} description={t("settings.about.licences.description")}>
+          <Button size="sm" onClick={() => setLicences(true)}>
+            {t("settings.about.licences.button")}
+          </Button>
+        </SettingsRow>
         <SettingsRow label={t("settings.about.support.label")}>
           <Button size="sm" onClick={() => navigate("/support")}>
             {t("settings.about.support.button")}
@@ -687,34 +487,62 @@ function About() {
         ))}
         {doctor.data?.length === 0 ? <SettingsRow label={t("settings.panel.about.doctor.none")} /> : null}
       </SettingsGroup>
+      <Licences open={licences} onOpenChange={setLicences} />
     </>
   )
 }
 
-function Body({
-  id,
-  s,
-  now,
-  guarded,
-}: {
-  id: CategoryId
-  s: Settings
-  now: number
-  guarded: (fn: () => Promise<void>) => Promise<void>
-}) {
+function Licences({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent {...kitProps.dialogContent} title={t("settings.about.licences.label")}>
+        {open ? <LicenceList /> : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function LicenceList() {
+  const q = useQuery("settings-licences", () => systemLicences())
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {t("settings.panel.about.licence", { license: q.data?.license ?? "" })}
+      </p>
+      <ul className="grid max-h-80 min-w-0 gap-1 overflow-y-auto text-xs">
+        {(q.data?.modules ?? []).map((m) => (
+          <li key={m.path} className="flex min-w-0 justify-between gap-3">
+            <Mono>{m.path}</Mono>
+            <span className="shrink-0 text-muted-foreground tabular-nums">{m.version}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: number; guarded: Guarded }) {
   switch (id) {
     case "general":
       return <General s={s} />
     case "appearance":
       return <Appearance s={s} />
     case "security":
-      return <Security s={s} now={now} />
+      return <Security s={s} now={now} guarded={guarded} />
     case "access":
-      return <Access now={now} />
+      return <Access s={s} now={now} />
+    case "nodes":
+      return <Nodes />
+    case "network":
+      return <Network s={s} />
+    case "notify":
+      return <Notify s={s} />
     case "link":
       return <PopcanLink s={s} />
     case "storage":
       return <Storage s={s} />
+    case "privacy":
+      return <Privacy s={s} guarded={guarded} />
     case "danger":
       return <Danger guarded={guarded} />
     default:

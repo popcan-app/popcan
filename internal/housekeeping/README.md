@@ -1,0 +1,21 @@
+# housekeeping
+
+Disk use of the data directory and retention. It owns no data; it prunes what other packages keep, by the `retention.*` settings.
+
+What it removes:
+
+- `runs`: finished task and skill runs queued longer ago than `retention.runDays`. Queued and running runs stay.
+- `artifacts`: the steps, logs and result of finished runs past the newest `retention.artifactRuns` runs of each skill. The run rows stay.
+- `recordings`: regular files under `<data>/recordings` older than `retention.recordingsDays` (`0` keeps them forever). Anything that records sessions writes there.
+- `logs`: regular files under `<data>/logs` older than `retention.logcatDays`. Anything that stores device logs writes there.
+- `temp`: files under `<data>/tmp` and stray `.export-*` files in the data directory older than an hour.
+- `audit`: audit rows older than a year (`internal/audit`).
+
+Guarantees:
+
+- Only regular files are removed; symbolic links are never followed or removed, so nothing outside the data directory is touched. A walk stops after 200,000 entries and reports `incomplete`.
+- One clean-up runs at a time; a second gets `ErrBusy` (409). Unknown items are refused before anything is removed.
+- `Tick` (hourly from `internal/app`) applies every rule, then, while the disk holding the data directory is fuller than `retention.diskPercent`, removes recordings oldest first.
+- Sizes of runs and artifacts are the bytes of their stored JSON; the database file shrinks only when SQLite reuses or vacuums the pages.
+
+API: `storage-usage` and `cleanup-plan` (scope `settings.read`), `cleanup-run` (`settings.write`).

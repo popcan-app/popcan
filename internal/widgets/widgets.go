@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -36,8 +37,8 @@ var (
 	Accents = []string{"primary", "brand", "agent", "ok", "warn", "danger"}
 	Tones   = []string{"plain", "tint", "solid"}
 	Sizes   = []string{"s", "m", "l", "w"}
-	Icons   = []string{"", "star", "package", "bell", "cart", "chart", "clock", "calendar", "wallet", "sparkles", "code", "smartphone", "globe", "mail", "heart", "zap"}
-	kinds   = []string{"stat", "chart", "list", "text", "progress"}
+	Icons   = []string{"", "star", "package", "bell", "camera", "cart", "chart", "clock", "calendar", "wallet", "sparkles", "code", "smartphone", "globe", "mail", "heart", "play", "zap"}
+	kinds   = []string{"stat", "chart", "list", "text", "progress", "shortcuts", "gallery", "cta"}
 	charts  = []string{"line", "spark", "bar"}
 	status  = []string{"", "ok", "warn", "off", "danger", "busy"}
 )
@@ -51,20 +52,39 @@ type Item struct {
 	StatusLabel string `json:"statusLabel,omitempty"`
 }
 
+type Shortcut struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Icon   string `json:"icon,omitempty"`
+	Accent string `json:"accent,omitempty"`
+	Run    string `json:"run"`
+}
+
+type Shot struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Failed bool   `json:"failed,omitempty"`
+	Run    string `json:"run,omitempty"`
+}
+
 type Block struct {
-	Kind    string    `json:"kind" enum:"stat,chart,list,text,progress"`
-	Value   string    `json:"value,omitempty"`
-	Unit    string    `json:"unit,omitempty"`
-	Delta   string    `json:"delta,omitempty"`
-	Caption string    `json:"caption,omitempty"`
-	Chart   string    `json:"chart,omitempty"`
-	Values  []float64 `json:"values,omitempty"`
-	Labels  []string  `json:"labels,omitempty"`
-	Items   []Item    `json:"items,omitempty"`
-	Text    string    `json:"text,omitempty"`
-	Current float64   `json:"current,omitempty"`
-	Max     float64   `json:"max,omitempty"`
-	Label   string    `json:"label,omitempty"`
+	Kind      string     `json:"kind" enum:"stat,chart,list,text,progress,shortcuts,gallery,cta"`
+	Value     string     `json:"value,omitempty"`
+	Unit      string     `json:"unit,omitempty"`
+	Delta     string     `json:"delta,omitempty"`
+	Caption   string     `json:"caption,omitempty"`
+	Chart     string     `json:"chart,omitempty"`
+	Values    []float64  `json:"values,omitempty"`
+	Labels    []string   `json:"labels,omitempty"`
+	Items     []Item     `json:"items,omitempty"`
+	Text      string     `json:"text,omitempty"`
+	Current   float64    `json:"current,omitempty"`
+	Max       float64    `json:"max,omitempty"`
+	Label     string     `json:"label,omitempty"`
+	Shortcuts []Shortcut `json:"shortcuts,omitempty"`
+	Shots     []Shot     `json:"shots,omitempty"`
+	Action    string     `json:"action,omitempty"`
+	Run       string     `json:"run,omitempty"`
 }
 
 type Definition struct {
@@ -138,7 +158,50 @@ func (b Block) valid() bool {
 			return false
 		}
 	}
+	if len(b.Shortcuts) > MaxItems || len(b.Shots) > MaxItems || !text(b.Action, 40) || (b.Run != "" && !home.ValidRef(b.Run)) {
+		return false
+	}
+	for _, sc := range b.Shortcuts {
+		if !text(sc.ID, 40) || sc.ID == "" || !text(sc.Label, 40) || sc.Label == "" || !home.ValidRef(sc.Run) ||
+			(sc.Icon != "" && !slices.Contains(home.Icons(), sc.Icon)) || (sc.Accent != "" && !slices.Contains(Accents, sc.Accent)) {
+			return false
+		}
+	}
+	for _, sh := range b.Shots {
+		if !text(sh.ID, 40) || sh.ID == "" || !text(sh.Label, 120) || sh.Label == "" || (sh.Run != "" && !home.ValidRun(sh.Run)) {
+			return false
+		}
+	}
+	if b.Kind == "cta" && (b.Run == "" || strings.TrimSpace(b.Action) == "") {
+		return false
+	}
 	return true
+}
+
+func (b Block) refs() []string {
+	out := []string{}
+	if b.Run != "" {
+		out = append(out, b.Run)
+	}
+	for _, sc := range b.Shortcuts {
+		out = append(out, sc.Run)
+	}
+	return out
+}
+
+func ownRefs(owner string, blocks []Block) error {
+	slug, ok := strings.CutPrefix(owner, "skill:")
+	if !ok {
+		return nil
+	}
+	for _, b := range blocks {
+		for _, r := range b.refs() {
+			if !strings.HasPrefix(r, slug+"#") {
+				return fmt.Errorf("%w: a skill's widget runs only its own functions", ErrInvalid)
+			}
+		}
+	}
+	return nil
 }
 
 func ParseBlocks(raw []byte) ([]Block, error) {
@@ -201,6 +264,9 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	if err := def.Validate(); err != nil {
 		return Widget{}, err
 	}
+	if err := ownRefs(owner, def.Blocks); err != nil {
+		return Widget{}, err
+	}
 	if def.Accent == "" {
 		def.Accent = "primary"
 	}
@@ -241,6 +307,9 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 
 func (s *Service) Update(ctx context.Context, owner, id string, blocks []Block) (Widget, error) {
 	if err := ValidateBlocks(blocks); err != nil {
+		return Widget{}, err
+	}
+	if err := ownRefs(owner, blocks); err != nil {
 		return Widget{}, err
 	}
 	cur, err := s.q.GetWidget(ctx, id)

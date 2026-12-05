@@ -37,7 +37,11 @@ type Deps struct {
 	Sandbox agenttools.Sandbox
 	Notify  func(ctx context.Context, c Caller, title, body string) error
 	Wait    time.Duration
+
+	ScreenText func(ctx context.Context) bool
 }
+
+func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
 
 const (
 	maxTreeNodes  = 400
@@ -241,14 +245,14 @@ func shot(ctx context.Context, dev agenttools.Devices, id string, disp, side int
 	}, nil
 }
 
-func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int) {
+func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int, text bool) {
 	if *count >= maxTreeNodes {
 		return
 	}
 	*count++
 	fmt.Fprintf(out, "%s%s", strings.Repeat("  ", min(depth, 30)), lastPart(n.Class))
 	for _, kv := range [][2]string{{"text", n.Text}, {"desc", n.Desc}, {"id", n.Resource}} {
-		if kv[1] != "" {
+		if kv[1] != "" && (text || kv[0] == "id") {
 			fmt.Fprintf(out, " %s=%q", kv[0], capText(kv[1], 200))
 		}
 	}
@@ -264,7 +268,7 @@ func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int) {
 	}
 	out.WriteByte('\n')
 	for _, ch := range n.Children {
-		flatten(ch, depth+1, out, count)
+		flatten(ch, depth+1, out, count, text)
 	}
 }
 
@@ -343,7 +347,7 @@ func deviceTools(d Deps) []Tool {
 				}
 				var b strings.Builder
 				n := 0
-				flatten(root, 0, &b, &n)
+				flatten(root, 0, &b, &n, d.screenText(ctx))
 				if n >= maxTreeNodes {
 					b.WriteString("[more nodes omitted]\n")
 				}

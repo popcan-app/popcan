@@ -76,6 +76,9 @@ func webTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				if !d.screenText(ctx) {
+					return Result{}, ErrScreenText
+				}
 				if in.Format == "" {
 					in.Format = "markdown"
 				}

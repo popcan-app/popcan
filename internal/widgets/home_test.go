@@ -25,6 +25,16 @@ func TestToHome(t *testing.T) {
 	if hw.Body.Caption != "Steps" {
 		t.Fatal(hw.Body)
 	}
+	hw, _ = ToHome(Widget{ID: "w6", Owner: "skill:greenleaf", Blocks: []Block{{
+		Kind: "shortcuts", Shortcuts: []Shortcut{{ID: "p", Label: "P", Icon: "play", Run: "greenleaf#p"}},
+		Shots: []Shot{{ID: "g", Label: "G", Failed: true}}, Action: "Go", Run: "greenleaf#go",
+	}}})
+	if hw.Skill != "greenleaf" || len(hw.Body.Shortcuts) != 1 || hw.Body.Shortcuts[0].Run != "greenleaf#p" || len(hw.Body.Shots) != 1 || !hw.Body.Shots[0].Failed || hw.Body.Run != "greenleaf#go" || hw.Body.Action != "Go" {
+		t.Fatalf("actions %+v", hw)
+	}
+	if hw, _ = ToHome(Widget{ID: "w7", Owner: "agent", Blocks: []Block{{Kind: "text"}}}); hw.Skill != "" {
+		t.Fatal(hw.Skill)
+	}
 	hw, _ = ToHome(Widget{ID: "w4", Blocks: []Block{{Kind: "list", Items: []Item{{ID: "a", Title: "A"}}}}})
 	if len(hw.Body.Items) != 1 || hw.Body.Items[0].Title != "A" {
 		t.Fatal(hw.Body.Items)
