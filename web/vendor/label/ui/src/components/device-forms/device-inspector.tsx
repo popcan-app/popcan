@@ -2,6 +2,7 @@ import { TriangleAlert } from "lucide-react"
 import { useId, useMemo, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../button"
+import { isKeyboardMode, keyboardModes, type KeyboardMode } from "../device/stage-controls-state"
 import { InspectorGroup, KeyValueList } from "../inspector"
 import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
 import { Switch } from "../switch"
@@ -23,6 +24,8 @@ export interface DeviceInspectorText {
   control: string
   you: string
   agent: string
+  keyboard: string
+  keyboardModes: Record<KeyboardMode, string>
   retryGroup: string
   retryNow: string
 }
@@ -43,6 +46,8 @@ export const defaultDeviceInspectorText: DeviceInspectorText = {
   control: "Who drives",
   you: "You",
   agent: "Agent",
+  keyboard: "Keyboard",
+  keyboardModes: { device: "On-screen", passthrough: "Your keyboard" },
   retryGroup: "Waking up",
   retryNow: "Try now",
 }
@@ -71,6 +76,9 @@ export interface DeviceInspectorProps extends Omit<ComponentProps<"div">, "child
   control: DeviceControl
   onControlChange: (control: DeviceControl) => void
   controlDisabledReason?: string
+  keyboardMode?: KeyboardMode
+  onKeyboardModeChange?: (mode: KeyboardMode) => void
+  keyboardDisabledReason?: string
   retry?: DeviceRetry
   formatRetry?: (retry: DeviceRetry) => string
   onRetryNow?: () => void
@@ -96,6 +104,9 @@ function DeviceInspector({
   control,
   onControlChange,
   controlDisabledReason,
+  keyboardMode = "device",
+  onKeyboardModeChange,
+  keyboardDisabledReason,
   retry,
   formatRetry = retryNote,
   onRetryNow,
@@ -120,6 +131,7 @@ function DeviceInspector({
     value: String(seconds),
     label: formatIdle(seconds),
   }))
+  const keyboardOptions = keyboardModes.map((value) => ({ value, label: text.keyboardModes[value] }))
   const controlOptions = [
     { value: "you", label: text.you },
     { value: "agent", label: text.agent },
@@ -224,6 +236,22 @@ function DeviceInspector({
               />
             )}
           </InlineRow>
+          {onKeyboardModeChange && (
+            <InlineRow label={text.keyboard} description={keyboardDisabledReason}>
+              {(labelId, descriptionId) => (
+                <Choice
+                  labelId={labelId}
+                  descriptionId={descriptionId}
+                  options={keyboardOptions}
+                  value={keyboardMode}
+                  disabled={disabled || Boolean(keyboardDisabledReason)}
+                  onValueChange={(value) => {
+                    if (isKeyboardMode(value)) onKeyboardModeChange(value)
+                  }}
+                />
+              )}
+            </InlineRow>
+          )}
         </KeyValueList>
       </InspectorGroup>
     </div>

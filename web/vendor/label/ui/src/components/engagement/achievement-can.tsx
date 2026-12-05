@@ -26,9 +26,9 @@ export const defaultAchievementCanLabels: AchievementCanLabels = {
   tiers: defaultAchievementLabels.tiers,
   earned: "Earned",
   locked: "Locked",
-  secret: "Secret",
-  secretName: "Secret achievement",
-  secretDescription: "Keep going to find out.",
+  secret: defaultAchievementLabels.secret,
+  secretName: defaultAchievementLabels.secretName,
+  secretDescription: defaultAchievementLabels.secretDescription,
   points: defaultAchievementLabels.points,
   progress: defaultAchievementLabels.progress,
 }
@@ -37,6 +37,7 @@ export interface AchievementCanProps extends Omit<ComponentProps<"article">, "ch
   can?: ReactNode
   name: string
   description?: string
+  hint?: string
   tier: AchievementTier
   state: AchievementCanState
   points?: number
@@ -53,6 +54,7 @@ function AchievementCan({
   can,
   name,
   description,
+  hint,
   tier,
   state,
   points,
@@ -66,7 +68,7 @@ function AchievementCan({
   const secret = state === "secret"
   const earned = state === "earned"
   const shownName = secret ? labels.secretName : name
-  const shownDescription = secret ? labels.secretDescription : description
+  const shownDescription = secret ? (hint ?? labels.secretDescription) : description
   const stateLabel = labels[state]
   const tierLabel = labels.tiers[tier]
   const progressMax = progress ? safeCount(progress.max) : 0

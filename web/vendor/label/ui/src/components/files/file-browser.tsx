@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react"
-import type { ComponentProps, KeyboardEvent, ReactNode } from "react"
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { IconButton } from "../button"
 import { Checkbox } from "../checkbox"
@@ -26,6 +26,7 @@ import {
   type FileEntry,
   type FileSortColumn,
 } from "./file-model"
+import { columnsFromTops, moveGridIndex } from "./grid-keys"
 
 export interface FileBrowserLabels {
   name: string
@@ -73,6 +74,11 @@ export interface FileViewProps extends Omit<ComponentProps<"div">, "children" | 
   labels?: Partial<FileBrowserLabels>
 }
 
+export interface FileGridProps extends FileViewProps {
+  columns?: number
+  pageRows?: number
+}
+
 export interface FileListProps extends FileViewProps {
   sort?: SortState | null
   onSortChange?: (sort: SortState | null) => void
@@ -96,7 +102,7 @@ function openOnEnter(entry: FileEntry, onOpen: ((entry: FileEntry) => void) | un
 
 const sortIcons = { ascending: ArrowUp, descending: ArrowDown, none: ChevronsUpDown } as const
 
-const columns: readonly { id: FileSortColumn; label: keyof FileBrowserLabels; end?: boolean }[] = [
+const listColumns: readonly { id: FileSortColumn; label: keyof FileBrowserLabels; end?: boolean }[] = [
   { id: "name", label: "name" },
   { id: "size", label: "size", end: true },
   { id: "modified", label: "modified" },
@@ -160,7 +166,7 @@ function FileList({
                 />
               </th>
             )}
-            {columns.map((column) => {
+            {listColumns.map((column) => {
               const ariaSort = ariaSortOf(sort, column.id)
               const SortIcon = sortIcons[ariaSort]
               const header = text[column.label]
@@ -273,6 +279,13 @@ function FileList({
   )
 }
 
+const gridOpen = '[data-slot="file-grid-open"]'
+
+function measuredColumns(grid: HTMLElement): number {
+  const cells = [...grid.querySelectorAll<HTMLElement>('[data-slot="file-grid-cell"]')]
+  return columnsFromTops(cells.map((cell) => cell.offsetTop))
+}
+
 function FileGrid({
   label,
   entries,
@@ -289,20 +302,71 @@ function FileGrid({
   actions,
   loading = false,
   labels,
+  columns,
+  pageRows = 3,
   className,
+  style,
+  onKeyDown,
   ...props
-}: FileViewProps) {
+}: FileGridProps) {
   const text = { ...defaultFileBrowserLabels, ...labels }
   const checkable = onCheckedIdsChange !== undefined
   const checked = checkedIds ?? []
   const chosen = new Set(checked)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const fixedColumns =
+    columns !== undefined && Number.isFinite(columns) && columns >= 1 ? Math.min(24, Math.floor(columns)) : undefined
+  const activeId =
+    entries.find((entry) => entry.id === focusedId)?.id ??
+    entries.find((entry) => entry.id === selectedId)?.id ??
+    entries[0]?.id
+
+  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return
+    if (event.target.dataset.slot !== "file-grid-open") return
+    const grid = event.currentTarget
+    const buttons = [...grid.querySelectorAll<HTMLElement>(gridOpen)]
+    const index = buttons.indexOf(event.target)
+    if (index === -1) return
+    const next = moveGridIndex(
+      index,
+      {
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        rtl: getComputedStyle(grid).direction === "rtl",
+      },
+      { count: buttons.length, columns: fixedColumns ?? measuredColumns(grid), pageRows },
+    )
+    if (next === null) return
+    event.preventDefault()
+    const target = buttons[next]
+    const entry = entries[next]
+    if (!target || !entry) return
+    setFocusedId(entry.id)
+    target.focus()
+    target.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
+
   return (
     <div
       data-slot="file-grid"
       role="list"
       aria-label={label}
       aria-busy={loading || undefined}
-      className={cn("grid min-w-0 grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2.5 py-1", className)}
+      data-columns={fixedColumns}
+      onKeyDown={navigate}
+      className={cn(
+        "grid min-w-0 gap-2.5 py-1",
+        fixedColumns === undefined && "grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]",
+        className,
+      )}
+      style={
+        fixedColumns === undefined
+          ? style
+          : { gridTemplateColumns: `repeat(${fixedColumns}, minmax(0, 1fr))`, ...style }
+      }
       {...props}
     >
       {loading
@@ -321,6 +385,7 @@ function FileGrid({
         : entries.map((entry) => {
             const isChecked = chosen.has(entry.id)
             const isSelected = entry.id === selectedId
+            const isActive = entry.id === activeId
             return (
               <div
                 key={entry.id}
@@ -334,6 +399,10 @@ function FileGrid({
                   type="button"
                   data-slot="file-grid-open"
                   aria-current={isSelected || undefined}
+                  tabIndex={isActive ? 0 : -1}
+                  onFocus={() => {
+                    if (focusedId !== entry.id) setFocusedId(entry.id)
+                  }}
                   onClick={() => onSelect?.(entry)}
                   onDoubleClick={() => entry.kind === "folder" && onOpen?.(entry)}
                   onKeyDown={openOnEnter(entry, onOpen)}
@@ -369,6 +438,7 @@ function FileGrid({
                     <Checkbox
                       aria-label={selectText(entry)}
                       checked={isChecked}
+                      tabIndex={isActive ? 0 : -1}
                       onCheckedChange={(value) => onCheckedIdsChange?.(toggleOne(checked, entry.id, value === true))}
                     />
                   </span>
@@ -385,6 +455,8 @@ export type FileBrowserView = "list" | "grid"
 
 export interface FileBrowserProps extends FileListProps {
   view?: FileBrowserView
+  columns?: number
+  pageRows?: number
   query?: string
   showSystem?: boolean
   paging?: FilePaging
@@ -424,6 +496,8 @@ function FileBrowser({
   rangeText = defaultRange,
   cappedText = defaultCapped,
   labels,
+  columns,
+  pageRows: gridPageRows,
   className,
   ...props
 }: FileBrowserProps) {
@@ -470,7 +544,7 @@ function FileBrowser({
       ) : state === "empty" ? (
         <div className="min-w-0">{empty}</div>
       ) : view === "grid" ? (
-        <FileGrid {...shared} />
+        <FileGrid {...shared} columns={columns} pageRows={gridPageRows} />
       ) : (
         <FileList {...shared} sort={sort} />
       )}

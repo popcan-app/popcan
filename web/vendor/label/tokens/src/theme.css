@@ -29,6 +29,8 @@
   --text-sm--line-height: 1.15rem;
   --text-base: 0.875rem;
   --text-base--line-height: 1.3rem;
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.35rem;
   --text-md: 1rem;
   --text-md--line-height: 1.4rem;
 
@@ -56,6 +58,7 @@
   --color-agent: var(--agent);
   --color-agent-foreground: var(--agent-foreground);
   --color-agent-soft: var(--agent-soft);
+  --color-agent-link: color-mix(in oklab, var(--agent) 80%, var(--foreground));
   --color-ok: var(--ok);
   --color-ok-soft: color-mix(in oklab, var(--ok) 14%, var(--surface));
   --color-warn: var(--warn);

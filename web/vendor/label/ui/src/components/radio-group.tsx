@@ -38,6 +38,7 @@ export interface RadioGroupItemProps extends Omit<ComponentProps<typeof RadioGro
   description?: ReactNode
   icon?: ReactNode
   meta?: ReactNode
+  end?: ReactNode
 }
 
 const ring = cn(
@@ -45,7 +46,7 @@ const ring = cn(
   "group-data-[state=checked]/radio:inset-ring-[5px] group-data-[state=checked]/radio:inset-ring-primary group-aria-invalid/radio:inset-ring-danger",
 )
 
-function RadioGroupItem({ label, description, icon, meta, className, id, ...props }: RadioGroupItemProps) {
+function RadioGroupItem({ label, description, icon, meta, end, className, id, ...props }: RadioGroupItemProps) {
   const variant = use(VariantContext)
   const base = useId()
   const itemId = id ?? `${base}-item`
@@ -84,7 +85,13 @@ function RadioGroupItem({ label, description, icon, meta, className, id, ...prop
             </span>
           )}
         </span>
-        <span data-slot="radio-group-indicator" aria-hidden className={ring} />
+        {end ? (
+          <span data-slot="radio-group-end" className="flex max-w-40 min-w-0 shrink-0 items-center justify-end">
+            {end}
+          </span>
+        ) : (
+          <span data-slot="radio-group-indicator" aria-hidden className={ring} />
+        )}
       </RadioGroupPrimitive.Item>
     )
   }
@@ -113,7 +120,13 @@ function RadioGroupItem({ label, description, icon, meta, className, id, ...prop
           <span id={labelId} dir="auto" title={title} className="min-w-0 flex-1 truncate text-sm font-semibold">
             {label}
           </span>
-          <span data-slot="radio-group-indicator" aria-hidden className={ring} />
+          {end ? (
+            <span data-slot="radio-group-end" className="flex max-w-30 min-w-0 shrink-0 items-center justify-end">
+              {end}
+            </span>
+          ) : (
+            <span data-slot="radio-group-indicator" aria-hidden className={ring} />
+          )}
         </span>
         {description && (
           <span id={descriptionId} dir="auto" className="min-w-0 truncate text-2xs text-muted-foreground">

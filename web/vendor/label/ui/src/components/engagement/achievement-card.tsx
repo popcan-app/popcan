@@ -12,6 +12,10 @@ export interface AchievementLabels {
   locked: string
   unlocked: string
   hidden: string
+  secret: string
+  secretName: string
+  secretMask: string
+  secretDescription: string
   points: (points: number) => string
   progress: (value: number, max: number) => string
 }
@@ -21,6 +25,10 @@ export const defaultAchievementLabels: AchievementLabels = {
   locked: "Locked",
   unlocked: "Unlocked",
   hidden: "Hidden",
+  secret: "Secret",
+  secretName: "Secret achievement",
+  secretMask: "???",
+  secretDescription: "Keep going to find out.",
   points: (points) => `${points} points`,
   progress: (value, max) => `${value} / ${max}`,
 }
@@ -42,6 +50,8 @@ export interface AchievementCardProps extends Omit<ComponentProps<"article">, "c
   description?: string
   tier: AchievementTier
   unlocked: boolean
+  secret?: boolean
+  hint?: string
   icon?: ReactNode
   points?: number
   progress?: AchievementProgress
@@ -57,7 +67,14 @@ function safeCount(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0
 }
 
-function AchievementBadge({ tier, unlocked, icon }: { tier: AchievementTier; unlocked: boolean; icon?: ReactNode }) {
+interface AchievementBadgeProps {
+  tier: AchievementTier
+  unlocked: boolean
+  hidden: boolean
+  icon?: ReactNode
+}
+
+function AchievementBadge({ tier, unlocked, hidden, icon }: AchievementBadgeProps) {
   return (
     <span
       data-slot="achievement-badge"
@@ -65,12 +82,14 @@ function AchievementBadge({ tier, unlocked, icon }: { tier: AchievementTier; unl
       aria-hidden
       className={cn(
         "squircle grid size-13 shrink-0 place-items-center rounded-2xl [&_svg]:size-5",
-        unlocked
-          ? ["bg-linear-145 text-paper shadow-badge", achievementTierFills[tier]]
-          : "bg-muted text-muted-foreground",
+        hidden
+          ? "bg-foreground/85 text-lg font-bold text-background"
+          : unlocked
+            ? ["bg-linear-145 text-paper shadow-badge", achievementTierFills[tier]]
+            : "bg-muted text-muted-foreground",
       )}
     >
-      {icon ?? <Lock />}
+      {hidden ? "?" : (icon ?? <Lock />)}
     </span>
   )
 }
@@ -80,6 +99,8 @@ function AchievementCard({
   description,
   tier,
   unlocked,
+  secret = false,
+  hint,
   icon,
   points,
   progress,
@@ -94,7 +115,10 @@ function AchievementCard({
 }: AchievementCardProps) {
   const labels = { ...defaultAchievementLabels, ...labelOverrides }
   const tierLabel = labels.tiers[tier]
-  const stateLabel = unlocked ? labels.unlocked : labels.locked
+  const hidden = secret && !unlocked
+  const stateLabel = hidden ? labels.secret : unlocked ? labels.unlocked : labels.locked
+  const shownName = hidden ? labels.secretName : name
+  const shownDescription = hidden ? (hint ?? labels.secretDescription) : description
   const dateText = unlockedText ?? (unlockedAt === undefined ? "" : formatShortDate(unlockedAt, locale, timeZone))
   const progressMax = progress ? safeCount(progress.max) : 0
   const progressValue = progress ? Math.min(safeCount(progress.value), progressMax) : 0
@@ -103,24 +127,33 @@ function AchievementCard({
     <article
       data-slot="achievement-card"
       data-tier={tier}
-      data-state={unlocked ? "unlocked" : "locked"}
-      aria-label={`${name}, ${stateLabel}`}
+      data-state={hidden ? "secret" : unlocked ? "unlocked" : "locked"}
+      data-secret={secret || undefined}
+      aria-label={`${shownName}, ${stateLabel}`}
       className={cn(
-        "squircle flex min-w-0 items-center gap-3 rounded-xl bg-surface p-3 inset-ring inset-ring-border",
+        "squircle flex min-w-0 items-center gap-3 rounded-xl p-3 inset-ring inset-ring-border",
+        hidden ? "bg-surface-2" : "bg-surface",
         className,
       )}
       {...props}
     >
-      <AchievementBadge tier={tier} unlocked={unlocked} icon={icon} />
+      <AchievementBadge tier={tier} unlocked={unlocked} hidden={hidden} icon={icon} />
       <div className="grid min-w-0 flex-1 gap-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h3
             data-slot="achievement-card-name"
             dir="auto"
-            title={name}
+            title={hidden ? undefined : name}
             className={cn("min-w-0 truncate text-sm font-bold", !unlocked && "text-muted-foreground")}
           >
-            {name}
+            {hidden ? (
+              <>
+                <span aria-hidden>{labels.secretMask}</span>
+                <span className="sr-only">{labels.secretName}</span>
+              </>
+            ) : (
+              name
+            )}
           </h3>
           {highlight && (
             <Tag tone="agent" size="sm">
@@ -128,20 +161,25 @@ function AchievementCard({
             </Tag>
           )}
         </div>
-        {description && (
-          <p dir="auto" className="min-w-0 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-            {description}
+        {shownDescription && (
+          <p
+            data-slot="achievement-card-description"
+            dir="auto"
+            className="min-w-0 text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]"
+          >
+            {shownDescription}
           </p>
         )}
         {unlocked ? (
           <p data-slot="achievement-card-meta" className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-2xs">
             <span className="font-semibold">{tierLabel}</span>
+            {secret && <span className="text-muted-foreground">{labels.secret}</span>}
             {dateText && <span className="min-w-0 text-muted-foreground tabular-nums">{dateText}</span>}
           </p>
         ) : (
           <div data-slot="achievement-card-progress" className="mt-1 flex min-w-0 items-center gap-2 text-2xs">
             <span className="sr-only">{tierLabel}</span>
-            {progress && progressMax > 0 ? (
+            {!hidden && progress && progressMax > 0 ? (
               <>
                 <Meter
                   value={progressValue}
@@ -156,7 +194,7 @@ function AchievementCard({
             ) : (
               <>
                 <span aria-hidden className="block h-1 min-w-0 flex-1 rounded-full bg-muted" />
-                <span className="shrink-0 text-muted-foreground">{labels.hidden}</span>
+                <span className="shrink-0 text-muted-foreground">{hidden ? labels.secret : labels.hidden}</span>
               </>
             )}
           </div>

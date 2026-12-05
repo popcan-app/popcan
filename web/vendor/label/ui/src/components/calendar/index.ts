@@ -20,6 +20,7 @@ export {
   formatDayTitle,
   formatSpan,
   formatTimeRange,
+  formatUtcOffset,
   formatWeekRange,
   groupByStartDay,
   hourWindow,
@@ -54,8 +55,30 @@ export {
   type CalendarListLabels,
   type CalendarListProps,
 } from "./calendar-list"
+export {
+  CalendarSourceToggles,
+  defaultCalendarSourceTogglesLabels,
+  defaultMaxCalendarSources,
+  groupSourcesByDevice,
+  type CalendarSource,
+  type CalendarSourceGroup,
+  type CalendarSourceTogglesLabels,
+  type CalendarSourceTogglesProps,
+} from "./calendar-source-toggles"
 export type { EventTone } from "./calendar-tone"
 export { EventCard, type CalendarEvent, type CalendarTimeProps, type EventCardProps } from "./event-card"
+export {
+  clipNotes,
+  defaultEventDetailLabels,
+  defaultMaxNotesLength,
+  EventDetail,
+  EventDetailDialog,
+  eventWhenText,
+  type CalendarEventDetail,
+  type EventDetailDialogProps,
+  type EventDetailLabels,
+  type EventDetailProps,
+} from "./event-detail-dialog"
 export { MonthGrid, type MonthGridProps } from "./month-grid"
 export { PastDeck, type PastDeckProps } from "./past-deck"
 export { WeekGrid, type WeekGridProps } from "./week-grid"

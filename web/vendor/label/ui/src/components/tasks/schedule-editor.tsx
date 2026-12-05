@@ -2,12 +2,15 @@ import { useId, type ComponentProps, type ReactNode } from "react"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { Button } from "../button"
+import { Checkbox } from "../checkbox"
 import { Field } from "../field"
 import { Input } from "../input"
 import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "../select"
 import {
   cleanWeekdays,
   convertSchedule,
+  defaultScheduleWindow,
   cronFields,
   defaultCronErrorText,
   defaultCronFieldLabels,
@@ -26,6 +29,7 @@ import {
   type ScheduleError,
   type ScheduleErrorCode,
   type ScheduleKind,
+  type ScheduleWindow,
 } from "./schedule"
 import { taskWeekdayNames, formatRunIn, formatRunTime, runIsoTime, type RunTimeLabels } from "./task-format"
 
@@ -37,6 +41,13 @@ export interface ScheduleEditorLabels {
   units: Record<IntervalUnit, string>
   time: string
   days: string
+  window: string
+  windowFrom: string
+  windowTo: string
+  windowDays: string
+  event: string
+  eventPlaceholder: string
+  eventRuns: string
   cron: string
   cronHint: string
   nextRuns: string
@@ -47,18 +58,30 @@ export interface ScheduleEditorLabels {
 
 export const defaultScheduleEditorLabels: ScheduleEditorLabels = {
   schedule: "Schedule",
-  kinds: { interval: "Interval", daily: "Daily", weekly: "Weekly", cron: "Cron" },
+  kinds: { interval: "Interval", daily: "Daily", weekly: "Weekly", cron: "Cron", event: "On event" },
   every: "Every",
   unit: "Unit",
   units: { minutes: "Minutes", hours: "Hours" },
   time: "Time",
   days: "Days",
+  window: "Only between",
+  windowFrom: "From",
+  windowTo: "To",
+  windowDays: "On days",
+  event: "Event",
+  eventPlaceholder: "Choose an event",
+  eventRuns: "Runs each time the event happens.",
   cron: "Cron expression",
   cronHint: "Minute, hour, day of month, month, day of week",
   nextRuns: "Next runs",
   noRuns: "No runs in the next four years.",
   invalid: "Fix the schedule to see the next runs.",
   inPrefix: "in",
+}
+
+export interface ScheduleEvent {
+  id: string
+  label: string
 }
 
 export interface ScheduleEditorProps extends Omit<ComponentProps<"div">, "defaultValue" | "onChange"> {
@@ -71,6 +94,7 @@ export interface ScheduleEditorProps extends Omit<ComponentProps<"div">, "defaul
   disabled?: boolean
   previewCount?: number
   firstDayOfWeek?: 0 | 1
+  events?: readonly ScheduleEvent[]
   weekdayLabels?: readonly string[]
   labels?: Partial<ScheduleEditorLabels>
   errorText?: Partial<Record<CronErrorCode | ScheduleErrorCode, string>>
@@ -93,6 +117,65 @@ function isUnit(value: string): value is IntervalUnit {
   return value === "minutes" || value === "hours"
 }
 
+const noEvents: readonly ScheduleEvent[] = []
+
+interface DayPickerProps {
+  label: string
+  days: readonly number[]
+  order: readonly number[]
+  names: readonly string[]
+  error?: string
+  disabled: boolean
+  onChange: (days: number[]) => void
+}
+
+function DayPicker({ label, days, order, names, error, disabled, onChange }: DayPickerProps) {
+  const labelId = useId()
+  const errorId = useId()
+  const picked = cleanWeekdays(days)
+  return (
+    <div data-slot="schedule-editor-days" className="grid min-w-0 gap-1.5">
+      <span id={labelId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+        {label}
+      </span>
+      <div
+        role="group"
+        aria-labelledby={labelId}
+        aria-describedby={error ? errorId : undefined}
+        className="flex min-w-0 flex-wrap gap-1"
+      >
+        {order.map((day) => {
+          const on = picked.includes(day)
+          return (
+            <Button
+              key={day}
+              size="sm"
+              variant={on ? "primary" : "secondary"}
+              aria-pressed={on}
+              disabled={disabled}
+              onClick={() => onChange(on ? picked.filter((d) => d !== day) : cleanWeekdays([...picked, day]))}
+              className="min-w-9"
+            >
+              {names[day] ?? taskWeekdayNames[day] ?? String(day)}
+            </Button>
+          )
+        })}
+      </div>
+      <div aria-live="polite">
+        {error && (
+          <p
+            id={errorId}
+            data-slot="schedule-editor-error"
+            className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]"
+          >
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function errorsFor(errors: readonly ScheduleError[], fields: readonly ScheduleError["field"][]): ScheduleError[] {
   return errors.filter((error) => fields.includes(error.field))
 }
@@ -107,6 +190,7 @@ function ScheduleEditor({
   disabled = false,
   previewCount = MAX_NEXT_RUNS,
   firstDayOfWeek = 1,
+  events = noEvents,
   weekdayLabels = taskWeekdayNames,
   labels,
   errorText,
@@ -122,12 +206,14 @@ function ScheduleEditor({
   const unitsText = { ...defaultScheduleEditorLabels.units, ...labels?.units }
   const messages = { ...defaultCronErrorText, ...errorText }
   const fieldNames = { ...defaultCronFieldLabels, ...cronFieldLabels }
-  const errors = validateSchedule(schedule)
+  const eventIds = events.map((event) => event.id)
+  const errors = validateSchedule(schedule, schedule.kind === "event" ? eventIds : undefined)
   const runs = errors.length === 0 ? nextRuns(schedule, now, offsetMinutes, previewCount) : []
-  const daysLabelId = useId()
-  const daysErrorId = useId()
-  const daysInvalid = errorsFor(errors, ["days"]).length > 0
+  const kinds = scheduleKinds.filter((kind) => kind !== "event" || events.length > 0 || schedule.kind === "event")
   const previewId = useId()
+  const setWindow = (window: ScheduleWindow | undefined) => {
+    if (schedule.kind === "interval") setSchedule({ ...schedule, window })
+  }
 
   const describe = (list: readonly ScheduleError[]) =>
     list.length === 0
@@ -156,11 +242,11 @@ function ScheduleEditor({
           value={schedule.kind}
           disabled={disabled}
           onValueChange={(kind) => {
-            if (isScheduleKind(kind)) setSchedule(convertSchedule(schedule, kind))
+            if (isScheduleKind(kind)) setSchedule(convertSchedule(schedule, kind, events[0]?.id))
           }}
           className="max-w-full justify-self-start"
         >
-          {scheduleKinds.map((kind) => (
+          {kinds.map((kind) => (
             <SegmentedControlItem key={kind} value={kind}>
               <span className="truncate">{kindsText[kind]}</span>
             </SegmentedControlItem>
@@ -195,52 +281,64 @@ function ScheduleEditor({
           </Field>
         )}
 
-        {schedule.kind === "weekly" && (
-          <div data-slot="schedule-editor-days" className="grid min-w-0 gap-1.5">
-            <span id={daysLabelId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
-              {text.days}
-            </span>
-            <div
-              role="group"
-              aria-labelledby={daysLabelId}
-              aria-describedby={daysInvalid ? daysErrorId : undefined}
-              className="flex min-w-0 flex-wrap gap-1"
-            >
-              {dayOrder.map((day) => {
-                const on = cleanWeekdays(schedule.days).includes(day)
-                const label = weekdayLabels[day] ?? taskWeekdayNames[day] ?? String(day)
-                return (
-                  <Button
-                    key={day}
-                    size="sm"
-                    variant={on ? "primary" : "secondary"}
-                    aria-pressed={on}
-                    disabled={disabled}
-                    onClick={() =>
-                      setSchedule({
-                        ...schedule,
-                        days: on ? schedule.days.filter((d) => d !== day) : cleanWeekdays([...schedule.days, day]),
-                      })
-                    }
-                    className="min-w-9"
-                  >
-                    {label}
-                  </Button>
-                )
-              })}
+        {schedule.kind === "interval" && (
+          <Field label={text.window} layout="choice" disabled={disabled}>
+            <Checkbox
+              checked={schedule.window !== undefined}
+              onCheckedChange={(checked) => setWindow(checked === true ? defaultScheduleWindow : undefined)}
+            />
+          </Field>
+        )}
+
+        {schedule.kind === "interval" && schedule.window && (
+          <div data-slot="schedule-editor-window" className="grid min-w-0 gap-2">
+            <div className="flex min-w-0 flex-wrap items-start gap-2">
+              <Field label={text.windowFrom} disabled={disabled}>
+                <Input
+                  type="time"
+                  step={60}
+                  value={formatTimeInput(schedule.window.from)}
+                  aria-invalid={errorsFor(errors, ["window"]).length > 0 || undefined}
+                  onChange={(event) =>
+                    schedule.window && setWindow({ ...schedule.window, from: parseTimeInput(event.target.value) })
+                  }
+                  className="w-32 tabular-nums"
+                />
+              </Field>
+              <Field label={text.windowTo} error={describe(errorsFor(errors, ["window"]))} disabled={disabled}>
+                <Input
+                  type="time"
+                  step={60}
+                  value={formatTimeInput(schedule.window.to)}
+                  onChange={(event) =>
+                    schedule.window && setWindow({ ...schedule.window, to: parseTimeInput(event.target.value) })
+                  }
+                  className="w-32 tabular-nums"
+                />
+              </Field>
             </div>
-            <div aria-live="polite">
-              {daysInvalid && (
-                <p
-                  id={daysErrorId}
-                  data-slot="schedule-editor-error"
-                  className="min-w-0 text-xs text-danger [overflow-wrap:anywhere]"
-                >
-                  {messages.days}
-                </p>
-              )}
-            </div>
+            <DayPicker
+              label={text.windowDays}
+              days={schedule.window.days}
+              order={dayOrder}
+              names={weekdayLabels}
+              error={errorsFor(errors, ["windowDays"]).length > 0 ? messages.days : undefined}
+              disabled={disabled}
+              onChange={(days) => schedule.window && setWindow({ ...schedule.window, days })}
+            />
           </div>
+        )}
+
+        {schedule.kind === "weekly" && (
+          <DayPicker
+            label={text.days}
+            days={schedule.days}
+            order={dayOrder}
+            names={weekdayLabels}
+            error={errorsFor(errors, ["days"]).length > 0 ? messages.days : undefined}
+            disabled={disabled}
+            onChange={(days) => setSchedule({ ...schedule, days })}
+          />
         )}
 
         {(schedule.kind === "daily" || schedule.kind === "weekly") && (
@@ -270,6 +368,24 @@ function ScheduleEditor({
           </Field>
         )}
 
+        {schedule.kind === "event" && (
+          <Field label={text.event} error={describe(errorsFor(errors, ["event"]))} disabled={disabled}>
+            <Select
+              value={eventIds.includes(schedule.event) ? schedule.event : ""}
+              onValueChange={(event) => setSchedule({ ...schedule, event })}
+            >
+              <SelectTrigger placeholder={text.eventPlaceholder} className="max-w-full" />
+              <SelectContent>
+                {events.map((event) => (
+                  <SelectItem key={event.id} value={event.id}>
+                    {event.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+
         {summary && (
           <p
             data-slot="schedule-editor-summary"
@@ -291,6 +407,8 @@ function ScheduleEditor({
         </h3>
         {errors.length > 0 ? (
           <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">{text.invalid}</p>
+        ) : schedule.kind === "event" ? (
+          <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">{text.eventRuns}</p>
         ) : runs.length === 0 ? (
           <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">{text.noRuns}</p>
         ) : (

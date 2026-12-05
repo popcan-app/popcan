@@ -1,4 +1,14 @@
-import { Braces, CreditCard, Fingerprint, KeyRound, LockKeyhole, Timer, UserRound, type LucideIcon } from "lucide-react"
+import {
+  Braces,
+  CreditCard,
+  Fingerprint,
+  KeyRound,
+  LockKeyhole,
+  StickyNote,
+  Timer,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react"
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import type { VaultKind } from "./vault"
@@ -11,6 +21,7 @@ const icons: Record<VaultKind, LucideIcon> = {
   variable: Braces,
   card: CreditCard,
   persona: UserRound,
+  note: StickyNote,
 }
 
 const tones: Record<VaultKind, string> = {
@@ -21,6 +32,7 @@ const tones: Record<VaultKind, string> = {
   variable: "bg-agent-soft text-agent",
   card: "bg-primary-soft text-primary",
   persona: "bg-ok-soft text-ok",
+  note: "bg-warn-soft text-warn",
 }
 
 const sizes = {

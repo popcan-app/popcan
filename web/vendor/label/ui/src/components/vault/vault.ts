@@ -1,6 +1,15 @@
-export type VaultKind = "password" | "otp" | "passkey" | "key" | "variable" | "card" | "persona"
+export type VaultKind = "password" | "otp" | "passkey" | "key" | "variable" | "card" | "persona" | "note"
 
-export const vaultKinds: readonly VaultKind[] = ["password", "otp", "passkey", "key", "variable", "card", "persona"]
+export const vaultKinds: readonly VaultKind[] = [
+  "password",
+  "otp",
+  "passkey",
+  "key",
+  "variable",
+  "card",
+  "persona",
+  "note",
+]
 
 export const vaultKindLabels: Record<VaultKind, string> = {
   password: "Password",
@@ -10,6 +19,7 @@ export const vaultKindLabels: Record<VaultKind, string> = {
   variable: "Variable",
   card: "Bank card",
   persona: "Persona",
+  note: "Note",
 }
 
 export type ActorKind = "you" | "agent" | "mcp" | "skill" | "task"
@@ -105,4 +115,53 @@ export function visibleCount(
   const limit = Math.min(expanded ? hardCap : safeCount(maxItems), hardCap)
   const shown = Math.min(count, limit)
   return { shown, hidden: count - shown }
+}
+
+const maxCardDigits = 19
+
+export function cardDigits(number: string): string {
+  let digits = ""
+  for (const char of number) {
+    if (digits.length >= maxCardDigits) break
+    if (char >= "0" && char <= "9") digits += char
+  }
+  return digits
+}
+
+export function cardLast4(number: string): string {
+  const digits = cardDigits(number)
+  return digits.length > 4 ? digits.slice(-4) : ""
+}
+
+export function groupCardNumber(number: string): string {
+  const digits = cardDigits(number)
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ")
+}
+
+export function maskCardNumber(number: string): string {
+  const last = cardLast4(number)
+  return last ? `•••• ${last}` : "••••"
+}
+
+export interface CardExpiry {
+  month: number
+  year: number
+}
+
+export function parseCardExpiry(text: string): CardExpiry | null {
+  const match = /^\s*(\d{1,2})\s*\/\s*(\d{2}|\d{4})\s*$/.exec(text.slice(0, 16))
+  if (!match) return null
+  const month = Number(match[1])
+  const rawYear = Number(match[2])
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null
+  const year = (match[2] ?? "").length === 2 ? 2000 + rawYear : rawYear
+  return { month, year }
+}
+
+export function isCardExpired(expiry: CardExpiry, now: number): boolean {
+  if (!Number.isFinite(now)) return false
+  const date = new Date(now)
+  const year = date.getUTCFullYear()
+  const month = date.getUTCMonth() + 1
+  return expiry.year < year || (expiry.year === year && expiry.month < month)
 }

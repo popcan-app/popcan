@@ -1,13 +1,25 @@
 import { ChevronLeft, ChevronRight, KeyRound, Rows3 } from "lucide-react"
-import { useId, useMemo, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import {
+  useId,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { IconButton } from "../button"
+import { MoreMenu } from "../more-menu"
+import { CopyButton } from "../data-display/copy-button"
 import { formatCount } from "../data-display/table"
 import { Empty } from "../empty"
 import { LoadError } from "../load-error"
 import { Skeleton } from "../skeleton"
 import { Tag } from "../tag"
+import { cellCopyText } from "./cell-copy"
 import {
   columnWidth,
   isEndAligned,
@@ -27,6 +39,15 @@ import {
   type GridCell,
   type RowRange,
 } from "./grid-nav"
+import {
+  clampWidth,
+  columnWidthLimits,
+  resizeByDrag,
+  resizeByKey,
+  resolveWidths,
+  withWidth,
+  type WidthLimits,
+} from "./column-resize"
 
 const maxRenderedRows = 500
 const rowNumberWidth = 40
@@ -53,6 +74,21 @@ export interface DataGridProps extends Omit<ComponentProps<"div">, "children"> {
   nextLabel?: string
   rangeText?: (range: { from: string; to: string; total: string }) => string
   values?: DataGridValues
+  resizable?: boolean
+  columnWidths?: readonly number[]
+  defaultColumnWidths?: readonly number[]
+  onColumnWidthsChange?: (widths: readonly number[]) => void
+  minColumnWidth?: number
+  maxColumnWidth?: number
+  resizeLabel?: (column: DataColumn) => string
+  columnMenuLabel?: (column: DataColumn) => string
+  widerLabel?: string
+  narrowerLabel?: string
+  resetWidthLabel?: string
+  onCopyCell?: (text: string, cell: GridCell) => void
+  copied?: boolean
+  copyLabel?: string
+  copiedLabel?: string
 }
 
 export type DataGridValues = "readable" | "stored"
@@ -60,6 +96,96 @@ export type DataGridValues = "readable" | "stored"
 const emptyIcon = <Rows3 />
 
 const origin: GridCell = { row: 0, col: 0 }
+
+const noWidths: readonly number[] = []
+
+function defaultResizeLabel(column: DataColumn) {
+  return `Resize ${column.name}`
+}
+
+function defaultColumnMenuLabel(column: DataColumn) {
+  return `Column ${column.name}`
+}
+
+function isRtl(element: Element) {
+  return getComputedStyle(element).direction === "rtl"
+}
+
+interface Drag {
+  index: number
+  startX: number
+  startWidth: number
+  rtl: boolean
+}
+
+function ColumnResizer({
+  column,
+  index,
+  width,
+  limits,
+  label,
+  onResize,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+}: {
+  column: DataColumn
+  index: number
+  width: number
+  limits: Required<WidthLimits>
+  label: string
+  onResize: (index: number, width: number) => void
+  onDragStart: (event: PointerEvent<HTMLDivElement>, index: number, width: number) => void
+  onDragMove: (event: PointerEvent<HTMLDivElement>) => void
+  onDragEnd: (event: PointerEvent<HTMLDivElement>) => void
+}) {
+  return (
+    <div
+      data-slot="data-grid-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={width}
+      aria-valuemin={limits.min}
+      aria-valuemax={limits.max}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        const next = resizeByKey(
+          width,
+          { key: event.key, shiftKey: event.shiftKey, rtl: isRtl(event.currentTarget) },
+          limits,
+        )
+        if (next === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (next !== width) onResize(index, next)
+      }}
+      onPointerDown={(event) => onDragStart(event, index, width)}
+      onPointerMove={onDragMove}
+      onPointerUp={onDragEnd}
+      onPointerCancel={onDragEnd}
+      onDoubleClick={() => onResize(index, clampWidth(columnWidth(column), limits))}
+      onClick={(event) => event.stopPropagation()}
+      className="absolute inset-y-0 -end-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-1.5 after:start-1/2 after:w-px after:bg-border hover:after:w-0.5 hover:after:bg-primary focus-visible:after:w-0.5 focus-visible:after:bg-ring"
+    />
+  )
+}
+
+export function columnWidthItems(
+  width: number,
+  column: DataColumn,
+  limits: Required<WidthLimits>,
+  labels: { wider: string; narrower: string; reset: string },
+): { id: string; label: string; width: number; disabled: boolean }[] {
+  const wider = clampWidth(width + columnWidthLimits.bigStep, limits)
+  const narrower = clampWidth(width - columnWidthLimits.bigStep, limits)
+  const reset = clampWidth(columnWidth(column), limits)
+  return [
+    { id: "wider", label: labels.wider, width: wider, disabled: wider === width },
+    { id: "narrower", label: labels.narrower, width: narrower, disabled: narrower === width },
+    { id: "reset", label: labels.reset, width: reset, disabled: reset === width },
+  ]
+}
 
 function defaultRangeText({ from, to, total }: { from: string; to: string; total: string }) {
   return `Rows ${from}–${to} of ${total}`
@@ -155,6 +281,21 @@ function DataGrid({
   nextLabel = "Next rows",
   rangeText = defaultRangeText,
   values = "readable",
+  resizable = false,
+  columnWidths,
+  defaultColumnWidths = noWidths,
+  onColumnWidthsChange,
+  minColumnWidth,
+  maxColumnWidth,
+  resizeLabel = defaultResizeLabel,
+  columnMenuLabel = defaultColumnMenuLabel,
+  widerLabel = "Wider",
+  narrowerLabel = "Narrower",
+  resetWidthLabel = "Reset width",
+  onCopyCell,
+  copied = false,
+  copyLabel = "Copy cell",
+  copiedLabel = "Copied",
   className,
   ...props
 }: DataGridProps) {
@@ -166,7 +307,19 @@ function DataGrid({
   const count = total !== undefined && Number.isFinite(total) ? Math.max(0, Math.trunc(total)) : start + slice.length
   const active = clampCell(current, { rows: count, cols: columns.length })
   const activeLoaded = active.row >= start && active.row < start + slice.length && columns.length > 0
-  const width = rowNumberWidth + columns.reduce((sum, column) => sum + columnWidth(column), 0)
+  const [storedWidths, setStoredWidths] = useControllable<readonly number[]>(
+    columnWidths,
+    defaultColumnWidths,
+    onColumnWidthsChange,
+  )
+  const limitsMin = clampWidth(minColumnWidth ?? 48, { min: 16, max: 4000 })
+  const limits = { min: limitsMin, max: clampWidth(maxColumnWidth ?? 800, { min: limitsMin, max: 4000 }) }
+  const widths = resolveWidths(columns, storedWidths, limits)
+  const drag = useRef<Drag | null>(null)
+  const width = rowNumberWidth + widths.reduce((sum, value) => sum + value, 0)
+  const activeValue = activeLoaded ? slice[active.row - start]?.[active.col] : undefined
+  const activeColumn = activeLoaded ? columns[active.col] : undefined
+  const copyText = activeColumn ? cellCopyText(activeValue ?? null, activeColumn, formatTime, values) : null
   const hasError = error !== undefined && error !== null && error !== false
   const keyed = columns.map((column, index) => ({ column, key: `${index}:${column.name}` }))
 
@@ -174,7 +327,42 @@ function DataGrid({
     if (next.row !== active.row || next.col !== active.col) setCurrent(next)
   }
 
+  const resize = (index: number, next: number) => setStoredWidths(withWidth(widths, index, next))
+
+  const startDrag = (event: PointerEvent<HTMLDivElement>, index: number, from: number) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { index, startX: event.clientX, startWidth: from, rtl: isRtl(event.currentTarget) }
+  }
+
+  const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const state = drag.current
+    if (!state) return
+    const next = resizeByDrag(state.startWidth, state.startX, event.clientX, state.rtl, limits)
+    if (next !== widths[state.index]) resize(state.index, next)
+  }
+
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    drag.current = null
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (
+      onCopyCell &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "c"
+    ) {
+      if (copyText === null || !activeLoaded) return
+      event.preventDefault()
+      onCopyCell(copyText, active)
+      return
+    }
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
     const next = moveCell(
       active,
@@ -227,8 +415,8 @@ function DataGrid({
           >
             <colgroup>
               <col style={{ width: rowNumberWidth }} />
-              {keyed.map(({ column, key }) => (
-                <col key={key} style={{ width: columnWidth(column) }} />
+              {keyed.map(({ key }, index) => (
+                <col key={key} style={{ width: widths[index] }} />
               ))}
             </colgroup>
             <thead>
@@ -249,6 +437,19 @@ function DataGrid({
                     scope="col"
                     className="sticky top-0 z-10 h-7.5 border-b border-border bg-background px-2.5 text-start text-label font-semibold whitespace-nowrap text-muted-foreground"
                   >
+                    {resizable && (
+                      <ColumnResizer
+                        column={column}
+                        index={index}
+                        width={widths[index] ?? limits.min}
+                        limits={limits}
+                        label={resizeLabel(column)}
+                        onResize={resize}
+                        onDragStart={startDrag}
+                        onDragMove={moveDrag}
+                        onDragEnd={endDrag}
+                      />
+                    )}
                     <span className="flex min-w-0 items-center gap-1.25">
                       {column.primaryKey && (
                         <>
@@ -263,6 +464,23 @@ function DataGrid({
                         <span className="min-w-0 shrink-0 truncate font-mono text-2xs font-medium text-muted-foreground">
                           {column.declaredType}
                         </span>
+                      )}
+                      {resizable && (
+                        <MoreMenu
+                          data-slot="data-grid-column-menu"
+                          label={columnMenuLabel(column)}
+                          className="ms-auto shrink-0"
+                          items={columnWidthItems(widths[index] ?? limits.min, column, limits, {
+                            wider: widerLabel,
+                            narrower: narrowerLabel,
+                            reset: resetWidthLabel,
+                          }).map((item) => ({
+                            id: item.id,
+                            label: item.label,
+                            disabled: item.disabled,
+                            onSelect: () => resize(index, item.width),
+                          }))}
+                        />
                       )}
                     </span>
                   </th>
@@ -344,17 +562,34 @@ function DataGrid({
           <span aria-live="polite" className="min-w-0 flex-1 truncate tabular-nums">
             {rangeText({ from: formatCount(from), to: formatCount(to), total: formatCount(count) })}
           </span>
+          {onCopyCell && (
+            <CopyButton
+              copied={copied}
+              copyLabel={copyLabel}
+              copiedLabel={copiedLabel}
+              aria-keyshortcuts="Control+C Meta+C"
+              disabled={copyText === null}
+              onClick={() => {
+                if (copyText !== null) onCopyCell(copyText, active)
+              }}
+            />
+          )}
           {onRangeChange && (
             <>
               <IconButton
                 size="sm"
                 label={previousLabel}
-                disabled={!previous}
+                aria-disabled={!previous || undefined}
                 onClick={() => previous && onRangeChange(previous)}
               >
                 <ChevronLeft className="rtl:-scale-x-100" />
               </IconButton>
-              <IconButton size="sm" label={nextLabel} disabled={!next} onClick={() => next && onRangeChange(next)}>
+              <IconButton
+                size="sm"
+                label={nextLabel}
+                aria-disabled={!next || undefined}
+                onClick={() => next && onRangeChange(next)}
+              >
                 <ChevronRight className="rtl:-scale-x-100" />
               </IconButton>
             </>

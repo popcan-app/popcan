@@ -17,7 +17,7 @@ Import `tailwindcss` before `index.css`. `src/exports.test.ts` checks that every
 
 - **Type:** `text-2xs` 11px, `text-label` 11.5px (group labels, tags, table heads, status bar), `text-xs` 12px,
   `text-body` 12.5px (row sublines, card and pane titles), `text-sm` 13px (the body size, so portals match the app),
-  `text-base` 14px, `text-md` 16px (dialog titles). Each step carries its line height.
+  `text-base` 14px, `text-title` 15px (page and detail headings), `text-md` 16px (dialog titles). Each step carries its line height.
 - **Corners:** `rounded-2xs` 2px (bars, legend swatches), `rounded-xs` 4px, `rounded-sm` 5px, `rounded-sm-plus` 6px
   (small buttons and icon squares), `rounded-md` 7px, `rounded-md-plus` 8px (inputs, segmented controls, thumbnails),
   `rounded-lg` 9px, `rounded-lg-plus` 10px (menus, toasts, grouped boxes), `rounded-xl` 12px, `rounded-2xl` 14px,

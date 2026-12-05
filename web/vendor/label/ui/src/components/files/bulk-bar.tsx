@@ -1,4 +1,4 @@
-import { Copy, Download, Trash2, X } from "lucide-react"
+import { Copy, Download, FolderInput, Trash2, X } from "lucide-react"
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import { Button, IconButton } from "../button"
@@ -7,6 +7,7 @@ export interface BulkBarLabels {
   toolbar: string
   download: string
   copy: string
+  move: string
   delete: string
   clear: string
 }
@@ -15,6 +16,7 @@ export const defaultBulkBarLabels: BulkBarLabels = {
   toolbar: "Selection",
   download: "Download",
   copy: "Copy to…",
+  move: "Move to…",
   delete: "Delete",
   clear: "Clear selection",
 }
@@ -27,6 +29,7 @@ export interface BulkBarProps extends Omit<ComponentProps<"div">, "children"> {
   count: number
   onDownload?: () => void
   onCopy?: () => void
+  onMove?: () => void
   onDelete?: () => void
   onClear: () => void
   busy?: boolean
@@ -38,6 +41,7 @@ function BulkBar({
   count,
   onDownload,
   onCopy,
+  onMove,
   onDelete,
   onClear,
   busy = false,
@@ -78,6 +82,12 @@ function BulkBar({
         <Button size="sm" disabled={busy} onClick={onCopy}>
           <Copy aria-hidden />
           <span className="truncate">{text.copy}</span>
+        </Button>
+      )}
+      {onMove && (
+        <Button size="sm" disabled={busy} onClick={onMove}>
+          <FolderInput aria-hidden />
+          <span className="truncate">{text.move}</span>
         </Button>
       )}
       {onDelete && (

@@ -1,6 +1,9 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react"
+import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { formatBytes } from "../data-display/files"
+import { JsonViewer } from "../data-display/json-viewer"
+import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
 import { revealInvisibles, splitLines } from "../data-display/text"
 import { Tag } from "../tag"
 import {
@@ -27,7 +30,15 @@ export interface ValueViewerLabels {
   clippedText: (shown: string, total: string) => string
   clippedBytes: (shown: string, total: string) => string
   clippedLines: (shown: string, total: string) => string
+  jsonView: string
+  tree: string
+  text: string
+  jsonTree: string
+  showMore: (count: number) => string
+  omitted: (count: number) => string
 }
+
+export type JsonView = "tree" | "text"
 
 const defaultLabels: ValueViewerLabels = {
   empty: "Select a cell to see its value.",
@@ -37,7 +48,15 @@ const defaultLabels: ValueViewerLabels = {
   clippedText: (shown, total) => `Showing the first ${shown} of ${total} characters.`,
   clippedBytes: (shown, total) => `Showing the first ${shown} of ${total}.`,
   clippedLines: (shown, total) => `Showing the first ${shown} of ${total} lines.`,
+  jsonView: "Show JSON as",
+  tree: "Tree",
+  text: "Text",
+  jsonTree: "JSON value",
+  showMore: (count) => `Show ${count} more`,
+  omitted: (count) => (count === 1 ? "1 more item not shown" : `${count} more items not shown`),
 }
+
+const maxTreeInput = 200_000
 
 const maxLines = 5000
 
@@ -49,6 +68,12 @@ export interface ValueViewerProps extends Omit<ComponentProps<"div">, "children"
   blobPreview?: ReactNode
   maxChars?: number
   maxBytes?: number
+  jsonView?: JsonView
+  defaultJsonView?: JsonView
+  onJsonViewChange?: (view: JsonView) => void
+  jsonMaxDepth?: number
+  jsonMaxNodes?: number
+  jsonPageSize?: number
   labels?: Partial<ValueViewerLabels>
 }
 
@@ -185,6 +210,14 @@ function BlobBody({
   )
 }
 
+function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown }
+  } catch {
+    return { ok: false }
+  }
+}
+
 function ValueViewer({
   column,
   value = null,
@@ -193,6 +226,12 @@ function ValueViewer({
   blobPreview,
   maxChars = cellLimits.text,
   maxBytes = cellLimits.hexBytes,
+  jsonView,
+  defaultJsonView = "tree",
+  onJsonViewChange,
+  jsonMaxDepth = 8,
+  jsonMaxNodes = 2000,
+  jsonPageSize = 50,
   labels: labelOverrides,
   className,
   ...props
@@ -203,6 +242,14 @@ function ValueViewer({
     () => (column?.type === "json" && typeof value === "string" ? prettyJson(value, { maxChars }) : null),
     [column?.type, value, maxChars],
   )
+  const parsed = useMemo(
+    () =>
+      column?.type === "json" && typeof value === "string" && value.length <= maxTreeInput
+        ? parseJson(stripBidi(value))
+        : null,
+    [column?.type, value],
+  )
+  const [shownJson, setShownJson] = useControllable(jsonView, defaultJsonView, onJsonViewChange)
   const root = cn("grid min-w-0 content-start gap-2", className)
 
   if (!column) {
@@ -237,9 +284,34 @@ function ValueViewer({
       )
       body = json && (
         <>
-          <JsonCode text={stripBidi(json.text)} />
+          {parsed?.ok && (
+            <SegmentedControl
+              data-slot="value-viewer-json-view"
+              aria-label={labels.jsonView}
+              value={shownJson}
+              onValueChange={(next) => setShownJson(next === "text" ? "text" : "tree")}
+              className="justify-self-start"
+            >
+              <SegmentedControlItem value="tree">{labels.tree}</SegmentedControlItem>
+              <SegmentedControlItem value="text">{labels.text}</SegmentedControlItem>
+            </SegmentedControl>
+          )}
+          {parsed?.ok && shownJson === "tree" ? (
+            <JsonViewer
+              label={labels.jsonTree}
+              value={parsed.value}
+              maxDepth={jsonMaxDepth}
+              maxNodes={jsonMaxNodes}
+              pageSize={jsonPageSize}
+              showMoreLabel={labels.showMore}
+              omittedLabel={labels.omitted}
+              className="max-h-80 rounded-lg bg-muted px-2 py-2"
+            />
+          ) : (
+            <JsonCode text={stripBidi(json.text)} />
+          )}
           {!json.valid && <Note>{labels.invalidJson}</Note>}
-          {json.truncated && typeof value === "string" && (
+          {json.truncated && typeof value === "string" && !(parsed?.ok && shownJson === "tree") && (
             <Note>{labels.clippedText(count(json.text.length), count(value.length))}</Note>
           )}
         </>
