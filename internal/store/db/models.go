@@ -50,6 +50,13 @@ type ApiToken struct {
 	ExpiresAt  sql.NullInt64
 }
 
+type AppExit struct {
+	Device    string
+	Package   string
+	Exit      string
+	UpdatedAt int64
+}
+
 type AppPolicy struct {
 	Device        string
 	Package       string
@@ -85,6 +92,14 @@ type Backup struct {
 	Parts      string
 	Devices    string
 	Error      string
+}
+
+type Blocklist struct {
+	ID        string
+	Sha256    string
+	Domains   int64
+	UpdatedAt int64
+	Error     string
 }
 
 type CalendarEvent struct {
@@ -188,6 +203,16 @@ type DeviceCa struct {
 	CreatedAt int64
 }
 
+type DeviceNet struct {
+	Device     string
+	Token      string
+	Generation int64
+	Applied    int64
+	Error      string
+	Warnings   string
+	AppliedAt  int64
+}
+
 type DevicePref struct {
 	DeviceID     string
 	Mode         string
@@ -196,6 +221,23 @@ type DevicePref struct {
 	Camera       string
 	CameraMode   string
 	UpdatedAt    int64
+}
+
+type DnsDaily struct {
+	Day     string
+	Device  string
+	Domain  string
+	Queries int64
+	Blocked int64
+}
+
+type DnsHourly struct {
+	Day     string
+	Hour    int64
+	Device  string
+	Queries int64
+	Blocked int64
+	TotalMs int64
 }
 
 type Endpoint struct {
@@ -393,6 +435,14 @@ type MailOutbox struct {
 	UpdatedAt int64
 }
 
+type NetDaily struct {
+	Day         string
+	Device      string
+	Exit        string
+	Bytes       int64
+	Connections int64
+}
+
 type NetworkConfig struct {
 	Key       string
 	Value     string
@@ -418,6 +468,12 @@ type Passkey struct {
 type RecoveryCode struct {
 	CodeHash  string
 	CreatedAt int64
+}
+
+type RuleDaily struct {
+	Day  string
+	Rule string
+	Hits int64
 }
 
 type Run struct {

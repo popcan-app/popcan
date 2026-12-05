@@ -1,5 +1,36 @@
 # network
 
 Keeps the traffic state of every device: its CA (created on first use, stored in `device_ca`), the decrypt policies
-(stored in `traffic_policies`), task windows, pinning evidence and the flow ring. `Watch` tells the fleet when a
-device's decrypt set changed so it can push the new app list to the device.
+(stored in `traffic_policies`), task windows, pinning evidence and the flow ring. `Watch` tells the fleet and
+`internal/netapply` when something a device's network plan depends on changed (`""` for every device).
+
+## Internet page state
+
+- DNS settings (`network_config` `dns`), the "filter system lookups too" switch (`dnsAll`), `AllowDomain` (idempotent,
+  at most 500 entries), safety (`reconnect` only 0, 5, 10 or 30 seconds) and the block lists' state (`blocklists`:
+  hash, domain count, last error; `RecordBlocklist` and `BlocklistFailed` are for the daily fetch).
+- Rules with a version (`rulesVersion`): `SetRules(rules, version)` answers `ErrStale` unless `version` equals the
+  stored one and then increments it; invalid rules are refused as `*InvalidRules` with field paths such as
+  `body.rules[2].conditions[0].value` before anything is stored. `Rules` adds `problems` (rules or the default pointing
+  at a removed exit) and today's `hits`.
+- WireGuard exits: `ImportWireGuard` and `UpdateExit` (with an optional replacement config) refuse a private key
+  another exit already uses (`ErrDuplicateKey`); `ExitSpecs` gives the enabled exits as `exits.Spec` for the pool;
+  `ExitRoutes` lists the rules and app choices that use each exit.
+- Per-app exits (`app_exits`): `default` clears the choice; `direct`, `block` or an existing exit id; at most 1024 per
+  device.
+- Egress tokens (`device_net`, plain text so they can be pushed again after a sidecar restart): 32 random bytes,
+  base64url. `Device(token)` implements `exits.Tokens` by comparing SHA-256 digests in constant time against every
+  known token; `Allowed(device, exit)` is true only for exits the device's enabled rules (not excluded by a `device`
+  condition), the rules' default or its app choices use. Tokens are never printed (`NetRecord.String`) or returned by
+  `PeekRecord`.
+- `NetRecord`, `SetGeneration` and `SetApplyResult` hold the apply state per device.
+
+## Statistics
+
+- `RecordDNS` (from sidecar events) keeps the last 2000 queries per device in memory (at most 256 devices; `DNSLog`
+  answers at most 200, newest first) and counts per day, device and domain (`dns_daily`) and per hour (`dns_hourly`).
+  At most 20000 domains per device and day, the rest counted as `(other)`; seven days are kept.
+- `RecordFlow` counts connections per exit (`direct`, `block` or an exit id), bytes of direct flows, and rule hits
+  (`rule_daily`); `Add` implements `exits.Meter` for bytes spliced through an exit (`net_daily`).
+- Counters are buffered in memory (at most 50000 keys of each kind; new keys beyond that are dropped, new domains go to
+  `(other)`) and written by `Flush`, which every read runs first. Days are in the zone `SetZone` gives (the server's).

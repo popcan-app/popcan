@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -32,7 +33,9 @@ type Exit struct {
 
 type RulesView struct {
 	routing.Rules
+	Version  int64             `json:"version"`
 	Problems map[string]string `json:"problems"`
+	Hits     map[string]int64  `json:"hits"`
 }
 
 func getJSON[T any](ctx context.Context, q *db.Queries, key string, def T) (T, error) {
@@ -82,7 +85,7 @@ func (s *Service) Safety(ctx context.Context) (routing.Safety, error) {
 }
 
 func (s *Service) SetSafety(ctx context.Context, v routing.Safety) error {
-	if v.Reconnect < 0 || v.Reconnect > 300 {
+	if !slices.Contains(ReconnectChoices, v.Reconnect) {
 		return routing.ErrRule
 	}
 	if err := s.putJSON(ctx, "safety", v); err != nil {
@@ -105,7 +108,7 @@ func (s *Service) exitSet(ctx context.Context) (map[string]bool, error) {
 }
 
 func (s *Service) Rules(ctx context.Context) (RulesView, error) {
-	r, err := getJSON(ctx, s.q, "rules", routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}})
+	r, err := s.storedRules(ctx)
 	if err != nil {
 		return RulesView{}, err
 	}
@@ -117,29 +120,60 @@ func (s *Service) Rules(ctx context.Context) (RulesView, error) {
 	if err != nil {
 		problems = map[string]string{}
 	}
-	return RulesView{Rules: r, Problems: problems}, nil
-}
-
-func (s *Service) SetRules(ctx context.Context, r routing.Rules) (RulesView, error) {
-	exits, err := s.exitSet(ctx)
+	version, err := getJSON(ctx, s.q, "rulesVersion", int64(0))
 	if err != nil {
 		return RulesView{}, err
 	}
+	hits, err := s.RuleHits(ctx)
+	if err != nil {
+		return RulesView{}, err
+	}
+	return RulesView{Rules: r, Version: version, Problems: problems, Hits: hits}, nil
+}
+
+func (s *Service) storedRules(ctx context.Context) (routing.Rules, error) {
+	return getJSON(ctx, s.q, "rules", routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}})
+}
+
+func (s *Service) SetRules(ctx context.Context, r routing.Rules, version int64) (RulesView, error) {
 	if r.Default == "" {
 		r.Default = routing.ExitDirect
 	}
 	if r.Rules == nil {
 		r.Rules = []routing.Rule{}
 	}
-	problems, err := routing.Check(r, exits)
+	if errs := RuleErrors(r); len(errs) > 0 {
+		return RulesView{}, &InvalidRules{Errors: errs}
+	}
+	s.np.rulesMu.Lock()
+	defer s.np.rulesMu.Unlock()
+	exits, err := s.exitSet(ctx)
 	if err != nil {
 		return RulesView{}, err
+	}
+	problems, err := routing.Check(r, exits)
+	if err != nil {
+		return RulesView{}, &InvalidRules{Errors: []FieldError{{Location: "body.rules", Message: "invalid rules"}}}
+	}
+	cur, err := getJSON(ctx, s.q, "rulesVersion", int64(0))
+	if err != nil {
+		return RulesView{}, err
+	}
+	if version != cur {
+		return RulesView{}, ErrStale
 	}
 	if err := s.putJSON(ctx, "rules", r); err != nil {
 		return RulesView{}, err
 	}
+	if err := s.putJSON(ctx, "rulesVersion", cur+1); err != nil {
+		return RulesView{}, err
+	}
 	s.changed("")
-	return RulesView{Rules: r, Problems: problems}, nil
+	hits, err := s.RuleHits(ctx)
+	if err != nil {
+		return RulesView{}, err
+	}
+	return RulesView{Rules: r, Version: cur + 1, Problems: problems, Hits: hits}, nil
 }
 
 func toExit(r db.VpnExit) Exit {
@@ -184,6 +218,9 @@ func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit,
 	if err != nil {
 		return Exit{}, err
 	}
+	if err := s.keyInUse(ctx, w.PrivateKey, ""); err != nil {
+		return Exit{}, err
+	}
 	b, _ := json.Marshal(w)
 	var rb [6]byte
 	_, _ = rand.Read(rb[:])
@@ -208,10 +245,21 @@ func (s *Service) findExit(ctx context.Context, id string) (db.VpnExit, error) {
 	return db.VpnExit{}, ErrNotFound
 }
 
-func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabled *bool) (Exit, error) {
+func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabled *bool, config *string) (Exit, error) {
 	r, err := s.findExit(ctx, id)
 	if err != nil {
 		return Exit{}, err
+	}
+	if config != nil {
+		w, err := routing.ParseWireGuard(*config)
+		if err != nil {
+			return Exit{}, err
+		}
+		if err := s.keyInUse(ctx, w.PrivateKey, id); err != nil {
+			return Exit{}, err
+		}
+		b, _ := json.Marshal(w)
+		r.Config = string(b)
 	}
 	if name != nil {
 		if r.Name, err = checkName(*name); err != nil {

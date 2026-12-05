@@ -1,0 +1,685 @@
+package netapply
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/network"
+	"github.com/popcan-app/popcan/internal/traffic"
+)
+
+var (
+	ErrNotConnected = errors.New("netapply: device is not connected")
+	ErrNoSidecar    = errors.New("netapply: no sidecar client")
+	ErrNoEgress     = errors.New("netapply: no egress address")
+	ErrNoPool       = errors.New("netapply: no exit pool")
+)
+
+const (
+	DefaultAPIPort = 7300
+	AppsChunk      = 1024
+	MaxParallel    = 4
+	RetryMax       = 30 * time.Second
+	PollEvery      = 30 * time.Second
+	ScanEvery      = 10 * time.Second
+
+	WarnNoDNSSteering = "no-dns-steering"
+	WarnLookupsDirect = "routed-lookups-direct"
+	WarnUDPBlocked    = "udp-blocked-for-routed"
+)
+
+var placeholderEgress = netip.MustParseAddr("192.0.2.1")
+
+const dryToken = "dry-run-only-never-sent-to-a-sidecar"
+
+type Fleet interface {
+	List(ctx context.Context) ([]fleet.Device, error)
+	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error)
+}
+
+type Blocklists interface {
+	Open(ctx context.Context, ref netplan.BlocklistRef) (io.ReadCloser, error)
+}
+
+type Options struct {
+	Network    *network.Service
+	Fleet      Fleet
+	Sidecar    func(ctx context.Context, device string) (netplan.Client, error)
+	Pool       exits.Pool
+	Egress     func(ctx context.Context) (netip.Addr, error)
+	Guard      func(ctx context.Context) []netip.Prefix
+	Location   func(ctx context.Context) string
+	Blocklists Blocklists
+	APIPort    int
+	Now        func() time.Time
+	Log        *slog.Logger
+}
+
+type Status struct {
+	Generation uint64    `json:"generation"`
+	Applied    uint64    `json:"applied"`
+	Error      string    `json:"error"`
+	Features   []string  `json:"features"`
+	Warnings   []string  `json:"warnings"`
+	AppliedAt  time.Time `json:"appliedAt"`
+}
+
+type device struct {
+	mu sync.Mutex
+
+	dmu       sync.Mutex
+	loaded    bool
+	uids      []netplan.UID
+	available deviceapi.NetAvailable
+	fp        string
+	caSHA     string
+	failures  int
+	retryAt   time.Time
+	running   bool
+	dirty     bool
+	connected bool
+}
+
+type Applier struct {
+	o     Options
+	sem   chan struct{}
+	kicks chan string
+
+	mu      sync.Mutex
+	devs    map[string]*device
+	watched map[string]context.CancelFunc
+}
+
+func New(o Options) *Applier {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.APIPort == 0 {
+		o.APIPort = DefaultAPIPort
+	}
+	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), kicks: make(chan string, 256), devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
+	o.Network.Watch(a.Kick)
+	return a
+}
+
+func (a *Applier) Kick(dev string) {
+	select {
+	case a.kicks <- dev:
+	default:
+	}
+}
+
+func (a *Applier) dev(id string) *device {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	d, ok := a.devs[id]
+	if !ok {
+		d = &device{}
+		a.devs[id] = d
+	}
+	return d
+}
+
+func (a *Applier) peek(id string) *device {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if d, ok := a.devs[id]; ok {
+		return d
+	}
+	return &device{}
+}
+
+func has(features []string, f string) bool { return slices.Contains(features, f) }
+
+func (a *Applier) fleetDevice(ctx context.Context, id string) (fleet.Device, bool) {
+	list, err := a.o.Fleet.List(ctx)
+	if err != nil {
+		return fleet.Device{}, false
+	}
+	for _, d := range list {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return fleet.Device{}, false
+}
+
+func toUIDs(in []deviceapi.NetUID) []netplan.UID {
+	out := make([]netplan.UID, 0, len(in))
+	for _, u := range in {
+		out = append(out, netplan.UID{UID: u.UID, Packages: slices.Clone(u.Packages)})
+	}
+	return out
+}
+
+func (a *Applier) load(ctx context.Context, id string, features []string, d *device) error {
+	var uids []deviceapi.NetUID
+	var av deviceapi.NetAvailable
+	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+		var err error
+		if uids, err = c.NetUIDs(ctx); err != nil {
+			return err
+		}
+		av, err = c.NetAvailable(ctx)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	d.dmu.Lock()
+	d.uids, d.available, d.loaded = toUIDs(uids), av, true
+	d.dmu.Unlock()
+	return nil
+}
+
+func (a *Applier) input(ctx context.Context, id string, d *device, token string, features []string, dry bool) (netplan.Input, error) {
+	n := a.o.Network
+	in := netplan.Input{Device: id, Generation: 1, APIPort: a.o.APIPort, Location: "UTC", Now: a.o.Now()}
+	var err error
+	if in.DNS, err = n.DNS(ctx); err != nil {
+		return in, err
+	}
+	if in.DNSAll, err = n.DNSAll(ctx); err != nil {
+		return in, err
+	}
+	if in.Safety, err = n.Safety(ctx); err != nil {
+		return in, err
+	}
+	rv, err := n.Rules(ctx)
+	if err != nil {
+		return in, err
+	}
+	in.Rules = rv.Rules
+	list, err := n.Exits(ctx)
+	if err != nil {
+		return in, err
+	}
+	for _, e := range list {
+		in.Exits = append(in.Exits, netplan.Exit{ID: e.ID, Enabled: e.Enabled, DNS: e.DNS})
+	}
+	if in.AppExits, err = n.AppExits(ctx, id); err != nil {
+		return in, err
+	}
+	in.Policies = n.Pol.List(id)
+	in.Windows = n.Pol.Windows(id)
+	in.Pins = n.Pins.List(id)
+	if slices.ContainsFunc(in.Policies, func(p traffic.AppPolicy) bool { return p.Consent && p.Mode != traffic.Never }) || len(in.Windows) > 0 {
+		if in.CertPEM, in.KeyPEM, err = n.CAPEM(ctx, id); err != nil {
+			return in, err
+		}
+	}
+	addr := placeholderEgress
+	if a.o.Egress != nil {
+		if ea, err := a.o.Egress(ctx); err == nil && ea.IsValid() {
+			addr = ea
+		} else if !dry {
+			return in, ErrNoEgress
+		}
+	} else if !dry {
+		return in, ErrNoEgress
+	}
+	in.Egress = netplan.Egress{Addr: netip.AddrPortFrom(addr, netplan.PortEgress).String(), Token: token}
+	if a.o.Guard != nil {
+		in.Guard = a.o.Guard(ctx)
+	}
+	if a.o.Location != nil {
+		if l := a.o.Location(ctx); l != "" {
+			in.Location = l
+		}
+	}
+	if a.o.Blocklists != nil {
+		if in.Blocklists, err = n.BlocklistHashes(ctx); err != nil {
+			return in, err
+		}
+	}
+	d.dmu.Lock()
+	in.UIDs = slices.Clone(d.uids)
+	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS}
+	d.dmu.Unlock()
+	return in, nil
+}
+
+func compile(in netplan.Input) (netplan.Plan, error) {
+	p, err := netplan.Compile(in)
+	if err != nil && in.Location != "UTC" {
+		in.Location = "UTC"
+		return netplan.Compile(in)
+	}
+	return p, err
+}
+
+func fingerprint(p netplan.Plan) string {
+	s := p.Sidecar
+	s.Generation = 0
+	windows := []string{}
+	for _, w := range p.MitmWindows {
+		windows = append(windows, w.Packages...)
+	}
+	b, _ := json.Marshal(struct {
+		S         netplan.Sidecar
+		Routes    []deviceapi.Route
+		Mitm      deviceapi.Mitm
+		Default   string
+		Apps      []deviceapi.NetAppChoice
+		DNS       *deviceapi.NetDNS
+		Isolation []int
+		CA        []byte
+		Windows   []string
+	}{s, p.Routes, p.Mitm, p.Default, p.Apps, p.DNS, p.Isolation, p.CAPEM, windows})
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func warnings(features []string, av deviceapi.NetAvailable, p netplan.Plan) []string {
+	out := []string{}
+	if !has(features, "dnsSteering") {
+		out = append(out, WarnNoDNSSteering)
+	}
+	if !av.DNS {
+		out = append(out, WarnLookupsDirect)
+	}
+	routed := p.Default == netplan.RouteID || slices.ContainsFunc(p.Apps, func(c deviceapi.NetAppChoice) bool { return c.Route != nil && *c.Route == netplan.RouteID })
+	if routed {
+		out = append(out, WarnUDPBlocked)
+	}
+	return out
+}
+
+func certSHA(certPEM []byte) string {
+	b, _ := pem.Decode(certPEM)
+	if b == nil {
+		return ""
+	}
+	h := sha256.Sum256(b.Bytes)
+	return hex.EncodeToString(h[:])
+}
+
+type stepError struct{ code string }
+
+func (e *stepError) Error() string { return "netapply: " + e.code }
+
+func step(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if c := deviceapi.Code(err); c != "" {
+		return &stepError{code: name + ":" + c}
+	}
+	return &stepError{code: name}
+}
+
+func ErrorCode(err error) string {
+	if se, ok := errors.AsType[*stepError](err); ok {
+		return se.code
+	}
+	switch {
+	case errors.Is(err, ErrNoEgress):
+		return "egress"
+	case errors.Is(err, ErrNoSidecar):
+		return "sidecar"
+	case errors.Is(err, netplan.ErrConfig):
+		return "compile"
+	case err == nil:
+		return ""
+	}
+	return "internal"
+}
+
+func (a *Applier) Apply(ctx context.Context, id string) error {
+	d := a.dev(id)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	select {
+	case a.sem <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-a.sem }()
+	fd, ok := a.fleetDevice(ctx, id)
+	if !ok || !fd.Connected {
+		return ErrNotConnected
+	}
+	err := a.apply(ctx, id, fd.Features, d)
+	d.dmu.Lock()
+	if err != nil {
+		d.failures++
+		d.retryAt = a.o.Now().Add(min(RetryMax, time.Second<<min(d.failures, 5)))
+	} else {
+		d.failures, d.retryAt = 0, time.Time{}
+	}
+	d.dmu.Unlock()
+	if err != nil {
+		a.o.Log.Warn("network plan not applied", "device", id, "code", ErrorCode(err))
+	}
+	return err
+}
+
+func (a *Applier) apply(ctx context.Context, id string, features []string, d *device) error {
+	n := a.o.Network
+	rec, err := n.NetRecord(ctx, id)
+	if err != nil {
+		return err
+	}
+	fail := func(err error) error {
+		_ = n.SetApplyResult(ctx, id, rec.Applied, ErrorCode(err), rec.Warnings)
+		return err
+	}
+	if !has(features, "net") {
+		return fail(&stepError{code: "unsupported"})
+	}
+	d.dmu.Lock()
+	loaded := d.loaded
+	d.dmu.Unlock()
+	if !loaded {
+		if err := a.load(ctx, id, features, d); err != nil {
+			return fail(step("net.uids", err))
+		}
+	}
+	in, err := a.input(ctx, id, d, rec.Token, features, false)
+	if err != nil {
+		return fail(err)
+	}
+	plan, err := compile(in)
+	if err != nil {
+		return fail(err)
+	}
+	fp := fingerprint(plan)
+	d.dmu.Lock()
+	same := fp == d.fp && rec.Error == ""
+	av := d.available
+	d.dmu.Unlock()
+	if same {
+		return nil
+	}
+	gen := rec.Generation + 1
+	if err := a.push(ctx, id, &plan, gen); err != nil {
+		return fail(err)
+	}
+	if err := a.callDevice(ctx, id, features, d, plan); err != nil {
+		return fail(err)
+	}
+	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, "", warnings(features, av, plan)); err != nil {
+		return err
+	}
+	d.dmu.Lock()
+	d.fp = fp
+	d.dmu.Unlock()
+	return nil
+}
+
+func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) error {
+	if a.o.Sidecar == nil {
+		return ErrNoSidecar
+	}
+	c, err := a.o.Sidecar(ctx, id)
+	if err != nil {
+		return ErrNoSidecar
+	}
+	st, err := c.NetState(ctx)
+	if err != nil {
+		return step("sidecar-state", err)
+	}
+	if st.Generation >= gen {
+		gen = st.Generation + 1
+	}
+	for _, ref := range plan.Sidecar.DNS.Blocklists {
+		if slices.Contains(st.Blocklists, ref) {
+			continue
+		}
+		if a.o.Blocklists == nil {
+			return &stepError{code: "blocklist"}
+		}
+		body, err := a.o.Blocklists.Open(ctx, ref)
+		if err != nil {
+			return &stepError{code: "blocklist"}
+		}
+		err = c.PutBlocklist(ctx, ref, body)
+		_ = body.Close()
+		if err != nil {
+			return &stepError{code: "blocklist"}
+		}
+	}
+	for range 2 {
+		if err := a.o.Network.SetGeneration(ctx, id, gen); err != nil {
+			return err
+		}
+		plan.Sidecar.Generation = gen
+		_, err = c.PutNet(ctx, plan.Sidecar)
+		if !errors.Is(err, netplan.ErrStale) {
+			break
+		}
+		if st, serr := c.NetState(ctx); serr == nil {
+			gen = max(gen, st.Generation) + 1
+		} else {
+			gen++
+		}
+	}
+	if errors.Is(err, netplan.ErrStale) {
+		return &stepError{code: "sidecar-stale"}
+	}
+	if err != nil {
+		return &stepError{code: "sidecar"}
+	}
+	return nil
+}
+
+func (a *Applier) callDevice(ctx context.Context, id string, features []string, d *device, plan netplan.Plan) error {
+	return a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+		if has(features, "isolation") {
+			if _, err := c.IsolationSet(ctx, plan.Isolation, nil); err != nil {
+				return step("net.isolation.set", err)
+			}
+		}
+		if len(plan.CAPEM) > 0 && has(features, "caCerts") {
+			sha := certSHA(plan.CAPEM)
+			d.dmu.Lock()
+			known := sha != "" && d.caSHA == sha
+			d.dmu.Unlock()
+			if !known {
+				list, err := c.CAList(ctx)
+				if err != nil {
+					return step("ca.list", err)
+				}
+				if !slices.ContainsFunc(list, func(x deviceapi.CACert) bool { return x.SHA256 == sha }) {
+					if _, err := c.CAAdd(ctx, plan.CAPEM); err != nil {
+						return step("ca.add", err)
+					}
+				}
+				d.dmu.Lock()
+				d.caSHA = sha
+				d.dmu.Unlock()
+			}
+		}
+		mitm := plan.Mitm
+		if _, err := c.NetRoutesSet(ctx, plan.Routes, &mitm); err != nil {
+			return step("net.routes.set", err)
+		}
+		if _, err := c.NetDefaultSet(ctx, plan.Default, false); err != nil {
+			return step("net.default.set", err)
+		}
+		for chunk := range slices.Chunk(plan.Apps, AppsChunk) {
+			if _, err := c.NetAppsSet(ctx, chunk); err != nil {
+				return step("net.apps.set", err)
+			}
+		}
+		if plan.DNS != nil && has(features, "dnsSteering") {
+			if _, err := c.NetDNSSet(ctx, plan.DNS.Port, plan.DNS.All); err != nil {
+				return step("net.dns.set", err)
+			}
+		}
+		if has(features, "mitmWindows") {
+			for _, w := range plan.MitmWindows {
+				if err := c.NetMitmWindow(ctx, w.Packages, w.DurationMs); err != nil {
+					return step("net.mitm.window", err)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (a *Applier) plan(ctx context.Context, id string) (netplan.Plan, error) {
+	if _, err := a.o.Network.PeekRecord(ctx, id); err != nil {
+		return netplan.Plan{}, err
+	}
+	var features []string
+	if fd, ok := a.fleetDevice(ctx, id); ok {
+		features = fd.Features
+	}
+	in, err := a.input(ctx, id, a.peek(id), dryToken, features, true)
+	if err != nil {
+		return netplan.Plan{}, err
+	}
+	return compile(in)
+}
+
+func (a *Applier) Test(ctx context.Context, id string, c netplan.Conn) (netplan.Decision, error) {
+	p, err := a.plan(ctx, id)
+	if err != nil {
+		return netplan.Decision{}, err
+	}
+	if c.Time.IsZero() {
+		c.Time = a.o.Now()
+	}
+	return netplan.NewIndex(&p.Sidecar).Decide(c), nil
+}
+
+func (a *Applier) Steered(ctx context.Context, id, pkg string) (string, bool, error) {
+	p, err := a.plan(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	pkgs := []string{pkg}
+	for _, u := range p.Sidecar.UIDs {
+		if slices.Contains(u.Packages, pkg) {
+			pkgs = u.Packages
+		}
+	}
+	ix := netplan.NewIndex(&p.Sidecar)
+	d := ix.Decide(netplan.Conn{Packages: pkgs, Time: a.o.Now()})
+	return d.Exit, ix.MayLeaveDirect(pkgs), nil
+}
+
+func (a *Applier) Status(ctx context.Context, id string) (Status, error) {
+	rec, err := a.o.Network.PeekRecord(ctx, id)
+	if err != nil {
+		return Status{}, err
+	}
+	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
+	if fd, ok := a.fleetDevice(ctx, id); ok {
+		st.Features = slices.Clone(fd.Features)
+	}
+	return st, nil
+}
+
+func (a *Applier) Health() []exits.Health {
+	if a.o.Pool == nil {
+		return []exits.Health{}
+	}
+	return a.o.Pool.Health()
+}
+
+func (a *Applier) Probe(ctx context.Context, exit string) (time.Duration, error) {
+	if a.o.Pool == nil {
+		return 0, ErrNoPool
+	}
+	return a.o.Pool.Probe(ctx, exit)
+}
+
+func (a *Applier) ApplyExits(ctx context.Context) error {
+	if a.o.Pool == nil {
+		return nil
+	}
+	specs, err := a.o.Network.ExitSpecs(ctx)
+	if err != nil {
+		return err
+	}
+	return a.o.Pool.Apply(ctx, specs)
+}
+
+func (a *Applier) Ingest(id string, ev traffic.Event) {
+	n := a.o.Network
+	switch {
+	case ev.Flow != nil:
+		f := *ev.Flow
+		f.Device = id
+		n.Ring.Add(f)
+		n.RecordFlow(id, f)
+	case ev.DNS != nil:
+		n.RecordDNS(id, *ev.DNS)
+	case ev.Alert != nil:
+		n.Pins.Alert(id, ev.Alert.Package, ev.Alert.Host, ev.Alert.Code)
+	case ev.Health != nil:
+		if ev.Health.Part == "config" && (!ev.Health.Up || ev.Health.Generation == 0) {
+			a.Force(id)
+		}
+	}
+}
+
+func (a *Applier) Force(id string) {
+	d := a.dev(id)
+	d.dmu.Lock()
+	d.fp = ""
+	d.dmu.Unlock()
+	a.Kick(id)
+}
+
+func (a *Applier) UIDs(id string, data json.RawMessage) {
+	e, err := deviceapi.DecodeNetUIDsEvent(data)
+	if err != nil {
+		return
+	}
+	d := a.dev(id)
+	d.dmu.Lock()
+	removed := map[int]bool{}
+	for _, u := range e.Removed {
+		removed[u] = true
+	}
+	for _, u := range e.Added {
+		removed[u.UID] = true
+	}
+	d.uids = slices.DeleteFunc(d.uids, func(u netplan.UID) bool { return removed[u.UID] })
+	added := map[string]bool{}
+	for _, u := range e.Added {
+		for _, p := range u.Packages {
+			added[p] = true
+		}
+	}
+	for i := range d.uids {
+		d.uids[i].Packages = slices.DeleteFunc(slices.Clone(d.uids[i].Packages), func(p string) bool { return added[p] })
+	}
+	d.uids = slices.DeleteFunc(d.uids, func(u netplan.UID) bool { return len(u.Packages) == 0 })
+	for _, u := range toUIDs(e.Added) {
+		if len(d.uids) < netplan.MaxUIDs {
+			d.uids = append(d.uids, u)
+		}
+	}
+	d.dmu.Unlock()
+	a.Kick(id)
+}
+
+func (a *Applier) Connected(id string) {
+	d := a.dev(id)
+	d.dmu.Lock()
+	d.loaded, d.fp, d.caSHA = false, "", ""
+	d.dmu.Unlock()
+	a.Kick(id)
+}
