@@ -91,6 +91,7 @@ func DecodeInput(b []byte) (InputMessage, error) {
 		if m.Text == "" || len(m.Text) > 65536 || !utf8.ValidString(m.Text) {
 			return InputMessage{}, devices.ErrInvalid
 		}
+	case "keyframe":
 	case "touch":
 		if len(m.Touch) == 0 || len(m.Touch) > 64 {
 			return InputMessage{}, devices.ErrInvalid
@@ -156,7 +157,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	go func() {
 		defer cancel()
-		h.readInput(ctx, ws, client, display)
+		h.readInput(ctx, ws, client, display, nil)
 	}()
 	code := h.frames(ctx, ws, client, display, p)
 	if code != "" {
@@ -224,7 +225,7 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 	}
 }
 
-func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int) {
+func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, keyframe func()) {
 	for {
 		typ, b, err := ws.Read(ctx)
 		if err != nil {
@@ -236,6 +237,12 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 		m, err := DecodeInput(b)
 		if err != nil {
 			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "bad_input"})
+			continue
+		}
+		if m.Type == "keyframe" {
+			if keyframe != nil {
+				keyframe()
+			}
 			continue
 		}
 		ictx, cancel := context.WithTimeout(ctx, callWait)
