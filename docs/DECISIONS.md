@@ -45,3 +45,19 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 ## 11. coder/websocket for WebSockets (2026-12-05)
 
 The sidecar tunnels (`/v1/proto`) and the panel's screen stream need WebSockets, which the standard library lacks. `github.com/coder/websocket` (ISC, no dependencies, maintained, context-aware, `NetConn` for byte tunnels) is used instead of writing a frame parser for untrusted input ourselves or `gorilla/websocket`, which needs more glue for contexts and read limits.
+
+## 12. Sidecar token in a per-device volume, devices on an internal network (2026-12-05)
+
+Each device gets a random token at creation (`pcs_` prefix, stored in the `devices` table). The Docker provider writes it into the volume `popcan-<id>-run` through the archive API and mounts it read-only at `/run/popcan` in the sidecar, so it never appears in `docker inspect`, environment variables or labels, and a recreated sidecar finds it again. Sidecars sit on the `Internal` network `popcan-devices`, which the server joins.
+
+## 13. Snapshots copy volumes through a helper container (2026-12-05)
+
+A snapshot is a copy of the stopped device's data volume into `popcan-<id>-snap-<s>`, made by a short-lived `popcan sidecar copy` container (owners, modes, times, hard links, xattrs kept). The Engine API has no volume copy, and a helper keeps the server free of root and of host paths.
+
+## 14. The fleet keeps a dedicated events connection and a request pool per device (2026-12-05)
+
+Replies on one device connection come in request order, so a slow call would block every later one; the fleet therefore opens up to 8 request connections per device (4 kept idle) and a separate connection only for events, which reconnects with backoff. Event subscribers get bounded buffers and lose events when full instead of slowing the device reader.
+
+## 15. The display stream polls screenshots until the H.264 socket lands (2026-12-05)
+
+`GET /api/v1/devices/{id}/displays/{n}/stream` sends JPEG frames from `display.screenshot` at up to 15 fps and takes input on the same socket. A display the device cannot capture ends the stream with `unsupported`; the panel then offers to create a Popcan display, which the device captures itself. Schemas of the device protocol are prefixed `Device` in the OpenAPI document (`api.Server.PrefixSchemas`) so their names cannot clash with other areas.
