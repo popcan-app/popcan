@@ -169,7 +169,13 @@ func SiteDomain(site string) string {
 	if i := strings.LastIndexByte(s, ':'); i >= 0 {
 		s = s[:i]
 	}
-	s = strings.TrimPrefix(s, "www.")
+	for {
+		rest, ok := strings.CutPrefix(s, "www.")
+		if !ok || !validHost(rest) {
+			break
+		}
+		s = rest
+	}
 	if !validHost(s) {
 		return ""
 	}
