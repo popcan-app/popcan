@@ -1,8 +1,9 @@
-import { Callout, ExitTag, findExit, type RouteExit } from "@popcan/ui"
+import { Callout, ExitTag, findExit, LoadError, type RouteExit } from "@popcan/ui"
 import { Globe, Info, Lock, Route, TriangleAlert, X } from "lucide-react"
 import type { ReactNode } from "react"
-import { ApiError } from "../../api/request"
 import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { errText } from "./errors"
 import type { ExitChoice } from "./exits-model"
 
 const icons: Record<ExitChoice["kind"], ReactNode> = {
@@ -20,11 +21,6 @@ export function kitExits(choices: readonly ExitChoice[]): RouteExit[] {
 export function ExitBadge({ exits, id }: { exits: readonly RouteExit[]; id: string }) {
   const exit = findExit(exits, id)
   return <ExitTag label={exit.label} tone={exit.tone} icon={exit.icon} />
-}
-
-export function errText(e: unknown): string {
-  if (e instanceof ApiError && e.status === 409) return t("internetp.error.stale")
-  return e instanceof Error && e.message ? e.message : t("internetp.error.generic")
 }
 
 const infoIcon = <Info />
@@ -45,6 +41,10 @@ export function ErrorNote({ text }: { text: string | undefined }) {
       <span dir="auto">{text}</span>
     </Callout>
   )
+}
+
+export function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return <LoadError {...kitProps.loadError} title={errText(error)} onRetry={onRetry} />
 }
 
 export const heading = "px-1 text-2xs font-semibold text-muted-foreground"

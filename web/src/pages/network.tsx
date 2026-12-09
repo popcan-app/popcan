@@ -1,6 +1,7 @@
-import { LoadError, SegmentedControl, SegmentedControlItem, Skeleton } from "@popcan/ui"
-import { useState } from "react"
+import { SegmentedControl, SegmentedControlItem, Skeleton } from "@popcan/ui"
+import { useState, useSyncExternalStore } from "react"
 import {
+  netDnsAllow,
   netDnsGet,
   netDnsPut,
   netExits,
@@ -10,36 +11,35 @@ import {
   netSafetyGet,
   netSafetyPut,
   type DNSSettings,
-  type Rule,
+  type RulesInput,
   type RulesView,
   type Safety,
 } from "../api/api.gen"
-import { ApiError } from "../api/request"
 import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { useDirectory } from "./internet/directory"
-import { dnsInput, resolverName } from "./internet/dns-model"
+import { addAllow, dnsInput, listsPending, resolverInUse } from "./internet/dns-model"
 import { DnsView } from "./internet/dns-view"
+import { errText } from "./internet/errors"
 import { connectedCount, exitChoices } from "./internet/exits-model"
-import { errText, ErrorNote, kitExits } from "./internet/parts"
+import { ErrorNote, Failed, kitExits } from "./internet/parts"
 import { deepLink, referencedExits, viewOf, viewPath, type View } from "./internet/route-model"
 import { RouteView } from "./internet/route-view"
+import { createSaved } from "./internet/saved"
 import { VpnView } from "./internet/vpn-view"
 
-interface Override<T> {
-  base: T | undefined
-  value: T
+function useSaved<T>(key: string, fetcher: () => Promise<T>, interval: (value: T | undefined) => number) {
+  const [saved] = useState(() => createSaved(fetcher))
+  const { value, saving } = useSyncExternalStore(saved.subscribe, saved.get)
+  const { error, reload } = useQuery(key, saved.load, interval(value))
+  return { data: value, saving, error, reload, save: saved.save, latest: () => saved.get().value }
 }
 
-function useOverride<T>(data: T | undefined) {
-  const [o, setO] = useState<Override<T>>()
-  const value = o && o.base === data ? o.value : data
-  return [value, (v: T | undefined) => setO(v === undefined ? undefined : { base: data, value: v })] as const
-}
+const everyMinute = () => 60_000
+const dnsInterval = (dns: DNSSettings | undefined) => (dns && listsPending(dns.lists) ? 10_000 : 60_000)
 
 function Loading() {
   return (
@@ -51,64 +51,49 @@ function Loading() {
 }
 
 function failed(q: { error: Error | undefined; data: unknown; reload: () => void }) {
-  return q.error && !q.data ? <LoadError {...kitProps.loadError} title={errText(q.error)} onRetry={q.reload} /> : null
+  return q.error && !q.data ? <Failed error={q.error} onRetry={q.reload} /> : null
 }
 
 export default function Page({ match }: RouteProps) {
   const link = deepLink(match.query)
   const dir = useDirectory()
-  const dnsQ = useQuery("net:dns", () => netDnsGet())
+  const dnsQ = useSaved<DNSSettings>("net:dns", () => netDnsGet(), dnsInterval)
   const resolversQ = useQuery("net:resolvers", () => netResolvers())
   const exitsQ = useQuery("net:exits", () => netExits(), 15_000)
-  const rulesQ = useQuery("net:rules", () => netRulesGet(), 60_000)
-  const safetyQ = useQuery("net:safety", () => netSafetyGet())
-  const [dns, setDns] = useOverride<DNSSettings>(dnsQ.data)
-  const [rules, setRules] = useOverride<RulesView>(rulesQ.data)
-  const [safety, setSafety] = useOverride<Safety>(safetyQ.data)
+  const rulesQ = useSaved<RulesView>("net:rules", () => netRulesGet(), everyMinute)
+  const safetyQ = useSaved<Safety>("net:safety", () => netSafetyGet(), everyMinute)
+  const dns = dnsQ.data
+  const rules = rulesQ.data
   const [error, setError] = useState<string>()
   const [rulesError, setRulesError] = useState<string>()
-  const [saving, setSaving] = useState(false)
 
   const exits = exitsQ.data ?? []
   const choices = kitExits(exitChoices(exits, referencedExits(rules)))
   const resolvers = resolversQ.data ?? []
-  const current = resolvers.find((r) => r.id === dns?.resolver)
   const enabledRules = rules?.rules.filter((r) => r.enabled).length ?? 0
 
-  const saveDns = (next: DNSSettings) => {
+  const saveDns = (change: (current: DNSSettings) => DNSSettings) => {
     setError(undefined)
-    setDns(next)
-    netDnsPut(dnsInput(next))
-      .then(setDns)
-      .catch((e: unknown) => {
-        setDns(undefined)
-        setError(errText(e))
-      })
+    dnsQ.save({ apply: change, send: (next) => netDnsPut(dnsInput(next)) }).catch((e: unknown) => setError(errText(e)))
   }
-  const saveSafety = (next: Safety) => {
-    setError(undefined)
-    setSafety(next)
-    netSafetyPut(next).catch((e: unknown) => {
-      setSafety(undefined)
-      setError(errText(e))
+  const allow = (domain: string) =>
+    dnsQ.save({
+      apply: (cur) => ({ ...cur, allow: addAllow(cur.allow, domain) }),
+      send: () => netDnsAllow({ domain }),
     })
+  const saveSafety = (patch: Partial<Safety>) => {
+    setError(undefined)
+    safetyQ
+      .save({ apply: (cur) => ({ ...cur, ...patch }), send: (next) => netSafetyPut(next).then(() => next) })
+      .catch((e: unknown) => setError(errText(e)))
   }
-  const saveRules = (next: { default: string; rules: Rule[] }) => {
-    if (!rules) return
+  const saveRules = async (next: RulesInput) => {
     setRulesError(undefined)
-    setSaving(true)
-    setRules({ ...rules, ...next })
-    netRulesPut({ ...next, version: rules.version })
-      .then((v) => {
-        setRules(v)
-        exitsQ.reload()
-      })
-      .catch((e: unknown) => {
-        setRules(undefined)
-        setRulesError(errText(e))
-        if (e instanceof ApiError && e.status === 409) rulesQ.reload()
-      })
-      .finally(() => setSaving(false))
+    await rulesQ.save({
+      apply: (cur) => ({ ...cur, default: next.default, rules: next.rules }),
+      send: () => netRulesPut(next),
+    })
+    exitsQ.reload()
   }
 
   const view: View = link.view
@@ -124,9 +109,9 @@ export default function Page({ match }: RouteProps) {
     </SegmentedControl>
   )
   const status =
-    dns && rules
+    dns && rules && exitsQ.data && resolversQ.data
       ? t("internet.page.status", {
-          resolver: current ? resolverName(current) : dns.resolver,
+          resolver: resolverInUse(dns, resolvers).name,
           connected: connectedCount(exits),
           rules: enabledRules,
         })
@@ -137,18 +122,8 @@ export default function Page({ match }: RouteProps) {
     body =
       failed(dnsQ) ??
       failed(resolversQ) ??
-      (dns ? (
-        <DnsView
-          dns={dns}
-          resolvers={resolvers}
-          devices={dir.devices}
-          names={dir}
-          onSave={saveDns}
-          onSaved={(next) => {
-            setDns(next)
-            dnsQ.reload()
-          }}
-        />
+      (dns && resolversQ.data ? (
+        <DnsView dns={dns} resolvers={resolvers} devices={dir.devices} names={dir} onSave={saveDns} onAllow={allow} />
       ) : (
         <Loading />
       ))
@@ -158,7 +133,9 @@ export default function Page({ match }: RouteProps) {
       (exitsQ.data ? (
         <VpnView
           exits={exits}
-          safety={safety}
+          safety={safetyQ.data}
+          safetyError={safetyQ.error}
+          onSafetyRetry={safetyQ.reload}
           devices={dir.devices}
           names={{
             device: dir.device,
@@ -180,7 +157,8 @@ export default function Page({ match }: RouteProps) {
   } else {
     body =
       failed(rulesQ) ??
-      (rules ? (
+      failed(exitsQ) ??
+      (rules && exitsQ.data ? (
         <RouteView
           view={rules}
           exits={choices}
@@ -189,9 +167,11 @@ export default function Page({ match }: RouteProps) {
           apps={dir.apps}
           names={dir}
           link={link}
-          saving={saving}
+          saving={rulesQ.saving}
           error={rulesError}
-          onRules={saveRules}
+          onRules={(next) => void saveRules(next).catch((e: unknown) => setRulesError(errText(e)))}
+          onRuleSave={saveRules}
+          latest={rulesQ.latest}
         />
       ) : (
         <Loading />

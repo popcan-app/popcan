@@ -48,6 +48,34 @@ export function resolverAddress(r: Pick<Resolver, "id" | "servers">): string {
   return r.servers.join(" · ")
 }
 
+export function resolverInUse(
+  dns: Pick<DNSSettings, "resolver" | "custom">,
+  resolvers: readonly Pick<Resolver, "id" | "name" | "servers">[],
+): { name: string; address: string } {
+  const r = resolvers.find((x) => x.id === dns.resolver)
+  if (!r) return { name: dns.resolver, address: "" }
+  return { name: resolverName(r), address: (r.id === "custom" ? dns.custom : r.servers).join(" · ") }
+}
+
+function followsProtocol(resolver: string): boolean {
+  return resolver !== "default" && resolver !== "custom"
+}
+
+export function protocolScope(dns: Pick<DNSSettings, "resolver" | "devices">): {
+  applies: boolean
+  note: string | undefined
+} {
+  if (followsProtocol(dns.resolver)) return { applies: true, note: undefined }
+  if (Object.values(dns.devices).some(followsProtocol))
+    return { applies: true, note: t("internetp.dns.protocol.devicesOnly") }
+  return {
+    applies: false,
+    note: dns.resolver === "custom" ? t("internetp.dns.protocol.custom") : t("internetp.dns.protocol.default"),
+  }
+}
+
+const OTHER_DOMAINS = "(other)"
+
 export interface DomainRow {
   domain: string
   count: number
@@ -61,7 +89,8 @@ export function pagedDomains(stats: DNSStats | undefined, max = MAX_DOMAINS): Do
   const out: DomainRow[] = []
   for (let i = 0; i < total; i++) {
     const d = i >= offset ? stats.domains[i - offset] : undefined
-    out.push(d ? { domain: d.domain, count: d.queries, blocked: d.blocked > 0 } : { domain: "", count: 0 })
+    const domain = d?.domain === OTHER_DOMAINS ? t("internetp.dns.otherDomains") : (d?.domain ?? "")
+    out.push(d ? { domain, count: d.queries, blocked: d.blocked > 0 } : { domain: "", count: 0 })
   }
   return out
 }
@@ -71,11 +100,20 @@ export function listsSummary(lists: readonly Blocklist[]): { lists: number; doma
   return { lists: on.length, domains: on.reduce((n, l) => n + l.domains, 0) }
 }
 
+function updatedAt(list: Blocklist): number | undefined {
+  const at = Date.parse(list.updatedAt)
+  return Number.isFinite(at) && at > 0 && new Date(at).getUTCFullYear() >= 2000 ? at : undefined
+}
+
+export function listsPending(lists: readonly Blocklist[]): boolean {
+  return lists.some((l) => l.enabled && !l.error && updatedAt(l) === undefined)
+}
+
 export function listDescription(list: Blocklist | undefined, nowMs: number): string {
   if (!list || !list.enabled) return t("internet.dns.blocking.adult.description")
   if (list.error) return t("internetp.dns.list.failed")
-  const at = Date.parse(list.updatedAt)
-  if (!Number.isFinite(at) || at <= 0 || new Date(at).getUTCFullYear() < 2000) return t("internetp.dns.list.pending")
+  const at = updatedAt(list)
+  if (at === undefined) return t("internetp.dns.list.pending")
   const day = new Date(nowMs)
   day.setHours(0, 0, 0, 0)
   if (at >= day.getTime()) return t("internet.dns.blocking.updated", { time: clock(at / 1000) })
@@ -123,6 +161,25 @@ export function canSaveCustom(rows: readonly string[]): boolean {
   return list.length > 0 && list.every(validServer)
 }
 
+export interface ServerRow {
+  key: number
+  value: string
+  touched: boolean
+}
+
+export function serverRows(custom: readonly string[]): ServerRow[] {
+  return customRows(custom).map((value, key) => ({ key, value, touched: false }))
+}
+
+export function syncRows(rows: ServerRow[], custom: readonly string[]): ServerRow[] {
+  const own = customServers(rows.map((r) => r.value))
+  return own.join(",") === custom.join(",") ? rows : serverRows(custom)
+}
+
+export function customMissing(rows: readonly ServerRow[]): boolean {
+  return rows.some((r) => r.touched) && customServers(rows.map((r) => r.value)).length === 0
+}
+
 export function withDeviceResolver(devices: Readonly<Record<string, string>>, device: string, resolver: string) {
   const next: Record<string, string> = { ...devices }
   if (resolver === "" || resolver === "default") delete next[device]
@@ -145,16 +202,22 @@ export function addAllow(allow: readonly string[], domain: string): string[] {
   return [...allow, d].slice(0, MAX_ALLOW)
 }
 
-export function parseAllowList(text: string): { domains: string[]; invalid: string[] } {
-  const domains: string[] = []
+export function editAllow(current: readonly string[], opened: readonly string[], edited: readonly string[]): string[] {
+  const removed = new Set(opened.filter((d) => !edited.includes(d)))
+  const kept = current.filter((d) => !removed.has(d))
+  return [...kept, ...edited.filter((d) => !opened.includes(d) && !kept.includes(d))]
+}
+
+export function parseAllowList(text: string): { domains: string[]; invalid: string[]; over: number } {
+  const domains = new Set<string>()
   const invalid: string[] = []
   for (const line of text.split(/[\s,]+/)) {
     const d = line.trim().toLowerCase()
     if (d === "") continue
     if (!validDomain(d)) invalid.push(d)
-    else if (!domains.includes(d)) domains.push(d)
+    else domains.add(d)
   }
-  return { domains: domains.slice(0, MAX_ALLOW), invalid }
+  return { domains: [...domains], invalid, over: Math.max(0, domains.size - MAX_ALLOW) }
 }
 
 export interface LogNames {

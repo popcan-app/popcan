@@ -1,4 +1,4 @@
-import type { Condition, Rule, RulesView, TestResult } from "../../api/api.gen"
+import type { Condition, Rule, RulesInput, RulesView, TestResult } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { validDomain } from "./dns-model"
 import { BLOCK, DIRECT } from "./exits-model"
@@ -148,8 +148,14 @@ export function nextRuleId(rules: readonly Pick<Rule, "id">[]): string {
   return `r${n}`
 }
 
-export function upsertRule(rules: readonly Rule[], rule: Rule): Rule[] {
-  return rules.some((r) => r.id === rule.id) ? rules.map((r) => (r.id === rule.id ? rule : r)) : [...rules, rule]
+export type RulesBase = Pick<RulesView, "default" | "rules" | "version">
+
+export function applyDraft(base: RulesBase, draft: RuleDraft, isNew: boolean): { body: RulesInput; index: number } {
+  const found = isNew ? -1 : base.rules.findIndex((r) => r.id === draft.id)
+  const index = found < 0 ? base.rules.length : found
+  const rules = [...base.rules]
+  rules[index] = { ...ruleOf(draft), id: isNew ? nextRuleId(base.rules) : draft.id }
+  return { body: { default: base.default, rules, version: base.version }, index }
 }
 
 export interface KitRuleState {
@@ -200,6 +206,15 @@ export function conditionValue(c: Condition, names: ConditionNames): string {
 export function referencedExits(view: Pick<RulesView, "default" | "rules"> | undefined): string[] {
   if (!view) return []
   return [view.default, ...view.rules.map((r) => r.exit)].filter((e) => e !== "" && e !== DIRECT && e !== BLOCK)
+}
+
+export function staleText(latest: Pick<RulesView, "rules"> | undefined, id: string, isNew: boolean): string {
+  const gone = !isNew && latest !== undefined && !latest.rules.some((r) => r.id === id)
+  return gone ? t("internetp.rule.gone") : t("internetp.rule.stale")
+}
+
+export function testStamp(version: number, link: DeepLink): string {
+  return JSON.stringify([version, link.device, link.app])
 }
 
 export function testRuleNumber(r: TestResult): number | null {

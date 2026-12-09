@@ -15,9 +15,11 @@ import {
 } from "@popcan/ui"
 import { Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
-import type { Condition, Device, Rule } from "../../api/api.gen"
+import type { Condition, Device } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import type { RuleProblems } from "./errors"
+import { ErrorNote } from "./parts"
 import {
   CONDITION_KINDS,
   draftProblems,
@@ -26,7 +28,6 @@ import {
   MAX_CONDITIONS,
   MAX_NOTE,
   nextKey,
-  ruleOf,
   splitTime,
   type ConditionKind,
   type RuleDraft,
@@ -141,20 +142,41 @@ export function RuleDialog({
   devices: readonly Device[]
   apps: readonly AppOption[]
   onClose: () => void
-  onSave: (rule: Rule) => void
+  onSave: (draft: RuleDraft) => Promise<RuleProblems | undefined>
 }) {
   const [draft, setDraft] = useState(initial)
   const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<readonly number[]>([])
+  const [error, setError] = useState<string>()
+  const [saving, setSaving] = useState(false)
   const appsId = useId()
-  const bad = new Set(tried ? draftProblems(draft) : [])
-  const setCondition = (i: number, c: Condition) =>
+  const problems = tried ? draftProblems(draft) : []
+  const bad = new Set(draft.conditions.flatMap((c, i) => (problems.includes(i) || refused.includes(c.key) ? [i] : [])))
+  const submit = async () => {
+    setTried(true)
+    if (saving || !draftReady(draft)) return
+    setSaving(true)
+    setError(undefined)
+    const problem = await onSave(draft)
+    setSaving(false)
+    if (!problem) {
+      onClose()
+      return
+    }
+    setError(problem.text)
+    setRefused(draft.conditions.flatMap((c, i) => (problem.conditions.includes(i) ? [c.key] : [])))
+  }
+  const setCondition = (i: number, c: Condition) => {
+    const key = draft.conditions[i]?.key
+    setRefused((r) => r.filter((k) => k !== key))
     setDraft((d) => ({ ...d, conditions: d.conditions.map((x, k) => (k === i ? { ...c, key: x.key } : x)) }))
+  }
   const fresh = (kind: ConditionKind): Condition => ({
     kind,
     value: kind === "device" ? (devices[0]?.id ?? "") : kind === "time" ? "22:00-07:00" : kind === "net" ? "local" : "",
   })
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent
         {...kitProps.dialogContent}
         size="lg"
@@ -165,11 +187,7 @@ export function RuleDialog({
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            setTried(true)
-            if (draftReady(draft)) {
-              onSave(ruleOf(draft))
-              onClose()
-            }
+            void submit()
           }}
         >
           <datalist id={appsId}>
@@ -271,11 +289,12 @@ export function RuleDialog({
               onCheckedChange={(enabled) => setDraft((d) => ({ ...d, enabled }))}
             />
           </label>
+          <ErrorNote text={error} />
           <div className="flex justify-end gap-2">
-            <Button type="button" onClick={onClose}>
+            <Button type="button" disabled={saving} onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" loading={saving}>
               {t("common.action.save")}
             </Button>
           </div>

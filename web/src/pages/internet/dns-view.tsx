@@ -16,6 +16,7 @@ import {
   SettingsSelect,
   Sheet,
   SheetContent,
+  Skeleton,
   Switch,
   Tag,
   Textarea,
@@ -23,7 +24,6 @@ import {
 import { Plus, Shield, ShieldAlert, ShieldOff, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
-  netDnsAllow,
   netDnsLog,
   netDnsStats,
   type DNSLogEntry,
@@ -37,30 +37,37 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import {
   canSaveCustom,
-  customRows,
+  customMissing,
   customServers,
+  editAllow,
   listDescription,
   listsSummary,
   logDetail,
+  MAX_ALLOW,
   MAX_CUSTOM,
   pagedDomains,
   parseAllowList,
+  protocolScope,
   resolverAddress,
+  resolverInUse,
   resolverName,
   resolverTags,
+  serverRows,
+  syncRows,
   validServer,
   withDeviceResolver,
   type LogNames,
 } from "./dns-model"
-import { errText, ErrorNote, heading } from "./parts"
+import { errText } from "./errors"
+import { ErrorNote, Failed, heading } from "./parts"
 
 export interface DnsViewProps {
   dns: DNSSettings
   resolvers: readonly Resolver[]
   devices: readonly Device[]
   names: LogNames
-  onSave: (next: DNSSettings) => void
-  onSaved: (next: DNSSettings) => void
+  onSave: (change: (current: DNSSettings) => DNSSettings) => void
+  onAllow: (domain: string) => Promise<unknown>
 }
 
 const PAGE_SIZE = 10
@@ -79,14 +86,11 @@ function ResolverTags({ r }: { r: Resolver }): ReactNode {
   ))
 }
 
-function Stats({ device }: { device: string }) {
+function Stats({ resolver }: { resolver: { name: string; address: string } }) {
   const [page, setPage] = useState(1)
-  const stats = useQuery(
-    `net:dns-stats:${device}:${page}`,
-    () => netDnsStats({ device: device || undefined, page, pageSize: PAGE_SIZE }),
-    30_000,
-  )
+  const stats = useQuery(`net:dns-stats:${page}`, () => netDnsStats({ page, pageSize: PAGE_SIZE }), 30_000)
   const s = stats.data
+  if (stats.error && !s) return <Failed error={stats.error} onRetry={stats.reload} />
   return (
     <DnsStats
       {...kitProps.dnsStats}
@@ -95,15 +99,13 @@ function Stats({ device }: { device: string }) {
       blocked={s?.blocked ?? 0}
       averageMs={s && s.total > 0 ? s.averageMs : undefined}
       trend={s?.trend}
-      resolverName={s?.resolverName ?? ""}
-      resolverAddress={s?.resolverAddress || undefined}
+      resolverName={resolver.name}
+      resolverAddress={resolver.address || undefined}
       domains={pagedDomains(s)}
       page={page}
       pageSize={PAGE_SIZE}
       onPageChange={setPage}
-      state={stats.error && !s ? "error" : !s ? "loading" : "ready"}
-      error={stats.error ? errText(stats.error) : undefined}
-      onRetry={stats.reload}
+      state={s ? "ready" : "loading"}
     />
   )
 }
@@ -115,7 +117,12 @@ function serverLabel(i: number): string {
 }
 
 function CustomServers({ custom, onSave }: { custom: readonly string[]; onSave: (servers: string[]) => void }) {
-  const [rows, setRows] = useState(() => customRows(custom).map((value, key) => ({ key, value, touched: false })))
+  const [rows, setRows] = useState(() => serverRows(custom))
+  const [seen, setSeen] = useState(custom.join(","))
+  if (seen !== custom.join(",")) {
+    setSeen(custom.join(","))
+    setRows((r) => syncRows(r, custom))
+  }
   const commit = (key: number) => {
     const next = rows.map((r) => (r.key === key ? { ...r, touched: true } : r))
     setRows(next)
@@ -151,7 +158,7 @@ function CustomServers({ custom, onSave }: { custom: readonly string[]; onSave: 
           </SettingsRow>
         )
       })}
-      <SettingsAction hint={t("internet.dns.custom.hint")}>
+      <SettingsAction hint={customMissing(rows) ? t("internetp.dns.custom.missing") : t("internet.dns.custom.hint")}>
         <Button
           size="sm"
           disabled={rows.length >= MAX_CUSTOM}
@@ -178,10 +185,17 @@ function AllowDialog({
 }: {
   allow: readonly string[]
   onClose: () => void
-  onSave: (allow: string[]) => void
+  onSave: (opened: readonly string[], edited: readonly string[]) => void
 }) {
+  const [opened] = useState(allow)
   const [text, setText] = useState(allow.join("\n"))
   const parsed = parseAllowList(text)
+  const problem =
+    parsed.invalid.length > 0
+      ? t("internetp.dns.allow.invalid", { domain: parsed.invalid[0] ?? "" })
+      : parsed.over > 0
+        ? t("internetp.dns.allow.tooMany", { count: parsed.over, max: MAX_ALLOW })
+        : undefined
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -193,20 +207,12 @@ function AllowDialog({
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            if (parsed.invalid.length > 0) return
-            onSave(parsed.domains)
+            if (problem) return
+            onSave(opened, parsed.domains)
             onClose()
           }}
         >
-          <Field
-            label={t("internetp.dns.allow.field")}
-            description={t("internetp.dns.allow.hint")}
-            error={
-              parsed.invalid.length > 0
-                ? t("internetp.dns.allow.invalid", { domain: parsed.invalid[0] ?? "" })
-                : undefined
-            }
-          >
+          <Field label={t("internetp.dns.allow.field")} description={t("internetp.dns.allow.hint")} error={problem}>
             <Textarea
               value={text}
               rows={8}
@@ -221,7 +227,7 @@ function AllowDialog({
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={parsed.invalid.length > 0}>
+            <Button type="submit" variant="primary" disabled={problem !== undefined}>
               {t("common.action.save")}
             </Button>
           </div>
@@ -264,14 +270,24 @@ function LogRows({
   })
 }
 
-function FullLog({ names, onClose, onAllow }: { names: LogNames; onClose: () => void; onAllow: (d: string) => void }) {
+function FullLog({
+  names,
+  error,
+  onClose,
+  onAllow,
+}: {
+  names: LogNames
+  error: string | undefined
+  onClose: () => void
+  onAllow: (d: string) => void
+}) {
   const [blocked, setBlocked] = useState(false)
   const log = useQuery(
     `net:dns-log:full:${blocked}`,
     () => netDnsLog({ blocked: blocked || undefined, limit: 200 }),
     10_000,
   )
-  const list = log.data ?? []
+  const list = log.data
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent
@@ -284,8 +300,13 @@ function FullLog({ names, onClose, onAllow }: { names: LogNames; onClose: () => 
             {t("internetp.dns.log.blockedOnly")}
             <Switch checked={blocked} onCheckedChange={setBlocked} aria-label={t("internetp.dns.log.blockedOnly")} />
           </label>
-          <ErrorNote text={log.error ? errText(log.error) : undefined} />
-          {list.length === 0 && !log.loading ? (
+          <ErrorNote text={error} />
+          {log.error ? <Failed error={log.error} onRetry={log.reload} /> : null}
+          {!list ? (
+            log.error ? null : (
+              <Skeleton className="h-40" />
+            )
+          ) : list.length === 0 ? (
             <Empty title={t("internetp.dns.log.empty")} />
           ) : (
             <SettingsGroup>
@@ -298,7 +319,7 @@ function FullLog({ names, onClose, onAllow }: { names: LogNames; onClose: () => 
   )
 }
 
-export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: DnsViewProps) {
+export function DnsView({ dns, resolvers, devices, names, onSave, onAllow }: DnsViewProps) {
   const now = useNow(60_000)
   const [picked, setPicked] = useState<string>()
   const [allowOpen, setAllowOpen] = useState(false)
@@ -308,14 +329,14 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
   const resolver = picked ?? dns.resolver
   const lists = listsSummary(dns.lists)
   const list = (id: string) => dns.lists.find((l) => l.id === id)
-  const save = (patch: Partial<DNSSettings>) => onSave({ ...dns, ...patch })
+  const protocol = protocolScope(dns)
+  const save = (patch: Partial<DNSSettings>) => onSave((cur) => ({ ...cur, ...patch }))
+  const block = (patch: Partial<DNSSettings["blocks"]>) =>
+    onSave((cur) => ({ ...cur, blocks: { ...cur.blocks, ...patch } }))
   const allow = (domain: string) => {
     setError(undefined)
-    netDnsAllow({ domain })
-      .then((next) => {
-        onSaved(next)
-        recent.reload()
-      })
+    onAllow(domain)
+      .then(recent.reload)
       .catch((e: unknown) => setError(errText(e)))
   }
   const pick = (id: string) => {
@@ -326,6 +347,10 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
     setPicked(undefined)
     save({ resolver: id })
   }
+  const openLog = (open: boolean) => {
+    setError(undefined)
+    setLogOpen(open)
+  }
   const deviceOptions = [
     { value: "default", label: t("internet.dns.perDevice.sameAsAbove") },
     ...resolvers
@@ -333,14 +358,14 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
       .map((r) => ({ value: r.id, label: resolverName(r) })),
   ]
   const fullLog = (
-    <Button size="sm" variant="ghost" onClick={() => setLogOpen(true)}>
+    <Button size="sm" variant="ghost" onClick={() => openLog(true)}>
       {t("internet.dns.recent.fullLog")}
     </Button>
   )
   return (
     <>
-      <Stats device="" />
-      <ErrorNote text={error} />
+      <Stats resolver={resolverInUse(dns, resolvers)} />
+      <ErrorNote text={logOpen ? undefined : error} />
       <section className="grid min-w-0 gap-1.5">
         <h2 className={heading}>{t("internet.dns.resolver.title")}</h2>
         <RadioGroup variant="card" aria-label={t("internet.dns.resolver.label")} value={resolver} onValueChange={pick}>
@@ -361,7 +386,6 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
       </section>
       {resolver === "custom" ? (
         <CustomServers
-          key={dns.custom.join(",")}
           custom={dns.custom}
           onSave={(custom) => {
             setPicked(undefined)
@@ -372,11 +396,12 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
       <SettingsGroup title={t("internet.dns.encryption.title")}>
         <SettingsRow
           label={t("internet.dns.encryption.protocol.label")}
-          description={t("internet.dns.encryption.protocol.description")}
+          description={protocol.note ?? t("internet.dns.encryption.protocol.description")}
         >
           <SegmentedControl
             aria-label={t("internet.dns.encryption.protocol.ariaLabel")}
-            value={dns.protocol}
+            value={protocol.applies ? dns.protocol : ""}
+            disabled={!protocol.applies}
             onValueChange={(v) => {
               if (v === "plain" || v === "doh" || v === "dot") save({ protocol: v })
             }}
@@ -393,6 +418,7 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
           <Switch
             aria-label={t("internet.dns.encryption.fallback.label")}
             checked={dns.fallback}
+            disabled={!protocol.applies}
             onCheckedChange={(fallback) => save({ fallback })}
           />
         </SettingsRow>
@@ -415,7 +441,7 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
           <Switch
             aria-label={t("internet.dns.blocking.ads.label")}
             checked={dns.blocks.ads}
-            onCheckedChange={(ads) => save({ blocks: { ...dns.blocks, ads } })}
+            onCheckedChange={(ads) => block({ ads })}
           />
         </SettingsRow>
         <SettingsRow
@@ -427,7 +453,7 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
           <Switch
             aria-label={t("internet.dns.blocking.malware.label")}
             checked={dns.blocks.malware}
-            onCheckedChange={(malware) => save({ blocks: { ...dns.blocks, malware } })}
+            onCheckedChange={(malware) => block({ malware })}
           />
         </SettingsRow>
         <SettingsRow
@@ -438,7 +464,7 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
           <Switch
             aria-label={t("internet.dns.blocking.adult.label")}
             checked={dns.blocks.adult}
-            onCheckedChange={(adult) => save({ blocks: { ...dns.blocks, adult } })}
+            onCheckedChange={(adult) => block({ adult })}
           />
         </SettingsRow>
         <SettingsRow label={t("internetp.dns.all.label")} description={t("internetp.dns.all.description")}>
@@ -468,25 +494,31 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onSaved }: Dns
                 label={t("internet.dns.perDevice.label", { name: d.name })}
                 value={dns.devices[d.id] ?? "default"}
                 options={deviceOptions}
-                onValueChange={(r) => save({ devices: withDeviceResolver(dns.devices, d.id, r) })}
+                onValueChange={(r) => onSave((cur) => ({ ...cur, devices: withDeviceResolver(cur.devices, d.id, r) }))}
               />
             </SettingsRow>
           ))}
         </SettingsGroup>
       ) : null}
       <SettingsGroup title={t("internet.dns.recent.title")} action={fullLog}>
-        {(recent.data ?? []).length === 0 ? (
+        {recent.data && recent.data.length > 0 ? (
+          <LogRows entries={recent.data} names={names} onAllow={allow} />
+        ) : !recent.data && !recent.error ? (
+          <Skeleton className="m-3 h-8" />
+        ) : (
           <div className="px-3 py-2.5 text-xs text-muted-foreground">
             {recent.error ? errText(recent.error) : t("internetp.dns.recent.empty")}
           </div>
-        ) : (
-          <LogRows entries={recent.data ?? []} names={names} onAllow={allow} />
         )}
       </SettingsGroup>
       {allowOpen ? (
-        <AllowDialog allow={dns.allow} onClose={() => setAllowOpen(false)} onSave={(a) => save({ allow: a })} />
+        <AllowDialog
+          allow={dns.allow}
+          onClose={() => setAllowOpen(false)}
+          onSave={(opened, edited) => onSave((cur) => ({ ...cur, allow: editAllow(cur.allow, opened, edited) }))}
+        />
       ) : null}
-      {logOpen ? <FullLog names={names} onClose={() => setLogOpen(false)} onAllow={allow} /> : null}
+      {logOpen ? <FullLog names={names} error={error} onClose={() => openLog(false)} onAllow={allow} /> : null}
     </>
   )
 }

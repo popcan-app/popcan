@@ -1,11 +1,12 @@
-import { Button, ExitPicker, SettingsRow } from "@popcan/ui"
+import { Button, ExitPicker, SettingsRow, Skeleton } from "@popcan/ui"
 import { useState } from "react"
-import { netAppExitGet, netAppExitPut, netExits, type AppExit } from "../../api/api.gen"
+import { netAppExitGet, netAppExitPut, netApplyStatus, netExits, type AppExit } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
-import { appChoices, DEFAULT } from "./exits-model"
-import { errText, kitExits } from "./parts"
+import { errText } from "./errors"
+import { appChoices, appTrafficNote, DEFAULT } from "./exits-model"
+import { kitExits } from "./parts"
 import { routingLink } from "./route-model"
 
 export interface AppTrafficRowProps {
@@ -15,37 +16,53 @@ export interface AppTrafficRowProps {
 }
 
 export function AppTrafficRow({ device, package: pkg, appName }: AppTrafficRowProps) {
-  const exits = useQuery("net:exits:app-row", () => netExits())
+  const exits = useQuery("net:exits:app-row", () => netExits(), 60_000)
   const key = `${device}:${pkg}`
   const choice = useQuery(`net:app-exit:${key}`, () => netAppExitGet({ device, package: pkg }))
+  const status = useQuery(`net:app-row:status:${device}`, () => netApplyStatus({ device }), 10_000)
+  const [busy, setBusy] = useState<string>()
   const [saved, setSaved] = useState<{ key: string; value: AppExit }>()
   const [error, setError] = useState<{ key: string; text: string }>()
   const current = saved?.key === key ? saved.value : choice.data
-  const shownError = error?.key === key ? error.text : choice.error ? errText(choice.error) : undefined
+  const loadError =
+    (current ? undefined : choice.error) ??
+    (exits.data ? undefined : exits.error) ??
+    (status.data ? undefined : status.error)
+  const shownError = error?.key === key ? error.text : loadError ? errText(loadError) : undefined
   const exit = current?.exit ?? DEFAULT
   const choices = kitExits(appChoices(exits.data ?? [], exit, current?.effective ?? ""))
   const pick = (next: string) => {
     setError(undefined)
+    setBusy(key)
     netAppExitPut({ device, package: pkg }, { exit: next })
-      .then((value) => setSaved({ key, value }))
+      .then((value) => {
+        setSaved({ key, value })
+        status.reload()
+      })
       .catch((e: unknown) => setError({ key, text: errText(e) }))
+      .finally(() => setBusy((b) => (b === key ? undefined : b)))
   }
-  const description = shownError ? (
+  const note = shownError ? { error: true, text: shownError } : appTrafficNote(current, status.data)
+  const description = note?.error ? (
     <span className="text-danger" dir="auto">
-      {shownError}
+      {note.text}
     </span>
-  ) : current?.steered ? (
-    t("internetp.route.udpNote")
-  ) : undefined
+  ) : (
+    note?.text
+  )
   return (
     <SettingsRow label={t("apps.extras.traffic.label")} description={description}>
-      <ExitPicker
-        label={t("apps.extras.traffic.exitLabel", { name: appName })}
-        exits={choices}
-        value={exit}
-        disabled={!current}
-        onValueChange={pick}
-      />
+      {current && exits.data ? (
+        <ExitPicker
+          label={t("apps.extras.traffic.exitLabel", { name: appName })}
+          exits={choices}
+          value={exit}
+          disabled={busy === key}
+          onValueChange={pick}
+        />
+      ) : shownError ? null : (
+        <Skeleton className="h-7 w-32" />
+      )}
       <Button size="sm" variant="flat" onClick={() => navigate(routingLink(device, pkg))}>
         {t("apps.extras.traffic.routing")}
       </Button>

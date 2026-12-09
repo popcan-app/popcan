@@ -10,6 +10,7 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSelect,
+  Skeleton,
   Switch,
   Textarea,
   VpnConnectionCard,
@@ -38,7 +39,11 @@ import {
   ago,
   applyErrorText,
   cardStatus,
+  fitName,
   kindLabel,
+  MAX_CONFIG,
+  nameTooLong,
+  readConfig,
   reconnectLabel,
   reconnectOptions,
   reconnectValue,
@@ -47,13 +52,15 @@ import {
   warningText,
   type RouteNames,
 } from "./exits-model"
-import { errText, ErrorNote, UdpNote } from "./parts"
-
-const MAX_CONFIG = 16 * 1024
+import { errText } from "./errors"
+import { ErrorNote, Failed, UdpNote } from "./parts"
 
 const gaugeIcon = <Gauge aria-hidden />
 const codeIcon = <Code aria-hidden />
 const warnIcon = <TriangleAlert />
+
+const moreRoutes = (count: number) => t("internetp.vpn.moreRoutes", { count })
+const turnOff = (name: string) => t("internetp.vpn.turnOff", { name })
 
 type ImportKind = "conf" | "qr"
 
@@ -69,7 +76,9 @@ function barcodeDetector(): DetectorCtor | undefined {
 async function decodeQr(file: File): Promise<string> {
   const Ctor = barcodeDetector()
   if (!Ctor) throw new Error(t("internetp.vpn.import.qrUnsupported"))
-  const bitmap = await createImageBitmap(file)
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error(t("internetp.vpn.import.unreadable"))
+  })
   try {
     const codes = await new Ctor({ formats: ["qr_code"] }).detect(bitmap)
     const text = codes[0]?.rawValue ?? ""
@@ -89,14 +98,12 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
     if (!file) return
     setError(undefined)
     if (kind === "conf") {
-      if (file.size > MAX_CONFIG) {
-        setError(t("internetp.vpn.import.tooBig"))
-        return
-      }
-      void file.text().then((s) => {
-        setConfig(s)
-        if (!name) setName(file.name.replace(/\.conf$/i, "").slice(0, 64))
-      })
+      readConfig(file)
+        .then((s) => {
+          setConfig(s)
+          setName((n) => n || fitName(file.name.replace(/\.conf$/i, "")))
+        })
+        .catch((e: unknown) => setError(errText(e)))
       return
     }
     decodeQr(file)
@@ -130,8 +137,11 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
             submit()
           }}
         >
-          <Field label={t("internetp.vpn.import.name")}>
-            <Input value={name} maxLength={64} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
+          <Field
+            label={t("internetp.vpn.import.name")}
+            error={nameTooLong(name) ? t("internetp.vpn.import.nameTooLong") : undefined}
+          >
+            <Input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
           </Field>
           <Field label={kind === "conf" ? t("internetp.vpn.import.file") : t("internetp.vpn.import.image")}>
             <Input
@@ -156,7 +166,12 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || !config.trim()}>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={busy}
+              disabled={!name.trim() || nameTooLong(name) || !config.trim()}
+            >
               {t("common.action.add")}
             </Button>
           </div>
@@ -195,8 +210,11 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
             submit()
           }}
         >
-          <Field label={t("internetp.vpn.import.name")}>
-            <Input value={name} maxLength={64} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
+          <Field
+            label={t("internetp.vpn.import.name")}
+            error={nameTooLong(name) ? t("internetp.vpn.import.nameTooLong") : undefined}
+          >
+            <Input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
           </Field>
           <Field label={t("internetp.vpn.edit.config")} description={t("internetp.vpn.edit.configHint")} error={error}>
             <Textarea
@@ -214,7 +232,7 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>
+            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || nameTooLong(name)}>
               {t("common.action.save")}
             </Button>
           </div>
@@ -312,34 +330,85 @@ function DeviceStatus({ devices }: { devices: readonly Device[] }) {
 export interface VpnViewProps {
   exits: readonly ExitView[]
   safety: Safety | undefined
+  safetyError: Error | undefined
+  onSafetyRetry: () => void
   devices: readonly Device[]
   names: RouteNames
   onExitsChanged: () => void
-  onSafety: (next: Safety) => void
+  onSafety: (patch: Partial<Safety>) => void
 }
 
-export function VpnView({ exits, safety, devices, names, onExitsChanged, onSafety }: VpnViewProps) {
+function SafetyGroup({ safety, onSafety }: { safety: Safety; onSafety: (patch: Partial<Safety>) => void }) {
+  const reconnectList = reconnectOptions(safety.reconnect)
+  return (
+    <SettingsGroup title={t("internet.vpn.safety.title")}>
+      <SettingsRow
+        label={t("internet.vpn.safety.killSwitch.label")}
+        description={t("internet.vpn.safety.killSwitch.description")}
+      >
+        <Switch
+          aria-label={t("internet.vpn.safety.killSwitch.label")}
+          checked={safety.killSwitch}
+          onCheckedChange={(killSwitch) => onSafety({ killSwitch })}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("internet.vpn.safety.dns.label")} description={t("internet.vpn.safety.dns.description")}>
+        <Switch
+          aria-label={t("internet.vpn.safety.dns.label")}
+          checked={safety.vpnDns}
+          onCheckedChange={(vpnDns) => onSafety({ vpnDns })}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("internet.vpn.safety.reconnect.label")}>
+        <SettingsSelect
+          label={t("internet.vpn.safety.reconnect.label")}
+          value={reconnectLabel(safety.reconnect)}
+          options={reconnectList.map(reconnectLabel)}
+          onValueChange={(v) => {
+            const reconnect = reconnectValue(v, reconnectList)
+            if (reconnect !== undefined) onSafety({ reconnect })
+          }}
+        />
+      </SettingsRow>
+    </SettingsGroup>
+  )
+}
+
+export function VpnView({
+  exits,
+  safety,
+  safetyError,
+  onSafetyRetry,
+  devices,
+  names,
+  onExitsChanged,
+  onSafety,
+}: VpnViewProps) {
   const now = useNow(5_000)
   const [importing, setImporting] = useState<ImportKind>()
   const [editing, setEditing] = useState<ExitView>()
   const [removing, setRemoving] = useState<ExitView>()
   const [showing, setShowing] = useState<ExitView>()
-  const [probed, setProbed] = useState<Record<string, number>>({})
+  const [probing, setProbing] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string>()
-  const toggle = (e: ExitView, enabled: boolean) => {
+  const toggle = (e: ExitView) => {
     setError(undefined)
     setBusy((b) => ({ ...b, [e.id]: true }))
-    netExitUpdate({ id: e.id }, { enabled })
+    netExitUpdate({ id: e.id }, { enabled: !e.enabled })
       .then(onExitsChanged)
       .catch((err: unknown) => setError(errText(err)))
       .finally(() => setBusy((b) => ({ ...b, [e.id]: false })))
   }
   const probe = (e: ExitView) => {
     setError(undefined)
+    setProbing((p) => ({ ...p, [e.id]: true }))
     netExitProbe({ id: e.id })
-      .then((r) => setProbed((p) => ({ ...p, [e.id]: r.latencyMs })))
       .catch((err: unknown) => setError(errText(err)))
+      .finally(() => {
+        setProbing((p) => ({ ...p, [e.id]: false }))
+        onExitsChanged()
+      })
   }
   const steered = exits.some((e) => e.routes.length > 0)
   const options = [
@@ -354,6 +423,7 @@ export function VpnView({ exits, safety, devices, names, onExitsChanged, onSafet
       icon: <QrCode />,
       title: t("internet.vpn.add.qr.title"),
       description: barcodeDetector() ? t("internet.vpn.add.qr.description") : t("internetp.vpn.import.qrUnsupported"),
+      disabled: !barcodeDetector(),
     },
     {
       id: "ovpn",
@@ -377,8 +447,6 @@ export function VpnView({ exits, safety, devices, names, onExitsChanged, onSafet
       disabled: true,
     },
   ]
-  const reconnect = safety?.reconnect ?? 10
-  const reconnectList = reconnectOptions(reconnect)
   return (
     <>
       <DeviceStatus devices={devices} />
@@ -392,26 +460,35 @@ export function VpnView({ exits, safety, devices, names, onExitsChanged, onSafet
             return (
               <VpnConnectionCard
                 {...kitProps.vpnConnectionCard}
+                labels={
+                  status === "error"
+                    ? { ...kitProps.vpnConnectionCard.labels, connect: turnOff }
+                    : kitProps.vpnConnectionCard.labels
+                }
+                moreRoutes={moreRoutes}
                 key={e.id}
                 name={e.name}
                 kind={kindLabel(e.kind)}
                 endpoint={e.endpoint}
                 status={status}
-                statusText={statusText(e, probed[e.id])}
+                statusText={statusText(e, probing[e.id])}
                 handshake={status === "offline" ? undefined : ago(e.handshakeAt, now)}
                 received={e.rx > 0 ? bytes(e.rx) : undefined}
                 sent={e.tx > 0 ? bytes(e.tx) : undefined}
                 routes={routeLabels(e.routes, names)}
                 disabled={busy[e.id] === true}
-                onConnect={() => toggle(e, true)}
-                onDisconnect={() => toggle(e, false)}
+                onConnect={() => toggle(e)}
+                onDisconnect={() => toggle(e)}
                 onEdit={() => setEditing(e)}
                 onRemove={() => setRemoving(e)}
                 menuItems={
                   <>
-                    <DropdownMenuItem onSelect={() => probe(e)} disabled={status !== "online"}>
+                    <DropdownMenuItem
+                      onSelect={() => probe(e)}
+                      disabled={status !== "online" || probing[e.id] === true}
+                    >
                       {gaugeIcon}
-                      {t("internet.vpn.menu.speedTest")}
+                      {t("internetp.vpn.menu.latency")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setShowing(e)}>
                       {codeIcon}
@@ -428,43 +505,17 @@ export function VpnView({ exits, safety, devices, names, onExitsChanged, onSafet
         title={t("internet.vpn.add.title")}
         options={options}
         onImport={(id) => {
-          if (id === "conf" || (id === "qr" && barcodeDetector())) setImporting(id)
+          if (id === "conf" || id === "qr") setImporting(id)
         }}
       />
       {steered ? <UdpNote /> : null}
-      <SettingsGroup title={t("internet.vpn.safety.title")}>
-        <SettingsRow
-          label={t("internet.vpn.safety.killSwitch.label")}
-          description={t("internet.vpn.safety.killSwitch.description")}
-        >
-          <Switch
-            aria-label={t("internet.vpn.safety.killSwitch.label")}
-            checked={safety?.killSwitch ?? true}
-            disabled={!safety}
-            onCheckedChange={(killSwitch) => safety && onSafety({ ...safety, killSwitch })}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("internet.vpn.safety.dns.label")} description={t("internet.vpn.safety.dns.description")}>
-          <Switch
-            aria-label={t("internet.vpn.safety.dns.label")}
-            checked={safety?.vpnDns ?? true}
-            disabled={!safety}
-            onCheckedChange={(vpnDns) => safety && onSafety({ ...safety, vpnDns })}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("internet.vpn.safety.reconnect.label")}>
-          <SettingsSelect
-            label={t("internet.vpn.safety.reconnect.label")}
-            value={reconnectLabel(reconnect)}
-            options={reconnectList.map(reconnectLabel)}
-            disabled={!safety}
-            onValueChange={(v) => {
-              const s = reconnectValue(v, reconnectList)
-              if (safety && s !== undefined) onSafety({ ...safety, reconnect: s })
-            }}
-          />
-        </SettingsRow>
-      </SettingsGroup>
+      {safety ? (
+        <SafetyGroup safety={safety} onSafety={onSafety} />
+      ) : safetyError ? (
+        <Failed error={safetyError} onRetry={onSafetyRetry} />
+      ) : (
+        <Skeleton className="h-32" />
+      )}
       {importing ? (
         <ImportDialog kind={importing} onClose={() => setImporting(undefined)} onDone={onExitsChanged} />
       ) : null}

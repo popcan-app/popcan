@@ -1,4 +1,4 @@
-import type { ExitRoute, ExitView, TrafficToday } from "../../api/api.gen"
+import type { AppExit, ApplyStatus, ExitRoute, ExitView, TrafficToday } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
 
@@ -40,11 +40,12 @@ export function exitChoices(exits: readonly Named[], referenced: readonly string
 
 export function appChoices(exits: readonly Named[], current: string, effective: string): ExitChoice[] {
   const base = exitChoices(exits, current === DEFAULT ? [] : [current])
-  const target = base.find((c) => c.id === effective)?.label ?? effective
+  const inherited = current === DEFAULT ? effective : ""
+  const target = base.find((c) => c.id === inherited)?.label ?? inherited
   return [
     {
       id: DEFAULT,
-      label: effective ? t("internetp.app.defaultExit", { exit: target }) : t("internetp.app.default"),
+      label: inherited ? t("internetp.app.defaultExit", { exit: target }) : t("internetp.app.default"),
       tone: "neutral",
       kind: "default",
     },
@@ -52,13 +53,25 @@ export function appChoices(exits: readonly Named[], current: string, effective: 
   ]
 }
 
+export function firstVpn(exits: readonly Named[]): string {
+  return exits[0]?.id ?? DIRECT
+}
+
 export type CardStatus = "online" | "connecting" | "offline" | "error"
 
-export function cardStatus(e: Pick<ExitView, "state" | "enabled">): CardStatus {
-  if (!e.enabled || e.state === "off") return "offline"
+export function cardStatus(e: Pick<ExitView, "state" | "enabled" | "error">): CardStatus {
+  if (!e.enabled) return "offline"
   if (e.state === "up") return "online"
-  if (e.state === "connecting") return "connecting"
+  if (e.state === "connecting" || (e.state === "off" && !e.error)) return "connecting"
   return "error"
+}
+
+const downKeys: Record<string, string> = {
+  handshake: "internetp.vpn.status.down",
+  resolve: "internetp.vpn.status.resolve",
+  bind: "internetp.vpn.status.bind",
+  setup: "internetp.vpn.status.setup",
+  probe: "internetp.vpn.status.probe",
 }
 
 export function ago(iso: string | undefined, nowMs: number): string | undefined {
@@ -72,16 +85,18 @@ export function ago(iso: string | undefined, nowMs: number): string | undefined 
   return t("internetp.ago.days", { count: Math.floor(s / 86400) })
 }
 
-export function statusText(e: ExitView, probedMs?: number): string {
-  const latency = probedMs ?? (e.latencyMs > 0 ? e.latencyMs : undefined)
+export function statusText(e: ExitView, probing = false): string {
   const status = cardStatus(e)
+  if (probing) return t("internetp.vpn.status.probing")
   if (status === "offline") return t("common.state.off")
   if (status === "connecting") return t("internetp.vpn.status.connecting")
   if (status === "online")
-    return latency === undefined
-      ? t("internetp.vpn.status.connected")
-      : t("internetp.vpn.status.connectedMs", { ms: latency })
-  return e.error ? t("internetp.vpn.status.downWith", { error: e.error }) : t("internetp.vpn.status.down")
+    return e.latencyMs > 0
+      ? t("internetp.vpn.status.connectedMs", { ms: e.latencyMs })
+      : t("internetp.vpn.status.connected")
+  const code = e.error || "handshake"
+  const key = Object.hasOwn(downKeys, code) ? downKeys[code] : undefined
+  return key ? t(key) : t("internetp.vpn.status.downWith", { error: code })
 }
 
 export function kindLabel(kind: string): string {
@@ -123,7 +138,6 @@ export interface ShareItem {
   label: string
   value: number
   tone: ShareTone
-  detail?: string
 }
 
 const vpnTones: readonly ShareTone[] = ["primary", "agent", "brand", "warn", "muted"]
@@ -132,21 +146,21 @@ export function trafficShare(today: TrafficToday | undefined, exits: readonly Na
   if (!today) return []
   const names = new Map(exits.map((e) => [e.id, e.name]))
   let k = 0
-  const items = today.items.map((it): ShareItem => {
+  const spent = today.items.filter((it) => it.exit !== BLOCK || it.bytes > 0)
+  const items = spent.map((it): ShareItem => {
     if (it.exit === DIRECT)
       return { id: it.exit, label: t("internet.routing.share.direct"), value: it.bytes, tone: "ok" }
     if (it.exit === BLOCK)
-      return {
-        id: it.exit,
-        label: t("internet.routing.share.blocked"),
-        value: it.bytes,
-        tone: "danger",
-        detail: t("internetp.traffic.blockedConnections", { count: it.connections }),
-      }
+      return { id: it.exit, label: t("internet.routing.share.blocked"), value: it.bytes, tone: "danger" }
     const tone = vpnTones[k++ % vpnTones.length] ?? "primary"
     return { id: it.exit, label: names.get(it.exit) || t("internetp.exit.removed"), value: it.bytes, tone }
   })
   return items.toSorted((a, b) => b.value - a.value || a.id.localeCompare(b.id))
+}
+
+export function blockedText(today: TrafficToday | undefined): string | undefined {
+  const count = today?.items.find((it) => it.exit === BLOCK)?.connections ?? 0
+  return count > 0 ? t("internetp.traffic.blockedConnections", { count }) : undefined
 }
 
 export function trafficTotal(today: TrafficToday | undefined): string {
@@ -169,7 +183,7 @@ export function reconnectValue(label: string, list: readonly number[] = RECONNEC
   return list.find((s) => reconnectLabel(s) === label)
 }
 
-export function connectedCount(exits: readonly Pick<ExitView, "state" | "enabled">[]): number {
+export function connectedCount(exits: readonly Pick<ExitView, "state" | "enabled" | "error">[]): number {
   return exits.filter((e) => cardStatus(e) === "online").length
 }
 
@@ -194,10 +208,50 @@ const errorKeys: Record<string, string> = {
   compile: "internetp.applyError.compile",
   blocklist: "internetp.applyError.blocklist",
   unsupported: "internetp.applyError.unsupported",
+  "sidecar-state": "internetp.applyError.sidecar",
+  "sidecar-stale": "internetp.applyError.sidecar",
+  internal: "internetp.applyError.internal",
 }
 
 export function applyErrorText(code: string): string {
   if (!code) return ""
   const key = errorKeys[code]
   return key ? t(key) : t("internetp.applyError.device", { code })
+}
+
+export function appTrafficNote(
+  current: Pick<AppExit, "steered"> | undefined,
+  status: Pick<ApplyStatus, "error"> | undefined,
+): { error: boolean; text: string } | undefined {
+  if (status?.error) return { error: true, text: applyErrorText(status.error) }
+  return current?.steered ? { error: false, text: t("internetp.route.udpNote") } : undefined
+}
+
+export const MAX_NAME_BYTES = 80
+const encoder = new TextEncoder()
+
+export function nameTooLong(name: string): boolean {
+  return encoder.encode(name.trim()).length > MAX_NAME_BYTES
+}
+
+export function fitName(name: string): string {
+  let out = ""
+  let size = 0
+  for (const c of name) {
+    size += encoder.encode(c).length
+    if (size > MAX_NAME_BYTES) break
+    out += c
+  }
+  return out
+}
+
+export const MAX_CONFIG = 16 * 1024
+
+export async function readConfig(file: { size: number; text: () => Promise<string> }): Promise<string> {
+  if (file.size > MAX_CONFIG) throw new Error(t("internetp.vpn.import.tooBig"))
+  try {
+    return await file.text()
+  } catch {
+    throw new Error(t("internetp.vpn.import.unreadable"))
+  }
 }

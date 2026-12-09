@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Rule } from "../../api/api.gen"
 import {
+  applyDraft,
   applyKitRules,
   checkCondition,
   conditionValue,
@@ -19,9 +20,10 @@ import {
   ruleErrors,
   ruleOf,
   splitTime,
+  staleText,
   testNote,
   testRuleNumber,
-  upsertRule,
+  testStamp,
   viewOf,
   viewPath,
 } from "./route-model"
@@ -170,12 +172,38 @@ describe("rule drafts", () => {
     expect(/^[a-z0-9-]{1,32}$/.test(nextRuleId([{ id: "r999999999" }]))).toBe(true)
   })
 
-  test("upsert replaces in place or appends", () => {
-    const changed = { ...rules[0]!, exit: "block" }
-    expect(upsertRule(rules, changed).map((r) => r.exit)).toEqual(["block", "wg"])
-    const added = { id: "r3", enabled: true, conditions: [], exit: "direct" }
-    expect(upsertRule(rules, added).map((r) => r.id)).toEqual(["r1", "r2", "r3"])
+  const base = { default: "direct", rules, version: 4, hits: {}, problems: {} }
+
+  test("a new rule is always appended with an id of its own", () => {
+    const draft = draftOf(undefined, "r1", "block")
+    draft.conditions = [{ kind: "domain", value: "Example.com", key: 0 }]
+    const saved = applyDraft(base, draft, true)
+    expect(saved.body.rules.slice(0, 2)).toEqual(rules)
+    expect(saved.body.rules[2]).toMatchObject({ id: "r3", exit: "block" })
+    expect(saved).toMatchObject({ index: 2, body: { version: 4, default: "direct" } })
   })
+
+  test("an edit replaces its rule in place and sends the version it started from", () => {
+    const saved = applyDraft(base, { ...draftOf(rules[0], "", ""), exit: "block" }, false)
+    expect(saved.body.rules.map((r) => [r.id, r.exit])).toEqual([
+      ["r1", "block"],
+      ["r2", "wg"],
+    ])
+    expect(saved).toMatchObject({ index: 0, body: { version: 4 } })
+  })
+
+  test("an edit of a rule that is gone adds it back", () => {
+    const saved = applyDraft({ ...base, rules: [rules[1]!], version: 5 }, draftOf(rules[0], "", ""), false)
+    expect(saved.body.rules.map((r) => r.id)).toEqual(["r2", "r1"])
+    expect(saved).toMatchObject({ index: 1, body: { version: 5 } })
+  })
+})
+
+test("a conflict says whether the edited rule still exists", () => {
+  expect(staleText({ rules }, "r1", false)).toContain("your version")
+  expect(staleText({ rules }, "r9", false)).toContain("add it back")
+  expect(staleText({ rules }, "", true)).toContain("your version")
+  expect(staleText(undefined, "r1", false)).toContain("your version")
 })
 
 describe("editor changes", () => {
@@ -215,6 +243,13 @@ describe("editor changes", () => {
 })
 
 describe("route test", () => {
+  test("a result belongs to one version of the rules and one link", () => {
+    const link = { view: "route" as const, device: "d1", app: "com.example.tv" }
+    expect(testStamp(1, link)).toBe(testStamp(1, { ...link }))
+    expect(testStamp(1, link)).not.toBe(testStamp(2, link))
+    expect(testStamp(1, link)).not.toBe(testStamp(1, { ...link, app: "com.example.bank" }))
+  })
+
   test("rule numbers and notes", () => {
     expect(testRuleNumber({ exit: "wg", wanted: "wg", index: 1, rule: "r2", source: "rule" })).toBe(2)
     expect(testRuleNumber({ exit: "direct", wanted: "direct", index: -1, source: "default" })).toBeNull()

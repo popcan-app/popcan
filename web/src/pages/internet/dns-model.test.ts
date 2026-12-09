@@ -6,15 +6,22 @@ import {
   canSaveCustom,
   customRows,
   customServers,
+  customMissing,
   dnsInput,
+  editAllow,
   listDescription,
+  listsPending,
   listsSummary,
   logDetail,
+  MAX_ALLOW,
   pagedDomains,
   parseAllowList,
+  protocolScope,
   resolverAddress,
+  resolverInUse,
   resolverName,
   resolverTags,
+  syncRows,
   validDomain,
   validServer,
   withDeviceResolver,
@@ -68,7 +75,57 @@ describe("resolvers", () => {
   })
 })
 
+const at = (resolver: string, devices: Record<string, string> = {}) => protocolScope({ resolver, devices })
+
+describe("the protocol", () => {
+  test("is offered only where the resolver follows it", () => {
+    expect(at("quad9")).toEqual({ applies: true, note: undefined })
+    expect(at("default").applies).toBe(false)
+    expect(at("default").note).toContain("server's network")
+    expect(at("custom").applies).toBe(false)
+    expect(at("custom").note).toContain("https://")
+  })
+
+  test("devices with their own resolver still follow it, and the note says only they do", () => {
+    const s = at("default", { d1: "quad9" })
+    expect(s.applies).toBe(true)
+    expect(s.note).toContain("only")
+    expect(at("custom", { d1: "default" }).applies).toBe(false)
+  })
+})
+
 describe("statistics", () => {
+  test("the resolver comes from the page's own settings", () => {
+    const list = [
+      { id: "default", name: "raw", servers: [] },
+      { id: "custom", name: "raw", servers: [] },
+      { id: "quad9", name: "Quad9", servers: ["192.0.2.9"] },
+    ]
+    expect(resolverInUse({ resolver: "quad9", custom: [] }, list)).toEqual({ name: "Quad9", address: "192.0.2.9" })
+    expect(resolverInUse({ resolver: "default", custom: [] }, list)).toEqual({ name: "Server default", address: "" })
+    expect(resolverInUse({ resolver: "custom", custom: ["192.0.2.1"] }, list)).toEqual({
+      name: "Custom",
+      address: "192.0.2.1",
+    })
+    expect(resolverInUse({ resolver: "gone", custom: [] }, list)).toEqual({ name: "gone", address: "" })
+  })
+
+  test("the rest of the domains has a name", () => {
+    const rows = pagedDomains({
+      averageMs: 0,
+      blocked: 0,
+      total: 1,
+      trend: [],
+      resolverName: "",
+      resolverAddress: "",
+      page: 1,
+      pageSize: 1,
+      domainsTotal: 1,
+      domains: [{ domain: "(other)", queries: 1, blocked: 0 }],
+    })
+    expect(rows[0]?.domain).toBe("Other domains")
+  })
+
   test("the server's page lands at its offset in a list as long as the total", () => {
     const rows = pagedDomains({
       averageMs: 1,
@@ -123,6 +180,15 @@ describe("block lists", () => {
     ).toEqual({ lists: 2, domains: 15 })
   })
 
+  test("a list in use without a download is pending until it arrives or fails", () => {
+    const list = { id: "ads", enabled: true, domains: 0, updatedAt: "0001-01-01T00:00:00Z" }
+    expect(listsPending([list])).toBe(true)
+    expect(listsPending([{ ...list, enabled: false }])).toBe(false)
+    expect(listsPending([{ ...list, error: "x" }])).toBe(false)
+    expect(listsPending([{ ...list, updatedAt: "2026-12-05T04:00:00Z" }])).toBe(false)
+    expect(listsPending([])).toBe(false)
+  })
+
   test("descriptions", () => {
     const now = new Date(2026, 11, 5, 12, 0).getTime()
     const today = new Date(2026, 11, 5, 4, 0).toISOString()
@@ -173,7 +239,43 @@ describe("custom servers", () => {
   })
 })
 
+const row = (key: number, value: string) => ({ key, value, touched: true })
+
+describe("custom server rows", () => {
+  test("the panel's own save keeps the rows, with the empty ones", () => {
+    const rows = [row(0, "192.0.2.1"), row(1, ""), row(2, "")]
+    expect(syncRows(rows, ["192.0.2.1"])).toBe(rows)
+  })
+
+  test("a change from outside replaces them", () => {
+    expect(syncRows([row(0, "192.0.2.1"), row(1, "")], ["192.0.2.7"]).map((r) => r.value)).toEqual(["192.0.2.7", ""])
+  })
+
+  test("clearing every server is a problem, untouched empty rows are not", () => {
+    expect(customMissing([row(0, ""), row(1, " ")])).toBe(true)
+    expect(customMissing([{ key: 0, value: "", touched: false }])).toBe(false)
+    expect(customMissing([row(0, ""), row(1, "192.0.2.1")])).toBe(false)
+  })
+})
+
+const text = (n: number) => Array.from({ length: n }, (_, i) => `d${i}.example`).join("\n")
+
 describe("always allow", () => {
+  test("a list over the limit is reported, not cut", () => {
+    expect(parseAllowList(text(MAX_ALLOW)).over).toBe(0)
+    expect(parseAllowList(text(MAX_ALLOW + 3)).over).toBe(3)
+  })
+
+  test("an edit keeps domains allowed while the dialog was open", () => {
+    const opened = ["a.example", "b.example"]
+    expect(editAllow([...opened, "new.example"], opened, ["b.example", "c.example"])).toEqual([
+      "b.example",
+      "new.example",
+      "c.example",
+    ])
+    expect(editAllow([], ["a.example"], ["a.example"])).toEqual([])
+  })
+
   test("domains are lowercased, deduplicated and checked", () => {
     expect(validDomain("*.Example.com")).toBe(true)
     expect(validDomain("a..example")).toBe(false)
@@ -183,6 +285,7 @@ describe("always allow", () => {
     expect(parseAllowList("Example.com\nexample.com, *.ads.example\n\n bad_domain ")).toEqual({
       domains: ["example.com", "*.ads.example"],
       invalid: ["bad_domain"],
+      over: 0,
     })
     expect(addAllow(["example.com"], "EXAMPLE.com")).toEqual(["example.com"])
     expect(addAllow(["example.com"], "ads.example")).toEqual(["example.com", "ads.example"])
@@ -193,7 +296,7 @@ describe("always allow", () => {
     const big = `${"a.".repeat(50_000)}!`
     const started = performance.now()
     expect(validDomain(big)).toBe(false)
-    expect(parseAllowList(Array.from({ length: 2000 }, (_, i) => `d${i}.example`).join("\n")).domains).toHaveLength(500)
+    expect(parseAllowList(Array.from({ length: 2000 }, (_, i) => `d${i}.example`).join("\n")).over).toBe(1500)
     expect(performance.now() - started).toBeLessThan(1000)
   })
 })

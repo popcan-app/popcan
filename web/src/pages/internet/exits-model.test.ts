@@ -3,11 +3,18 @@ import type { ExitView } from "../../api/api.gen"
 import {
   ago,
   appChoices,
+  appTrafficNote,
   applyErrorText,
+  blockedText,
   cardStatus,
   connectedCount,
   exitChoices,
+  firstVpn,
+  fitName,
   kindLabel,
+  MAX_CONFIG,
+  nameTooLong,
+  readConfig,
   reconnectLabel,
   reconnectOptions,
   reconnectValue,
@@ -64,6 +71,17 @@ describe("exit choices", () => {
     expect(appChoices([], "gone", "")[0]?.label).toBe("Same as everything else")
     expect(appChoices([], "gone", "").some((x) => x.id === "gone" && x.kind === "missing")).toBe(true)
   })
+
+  test("an app with its own choice never claims that choice is the default", () => {
+    expect(appChoices([], "block", "block")[0]?.label).toBe("Same as everything else")
+    expect(appChoices([{ id: "wg", name: "Home" }], "wg", "wg")[0]?.label).toBe("Same as everything else")
+    expect(appChoices([], "default", "block")[0]?.label).toBe("Same as everything else (Block)")
+  })
+
+  test("a new rule starts with a live VPN, never a removed one", () => {
+    expect(firstVpn([{ id: "wg", name: "Home" }])).toBe("wg")
+    expect(firstVpn([])).toBe("direct")
+  })
 })
 
 describe("VPN cards", () => {
@@ -71,16 +89,31 @@ describe("VPN cards", () => {
     expect(cardStatus(exit())).toBe("online")
     expect(cardStatus(exit({ state: "connecting" }))).toBe("connecting")
     expect(cardStatus(exit({ state: "down" }))).toBe("error")
-    expect(cardStatus(exit({ state: "off" }))).toBe("offline")
+    expect(cardStatus(exit({ enabled: false, state: "off" }))).toBe("offline")
     expect(cardStatus(exit({ enabled: false, state: "up" }))).toBe("offline")
+  })
+
+  test("an enabled exit is never shown as off", () => {
+    expect(cardStatus(exit({ state: "off" }))).toBe("connecting")
+    expect(cardStatus(exit({ state: "off", error: "setup" }))).toBe("error")
+    expect(statusText(exit({ state: "off", error: "setup" }))).not.toBe("Off")
+  })
+
+  test("every error of the pool has its own text", () => {
+    for (const error of ["handshake", "resolve", "bind", "setup", "probe"]) {
+      const text = statusText(exit({ state: "down", error }))
+      expect(text).not.toBe(`Down · ${error}`)
+      expect(text).not.toContain("internetp.")
+    }
+    expect(statusText(exit({ state: "down", error: "constructor" }))).toBe("Down · constructor")
   })
 
   test("status text shows latency, a probe and errors", () => {
     expect(statusText(exit())).toBe("Connected")
     expect(statusText(exit({ latencyMs: 12 }))).toBe("Connected · 12 ms")
-    expect(statusText(exit({ latencyMs: 12 }), 30)).toBe("Connected · 30 ms")
+    expect(statusText(exit({ latencyMs: 12 }), true)).toBe("Measuring the latency")
     expect(statusText(exit({ state: "down" }))).toBe("No handshake · check the endpoint")
-    expect(statusText(exit({ state: "down", error: "handshake" }))).toBe("Down · handshake")
+    expect(statusText(exit({ state: "down", error: "new-code" }))).toBe("Down · new-code")
     expect(statusText(exit({ enabled: false }))).toBe("Off")
     expect(statusText(exit({ state: "connecting" }))).toBe("Connecting")
   })
@@ -126,27 +159,26 @@ describe("VPN cards", () => {
 })
 
 describe("traffic today", () => {
-  test("names exits, keeps blocked connections and sorts by bytes", () => {
-    const items = trafficShare(
-      {
-        items: [
-          { exit: "block", bytes: 0, connections: 3 },
-          { exit: "direct", bytes: 500, connections: 9 },
-          { exit: "wg", bytes: 900, connections: 2 },
-          { exit: "gone", bytes: 10, connections: 1 },
-        ],
-        total: 1410,
-        measuredDirectOnlyForRouted: true,
-      },
-      [{ id: "wg", name: "Home" }],
-    )
+  test("names exits, counts blocked connections apart and sorts by bytes", () => {
+    const today = {
+      items: [
+        { exit: "block", bytes: 0, connections: 3 },
+        { exit: "direct", bytes: 500, connections: 9 },
+        { exit: "wg", bytes: 900, connections: 2 },
+        { exit: "gone", bytes: 10, connections: 1 },
+      ],
+      total: 1410,
+      measuredDirectOnlyForRouted: true,
+    }
+    const items = trafficShare(today, [{ id: "wg", name: "Home" }])
     expect(items.map((i) => [i.id, i.label, i.value, i.tone])).toEqual([
       ["wg", "Home", 900, "primary"],
       ["direct", "Direct", 500, "ok"],
       ["gone", "Removed VPN", 10, "agent"],
-      ["block", "Blocked", 0, "danger"],
     ])
-    expect(items[3]?.detail).toBe("3 connections blocked")
+    expect(blockedText(today)).toBe("3 connections blocked")
+    expect(blockedText({ ...today, items: [] })).toBeUndefined()
+    expect(blockedText(undefined)).toBeUndefined()
     expect(trafficShare(undefined, [])).toEqual([])
     expect(trafficTotal(undefined)).toBe("0 B")
     expect(trafficTotal({ items: [], total: 2048, measuredDirectOnlyForRouted: true })).toBe("2.0 KB")
@@ -177,5 +209,44 @@ describe("safety and apply status", () => {
     }
     expect(applyErrorText("net.apps.set:busy")).toBe("The device refused a network change (net.apps.set:busy).")
     expect(applyErrorText("")).toBe("")
+  })
+})
+
+describe("an app's traffic note", () => {
+  const steered = { exit: "wg", effective: "wg", steered: true }
+  test("the device's apply error wins over the dry run", () => {
+    expect(appTrafficNote(steered, { error: "sidecar" })).toEqual({ error: true, text: applyErrorText("sidecar") })
+    expect(appTrafficNote({ ...steered, steered: false }, { error: "unsupported" })?.error).toBe(true)
+  })
+
+  test("without an error routed apps hear about UDP and others nothing", () => {
+    expect(appTrafficNote(steered, { error: "" })).toMatchObject({ error: false })
+    expect(appTrafficNote(steered, { error: "" })?.text).toContain("UDP")
+    expect(appTrafficNote({ ...steered, steered: false }, { error: "" })).toBeUndefined()
+    expect(appTrafficNote(undefined, undefined)).toBeUndefined()
+  })
+})
+
+const file = (size: number, text: () => Promise<string>) => ({ size, text })
+
+const message = (e: Error) => e.message
+
+describe("importing", () => {
+  test("names are measured in the server's bytes", () => {
+    expect(nameTooLong("a".repeat(80))).toBe(false)
+    expect(nameTooLong("д".repeat(40))).toBe(false)
+    expect(nameTooLong("д".repeat(41))).toBe(true)
+    expect(nameTooLong(` ${"a".repeat(80)} `)).toBe(false)
+    expect(fitName("д".repeat(41))).toBe("д".repeat(40))
+    expect(fitName("🥫".repeat(30))).toBe("🥫".repeat(20))
+    expect(fitName("home")).toBe("home")
+  })
+
+  test("a config file that is too big or unreadable says so", async () => {
+    expect(await readConfig(file(3, () => Promise.resolve("abc")))).toBe("abc")
+    expect(await readConfig(file(MAX_CONFIG + 1, () => Promise.resolve("x"))).catch(message)).toContain("16 KB")
+    expect(await readConfig(file(3, () => Promise.reject(new Error("NotReadableError")))).catch(message)).toBe(
+      "The file can't be read",
+    )
   })
 })
