@@ -1,6 +1,41 @@
 import { expect, test } from "bun:test"
 import type { Skill, SkillRun } from "../api/api.gen"
-import { commitsOf, outputOf, problemsOf, runSummary, splitId, template, treeOf, validSlug } from "./skills-model"
+import { ApiError } from "../api/request"
+import { has } from "../i18n"
+import {
+  afterFailedSave,
+  afterSave,
+  capMessage,
+  changesOf,
+  commitsOf,
+  conflictsOf,
+  dropEdit,
+  dropSkill,
+  editFile,
+  editorText,
+  foldersOf,
+  keepMine,
+  languageOf,
+  mergeFiles,
+  newFileError,
+  newFilePath,
+  outputOf,
+  permissionsOf,
+  problemsIn,
+  problemsOf,
+  remoteError,
+  remoteProblem,
+  REVIEW_LINES,
+  reviewDiff,
+  reviewError,
+  runSummary,
+  splitId,
+  starterOf,
+  template,
+  treeOf,
+  validSlug,
+  type Edits,
+} from "./skills-model"
 
 const skill = (slug: string): Skill => ({
   slug,
@@ -28,13 +63,18 @@ test("tree lists only the open skill's files, folders first, dirty marked", () =
     [skill("weather"), skill("greenleaf")],
     "weather",
     ["index.ts", "fixtures/http.json", "a.test.ts"],
-    new Set(["weather/index.ts"]),
+    new Map([
+      ["weather/index.ts", "modified"],
+      ["weather/fixtures/http.json", "added"],
+    ]),
+    { "weather/index.ts": { text: "x", base: "y" }, "greenleaf/index.ts": { text: "x", base: "y" } },
   )
   expect(t.map((n) => n.id)).toEqual(["greenleaf", "weather"])
   expect(t[0]?.children).toEqual([])
   const kids = t[1]?.children ?? []
   expect(kids.map((n) => n.name)).toEqual(["fixtures", "a.test.ts", "index.ts"])
-  expect(kids[0]?.children?.[0]?.id).toBe("weather/fixtures/http.json")
+  expect(kids[0]?.children?.[0]).toMatchObject({ id: "weather/fixtures/http.json", status: "added" })
+  expect(t.map((n) => n.status)).toEqual(["modified", undefined])
   expect(kids[2]?.status).toBe("modified")
 })
 
@@ -74,24 +114,213 @@ test("runs and output", () => {
   expect(outputOf(undefined)).toEqual([])
 })
 
-test("problems from check errors and failed tests", () => {
-  const p = problemsOf(
-    "does not compile",
-    {
-      ranAt: 0,
-      treeHash: "t",
-      results: [
-        { name: "ok", ok: true, millis: 1 },
-        { name: "bad", ok: false, millis: 1, error: "nope" },
-      ],
-    },
-    "weather/index.ts",
-  )
-  expect(p.map((x) => x.severity)).toEqual(["error", "warning"])
-  expect(problemsOf(undefined, undefined, "x")).toEqual([])
+const files = [
+  { path: "index.ts", content: "one" },
+  { path: "lib/a.ts", content: "a\r\nb\r\n" },
+]
+
+const type = (edits: Edits, id: string, text: string, saved = files) =>
+  editFile(edits, id, text, saved.find((f) => `weather/${f.path}` === id)?.content)
+
+test("edits show as changes, going back to the saved text is no change", () => {
+  let e = type({}, "weather/index.ts", "two")
+  e = type(e, "weather/new/x.md", "")
+  e = type(e, "greenleaf/index.ts", "other skill")
+  expect(changesOf(e, "weather", files)).toEqual([
+    { path: "index.ts", status: "modified" },
+    { path: "new/x.md", status: "added" },
+  ])
+  expect(mergeFiles(files, e, "weather")).toEqual([
+    { path: "index.ts", content: "two" },
+    { path: "lib/a.ts", content: "a\r\nb\r\n" },
+    { path: "new/x.md", content: "" },
+  ])
+  expect(conflictsOf(e, "weather", files)).toEqual([])
+  expect(changesOf(type(e, "weather/index.ts", "one"), "weather", files)).toEqual([
+    { path: "new/x.md", status: "added" },
+  ])
+  expect(changesOf(type({}, "weather/lib/a.ts", editorText("a\r\nb\r\n")), "weather", files)).toEqual([])
+  expect(Object.keys(dropSkill(e, "weather"))).toEqual(["greenleaf/index.ts"])
 })
 
-test("commits", () => {
-  const c = commitsOf([{ hash: "abc", message: "m", author: "Owner", at: 5, pushed: true }], (at) => `t${at}`)
-  expect(c[0]).toMatchObject({ authorKind: "person", timeText: "t5" })
+test("text typed while a save is in flight stays an edit on top of what was saved", () => {
+  const before = type(type({}, "weather/index.ts", "two"), "greenleaf/index.ts", "mine")
+  const sent = mergeFiles(files, before, "weather")
+  const during = editFile(before, "weather/index.ts", "three", "one", true)
+  const after = afterSave(during, "weather", sent)
+  expect(after["weather/index.ts"]).toEqual({ text: "three", base: "two" })
+  expect(after["greenleaf/index.ts"]?.text).toBe("mine")
+  expect(conflictsOf(after, "weather", sent)).toEqual([])
+  expect(Object.keys(afterSave(before, "weather", sent))).toEqual(["greenleaf/index.ts"])
+})
+
+test("undoing to the old text while a save is in flight is not lost", () => {
+  const before = type({}, "weather/index.ts", "two")
+  const sent = mergeFiles(files, before, "weather")
+  const during = editFile(before, "weather/index.ts", "one", "one", true)
+  expect(changesOf(afterSave(during, "weather", sent), "weather", sent)).toEqual([
+    { path: "index.ts", status: "modified" },
+  ])
+  expect(afterFailedSave(during, "weather", files)).toEqual({})
+})
+
+test("a failed save keeps every edit", () => {
+  const e = type(type({}, "weather/index.ts", "two"), "greenleaf/index.ts", "mine")
+  expect(afterFailedSave(e, "weather", files)).toEqual(e)
+})
+
+test("a revert, a reject or another writer turns an edit into a conflict until the owner decides", () => {
+  const e = type(type({}, "weather/index.ts", "two"), "weather/lib/a.ts", "mine")
+  const reverted = [{ path: "index.ts", content: "zero" }]
+  expect(conflictsOf(e, "weather", reverted)).toEqual(["index.ts", "lib/a.ts"])
+  const typed = type(e, "weather/index.ts", "two!", reverted)
+  expect(conflictsOf(typed, "weather", reverted)).toContain("index.ts")
+  const kept = keepMine(typed, "weather/index.ts", "zero")
+  expect(conflictsOf(kept, "weather", reverted)).toEqual(["lib/a.ts"])
+  const done = dropEdit(kept, "weather/lib/a.ts")
+  expect(conflictsOf(done, "weather", reverted)).toEqual([])
+  expect(mergeFiles(reverted, done, "weather")).toEqual([{ path: "index.ts", content: "two!" }])
+  expect(keepMine({}, "weather/index.ts", "x")).toEqual({})
+})
+
+test("commit messages are capped without cutting a character", () => {
+  expect(capMessage("ok")).toBe("ok")
+  expect(Array.from(capMessage("😀".repeat(300)))).toHaveLength(200)
+})
+
+test("a new folder comes with a first file the server accepts", () => {
+  const taken = ["index.ts", "lib/a.ts"]
+  expect(newFilePath(" lib/parsers/ ", " b.ts ")).toBe("lib/parsers/b.ts")
+  expect(newFileError("lib", "b.ts", taken)).toBeUndefined()
+  for (const [folder, file] of [
+    ["", "a.ts"],
+    [".git", "a.ts"],
+    ["lib", ".keep"],
+    ["..", "a.ts"],
+    ["a//b", "a.ts"],
+    ["/a", "a.ts"],
+    ["a", ""],
+    ["a", "b/c.ts"],
+    ["a\\b", "c.ts"],
+    ["a".repeat(200), "c.ts"],
+  ] as const)
+    expect(newFileError(folder, file, taken)).toBe("name")
+  for (const [folder, file] of [
+    ["lib", "a.ts"],
+    ["index.ts", "a.ts"],
+  ] as const)
+    expect(newFileError(folder, file, taken)).toBe("taken")
+  expect(["a/x.ts", "a/x.json", "a/x.md"].map(starterOf)).toEqual(["export {}\n", "{}\n", ""])
+  expect(foldersOf("weather/lib/deep/a.ts")).toEqual(["weather/lib", "weather/lib/deep"])
+  expect(foldersOf("weather/index.ts")).toEqual([])
+})
+
+test("languages by extension", () => {
+  expect(["a.ts", "a.mjs", "a.json", "README.md", "x.txt", "ts"].map(languageOf)).toEqual([
+    "typescript",
+    "typescript",
+    "json",
+    "markdown",
+    "plain",
+    "plain",
+  ])
+})
+
+const problem = { id: "p1", file: "lib/a.ts", line: 2, column: 3, severity: "error" as const, message: "nope" }
+
+test("problems come from the error body and go stale with the text", () => {
+  expect(problemsIn({ detail: "x", problems: [problem, { id: 1 }, null] })).toEqual([problem])
+  for (const body of [undefined, null, "x", {}, { problems: "x" }]) expect(problemsIn(body)).toBeUndefined()
+  const s = skill("weather")
+  expect(problemsOf(s, { files, problems: [problem] }, [...files])).toEqual([{ ...problem, file: "weather/lib/a.ts" }])
+  const edited = mergeFiles(files, type({}, "weather/index.ts", "two"), "weather")
+  expect(problemsOf(s, { files, problems: [problem] }, edited)).toEqual([])
+  expect(problemsOf(undefined, undefined, [])).toEqual([])
+})
+
+test("failed tests are problems only for the version they ran on", () => {
+  const tests = {
+    ranAt: 0,
+    treeHash: "t",
+    results: [
+      { name: "lib/a.ts › ok", ok: true, millis: 1 },
+      { name: "lib/a.ts › bad", ok: false, millis: 1, error: "nope" },
+      { name: "gone.test.ts › bad", ok: false, millis: 1 },
+    ],
+  }
+  const got = problemsOf({ ...skill("weather"), tests }, undefined, files)
+  expect(got.map((p) => p.file)).toEqual(["weather/lib/a.ts", undefined])
+  expect(problemsOf({ ...skill("weather"), treeHash: "other", tests }, undefined, files)).toEqual([])
+})
+
+test("a review says when a file is not shown whole", () => {
+  const file = { path: "index.ts", status: "modified" as const, truncated: false }
+  const small = reviewDiff({ ...file, before: "a\nb", after: "a\nc" })
+  expect(small.lines.map((l) => l.kind)).toEqual(["context", "remove", "add"])
+  expect(small.partial).toBe(false)
+  expect(reviewDiff({ ...file, before: "", after: "", truncated: true }).partial).toBe(true)
+  expect(reviewDiff({ ...file, before: "", after: "x".repeat(4001) }).partial).toBe(true)
+  expect(reviewDiff({ ...file, before: "", after: "x\n".repeat(REVIEW_LINES + 1) }).partial).toBe(true)
+})
+
+test("every need the server knows has a readable label", async () => {
+  const go = await Bun.file(new URL("../../../internal/skills/skills.go", import.meta.url)).text()
+  const list = /var Needs = \[\]string\{([^}]*)\}/.exec(go)?.[1] ?? ""
+  const needs = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "")
+  expect(needs.length).toBeGreaterThan(10)
+  expect(needs.filter((n) => !has(`skillsp.need.${n}`))).toEqual([])
+  const p = permissionsOf(
+    { added: ["sms.send", "apps:*", "apps:com.example.a", "odd"], removed: ["kv"], unchanged: [] },
+    { added: ["*.example.com"], removed: [], unchanged: ["api.example.com"] },
+  )
+  expect(p.added.map((x) => x.label)).toEqual([
+    "Send text messages",
+    "Open and stop any app",
+    "Open and stop com.example.a",
+    "odd",
+    "Connect to any subdomain of example.com",
+  ])
+  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, false, false])
+  expect(p.removed.map((x) => x.id)).toEqual(["need:kv"])
+  expect(p.unchanged.map((x) => x.label)).toEqual(["Connect to api.example.com"])
+})
+
+test("each mirror failure has its own text", () => {
+  const cases = [
+    [409, "rejected: the remote branch has commits", "rejected"],
+    [409, "hostKeyChanged: differs", "hostKeyChanged"],
+    [502, "auth: refused", "auth"],
+    [502, "notFound: none", "notFound"],
+    [502, "unreachable: no", "unreachable"],
+    [502, "failed: the push failed", "failed"],
+    [504, "timeout: slow", "timeout"],
+    [409, "no remote is configured", "notConfigured"],
+    [409, "the skills repository has no commits yet", "noCommits"],
+    [422, "skills: invalid skill: remote url must use ssh", "invalidUrl"],
+    [422, "skills: invalid skill: branch name", "invalidBranch"],
+    [503, "the Stash is unavailable", "stash"],
+    [500, "boom", "unknown"],
+  ] as const
+  const texts = new Set<string>()
+  for (const [status, detail, want] of cases) {
+    expect(remoteProblem(status, detail)).toBe(want)
+    expect(has(`skillsp.remote.error.${want}`)).toBe(true)
+    texts.add(remoteError(new ApiError(status, detail)))
+  }
+  expect(texts.size).toBe(cases.length)
+})
+
+test("a review conflict reads as a changed skill", () => {
+  expect(reviewError(new ApiError(409, "x"))).toContain("changed")
+  expect(reviewError(new ApiError(500, "boom"))).toBe("boom")
+})
+
+test("commits show as not pushed only when a mirror exists", () => {
+  const list = [{ hash: "abc", message: "m", author: "Owner", at: 5, pushed: false }]
+  expect(commitsOf(list, (at) => `t${at}`)[0]).toMatchObject({
+    authorKind: "person",
+    timeText: "t5",
+    pushed: undefined,
+  })
+  expect(commitsOf(list, String, true)[0]?.pushed).toBe(false)
 })

@@ -1,8 +1,10 @@
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly body: unknown
+  constructor(status: number, message: string, body?: unknown) {
     super(message)
     this.status = status
+    this.body = body
   }
 }
 
@@ -37,13 +39,14 @@ export async function request<T>(
   })
   if (!res.ok) {
     let detail = res.statusText
+    let problem: { detail?: string } | null | undefined
     try {
-      const j = (await res.json()) as { detail?: string }
-      if (j.detail) detail = j.detail
+      problem = (await res.json()) as { detail?: string } | null
+      if (problem?.detail) detail = problem.detail
     } catch {
       // the body was not JSON
     }
-    throw new ApiError(res.status, detail)
+    throw new ApiError(res.status, detail, problem)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
