@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,6 +13,15 @@ import (
 	"github.com/popcan-app/popcan/internal/api/peersapi"
 	"github.com/popcan-app/popcan/internal/peers"
 )
+
+var stale atomic.Bool
+
+func window(context.Context) time.Duration {
+	if stale.Load() {
+		return 0
+	}
+	return time.Hour
+}
 
 func env(t *testing.T, name string) (*apitest.Env, *peers.Service) {
 	t.Helper()
@@ -24,7 +34,7 @@ func env(t *testing.T, name string) (*apitest.Env, *peers.Service) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	peersapi.Register(e.API, p)
+	peersapi.Register(e.API, p, peersapi.Auth{SignIns: e.Auth, Window: window})
 	e.Start()
 	e.Owner()
 	return e, p
@@ -90,5 +100,46 @@ func TestJoinOverAPI(t *testing.T) {
 	}
 	if c, _ := je.Do(http.MethodGet, "/api/v1/servers/join/abc", ""); c != 404 {
 		t.Fatalf("unknown attempt %d", c)
+	}
+}
+
+func TestJoinNeedsTheOwnersRecentSignIn(t *testing.T) {
+	me, mp := env(t, "Home")
+	c, b := me.Do(http.MethodPost, "/api/v1/servers/tokens", "")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	var tok peers.Token
+	_ = json.Unmarshal([]byte(b), &tok)
+	join, _ := json.Marshal(map[string]string{"token": tok.Text, "address": mp.Addr().String()})
+	ops := []struct{ method, path, body string }{
+		{http.MethodPost, "/api/v1/servers/tokens", ""},
+		{http.MethodPost, "/api/v1/servers/join", string(join)},
+		{http.MethodPost, "/api/v1/servers/pending/abc", `{"accept":true,"fingerprint":"x"}`},
+	}
+	owner := me.Token
+	_, scoped, err := me.Auth.CreateAPIToken(t.Context(), "agent", []string{"servers.write", "servers.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	me.Token = scoped
+	for _, op := range ops {
+		if c, b := me.Do(op.method, op.path, op.body); c != http.StatusForbidden {
+			t.Fatalf("token %s %s: %d %s", op.method, op.path, c, b)
+		}
+	}
+	if c, _ := me.Do(http.MethodGet, "/api/v1/servers", ""); c != 200 {
+		t.Fatalf("token list %d", c)
+	}
+	me.Token = owner
+	stale.Store(true)
+	defer stale.Store(false)
+	for _, op := range ops {
+		if c, b := me.Do(op.method, op.path, op.body); c != http.StatusPreconditionRequired {
+			t.Fatalf("stale %s %s: %d %s", op.method, op.path, c, b)
+		}
+	}
+	if c, _ := me.Do(http.MethodDelete, "/api/v1/servers/tokens/"+tok.ID, ""); c != 204 {
+		t.Fatalf("revoke with a stale session %d", c)
 	}
 }

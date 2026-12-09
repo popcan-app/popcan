@@ -41,6 +41,9 @@ var (
 	ErrState    = errors.New("peers: wrong state")
 	ErrRelayOff = errors.New("peers: the token needs the relay, which is off on this server")
 	ErrCodes    = errors.New("peers: the confirmed codes are not the ones of this join")
+	ErrRole     = errors.New("peers: a server has at most one main server, and a main server joins no other")
+	ErrExpired  = errors.New("peers: the sync token expired before the approval")
+	ErrGone     = errors.New("peers: the joining server left before the approval")
 )
 
 type Server struct {
@@ -66,6 +69,8 @@ type Pending struct {
 	Fingerprint string    `json:"fingerprint"`
 	Since       time.Time `json:"since"`
 	decide      chan bool
+	result      chan error
+	done        chan struct{}
 }
 
 type Attempt struct {
@@ -98,9 +103,10 @@ type Service struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 
-	doorMu  sync.Mutex
-	ln      net.Listener
-	relayLn net.Listener
+	doorMu   sync.Mutex
+	rosterMu sync.Mutex
+	ln       net.Listener
+	relayLn  net.Listener
 
 	mu       sync.Mutex
 	relay    Relay
@@ -198,6 +204,54 @@ func (s *Service) Remove(ctx context.Context, serverID string) error {
 	return nil
 }
 
+func (s *Service) roles(ctx context.Context) (main ed25519.PublicKey, members int, err error) {
+	rows, err := s.q.ListServers(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, r := range rows {
+		if r.Role == RoleMain {
+			main = r.PublicKey
+		} else {
+			members++
+		}
+	}
+	return main, members, nil
+}
+
+func (s *Service) canAdmit(ctx context.Context, joiner ed25519.PublicKey) error {
+	main, _, err := s.roles(ctx)
+	if err != nil {
+		return err
+	}
+	if main != nil || joiner.Equal(s.PublicKey()) {
+		return ErrRole
+	}
+	return nil
+}
+
+func (s *Service) canJoin(ctx context.Context, target ed25519.PublicKey) error {
+	main, members, err := s.roles(ctx)
+	if err != nil {
+		return err
+	}
+	if members > 0 || main != nil && !main.Equal(target) {
+		return ErrRole
+	}
+	return nil
+}
+
+func (s *Service) putServer(ctx context.Context, p db.PutServerParams) error {
+	n, err := s.q.PutServer(ctx, p)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrRole
+	}
+	return nil
+}
+
 type Token struct {
 	ID        string    `json:"id"`
 	Text      string    `json:"text"`
@@ -224,6 +278,11 @@ func (s *Service) hints(ctx context.Context) []join.Hint {
 }
 
 func (s *Service) NewToken(ctx context.Context) (Token, error) {
+	if main, _, err := s.roles(ctx); err != nil {
+		return Token{}, err
+	} else if main != nil {
+		return Token{}, ErrRole
+	}
 	s.doorMu.Lock()
 	defer s.doorMu.Unlock()
 	if err := s.open(ctx); err != nil {
@@ -333,12 +392,17 @@ func (s *Service) serve(c net.Conn, jk ed25519.PublicKey, address string) {
 		refuse(err)
 		return
 	}
+	if err := s.canAdmit(context.Background(), jk); err != nil {
+		refuse(err)
+		return
+	}
 	server, _ := id.EncodeID(jk)
 	tokenID := ms.TokenID().String()
 	h := sha256.Sum256(append([]byte(tokenID+sas.Fingerprint()), jk...))
 	p := &Pending{
 		ID: hex.EncodeToString(h[:8]), Name: ms.JoinerName(), Server: server,
 		Emoji: emojiOf(sas), Fingerprint: sas.Fingerprint(), Since: s.opt.Now(), decide: make(chan bool, 1),
+		result: make(chan error, 1), done: make(chan struct{}),
 	}
 	s.mu.Lock()
 	s.pending[p.ID] = p
@@ -347,6 +411,7 @@ func (s *Service) serve(c net.Conn, jk ed25519.PublicKey, address string) {
 		s.mu.Lock()
 		delete(s.pending, p.ID)
 		s.mu.Unlock()
+		close(p.done)
 		s.Sweep()
 	}()
 	_ = c.SetDeadline(s.opt.Now().Add(decisionWait + handshakeLimit))
@@ -373,27 +438,45 @@ func (s *Service) serve(c net.Conn, jk ed25519.PublicKey, address string) {
 		if msg, e := ms.Reject(join.ReasonDeclined); e == nil {
 			_ = writeMsg(c, msg)
 		}
+		p.result <- nil
 		return
 	}
-	ctx := context.Background()
-	epoch, err := s.q.MaxServerEpoch(ctx)
-	if err != nil {
-		return
-	}
-	epoch++
-	name := s.name(ctx)
-	msg, err := ms.Accept(epoch, name, s.opt.Now())
+	msg, epoch, err := s.admit(ms, jk, p.Name, address, tokenID)
 	if err != nil {
 		refuse(err)
+		if errors.Is(err, join.ErrExpired) {
+			err = ErrExpired
+		}
+		p.result <- err
 		return
 	}
-	s.spend(tokenID)
-	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: jk, Name: p.Name, Role: RoleMember, Epoch: epoch, Address: address, AddedAt: s.opt.Now().Unix()}); err != nil {
-		return
-	}
+	p.result <- nil
 	_ = writeMsg(c, msg)
 	s.opt.Log.Info("server joined", "server", id.Short(server), "epoch", epoch)
 	s.notify()
+}
+
+func (s *Service) admit(ms *join.MainSession, jk ed25519.PublicKey, name, address, tokenID string) ([]byte, int64, error) {
+	ctx := context.Background()
+	s.rosterMu.Lock()
+	defer s.rosterMu.Unlock()
+	if err := s.canAdmit(ctx, jk); err != nil {
+		return nil, 0, err
+	}
+	epoch, err := s.q.MaxServerEpoch(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	epoch++
+	msg, err := ms.Accept(epoch, s.name(ctx), s.opt.Now())
+	if err != nil {
+		return nil, 0, err
+	}
+	s.spend(tokenID)
+	if err := s.putServer(ctx, db.PutServerParams{PublicKey: jk, Name: name, Role: RoleMember, Epoch: epoch, Address: address, AddedAt: s.opt.Now().Unix()}); err != nil {
+		return nil, 0, err
+	}
+	return msg, epoch, nil
 }
 
 func (s *Service) name(ctx context.Context) string {
@@ -418,7 +501,7 @@ func (s *Service) Pending() []Pending {
 	return out
 }
 
-func (s *Service) Decide(pendingID string, accept bool, fingerprint string) error {
+func (s *Service) Decide(ctx context.Context, pendingID string, accept bool, fingerprint string) error {
 	s.mu.Lock()
 	p, ok := s.pending[pendingID]
 	s.mu.Unlock()
@@ -430,9 +513,21 @@ func (s *Service) Decide(pendingID string, accept bool, fingerprint string) erro
 	}
 	select {
 	case p.decide <- accept:
-		return nil
 	default:
 		return ErrState
+	}
+	select {
+	case err := <-p.result:
+		return err
+	case <-p.done:
+		select {
+		case err := <-p.result:
+			return err
+		default:
+			return ErrGone
+		}
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -443,6 +538,9 @@ func (s *Service) Join(ctx context.Context, text, address string) (Attempt, erro
 	}
 	ways, err := s.ways(ctx, t, address)
 	if err != nil {
+		return Attempt{}, err
+	}
+	if err := s.canJoin(ctx, t.Main); err != nil {
 		return Attempt{}, err
 	}
 	main, _ := id.EncodeID(t.Main)
@@ -535,12 +633,25 @@ func (s *Service) run(ctx context.Context, a *Attempt, t join.Token, ways []way,
 		fail(rejectReason(err))
 		return
 	}
-	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: t.Main, Name: res.MainName, Role: RoleMain, Epoch: res.Epoch, Address: address, AddedAt: s.opt.Now().Unix()}); err != nil {
-		fail("storage")
+	if err := s.storeMain(ctx, t.Main, res, address); err != nil {
+		if errors.Is(err, ErrRole) {
+			fail("role")
+		} else {
+			fail("storage")
+		}
 		return
 	}
 	s.update(a, func(a *Attempt) { a.State, a.MainName = "joined", res.MainName })
 	s.notify()
+}
+
+func (s *Service) storeMain(ctx context.Context, main ed25519.PublicKey, res join.Accepted, address string) error {
+	s.rosterMu.Lock()
+	defer s.rosterMu.Unlock()
+	if err := s.canJoin(ctx, main); err != nil {
+		return err
+	}
+	return s.putServer(ctx, db.PutServerParams{PublicKey: main, Name: res.MainName, Role: RoleMain, Epoch: res.Epoch, Address: address, AddedAt: s.opt.Now().Unix()})
 }
 
 func rejectReason(err error) string {

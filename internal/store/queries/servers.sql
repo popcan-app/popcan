@@ -7,9 +7,10 @@ INSERT INTO endpoint (id, seed, created_at) VALUES (1, ?, ?) ON CONFLICT (id) DO
 -- name: ListServers :many
 SELECT * FROM servers ORDER BY added_at, name;
 
--- name: PutServer :exec
+-- name: PutServer :execrows
 INSERT INTO servers (public_key, name, role, epoch, address, added_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (public_key) DO UPDATE SET name = excluded.name, role = excluded.role, epoch = excluded.epoch, address = excluded.address;
+ON CONFLICT (public_key) DO UPDATE SET name = excluded.name, epoch = excluded.epoch, address = excluded.address
+WHERE servers.role = excluded.role;
 
 -- name: DeleteServer :execrows
 DELETE FROM servers WHERE public_key = ?;

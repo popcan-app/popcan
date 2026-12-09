@@ -91,9 +91,10 @@ func (q *Queries) PutEndpoint(ctx context.Context, arg PutEndpointParams) error 
 	return err
 }
 
-const putServer = `-- name: PutServer :exec
+const putServer = `-- name: PutServer :execrows
 INSERT INTO servers (public_key, name, role, epoch, address, added_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (public_key) DO UPDATE SET name = excluded.name, role = excluded.role, epoch = excluded.epoch, address = excluded.address
+ON CONFLICT (public_key) DO UPDATE SET name = excluded.name, epoch = excluded.epoch, address = excluded.address
+WHERE servers.role = excluded.role
 `
 
 type PutServerParams struct {
@@ -105,8 +106,8 @@ type PutServerParams struct {
 	AddedAt   int64
 }
 
-func (q *Queries) PutServer(ctx context.Context, arg PutServerParams) error {
-	_, err := q.db.ExecContext(ctx, putServer,
+func (q *Queries) PutServer(ctx context.Context, arg PutServerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, putServer,
 		arg.PublicKey,
 		arg.Name,
 		arg.Role,
@@ -114,5 +115,8 @@ func (q *Queries) PutServer(ctx context.Context, arg PutServerParams) error {
 		arg.Address,
 		arg.AddedAt,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

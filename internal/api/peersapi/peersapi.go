@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -26,7 +27,31 @@ func notFound(err error, what string) error {
 	return api.Err(err)
 }
 
-func Register(s *api.Server, p *peers.Service) {
+type Auth struct {
+	SignIns api.SignIns
+	Window  func(context.Context) time.Duration
+	Now     func() time.Time
+}
+
+func (a Auth) recent(ctx context.Context) error {
+	if a.SignIns == nil || a.Window == nil {
+		return huma.Error403Forbidden("only the owner's own session can do this")
+	}
+	now := time.Now
+	if a.Now != nil {
+		now = a.Now
+	}
+	return api.RecentOwner(ctx, a.SignIns, a.Window(ctx), now())
+}
+
+func roleErr(err error) error {
+	if errors.Is(err, peers.ErrRole) {
+		return huma.Error409Conflict("a server has at most one main server, and a main server joins no other")
+	}
+	return err
+}
+
+func Register(s *api.Server, p *peers.Service, auth Auth) {
 	tags := []string{"Servers"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-list", Method: http.MethodGet, Path: "/api/v1/servers", Summary: "This server's id and the servers joined with it", Tags: tags}, "servers.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body Self }, error) {
@@ -45,9 +70,15 @@ func Register(s *api.Server, p *peers.Service) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-token-create", Method: http.MethodPost, Path: "/api/v1/servers/tokens", Summary: "Show a sync token another server can join with", Tags: tags}, "servers.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body peers.Token }, error) {
+			if err := auth.recent(ctx); err != nil {
+				return nil, err
+			}
 			t, err := p.NewToken(ctx)
 			if errors.Is(err, join.ErrFull) {
 				return nil, huma.Error409Conflict("too many live sync tokens")
+			}
+			if errors.Is(err, peers.ErrRole) {
+				return nil, roleErr(err)
 			}
 			if err != nil {
 				return nil, api.Err(err)
@@ -66,7 +97,7 @@ func Register(s *api.Server, p *peers.Service) {
 			return &struct{ Body []peers.Pending }{Body: p.Pending()}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "join-decide", Method: http.MethodPost, Path: "/api/v1/servers/pending/{id}", Summary: "Approve or decline a joining server", Tags: tags}, "servers.write"),
-		func(_ context.Context, in *struct {
+		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"16"`
 			Body struct {
 				Accept      bool   `json:"accept"`
@@ -74,7 +105,18 @@ func Register(s *api.Server, p *peers.Service) {
 			}
 		},
 		) (*struct{}, error) {
-			err := p.Decide(in.ID, in.Body.Accept, in.Body.Fingerprint)
+			if err := auth.recent(ctx); err != nil {
+				return nil, err
+			}
+			err := p.Decide(ctx, in.ID, in.Body.Accept, in.Body.Fingerprint)
+			switch {
+			case errors.Is(err, peers.ErrExpired):
+				return nil, huma.Error409Conflict("the sync token expired; show a new one")
+			case errors.Is(err, peers.ErrGone):
+				return nil, huma.Error409Conflict("the other server stopped waiting")
+			case errors.Is(err, peers.ErrRole):
+				return nil, roleErr(err)
+			}
 			if errors.Is(err, peers.ErrCodes) {
 				return nil, huma.Error409Conflict("the codes are not the ones of this join")
 			}
@@ -91,12 +133,17 @@ func Register(s *api.Server, p *peers.Service) {
 			}
 		},
 		) (*struct{ Body peers.Attempt }, error) {
+			if err := auth.recent(ctx); err != nil {
+				return nil, err
+			}
 			a, err := p.Join(ctx, in.Body.Token, in.Body.Address)
 			switch {
 			case errors.Is(err, join.ErrToken), errors.Is(err, peers.ErrNoRoute), errors.Is(err, peers.ErrRelayOff):
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			case errors.Is(err, peers.ErrState):
 				return nil, huma.Error429TooManyRequests("too many join attempts")
+			case errors.Is(err, peers.ErrRole):
+				return nil, roleErr(err)
 			case err != nil:
 				return nil, api.Err(err)
 			}

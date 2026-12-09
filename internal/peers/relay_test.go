@@ -141,11 +141,11 @@ func TestJoinOverRelay(t *testing.T) {
 		t.Fatal("different codes")
 	}
 	for _, wrong := range []string{"", "0000-0000", strings.ToLower(p.Fingerprint) + " "} {
-		if err := main.Decide(p.ID, true, wrong); !errors.Is(err, ErrCodes) {
+		if err := main.Decide(context.Background(), p.ID, true, wrong); !errors.Is(err, ErrCodes) {
 			t.Fatalf("approved with %q: %v", wrong, err)
 		}
 	}
-	if err := main.Decide(p.ID, true, p.Fingerprint); err != nil {
+	if err := main.Decide(context.Background(), p.ID, true, p.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, member, a.ID, "joined")

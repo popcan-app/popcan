@@ -80,7 +80,7 @@ func TestJoinAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := main.Decide("nope", true, ""); !errors.Is(err, ErrNotFound) {
+	if err := main.Decide(ctx, "nope", true, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	cmp := waitState(t, member, a.ID, "compare", "failed")
@@ -91,7 +91,7 @@ func TestJoinAccepted(t *testing.T) {
 	if p.Name != "Office" || p.Server != member.ID() {
 		t.Fatalf("pending %+v", p)
 	}
-	if err := main.Decide(p.ID, true, p.Fingerprint); err != nil {
+	if err := main.Decide(ctx, p.ID, true, p.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
 	done := waitState(t, member, a.ID, "joined", "failed")
@@ -126,7 +126,7 @@ func TestJoinDeclinedKeepsToken(t *testing.T) {
 	a, _ := member.Join(ctx, tok.Text, main.Addr().String())
 	waitState(t, member, a.ID, "compare")
 	p := waitPending(t, main)
-	_ = main.Decide(p.ID, false, "")
+	_ = main.Decide(ctx, p.ID, false, "")
 	if f := waitState(t, member, a.ID, "failed", "joined"); f.Reason != "declined" {
 		t.Fatalf("%+v", f)
 	}
@@ -168,7 +168,7 @@ func TestJoinInputErrors(t *testing.T) {
 	if _, err := s.Join(ctx, tok.Text, ""); !errors.Is(err, ErrNoRoute) {
 		t.Fatalf("no route: %v", err)
 	}
-	if s.Decide("nope", true, "") == nil || s.RevokeToken("zz") == nil {
+	if s.Decide(ctx, "nope", true, "") == nil || s.RevokeToken("zz") == nil {
 		t.Fatal("unknown ids accepted")
 	}
 	if _, err := s.Attempt("nope"); !errors.Is(err, ErrNotFound) {

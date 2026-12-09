@@ -35,7 +35,9 @@ func (a *App) wireLink(ctx context.Context) error {
 		Listen: func() (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh) },
 		Log:    a.Log,
 	})
-	peersapi.Register(a.API, p)
+	peersapi.Register(a.API, p, peersapi.Auth{SignIns: a.Auth, Window: func(ctx context.Context) time.Duration {
+		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
+	}})
 	stop := make(chan struct{})
 	go func() {
 		t := time.NewTicker(30 * time.Second)

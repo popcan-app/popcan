@@ -8,8 +8,15 @@ authenticates both keys and the session code is the same for both transports:
   key.
 
 The main server listens only while a sync token or a pending join is live. The owner compares four emoji and the
-fingerprint and approves on the main server; `Decide` accepts only with that fingerprint. Both rosters live in the
-`servers` table, and `OnChange` tells `mesh` when they change.
+fingerprint and approves on the main server; `Decide` accepts only with that fingerprint. `Decide` returns once the
+join is stored and the accept is on its way, or with the reason it was not: `ErrExpired` (the token ran out while the
+owner compared), `ErrGone` (the joiner stopped waiting), `ErrRole`. Both rosters live in the `servers` table, and
+`OnChange` tells `mesh` when they change.
+
+Roles: a server has at most one main server, and a server with members joins no other. `NewToken` refuses on a server
+that has a main server; `Join` refuses a second main server and refuses on a server with members; the main server
+checks again before it accepts and the joiner before it stores, under one lock. `PutServer` never changes the role of
+a known server, so a join cannot turn a main server into a member or back.
 
 `EndpointKey` returns a copy of the endpoint key for `link/iroh`, so the iroh endpoint ID is the key servers pair with.
 
