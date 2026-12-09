@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -17,8 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"golang.org/x/crypto/ssh"
@@ -60,6 +57,8 @@ var (
 	ErrRemoteTimeout       = errors.New("skills: the push timed out")
 	ErrRemoteUnreachable   = errors.New("skills: the remote could not be reached")
 	ErrRemoteFailed        = errors.New("skills: the push failed")
+	ErrRemoteChanged       = errors.New("skills: the remote was changed during the push")
+	ErrPushRunning         = errors.New("skills: a push is already running")
 	ErrSecretsUnavailable  = errors.New("skills: the secret store is unavailable")
 )
 
@@ -232,47 +231,6 @@ func GenerateDeployKey(r io.Reader) (private, authorized string, err error) {
 	return string(pem.EncodeToMemory(block)), line, nil
 }
 
-type HostKeyFunc func(key ssh.PublicKey) error
-
-type Transport interface {
-	Prepare(t Target, privateKey []byte, hostKey HostKeyFunc) (endpoint string, auth transport.AuthMethod, err error)
-}
-
-type SSHTransport struct {
-	Timeout time.Duration
-}
-
-func (s SSHTransport) Prepare(t Target, privateKey []byte, hostKey HostKeyFunc) (string, transport.AuthMethod, error) {
-	signer, err := ssh.ParsePrivateKey(privateKey)
-	if err != nil {
-		return "", nil, ErrStorage
-	}
-	timeout := s.Timeout
-	if timeout <= 0 {
-		timeout = PushTimeout
-	}
-	return t.Endpoint(), &sshAuth{user: t.User, signer: signer, hostKey: hostKey, timeout: timeout}, nil
-}
-
-type sshAuth struct {
-	user    string
-	signer  ssh.Signer
-	hostKey HostKeyFunc
-	timeout time.Duration
-}
-
-func (a *sshAuth) Name() string   { return "popcan-deploy-key" }
-func (a *sshAuth) String() string { return "popcan-deploy-key" }
-
-func (a *sshAuth) ClientConfig() (*ssh.ClientConfig, error) {
-	return &ssh.ClientConfig{
-		User:            a.user,
-		Auth:            []ssh.AuthMethod{ssh.PublicKeys(a.signer)},
-		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error { return a.hostKey(k) },
-		Timeout:         a.timeout,
-	}, nil
-}
-
 type RemoteState struct {
 	Configured         bool   `json:"configured"`
 	URL                string `json:"url"`
@@ -305,6 +263,7 @@ type RemoteOptions struct {
 
 type Remote struct {
 	mu        sync.Mutex
+	active    *pushRun
 	repo      *Repo
 	q         *db.Queries
 	secrets   secrets.Store
@@ -377,20 +336,16 @@ func secretErr(err error) error {
 	return ErrStorage
 }
 
-func (rm *Remote) sealKey(ctx context.Context, id string) (string, string, error) {
+func (rm *Remote) sealKey(ctx context.Context) (string, string, error) {
 	priv, pub, err := GenerateDeployKey(rm.rand)
 	if err != nil {
 		return "", "", err
 	}
-	sec := secrets.Secret{Kind: secrets.KindKey, Name: deployKeyName, Value: priv, Note: "Used by Popcan to push the skills repository to its git mirror", Private: true}
-	newID, err := rm.secrets.Put(ctx, id, sec)
-	if errors.Is(err, secrets.ErrNotFound) && id != "" {
-		newID, err = rm.secrets.Put(ctx, "", sec)
-	}
+	id, err := rm.secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: deployKeyName, Value: priv, Note: "Used by Popcan to push the skills repository to its git mirror", Private: true})
 	if err != nil {
 		return "", "", secretErr(err)
 	}
-	return newID, pub, nil
+	return id, pub, nil
 }
 
 func (rm *Remote) Configure(ctx context.Context, rawURL, branch string) (RemoteState, error) {
@@ -409,9 +364,10 @@ func (rm *Remote) Configure(ctx context.Context, rawURL, branch string) (RemoteS
 	if err != nil {
 		return RemoteState{}, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	created := ""
 	if !ok {
-		id, pub, err := rm.sealKey(ctx, "")
+		id, pub, err := rm.sealKey(ctx)
 		if err != nil {
 			return RemoteState{}, err
 		}
@@ -421,7 +377,8 @@ func (rm *Remote) Configure(ctx context.Context, rawURL, branch string) (RemoteS
 	if row.Url != rawURL {
 		row.HostKey = ""
 	}
-	if row.Url != rawURL || row.Branch != branch {
+	moved := row.Url != rawURL || row.Branch != branch
+	if moved {
 		row.LastPushed, row.LastPushedAt, row.LastError = "", 0, ""
 	}
 	row.Url, row.Branch = rawURL, branch
@@ -430,6 +387,9 @@ func (rm *Remote) Configure(ctx context.Context, rawURL, branch string) (RemoteS
 			_ = rm.secrets.Delete(ctx, created)
 		}
 		return RemoteState{}, err
+	}
+	if moved {
+		rm.supersede()
 	}
 	return rm.state(ctx)
 }
@@ -452,9 +412,11 @@ func (rm *Remote) Delete(ctx context.Context) error {
 	if err != nil || !ok {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx)
 	if err := rm.q.DeleteSkillRemote(ctx); err != nil {
 		return ErrStorage
 	}
+	rm.supersede()
 	_ = rm.secrets.Delete(ctx, row.SecretID)
 	return nil
 }
@@ -469,17 +431,22 @@ func (rm *Remote) RotateKey(ctx context.Context) (RemoteState, error) {
 	if !ok {
 		return RemoteState{}, ErrRemoteNotConfigured
 	}
-	id, pub, err := rm.sealKey(ctx, row.SecretID)
+	ctx = context.WithoutCancel(ctx)
+	id, pub, err := rm.sealKey(ctx)
 	if err != nil {
 		return RemoteState{}, err
 	}
+	old := row.SecretID
 	row.SecretID, row.PublicKey = id, pub
 	if row.LastError == PushErrAuth {
 		row.LastError = ""
 	}
 	if err := rm.put(ctx, row); err != nil {
+		_ = rm.secrets.Delete(ctx, id)
 		return RemoteState{}, err
 	}
+	rm.supersede()
+	_ = rm.secrets.Delete(ctx, old)
 	return rm.state(ctx)
 }
 
@@ -500,112 +467,89 @@ func (rm *Remote) ResetHostKey(ctx context.Context) (RemoteState, error) {
 	if err := rm.put(ctx, row); err != nil {
 		return RemoteState{}, err
 	}
+	rm.supersede()
 	return rm.state(ctx)
 }
 
-func (rm *Remote) Push(ctx context.Context) (RemoteState, error) {
+type pushJob struct {
+	row    db.SkillRemote
+	target Target
+	key    []byte
+	head   plumbing.Hash
+	run    *pushRun
+}
+
+func (rm *Remote) startPush(ctx context.Context, cancel context.CancelFunc) (pushJob, error) {
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
+	if rm.active != nil {
+		return pushJob{}, ErrPushRunning
+	}
 	row, ok, err := rm.row(ctx)
 	if err != nil {
-		return RemoteState{}, err
+		return pushJob{}, err
 	}
 	if !ok {
-		return RemoteState{}, ErrRemoteNotConfigured
+		return pushJob{}, ErrRemoteNotConfigured
 	}
 	target, err := ParseRemoteURL(row.Url)
 	if err != nil {
-		return RemoteState{}, err
+		return pushJob{}, err
 	}
 	if !ValidBranch(row.Branch) {
-		return RemoteState{}, fmt.Errorf("%w: branch name", ErrInvalid)
+		return pushJob{}, fmt.Errorf("%w: branch name", ErrInvalid)
+	}
+	head, err := rm.repo.pushHead()
+	if err != nil {
+		return pushJob{}, err
 	}
 	key, err := rm.secrets.Value(ctx, row.SecretID, deployKeyReader)
 	if err != nil {
-		return RemoteState{}, secretErr(err)
+		return pushJob{}, secretErr(err)
 	}
-	var seen string
-	hostKeyRefused := false
-	check := func(k ssh.PublicKey) error {
-		fp, err := CheckHostKey(row.HostKey, k)
-		if err != nil {
-			hostKeyRefused = true
-			return err
-		}
-		seen = fp
-		return nil
-	}
-	endpoint, auth, err := rm.transport.Prepare(target, []byte(key), check)
+	rm.active = &pushRun{cancel: cancel}
+	return pushJob{row: row, target: target, key: []byte(key), head: head, run: rm.active}, nil
+}
+
+func (rm *Remote) Push(ctx context.Context) (RemoteState, error) {
+	pctx, cancel := context.WithTimeout(ctx, rm.timeout)
+	defer cancel()
+	job, err := rm.startPush(pctx, cancel)
 	if err != nil {
 		return RemoteState{}, err
 	}
-	pctx, cancel := context.WithTimeout(ctx, rm.timeout)
-	defer cancel()
-	hash, err := rm.repo.push(pctx, endpoint, row.Branch, auth)
+	host := &hostKeyCheck{trusted: job.row.HostKey}
+	err = rm.transfer(pctx, job, host)
+	trusted, refused := host.result()
+	rctx := context.WithoutCancel(ctx)
 	if err != nil {
-		if errors.Is(err, ErrNothingToPush) {
-			return RemoteState{}, err
-		}
-		kind, perr := classifyPush(pctx, err, hostKeyRefused)
-		if uerr := rm.q.SetSkillRemoteError(context.WithoutCancel(ctx), kind); uerr != nil {
-			return RemoteState{}, ErrStorage
+		kind, perr := classifyPush(pctx, err, refused)
+		if ferr := rm.finish(job.run, func() error { return rm.q.SetSkillRemoteError(rctx, kind) }); ferr != nil {
+			return RemoteState{}, ferr
 		}
 		return RemoteState{}, perr
 	}
-	hostKey := row.HostKey
-	if hostKey == "" {
-		hostKey = seen
-	}
-	if err := rm.q.SetSkillRemotePushed(context.WithoutCancel(ctx), db.SetSkillRemotePushedParams{HostKey: hostKey, LastPushed: hash, LastPushedAt: rm.now().Unix()}); err != nil {
-		return RemoteState{}, ErrStorage
+	err = rm.finish(job.run, func() error {
+		return rm.q.SetSkillRemotePushed(rctx, db.SetSkillRemotePushedParams{HostKey: trusted, LastPushed: job.head.String(), LastPushedAt: rm.now().Unix()})
+	})
+	if err != nil {
+		return RemoteState{}, err
 	}
 	return rm.state(ctx)
 }
 
-func classifyPush(ctx context.Context, err error, hostKeyRefused bool) (string, error) {
-	var netErr net.Error
-	var opErr *net.OpError
-	msg := err.Error()
-	switch {
-	case hostKeyRefused || errors.Is(err, ErrHostKeyChanged):
-		return PushErrHostKeyChanged, ErrHostKeyChanged
-	case errors.Is(err, plumbing.ErrObjectNotFound) || strings.Contains(msg, "non-fast-forward") || errors.Is(err, git.ErrForceNeeded):
-		return PushErrRejected, ErrRemoteRejected
-	case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout():
-		return PushErrTimeout, ErrRemoteTimeout
-	case errors.Is(err, transport.ErrAuthenticationRequired) || errors.Is(err, transport.ErrAuthorizationFailed) || strings.Contains(msg, "unable to authenticate"):
-		return PushErrAuth, ErrRemoteAuth
-	case errors.Is(err, transport.ErrRepositoryNotFound):
-		return PushErrNotFound, ErrRemoteNotFound
-	case errors.As(err, &opErr):
-		return PushErrUnreachable, ErrRemoteUnreachable
-	}
-	return PushErrFailed, ErrRemoteFailed
-}
-
-func (r *Repo) push(ctx context.Context, endpoint, branch string, auth transport.AuthMethod) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	ref, err := r.r.Head()
-	if errors.Is(err, plumbing.ErrReferenceNotFound) {
-		return "", ErrNothingToPush
-	}
+func (rm *Remote) transfer(ctx context.Context, job pushJob, host *hostKeyCheck) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = ErrRemoteFailed
+		}
+	}()
+	conn, err := rm.transport.Dial(ctx, job.target, job.key, host.check)
 	if err != nil {
-		return "", ErrStorage
+		return err
 	}
-	if !ref.Name().IsBranch() {
-		return "", ErrStorage
-	}
-	remote := git.NewRemote(r.r.Storer, &config.RemoteConfig{Name: "mirror", URLs: []string{endpoint}})
-	spec := config.RefSpec(ref.Name().String() + ":" + plumbing.NewBranchReferenceName(branch).String())
-	if err := spec.Validate(); err != nil {
-		return "", fmt.Errorf("%w: branch name", ErrInvalid)
-	}
-	err = remote.PushContext(ctx, &git.PushOptions{RemoteName: "mirror", RefSpecs: []config.RefSpec{spec}, Auth: auth})
-	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
-		return "", err
-	}
-	return ref.Hash().String(), nil
+	defer func() { _ = conn.Close() }()
+	return rm.repo.push(ctx, conn, job.row.Branch, job.head)
 }
 
 type pushState struct {

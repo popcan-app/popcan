@@ -20,6 +20,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
@@ -62,17 +63,79 @@ type fileTransport struct {
 	host    ssh.PublicKey
 	keys    []string
 	targets []skills.Target
+	onClose func()
 }
 
-func (f *fileTransport) Prepare(t skills.Target, key []byte, check skills.HostKeyFunc) (string, transport.AuthMethod, error) {
+func (f *fileTransport) Dial(ctx context.Context, t skills.Target, key []byte, check skills.HostKeyFunc) (skills.Conn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.keys = append(f.keys, string(key))
 	f.targets = append(f.targets, t)
 	if err := check(f.host); err != nil {
-		return filepath.Join(f.dir, "refused-by-host-key-check"), nil, nil
+		return nil, err
 	}
-	return f.dir, nil, nil
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	stop := func() {
+		_ = inR.CloseWithError(io.EOF)
+		_ = inW.Close()
+		_ = outR.Close()
+		_ = outW.Close()
+	}
+	go func() {
+		_ = serveReceivePack(f.dir, inR, outW, nil)
+		_ = outW.Close()
+		_ = inR.CloseWithError(io.EOF)
+	}()
+	context.AfterFunc(ctx, stop)
+	return &pipeConn{Reader: outR, WriteCloser: inW, close: func() {
+		stop()
+		if f.onClose != nil {
+			f.onClose()
+		}
+	}}, nil
+}
+
+type pipeConn struct {
+	io.Reader
+	io.WriteCloser
+	close func()
+}
+
+func (c *pipeConn) CloseWrite() error { return c.WriteCloser.Close() }
+func (c *pipeConn) Stderr() string    { return "" }
+func (c *pipeConn) Close() error {
+	if c.close != nil {
+		c.close()
+	}
+	return nil
+}
+
+func serveReceivePack(dir string, in io.Reader, out io.Writer, advertised func()) error {
+	ep, err := transport.NewEndpoint(dir)
+	if err != nil {
+		return err
+	}
+	s, err := server.DefaultServer.NewReceivePackSession(ep, nil)
+	if err != nil {
+		return err
+	}
+	adv, err := s.AdvertisedReferences()
+	if err != nil {
+		return err
+	}
+	if err := adv.Encode(out); err != nil {
+		return err
+	}
+	if advertised != nil {
+		advertised()
+	}
+	req := packp.NewReferenceUpdateRequest()
+	if err := req.Decode(io.NopCloser(in)); err != nil {
+		return err
+	}
+	report, _ := s.ReceivePack(context.Background(), req)
+	return report.Encode(out)
 }
 
 func TestParseRemoteURL(t *testing.T) {
@@ -218,6 +281,19 @@ func TestGenerateDeployKey(t *testing.T) {
 	if _, _, err := skills.GenerateDeployKey(io.LimitReader(seeded(0), 3)); err == nil {
 		t.Fatal("a short random source was accepted")
 	}
+}
+
+func samePair(t *testing.T, priv, authorized string) bool {
+	t.Helper()
+	signer, err := ssh.ParsePrivateKey([]byte(priv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorized))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Equal(signer.PublicKey().Marshal(), pub.Marshal())
 }
 
 type remoteEnv struct {
@@ -460,14 +536,14 @@ func TestRemoteKeyRotationAndDelete(t *testing.T) {
 	}
 	row2, _ := e.q.GetSkillRemote(ctx)
 	priv2, _ := e.secrets.Value(ctx, row2.SecretID, "test")
-	if row2.SecretID != row.SecretID || priv2 == priv {
-		t.Fatal("rotation did not replace the sealed value in place")
+	if !samePair(t, priv2, rot.PublicKey) || priv2 == priv || e.secrets.Len() != 1 {
+		t.Fatal("rotation did not replace the sealed key")
 	}
 	assertNoPrivate(t, priv2, rot)
 	if err := e.rm.Delete(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.secrets.Value(ctx, row.SecretID, "test"); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := e.secrets.Value(ctx, row2.SecretID, "test"); !errors.Is(err, secrets.ErrNotFound) {
 		t.Fatal("the deploy key outlived the remote")
 	}
 	if st, err := e.rm.Get(ctx); err != nil || st.Configured || st.PublicKey != "" || st.URL != "" {
