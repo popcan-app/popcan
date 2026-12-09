@@ -96,6 +96,10 @@ type ImageUpdater interface {
 	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
 }
 
+type SidecarUpdater interface {
+	UpdateSidecar(ctx context.Context, id string) (bool, error)
+}
+
 type StorageReader interface {
 	DataUsage(ctx context.Context, id string) (int64, error)
 }

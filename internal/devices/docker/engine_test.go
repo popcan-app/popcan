@@ -19,6 +19,7 @@ import (
 type fakeContainer struct {
 	ID      string
 	Name    string
+	Image   string
 	Config  containerConfig
 	Status  string
 	Exit    int
@@ -39,6 +40,7 @@ type fakeEngine struct {
 	containers  map[string]*fakeContainer
 	subs        []chan []byte
 	failDMAHeap bool
+	failCreate  string
 	copyStatus  int
 	seq         int
 	requests    []string
@@ -209,6 +211,10 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var cc containerConfig
 		_ = json.NewDecoder(r.Body).Decode(&cc)
+		if f.failCreate != "" && strings.HasSuffix(name, f.failCreate) {
+			fail(w, 500, "test: create refused")
+			return
+		}
 		if !f.images[cc.Image] {
 			fail(w, 404, "no such image")
 			return
@@ -220,7 +226,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.seq++
-		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Config: cc, Status: "created", IPs: map[string]string{}, Archive: map[string][]byte{}}
+		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Image: f.idOf(cc.Image), Config: cc, Status: "created", IPs: map[string]string{}, Archive: map[string][]byte{}}
 		if nm := cc.HostConfig.NetworkMode; f.networks[nm] {
 			f.containers[name].IPs[nm] = fmt.Sprintf("172.30.0.%d", f.seq)
 		}
@@ -252,7 +258,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 	switch op {
 	case "json":
 		var ci containerInfo
-		ci.ID, ci.Name, ci.ImageID = c.ID, "/"+c.Name, f.idOf(c.Config.Image)
+		ci.ID, ci.Name, ci.ImageID = c.ID, "/"+c.Name, c.Image
 		ci.State.Status, ci.State.Running, ci.State.ExitCode = c.Status, c.Status == "running", c.Exit
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory

@@ -91,6 +91,7 @@ type Manager struct {
 	updating sync.Map
 	ops      sync.Map
 	revived  map[string]revival
+	checked  map[string]revival
 	reviving sync.WaitGroup
 }
 
@@ -116,7 +117,7 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}}
+	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
@@ -365,6 +366,7 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()
 	delete(m.cache, id)
 	delete(m.revived, id)
+	delete(m.checked, id)
 	m.mu.Unlock()
 	return m.q.DeleteDevice(ctx, id)
 }
@@ -629,6 +631,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 	for id, d := range live {
 		m.ensure(ctx, id, d)
 		m.revive(ctx, id, d)
+		m.updateSidecar(ctx, id, d)
 	}
 }
 
