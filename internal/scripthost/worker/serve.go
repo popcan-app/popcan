@@ -165,6 +165,8 @@ func (c *child) run(ctx context.Context, r *request) fromWorker {
 		out.Outcomes, err = c.host.Test(ctx, files, r.Entry, c.env(r))
 	case opLint:
 		out.Problems = c.host.Lint(ctx, files)
+	case opChecks:
+		out.Checks, err = c.host.Checks(ctx, files)
 	default:
 		err = errFrame
 	}

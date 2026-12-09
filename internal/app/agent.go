@@ -47,7 +47,7 @@ type Agents struct {
 	Box     *toolbox.Box
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "devices.read", "widgets.read", "widgets.write", "data.read", "data.write", "inbox.write"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "data.read", "data.write", "inbox.write"}
 
 func splitList(s string) []string {
 	var out []string
@@ -127,6 +127,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.Log.Warn("skills sync failed")
 	}
 	skills.Register(a.API, ag.Skills)
+	if a.Surfaces.Inbox != nil {
+		ag.Skills.SetNotices(skillNotices{in: a.Surfaces.Inbox, audit: a.Audit})
+		a.Surfaces.Inbox.OnResolved(skillsAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
+			return resolveSkillCard(ctx, ag.Skills, r)
+		}))
+	}
 	mirror := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: stash.New(a.Surfaces.Stash), Transport: skills.SSHTransport{}, Now: now})
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
@@ -200,7 +206,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 		agentNet = agentTraffic{Ring: a.Network.Ring, settings: a.Settings}
 	}
 	settle, _ := ag.Devices.(toolbox.Settler)
+	var asker toolbox.Asker
+	if a.Surfaces.Inbox != nil {
+		asker = ownerAsk{a.Surfaces.Inbox}
+	}
 	ag.Box, err = toolbox.Default(toolbox.Deps{
+		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,

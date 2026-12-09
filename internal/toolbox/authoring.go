@@ -1,0 +1,457 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+)
+
+var (
+	ErrResume   = errors.New("toolbox: this run cannot be resumed")
+	ErrQuestion = errors.New("toolbox: no such question of yours")
+)
+
+const (
+	draftScope    = "skills.draft"
+	maxGetBytes   = 32 << 10
+	maxAuthorText = 8 << 10
+	maxAskWait    = 170 * time.Second
+)
+
+// Asker puts a question to the owner in the Inbox and reads its answer.
+type Asker interface {
+	Ask(ctx context.Context, c Caller, question string, options []string) (string, error)
+	Answer(ctx context.Context, c Caller, id string) (status, answer string, err error)
+}
+
+func label(c Caller) string {
+	if c.Label != "" {
+		return c.Label
+	}
+	return c.Kind + " " + c.ID
+}
+
+func slugProp() prop { return str("Skill slug", 40) }
+
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && n < len(s) && s[n]&0xc0 == 0x80 {
+		n--
+	}
+	return s[:n] + "\n[truncated]"
+}
+
+type runView struct {
+	Run    string          `json:"run"`
+	Ref    string          `json:"ref"`
+	Status string          `json:"status"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  string          `json:"error,omitempty"`
+}
+
+func viewOf(r runs.SkillRun) runView {
+	return runView{Run: r.ID, Ref: r.Ref, Status: r.Status, Result: r.Result, Error: r.Error}
+}
+
+func ownRun(ctx context.Context, d Deps, c Caller, id string) (runs.SkillRun, error) {
+	r, err := d.Runs.Get(ctx, id)
+	if err != nil || c.Kind != "owner" && (r.CallerKind != c.Kind || r.CallerID != c.ID) {
+		return runs.SkillRun{}, skills.ErrNotFound
+	}
+	return r, nil
+}
+
+func authoringTools(d Deps) []Tool {
+	return []Tool{
+		{
+			Name: "skills_save", Scope: draftScope, Mutates: true,
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh. Answers the draft and its problems.",
+			Schema: obj(map[string]prop{
+				"slug": slugProp(),
+				"files": array("Files to write or delete", object("", map[string]prop{
+					"path":    str("Path in the skill, e.g. index.ts", 200),
+					"content": str("The whole new content", skills.MaxFileBytes),
+					"delete":  {"type": "boolean", "description": "Delete the file"},
+				}, "path"), skills.MaxSkillFiles*2),
+				"message": str("What changed", 200),
+				"fresh":   {"type": "boolean", "description": "Drop your draft and start again from main"},
+			}, "slug", "files"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug    string              `json:"slug"`
+					Files   []skills.FileChange `json:"files"`
+					Message string              `json:"message"`
+					Fresh   bool                `json:"fresh"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				dr, problems, err := d.Skills.SaveDraft(ctx, c.Skills(), label(c), in.Slug, in.Files, in.Fresh, in.Message)
+				if err != nil && problems == nil {
+					return Result{}, err
+				}
+				return jsonText(struct {
+					Saved    bool                 `json:"saved"`
+					TreeHash string               `json:"treeHash,omitempty"`
+					Problems []skills.CodeProblem `json:"problems"`
+				}{err == nil, dr.Tree, problems})
+			},
+		},
+		{
+			Name: "skills_check", Scope: draftScope,
+			Description: "Compile and describe your draft of a skill (main when you have no draft) and list its problems.",
+			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug string `json:"slug"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				files, tree, draft, err := d.Skills.Working(c.Skills(), in.Slug)
+				if err != nil {
+					return Result{}, err
+				}
+				_, fns, problems, _ := d.Skills.CheckProblems(ctx, files)
+				names := []string{}
+				for _, f := range fns {
+					names = append(names, f.Name)
+				}
+				return jsonText(struct {
+					Draft     bool                 `json:"draft"`
+					TreeHash  string               `json:"treeHash"`
+					Functions []string             `json:"functions"`
+					Problems  []skills.CodeProblem `json:"problems"`
+				}{draft, tree, names, problems})
+			},
+		},
+		{
+			Name: "skills_apply", Scope: draftScope, Mutates: true,
+			Description: "Put your draft on main. When check and tests pass and it asks for no more (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns, it applies at once and stays approved; the owner is told and can revert. Otherwise the owner gets a review card and the draft waits.",
+			Schema:      obj(map[string]prop{"slug": slugProp(), "note": str("Why, for the owner", 500)}, "slug"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug string `json:"slug"`
+					Note string `json:"note"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				res, err := d.Skills.ApplyDraft(ctx, c.Skills(), label(c), in.Slug, in.Note)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(res)
+			},
+		},
+		{
+			Name: "runs_resume", Scope: "skills.run", Mutates: true,
+			Description: "Run a function of one of your failed runs again with the same parameters, device and display, on the current approved version. A function that pays, sends or deletes is never re-run this way.",
+			Schema:      obj(map[string]prop{"run": str("Run id", 64)}, "run"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Run string `json:"run"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				old, err := ownRun(ctx, d, c, in.Run)
+				if err != nil {
+					return Result{}, err
+				}
+				if old.Status == runs.StatusQueued || old.Status == runs.StatusRunning || old.Status == runs.StatusDone {
+					return Result{}, ErrResume
+				}
+				sc := c.Skills()
+				g, err := d.Skills.Authorize(ctx, sc, old.Skill, old.Function)
+				if err != nil {
+					return Result{}, err
+				}
+				if slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }) {
+					return Result{}, ErrResume
+				}
+				r, err := d.Runs.Submit(ctx, runs.Request{Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Device: old.Device, Display: old.Display})
+				if err != nil {
+					return Result{}, err
+				}
+				r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(struct {
+					runView
+					ResumedFrom string `json:"resumedFrom"`
+				}{viewOf(r), old.ID})
+			},
+		},
+		{
+			Name: "skills_get", Scope: "skills.read", Group: GroupSkill,
+			Description: "Files of a skill: your draft (the default when you have one) or main. Without file, every file when they fit 32 KB, else their paths and sizes.",
+			Schema: obj(map[string]prop{
+				"slug": slugProp(),
+				"ref":  enum("draft or main", "draft", "main"),
+				"file": str("One file", 200),
+			}, "slug"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug string `json:"slug"`
+					Ref  string `json:"ref"`
+					File string `json:"file"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				var (
+					files map[string]string
+					tree  string
+					draft bool
+				)
+				if in.Ref == "main" {
+					files, tree, err = d.Skills.Repo().Files(in.Slug, "")
+				} else {
+					files, tree, draft, err = d.Skills.Working(c.Skills(), in.Slug)
+				}
+				if err != nil {
+					return Result{}, err
+				}
+				type file struct {
+					Path    string `json:"path"`
+					Bytes   int    `json:"bytes"`
+					Content string `json:"content,omitempty"`
+				}
+				out := struct {
+					Draft    bool   `json:"draft"`
+					TreeHash string `json:"treeHash"`
+					Files    []file `json:"files"`
+				}{draft, tree, []file{}}
+				total := 0
+				for _, p := range slices.Sorted(maps.Keys(files)) {
+					total += len(files[p])
+				}
+				for _, p := range slices.Sorted(maps.Keys(files)) {
+					if in.File != "" && p != in.File {
+						continue
+					}
+					f := file{Path: p, Bytes: len(files[p])}
+					if in.File != "" || total <= maxGetBytes {
+						f.Content = cut(files[p], maxGetBytes)
+					}
+					out.Files = append(out.Files, f)
+				}
+				if in.File != "" && len(out.Files) == 0 {
+					return Result{}, skills.ErrNotFound
+				}
+				return jsonText(out)
+			},
+		},
+		{
+			Name: "skills_types", Scope: "skills.read", Group: GroupSkill,
+			Description: "TypeScript declarations of the popcan module skills import.",
+			Schema:      obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+				return Result{Text: skills.Declarations}, nil
+			},
+		},
+		{
+			Name: "skills_test", Scope: draftScope, Group: GroupSkill,
+			Description: "Run the tests of your draft of a skill (main when you have no draft) against fakes and fixtures.",
+			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug string `json:"slug"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				files, tree, _, err := d.Skills.Working(c.Skills(), in.Slug)
+				if err != nil {
+					return Result{}, err
+				}
+				run := d.Skills.TestFiles(ctx, in.Slug, files)
+				run.TreeHash = tree
+				res, err := jsonText(run)
+				res.Text = cut(res.Text, maxAuthorText)
+				return res, err
+			},
+		},
+		{
+			Name: "skills_diff", Scope: draftScope, Group: GroupSkill,
+			Description: "What your draft of a skill changes against main, as patches.",
+			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug string `json:"slug"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				dr, _, err := d.Skills.Draft(c.Skills(), in.Slug)
+				if err != nil {
+					return Result{}, err
+				}
+				diff, err := d.Skills.DraftDiff(dr)
+				if err != nil {
+					return Result{}, err
+				}
+				var b strings.Builder
+				for _, f := range diff {
+					b.WriteString(f.Patch)
+				}
+				if b.Len() == 0 {
+					return Result{Text: "no changes"}, nil
+				}
+				return Result{Text: cut(b.String(), maxAuthorText)}, nil
+			},
+		},
+		{
+			Name: "runs_list", Scope: "skills.run", Group: GroupSkill,
+			Description: "Your recent skill runs, newest first.",
+			Schema:      obj(map[string]prop{"skill": slugProp(), "limit": integer("At most", 1, 50)}),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Skill string `json:"skill"`
+					Limit int    `json:"limit"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				if in.Limit == 0 {
+					in.Limit = 20
+				}
+				var list []runs.SkillRun
+				if c.Kind == "owner" {
+					list, err = d.Runs.List(ctx, in.Skill, "", in.Limit)
+				} else {
+					list, err = d.Runs.ListCaller(ctx, c.ID, in.Skill, in.Limit)
+				}
+				if err != nil {
+					return Result{}, err
+				}
+				out := []runView{}
+				for _, r := range list {
+					if c.Kind == "owner" || r.CallerKind == c.Kind {
+						v := viewOf(r)
+						v.Result = nil
+						out = append(out, v)
+					}
+				}
+				return jsonText(out)
+			},
+		},
+		{
+			Name: "runs_get", Scope: "skills.run", Group: GroupSkill,
+			Description: "One of your runs: status, steps, logs, result and error.",
+			Schema:      obj(map[string]prop{"run": str("Run id", 64)}, "run"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Run string `json:"run"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				r, err := ownRun(ctx, d, c, in.Run)
+				if err != nil {
+					return Result{}, err
+				}
+				res, err := jsonText(r)
+				res.Text = cut(res.Text, maxAuthorText)
+				return res, err
+			},
+		},
+		{
+			Name: "artifacts_get", Scope: "skills.read", Group: GroupSkill,
+			Description: "An artifact a run of yours saved for a skill (untrusted content). Without name, the list.",
+			Schema:      obj(map[string]prop{"skill": slugProp(), "name": str("Artifact id from the list, e.g. last.json", 80)}, "skill"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Skill string `json:"skill"`
+					Name  string `json:"name"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				mine := func(a skills.SkillArtifact) bool { return c.Kind == "owner" || a.CallerID == c.ID }
+				if in.Name == "" {
+					list, err := d.Skills.ListArtifacts(ctx, in.Skill)
+					if err != nil {
+						return Result{}, err
+					}
+					return jsonText(slices.DeleteFunc(list, func(a skills.SkillArtifact) bool { return !mine(a) }))
+				}
+				a, content, err := d.Skills.GetArtifact(ctx, in.Skill, in.Name)
+				if err != nil || !mine(a) {
+					return Result{}, skills.ErrNotFound
+				}
+				if a.Kind == "png" {
+					return Result{Images: []Image{{MIME: "image/png", Data: content}}}, nil
+				}
+				return Result{Text: cut(string(content), maxAuthorText)}, nil
+			},
+		},
+	}
+}
+
+func askTool(d Deps) Tool {
+	return Tool{
+		Name: "ask_owner", Scope: "inbox.write", Mutates: true,
+		Description: "Ask the owner a question in the Inbox and wait for the answer. With options the owner picks one, without them they type. When no answer came in time it answers pending with the question id; call again with that id to keep waiting.",
+		Schema: obj(map[string]prop{
+			"question": str("The question", 200),
+			"options":  array("Answers to pick from", str("", 200), 8),
+			"id":       str("A question asked before", 64),
+			"waitMs":   integer("How long to wait", 0, int(maxAskWait/time.Millisecond)),
+		}),
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[struct {
+				Question string   `json:"question"`
+				Options  []string `json:"options"`
+				ID       string   `json:"id"`
+				WaitMs   int      `json:"waitMs"`
+			}](args)
+			if err != nil {
+				return Result{}, err
+			}
+			if in.ID == "" {
+				if strings.TrimSpace(in.Question) == "" {
+					return Result{}, ErrArgs
+				}
+				if in.ID, err = d.Owner.Ask(ctx, c, in.Question, in.Options); err != nil {
+					return Result{}, err
+				}
+			}
+			wait := 2 * time.Minute
+			if in.WaitMs > 0 {
+				wait = time.Duration(in.WaitMs) * time.Millisecond
+			}
+			deadline := time.Now().Add(wait)
+			for {
+				status, answer, err := d.Owner.Answer(ctx, c, in.ID)
+				if err != nil {
+					return Result{}, err
+				}
+				if status != "pending" {
+					return jsonText(map[string]string{"id": in.ID, "status": status, "answer": answer})
+				}
+				if !time.Now().Before(deadline) {
+					return jsonText(map[string]any{"id": in.ID, "status": "pending"})
+				}
+				t := time.NewTimer(min(time.Second, time.Until(deadline)))
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return Result{}, ctx.Err()
+				case <-t.C:
+				}
+			}
+		},
+	}
+}

@@ -1,0 +1,76 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/audit"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/toolbox"
+)
+
+func TestSkillCards(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := func() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC) }
+	in := inbox.New(st.Q, now, nil)
+	log := audit.New(st.Q, now, nil)
+	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{}, now)
+	sk.SetNotices(skillNotices{in: in, audit: log})
+	in.OnResolved(skillsAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error { return resolveSkillCard(ctx, sk, r) }))
+
+	src := "import { fn } from \"popcan\"\nexport const meta = { name: \"Hi\" }\nexport const hi = fn({ why: \"Hi\" }, () => 1)\n"
+	if _, err := sk.Save(ctx, "hi", scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	rv, _ := sk.Review(ctx, "hi")
+	start, err := sk.Approve(ctx, "hi", []string{"hi"}, rv.Shown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := skills.Caller{Kind: "agent", ID: "builtin"}
+	body := strings.Replace(src, "() => 1", "() => 2", 1)
+	if _, _, err := sk.SaveDraft(ctx, agent, "Built-in agent", "hi", []skills.FileChange{{Path: "index.ts", Content: &body}}, false, "Two"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := sk.ApplyDraft(ctx, agent, "Built-in agent", "hi", "returns two"); err != nil || !res.Applied {
+		t.Fatal(res, err)
+	}
+	items, _, _ := in.List(ctx, inbox.FilterAll, "", 10)
+	if len(items) != 1 || items[0].Kind != inbox.KindQuestion || !strings.Contains(items[0].Body, "+export const hi = fn({ why: \"Hi\" }, () => 2)") || items[0].Options[1] != answerRevert {
+		t.Fatalf("%+v", items)
+	}
+	if rows, _ := log.List(ctx, 0, 10); len(rows) != 1 || rows[0].Action != "skills-self-apply" || rows[0].Actor != "agent:agent-builtin" {
+		t.Fatalf("audit %+v", rows)
+	}
+	if err := in.Answer(ctx, items[0].ID, items[0].Nonce, answerRevert); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := sk.Get(ctx, "hi")
+	if after.TreeHash != start.TreeHash || after.Functions[0].Status != skills.StatusApproved {
+		t.Fatalf("one click reverts to the approved version: %+v", after)
+	}
+
+	q := ownerAsk{in}
+	c := toolbox.Caller{Kind: "token", ID: "tok_1", Label: "MCP client"}
+	id, err := q.Ask(ctx, c, "Which account?", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, err := q.Answer(ctx, c, id); err != nil || status != inbox.StatusPending {
+		t.Fatal(status, err)
+	}
+	if _, _, err := q.Answer(ctx, toolbox.Caller{Kind: "token", ID: "tok_2"}, id); !errors.Is(err, toolbox.ErrQuestion) {
+		t.Fatal(err)
+	}
+}

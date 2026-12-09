@@ -1,0 +1,22 @@
+-- name: InsertSkillApply :exec
+INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetSkillApply :one
+SELECT * FROM skill_applies WHERE id = ?;
+
+-- name: ListSkillApplies :many
+SELECT * FROM skill_applies WHERE (CAST(sqlc.arg(slug) AS TEXT) = '' OR slug = sqlc.arg(slug))
+ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
+
+-- name: PendingSkillProposal :one
+SELECT * FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1;
+
+-- name: ResolveSkillApply :execrows
+UPDATE skill_applies SET status = sqlc.arg(status), resolved_at = sqlc.arg(resolved_at) WHERE id = sqlc.arg(id) AND status = sqlc.arg(was);
+
+-- name: DeleteSkillApplies :exec
+DELETE FROM skill_applies WHERE slug = ?;
+
+-- name: PruneSkillApplies :exec
+DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));

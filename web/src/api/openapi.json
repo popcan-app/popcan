@@ -5070,6 +5070,75 @@
         ],
         "type": "object"
       },
+      "DraftOut": {
+        "additionalProperties": false,
+        "properties": {
+          "diff": {
+            "description": "Against the skill on main",
+            "items": {
+              "$ref": "#/components/schemas/FileDiff"
+            },
+            "type": "array"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/DraftRef"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/File"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "draft",
+          "files",
+          "diff"
+        ],
+        "type": "object"
+      },
+      "DraftRef": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "base": {
+            "description": "Tree hash of the skill on main when the draft started; empty for a new skill",
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "treeHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "slug",
+          "commit",
+          "treeHash",
+          "base",
+          "message",
+          "author",
+          "at"
+        ],
+        "type": "object"
+      },
       "Emoji": {
         "additionalProperties": false,
         "properties": {
@@ -11606,6 +11675,75 @@
           "meta",
           "functions",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SkillApply": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "caller": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fromTree": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "self",
+              "proposal"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "resolvedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "reverted",
+              "pending",
+              "taken",
+              "discarded"
+            ],
+            "type": "string"
+          },
+          "toTree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "actor",
+          "caller",
+          "kind",
+          "status",
+          "toTree",
+          "reasons",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -31983,6 +32121,221 @@
         ]
       }
     },
+    "/api/v1/skills-applies": {
+      "get": {
+        "operationId": "skills-applies",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "slug",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillApply"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Changes agents applied on their own and drafts they proposed, newest first (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-applies/{id}/discard": {
+      "post": {
+        "operationId": "skills-apply-discard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Discard a proposed draft (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-applies/{id}/revert": {
+      "post": {
+        "operationId": "skills-apply-revert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Return the skill to the approved version a self-applied change replaced; 409 when the skill changed since (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-applies/{id}/take": {
+      "post": {
+        "operationId": "skills-apply-take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Put a proposed draft on main; its functions wait for the owner's review (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
     "/api/v1/skills-remote": {
       "delete": {
         "operationId": "skills-remote-delete",
@@ -32814,6 +33167,122 @@
           }
         ],
         "summary": "What a commit changed in a skill",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/drafts": {
+      "get": {
+        "operationId": "skills-drafts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DraftRef"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Drafts of a skill agents work on; a token sees only its own",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/drafts/{actor}": {
+      "get": {
+        "operationId": "skills-draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "actor",
+            "required": true,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "One draft with its files and its difference from main",
         "tags": [
           "Skills"
         ]

@@ -1,6 +1,6 @@
 # scripthost
 
-`Engine` is the contract for running TypeScript modules (skills, their tests): `Describe`, `Call`, `Test` and `Lint`. It has two implementations that pass the same suite (`scripthosttest`):
+`Engine` is the contract for running TypeScript modules (skills, their tests): `Describe`, `Call`, `Test`, `Lint` and `Checks`. It has two implementations that pass the same suite (`scripthosttest`):
 
 - `Host` (this package) runs everything in the calling process. It is for trusted sources (tests, generating the OpenAPI document) and for the inside of a worker. **Never give it agent-written source in the server**: deep nesting overflows the Go stack inside esbuild, goja and the regular expression compiler, which ends the process and cannot be recovered, and some of their work cannot be interrupted.
 - `worker.Host` runs every session in a process of its own; `popcan server` uses it.
@@ -29,5 +29,7 @@ A host `Func` may instead carry `JS`, a trusted function expression bound to its
 - Values cross the boundary only as JSON. Script output is untrusted display text (SEC-2, SEC-12): errors carry the script's message for display, never for decisions.
 
 `Lint(ctx, files)` compiles every `.ts`, `.js` and `.json` file on its own (through the same cache) and returns its compile errors and esbuild warnings as `Problem`s: file, 1-based line, 1-based UTF-16 column, severity, message; files with bad paths or over `MaxSourceBytes` are skipped (`Lintable`). `Host` stops between files when the context ends. `ProblemsOf(err)` reads the problems of a `CompileError`. At most `MaxProblems` (100), errors first, sorted by file, line and column; messages are capped at `MaxProblemMessage` bytes on a rune boundary with control characters replaced.
+
+`Checks(ctx, files)` lists the `checkpoint(…)`, `checkpoint.soft(…)` and `assert(…)` calls of every `.ts` and `.js` file but tests, from the AST of the esbuild output (goja's parser, walked by reflection, at most 500,000 nodes and 2,000 checks): file, kind, name (the first argument's string, else its source) and arguments as whitespace-collapsed source, per option key of a checkpoint (`*` for anything but an object literal) and `cond` for an assert. `internal/skills` compares them before an agent's change applies on its own. A file that does not compile is an error. The worker runs it in its own process like `Describe`.
 
 `Validate(schema, value, max)` checks a JSON value against the JSON Schema subset `s.*` produces (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, `minLength`, `maxLength`, `minimum`, `maximum`, `maxItems`), with depth and size caps; error messages never contain input keys or values.

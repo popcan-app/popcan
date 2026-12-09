@@ -117,6 +117,12 @@ func TestQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, tc := range []struct{ asker, ref, status string }{{"mcp", "q1", StatusPending}, {"mcp", "q2", ""}, {"agent", "q1", ""}} {
+		status, _, err := s.Question(ctx, id, tc.asker, tc.ref)
+		if status != tc.status || (tc.status == "") != errors.Is(err, ErrNotFound) {
+			t.Fatalf("%+v: %q %v", tc, status, err)
+		}
+	}
 	it, _ := s.Get(ctx, id)
 	if err := s.Answer(ctx, id, it.Nonce, "OTHER"); !errors.Is(err, ErrInvalid) {
 		t.Fatal("answer outside the options accepted")
@@ -126,6 +132,9 @@ func TestQuestion(t *testing.T) {
 	}
 	if len(rec.got) != 1 || rec.got[0].Answer != "BREAD20" || rec.got[0].Ref != "q1" {
 		t.Fatalf("callback: %+v", rec.got)
+	}
+	if status, answer, _ := s.Question(ctx, id, "mcp", "q1"); status != StatusAnswered || answer != "BREAD20" {
+		t.Fatal(status, answer)
 	}
 	if err := s.Decide(ctx, id, it.Nonce, Deny); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a question decided as an approval")

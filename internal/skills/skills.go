@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -112,16 +111,17 @@ type Deps struct {
 }
 
 type Service struct {
-	mu     sync.RWMutex
-	repo   *Repo
-	q      *db.Queries
-	host   scripthost.Engine
-	deps   Deps
-	now    func() time.Time
-	limits scripthost.Limits
-	arts   ArtifactStore
-	remote *Remote
-	lives  lives
+	mu      sync.RWMutex
+	repo    *Repo
+	q       *db.Queries
+	host    scripthost.Engine
+	deps    Deps
+	now     func() time.Time
+	limits  scripthost.Limits
+	arts    ArtifactStore
+	remote  *Remote
+	lives   lives
+	notices Notices
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -326,6 +326,14 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 	if _, err := s.repo.Delete(slug, author); err != nil {
 		if _, gerr := s.q.GetSkill(ctx, slug); !errors.Is(err, ErrNotFound) || gerr != nil {
 			return err
+		}
+	}
+	if err := s.q.DeleteSkillApplies(ctx, slug); err != nil {
+		return ErrStorage
+	}
+	if drafts, err := s.repo.Drafts(slug); err == nil {
+		for _, d := range drafts {
+			_ = s.repo.DeleteDraft(d.Actor, d.Slug)
 		}
 	}
 	return s.purge(ctx, slug)
@@ -590,35 +598,15 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	return s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
 }
 
+const testTimeout = 30 * time.Second
+
 func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
 	files, tree, err := s.repo.Files(slug, "")
 	if err != nil {
 		return TestRun{}, err
 	}
-	run := TestRun{TreeHash: tree, Results: []scripthost.TestOutcome{}, RanAt: s.now().Unix()}
-	names := make([]string, 0)
-	for n := range files {
-		if strings.HasSuffix(n, ".test.ts") {
-			names = append(names, n)
-		}
-	}
-	slices.Sort(names)
-	arts := testArtifacts(slug)
-	for _, n := range names {
-		mods := testModules(files)
-		mods["artifacts"] = arts
-		maps.Copy(mods, testCommModules(files))
-		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: 30 * time.Second}}
-		res, err := s.host.Test(ctx, files, n, env)
-		for i := range res {
-			res[i].Name = n + " › " + res[i].Name
-		}
-		run.Results = append(run.Results, res...)
-		if err != nil {
-			run.Error = truncate(n+": "+err.Error(), 2000)
-			break
-		}
-	}
+	run := s.TestFiles(ctx, slug, files)
+	run.TreeHash = tree
 	b, _ := json.Marshal(run.Results)
 	if err := s.q.PutSkillTests(ctx, db.PutSkillTestsParams{Slug: slug, TreeHash: tree, Results: string(b), Error: run.Error, RanAt: run.RanAt}); err != nil {
 		return TestRun{}, ErrStorage

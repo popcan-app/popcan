@@ -124,6 +124,7 @@ type Engine interface {
 	Call(ctx context.Context, files Files, entry, fn string, params json.RawMessage, mutates bool, env Env) (json.RawMessage, error)
 	Test(ctx context.Context, files Files, testFile string, env Env) ([]TestOutcome, error)
 	Lint(ctx context.Context, files Files) []Problem
+	Checks(ctx context.Context, files Files) ([]Check, error)
 }
 
 type Host struct {

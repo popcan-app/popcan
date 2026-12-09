@@ -23,6 +23,7 @@ browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock �
 - **Signals** (`internal/signals`): codes and sign-in links from mail, SMS and device notifications, routed to one work: exactly to the holder of the `line:`, `alias:` or `account:` key they were sent to, else by scoring among works the owner's settings already let read that channel, a tie to nobody (DECISIONS 85). A work claims a value once through `codes_wait` or the skills' `codes.wait`; while it waits for mail its mailboxes are synced every 10 seconds.
 - **Calls** (`internal/calls` on the `internal/voice` contract): Popcan is a SIP back-to-back agent (DECISIONS 81). `internal/voice/sipua` registers SIP accounts at providers and runs the endpoint for the owner's SIP phones; `internal/softphone` is the panel's WebRTC leg; `internal/calls` routes, bridges G.711 audio, records and takes voicemail.
 - **Agent platform**: `internal/mcp`, `internal/skills` (TypeScript modules transpiled by esbuild, run in goja through `internal/scripthost`), agent tools.
+- **Skill drafts** (`internal/skills`): agents (scope `skills.draft`) write `refs/heads/drafts/<actor>/<slug>` while main keeps running; `skills_apply` applies and approves a draft on its own when it asks for no more rights and keeps every `checkpoint`, `checkpoint.soft`, `assert` and `returns` (read from the AST in the script worker), with an audit row and an Inbox question that reverts it, and otherwise sends the owner a review card (DECISIONS 87).
 
 ## Trust boundaries
 

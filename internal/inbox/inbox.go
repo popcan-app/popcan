@@ -545,6 +545,18 @@ func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
 	return toItem(r), nil
 }
 
+// Question is the status and answer of a question, for the asker that put it with ref.
+func (s *Service) Question(ctx context.Context, id, asker, ref string) (status, answer string, err error) {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != string(KindQuestion) || r.Asker != asker || r.Ref != ref) {
+		return "", "", ErrNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return r.Status, r.Answer, nil
+}
+
 func (s *Service) Counts(ctx context.Context) InboxCounts {
 	c, err := s.q.InboxCounts(ctx)
 	if err != nil {

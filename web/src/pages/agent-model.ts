@@ -91,6 +91,7 @@ export function mcpTokenScopes(picked: readonly string[]): string[] {
 export const MCP_SCOPES = [
   "skills.read",
   "skills.run",
+  "skills.draft",
   "devices.read",
   "devices.control",
   "net.fetch",

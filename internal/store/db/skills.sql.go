@@ -342,3 +342,29 @@ func (q *Queries) PutSkillTests(ctx context.Context, arg PutSkillTestsParams) er
 	)
 	return err
 }
+
+const restoreSkillApproval = `-- name: RestoreSkillApproval :exec
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at
+`
+
+type RestoreSkillApprovalParams struct {
+	Slug       string
+	Name       string
+	TreeHash   string
+	Needs      string
+	Hosts      string
+	ApprovedAt int64
+}
+
+func (q *Queries) RestoreSkillApproval(ctx context.Context, arg RestoreSkillApprovalParams) error {
+	_, err := q.db.ExecContext(ctx, restoreSkillApproval,
+		arg.Slug,
+		arg.Name,
+		arg.TreeHash,
+		arg.Needs,
+		arg.Hosts,
+		arg.ApprovedAt,
+	)
+	return err
+}

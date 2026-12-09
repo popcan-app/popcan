@@ -25,6 +25,9 @@ import (
 type Runner interface {
 	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
 	Wait(ctx context.Context, id string, max time.Duration) (runs.SkillRun, error)
+	Get(ctx context.Context, id string) (runs.SkillRun, error)
+	List(ctx context.Context, skill, task string, limit int) ([]runs.SkillRun, error)
+	ListCaller(ctx context.Context, callerID, skill string, limit int) ([]runs.SkillRun, error)
 }
 
 type Deps struct {
@@ -48,6 +51,7 @@ type Deps struct {
 	Settle     Settler
 
 	ScreenText func(ctx context.Context) bool
+	Owner      Asker
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -70,6 +74,10 @@ func Default(d Deps) (*Box, error) {
 	var tools []Tool
 	if d.Skills != nil && d.Runs != nil {
 		tools = append(tools, skillTools(d)...)
+		tools = append(tools, authoringTools(d)...)
+	}
+	if d.Owner != nil {
+		tools = append(tools, askTool(d))
 	}
 	tools = append(tools, deviceTools(d)...)
 	if d.Works != nil {

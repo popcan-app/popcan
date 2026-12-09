@@ -343,6 +343,22 @@ func (h *Host) Lint(ctx context.Context, files scripthost.Files) []scripthost.Pr
 	return scripthost.SortProblems(out)
 }
 
+func (h *Host) Checks(ctx context.Context, files scripthost.Files) ([]scripthost.Check, error) {
+	release, err := h.check(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	out, err := h.run(ctx, files, scripthost.Env{Limits: scripthost.Limits{Timeout: MaxLint}}, request{Op: opChecks})
+	if err != nil {
+		return nil, err
+	}
+	if out.Checks == nil {
+		out.Checks = []scripthost.Check{}
+	}
+	return out.Checks, nil
+}
+
 func (h *Host) lintFile(ctx context.Context, p *process, name, src string) ([]scripthost.Problem, error) {
 	ctx, cancel := context.WithTimeout(ctx, MaxLintFile)
 	defer cancel()

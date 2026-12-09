@@ -54,3 +54,7 @@ ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, results = exclud
 
 -- name: DeleteSkillTests :exec
 DELETE FROM skill_tests WHERE slug = ?;
+
+-- name: RestoreSkillApproval :exec
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at;

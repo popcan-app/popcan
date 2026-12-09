@@ -1,0 +1,199 @@
+package toolbox_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
+)
+
+var author = toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent", Can: scopes("skills.read", "skills.run", "skills.draft", "inbox.write")}
+
+const calcIndex = `import { fn, s } from "popcan"
+export const meta = { name: "Calc" }
+export function guard(n: number) { assert("even", n % 2 === 0, { n }) }
+export const half = fn({ why: "Half", params: s.object({ n: s.number() }), returns: s.number() }, ({ n }: { n: number }) => {
+  if (n < 0) throw new Error("negative")
+  return n / 2
+})
+export const pay = fn({ why: "Pay", risk: ["pays"], mutates: true }, () => { throw new Error("no") })
+`
+
+func callJSON(t *testing.T, e env, c toolbox.Caller, tool, args string) map[string]any {
+	t.Helper()
+	res, err := e.box.Call(t.Context(), c, tool, json.RawMessage(args))
+	if err != nil {
+		t.Fatalf("%s: %v", tool, err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(res.Text), &out); err != nil {
+		t.Fatalf("%s: %s", tool, res.Text)
+	}
+	return out
+}
+
+func approveAll(t *testing.T, sk *skills.Service, slug string) {
+	t.Helper()
+	rv, err := sk.Review(t.Context(), slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, f := range rv.Functions {
+		names = append(names, f.Name)
+	}
+	if _, err := sk.Approve(t.Context(), slug, names, rv.Shown); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuthoringGroups(t *testing.T) {
+	e := setup(t, false)
+	names := func(groups ...string) []string {
+		out := []string{}
+		for _, tl := range e.box.List(author, groups...) {
+			out = append(out, tl.Name)
+		}
+		return out
+	}
+	base := names()
+	for _, n := range []string{"skills_save", "skills_check", "skills_apply", "runs_resume"} {
+		if !slices.Contains(base, n) {
+			t.Fatalf("%s is in the base set: %v", n, base)
+		}
+	}
+	for _, n := range []string{"skills_get", "skills_test", "skills_diff", "skills_types", "runs_list", "runs_get", "artifacts_get"} {
+		if slices.Contains(base, n) || !slices.Contains(names(toolbox.GroupSkill), n) {
+			t.Fatalf("%s is in the skill group only", n)
+		}
+	}
+	reader := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("skills.read", "skills.run")}
+	if _, err := e.box.Call(t.Context(), reader, "skills_save", json.RawMessage(`{"slug":"x","files":[{"path":"index.ts","content":"x"}]}`)); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatal("skills_save needs skills.draft", err)
+	}
+}
+
+func TestAuthoringFlow(t *testing.T) {
+	e := setup(t, false)
+	ctx := t.Context()
+	if _, err := e.sk.Save(ctx, "calc", scripthost.Files{"index.ts": calcIndex}, "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	approveAll(t, e.sk, "calc")
+
+	run := callJSON(t, e, author, "skills_call", `{"ref":"calc#half","params":{"n":-4}}`)
+	if run["status"] != "failed" {
+		t.Fatal(run)
+	}
+	fixed := strings.Replace(calcIndex, `if (n < 0) throw new Error("negative")`, `if (n < 0) return -n / 2`, 1)
+	body, _ := json.Marshal(map[string]any{"slug": "calc", "files": []map[string]string{{"path": "index.ts", "content": fixed}}, "message": "Negative numbers"})
+	saved := callJSON(t, e, author, "skills_save", string(body))
+	if saved["saved"] != true {
+		t.Fatal(saved)
+	}
+	if sk, _ := e.sk.Get(ctx, "calc"); sk.Functions[0].Status != skills.StatusApproved {
+		t.Fatal("a draft leaves the approved version running")
+	}
+	if check := callJSON(t, e, author, "skills_check", `{"slug":"calc"}`); check["draft"] != true || len(check["problems"].([]any)) != 0 {
+		t.Fatal(check)
+	}
+	diff, err := e.box.Call(ctx, author, "skills_diff", json.RawMessage(`{"slug":"calc"}`))
+	if err != nil || !strings.Contains(diff.Text, "+  if (n < 0) return -n / 2") {
+		t.Fatal(diff.Text, err)
+	}
+	got := callJSON(t, e, author, "skills_get", `{"slug":"calc","ref":"main"}`)
+	if got["draft"] != false || !strings.Contains(got["files"].([]any)[0].(map[string]any)["content"].(string), "throw new Error(\"negative\")") {
+		t.Fatal(got)
+	}
+	applied := callJSON(t, e, author, "skills_apply", `{"slug":"calc","note":"handles negative numbers"}`)
+	if applied["applied"] != true {
+		t.Fatal(applied)
+	}
+	resumed := callJSON(t, e, author, "runs_resume", `{"run":"`+run["run"].(string)+`"}`)
+	if resumed["status"] != "done" || resumed["result"] != 2.0 || resumed["resumedFrom"] != run["run"] {
+		t.Fatal(resumed)
+	}
+
+	weaker := strings.Replace(fixed, `n % 2 === 0`, `true`, 1)
+	body, _ = json.Marshal(map[string]any{"slug": "calc", "files": []map[string]string{{"path": "index.ts", "content": weaker}}})
+	callJSON(t, e, author, "skills_save", string(body))
+	review := callJSON(t, e, author, "skills_apply", `{"slug":"calc"}`)
+	if review["applied"] != false || review["review"] != true || !slices.Contains(review["reasons"].([]any), any(`assert "even" is removed or weaker`)) {
+		t.Fatal(review)
+	}
+
+	other := toolbox.Caller{Kind: "token", ID: "tok_9", Can: scopes("skills.read", "skills.run", "skills.draft")}
+	if _, err := e.box.Call(ctx, other, "runs_get", json.RawMessage(`{"run":"`+run["run"].(string)+`"}`)); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal("runs are the caller's own", err)
+	}
+	if _, err := e.box.Call(ctx, other, "runs_resume", json.RawMessage(`{"run":"`+run["run"].(string)+`"}`)); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := e.box.Call(ctx, other, "skills_diff", json.RawMessage(`{"slug":"calc"}`)); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal("drafts are the caller's own", err)
+	}
+	listed, _ := e.box.Call(ctx, author, "runs_list", json.RawMessage(`{"skill":"calc"}`))
+	if strings.Count(listed.Text, `"run":`) != 2 {
+		t.Fatal(listed.Text)
+	}
+
+	paid := callJSON(t, e, author, "skills_call", `{"ref":"calc#pay"}`)
+	if _, err := e.box.Call(ctx, author, "runs_resume", json.RawMessage(`{"run":"`+paid["run"].(string)+`"}`)); !errors.Is(err, toolbox.ErrResume) {
+		t.Fatal("a function that pays is never re-run", err)
+	}
+	if _, err := e.box.Call(ctx, author, "runs_resume", json.RawMessage(`{"run":"`+resumed["run"].(string)+`"}`)); !errors.Is(err, toolbox.ErrResume) {
+		t.Fatal("a finished run is not resumed", err)
+	}
+}
+
+type fakeAsker struct {
+	asked  []string
+	answer string
+}
+
+func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q string, _ []string) (string, error) {
+	f.asked = append(f.asked, c.ID+": "+q)
+	return "q1", nil
+}
+
+func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string) (string, string, error) {
+	if id != "q1" || c.ID != "builtin" {
+		return "", "", toolbox.ErrQuestion
+	}
+	if f.answer == "" {
+		return "pending", "", nil
+	}
+	return "answered", f.answer, nil
+}
+
+func TestAskOwner(t *testing.T) {
+	f := &fakeAsker{}
+	box, err := toolbox.Default(toolbox.Deps{Owner: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := env{box: box}
+	pending := callJSON(t, e, author, "ask_owner", `{"question":"Which account?","options":["A","B"],"waitMs":10}`)
+	if pending["status"] != "pending" || pending["id"] != "q1" || len(f.asked) != 1 {
+		t.Fatal(pending, f.asked)
+	}
+	f.answer = "B"
+	start := time.Now()
+	if got := callJSON(t, e, author, "ask_owner", `{"id":"q1"}`); got["answer"] != "B" || time.Since(start) > time.Second {
+		t.Fatal(got)
+	}
+	other := toolbox.Caller{Kind: "token", ID: "x", Can: scopes("inbox.write")}
+	if _, err := box.Call(t.Context(), other, "ask_owner", json.RawMessage(`{"id":"q1"}`)); !errors.Is(err, toolbox.ErrQuestion) {
+		t.Fatal("a question is read only by who asked it", err)
+	}
+	if _, err := box.Call(t.Context(), author, "ask_owner", json.RawMessage(`{}`)); !errors.Is(err, toolbox.ErrArgs) {
+		t.Fatal(err)
+	}
+}

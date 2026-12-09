@@ -23,6 +23,7 @@ const (
 	opCall     = "call"
 	opTest     = "test"
 	opLint     = "lint"
+	opChecks   = "checks"
 
 	kindHost = "host"
 	kindNow  = "now"
@@ -73,6 +74,7 @@ type fromWorker struct {
 	Description *scripthost.Description  `json:"description,omitempty"`
 	Outcomes    []scripthost.TestOutcome `json:"outcomes,omitempty"`
 	Problems    []scripthost.Problem     `json:"problems,omitempty"`
+	Checks      []scripthost.Check       `json:"checks,omitempty"`
 	Err         *wireError               `json:"err,omitempty"`
 }
 

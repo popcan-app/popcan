@@ -357,3 +357,41 @@ func TestAPI(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestSkillModeLoadsTheSkillGroup(t *testing.T) {
+	e := setup(t)
+	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{"device":"pixel-1"}`), toolUse("tu_2", "skills_check", `{"slug":"shop"}`)}
+	run(t, e, "Fix the shop skill")
+	has := func(r agent.Request, name string) bool {
+		for _, td := range r.Tools {
+			if td.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	if len(e.model.seen) != 3 || has(e.model.seen[0], "appdata_grep") || has(e.model.seen[1], "appdata_grep") || !has(e.model.seen[2], "appdata_grep") {
+		t.Fatalf("the skill group appears after an authoring tool: %d requests", len(e.model.seen))
+	}
+	if !strings.Contains(e.model.seen[0].System, "skills_apply") {
+		t.Fatal("the rules explain authoring")
+	}
+	for _, tc := range []struct {
+		name string
+		uses []string
+		want bool
+	}{
+		{"none", nil, false},
+		{"device only", []string{"device_tap"}, false},
+		{"save", []string{"device_tap", "skills_save"}, true},
+		{"resume", []string{"runs_resume"}, true},
+	} {
+		var h []agent.Message
+		for _, u := range tc.uses {
+			h = append(h, agent.Message{Role: "assistant", Content: []agent.Block{{Type: agent.BlockToolUse, Name: u}}})
+		}
+		if agent.SkillMode(h) != tc.want {
+			t.Errorf("%s: want %v", tc.name, tc.want)
+		}
+	}
+}

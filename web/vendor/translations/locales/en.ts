@@ -2486,6 +2486,7 @@ const messages: Messages = {
   "settings.panel.scope.settings.write": "Change settings",
   "settings.panel.scope.shell.read": "Read the panel status",
   "settings.panel.scope.shell.write": "Change the panel status",
+  "settings.panel.scope.skills.draft": "Write skill drafts; changes that ask for no more apply on their own",
   "settings.panel.scope.skills.read": "Read skills",
   "settings.panel.scope.skills.run": "Run approved skill functions",
   "settings.panel.scope.skills.write": "Edit skills",

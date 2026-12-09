@@ -76,6 +76,7 @@ export const SCOPES = [
   "mcp.use",
   "skills.read",
   "skills.write",
+  "skills.draft",
   "skills.run",
   "tasks.read",
   "tasks.write",

@@ -1288,6 +1288,25 @@ export type DomainCount = {
   queries: number
 }
 
+export type DraftOut = {
+  /** Against the skill on main */
+  diff: FileDiff[]
+  draft: DraftRef
+  files: File[]
+}
+
+export type DraftRef = {
+  actor: string
+  at: number
+  author: string
+  /** Tree hash of the skill on main when the draft started; empty for a new skill */
+  base: string
+  commit: string
+  message: string
+  slug: string
+  treeHash: string
+}
+
 export type Emoji = {
   char: string
   name: string
@@ -2917,6 +2936,21 @@ export type Skill = {
   tests?: TestRun
   treeHash: string
   updatedAt: number
+}
+
+export type SkillApply = {
+  actor: string
+  caller: string
+  createdAt: number
+  fromTree?: string
+  id: string
+  kind: "self" | "proposal"
+  note?: string
+  reasons: string[]
+  resolvedAt?: number
+  slug: string
+  status: "applied" | "reverted" | "pending" | "taken" | "discarded"
+  toTree: string
 }
 
 export type SkillArtifact = {
@@ -5232,6 +5266,26 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
+/** Changes agents applied on their own and drafts they proposed, newest first (owner only) */
+export function skillsApplies(params: { slug?: string; limit?: number } = {}, options?: RequestOptions): Promise<SkillApply[]> {
+  return request<SkillApply[]>("GET", `/api/v1/skills-applies`, { "slug": params.slug, "limit": params.limit }, undefined, options)
+}
+
+/** Discard a proposed draft (owner only) */
+export function skillsApplyDiscard(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/skills-applies/${encodeURIComponent(String(params.id))}/discard`, undefined, undefined, options)
+}
+
+/** Return the skill to the approved version a self-applied change replaced; 409 when the skill changed since (owner only) */
+export function skillsApplyRevert(params: { id: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills-applies/${encodeURIComponent(String(params.id))}/revert`, undefined, undefined, options)
+}
+
+/** Put a proposed draft on main; its functions wait for the owner's review (owner only) */
+export function skillsApplyTake(params: { id: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills-applies/${encodeURIComponent(String(params.id))}/take`, undefined, undefined, options)
+}
+
 /** Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only) */
 export function skillsApprove(params: { slug: string }, body: SkillsApproveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve`, undefined, body, options)
@@ -5265,6 +5319,16 @@ export function skillsDelete(params: { slug: string }, options?: RequestOptions)
 /** What a commit changed in a skill */
 export function skillsDiff(params: { slug: string; rev?: string }, options?: RequestOptions): Promise<FileDiff[]> {
   return request<FileDiff[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/diff`, { "rev": params.rev }, undefined, options)
+}
+
+/** One draft with its files and its difference from main */
+export function skillsDraft(params: { slug: string; actor: string }, options?: RequestOptions): Promise<DraftOut> {
+  return request<DraftOut>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/drafts/${encodeURIComponent(String(params.actor))}`, undefined, undefined, options)
+}
+
+/** Drafts of a skill agents work on; a token sees only its own */
+export function skillsDrafts(params: { slug: string }, options?: RequestOptions): Promise<DraftRef[]> {
+  return request<DraftRef[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/drafts`, undefined, undefined, options)
 }
 
 /** The files of a skill at a revision */

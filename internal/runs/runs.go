@@ -36,6 +36,7 @@ const (
 	MaxSteps       = 200
 	MaxLogs        = 200
 	MaxResultBytes = 64 << 10
+	MaxParamsBytes = 64 << 10
 	DefaultWorkers = 4
 	DefaultQueue   = 64
 	DefaultKeep    = 2000
@@ -62,6 +63,7 @@ type SkillRun struct {
 	Steps      []RunStep         `json:"steps"`
 	Logs       []scripthost.Line `json:"logs"`
 	Result     json.RawMessage   `json:"result,omitempty"`
+	Params     json.RawMessage   `json:"-"`
 	Error      string            `json:"error,omitempty"`
 	QueuedAt   int64             `json:"queuedAt"`
 	StartedAt  int64             `json:"startedAt,omitempty"`
@@ -192,6 +194,9 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(),
 	}}
+	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
+		l.run.Params = req.Params
+	}
 	first := l.snapshot()
 	s.mu.Lock()
 	if len(s.live) >= s.cfg.Queue+s.cfg.Workers {
@@ -331,6 +336,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
 		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
+		Params: string(r.Params),
 	})
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
@@ -404,6 +410,9 @@ func fromRow(r db.Run) SkillRun {
 	if r.Result != "" && json.Valid([]byte(r.Result)) {
 		out.Result = json.RawMessage(r.Result)
 	}
+	if r.Params != "" && json.Valid([]byte(r.Params)) {
+		out.Params = json.RawMessage(r.Params)
+	}
 	return out
 }
 
@@ -434,6 +443,13 @@ func (s *Service) ListAs(ctx context.Context, p auth.Principal, skill, task stri
 		return []SkillRun{}, nil
 	}
 	return s.list(ctx, p.TokenID, skill, task, limit)
+}
+
+func (s *Service) ListCaller(ctx context.Context, callerID, skill string, limit int) ([]SkillRun, error) {
+	if callerID == "" {
+		return []SkillRun{}, nil
+	}
+	return s.list(ctx, callerID, skill, "", limit)
 }
 
 func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]SkillRun, error) {

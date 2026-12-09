@@ -26,6 +26,7 @@ func Run(t *testing.T, factory func(t *testing.T) scripthost.Engine) {
 		"LintCaps":                 testLintCaps,
 		"HostErrors":               testHostErrors,
 		"JSFunctions":              testJSFunctions,
+		"Checks":                   testChecks,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, factory(t)) })
 	}
@@ -361,5 +362,39 @@ export const bare = fn({ why: "No grant" }, () => (counter as any).around((v: nu
 	}
 	if _, err := h.Call(t.Context(), src, "index.ts", "bare", nil, false, scripthost.Env{Modules: mods}); !errors.Is(err, scripthost.ErrCapability) {
 		t.Fatalf("a JS function skipped the host's grant check: %v", err)
+	}
+}
+
+func testChecks(t *testing.T, h scripthost.Engine) {
+	files := scripthost.Files{
+		"index.ts": `import { fn } from "popcan"
+import { open } from "./lib/nav"
+export const meta = { name: "C" }
+export const go = fn({ why: "Go" }, (p: { n: number }) => {
+  open()
+  checkpoint("promos", { ui: { text: "Promos" }, flow: { path: "/v2/promos", status: 200 }, timeoutMs: 8000 })
+  checkpoint.soft("banner", { ui: { id: "b", gone: true } })
+  assert("sane", p.n > 0 && p.n < 10, { n: p.n })
+  return 1
+})`,
+		"lib/nav.ts":      "export function open() { checkpoint(`dyn`, cfg) }\ndeclare const cfg: any",
+		"index.test.ts":   `test("t", () => { assert("ignored", true) })`,
+		"fixtures/a.json": `{"checkpoint": 1}`,
+	}
+	got, err := h.Checks(context.Background(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []scripthost.Check{
+		{File: "index.ts", Kind: scripthost.CheckHard, Name: "promos", Args: map[string]string{"ui": `{ text: "Promos" }`, "flow": `{ path: "/v2/promos", status: 200 }`, "timeoutMs": "8e3"}},
+		{File: "index.ts", Kind: scripthost.CheckSoft, Name: "banner", Args: map[string]string{"ui": `{ id: "b", gone: true }`}},
+		{File: "index.ts", Kind: scripthost.CheckAssert, Name: "sane", Args: map[string]string{"cond": "p.n > 0 && p.n < 10"}},
+		{File: "lib/nav.ts", Kind: scripthost.CheckHard, Name: "`dyn`", Args: map[string]string{"*": "cfg"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("checks\n got %#v\nwant %#v", got, want)
+	}
+	if _, err := h.Checks(context.Background(), scripthost.Files{"index.ts": "export const x = ("}); err == nil {
+		t.Fatal("a file that does not compile has no checks")
 	}
 }

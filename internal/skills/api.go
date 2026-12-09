@@ -75,6 +75,8 @@ func ErrToHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, scripthost.ErrNotFound) && !errors.Is(err, scripthost.ErrScript):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrStale):
+		return huma.Error409Conflict(ErrStale.Error())
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
 	case errors.Is(err, ErrNotApproved):
@@ -288,6 +290,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body TestRun }{Body: r}, nil
 		})
+	registerDrafts(s, svc, op)
 	api.Register(s, op("skills-types", http.MethodGet, "/api/v1/skills/types", "TypeScript declarations of the popcan module", "skills.read"),
 		func(_ context.Context, _ *struct{}) (*struct{ Body string }, error) {
 			return &struct{ Body string }{Body: Declarations}, nil

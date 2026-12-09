@@ -572,6 +572,7 @@ type Run struct {
 	FinishedAt int64
 	CallerID   string
 	WorkID     string
+	Params     string
 }
 
 type Server struct {
@@ -635,6 +636,22 @@ type Skill struct {
 	CommitHash string
 	Meta       string
 	UpdatedAt  int64
+}
+
+type SkillApply struct {
+	ID         string
+	Slug       string
+	Actor      string
+	Caller     string
+	Kind       string
+	Status     string
+	FromTree   string
+	ToTree     string
+	Approvals  string
+	Reasons    string
+	Note       string
+	CreatedAt  int64
+	ResolvedAt int64
 }
 
 type SkillApproval struct {

@@ -2501,6 +2501,7 @@ export type MessageKey =
   | "settings.panel.scope.settings.write"
   | "settings.panel.scope.shell.read"
   | "settings.panel.scope.shell.write"
+  | "settings.panel.scope.skills.draft"
   | "settings.panel.scope.skills.read"
   | "settings.panel.scope.skills.run"
   | "settings.panel.scope.skills.write"
