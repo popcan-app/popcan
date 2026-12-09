@@ -559,6 +559,19 @@ type SkillFunction struct {
 	Spec string
 }
 
+type SkillRemote struct {
+	ID           int64
+	Url          string
+	Branch       string
+	SecretID     string
+	PublicKey    string
+	HostKey      string
+	LastPushed   string
+	LastPushedAt int64
+	LastError    string
+	UpdatedAt    int64
+}
+
 type SkillTest struct {
 	Slug     string
 	TreeHash string

@@ -192,6 +192,9 @@ func Register(s *api.Server, svc *Service) {
 		},
 		) (*struct{ Body []Commit }, error) {
 			h, err := svc.Repo().History(in.Slug, in.Limit)
+			if err == nil {
+				h, err = svc.MarkPushed(ctx, h)
+			}
 			return &struct{ Body []Commit }{Body: h}, ErrToHTTP(err)
 		})
 	api.Register(s, op("skills-diff", http.MethodGet, "/api/v1/skills/{slug}/diff", "What a commit changed in a skill", "skills.read"),

@@ -1557,13 +1557,17 @@
           },
           "message": {
             "type": "string"
+          },
+          "pushed": {
+            "type": "boolean"
           }
         },
         "required": [
           "hash",
           "message",
           "author",
-          "at"
+          "at",
+          "pushed"
         ],
         "type": "object"
       },
@@ -8970,6 +8974,87 @@
         ],
         "type": "object"
       },
+      "RemoteState": {
+        "additionalProperties": false,
+        "properties": {
+          "ahead": {
+            "description": "Commits not pushed yet, at most 999",
+            "format": "int64",
+            "type": "integer"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "hostKeyFingerprint": {
+            "description": "SHA256 fingerprint trusted on the first successful push; empty until then",
+            "type": "string"
+          },
+          "lastError": {
+            "description": "Empty, or rejected, hostKeyChanged, auth, notFound, timeout, unreachable, failed",
+            "type": "string"
+          },
+          "lastPushed": {
+            "type": "string"
+          },
+          "lastPushedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "publicKey": {
+            "description": "OpenSSH authorized_keys line of the deploy key; add it to the remote with write access",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "url",
+          "branch",
+          "publicKey",
+          "hostKeyFingerprint",
+          "lastPushed",
+          "lastPushedAt",
+          "lastError",
+          "ahead"
+        ],
+        "type": "object"
+      },
+      "RemoteStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "ahead": {
+            "description": "Commits not pushed yet, at most 999",
+            "format": "int64",
+            "type": "integer"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastPushedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "configured",
+          "branch",
+          "ahead",
+          "lastPushedAt",
+          "lastError"
+        ],
+        "type": "object"
+      },
       "Request": {
         "additionalProperties": false,
         "properties": {
@@ -9945,6 +10030,26 @@
         },
         "required": [
           "files"
+        ],
+        "type": "object"
+      },
+      "Skills-remote-putRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "description": "Remote branch; empty means main",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "url": {
+            "description": "git@host:path/repo.git or ssh://git@host[:port]/path/repo.git",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -27602,6 +27707,292 @@
           }
         ],
         "summary": "List skills with their functions and review state",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-remote": {
+      "delete": {
+        "operationId": "skills-remote-delete",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Forget the git mirror and its deploy key (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "get": {
+        "operationId": "skills-remote",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "The git mirror of the skills repository (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "put": {
+        "operationId": "skills-remote-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skills-remote-putRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Set the git mirror; the first call creates the deploy key (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-remote/push": {
+      "post": {
+        "operationId": "skills-push",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Push the skills branch to the git mirror; never forces (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-remote/reset-host-key": {
+      "post": {
+        "operationId": "skills-remote-reset-host-key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Forget the trusted host key; the next push trusts the key it sees (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-remote/rotate-key": {
+      "post": {
+        "operationId": "skills-remote-rotate-key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Replace the deploy key with a new pair (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills-status": {
+      "get": {
+        "operationId": "skills-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Branch of the git mirror and how many commits are not pushed yet",
         "tags": [
           "Skills"
         ]

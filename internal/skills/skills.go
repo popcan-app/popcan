@@ -100,6 +100,7 @@ type Service struct {
 	now    func() time.Time
 	limits scripthost.Limits
 	arts   ArtifactStore
+	remote *Remote
 }
 
 func New(repo *Repo, q *db.Queries, host *scripthost.Host, deps Deps, now func() time.Time) *Service {

@@ -40,6 +40,7 @@ type Commit struct {
 	Message string `json:"message"`
 	Author  string `json:"author"`
 	At      int64  `json:"at"`
+	Pushed  bool   `json:"pushed"`
 }
 
 type FileDiff struct {

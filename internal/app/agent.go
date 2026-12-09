@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -106,6 +107,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.Log.Warn("skills sync failed")
 	}
 	skills.Register(a.API, ag.Skills)
+	mirror := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: stash.New(a.Surfaces.Stash), Transport: skills.SSHTransport{}, Now: now})
+	ag.Skills.SetRemote(mirror)
+	skills.RegisterRemote(a.API, mirror)
 
 	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
 		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
