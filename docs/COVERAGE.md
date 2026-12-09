@@ -73,10 +73,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
 | control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
 | control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
-| control: Button.onClick: Routing | /internet | net-rules-test | partial |
+| control: Button.onClick: Routing | /internet | net-rules-test | done |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
 | control: DeviceChip.onClick | /apps/:package | client | done |
-| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | partial |
+| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
 | control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
 | control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
