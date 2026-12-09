@@ -1,4 +1,4 @@
-import { Button, Callout, CommitList, EditorTabs, SkillReview as ReviewCard } from "@popcan/ui"
+import { Button, Callout, Checkbox, CommitList, EditorTabs, SkillReview as ReviewCard } from "@popcan/ui"
 import { TriangleAlert } from "lucide-react"
 import { useMemo, useState } from "react"
 import { skillsApprove, skillsReject, type Skill, type SkillReview } from "../api/api.gen"
@@ -7,13 +7,17 @@ import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import {
+  approveBlocked,
+  approveRequest,
   commitsOf,
-  permissionsOf,
+  permissionsFor,
   REVIEW_LINES,
   reviewBasis,
   reviewDiff,
   reviewEntries,
   reviewError,
+  reviewOutdated,
+  unseenFor,
 } from "./skills-model"
 
 const warnIcon = <TriangleAlert />
@@ -41,6 +45,7 @@ export function ReviewPane({
   const entries = useMemo(() => reviewEntries(review.files), [review.files])
   const [id, setId] = useState(entries[0]?.id)
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set(entries.slice(0, 1).map((e) => e.id)))
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(review.functions.map((f) => f.name)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const entry = entries.find((e) => e.id === id)
@@ -48,8 +53,9 @@ export function ReviewPane({
   const diff = useMemo(() => (file ? reviewDiff(file) : undefined), [file])
   if (!entry || !file || !diff) return null
 
-  const outdated = skill.treeHash !== review.treeHash || (latest !== undefined && latest.treeHash !== review.treeHash)
-  const unseen = entries.filter((e) => !seen.has(e.id)).length
+  const outdated = reviewOutdated(review, skill, latest)
+  const unseen = unseenFor(entries, seen, chosen)
+  const firstProblem = review.problems[0]
   const commits = commitsOf(review.commits, (at) => when(at, now))
   const newest = commits[0]
   const act = (p: Promise<unknown>) => {
@@ -82,7 +88,7 @@ export function ReviewPane({
             icon={warnIcon}
             title={t("skillsp.review.changed")}
             actions={
-              latest && latest.treeHash !== review.treeHash ? (
+              latest ? (
                 <Button size="sm" onClick={() => onLatest(latest)}>
                   {t("skillsp.review.latest")}
                 </Button>
@@ -91,6 +97,48 @@ export function ReviewPane({
           />
         )}
         {error && !outdated && <Callout role="alert" tone="danger" icon={warnIcon} title={error} />}
+        {firstProblem && (
+          <Callout
+            tone="danger"
+            icon={warnIcon}
+            title={t("skillsp.review.hidden")}
+            actions={
+              <Button size="sm" onClick={() => onOpenFile(firstProblem.file)}>
+                {t("skillsp.review.openFile")}
+              </Button>
+            }
+          >
+            <ul dir="ltr" className="grid min-w-0 gap-0.5 font-mono text-xs [overflow-wrap:anywhere]">
+              {review.problems.slice(0, 5).map((p) => (
+                <li key={p.id}>{`${p.file}:${p.line}:${p.column} ${p.message}`}</li>
+              ))}
+            </ul>
+          </Callout>
+        )}
+        {review.functions.length > 1 && (
+          <fieldset className="grid min-w-0 gap-1" disabled={busy}>
+            <legend className="mb-1 text-xs font-semibold text-muted-foreground">{t("skillsp.review.choose")}</legend>
+            <div className="flex max-h-32 min-w-0 flex-wrap gap-x-3 gap-y-1 overflow-y-auto p-1">
+              {review.functions.map((f) => (
+                <label key={f.name} className="flex min-w-0 items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={chosen.has(f.name)}
+                    disabled={busy}
+                    onCheckedChange={(v) => {
+                      const next = new Set(chosen)
+                      if (v === true) next.add(f.name)
+                      else next.delete(f.name)
+                      setChosen(next)
+                    }}
+                  />
+                  <span dir="ltr" className="min-w-0 truncate font-mono">
+                    {f.name}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {entries.length > 1 && (
           <EditorTabs
             {...kitProps.editorTabs}
@@ -129,21 +177,21 @@ export function ReviewPane({
           meta={newest && t("skillsp.review.by", { author: newest.author, time: newest.timeText })}
           permissions={{
             ...kitProps.permissionsDelta,
-            ...permissionsOf(review.needs, review.hosts),
+            ...permissionsFor(review, chosen),
             maxItems: 500,
           }}
           approving={busy}
-          approveDisabledReason={
-            outdated
-              ? t("skillsp.review.changed")
-              : unseen > 0
-                ? t("skillsp.review.unseen", { count: unseen })
-                : undefined
-          }
-          onApprove={() => act(skillsApprove({ slug: skill.slug }, { treeHash: review.treeHash }))}
+          approveDisabledReason={approveBlocked({
+            outdated,
+            problems: review.problems.length,
+            chosen: chosen.size,
+            unseen,
+          })}
+          onApprove={() => act(skillsApprove({ slug: skill.slug }, approveRequest(review, chosen)))}
           onReject={
             review.reject && !outdated
-              ? () => act(skillsReject({ slug: skill.slug }, { treeHash: review.treeHash }))
+              ? () =>
+                  act(skillsReject({ slug: skill.slug }, { treeHash: review.treeHash, reviewHash: review.reviewHash }))
               : undefined
           }
         />

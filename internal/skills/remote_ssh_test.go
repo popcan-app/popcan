@@ -247,7 +247,7 @@ func saveNoise(t *testing.T, r *skills.Repo) {
 			if _, err := io.ReadFull(src, b); err != nil {
 				t.Fatal(err)
 			}
-			files["noise"+strconv.Itoa(i)+".ts"] = string(b)
+			files["noise"+strconv.Itoa(i)+".json"] = string(b)
 		}
 		if _, err := r.Save(slug, files, "noise", "Owner"); err != nil {
 			t.Fatal(err)

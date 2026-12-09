@@ -2637,9 +2637,14 @@ export type SkillReview = {
   hosts: ReviewSet
   /** Over all functions; added when any function asks for what it was not granted itself */
   needs: ReviewSet
+  /** Hidden characters in the code; nothing can be approved while there are any */
+  problems: CodeProblem[]
   /** The version a reject returns to; missing when there is none */
   reject?: ReviewReject
+  /** Changes with the version, the waiting functions and what each was last approved with */
+  reviewHash: string
   slug: string
+  /** Tree hash of the version under review */
   treeHash: string
 }
 
@@ -2664,9 +2669,11 @@ export type SkillRun = {
 }
 
 export type SkillsApproveRequest = {
-  /** Empty approves every function */
-  function?: string
-  /** Tree hash of the version the owner saw */
+  /** The functions to approve; each must wait for approval */
+  functions: string[]
+  /** Changes with the version, the waiting functions and what each was last approved with */
+  reviewHash: string
+  /** Tree hash of the version under review */
   treeHash: string
 }
 
@@ -2675,7 +2682,9 @@ export type SkillsCheckRequest = {
 }
 
 export type SkillsRejectRequest = {
-  /** Tree hash of the version the owner saw */
+  /** Changes with the version, the waiting functions and what each was last approved with */
+  reviewHash: string
+  /** Tree hash of the version under review */
   treeHash: string
 }
 
@@ -4764,7 +4773,7 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
-/** Approve the version of a function the owner saw; 409 when the skill changed since (owner only) */
+/** Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only) */
 export function skillsApprove(params: { slug: string }, body: SkillsApproveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve`, undefined, body, options)
 }
@@ -4824,7 +4833,7 @@ export function skillsPush(options?: RequestOptions): Promise<RemoteState> {
   return request<RemoteState>("POST", `/api/v1/skills-remote/push`, undefined, undefined, options)
 }
 
-/** Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only) */
+/** Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or anything in the review changed since the owner saw it (owner only) */
 export function skillsReject(params: { slug: string }, body: SkillsRejectRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, body, options)
 }

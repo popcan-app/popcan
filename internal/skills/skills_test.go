@@ -115,9 +115,7 @@ func TestReviewAndCalls(t *testing.T) {
 	if _, err := e.svc.Call(ctx, agent, "demo#hello", json.RawMessage(`{"name":"Ann"}`), skills.Hooks{}); !errors.Is(err, skills.ErrNotApproved) {
 		t.Fatalf("unapproved ran for an agent: %v", err)
 	}
-	if _, err := e.svc.Approve(ctx, "demo", "", sk.TreeHash); err != nil {
-		t.Fatal(err)
-	}
+	approveAll(t, e.svc, "demo")
 	cases := []struct {
 		name   string
 		caller skills.Caller

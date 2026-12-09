@@ -100,7 +100,7 @@ func CheckFiles(files scripthost.Files) error {
 	if _, ok := files["index.ts"]; !ok {
 		return fmt.Errorf("%w: index.ts missing", ErrInvalid)
 	}
-	return nil
+	return hiddenIn(files)
 }
 
 func (r *Repo) head() (*object.Commit, error) {

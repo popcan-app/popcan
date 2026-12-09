@@ -9,6 +9,33 @@ import (
 	"context"
 )
 
+const approveSkillFunctions = `-- name: ApproveSkillFunctions :exec
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at)
+SELECT f.slug, f.name, CAST(?1 AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(?2 AS TEXT), CAST(?3 AS INTEGER)
+FROM skill_functions f
+WHERE f.slug = ?4 AND instr(CAST(?5 AS TEXT), '"' || f.name || '"') > 0
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at
+`
+
+type ApproveSkillFunctionsParams struct {
+	TreeHash   string
+	Hosts      string
+	ApprovedAt int64
+	Slug       string
+	Names      string
+}
+
+func (q *Queries) ApproveSkillFunctions(ctx context.Context, arg ApproveSkillFunctionsParams) error {
+	_, err := q.db.ExecContext(ctx, approveSkillFunctions,
+		arg.TreeHash,
+		arg.Hosts,
+		arg.ApprovedAt,
+		arg.Slug,
+		arg.Names,
+	)
+	return err
+}
+
 const deleteSkill = `-- name: DeleteSkill :exec
 DELETE FROM skills WHERE slug = ?
 `
@@ -288,32 +315,6 @@ func (q *Queries) PutSkill(ctx context.Context, arg PutSkillParams) error {
 		arg.CommitHash,
 		arg.Meta,
 		arg.UpdatedAt,
-	)
-	return err
-}
-
-const putSkillApproval = `-- name: PutSkillApproval :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at
-`
-
-type PutSkillApprovalParams struct {
-	Slug       string
-	Name       string
-	TreeHash   string
-	Needs      string
-	Hosts      string
-	ApprovedAt int64
-}
-
-func (q *Queries) PutSkillApproval(ctx context.Context, arg PutSkillApprovalParams) error {
-	_, err := q.db.ExecContext(ctx, putSkillApproval,
-		arg.Slug,
-		arg.Name,
-		arg.TreeHash,
-		arg.Needs,
-		arg.Hosts,
-		arg.ApprovedAt,
 	)
 	return err
 }

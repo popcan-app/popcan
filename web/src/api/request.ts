@@ -61,15 +61,15 @@ export async function request<T>(
   if (!res.ok) {
     let detail = res.statusText
     let errors: FieldProblem[] = []
-    let body: { detail?: string; errors?: unknown } | null | undefined
+    let problem: { detail?: string; errors?: unknown } | null | undefined
     try {
-      body = (await res.json()) as { detail?: string; errors?: unknown } | null
-      if (body?.detail) detail = body.detail
-      errors = fieldProblems(body?.errors)
+      problem = (await res.json()) as { detail?: string; errors?: unknown } | null
+      if (problem?.detail) detail = problem.detail
+      errors = fieldProblems(problem?.errors)
     } catch {
       // the body was not JSON
     }
-    throw new ApiError(res.status, detail, errors, body)
+    throw new ApiError(res.status, detail, errors, problem)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()

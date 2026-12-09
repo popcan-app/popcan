@@ -76,11 +76,15 @@ func newAccessEnv(t *testing.T) *accessEnv {
 
 func (e *accessEnv) approve() {
 	e.t.Helper()
-	sk, err := e.a.Agents.Skills.Get(e.t.Context(), "parcel")
+	rv, err := e.a.Agents.Skills.Review(e.t.Context(), "parcel")
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if _, err := e.a.Agents.Skills.Approve(e.t.Context(), "parcel", "", sk.TreeHash); err != nil {
+	names := []string{}
+	for _, f := range rv.Functions {
+		names = append(names, f.Name)
+	}
+	if _, err := e.a.Agents.Skills.Approve(e.t.Context(), "parcel", names, rv.Shown); err != nil {
 		e.t.Fatal(err)
 	}
 }

@@ -31,13 +31,10 @@ func TestReview(t *testing.T) {
 	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.Functions) != 6 {
 		t.Fatalf("%+v", rv)
 	}
-	if _, err := e.svc.Reject(ctx, "demo", rv.TreeHash, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
+	if _, err := e.svc.Reject(ctx, "demo", rv.Shown, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
 		t.Fatalf("rejected without an approved version: %v", err)
 	}
-	approved, err := e.svc.Approve(ctx, "demo", "", rv.TreeHash)
-	if err != nil {
-		t.Fatal(err)
-	}
+	approved := approveAll(t, e.svc, "demo")
 	if rv, _ := e.svc.Review(ctx, "demo"); rv.Reject != nil || len(rv.Files) != 0 || len(rv.Commits) != 0 || len(rv.Functions) != 0 {
 		t.Fatalf("approved skill still under review: %+v", rv)
 	}
@@ -74,7 +71,7 @@ func TestReview(t *testing.T) {
 		t.Fatalf("hosts %+v", rv.Hosts)
 	}
 
-	sk, err := e.svc.Reject(ctx, "demo", rv.TreeHash, "Owner")
+	sk, err := e.svc.Reject(ctx, "demo", rv.Shown, "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,39 +130,46 @@ func TestProblems(t *testing.T) {
 func TestReviewBindsToTheShownTree(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
-	save := func(src, author string) skills.Skill {
+	save := func(src, author string) skills.Shown {
 		t.Helper()
-		sk, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": src}, "x", author)
+		if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": src}, "x", author); err != nil {
+			t.Fatal(err)
+		}
+		rv, err := e.svc.Review(ctx, "demo")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return sk
+		return rv.Shown
 	}
 	const head = `import { fn } from "popcan"` + "\n"
 	first := save(head+`export const a = fn({ why: "a" }, () => 1)`, "Owner")
 	second := save(head+`export const a = fn({ why: "a" }, () => 2)`, "Token tok_1")
-	for _, name := range []string{"", "a"} {
-		for _, hash := range []string{first.TreeHash, "", strings.Repeat("0", 40)} {
-			if _, err := e.svc.Approve(ctx, "demo", name, hash); !errors.Is(err, skills.ErrChanged) {
-				t.Fatalf("approved a version the owner did not see: %v", err)
-			}
+	for _, seen := range []skills.Shown{
+		first,
+		{},
+		{TreeHash: second.TreeHash},
+		{TreeHash: second.TreeHash, ReviewHash: first.ReviewHash},
+		{TreeHash: first.TreeHash, ReviewHash: second.ReviewHash},
+	} {
+		if _, err := e.svc.Approve(ctx, "demo", []string{"a"}, seen); !errors.Is(err, skills.ErrChanged) {
+			t.Fatalf("approved a version the owner did not see: %v", err)
 		}
 	}
 	if sk, _ := e.svc.Get(ctx, "demo"); sk.Functions[0].Status != skills.StatusPending || sk.Functions[0].ApprovedAt != 0 {
 		t.Fatalf("a refused approval was recorded: %+v", sk.Functions[0])
 	}
-	if _, err := e.svc.Approve(ctx, "demo", "", second.TreeHash); err != nil {
+	if _, err := e.svc.Approve(ctx, "demo", []string{"a"}, second); err != nil {
 		t.Fatal(err)
 	}
 	third := save(head+`export const a = fn({ why: "a" }, () => 3)`, "Token tok_1")
 	fourth := save(head+`export const a = fn({ why: "a" }, () => 4)`, "Token tok_1")
-	if _, err := e.svc.Reject(ctx, "demo", third.TreeHash, "Owner"); !errors.Is(err, skills.ErrChanged) {
+	if _, err := e.svc.Reject(ctx, "demo", third, "Owner"); !errors.Is(err, skills.ErrChanged) {
 		t.Fatalf("rejected a version the owner did not see: %v", err)
 	}
 	if sk, _ := e.svc.Get(ctx, "demo"); sk.TreeHash != fourth.TreeHash {
 		t.Fatal("a refused reject changed the skill")
 	}
-	if _, err := e.svc.Approve(ctx, "nope", "", first.TreeHash); !errors.Is(err, skills.ErrNotFound) {
+	if _, err := e.svc.Approve(ctx, "nope", []string{"a"}, first); !errors.Is(err, skills.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -175,7 +179,10 @@ func TestApproveRacesSaves(t *testing.T) {
 	ctx := t.Context()
 	safe := scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ why: "safe" }, () => 1)`}
 	risky := scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ why: "risky", needs: ["kv"] }, () => 2)`}
-	shown, err := e.svc.Save(ctx, "demo", safe, "x", "Owner")
+	if _, err := e.svc.Save(ctx, "demo", safe, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	shown, err := e.svc.Review(ctx, "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +198,7 @@ func TestApproveRacesSaves(t *testing.T) {
 	}
 	wg.Go(func() {
 		for range 60 {
-			sk, err := e.svc.Approve(ctx, "demo", "", shown.TreeHash)
+			sk, err := e.svc.Approve(ctx, "demo", []string{"a"}, shown.Shown)
 			if errors.Is(err, skills.ErrChanged) {
 				continue
 			}
@@ -201,6 +208,9 @@ func TestApproveRacesSaves(t *testing.T) {
 			}
 			if sk.TreeHash != shown.TreeHash || len(sk.Functions) != 1 || sk.Functions[0].Why != "safe" || len(sk.Functions[0].ApprovedNeeds) != 0 {
 				t.Errorf("approved something else: %+v", sk)
+			}
+			if _, err := e.svc.Revoke(ctx, "demo", "a"); err != nil {
+				t.Error(err)
 			}
 		}
 	})

@@ -50,11 +50,12 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 		t.Fatal(c, b)
 	}
 	shown := func() string {
-		sk, err := svc.Get(t.Context(), "demo")
+		rv, err := svc.Review(t.Context(), "demo")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return `{"treeHash":"` + sk.TreeHash + `"}`
+		b, _ := json.Marshal(rv.Shown)
+		return string(b)
 	}
 	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", shown()); c != 409 {
 		t.Fatalf("rejected without an approved version: %d %s", c, b)
@@ -121,15 +122,15 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	}
 
 	e.Token = ownerTok
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", shown()); c != 200 {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(rv, namesOf(rv)...)); c != 200 {
 		t.Fatal(c, b)
 	}
-	stale := shown()
+	stale := map[string]string{"approve": approveBody(rv, namesOf(rv)...), "reject": shown()}
 	if c, b := e.Do(http.MethodPut, "/api/v1/skills/demo", saveBody(map[string]string{"index.ts": artifactSkill + "export const z = 1\n"})); c != 200 {
 		t.Fatal(c, b)
 	}
 	for _, op := range []string{"approve", "reject"} {
-		if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/"+op, stale); c != 409 || !strings.Contains(b, "changed since") {
+		if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/"+op, stale[op]); c != 409 || !strings.Contains(b, "changed since") {
 			t.Fatalf("%s of a version the owner did not see: %d %s", op, c, b)
 		}
 		if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/"+op, ""); c == 200 {

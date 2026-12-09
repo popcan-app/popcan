@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test"
-import type { ReviewFile, Skill, SkillRun } from "../api/api.gen"
+import { expect, spyOn, test } from "bun:test"
+import type { ReviewFile, ReviewSet, Skill, SkillRun } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { has } from "../i18n"
 import {
   afterFailedSave,
   afterSave,
+  approveBlocked,
+  approveRequest,
+  artifactData,
   capMessage,
   changesOf,
   commitsOf,
@@ -20,6 +23,7 @@ import {
   newFileError,
   newFilePath,
   outputOf,
+  permissionsFor,
   permissionsOf,
   problemsIn,
   problemsOf,
@@ -30,12 +34,16 @@ import {
   reviewDiff,
   reviewEntries,
   reviewError,
+  reviewFailed,
   reviewKey,
+  reviewOutdated,
   runSummary,
+  showBlob,
   splitId,
   starterOf,
   template,
   treeOf,
+  unseenFor,
   validSlug,
   type Edits,
 } from "./skills-model"
@@ -322,6 +330,88 @@ test("a review is loaded again when other functions wait", () => {
   expect(new Set(keys).size).toBe(3)
   expect(reviewKey({ ...skill("demo"), functions: [fn("a", "approved", 1)] })).toBe("")
   expect(reviewKey(undefined)).toBe("")
+})
+
+const demoWith = (...functions: Skill["functions"]): Skill => ({ ...skill("demo"), functions })
+
+test("a review is outdated when other functions wait or their last approval changed", () => {
+  const review = { slug: "demo", treeHash: "t", reviewHash: "r1", functions: [waiting("b", 2)] }
+  const same = demoWith(fn("a", "approved", 1), fn("b", "pending", 2))
+  expect(reviewOutdated(review, same, undefined)).toBe(false)
+  expect(reviewOutdated(review, same, { reviewHash: "r1" })).toBe(false)
+  expect(reviewOutdated(review, same, { reviewHash: "r2" })).toBe(true)
+  expect(reviewOutdated(review, demoWith(fn("a", "pending"), fn("b", "pending", 2)), undefined)).toBe(true)
+  expect(reviewOutdated(review, demoWith(fn("a", "approved", 1), fn("b", "pending")), undefined)).toBe(true)
+  expect(reviewOutdated(review, demoWith(fn("a", "approved", 1), fn("b", "approved", 3)), undefined)).toBe(true)
+  expect(reviewOutdated(review, { ...same, treeHash: "u" }, undefined)).toBe(true)
+})
+
+test("an approval names only what was shown and chosen", () => {
+  const review = { treeHash: "t", reviewHash: "r", functions: [waiting("a"), waiting("b")] }
+  expect(approveRequest(review, new Set(["b", "other"]))).toEqual({ functions: ["b"], treeHash: "t", reviewHash: "r" })
+  expect(approveRequest(review, new Set(["b", "a"])).functions).toEqual(["a", "b"])
+})
+
+test("approving waits for the files of the chosen functions", () => {
+  const entries = reviewEntries([reviewed("a.ts", ["a"]), reviewed("b.ts", ["a", "b"]), reviewed("c.ts", ["c"])])
+  expect(unseenFor(entries, new Set(["0"]), new Set(["a", "b", "c"]))).toBe(2)
+  expect(unseenFor(entries, new Set(["0"]), new Set(["b"]))).toBe(1)
+  expect(unseenFor(entries, new Set(["0", "1"]), new Set(["a"]))).toBe(0)
+  const ok = { outdated: false, problems: 0, chosen: 1, unseen: 0 }
+  expect(approveBlocked(ok)).toBeUndefined()
+  const reasons = [{ outdated: true }, { problems: 1 }, { chosen: 0 }, { unseen: 2 }].map((s) =>
+    approveBlocked({ ...ok, ...s }),
+  )
+  expect(reasons).not.toContain(undefined)
+  expect(new Set(reasons).size).toBe(4)
+})
+
+test("permissions are those of the chosen functions", () => {
+  const set = (s: Partial<ReviewSet>): ReviewSet => ({ ...none, ...s })
+  const review = {
+    functions: [
+      { name: "a", needs: set({ added: ["sms.send"], removed: ["kv"] }), hosts: none },
+      { name: "b", needs: set({ unchanged: ["kv", "sms.send"] }), hosts: set({ added: ["b.example"] }) },
+    ],
+  }
+  const ids = (...chosen: string[]) => {
+    const p = permissionsFor(review, new Set(chosen))
+    return [p.added, p.removed, p.unchanged].map((l) => l.map((i) => i.id))
+  }
+  expect(ids("a", "b")).toEqual([["need:sms.send", "host:b.example"], [], ["need:kv"]])
+  expect(ids("a")).toEqual([["need:sms.send"], ["need:kv"], []])
+  expect(ids()).toEqual([[], [], []])
+})
+
+test("a review that did not load can be retried", () => {
+  const error = new Error("offline")
+  expect(reviewFailed("demo:t:a@0", { data: undefined, error })).toBe(true)
+  expect(reviewFailed("demo:t:a@0", { data: undefined, error: undefined })).toBe(false)
+  expect(reviewFailed("demo:t:a@0", { data: {}, error })).toBe(false)
+  expect(reviewFailed("", { data: undefined, error })).toBe(false)
+})
+
+test("an artifact image holds an object URL only while it is shown", async () => {
+  const create = spyOn(URL, "createObjectURL").mockReturnValue("blob:1")
+  const revoke = spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined)
+  try {
+    const bytes = new TextEncoder().encode("hi").buffer
+    expect(artifactData("text", bytes)).toEqual({ text: "hi" })
+    const { image } = artifactData("png", bytes)
+    expect(image?.type).toBe("image/png")
+    expect(create).not.toHaveBeenCalled()
+    const img = { src: "" }
+    const hide = showBlob(img, image ?? new Blob())
+    expect(img.src).toBe("blob:1")
+    expect(revoke).not.toHaveBeenCalled()
+    hide()
+    expect(revoke.mock.calls).toEqual([["blob:1"]])
+    const source = await Bun.file(new URL("skills-artifacts.tsx", import.meta.url)).text()
+    expect(source).not.toContain("createObjectURL")
+  } finally {
+    create.mockRestore()
+    revoke.mockRestore()
+  }
 })
 
 test("every need the server knows has a readable label", async () => {

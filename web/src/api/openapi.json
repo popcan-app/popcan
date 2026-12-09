@@ -10494,25 +10494,43 @@
             "$ref": "#/components/schemas/ReviewSet",
             "description": "Over all functions; added when any function asks for what it was not granted itself"
           },
+          "problems": {
+            "description": "Hidden characters in the code; nothing can be approved while there are any",
+            "items": {
+              "$ref": "#/components/schemas/CodeProblem"
+            },
+            "type": "array"
+          },
           "reject": {
             "$ref": "#/components/schemas/ReviewReject",
             "description": "The version a reject returns to; missing when there is none"
+          },
+          "reviewHash": {
+            "description": "Changes with the version, the waiting functions and what each was last approved with",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
           },
           "slug": {
             "type": "string"
           },
           "treeHash": {
+            "description": "Tree hash of the version under review",
+            "maxLength": 40,
+            "minLength": 40,
             "type": "string"
           }
         },
         "required": [
           "slug",
-          "treeHash",
+          "problems",
           "functions",
           "commits",
           "files",
           "needs",
-          "hosts"
+          "hosts",
+          "treeHash",
+          "reviewHash"
         ],
         "type": "object"
       },
@@ -10604,20 +10622,32 @@
       "Skills-approveRequest": {
         "additionalProperties": false,
         "properties": {
-          "function": {
-            "description": "Empty approves every function",
+          "functions": {
+            "description": "The functions to approve; each must wait for approval",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reviewHash": {
+            "description": "Changes with the version, the waiting functions and what each was last approved with",
             "maxLength": 64,
+            "minLength": 64,
             "type": "string"
           },
           "treeHash": {
-            "description": "Tree hash of the version the owner saw",
+            "description": "Tree hash of the version under review",
             "maxLength": 40,
             "minLength": 40,
             "type": "string"
           }
         },
         "required": [
-          "treeHash"
+          "functions",
+          "treeHash",
+          "reviewHash"
         ],
         "type": "object"
       },
@@ -10640,15 +10670,22 @@
       "Skills-rejectRequest": {
         "additionalProperties": false,
         "properties": {
+          "reviewHash": {
+            "description": "Changes with the version, the waiting functions and what each was last approved with",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
           "treeHash": {
-            "description": "Tree hash of the version the owner saw",
+            "description": "Tree hash of the version under review",
             "maxLength": 40,
             "minLength": 40,
             "type": "string"
           }
         },
         "required": [
-          "treeHash"
+          "treeHash",
+          "reviewHash"
         ],
         "type": "object"
       },
@@ -29903,7 +29940,7 @@
             ]
           }
         ],
-        "summary": "Approve the version of a function the owner saw; 409 when the skill changed since (owner only)",
+        "summary": "Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only)",
         "tags": [
           "Skills"
         ]
@@ -30455,7 +30492,7 @@
             ]
           }
         ],
-        "summary": "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only)",
+        "summary": "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or anything in the review changed since the owner saw it (owner only)",
         "tags": [
           "Skills"
         ]

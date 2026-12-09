@@ -21,6 +21,7 @@ type skillBench struct {
 	t   *testing.T
 	svc *skills.Service
 	q   *db.Queries
+	st  *store.Store
 }
 
 func newBench(t *testing.T) skillBench {
@@ -32,7 +33,7 @@ func newBench(t *testing.T) skillBench {
 	t.Cleanup(func() { _ = st.Close() })
 	var secs atomic.Int64
 	now := func() time.Time { return clock().Add(time.Duration(secs.Add(1)) * time.Second) }
-	return skillBench{t: t, q: st.Q, svc: skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: fake.New()}, now)}
+	return skillBench{t: t, q: st.Q, st: st, svc: skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: fake.New()}, now)}
 }
 
 func (b skillBench) save(files scripthost.Files) string {
@@ -44,9 +45,13 @@ func (b skillBench) save(files scripthost.Files) string {
 	return sk.TreeHash
 }
 
-func (b skillBench) approve(name, tree string) {
+func (b skillBench) approve(tree string, names ...string) {
 	b.t.Helper()
-	if _, err := b.svc.Approve(b.t.Context(), "demo", name, tree); err != nil {
+	rv := b.review()
+	if rv.TreeHash != tree {
+		b.t.Fatal("another version is under review")
+	}
+	if _, err := b.svc.Approve(b.t.Context(), "demo", names, rv.Shown); err != nil {
 		b.t.Fatal(err)
 	}
 }
@@ -95,10 +100,10 @@ func TestReviewShowsAFunctionApprovedEarlierThanTheOthers(t *testing.T) {
 	b := newBench(t)
 	before := module(map[string]string{"a": "kv:1", "b": "kv:1"})
 	t1 := b.save(scripthost.Files{"index.ts": before})
-	b.approve("", t1)
+	b.approve(t1, "a", "b")
 	after := module(map[string]string{"a": "sms.send:2", "b": "kv:1"})
 	t2 := b.save(scripthost.Files{"index.ts": after})
-	b.approve("b", t2)
+	b.approve(t2, "b")
 	rv := b.review()
 	if len(rv.Files) != 1 || rv.Files[0].Before != before || rv.Files[0].After != after || len(rv.Commits) != 1 {
 		t.Errorf("a waits for approval with unseen code and the review shows %+v %+v", rv.Files, rv.Commits)
@@ -106,7 +111,7 @@ func TestReviewShowsAFunctionApprovedEarlierThanTheOthers(t *testing.T) {
 	if !slices.Equal(rv.Needs.Added, []string{"sms.send"}) {
 		t.Errorf("needs %+v", rv.Needs)
 	}
-	sk, err := b.svc.Reject(t.Context(), "demo", t2, "Owner")
+	sk, err := b.svc.Reject(t.Context(), "demo", rv.Shown, "Owner")
 	if err != nil || sk.TreeHash != t1 {
 		t.Errorf("the pending change was not undone: %s %v", sk.TreeHash, err)
 	}
@@ -117,7 +122,7 @@ func TestReviewShowsAFunctionApprovedEarlierThanTheOthers(t *testing.T) {
 
 func TestReviewCountsPrivilegesPerFunction(t *testing.T) {
 	b := newBench(t)
-	b.approve("", b.save(scripthost.Files{"index.ts": module(map[string]string{"a": "kv:1", "b": "sms.send:1"})}))
+	b.approve(b.save(scripthost.Files{"index.ts": module(map[string]string{"a": "kv:1", "b": "sms.send:1"})}), "a", "b")
 	b.save(scripthost.Files{"index.ts": module(map[string]string{"a": "sms.send:1"})})
 	rv := b.review()
 	if !slices.Equal(rv.Needs.Added, []string{"sms.send"}) || slices.Contains(rv.Needs.Unchanged, "sms.send") || !slices.Equal(rv.Needs.Removed, []string{"kv"}) {
@@ -125,14 +130,14 @@ func TestReviewCountsPrivilegesPerFunction(t *testing.T) {
 	}
 
 	b = newBench(t)
-	b.approve("", b.save(scripthost.Files{"index.ts": `export const meta = { hosts: ["b.example"] }` + "\n" + module(map[string]string{"b": "net:1"})}))
+	b.approve(b.save(scripthost.Files{"index.ts": `export const meta = { hosts: ["b.example"] }` + "\n" + module(map[string]string{"b": "net:1"})}), "b")
 	tree := b.save(scripthost.Files{"index.ts": `export const meta = { hosts: ["b.example"] }` + "\n" + module(map[string]string{"a": "net:1", "b": "net:1"})})
-	b.approve("b", tree)
+	b.approve(tree, "b")
 	rv = b.review()
 	if !slices.Equal(rv.Hosts.Added, []string{"b.example"}) || !slices.Equal(rv.Needs.Added, []string{"net"}) || len(rv.Files) != 1 || rv.Files[0].Before != "" {
 		t.Errorf("a was never approved and the review says %+v %+v %+v", rv.Hosts, rv.Needs, rv.Files)
 	}
-	if _, err := b.svc.Reject(t.Context(), "demo", tree, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
+	if _, err := b.svc.Reject(t.Context(), "demo", rv.Shown, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
 		t.Errorf("a reject that undoes nothing: %v", err)
 	}
 }
@@ -142,7 +147,7 @@ func TestReviewShowsChangesPastAnyOffset(t *testing.T) {
 	pad := strings.Repeat("// padding\n", 480<<10/11)
 	one, two := module(map[string]string{"a": ":1"})+pad, module(map[string]string{"a": ":1"})+pad
 	one, two = one+"export const z = 1\n", two+"export const z = 2\n"
-	b.approve("", b.save(scripthost.Files{"index.ts": one}))
+	b.approve(b.save(scripthost.Files{"index.ts": one}), "a")
 	b.save(scripthost.Files{"index.ts": two})
 	rv := b.review()
 	if len(rv.Files) != 1 || rv.Files[0].Before != one || rv.Files[0].After != two {
@@ -156,7 +161,7 @@ func TestEveryPendingFunctionHasItsOwnDiff(t *testing.T) {
 	index := `import { h } from "./lib/h"` + "\n" + module(map[string]string{"a": ":h", "b": ":h", "c": ":h"})
 	files := func(n int) scripthost.Files { return scripthost.Files{"index.ts": index, "lib/h.ts": helper(n)} }
 	for i, name := range []string{"a", "b"} {
-		b.approve(name, b.save(files(i)))
+		b.approve(b.save(files(i)), name)
 	}
 	b.save(files(9))
 	rv := b.review()
@@ -185,7 +190,7 @@ func TestEveryPendingFunctionHasItsOwnDiff(t *testing.T) {
 	if rv.Reject == nil || !slices.Equal(rv.Reject.Approved, []string{"b"}) || !slices.Equal(rv.Reject.NotApproved, []string{"a", "c"}) {
 		t.Errorf("reject %+v", rv.Reject)
 	}
-	sk, err := b.svc.Reject(t.Context(), "demo", rv.TreeHash, "Owner")
+	sk, err := b.svc.Reject(t.Context(), "demo", rv.Shown, "Owner")
 	if err != nil || sk.TreeHash != rv.Reject.TreeHash {
 		t.Fatal(sk.TreeHash, err)
 	}
@@ -203,7 +208,7 @@ func TestReviewBaselinesAreCapped(t *testing.T) {
 		fmt.Fprintf(&src, "export const f%02d = fn({}, () => 1)\n", i)
 	}
 	for i := range n {
-		b.approve(fmt.Sprintf("f%02d", i), b.save(scripthost.Files{"index.ts": src.String(), "n.ts": fmt.Sprintf("export const n = %d\n", i)}))
+		b.approve(b.save(scripthost.Files{"index.ts": src.String(), "n.ts": fmt.Sprintf("export const n = %d\n", i)}), fmt.Sprintf("f%02d", i))
 	}
 	b.save(scripthost.Files{"index.ts": src.String(), "n.ts": "export const n = -1\n"})
 	rv := b.review()
@@ -254,7 +259,7 @@ func TestDeleteAndSyncFinishWhatAFailureLeft(t *testing.T) {
 	ctx := t.Context()
 	src := scripthost.Files{"index.ts": module(map[string]string{"a": "kv:1"})}
 	leave := func() {
-		b.approve("", b.save(src))
+		b.approve(b.save(src), "a")
 		if _, err := skills.SQLArtifacts(b.q).Put(ctx, "demo", skills.SkillArtifact{ID: "a", Kind: skills.ArtifactText}, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
@@ -283,7 +288,7 @@ func TestDeleteAndSyncFinishWhatAFailureLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone("sync")
-	if err := b.q.PutSkillApproval(ctx, db.PutSkillApprovalParams{Slug: "demo", Name: "a", TreeHash: strings.Repeat("0", 40), Needs: `["kv"]`, Hosts: "[]", ApprovedAt: 1}); err != nil {
+	if _, err := b.st.DB.ExecContext(ctx, `INSERT INTO skill_approvals (slug, name, tree_hash, needs, approved_at) VALUES ('demo', 'a', ?, '["kv"]', 1)`, strings.Repeat("0", 40)); err != nil {
 		t.Fatal(err)
 	}
 	b.save(src)

@@ -32,8 +32,11 @@ SELECT * FROM skill_approvals WHERE slug = ? ORDER BY name;
 -- name: GetSkillApproval :one
 SELECT * FROM skill_approvals WHERE slug = ? AND name = ?;
 
--- name: PutSkillApproval :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
+-- name: ApproveSkillFunctions :exec
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at)
+SELECT f.slug, f.name, CAST(sqlc.arg(tree_hash) AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(sqlc.arg(hosts) AS TEXT), CAST(sqlc.arg(approved_at) AS INTEGER)
+FROM skill_functions f
+WHERE f.slug = sqlc.arg(slug) AND instr(CAST(sqlc.arg(names) AS TEXT), '"' || f.name || '"') > 0
 ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at;
 
 -- name: DeleteSkillApproval :exec

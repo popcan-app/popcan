@@ -11,7 +11,17 @@ import {
   type RunSummary,
   type SkillCommit,
 } from "@popcan/ui"
-import type { Commit, File, ReviewFile, ReviewSet, Skill, SkillReview, SkillRun } from "../api/api.gen"
+import type {
+  Commit,
+  File,
+  ReviewFile,
+  ReviewSet,
+  Skill,
+  SkillArtifact,
+  SkillReview,
+  SkillRun,
+  SkillsApproveRequest,
+} from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { has, t } from "../i18n"
 
@@ -350,10 +360,75 @@ export function reviewBasis(review: Pick<SkillReview, "functions">): ReviewBasis
   return approved === review.functions.length ? "since" : "mixed"
 }
 
-export function reviewKey(skill: Pick<Skill, "slug" | "treeHash" | "functions"> | undefined): string {
-  const pending = skill?.functions.filter((f) => f.status === "pending") ?? []
-  if (!skill || pending.length === 0) return ""
-  return [skill.slug, skill.treeHash, ...pending.map((f) => `${f.name}@${f.approvedAt ?? 0}`)].join(":")
+type Waiting = Pick<SkillReview, "slug" | "treeHash"> & { functions: readonly { name: string; approvedAt?: number }[] }
+
+function waitingKey({ slug, treeHash, functions }: Waiting): string {
+  if (functions.length === 0) return ""
+  return [slug, treeHash, ...functions.map((f) => `${f.name}@${f.approvedAt ?? 0}`)].join(":")
+}
+
+type Reviewable = Pick<Skill, "slug" | "treeHash" | "functions">
+
+export function reviewKey(skill: Reviewable | undefined): string {
+  return skill ? waitingKey({ ...skill, functions: skill.functions.filter((f) => f.status === "pending") }) : ""
+}
+
+export function reviewFailed(waiting: string, query: { data: unknown; error: Error | undefined }): boolean {
+  return waiting !== "" && query.data === undefined && query.error !== undefined
+}
+
+export function reviewOutdated(
+  review: Waiting & Pick<SkillReview, "reviewHash">,
+  skill: Reviewable,
+  latest: Pick<SkillReview, "reviewHash"> | undefined,
+): boolean {
+  return latest ? latest.reviewHash !== review.reviewHash : reviewKey(skill) !== waitingKey(review)
+}
+
+export function unseenFor(
+  entries: readonly ReviewEntry[],
+  seen: ReadonlySet<string>,
+  chosen: ReadonlySet<string>,
+): number {
+  return entries.filter((e) => !seen.has(e.id) && e.file.functions.some((f) => chosen.has(f))).length
+}
+
+export function approveBlocked(state: {
+  outdated: boolean
+  problems: number
+  chosen: number
+  unseen: number
+}): string | undefined {
+  if (state.outdated) return t("skillsp.review.changed")
+  if (state.problems > 0) return t("skillsp.review.hidden")
+  if (state.chosen === 0) return t("skillsp.review.chooseOne")
+  return state.unseen > 0 ? t("skillsp.review.unseen", { count: state.unseen }) : undefined
+}
+
+export function approveRequest(
+  review: Pick<SkillReview, "treeHash" | "reviewHash" | "functions">,
+  chosen: ReadonlySet<string>,
+): SkillsApproveRequest {
+  return {
+    functions: review.functions.map((f) => f.name).filter((name) => chosen.has(name)),
+    treeHash: review.treeHash,
+    reviewHash: review.reviewHash,
+  }
+}
+
+function mergeSets(sets: readonly ReviewSet[]): ReviewSet {
+  const all = (k: keyof ReviewSet) => [...new Set(sets.flatMap((s) => s[k]))].toSorted()
+  const added = all("added")
+  const unchanged = all("unchanged").filter((x) => !added.includes(x))
+  return { added, unchanged, removed: all("removed").filter((x) => !added.includes(x) && !unchanged.includes(x)) }
+}
+
+export function permissionsFor(
+  review: Pick<SkillReview, "functions">,
+  chosen: ReadonlySet<string>,
+): Record<keyof ReviewSet, PermissionItem[]> {
+  const functions = review.functions.filter((f) => chosen.has(f.name))
+  return permissionsOf(mergeSets(functions.map((f) => f.needs)), mergeSets(functions.map((f) => f.hosts)))
 }
 
 const risky = new Set(["devices.control", "devices.shell", "sandbox", "mail.send", "sms.send"])
@@ -418,6 +493,23 @@ export function reviewError(err: unknown): string {
 
 export function remoteError(err: unknown): string {
   return t(`skillsp.remote.error.${err instanceof ApiError ? remoteProblem(err.status, err.message) : "unknown"}`)
+}
+
+export interface ArtifactData {
+  text?: string
+  image?: Blob
+}
+
+export function artifactData(kind: SkillArtifact["kind"], bytes: ArrayBuffer): ArtifactData {
+  return kind === "png"
+    ? { image: new Blob([bytes], { type: "image/png" }) }
+    : { text: new TextDecoder().decode(bytes) }
+}
+
+export function showBlob(img: { src: string }, blob: Blob): () => void {
+  const url = URL.createObjectURL(blob)
+  img.src = url
+  return () => URL.revokeObjectURL(url)
 }
 
 export function commitsOf(

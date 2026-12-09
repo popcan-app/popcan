@@ -62,18 +62,18 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 			}
 			return &struct{ Body SkillReview }{Body: rv}, nil
 		})
-	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only)", "skills.write"),
+	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or anything in the review changed since the owner saw it (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
 			Body struct {
-				TreeHash string `json:"treeHash" minLength:"40" maxLength:"40" doc:"Tree hash of the version the owner saw"`
+				Shown
 			}
 		},
 		) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			sk, err := svc.Reject(ctx, in.Slug, in.Body.TreeHash, "Owner")
+			sk, err := svc.Reject(ctx, in.Slug, in.Body.Shown, "Owner")
 			if errors.Is(err, ErrNoApproval) {
 				return nil, huma.Error409Conflict("no approved version to return to: the waiting functions were never approved")
 			}

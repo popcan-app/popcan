@@ -102,6 +102,7 @@ import {
   problemsOf,
   remoteError,
   reviewError,
+  reviewFailed,
   reviewKey,
   runSummary,
   skillError,
@@ -126,11 +127,13 @@ function FunctionRows({
   skill,
   review,
   onReview,
+  onRetryReview,
   onChange,
 }: {
   skill: Skill
   review: SkillReview | undefined
   onReview: () => void
+  onRetryReview: (() => void) | undefined
   onChange: () => void
 }) {
   const [error, setError] = useState<string>()
@@ -184,9 +187,9 @@ function FunctionRows({
         </div>
       ))}
       {pending && (
-        <Button variant="primary" disabled={!review} onClick={onReview}>
-          <ScanEye aria-hidden />
-          {t("skillsp.review.open")}
+        <Button variant="primary" disabled={!review && !onRetryReview} onClick={onRetryReview ?? onReview}>
+          {onRetryReview ? <RotateCcw aria-hidden /> : <ScanEye aria-hidden />}
+          {t(onRetryReview ? "skillsp.review.retry" : "skillsp.review.open")}
         </Button>
       )}
       {error && (
@@ -252,12 +255,14 @@ function SkillInfo({
   skill,
   review,
   onReview,
+  onRetryReview,
   onChange,
   onRan,
 }: {
   skill: Skill
   review: SkillReview | undefined
   onReview: () => void
+  onRetryReview: (() => void) | undefined
   onChange: () => void
   onRan: () => void
 }) {
@@ -282,7 +287,13 @@ function SkillInfo({
         )}
       </InspectorGroup>
       <InspectorGroup title={t("skillsp.functions")}>
-        <FunctionRows skill={skill} review={review} onReview={onReview} onChange={onChange} />
+        <FunctionRows
+          skill={skill}
+          review={review}
+          onReview={onReview}
+          onRetryReview={onRetryReview}
+          onChange={onChange}
+        />
       </InspectorGroup>
       <InspectorGroup title={t("skillsp.runTitle")}>
         <RunBox key={skill.treeHash} skill={skill} onStarted={onRan} />
@@ -693,6 +704,7 @@ export default function SkillsPage() {
     skill && waiting ? skillsReview({ slug: skill.slug }) : Promise.resolve(undefined),
   )
   const review = waiting ? reviewQuery.data : undefined
+  const retryReview = reviewFailed(waiting, reviewQuery) ? reviewQuery.reload : undefined
   const remote = useQuery("skills-status", () => skillsStatus(), 30_000)
   const runs = useQuery(
     `skills-runs:${skill?.slug ?? ""}`,
@@ -839,6 +851,7 @@ export default function SkillsPage() {
                 skill={skill}
                 review={review}
                 onReview={startReview}
+                onRetryReview={retryReview}
                 onChange={() => {
                   list.reload()
                   reviewQuery.reload()
@@ -993,6 +1006,14 @@ export default function SkillsPage() {
                   {t("skillsp.conflict.description")}
                 </Callout>
               )}
+              {retryReview && (
+                <LoadError
+                  {...kitProps.loadError}
+                  className="m-2 shrink-0"
+                  title={t("skillsp.review.failed")}
+                  onRetry={retryReview}
+                />
+              )}
               {review && review.files.length > 0 && !shownReview && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-3.5 py-1.5">
                   <p className="min-w-0 flex-1 text-sm">{t("skillsp.review.offer")}</p>
@@ -1004,7 +1025,7 @@ export default function SkillsPage() {
               )}
               {shownReview ? (
                 <ReviewPane
-                  key={`${here}:${shownReview.treeHash}`}
+                  key={`${here}:${shownReview.reviewHash}`}
                   skill={skill}
                   review={shownReview}
                   latest={review}

@@ -62,6 +62,10 @@ func OwnerOnly(ctx context.Context) error {
 }
 
 func ErrToHTTP(err error) error {
+	if he, ok := errors.AsType[*HiddenError](err); ok {
+		status := http.StatusUnprocessableEntity
+		return &ProblemsError{Title: http.StatusText(status), Status: status, Detail: err.Error(), Problems: numbered(he.Problems)}
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -237,19 +241,19 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
-	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the version of a function the owner saw; 409 when the skill changed since (owner only)", "skills.write"),
+	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
 			Body struct {
-				Function string `json:"function,omitempty" maxLength:"64" doc:"Empty approves every function"`
-				TreeHash string `json:"treeHash" minLength:"40" maxLength:"40" doc:"Tree hash of the version the owner saw"`
+				Functions []string `json:"functions" minItems:"1" maxItems:"100" nullable:"false" doc:"The functions to approve; each must wait for approval"`
+				Shown
 			}
 		},
 		) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			sk, err := svc.Approve(ctx, in.Slug, in.Body.Function, in.Body.TreeHash)
+			sk, err := svc.Approve(ctx, in.Slug, in.Body.Functions, in.Body.Shown)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}

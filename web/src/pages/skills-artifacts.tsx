@@ -10,7 +10,7 @@ import {
   LoadError,
 } from "@popcan/ui"
 import { Download, Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import { skillsArtifactDelete, skillsArtifacts, type SkillArtifact } from "../api/api.gen"
 import { artifactUrl, readArtifact } from "../api/artifacts"
 import { t } from "../i18n"
@@ -19,37 +19,26 @@ import { download } from "../lib/download"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
-import { skillError } from "./skills-model"
+import { artifactData, showBlob, skillError } from "./skills-model"
 
-interface Content {
-  text?: string
-  image?: string
-}
-
-async function load(slug: string, artifact: SkillArtifact): Promise<Content> {
-  const bytes = await readArtifact(slug, artifact.id)
-  if (artifact.kind === "png") return { image: URL.createObjectURL(new Blob([bytes], { type: "image/png" })) }
-  return { text: new TextDecoder().decode(bytes) }
+function ArtifactImage({ blob, name }: { blob: Blob; name: string }) {
+  const show = useCallback((img: HTMLImageElement | null) => (img ? showBlob(img, blob) : undefined), [blob])
+  return (
+    <img
+      ref={show}
+      alt={name}
+      className="mx-auto max-h-[50dvh] max-w-full rounded-md border border-border object-contain"
+    />
+  )
 }
 
 function ArtifactContent({ slug, artifact }: { slug: string; artifact: SkillArtifact }) {
-  const content = useQuery(`skills-artifact:${slug}:${artifact.id}:${artifact.savedAt}`, () => load(slug, artifact))
-  const image = content.data?.image
-  useEffect(() => {
-    if (!image) return undefined
-    return () => URL.revokeObjectURL(image)
-  }, [image])
+  const content = useQuery(`skills-artifact:${slug}:${artifact.id}:${artifact.savedAt}`, () =>
+    readArtifact(slug, artifact.id).then((bytes) => artifactData(artifact.kind, bytes)),
+  )
   if (content.error) return <LoadError {...kitProps.loadError} onRetry={content.reload} />
   if (!content.data) return <p className="text-sm text-muted-foreground">{t("app.loading")}</p>
-  if (image) {
-    return (
-      <img
-        src={image}
-        alt={artifact.name}
-        className="mx-auto max-h-[50dvh] max-w-full rounded-md border border-border object-contain"
-      />
-    )
-  }
+  if (content.data.image) return <ArtifactImage blob={content.data.image} name={artifact.name} />
   return (
     <CodeEditor
       {...kitProps.codeEditor}

@@ -36,11 +36,11 @@ func TestAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	first, err := svc.Get(t.Context(), "demo")
+	first, err := svc.Review(t.Context(), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{"treeHash":"`+first.TreeHash+`"}`); c != 403 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(first, "hello")); c != 403 {
 		t.Fatalf("a token approved a function: %d", c)
 	}
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/skills/demo", ""); c != 403 {
@@ -50,10 +50,10 @@ func TestAPI(t *testing.T) {
 		t.Fatal(c, b)
 	}
 	e.Token = ownerTok
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{"function":"hello"}`); c != 422 {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{"functions":["hello"]}`); c != 422 {
 		t.Fatalf("approved without naming a version: %d %s", c, b)
 	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{"function":"hello","treeHash":"`+first.TreeHash+`"}`); c != 200 || !strings.Contains(b, `"approved"`) {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(first, "hello")); c != 200 || !strings.Contains(b, `"approved"`) {
 		t.Fatal(c, b)
 	}
 	c, b := e.Do(http.MethodGet, "/api/v1/skills/demo/history", "")

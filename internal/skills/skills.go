@@ -423,45 +423,51 @@ func (s *Service) List(ctx context.Context) ([]Skill, error) {
 	return out, nil
 }
 
-func (s *Service) shown(ctx context.Context, slug, treeHash string) (Skill, error) {
+func (s *Service) shown(ctx context.Context, slug string, seen Shown) (Skill, scripthost.Files, error) {
 	sk, err := s.Get(ctx, slug)
 	if err != nil {
-		return Skill{}, err
+		return Skill{}, nil, err
 	}
-	_, tree, err := s.repo.Files(slug, "")
+	files, tree, err := s.repo.Files(slug, "")
 	if err != nil {
-		return Skill{}, err
+		return Skill{}, nil, err
 	}
-	if sk.TreeHash != treeHash || tree != treeHash {
-		return Skill{}, ErrChanged
+	approvals, err := s.q.ListSkillApprovals(ctx, slug)
+	if err != nil {
+		return Skill{}, nil, ErrStorage
 	}
-	return sk, nil
+	if tree != sk.TreeHash || seen != shownOf(sk, approvals) {
+		return Skill{}, nil, ErrChanged
+	}
+	return sk, files, nil
 }
 
-func (s *Service) Approve(ctx context.Context, slug, name, treeHash string) (Skill, error) {
+func (s *Service) Approve(ctx context.Context, slug string, names []string, seen Shown) (Skill, error) {
+	if len(names) == 0 {
+		return Skill{}, fmt.Errorf("%w: no functions named", ErrInvalid)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sk, err := s.shown(ctx, slug, treeHash)
+	sk, files, err := s.shown(ctx, slug, seen)
 	if err != nil {
 		return Skill{}, err
 	}
-	names := []string{name}
-	if name == "" {
-		names = names[:0]
-		for _, f := range sk.Functions {
-			names = append(names, f.Name)
-		}
+	if err := hiddenIn(files); err != nil {
+		return Skill{}, err
 	}
 	for _, n := range names {
 		i := slices.IndexFunc(sk.Functions, func(f Function) bool { return f.Name == n })
 		if i < 0 {
 			return Skill{}, ErrNotFound
 		}
-		needs, _ := json.Marshal(sk.Functions[i].Needs)
-		hosts, _ := json.Marshal(sk.Meta.Hosts)
-		if err := s.q.PutSkillApproval(ctx, db.PutSkillApprovalParams{Slug: slug, Name: n, TreeHash: sk.TreeHash, Needs: string(needs), Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
-			return Skill{}, ErrStorage
+		if sk.Functions[i].Status != StatusPending {
+			return Skill{}, ErrChanged
 		}
+	}
+	hosts, _ := json.Marshal(sk.Meta.Hosts)
+	list, _ := json.Marshal(names)
+	if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: slug, Names: string(list), TreeHash: sk.TreeHash, Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+		return Skill{}, ErrStorage
 	}
 	return s.Get(ctx, slug)
 }

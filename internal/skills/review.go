@@ -3,6 +3,9 @@ package skills
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -48,9 +51,15 @@ type ReviewReject struct {
 	NotApproved []string `json:"notApproved" doc:"Functions of the current version that are missing or not approved in that version"`
 }
 
+type Shown struct {
+	TreeHash   string `json:"treeHash" minLength:"40" maxLength:"40" doc:"Tree hash of the version under review"`
+	ReviewHash string `json:"reviewHash" minLength:"64" maxLength:"64" doc:"Changes with the version, the waiting functions and what each was last approved with"`
+}
+
 type SkillReview struct {
-	Slug      string           `json:"slug"`
-	TreeHash  string           `json:"treeHash"`
+	Slug string `json:"slug"`
+	Shown
+	Problems  []CodeProblem    `json:"problems" doc:"Hidden characters in the code; nothing can be approved while there are any"`
 	Functions []ReviewFunction `json:"functions" doc:"The functions waiting for approval, each against its own last approval"`
 	Commits   []ReviewCommit   `json:"commits"`
 	Files     []ReviewFile     `json:"files"`
@@ -134,6 +143,20 @@ func approvalOf(approvals []db.SkillApproval, name string) (db.SkillApproval, bo
 	return approvals[i], true
 }
 
+func shownOf(sk Skill, approvals []db.SkillApproval) Shown {
+	waiting := []db.SkillApproval{}
+	for _, f := range sk.Functions {
+		if f.Status == StatusPending {
+			a, _ := approvalOf(approvals, f.Name)
+			a.Name = f.Name
+			waiting = append(waiting, a)
+		}
+	}
+	b, _ := json.Marshal([]any{sk.Slug, sk.TreeHash, waiting})
+	sum := sha256.Sum256(b)
+	return Shown{TreeHash: sk.TreeHash, ReviewHash: hex.EncodeToString(sum[:])}
+}
+
 func (s *Service) baselines(sk Skill, approvals []db.SkillApproval) []baseline {
 	byTree := map[string]*baseline{}
 	var whole baseline
@@ -212,7 +235,7 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	if err != nil {
 		return SkillReview{}, err
 	}
-	rv := SkillReview{Slug: slug, TreeHash: sk.TreeHash, Functions: []ReviewFunction{}, Commits: []ReviewCommit{}, Reject: rejectTo(sk, approvals, bases)}
+	rv := SkillReview{Slug: slug, Shown: shownOf(sk, approvals), Problems: []CodeProblem{}, Functions: []ReviewFunction{}, Commits: []ReviewCommit{}, Reject: rejectTo(sk, approvals, bases)}
 	var needs, hosts []ReviewSet
 	for _, f := range sk.Functions {
 		a, _ := approvalOf(approvals, f.Name)
@@ -229,6 +252,9 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	after, err := s.repo.TreeFiles(sk.TreeHash)
 	if err != nil {
 		return SkillReview{}, err
+	}
+	if he, ok := errors.AsType[*HiddenError](hiddenIn(after)); ok {
+		rv.Problems = numbered(he.Problems)
 	}
 	rv.Files = diffBaselines(bases, after)
 	var commits []Commit
@@ -247,7 +273,7 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	return rv, nil
 }
 
-func (s *Service) Reject(ctx context.Context, slug, treeHash, author string) (Skill, error) {
+func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author string) (Skill, error) {
 	target := func() (baseline, error) {
 		_, _, bases, err := s.pendingBaselines(ctx, slug)
 		if err != nil {
@@ -270,7 +296,7 @@ func (s *Service) Reject(ctx context.Context, slug, treeHash, author string) (Sk
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.shown(ctx, slug, treeHash); err != nil {
+	if _, _, err := s.shown(ctx, slug, seen); err != nil {
 		return Skill{}, err
 	}
 	if now, err := target(); err != nil || now.tree != to.tree {

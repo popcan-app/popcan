@@ -48,7 +48,11 @@ func numbered(ps []scripthost.Problem) []CodeProblem {
 }
 
 func (s *Service) Problems(ctx context.Context, files scripthost.Files, err error) []CodeProblem {
-	if cerr := CheckFiles(files); cerr != nil {
+	cerr := CheckFiles(files)
+	if he, ok := errors.AsType[*HiddenError](cerr); ok {
+		return numbered(he.Problems)
+	}
+	if cerr != nil {
 		return numbered([]scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}})
 	}
 	ps := s.host.Lint(ctx, files)
