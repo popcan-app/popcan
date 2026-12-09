@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"net"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/contracts/join"
 	"github.com/popcan-app/contracts/relay"
@@ -30,6 +31,57 @@ func (s *Service) SetRelay(r Relay) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.relay = r
+}
+
+func (s *Service) SetMesh(f func(c net.Conn, key ed25519.PublicKey) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mesh = f
+}
+
+func (s *Service) meshHandler() func(net.Conn, ed25519.PublicKey) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mesh
+}
+
+func (s *Service) keepDirect(ctx context.Context) bool {
+	if s.meshHandler() == nil {
+		return false
+	}
+	_, members, err := s.roles(ctx)
+	return err == nil && members > 0
+}
+
+func (s *Service) Serve(ctx context.Context) {
+	s.doorMu.Lock()
+	defer s.doorMu.Unlock()
+	if s.ctx.Err() != nil {
+		return
+	}
+	if s.keepDirect(ctx) {
+		if err := s.openDirect(ctx); err != nil {
+			s.opt.Log.Warn("devices of servers joined from the local network are off: the port is not free")
+		}
+		return
+	}
+	s.closeIdle()
+}
+
+func (s *Service) DialMesh(ctx context.Context, address string, main ed25519.PublicKey) (net.Conn, error) {
+	raw, err := s.opt.Dial(ctx, address)
+	if err != nil {
+		return nil, ErrNoRoute
+	}
+	c := tls.Client(raw, clientTLS(s.certificate(), main, ALPNMesh))
+	hctx, cancel := context.WithTimeout(ctx, handshakeLimit)
+	err = c.HandshakeContext(hctx)
+	cancel()
+	if err != nil || c.ConnectionState().NegotiatedProtocol != ALPNMesh {
+		_ = raw.Close()
+		return nil, ErrNoRoute
+	}
+	return c, nil
 }
 
 func (s *Service) OnChange(f func()) {
@@ -78,6 +130,10 @@ func (s *Service) open(ctx context.Context) error {
 			s.wg.Go(func() { s.accept(ln, s.relayed) })
 		}
 	}
+	return s.openDirect(ctx)
+}
+
+func (s *Service) openDirect(ctx context.Context) error {
 	if s.ln != nil {
 		return nil
 	}
@@ -93,7 +149,7 @@ func (s *Service) open(ctx context.Context) error {
 		}
 		return err
 	}
-	ln := tls.NewListener(raw, serverTLS(s.cert))
+	ln := tls.NewListener(raw, s.serverConfig())
 	s.ln = ln
 	s.wg.Go(func() { s.accept(ln, s.direct) })
 	return nil
@@ -126,9 +182,21 @@ func (s *Service) closeIdle() {
 	s.mu.Lock()
 	busy := len(s.tokens) > 0 || len(s.pending) > 0
 	s.mu.Unlock()
-	if !busy || s.ctx.Err() != nil {
+	if s.ctx.Err() != nil {
 		s.shut()
+		return
 	}
+	if busy {
+		return
+	}
+	if s.keepDirect(context.Background()) {
+		if s.relayLn != nil {
+			_ = s.relayLn.Close()
+			s.relayLn = nil
+		}
+		return
+	}
+	s.shut()
 }
 
 func (s *Service) shut() {
@@ -149,7 +217,7 @@ func (s *Service) Close() error {
 	return nil
 }
 
-func (s *Service) accept(ln net.Listener, run func(net.Conn)) {
+func (s *Service) accept(ln net.Listener, run func(net.Conn) bool) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -163,35 +231,54 @@ func (s *Service) accept(ln net.Listener, run func(net.Conn)) {
 		}
 		s.wg.Go(func() {
 			defer func() { <-s.sessions }()
-			defer func() { _ = c.Close() }()
 			_ = c.SetDeadline(s.opt.Now().Add(handshakeLimit))
-			run(c)
+			if !run(c) {
+				_ = c.Close()
+			}
 		})
 	}
 }
 
-func (s *Service) direct(raw net.Conn) {
+func (s *Service) direct(raw net.Conn) bool {
 	c := raw.(*tls.Conn)
 	ctx, cancel := context.WithTimeout(s.ctx, handshakeLimit)
 	err := c.HandshakeContext(ctx)
 	cancel()
 	if err != nil {
-		return
+		return false
 	}
 	key, err := connKey(c)
 	if err != nil {
-		return
+		return false
+	}
+	if c.ConnectionState().NegotiatedProtocol == ALPNMesh {
+		return s.meshed(c, key)
 	}
 	s.serve(c, key, c.RemoteAddr().String())
+	return false
 }
 
-func (s *Service) relayed(c net.Conn) {
+func (s *Service) meshed(c net.Conn, key ed25519.PublicKey) bool {
+	f := s.meshHandler()
+	if f == nil {
+		return false
+	}
+	known, err := s.q.GetServer(s.ctx, key)
+	if err != nil || known.Role != RoleMember {
+		return false
+	}
+	_ = c.SetDeadline(time.Time{})
+	return f(c, key)
+}
+
+func (s *Service) relayed(c net.Conn) bool {
 	a, ok := c.(authenticated)
 	if !ok {
-		return
+		return false
 	}
 	key := a.RemoteID()
 	s.serve(c, key[:], "")
+	return false
 }
 
 type way struct {
@@ -251,7 +338,7 @@ func (s *Service) reach(ctx context.Context, t join.Token, ways []way) (net.Conn
 		if err != nil {
 			continue
 		}
-		c := tls.Client(raw, clientTLS(s.cert, t.Main))
+		c := tls.Client(raw, clientTLS(s.certificate(), t.Main, ALPN))
 		hctx, cancel := context.WithTimeout(ctx, handshakeLimit)
 		err = c.HandshakeContext(hctx)
 		cancel()

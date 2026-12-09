@@ -32,6 +32,7 @@ const (
 	retryAfter   = 30 * time.Second
 	listLimit    = 45 * time.Second
 	answerLimit  = 60 * time.Second
+	slowLimit    = 15 * time.Minute
 	defaultWait  = 2 * time.Second
 )
 
@@ -43,25 +44,28 @@ type ServerDevices struct {
 }
 
 type HubOptions struct {
-	Roster Roster
-	On     func(ctx context.Context) bool
-	Dial   func(ctx context.Context, key relay.EndpointID) (net.Conn, error)
-	Now    func() time.Time
-	Wait   time.Duration
+	Roster    Roster
+	Rotations Rotations
+	On        func(ctx context.Context) bool
+	Dial      func(ctx context.Context, key relay.EndpointID) (net.Conn, error)
+	Now       func() time.Time
+	Wait      time.Duration
 }
 
 type Hub struct {
 	opt    HubOptions
 	mux    *http.ServeMux
 	tr     *http.Transport
+	rev    *pool
 	conns  conns
 	flight chan struct{}
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu    sync.Mutex
-	known map[relay.EndpointID]*view
+	mu       sync.Mutex
+	known    map[relay.EndpointID]*view
+	rotating map[relay.EndpointID]bool
 }
 
 type view struct {
@@ -79,20 +83,20 @@ func NewHub(s *api.Server, opt HubOptions) *Hub {
 		opt.Wait = defaultWait
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{opt: opt, mux: http.NewServeMux(), conns: conns{max: maxHubConns}, flight: make(chan struct{}, maxInFlight), ctx: ctx, cancel: cancel, known: map[relay.EndpointID]*view{}}
+	h := &Hub{opt: opt, rev: newPool(opt.Now), mux: http.NewServeMux(), conns: conns{max: maxHubConns}, flight: make(chan struct{}, maxInFlight), ctx: ctx, cancel: cancel, known: map[relay.EndpointID]*view{}}
 	h.tr = &http.Transport{
 		DialContext:            h.dial,
 		DisableCompression:     true,
 		MaxConnsPerHost:        maxPerServer,
 		MaxIdleConnsPerHost:    4,
 		IdleConnTimeout:        time.Minute,
-		ResponseHeaderTimeout:  answerLimit,
 		MaxResponseHeaderBytes: maxHeader,
 	}
 	for _, r := range routes {
-		h.mux.Handle(r.method+" "+devicesPath+"/{id}"+r.path, s.RawObserved(r.scope, r.op, func(w http.ResponseWriter, req *http.Request) { h.proxy(w, req, r) }))
+		h.mux.Handle(r.method+" "+r.base+"/{id}"+r.path, s.RawObserved(r.scope, r.op, func(w http.ResponseWriter, req *http.Request) { h.proxy(w, req, r) }))
 	}
 	h.register(s)
+	h.wg.Go(h.watchRotations)
 	return h
 }
 
@@ -131,10 +135,10 @@ func (h *Hub) dial(ctx context.Context, _, addr string) (net.Conn, error) {
 		return nil, ErrWire
 	}
 	key, err := relay.ParseEndpointID(host)
-	if err != nil || !h.member(ctx, key) || !h.opt.On(ctx) {
+	if err != nil || !h.member(ctx, key) {
 		return nil, ErrClosed
 	}
-	c, err := h.opt.Dial(ctx, key)
+	c, err := h.open(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +152,33 @@ func (h *Hub) dial(ctx context.Context, _, addr string) (net.Conn, error) {
 		return nil, ErrClosed
 	}
 	return out, nil
+}
+
+func (h *Hub) open(ctx context.Context, key relay.EndpointID) (net.Conn, error) {
+	on := h.opt.On(ctx)
+	if h.rev.attached(key) {
+		wait, cancel := context.WithTimeout(ctx, h.opt.Wait)
+		c, ok := h.rev.take(wait, key)
+		cancel()
+		if ok {
+			return c, nil
+		}
+	}
+	if !on || h.opt.Dial == nil {
+		return nil, ErrClosed
+	}
+	return h.opt.Dial(ctx, key)
+}
+
+func (h *Hub) reachable(ctx context.Context, key relay.EndpointID) bool {
+	return h.rev.attached(key) || h.opt.On(ctx)
+}
+
+func (h *Hub) Offer(c net.Conn, key relay.EndpointID) bool {
+	if h.ctx.Err() != nil || !h.member(h.ctx, key) {
+		return false
+	}
+	return h.rev.offer(c, key)
 }
 
 func (h *Hub) Sync(ctx context.Context) {
@@ -167,10 +198,12 @@ func (h *Hub) Sync(ctx context.Context) {
 	}
 	h.mu.Unlock()
 	h.conns.drop(func(k relay.EndpointID) bool { return keep[k] })
+	h.rev.drop(func(k relay.EndpointID) bool { return keep[k] })
 }
 
 func (h *Hub) Close() error {
 	h.cancel()
+	h.rev.close()
 	h.conns.close()
 	h.tr.CloseIdleConnections()
 	h.mu.Lock()
@@ -186,21 +219,25 @@ func (h *Hub) Devices(ctx context.Context) ([]ServerDevices, error) {
 		return nil, err
 	}
 	out := make([]ServerDevices, 0, len(list))
-	if !h.opt.On(ctx) {
-		for _, p := range list {
-			out = append(out, ServerDevices{ID: p.ID, Name: p.Name, State: StateOff, Devices: []fleet.Device{}})
-		}
-		return out, nil
-	}
 	views := make([]*view, len(list))
+	up := make([]bool, len(list))
+	for i, p := range list {
+		up[i] = h.reachable(ctx, p.Key)
+	}
 	h.mu.Lock()
 	for i, p := range list {
-		views[i] = h.refresh(p)
+		if up[i] {
+			views[i] = h.refresh(p)
+		}
 	}
 	h.mu.Unlock()
 	wait, cancel := context.WithTimeout(ctx, h.opt.Wait)
 	defer cancel()
 	for i, p := range list {
+		if views[i] == nil {
+			out = append(out, ServerDevices{ID: p.ID, Name: p.Name, State: StateOff, Devices: []fleet.Device{}})
+			continue
+		}
 		h.mu.Lock()
 		busy := views[i].busy
 		h.mu.Unlock()
@@ -249,9 +286,19 @@ func (h *Hub) refresh(p Peer) *view {
 }
 
 func (h *Hub) fetch(p Peer) ([]fleet.Device, error) {
-	ctx, cancel := context.WithTimeout(h.ctx, listLimit)
+	b, err := h.get(h.ctx, p, devicesPath)
+	if err != nil {
+		return nil, err
+	}
+	return DecodeDevices(b, p.ID)
+}
+
+func (h *Hub) get(ctx context.Context, p Peer, path string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, listLimit)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+p.Key.String()+devicesPath, nil)
+	stop := context.AfterFunc(h.ctx, cancel)
+	defer stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+p.Key.String()+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -260,14 +307,11 @@ func (h *Hub) fetch(p Peer) ([]fleet.Device, error) {
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
+	h.noticeRotation(res, p)
 	if res.StatusCode != http.StatusOK {
 		return nil, ErrWire
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxList+1))
-	if err != nil {
-		return nil, err
-	}
-	return DecodeDevices(b, p.ID)
+	return io.ReadAll(io.LimitReader(res.Body, maxList+1))
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
@@ -276,10 +320,10 @@ func problem(w http.ResponseWriter, status int, detail string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"title": http.StatusText(status), "status": status, "detail": detail})
 }
 
-func (h *Hub) target(r *http.Request, device string, key relay.EndpointID) (*url.URL, error) {
-	rest := strings.TrimPrefix(r.URL.EscapedPath(), devicesPath+"/")
+func (h *Hub) target(r *http.Request, rt route, device string, key relay.EndpointID) (*url.URL, error) {
+	rest := strings.TrimPrefix(r.URL.EscapedPath(), rt.base+"/")
 	_, tail, _ := strings.Cut(rest, "/")
-	path := devicesPath + "/" + device
+	path := rt.base + "/" + device
 	if tail != "" {
 		path += "/" + tail
 	}
@@ -312,7 +356,7 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 		problem(w, http.StatusNotFound, "no such server")
 		return
 	}
-	if !h.opt.On(r.Context()) {
+	if !h.reachable(r.Context(), peer.Key) {
 		problem(w, http.StatusConflict, "the relay is off")
 		return
 	}
@@ -328,7 +372,7 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 		problem(w, http.StatusServiceUnavailable, "too many requests to other servers")
 		return
 	}
-	u, err := h.target(r, device, peer.Key)
+	u, err := h.target(r, rt, device, peer.Key)
 	if err != nil {
 		problem(w, http.StatusBadRequest, "invalid request")
 		return
@@ -342,7 +386,13 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 		out.Body = http.NoBody
 	}
 	out.Header.Set("User-Agent", "")
+	wait := answerLimit
+	if rt.slow {
+		wait = slowLimit
+	}
+	late := time.AfterFunc(wait, cancel)
 	res, err := h.tr.RoundTrip(out)
+	late.Stop()
 	if err != nil {
 		if r.Context().Err() == nil {
 			problem(w, http.StatusServiceUnavailable, "the other server is not reachable")
@@ -358,7 +408,28 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 		h.tunnel(ctx, w, res)
 		return
 	}
+	h.noticeRotation(res, peer)
+	if rt.answer == answerDevice && res.StatusCode == http.StatusOK {
+		h.answerDevice(w, res, server)
+		return
+	}
 	h.answer(w, r, res)
+}
+
+func (h *Hub) answerDevice(w http.ResponseWriter, res *http.Response, server string) {
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxList+1))
+	if err != nil {
+		problem(w, http.StatusBadGateway, "the other server sent an unexpected answer")
+		return
+	}
+	d, err := DecodeDevice(b, server)
+	if err != nil {
+		problem(w, http.StatusBadGateway, "the other server sent an unexpected answer")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(d)
 }
 
 func (h *Hub) answer(w http.ResponseWriter, r *http.Request, res *http.Response) {
@@ -373,6 +444,9 @@ func (h *Hub) answer(w http.ResponseWriter, r *http.Request, res *http.Response)
 		out.Set("Content-Type", safeType(res.Header.Get("Content-Type")))
 		if res.ContentLength >= 0 {
 			out.Set("Content-Length", strconv.FormatInt(res.ContentLength, 10))
+		}
+		if v := safeDisposition(res.Header.Get("Content-Disposition")); v != "" {
+			out.Set("Content-Disposition", v)
 		}
 	}
 	out.Set("Cache-Control", "no-store")

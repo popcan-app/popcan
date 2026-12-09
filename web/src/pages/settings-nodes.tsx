@@ -27,6 +27,7 @@ import {
   serversDevices,
   serversList,
   serversRemove,
+  serversRotateKey,
   type Emoji,
   type Pending,
   type Self,
@@ -38,7 +39,7 @@ import { dateTime } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { needsReauth } from "../shell/reauth"
-import { failureKey, isMember, relayKey, startProblemKey } from "./nodes-model"
+import { failureKey, isMember, relayKey, startProblemKey, unreachableServers } from "./nodes-model"
 import { Mono, Muted, type Guarded } from "./settings-parts"
 
 function Codes({ emoji, fingerprint }: { emoji: readonly Emoji[]; fingerprint: string }) {
@@ -295,6 +296,70 @@ function JoinDialog({ guarded }: { guarded: Guarded }) {
   )
 }
 
+function Rotate({ self, guarded, onDone }: { self: Self | undefined; guarded: Guarded; onDone: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [down, setDown] = useState(0)
+  const [missed, setMissed] = useState(0)
+  const rotate = (force: boolean) =>
+    guarded(async () => {
+      try {
+        const r = await serversRotateKey({ force })
+        setAsking(false)
+        setDown(0)
+        setMissed(r.unreached.length)
+        onDone()
+      } catch (e) {
+        const n = unreachableServers(e)
+        if (n === 0) throw e
+        setDown(n)
+      }
+    })
+  const since = self ? Date.parse(self.keySince) / 1000 : 0
+  return (
+    <>
+      <SettingsRow
+        label={t("settings.nodes.rotate.label")}
+        description={
+          self?.rotating
+            ? t("nodes.rotate.waiting")
+            : since > 0
+              ? t("nodes.rotate.since", { time: dateTime(since) })
+              : undefined
+        }
+      >
+        <Button size="sm" disabled={!self} onClick={() => setAsking(true)}>
+          {t("settings.nodes.rotate.button")}
+        </Button>
+      </SettingsRow>
+      {missed > 0 ? (
+        <SettingsRow label={<span className="text-danger">{t("nodes.rotate.missed", { count: missed })}</span>} />
+      ) : null}
+      <Dialog
+        open={asking}
+        onOpenChange={(o) => {
+          setAsking(o)
+          if (!o) setDown(0)
+        }}
+      >
+        <DialogContent {...kitProps.dialogContent} title={t("settings.nodes.rotate.label")}>
+          <p className="text-sm text-muted-foreground">{t("nodes.rotate.question")}</p>
+          {down > 0 ? (
+            <p role="alert" className="text-sm text-danger">
+              {t("nodes.rotate.unreachable", { count: down })}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setAsking(false)}>{t("common.action.cancel")}</Button>
+            <Button variant={down > 0 ? "danger" : "primary"} onClick={() => void rotate(down > 0)}>
+              {down > 0 ? t("nodes.rotate.anyway") : t("settings.nodes.rotate.button")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
 export function Nodes({ s, guarded }: { s: Settings; guarded: Guarded }) {
   const servers = useQuery("settings-servers", () => serversList(), 5_000)
   const remote = useQuery("settings-servers-devices", () => serversDevices(), 10_000)
@@ -362,6 +427,7 @@ export function Nodes({ s, guarded }: { s: Settings; guarded: Guarded }) {
             {t("nodes.key.show")}
           </Button>
         </SettingsRow>
+        <Rotate self={servers.data} guarded={guarded} onDone={servers.reload} />
       </SettingsGroup>
       <Dialog open={showKey && servers.data !== undefined} onOpenChange={setShowKey}>
         {servers.data ? <KeyDialog self={servers.data} /> : null}

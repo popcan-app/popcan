@@ -96,7 +96,23 @@ func (l *Link) say(note string) {
 	}
 }
 
+func (l *Link) swapKey() {
+	k := l.takeKey()
+	if k == nil {
+		return
+	}
+	l.stop()
+	l.sup.forgotten = false
+	l.forgetTicket()
+	l.sup.fails, l.sup.nextStart, l.sup.ticketFails, l.sup.nextTicket = 0, time.Time{}, 0, time.Time{}
+	l.mu.Lock()
+	l.opt.Key, l.id, l.found = k, relay.EndpointID(k.Public().(ed25519.PublicKey)), map[relay.EndpointID]string{}
+	l.mu.Unlock()
+	l.say("new key")
+}
+
 func (l *Link) step(ctx context.Context) {
+	l.swapKey()
 	if !l.opt.Portal.RelayOn(ctx) {
 		l.stop()
 		l.forgetTicket()
@@ -144,7 +160,7 @@ func (l *Link) watch(ctx context.Context, p *process, relays []string) {
 	line, err := l.control(ctx, "STATUS")
 	var st Status
 	if err == nil {
-		st, err = parseStatus(line, l.id)
+		st, err = parseStatus(line, l.ID())
 	}
 	if err != nil {
 		if ctx.Err() == nil {
@@ -292,7 +308,7 @@ func (l *Link) storedTicket() relay.TicketResponse {
 	if err != nil {
 		return relay.TicketResponse{}
 	}
-	if res, err = relay.DecodeTicketResponse(body, l.id); err != nil {
+	if res, err = relay.DecodeTicketResponse(body, l.ID()); err != nil {
 		return relay.TicketResponse{}
 	}
 	return res
@@ -368,7 +384,7 @@ func (l *Link) awaitHelper(ctx context.Context, p *process) (Status, error) {
 	for {
 		line, err := l.control(ctx, "STATUS")
 		if err == nil {
-			return parseStatus(line, l.id)
+			return parseStatus(line, l.ID())
 		}
 		select {
 		case <-p.done:

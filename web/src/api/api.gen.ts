@@ -609,6 +609,15 @@ export type CookieOutBody = {
   ok: boolean
 }
 
+export type CreateDevice = {
+  kind: "phone" | "tablet"
+  name: string
+  resources?: Resources
+  /** The server that runs the device */
+  server: string
+  start?: boolean
+}
+
 export type CreatedTokenOut = {
   expires?: number
   id: string
@@ -2520,6 +2529,15 @@ export type ReviewSet = {
   unchanged: string[]
 }
 
+export type Rotated = {
+  /** This server's id after the rotation (still the old one while waiting) */
+  id: string
+  /** done: the new key is in use; waiting: the main server pins it the next time it reaches this server */
+  state: "done" | "waiting"
+  /** Joined servers that did not pin the new key; they have to join again */
+  unreached: string[]
+}
+
 export type Rule = {
   conditions: Condition[]
   enabled: boolean
@@ -2589,10 +2607,14 @@ export type SafetyView = {
 export type Self = {
   /** This server's ID: its Ed25519 public key in bech32m, the key joined servers pin */
   id: string
+  /** When this server's signing key was made or last rotated */
+  keySince: string
   /** The same Ed25519 public key in standard base64 */
   publicKey: string
   /** Whether servers can reach each other through the popcan.app relay */
   relay: "off" | "starting" | "on"
+  /** A new signing key waits for the main server to pin it */
+  rotating: boolean
   servers: Server[]
   /** The ID shortened for display */
   short: string
@@ -2612,6 +2634,13 @@ export type Server = {
   short: string
 }
 
+export type ServerAppsData = {
+  devices: AppsDataDeviceData[]
+  id: string
+  name: string
+  state: "off" | "connecting" | "online" | "offline"
+}
+
 export type ServerDevices = {
   devices: Device[]
   id: string
@@ -2629,6 +2658,10 @@ export type ServerStats = {
   memoryUsed: number
   tempC?: number
   uptimeSec: number
+}
+
+export type ServersRotateKeyRequest = {
+  force?: boolean
 }
 
 export type SessionsRevokeOthersResponse = {
@@ -4805,9 +4838,19 @@ export function runsStart(params: { slug: string; fn: string }, body: StartBody,
   return request<SkillRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/functions/${encodeURIComponent(String(params.fn))}/run`, undefined, body, options)
 }
 
+/** Apps data of the devices of the servers that joined this one */
+export function serversAppsData(options?: RequestOptions): Promise<ServerAppsData[]> {
+  return request<ServerAppsData[]>("GET", `/api/v1/servers/apps-data`, undefined, undefined, options)
+}
+
 /** Devices of the servers that joined this one */
 export function serversDevices(options?: RequestOptions): Promise<ServerDevices[]> {
   return request<ServerDevices[]>("GET", `/api/v1/servers/devices`, undefined, undefined, options)
+}
+
+/** Create a device on a server that joined this one */
+export function serversDevicesCreate(body: CreateDevice, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/servers/devices`, undefined, body, options)
 }
 
 /** This server's id and the servers joined with it */
@@ -4818,6 +4861,11 @@ export function serversList(options?: RequestOptions): Promise<Self> {
 /** Forget a joined server */
 export function serversRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Rotate this server's signing key */
+export function serversRotateKey(body: ServersRotateKeyRequest, options?: RequestOptions): Promise<Rotated> {
+  return request<Rotated>("POST", `/api/v1/servers/rotate-key`, undefined, body, options)
 }
 
 /** Sign out another browser */

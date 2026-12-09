@@ -30,6 +30,7 @@ func (a *App) wireAppData() {
 	})
 	forgetCopiesOnDelete(a.Fleet, st)
 	appdataapi.Register(a.API, a.Fleet, st, appdataapi.Options{Log: a.Log})
+	appdataapi.Register(a.Node.API, a.Fleet, st, appdataapi.Options{Log: a.Log})
 }
 
 func forgetCopiesOnDelete(m *fleet.Manager, st *appdata.Store) {

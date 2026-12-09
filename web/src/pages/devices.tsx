@@ -65,9 +65,11 @@ import {
   devicesStop,
   devicesStorage,
   serversDevices,
+  serversDevicesCreate,
   slotsAction,
   slotsGet,
   type Device,
+  type ServerDevices,
   type DeviceDisplay,
   type DevicePrefs,
   type DevicePrefsPatch,
@@ -169,16 +171,21 @@ function Screen({ stream, label, keys }: { stream: DeviceStream; label: string; 
 
 function NewDeviceDialog({
   open,
+  servers,
   onOpenChange,
   onCreated,
 }: {
   open: boolean
+  servers: readonly ServerDevices[]
   onOpenChange: (o: boolean) => void
   onCreated: (d: Device) => void
 }) {
   const [kind, setKind] = useState<Device["kind"]>("phone")
   const [start, setStart] = useState(true)
+  const [server, setServer] = useState("")
   const [error, setError] = useState<string>()
+  const online = servers.filter((s) => s.state === "online")
+  const target = online.some((s) => s.id === server) ? server : ""
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent {...kitProps.dialogContent} title={t("devices.new.title")}>
@@ -186,7 +193,11 @@ function NewDeviceDialog({
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            devicesCreate({ name: formText(e.currentTarget, "name").trim(), kind, start })
+            const name = formText(e.currentTarget, "name").trim()
+            ;(target
+              ? serversDevicesCreate({ server: target, name, kind, start })
+              : devicesCreate({ name, kind, start })
+            )
               .then((d) => {
                 onOpenChange(false)
                 onCreated(d)
@@ -197,6 +208,21 @@ function NewDeviceDialog({
           <Field label={t("devices.new.name")}>
             <Input name="name" required maxLength={64} defaultValue="Pixel" />
           </Field>
+          {online.length > 0 ? (
+            <Field label={t("devices.new.server")}>
+              <Select value={target || "self"} onValueChange={(v) => setServer(v === "self" ? "" : v)}>
+                <SelectTrigger />
+                <SelectContent>
+                  <SelectItem value="self">{t("devices.new.thisServer")}</SelectItem>
+                  {online.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      <bdi>{s.name}</bdi>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
           <Field label={t("devices.new.kind.label")}>
             <Select value={kind} onValueChange={(v) => setKind(v === "tablet" ? "tablet" : "phone")}>
               <SelectTrigger />
@@ -415,10 +441,7 @@ function Inspector({
   onDisplayChange: (id: number) => void
   onChanged: () => void
 }) {
-  const remote = isRemote(device.id)
-  const snapshots = useQuery(`device-snapshots:${device.id}`, () =>
-    remote ? Promise.resolve([]) : devicesSnapshotsList({ id: device.id }),
-  )
+  const snapshots = useQuery(`device-snapshots:${device.id}`, () => devicesSnapshotsList({ id: device.id }))
   const apps = useQuery(`device-apps:${device.id}:${running}`, () =>
     running ? devicesAppsList({ id: device.id }) : Promise.resolve([]),
   )
@@ -490,7 +513,7 @@ function Inspector({
     <>
       <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
       {server ? <KeyValueRow label={t("devices.details.server")} value={<bdi>{server}</bdi>} /> : null}
-      {remote ? null : <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />}
+      <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
       <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
       <KeyValueRow
         label={t("devices.details.resources")}
@@ -505,11 +528,9 @@ function Inspector({
       />
       <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        {remote ? null : (
-          <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
-            {t("devices.image.update")}
-          </Button>
-        )}
+        <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
+          {t("devices.image.update")}
+        </Button>
         {note ? (
           <p className="min-w-0 text-muted-foreground" role="status">
             {note}
@@ -550,11 +571,9 @@ function Inspector({
           />
         </InspectorBox>
       </InspectorGroup>
-      {remote ? null : (
-        <InspectorGroup>
-          <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
-        </InspectorGroup>
-      )}
+      <InspectorGroup>
+        <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
+      </InspectorGroup>
       <InspectorGroup title={t("devices.storage.title")}>
         <InspectorBox>
           {st && st.dataTotal && percent !== undefined ? (
@@ -603,9 +622,7 @@ function Inspector({
             loading={apps.loading && !apps.data}
             onOpen={(a) => act(devicesAppsLaunch({ id: device.id, package: a.id }, { display }), () => undefined)}
             onStop={(a) => act(devicesAppsStop({ id: device.id, package: a.id }), () => undefined)}
-            onUninstall={
-              remote ? undefined : (a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)
-            }
+            onUninstall={(a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)}
           />
         </InspectorGroup>
       ) : null}
@@ -651,7 +668,7 @@ function Inspector({
           </InspectorBox>
         </InspectorGroup>
       ) : null}
-      {running && !remote ? (
+      {running ? (
         <InspectorGroup title={t("devices.browser.title")}>
           <InspectorBox>
             <DeviceBrowser device={device} display={display} />
@@ -663,49 +680,47 @@ function Inspector({
           <DeviceLogs device={device} running={running} />
         </InspectorBox>
       </InspectorGroup>
-      {remote ? null : (
-        <InspectorGroup title={t("devices.snapshot.title")}>
-          <InspectorBox>
-            {running ? <p className="text-muted-foreground">{t("devices.snapshot.needsStop")}</p> : null}
-            {(snapshots.data ?? []).length === 0 ? (
-              <p className="text-muted-foreground">{t("devices.snapshot.empty")}</p>
-            ) : (
-              (snapshots.data ?? []).map((s) => (
-                <div key={s.id} className="flex min-w-0 items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate" dir="auto">
-                      {s.name}
-                    </p>
-                    <p className="text-muted-foreground tabular-nums">{dateTime(Date.parse(s.created) / 1000)}</p>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      size="sm"
-                      variant="flat"
-                      disabled={running}
-                      onClick={() =>
-                        act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
-                          snapshots.reload()
-                          onChanged()
-                        })
-                      }
-                    >
-                      {t("devices.snapshot.restore")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="flat"
-                      onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
-                    >
-                      {t("devices.snapshot.delete")}
-                    </Button>
-                  </div>
+      <InspectorGroup title={t("devices.snapshot.title")}>
+        <InspectorBox>
+          {running ? <p className="text-muted-foreground">{t("devices.snapshot.needsStop")}</p> : null}
+          {(snapshots.data ?? []).length === 0 ? (
+            <p className="text-muted-foreground">{t("devices.snapshot.empty")}</p>
+          ) : (
+            (snapshots.data ?? []).map((s) => (
+              <div key={s.id} className="flex min-w-0 items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate" dir="auto">
+                    {s.name}
+                  </p>
+                  <p className="text-muted-foreground tabular-nums">{dateTime(Date.parse(s.created) / 1000)}</p>
                 </div>
-              ))
-            )}
-          </InspectorBox>
-        </InspectorGroup>
-      )}
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    disabled={running}
+                    onClick={() =>
+                      act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
+                        snapshots.reload()
+                        onChanged()
+                      })
+                    }
+                  >
+                    {t("devices.snapshot.restore")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="flat"
+                    onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
+                  >
+                    {t("devices.snapshot.delete")}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </InspectorBox>
+      </InspectorGroup>
       {error ? (
         <p role="alert" className="text-danger">
           {error}
@@ -726,7 +741,6 @@ export default function DevicesPage({ match }: RouteProps) {
   const devices = allDevices(list.data ?? [], others.data ?? [])
   const picked = pickDevice(devices, match.params["id"])
   const device = picked?.device
-  const remote = device ? isRemote(device.id) : false
   const reload = () => {
     list.reload()
     others.reload()
@@ -859,9 +873,10 @@ export default function DevicesPage({ match }: RouteProps) {
     <>
       <NewDeviceDialog
         open={creating}
+        servers={others.data ?? []}
         onOpenChange={setCreating}
         onCreated={(d) => {
-          list.reload()
+          reload()
           navigate(`/devices/${d.id}`)
         }}
       />
@@ -869,7 +884,7 @@ export default function DevicesPage({ match }: RouteProps) {
         device={deleting}
         onOpenChange={(o) => !o && setDeleting(undefined)}
         onDeleted={() => {
-          list.reload()
+          reload()
           navigate("/devices", true)
         }}
       />
@@ -937,11 +952,9 @@ export default function DevicesPage({ match }: RouteProps) {
       <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy || device.state === "missing"}>
         <Power aria-hidden />
       </IconButton>
-      {remote ? null : (
-        <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
-          <Camera aria-hidden />
-        </IconButton>
-      )}
+      <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
+        <Camera aria-hidden />
+      </IconButton>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton label={t("common.action.more")}>
@@ -966,12 +979,10 @@ export default function DevicesPage({ match }: RouteProps) {
             <Power aria-hidden />
             {t("devices.menu.restart")}
           </DropdownMenuItem>
-          {remote ? null : (
-            <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
-              <Trash2 aria-hidden />
-              {t("devices.menu.delete")}
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
+            <Trash2 aria-hidden />
+            {t("devices.menu.delete")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </>

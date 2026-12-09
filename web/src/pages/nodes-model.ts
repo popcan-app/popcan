@@ -1,6 +1,17 @@
-import type { Device, Self, Server, ServerDevices } from "../api/api.gen"
+import {
+  appsdataList,
+  devicesList,
+  serversAppsData,
+  serversDevices,
+  type Device,
+  type AppsDataDeviceData as DeviceData,
+  type Self,
+  type Server,
+  type ServerAppsData,
+  type ServerDevices,
+} from "../api/api.gen"
 import { ApiError } from "../api/request"
-import type { MessageKey } from "../i18n"
+import { t, type MessageKey } from "../i18n"
 
 const REASONS = ["busy", "declined", "expired", "relay", "timeout", "unreachable"] as const
 
@@ -45,4 +56,41 @@ export function pickDevice(list: readonly ListedDevice[], id: string | undefined
   const found = list.find((d) => d.device.id === id)
   if (found || (id && isRemote(id))) return found
   return list[0]
+}
+
+export function unreachableServers(e: unknown): number {
+  if (!(e instanceof ApiError) || e.status !== 409) return 0
+  const problem = e.errors.find((p) => p.location === "body.force")
+  if (!problem) return 0
+  return problem.message.split(",").filter((s) => s !== "").length
+}
+
+export function everyDevice(own: readonly Device[], servers: readonly ServerDevices[]): Device[] {
+  return [
+    ...own,
+    ...servers.flatMap((s) =>
+      s.devices.map((d) => ({ ...d, name: t("devices.tabs.remote", { name: d.name, server: s.name }) })),
+    ),
+  ]
+}
+
+export function everyAppsData(own: readonly DeviceData[], servers: readonly ServerAppsData[]): DeviceData[] {
+  return [
+    ...own,
+    ...servers.flatMap((s) =>
+      s.devices.map((d) => ({ ...d, name: t("devices.tabs.remote", { name: d.name, server: s.name }) })),
+    ),
+  ]
+}
+
+export function listEveryDevice(): Promise<Device[]> {
+  return Promise.all([devicesList(), serversDevices().catch(() => [])]).then(([own, servers]) =>
+    everyDevice(own, servers),
+  )
+}
+
+export function listEveryAppsData(): Promise<DeviceData[]> {
+  return Promise.all([appsdataList(), serversAppsData().catch(() => [])]).then(([own, servers]) =>
+    everyAppsData(own, servers),
+  )
 }

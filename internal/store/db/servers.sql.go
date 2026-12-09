@@ -21,6 +21,17 @@ func (q *Queries) DeleteServer(ctx context.Context, publicKey []byte) (int64, er
 	return result.RowsAffected()
 }
 
+const endpointSince = `-- name: EndpointSince :one
+SELECT created_at FROM endpoint WHERE id = 1
+`
+
+func (q *Queries) EndpointSince(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, endpointSince)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
 const getEndpoint = `-- name: GetEndpoint :one
 SELECT seed FROM endpoint WHERE id = 1
 `
@@ -30,6 +41,24 @@ func (q *Queries) GetEndpoint(ctx context.Context) ([]byte, error) {
 	var seed []byte
 	err := row.Scan(&seed)
 	return seed, err
+}
+
+const getServer = `-- name: GetServer :one
+SELECT public_key, name, role, epoch, address, added_at FROM servers WHERE public_key = ?
+`
+
+func (q *Queries) GetServer(ctx context.Context, publicKey []byte) (Server, error) {
+	row := q.db.QueryRowContext(ctx, getServer, publicKey)
+	var i Server
+	err := row.Scan(
+		&i.PublicKey,
+		&i.Name,
+		&i.Role,
+		&i.Epoch,
+		&i.Address,
+		&i.AddedAt,
+	)
+	return i, err
 }
 
 const listServers = `-- name: ListServers :many
@@ -119,4 +148,35 @@ func (q *Queries) PutServer(ctx context.Context, arg PutServerParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const repinServer = `-- name: RepinServer :execrows
+UPDATE servers SET public_key = ?1 WHERE public_key = ?2
+`
+
+type RepinServerParams struct {
+	Next []byte
+	Prev []byte
+}
+
+func (q *Queries) RepinServer(ctx context.Context, arg RepinServerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, repinServer, arg.Next, arg.Prev)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setEndpoint = `-- name: SetEndpoint :exec
+UPDATE endpoint SET seed = ?, created_at = ? WHERE id = 1
+`
+
+type SetEndpointParams struct {
+	Seed      []byte
+	CreatedAt int64
+}
+
+func (q *Queries) SetEndpoint(ctx context.Context, arg SetEndpointParams) error {
+	_, err := q.db.ExecContext(ctx, setEndpoint, arg.Seed, arg.CreatedAt)
+	return err
 }

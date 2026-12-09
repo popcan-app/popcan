@@ -95,6 +95,7 @@ type Options struct {
 type Service struct {
 	q        *db.Queries
 	opt      Options
+	keyMu    sync.RWMutex
 	key      ed25519.PrivateKey
 	cert     tls.Certificate
 	reg      *join.Registry
@@ -110,7 +111,10 @@ type Service struct {
 
 	mu       sync.Mutex
 	relay    Relay
+	mesh     func(net.Conn, ed25519.PublicKey) bool
 	changed  []func()
+	rekeyed  []func(ed25519.PrivateKey)
+	next     *nextKey
 	pending  map[string]*Pending
 	attempts map[string]*Attempt
 	tokens   map[string]time.Time
@@ -160,11 +164,33 @@ func New(ctx context.Context, q *db.Queries, opt Options) (*Service, error) {
 	}, nil
 }
 
-func (s *Service) PublicKey() ed25519.PublicKey { return s.key.Public().(ed25519.PublicKey) }
+func (s *Service) private() ed25519.PrivateKey {
+	s.keyMu.RLock()
+	defer s.keyMu.RUnlock()
+	return s.key
+}
 
-func (s *Service) EndpointKey() ed25519.PrivateKey { return slices.Clone(s.key) }
+func (s *Service) certificate() tls.Certificate {
+	s.keyMu.RLock()
+	defer s.keyMu.RUnlock()
+	return s.cert
+}
 
-func (s *Service) Sign(msg []byte) []byte { return ed25519.Sign(s.key, msg) }
+func (s *Service) serverConfig() *tls.Config {
+	c := serverTLS(tls.Certificate{})
+	c.Certificates = nil
+	c.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		cert := s.certificate()
+		return &cert, nil
+	}
+	return c
+}
+
+func (s *Service) PublicKey() ed25519.PublicKey { return s.private().Public().(ed25519.PublicKey) }
+
+func (s *Service) EndpointKey() ed25519.PrivateKey { return slices.Clone(s.private()) }
+
+func (s *Service) Sign(msg []byte) []byte { return ed25519.Sign(s.private(), msg) }
 
 func (s *Service) ID() string {
 	v, _ := id.EncodeID(s.PublicKey())
@@ -362,7 +388,7 @@ func reasonFor(err error) join.Reason {
 func (s *Service) serve(c net.Conn, jk ed25519.PublicKey, address string) {
 	stop := context.AfterFunc(s.ctx, func() { _ = c.Close() })
 	defer stop()
-	ms, err := join.NewMainSession(s.reg, s.key, jk, rand.Reader)
+	ms, err := join.NewMainSession(s.reg, s.private(), jk, rand.Reader)
 	if err != nil {
 		return
 	}

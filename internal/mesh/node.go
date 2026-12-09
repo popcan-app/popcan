@@ -24,10 +24,11 @@ import (
 const maxNodeConns = 24
 
 type Peer struct {
-	ID   string
-	Key  relay.EndpointID
-	Name string
-	Main bool
+	ID      string
+	Key     relay.EndpointID
+	Name    string
+	Main    bool
+	Address string
 }
 
 type Roster func(ctx context.Context) ([]Peer, error)
@@ -38,24 +39,30 @@ type Stream interface {
 }
 
 type NodeOptions struct {
-	Roster Roster
-	Listen func(mains []relay.EndpointID) (net.Listener, error)
-	Log    *slog.Logger
+	Roster    Roster
+	Listen    func(mains []relay.EndpointID) (net.Listener, error)
+	DialMain  func(ctx context.Context, main Peer) (net.Conn, error)
+	Rotations Rotations
+	Log       *slog.Logger
 }
 
 type Node struct {
 	API *api.Server
 
-	opt   NodeOptions
-	token string
-	allow *http.ServeMux
-	srv   *http.Server
-	conns conns
-	wg    sync.WaitGroup
+	opt    NodeOptions
+	token  string
+	allow  *http.ServeMux
+	srv    *http.Server
+	conns  conns
+	back   *chanListener
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
 
 	mu     sync.Mutex
 	ln     net.Listener
 	mains  []relay.EndpointID
+	revs   map[string]context.CancelFunc
 	closed bool
 }
 
@@ -65,12 +72,16 @@ func NewNode(opt NodeOptions) *Node {
 	if opt.Log == nil {
 		opt.Log = slog.New(slog.DiscardHandler)
 	}
-	n := &Node{opt: opt, token: rand.Text(), allow: http.NewServeMux(), conns: conns{max: maxNodeConns}}
+	ctx, cancel := context.WithCancel(context.Background())
+	n := &Node{opt: opt, token: rand.Text(), allow: http.NewServeMux(), conns: conns{max: maxNodeConns}, back: newChanListener(), ctx: ctx, cancel: cancel, revs: map[string]context.CancelFunc{}}
 	n.API = api.New(n)
 	n.allow.Handle("GET "+devicesPath, n.handle(false))
+	n.allow.Handle("POST "+devicesPath, n.handle(false))
+	n.allow.Handle("GET "+appsDataPath, n.handle(false))
 	for _, r := range routes {
-		n.allow.Handle(r.method+" "+devicesPath+"/{id}"+r.path, n.handle(r.upgrade))
+		n.allow.Handle(r.method+" "+r.base+"/{id}"+r.path, n.handle(r.upgrade))
 	}
+	n.rotationRoutes()
 	n.srv = &http.Server{
 		Handler:           http.HandlerFunc(n.serve),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -81,6 +92,7 @@ func NewNode(opt NodeOptions) *Node {
 			return context.WithValue(ctx, callerKey{}, c.(*conn).key)
 		},
 	}
+	n.wg.Go(func() { _ = n.srv.Serve(n.back) })
 	return n
 }
 
@@ -93,7 +105,7 @@ func (n *Node) Authenticate(ctx context.Context, token string) (auth.Principal, 
 	if err != nil {
 		return auth.Principal{}, auth.ErrUnauthorized
 	}
-	return auth.Principal{Kind: "server", TokenID: server, Scopes: []string{scopeRead, scopeWrite}}, nil
+	return auth.Principal{Kind: "server", TokenID: server, Scopes: []string{scopeRead, scopeWrite, scopeFilesRead, scopeFilesWrite, scopeTrafficRead, scopeTrafficWrite}}, nil
 }
 
 func (n *Node) approved(ctx context.Context, key relay.EndpointID) bool {
@@ -116,6 +128,7 @@ func (n *Node) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not this server's main server", http.StatusForbidden)
 		return
 	}
+	n.markRotation(w)
 	n.allow.ServeHTTP(w, r)
 }
 
@@ -147,6 +160,7 @@ func (n *Node) Sync(ctx context.Context) {
 	if n.closed {
 		return
 	}
+	n.syncBack(list)
 	if n.ln != nil && !slices.Equal(n.mains, mains) {
 		_ = n.ln.Close()
 		n.ln, n.mains = nil, nil
@@ -169,7 +183,89 @@ func (n *Node) Listening() bool {
 	return n.ln != nil
 }
 
+func (n *Node) syncBack(list []Peer) {
+	want := map[string]Peer{}
+	if n.opt.DialMain != nil {
+		for _, p := range list {
+			if p.Main && p.Address != "" {
+				want[p.Key.String()+"|"+p.Address] = p
+			}
+		}
+	}
+	for k, stop := range n.revs {
+		if _, ok := want[k]; !ok {
+			stop()
+			delete(n.revs, k)
+		}
+	}
+	for k, p := range want {
+		if _, ok := n.revs[k]; ok {
+			continue
+		}
+		ctx, stop := context.WithCancel(n.ctx)
+		n.revs[k] = stop
+		for range spareConns {
+			n.wg.Go(func() { n.dialBack(ctx, p) })
+		}
+	}
+}
+
+func (n *Node) dialBack(ctx context.Context, p Peer) {
+	fails := 0
+	for ctx.Err() == nil {
+		if fails > 0 && !pause(ctx, retryDelay(fails)) {
+			return
+		}
+		c, err := n.opt.DialMain(ctx, p)
+		if err != nil {
+			fails++
+			continue
+		}
+		stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+		var b [1]byte
+		_, err = io.ReadFull(c, b[:])
+		stop()
+		if err != nil || b[0] != takeMarker || ctx.Err() != nil || !n.approved(ctx, p.Key) {
+			_ = c.Close()
+			fails++
+			continue
+		}
+		fails = 0
+		out, ok := n.conns.add(c, p.Key)
+		if !ok {
+			_ = c.Close()
+			fails++
+			continue
+		}
+		if !n.back.offer(ctx, out) {
+			_ = out.Close()
+		}
+	}
+}
+
+func retryDelay(fails int) time.Duration {
+	d := firstRetry
+	for range min(fails-1, 10) {
+		if d *= 2; d >= lastRetry {
+			return lastRetry
+		}
+	}
+	return d
+}
+
+func pause(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (n *Node) Close() error {
+	n.cancel()
 	n.mu.Lock()
 	n.closed = true
 	if n.ln != nil {
@@ -205,3 +301,40 @@ func (d *door) Accept() (net.Conn, error) {
 		_ = c.Close()
 	}
 }
+
+type chanListener struct {
+	ch   chan net.Conn
+	done chan struct{}
+	once sync.Once
+}
+
+func newChanListener() *chanListener {
+	return &chanListener{ch: make(chan net.Conn), done: make(chan struct{})}
+}
+
+func (l *chanListener) offer(ctx context.Context, c net.Conn) bool {
+	select {
+	case l.ch <- c:
+		return true
+	case <-l.done:
+	case <-ctx.Done():
+	}
+	return false
+}
+
+func (l *chanListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *chanListener) Close() error   { l.once.Do(func() { close(l.done) }); return nil }
+func (l *chanListener) Addr() net.Addr { return backAddr{} }
+
+type backAddr struct{}
+
+func (backAddr) Network() string { return "mesh" }
+func (backAddr) String() string  { return "main-server" }

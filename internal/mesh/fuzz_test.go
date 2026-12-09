@@ -42,3 +42,52 @@ func FuzzParseID(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeAppsData(f *testing.F) {
+	server := peer(5, false).ID
+	f.Add([]byte(`[{"id":"dabc","name":"Pixel","kind":"phone","source":"live","apps":[{"package":"com.example","databases":[{"path":"data/databases/a.db"}]}]}]`))
+	f.Add([]byte(`[null,{},{"id":"x","apps":[{"package":"../x"}]}]`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		list, err := DecodeAppsData(b, server)
+		if err != nil {
+			return
+		}
+		for _, d := range list {
+			if _, s, ok := ParseID(d.ID); !ok || s != server || len(d.Apps) > maxDataApps {
+				t.Fatalf("device %q", d.ID)
+			}
+			for _, a := range d.Apps {
+				for _, db := range a.Databases {
+					if !validDBPath(db.Path) || strings.Contains(db.Path, "..") && strings.Contains("/"+db.Path+"/", "/../") {
+						t.Fatalf("path %q", db.Path)
+					}
+				}
+			}
+		}
+	})
+}
+
+func FuzzDecodeDevice(f *testing.F) {
+	server := peer(5, false).ID
+	f.Add([]byte(`{"id":"dabc","name":"Pixel","kind":"phone","state":"running","image":"x:1"}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		d, err := DecodeDevice(b, server)
+		if err != nil {
+			return
+		}
+		if _, s, ok := ParseID(d.ID); !ok || s != server || (d.Image != "" && !validImage(d.Image)) {
+			t.Fatalf("device %+v", d)
+		}
+	})
+}
+
+func FuzzSafeDisposition(f *testing.F) {
+	f.Add(`attachment; filename="a.db"`)
+	f.Add(`attachment; filename*=UTF-8''%E2%80%AE.db`)
+	f.Fuzz(func(t *testing.T, v string) {
+		out := safeDisposition(v)
+		if strings.ContainsAny(out, "\r\n\x00") || (out != "" && !strings.HasPrefix(out, "attachment")) {
+			t.Fatalf("%q", out)
+		}
+	})
+}

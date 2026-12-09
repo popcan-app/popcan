@@ -89,6 +89,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Install unknown apps | /apps/:package | devices-apps-access-set | done |
 | control: Switch.onCheckedChange: Open supported links | /apps/:package | devices-apps-access-set | done |
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
+| panel: Apps of devices of joined servers (not in the design) | /apps | servers-devices, devices-packages-list | done |
 
 ## Pages/Backups
 
@@ -175,6 +176,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Loading | /apps-data | appsdata-tables, appsdata-rows | done |
 | story: JsonCell | /apps-data | appsdata-rows | done |
 | control: Button.onClick | /apps-data | appsdata-copy, appsdata-download | done |
+| panel: Apps data of devices of joined servers (not in the design) | /apps-data | servers-apps-data, appsdata-tables, appsdata-rows | done |
 
 ## Pages/Devices
 
@@ -212,6 +214,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices/:id | devices-logs | done |
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices/:id | devices-browser-open, devices-browser-close | done |
+| panel: Devices of joined servers: power, snapshots, image updates, camera, apps, packages, delete (not in the design) | /devices/:id | servers-devices, devices-snapshots-list, devices-image-update, devices-camera-set, devices-packages-uninstall, devices-delete | done |
+| panel: New device on a joined server (not in the design) | /devices | servers-devices, servers-devices-create | done |
 
 ## Pages/Files
 
@@ -266,6 +270,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: UploadDialog.onDone | /files | client | done |
 | control: UploadDialog.onRemove | /files | client | done |
 | control: UploadDialog.onUpload | /files | files-upload | done |
+| panel: Files of devices of joined servers (not in the design) | /files | servers-devices, files-list, files-download, files-upload | done |
 
 ## Pages/Overview
 
@@ -459,7 +464,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |
 | control: Button.onClick: Reset appearance | /settings/:tab | settings-reset | done |
 | control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
-| control: Button.onClick: Rotate now |  |  | planned |
+| control: Button.onClick: Rotate now | /settings/:tab | servers-rotate-key, servers-list | done |
 | control: Button.onClick: Show | /settings/:tab | system-licences | done |
 | control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
 | control: Button.onClick: Show public key | /settings/:tab | servers-list | done |

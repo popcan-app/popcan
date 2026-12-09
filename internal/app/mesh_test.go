@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/contracts/join"
 	"github.com/popcan-app/contracts/relay"
 
+	"github.com/popcan-app/popcan/internal/api/peersapi"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
@@ -50,8 +51,9 @@ type testPortal struct {
 	issuer  ed25519.PrivateKey
 	tickets atomic.Int64
 
-	mu   sync.Mutex
-	held string
+	mu      sync.Mutex
+	held    string
+	heldFor string
 }
 
 func (p *testPortal) RelayOn(ctx context.Context) bool { return p.real.RelayOn(ctx) }
@@ -67,7 +69,7 @@ func (p *testPortal) RelayTicket(_ context.Context, key ed25519.PrivateKey) (rel
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	defer p.tickets.Add(1)
-	if p.held != "" {
+	if p.held != "" && p.heldFor == string(key.Public().(ed25519.PublicKey)) {
 		return relay.NewTicketResponse(p.held)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -75,7 +77,7 @@ func (p *testPortal) RelayTicket(_ context.Context, key ed25519.PrivateKey) (rel
 	if err != nil {
 		return relay.TicketResponse{}, err
 	}
-	p.held = tk
+	p.held, p.heldFor = tk, string(key.Public().(ed25519.PublicKey))
 	return relay.NewTicketResponse(tk)
 }
 
@@ -354,19 +356,44 @@ func TestJoinAndUseDevicesOverTheRelay(t *testing.T) {
 	}
 	dev := useDevices(t, main, node)
 
-	t.Run("a closed set of operations", func(t *testing.T) {
-		for _, c := range []struct{ method, path string }{
-			{http.MethodDelete, ""},
-			{http.MethodGet, "/snapshots"},
-			{http.MethodPost, "/image/update"},
-			{http.MethodGet, "/traffic/ca"},
-			{http.MethodGet, "/ui"},
-			{http.MethodGet, "/files"},
+	t.Run("routes of the device's own server", func(t *testing.T) {
+		for _, c := range []struct {
+			method, path, body string
+			want               int
+		}{
+			{http.MethodGet, "/snapshots", "", http.StatusOK},
+			{http.MethodGet, "/ui", "", http.StatusOK},
+			{http.MethodGet, "/files?path=/", "", http.StatusOK},
+			{http.MethodGet, "/traffic/ca", "", http.StatusOK},
+			{http.MethodGet, "/camera", "", http.StatusOK},
+			{http.MethodGet, "/traffic/flows", "", http.StatusOK},
+			{http.MethodPost, "/files/transfer", "{}", http.StatusNotFound},
 		} {
-			if got := main.do(c.method, "/api/v1/devices/"+dev+c.path, "", nil); got != http.StatusNotFound && got != http.StatusMethodNotAllowed {
+			if got := main.do(c.method, "/api/v1/devices/"+dev+c.path, c.body, nil); got != c.want {
 				t.Errorf("%s %s: %d", c.method, c.path, got)
 			}
 		}
+	})
+	t.Run("both keys rotate", func(t *testing.T) {
+		var r peersapi.Rotated
+		if c := main.do(http.MethodPost, "/api/v1/servers/rotate-key", `{}`, &r); c != http.StatusOK || r.State != "done" || len(r.Unreached) != 0 {
+			t.Fatalf("main rotation: %d %+v", c, r)
+		}
+		until(t, "the helper uses the new key", func() bool { return main.a.Iroh.ID() == relay.EndpointID(main.a.Peers.PublicKey()) })
+		main.relayOn()
+		oldNode := node.a.Peers.ID()
+		if c := node.do(http.MethodPost, "/api/v1/servers/rotate-key", `{}`, &r); c != http.StatusOK || r.State != "waiting" {
+			t.Fatalf("node rotation: %d %+v", c, r)
+		}
+		until(t, "the main server pins the node's new key", func() bool {
+			main.do(http.MethodGet, "/api/v1/servers/devices", "", nil)
+			return node.a.Peers.ID() != oldNode && roster(t, main)[0].ID == node.a.Peers.ID()
+		})
+		until(t, "the node's helper uses the new key", func() bool { return node.a.Iroh.ID() == relay.EndpointID(node.a.Peers.PublicKey()) })
+		dev = mesh.FormatID(strings.SplitN(dev, ".", 2)[0], node.a.Peers.ID())
+		until(t, "the device over the relay again", func() bool {
+			return main.do(http.MethodGet, "/api/v1/devices/"+dev+"/state", "", nil) == http.StatusOK
+		})
 	})
 	t.Run("the node does not reach its main server", func(t *testing.T) {
 		own := mesh.FormatID("dabc", main.a.Peers.ID())

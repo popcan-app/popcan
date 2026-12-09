@@ -31,11 +31,15 @@ func (a *App) wireLink(ctx context.Context) error {
 	}
 	a.Peers = p
 	a.Node = mesh.NewNode(mesh.NodeOptions{
-		Roster: a.roster,
-		Listen: func(mains []relay.EndpointID) (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh, mains...) },
-		Log:    a.Log,
+		Roster:    a.roster,
+		Rotations: p,
+		Listen:    func(mains []relay.EndpointID) (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh, mains...) },
+		DialMain: func(ctx context.Context, main mesh.Peer) (net.Conn, error) {
+			return p.DialMesh(ctx, main.Address, ed25519.PublicKey(main.Key[:]))
+		},
+		Log: a.Log,
 	})
-	peersapi.Register(a.API, p, peersapi.Auth{SignIns: a.Auth, Window: func(ctx context.Context) time.Duration {
+	peersapi.Register(a.API, p, peersapi.Auth{Rotator: rotator{a}, SignIns: a.Auth, Window: func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}})
 	stop := make(chan struct{})
@@ -82,14 +86,17 @@ func (a *App) wireRelay(ctx context.Context, change func(*iroh.Options)) error {
 	})
 	a.Peers.SetRelay(joinRelay{l: l, on: a.Surfaces.Link.RelayOn})
 	a.Hub = mesh.NewHub(a.API, mesh.HubOptions{
-		Roster: a.roster,
-		On:     a.Surfaces.Link.RelayOn,
+		Roster:    a.roster,
+		Rotations: a.Peers,
+		On:        a.Surfaces.Link.RelayOn,
 		Dial: func(ctx context.Context, key relay.EndpointID) (net.Conn, error) {
 			return l.DialPeer(ctx, key, iroh.ALPNMesh)
 		},
 	})
 	a.closers = append(a.closers, a.Node.Close, a.Hub.Close)
+	a.Peers.SetMesh(func(c net.Conn, key ed25519.PublicKey) bool { return a.Hub.Offer(c, relay.EndpointID(key)) })
 	a.Peers.OnChange(func() { a.syncMesh(context.Background()) })
+	a.Peers.OnRekey(a.rekeyed)
 	a.syncMesh(ctx)
 	return nil
 }
@@ -97,6 +104,7 @@ func (a *App) wireRelay(ctx context.Context, change func(*iroh.Options)) error {
 func (a *App) syncMesh(ctx context.Context) {
 	a.Node.Sync(ctx)
 	a.Hub.Sync(ctx)
+	a.Peers.Serve(ctx)
 }
 
 func (a *App) roster(ctx context.Context) ([]mesh.Peer, error) {
@@ -110,7 +118,7 @@ func (a *App) roster(ctx context.Context) ([]mesh.Peer, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, mesh.Peer{ID: s.ID, Key: relay.EndpointID(key), Name: s.Name, Main: s.Role == peers.RoleMain})
+		out = append(out, mesh.Peer{ID: s.ID, Key: relay.EndpointID(key), Name: s.Name, Main: s.Role == peers.RoleMain, Address: s.Address})
 	}
 	return out, nil
 }

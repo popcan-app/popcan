@@ -876,7 +876,9 @@ export type MessageKey =
   | "devices.new.kind.tablet"
   | "devices.new.name"
   | "devices.new.open"
+  | "devices.new.server"
   | "devices.new.start"
+  | "devices.new.thisServer"
   | "devices.new.title"
   | "devices.notifications.dismiss"
   | "devices.notifications.empty"
@@ -1925,6 +1927,12 @@ export type MessageKey =
   | "nodes.relay.off"
   | "nodes.relay.on"
   | "nodes.relay.starting"
+  | "nodes.rotate.anyway"
+  | "nodes.rotate.missed"
+  | "nodes.rotate.question"
+  | "nodes.rotate.since"
+  | "nodes.rotate.unreachable"
+  | "nodes.rotate.waiting"
   | "nodes.state.connecting"
   | "nodes.state.off"
   | "nodes.state.offline"
@@ -5180,6 +5188,9 @@ export interface MessageArgs {
   "nodes.code": { code: string | number }
   "nodes.invite.expires": { time: string | number }
   "nodes.join.joined": { name: string | number }
+  "nodes.rotate.missed": { count: number }
+  "nodes.rotate.since": { time: string | number }
+  "nodes.rotate.unreachable": { count: number }
   "numbersp.account.checked": { when: string | number }
   "numbersp.account.connect.title": { provider: string | number }
   "numbersp.account.edit.title": { name: string | number }

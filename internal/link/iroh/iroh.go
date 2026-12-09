@@ -69,6 +69,7 @@ type Link struct {
 	status    Status
 	listeners map[string]*Listener
 	found     map[relay.EndpointID]string
+	next      ed25519.PrivateKey
 }
 
 func New(opt Options) (*Link, error) {
@@ -101,7 +102,29 @@ func New(opt Options) (*Link, error) {
 	}, nil
 }
 
-func (l *Link) ID() relay.EndpointID { return l.id }
+func (l *Link) ID() relay.EndpointID {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.id
+}
+
+func (l *Link) SetKey(key ed25519.PrivateKey) error {
+	if len(key) != ed25519.PrivateKeySize {
+		return ErrInput
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.next = slices.Clone(key)
+	return nil
+}
+
+func (l *Link) takeKey() ed25519.PrivateKey {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := l.next
+	l.next = nil
+	return k
+}
 
 func (l *Link) Status() (Status, bool) {
 	l.mu.Lock()
@@ -207,14 +230,14 @@ func (l *Link) stream(ctx context.Context, request, alpn string, want *relay.End
 		return nil, err
 	}
 	remote, err := parseHeader(line, alpn)
-	if err == nil && (remote == l.id || want != nil && remote != *want) {
+	if err == nil && (remote == l.ID() || want != nil && remote != *want) {
 		err = ErrProtocol
 	}
 	if err != nil {
 		_ = c.Close()
 		return nil, err
 	}
-	return &Conn{UnixConn: c, local: Addr{ID: l.id, ALPN: alpn}, remote: Addr{ID: remote, ALPN: alpn}}, nil
+	return &Conn{UnixConn: c, local: Addr{ID: l.ID(), ALPN: alpn}, remote: Addr{ID: remote, ALPN: alpn}}, nil
 }
 
 func (l *Link) Dial(ctx context.Context, peer relay.EndpointID, alpn string, route Route) (*Conn, error) {
@@ -225,7 +248,7 @@ func (l *Link) Dial(ctx context.Context, peer relay.EndpointID, alpn string, rou
 	if !up {
 		return nil, ErrDown
 	}
-	if id.WeakKey(peer[:]) || peer == l.id || !knownALPN(alpn) || len(route.Addrs) > MaxAddrs {
+	if id.WeakKey(peer[:]) || peer == l.ID() || !knownALPN(alpn) || len(route.Addrs) > MaxAddrs {
 		return nil, ErrInput
 	}
 	if route.Relay != "" && !slices.Contains(l.opt.Portal.Relays(ctx), route.Relay) {
@@ -357,7 +380,7 @@ func (ln *Listener) Close() error {
 	return nil
 }
 
-func (ln *Listener) Addr() net.Addr { return Addr{ID: ln.l.id, ALPN: ln.alpn} }
+func (ln *Listener) Addr() net.Addr { return Addr{ID: ln.l.ID(), ALPN: ln.alpn} }
 
 func sleep(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)

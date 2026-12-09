@@ -2370,6 +2370,40 @@
         ],
         "type": "object"
       },
+      "CreateDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "phone",
+              "tablet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/Resources"
+          },
+          "server": {
+            "description": "The server that runs the device",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "start": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
       "CreatedTokenOut": {
         "additionalProperties": false,
         "properties": {
@@ -10017,6 +10051,36 @@
         ],
         "type": "object"
       },
+      "Rotated": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "This server's id after the rotation (still the old one while waiting)",
+            "type": "string"
+          },
+          "state": {
+            "description": "done: the new key is in use; waiting: the main server pins it the next time it reaches this server",
+            "enum": [
+              "done",
+              "waiting"
+            ],
+            "type": "string"
+          },
+          "unreached": {
+            "description": "Joined servers that did not pin the new key; they have to join again",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "id",
+          "unreached"
+        ],
+        "type": "object"
+      },
       "Rule": {
         "additionalProperties": false,
         "properties": {
@@ -10302,6 +10366,11 @@
             "description": "This server's ID: its Ed25519 public key in bech32m, the key joined servers pin",
             "type": "string"
           },
+          "keySince": {
+            "description": "When this server's signing key was made or last rotated",
+            "format": "date-time",
+            "type": "string"
+          },
           "publicKey": {
             "description": "The same Ed25519 public key in standard base64",
             "type": "string"
@@ -10314,6 +10383,10 @@
               "on"
             ],
             "type": "string"
+          },
+          "rotating": {
+            "description": "A new signing key waits for the main server to pin it",
+            "type": "boolean"
           },
           "servers": {
             "items": {
@@ -10331,6 +10404,8 @@
           "short",
           "publicKey",
           "relay",
+          "rotating",
+          "keySince",
           "servers"
         ],
         "type": "object"
@@ -10384,6 +10459,39 @@
           "epoch",
           "address",
           "addedAt"
+        ],
+        "type": "object"
+      },
+      "ServerAppsData": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/AppsDataDeviceData"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "connecting",
+              "online",
+              "offline"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "devices"
         ],
         "type": "object"
       },
@@ -10472,6 +10580,15 @@
           "diskTotal",
           "uptimeSec"
         ],
+        "type": "object"
+      },
+      "Servers-rotate-keyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Sessions-revoke-othersResponse": {
@@ -28779,9 +28896,53 @@
         ]
       }
     },
+    "/api/v1/servers/apps-data": {
+      "get": {
+        "operationId": "servers-apps-data",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerAppsData"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Apps data of the devices of the servers that joined this one",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
     "/api/v1/servers/devices": {
       "get": {
-        "description": "A device id of another server, `\u003cdevice\u003e.\u003cserver\u003e`, works in the `/api/v1/devices/{id}` operations the other server allows its main server: state, screen, input, power, apps and notifications.",
+        "description": "A device id of another server, `\u003cdevice\u003e.\u003cserver\u003e`, works in the `/api/v1/devices/{id}` and `/api/v1/apps-data/{id}` operations the other server allows its main server (see `internal/mesh/wire.go`).",
         "operationId": "servers-devices",
         "responses": {
           "200": {
@@ -28819,6 +28980,55 @@
           }
         ],
         "summary": "Devices of the servers that joined this one",
+        "tags": [
+          "Servers"
+        ]
+      },
+      "post": {
+        "operationId": "servers-devices-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDevice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Create a device on a server that joined this one",
         "tags": [
           "Servers"
         ]
@@ -29021,6 +29231,58 @@
           }
         ],
         "summary": "Approve or decline a joining server",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/rotate-key": {
+      "post": {
+        "description": "The key servers pair with and the audit export is signed with. A main server sends the new key, signed by both keys, to every joined server before it switches; a joined server waits until its main server pins the new key. 409 lists joined servers that cannot be reached now; `force` rotates anyway and they have to join again.",
+        "operationId": "servers-rotate-key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Servers-rotate-keyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rotated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "servers.write"
+            ]
+          }
+        ],
+        "summary": "Rotate this server's signing key",
         "tags": [
           "Servers"
         ]

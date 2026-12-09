@@ -1,8 +1,16 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import type { Device, ServerDevices } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { has } from "../i18n"
-import { allDevices, failureKey, isMember, pickDevice, relayKey, startProblemKey } from "./nodes-model"
+import {
+  allDevices,
+  failureKey,
+  isMember,
+  pickDevice,
+  relayKey,
+  startProblemKey,
+  unreachableServers,
+} from "./nodes-model"
 
 const device = (id: string) => ({ id, name: id }) as Device
 const office: ServerDevices = { id: "pop1x", name: "Office", state: "online", devices: [device("dabc.pop1x")] }
@@ -43,4 +51,19 @@ test("a server with a main server is a node", () => {
   const s = { addedAt: "", address: "", epoch: 1, id: "i", name: "n", short: "s" }
   expect(isMember([{ ...s, role: "member" }])).toBe(false)
   expect(isMember([{ ...s, role: "main" }])).toBe(true)
+})
+
+describe("unreachableServers", () => {
+  test("counts the servers a 409 names", () => {
+    const e = new ApiError(409, "joined servers are not reachable", [
+      { location: "body.force", message: "pop1a,pop1b" },
+    ])
+    expect(unreachableServers(e)).toBe(2)
+  })
+  test("is zero for anything else", () => {
+    expect(unreachableServers(new ApiError(409, "already decided"))).toBe(0)
+    expect(unreachableServers(new ApiError(500, "x", [{ location: "body.force", message: "a" }]))).toBe(0)
+    expect(unreachableServers(new Error("x"))).toBe(0)
+    expect(unreachableServers(new ApiError(409, "x", [{ location: "body.force", message: "" }]))).toBe(0)
+  })
 })

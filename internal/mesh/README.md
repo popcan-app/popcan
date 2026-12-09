@@ -1,14 +1,10 @@
 # mesh
 
-Devices of joined servers on the main server: HTTP/1.1 over iroh streams with the ALPN `popcan/mesh/1` (DECISIONS 70).
+Devices of joined servers on the main server: HTTP/1.1 over streams with the ALPN `popcan/mesh/1`, carried by iroh (DECISIONS 70) or by TLS connections the joined server opens to its main server (DECISIONS 75).
 
-- `Node` runs on a joined server. It listens only while the roster has a main server, serves only that key, and passes
-  the routes in `wire.go` to its own `api.Server` as the principal `server`. `Listen` gets the main server's key, so
-  the helper refuses everyone else before they hold a connection; a new main server reopens the listener.
-- `Hub` runs on the main server. `GET /api/v1/servers/devices` lists the devices of every joined server, and
-  `/api/v1/devices/<device>.<server>/...` goes to the server that runs the device.
-- `wire.go` holds the routes, the remote id and the checks on everything another server sends: names, states, features,
-  sizes and content types.
+- `Node` runs on a joined server. It listens on iroh only while the roster has a main server, serves only that key, and passes the routes in `wire.go` to its own `api.Server` as the principal `server` (scopes `devices.*`, `files.*`, `traffic.*`). `Listen` gets the main server's key, so the helper refuses everyone else before they hold a connection; a new main server reopens the listener. With `DialMain` and an address in the roster it also keeps two idle TLS connections to the main server and serves a connection only after the main server writes one byte on it; it redials after 1 second, doubling to a minute.
+- `Hub` runs on the main server. `GET /api/v1/servers/devices` lists the devices of every joined server, `POST /api/v1/servers/devices` creates one on a joined server, `GET /api/v1/servers/apps-data` lists the apps data of joined servers, and `/api/v1/devices/<device>.<server>/...` and `/api/v1/apps-data/<device>.<server>/...` go to the server that runs the device. `Offer` takes connections a member opened (at most 4 idle per server, 64 in all); such a connection is used before the relay, and a server is reachable while one arrived in the last 2 minutes or the relay is on.
+- `wire.go` holds the routes, the remote id and the checks on everything another server sends: devices (names, states, features, images), apps data (packages, database paths), sizes, content types and download names. Answers that are a device get the remote id. Slow routes wait up to 15 minutes for the answer's headers, the rest 60 seconds.
+- `rotation.go` carries signing key rotations (DECISIONS 76): `PushRotation` sends the main server's signed statement to every member and returns the ids that did not take it; a member's waiting statement is marked on every answer with `Popcan-Rotation: pending` and fetched every 5 minutes, then re-pinned and committed on one held connection, with the old key put back if the commit fails.
 
-Connections, requests in flight, headers and lists have caps on both sides. `Sync` closes the streams of servers that
-left the roster.
+Connections, requests in flight, headers and lists have caps on both sides. `Sync` closes the streams and idle connections of servers that left the roster.

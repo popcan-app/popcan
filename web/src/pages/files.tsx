@@ -40,7 +40,6 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
-  devicesList,
   devicesPackagesInstall,
   filesDelete,
   filesInstall,
@@ -87,6 +86,7 @@ import {
   where,
   withThumbnails,
 } from "./files-model"
+import { listEveryDevice } from "./nodes-model"
 
 const inspectorActions: readonly FileAction[] = ["rename", "copy", "move", "delete"]
 
@@ -440,7 +440,7 @@ interface Scoped<T> {
 
 export default function FilesPage({ match }: RouteProps) {
   const now = useNow(60_000)
-  const list = useQuery("devices", () => devicesList(), 10_000)
+  const list = useQuery("every-device", () => listEveryDevice(), 10_000)
   const all = list.data ?? []
   const live = all.filter(isLive)
   const wanted = match.query.get("device")

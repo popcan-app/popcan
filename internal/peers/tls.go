@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const ALPN = "popcan/join/1"
+const (
+	ALPN     = "popcan/join/1"
+	ALPNMesh = "popcan/mesh/1"
+)
 
 var ErrPeerKey = errors.New("peers: peer certificate is not an Ed25519 endpoint key")
 
@@ -61,7 +64,7 @@ func serverTLS(cert tls.Certificate) *tls.Config {
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{cert},
 		ClientAuth:   tls.RequireAnyClientCert,
-		NextProtos:   []string{ALPN},
+		NextProtos:   []string{ALPN, ALPNMesh},
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			_, err := peerKey(raw)
 			return err
@@ -69,11 +72,11 @@ func serverTLS(cert tls.Certificate) *tls.Config {
 	}
 }
 
-func clientTLS(cert tls.Certificate, want ed25519.PublicKey) *tls.Config {
+func clientTLS(cert tls.Certificate, want ed25519.PublicKey, alpn string) *tls.Config {
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS13,
 		Certificates:       []tls.Certificate{cert},
-		NextProtos:         []string{ALPN},
+		NextProtos:         []string{alpn},
 		ServerName:         "popcan-endpoint",
 		InsecureSkipVerify: true, //nolint:gosec // the peer is pinned to the token's endpoint key below
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {

@@ -32,7 +32,6 @@ import { Database, Download, KeyRound, RefreshCw, Search } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
   appsdataCopy,
-  appsdataList,
   appsdataQuery,
   appsdataRows,
   appsdataTables,
@@ -61,6 +60,7 @@ import {
   type Group,
   type Stack,
 } from "./data-model"
+import { listEveryAppsData } from "./nodes-model"
 
 type View = "data" | "schema" | "sql"
 
@@ -535,7 +535,7 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
 
 export default function AppsDataPage() {
   const location = useLocation()
-  const list = useQuery("appsdata-list", () => appsdataList(), 30_000)
+  const list = useQuery("every-appsdata", () => listEveryAppsData(), 30_000)
   const now = useNow(60_000)
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<string>()

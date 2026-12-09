@@ -485,6 +485,7 @@ func TestParseID(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/api/v1/devices/dabc." + s + "/state": true, "/api/v1/devices/dabc." + s: true, "/api/v1/devices/dabc/apps/com.example": false,
 		"/api/v1/devices": false, "/api/v1/devices/../settings": false, "/api/v1/settings/link.relay": false,
+		"/api/v1/apps-data/dabc." + s + "/com.example/tables": true, "/api/v1/apps-data/dabc/com.example/tables": false, "/api/v1/apps-data": false,
 	} {
 		if Remote(path) != want {
 			t.Errorf("%s: %v", path, !want)
@@ -495,7 +496,7 @@ func TestParseID(t *testing.T) {
 func TestDecodeDevices(t *testing.T) {
 	s := peer(5, false).ID
 	list, err := DecodeDevices([]byte(`[
-		{"id":"da","name":"\u202eevil\u0000","kind":"phone","state":"stopped","desired":"x","connected":true,"ready":true,"image":"evil","identity":{"model":"x"},"features":["screen","<b>","`+strings.Repeat("a", 65)+`"],"created":"2026-01-02T03:04:05Z"},
+		{"id":"da","name":"\u202eevil\u0000","kind":"phone","state":"stopped","desired":"x","connected":true,"ready":true,"image":"<evil>","identity":{"model":"x"},"features":["screen","<b>","`+strings.Repeat("a", 65)+`"],"created":"2026-01-02T03:04:05Z"},
 		{"id":"da","name":"twice","kind":"phone","state":"running"},
 		{"id":"../x","name":"path","kind":"phone","state":"running"},
 		{"id":"db","name":"","kind":"tablet","state":"running","resources":{"cpuMillis":-1}},
@@ -551,5 +552,142 @@ func TestNodeListensOnlyForItsMainServer(t *testing.T) {
 	case <-lns[0].done:
 	default:
 		t.Fatal("the listener of the old main server stayed open")
+	}
+}
+
+func TestDecodeDevice(t *testing.T) {
+	s := peer(5, false).ID
+	d, err := DecodeDevice([]byte(`{"id":"dabc","name":"Pixel","kind":"phone","state":"running","image":"ghcr.io/popcan-app/device:16","imageId":"sha256:ab"}`), s)
+	if err != nil || d.ID != FormatID("dabc", s) || d.Image != "ghcr.io/popcan-app/device:16" || d.ImageID != "sha256:ab" {
+		t.Fatalf("%v %+v", err, d)
+	}
+	for _, bad := range []string{"", "[]", `{"id":"../x","kind":"phone","state":"running"}`, `{"id":"dabc","kind":"car","state":"running"}`, `{"id":"dabc"` + strings.Repeat(" ", maxList) + `}`} {
+		if _, err := DecodeDevice([]byte(bad), s); err == nil {
+			t.Errorf("accepted %.20q", bad)
+		}
+	}
+}
+
+func TestDecodeAppsData(t *testing.T) {
+	s := peer(5, false).ID
+	list, err := DecodeAppsData([]byte(`[
+		{"id":"dabc","name":"Pixel","kind":"phone","online":true,"source":"live","error":"<b>","apps":[
+			{"package":"com.example.notes","label":"\u202eNotes","copiedAt":-5,"databases":[
+				{"path":"data/databases/notes.db","size":10,"copied":true},
+				{"path":"data/databases/notes.db","size":10},
+				{"path":"data/../../etc/passwd"},
+				{"path":"/abs"},
+				{"path":"cache/x.db"},
+				{"path":"user_de/databases/a\u0000.db"}
+			]},
+			{"package":"../evil","databases":[]},
+			{"package":"com.example.notes","databases":[]}
+		]},
+		{"id":"dabc","kind":"phone","source":"live","apps":[]},
+		{"id":"dx","kind":"phone","source":"guess","apps":[]},
+		null, 7]`), s)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%v %+v", err, list)
+	}
+	d := list[0]
+	if d.ID != FormatID("dabc", s) || d.Error != "" || len(d.Apps) != 1 || d.Apps[0].Label != "Notes" || d.Apps[0].CopiedAt != 0 || len(d.Apps[0].Databases) != 1 {
+		t.Fatalf("%+v", d)
+	}
+	for _, bad := range []string{"", "{}", "null", "[" + strings.Repeat(" ", maxList) + "]"} {
+		if _, err := DecodeAppsData([]byte(bad), s); err == nil {
+			t.Errorf("accepted %.20q", bad)
+		}
+	}
+}
+
+func TestSafeDisposition(t *testing.T) {
+	for in, want := range map[string]string{
+		`attachment; filename="notes.db"`:                       `attachment; filename=notes.db`,
+		`attachment; filename*=UTF-8''%D1%84%D0%B0%D0%B9%D0%BB`: `attachment; filename*=utf-8''%D1%84%D0%B0%D0%B9%D0%BB`,
+		`attachment; filename="../../etc/passwd"`:               `attachment; filename=.._.._etc_passwd`,
+		`inline; filename="x.html"`:                             ``,
+		`attachment`:                                            `attachment`,
+		`attachment; filename="a\r\nSet-Cookie: x"`:             `attachment; filename="ar_nSet-Cookie: x"`,
+		``: ``,
+	} {
+		got := safeDisposition(in)
+		if strings.ContainsAny(got, "\r\n") || (want != "" && got == "") || (want == "" && got != "") {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+func TestPoolHandsOutIdleConnections(t *testing.T) {
+	now := time.Unix(1000, 0)
+	p := newPool(func() time.Time { return now })
+	key := peer(3, false).Key
+	near, far := net.Pipe()
+	if !p.offer(near, key) || !p.attached(key) {
+		t.Fatal("offer")
+	}
+	got := make(chan byte, 1)
+	go func() {
+		var b [1]byte
+		_, _ = far.Read(b[:])
+		got <- b[0]
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	c, ok := p.take(ctx, key)
+	if !ok || c != near || <-got != takeMarker {
+		t.Fatal("take")
+	}
+	short, stop := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer stop()
+	if _, ok := p.take(short, key); ok {
+		t.Fatal("took a connection that was not offered")
+	}
+	now = now.Add(attachedFor)
+	if p.attached(key) {
+		t.Fatal("still attached long after the last offer")
+	}
+	_ = far.Close()
+	_ = near.Close()
+}
+
+func TestPoolDropsDeadAndLimits(t *testing.T) {
+	p := newPool(time.Now)
+	key, other := peer(3, false).Key, peer(4, false).Key
+	var fars []net.Conn
+	for range maxIdlePerServer {
+		near, far := net.Pipe()
+		fars = append(fars, far)
+		if !p.offer(near, key) {
+			t.Fatal("offer")
+		}
+	}
+	near, far := net.Pipe()
+	if p.offer(near, key) {
+		t.Fatal("more idle connections than the cap")
+	}
+	_, _ = near.Close(), far.Close()
+	_ = fars[0].Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		p.mu.Lock()
+		n := len(p.idle[key])
+		p.mu.Unlock()
+		if n == maxIdlePerServer-1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a dead idle connection stayed in the pool")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	p.drop(func(k relay.EndpointID) bool { return k == other })
+	if p.attached(key) {
+		t.Fatal("attached after drop")
+	}
+	p.close()
+	n2, f2 := net.Pipe()
+	defer func() { _, _ = n2.Close(), f2.Close() }()
+	if p.offer(n2, other) {
+		t.Fatal("offer after close")
 	}
 }

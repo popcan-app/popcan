@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,7 +22,23 @@ type Self struct {
 	Short     string         `json:"short" doc:"The ID shortened for display"`
 	PublicKey string         `json:"publicKey" doc:"The same Ed25519 public key in standard base64"`
 	Relay     string         `json:"relay" enum:"off,starting,on" doc:"Whether servers can reach each other through the popcan.app relay"`
+	Rotating  bool           `json:"rotating" doc:"A new signing key waits for the main server to pin it"`
+	KeySince  time.Time      `json:"keySince" doc:"When this server's signing key was made or last rotated"`
 	Servers   []peers.Server `json:"servers"`
+}
+
+type Rotated struct {
+	State     string   `json:"state" enum:"done,waiting" doc:"done: the new key is in use; waiting: the main server pins it the next time it reaches this server"`
+	ID        string   `json:"id" doc:"This server's id after the rotation (still the old one while waiting)"`
+	Unreached []string `json:"unreached" doc:"Joined servers that did not pin the new key; they have to join again"`
+}
+
+type Unreachable struct{ Servers []string }
+
+func (e *Unreachable) Error() string { return "peersapi: joined servers are not reachable" }
+
+type Rotator interface {
+	RotateKey(ctx context.Context, force bool) (Rotated, error)
 }
 
 func notFound(err error, what string) error {
@@ -32,6 +49,7 @@ func notFound(err error, what string) error {
 }
 
 type Auth struct {
+	Rotator Rotator
 	SignIns api.SignIns
 	Window  func(context.Context) time.Duration
 	Now     func() time.Time
@@ -63,14 +81,44 @@ func Register(s *api.Server, p *peers.Service, auth Auth) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
+			_, rotating := p.PendingRotation()
 			self := p.ID()
 			return &struct{ Body Self }{Body: Self{
 				ID:        self,
 				Short:     id.Short(self),
 				PublicKey: base64.StdEncoding.EncodeToString(p.PublicKey()),
 				Relay:     p.RelayState(ctx),
+				Rotating:  rotating,
+				KeySince:  p.KeySince(ctx),
 				Servers:   list,
 			}}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{
+		OperationID: "servers-rotate-key", Method: http.MethodPost, Path: "/api/v1/servers/rotate-key",
+		Summary:     "Rotate this server's signing key",
+		Description: "The key servers pair with and the audit export is signed with. A main server sends the new key, signed by both keys, to every joined server before it switches; a joined server waits until its main server pins the new key. 409 lists joined servers that cannot be reached now; `force` rotates anyway and they have to join again.",
+		Tags:        tags,
+	}, "servers.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Force bool `json:"force,omitempty"`
+			}
+		},
+		) (*struct{ Body Rotated }, error) {
+			if err := auth.recent(ctx); err != nil {
+				return nil, err
+			}
+			if auth.Rotator == nil {
+				return nil, huma.Error501NotImplemented("key rotation is not available")
+			}
+			r, err := auth.Rotator.RotateKey(ctx, in.Body.Force)
+			if u, ok := errors.AsType[*Unreachable](err); ok {
+				return nil, huma.Error409Conflict("joined servers are not reachable", &huma.ErrorDetail{Location: "body.force", Message: strings.Join(u.Servers, ","), Value: len(u.Servers)})
+			}
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return &struct{ Body Rotated }{Body: r}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-remove", Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Summary: "Forget a joined server", Tags: tags}, "servers.write"),
 		func(ctx context.Context, in *struct {

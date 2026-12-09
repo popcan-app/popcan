@@ -9,6 +9,7 @@ Connections to other Popcan servers over iroh, through the `popcan-link` helper 
 - A crash restarts it after 1 second, doubling to 5 minutes; a minute of running resets that. A helper whose `STATUS` shows another endpoint ID or protocol version is stopped.
 - `Dial(ctx, id, alpn, Route)` returns a `net.Conn` whose `RemoteID` is the dialed key. A relay in the route must be in the signed map, because the helper presents the ticket to it; without one the home relay is used. The accepting side sees a stream only after the dialer's first byte, so the dialer speaks first. At most 35 seconds, less if the context ends.
 - `Listen(alpn, peers...)` returns a `net.Listener`, one per ALPN; closing it stops accepting that ALPN. With peers (at most 8), the helper accepts connections on that ALPN only from those endpoint IDs and closes any other right after the handshake, before it holds a connection slot: the mesh listens only for the main server's key, so strangers cannot fill the helper's caps and lock the main server out. Listeners survive helper restarts. At most 4 accepted connections wait for `Accept`.
+- `SetKey` replaces the endpoint key after a rotation: on its next step `Run` stops the helper, deletes the ticket (it names the old endpoint) and starts again with the new key; `ID` follows.
 - A reset or lost stream reads as end of file: protocols on top carry their own framing.
 - Logs carry states and the helper's fixed texts (at most 64 lines a run), never keys, tickets or endpoint IDs.
 

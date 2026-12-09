@@ -17,3 +17,15 @@ DELETE FROM servers WHERE public_key = ?;
 
 -- name: MaxServerEpoch :one
 SELECT CAST(COALESCE(MAX(epoch), 0) AS INTEGER) FROM servers;
+
+-- name: GetServer :one
+SELECT * FROM servers WHERE public_key = ?;
+
+-- name: SetEndpoint :exec
+UPDATE endpoint SET seed = ?, created_at = ? WHERE id = 1;
+
+-- name: EndpointSince :one
+SELECT created_at FROM endpoint WHERE id = 1;
+
+-- name: RepinServer :execrows
+UPDATE servers SET public_key = @next WHERE public_key = @prev;

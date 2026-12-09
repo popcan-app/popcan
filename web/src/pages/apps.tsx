@@ -42,7 +42,6 @@ import {
   devicesAppsRunning,
   devicesAppsStop,
   devicesAppsUpdate,
-  devicesList,
   devicesPackagesInstall,
   devicesPackagesList,
   devicesPackagesUninstall,
@@ -60,6 +59,7 @@ import { PageShell } from "../shell/page-shell"
 import { AppSizeBreakdown, PermissionsGroup, SpecialAccessGroup } from "./app-settings"
 import { AppTrafficRow } from "./internet/app-traffic-row"
 import { kitProps } from "../i18n/kit.gen"
+import { listEveryDevice } from "./nodes-model"
 
 type ContactsMode = DeviceAppContactsInput["mode"]
 
@@ -504,7 +504,7 @@ function Detail({
 }
 
 export default function AppsPage({ match }: RouteProps) {
-  const list = useQuery("devices", () => devicesList(), 10_000)
+  const list = useQuery("every-device", () => listEveryDevice(), 10_000)
   const [deviceTab, setDeviceTab] = useState<string>("all")
   const [kind, setKind] = useState<Kind>("user")
   const [query, setQuery] = useState("")
