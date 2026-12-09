@@ -1,4 +1,4 @@
-import type { Throughput } from "../../api/api.gen"
+import type { Setting, Throughput } from "../../api/api.gen"
 import { t } from "../../i18n"
 
 export function mbps(bps: number): number {
@@ -19,4 +19,20 @@ export interface SpeedRows {
 
 export function speedRows(result: Throughput | undefined): SpeedRows {
   return { received: speedText(result?.downloadBps), sent: speedText(result?.uploadBps) }
+}
+
+export const speedServerKeys = ["network.speedTestDownload", "network.speedTestUpload"] as const
+
+export type SpeedServerKey = (typeof speedServerKeys)[number]
+
+export interface SpeedServerSetting {
+  key: SpeedServerKey
+  setting: Setting
+}
+
+export function speedServerSettings(list: readonly Setting[] | undefined): SpeedServerSetting[] {
+  return speedServerKeys.flatMap((key) => {
+    const setting = list?.find((s) => s.key === key)
+    return setting ? [{ key, setting }] : []
+  })
 }

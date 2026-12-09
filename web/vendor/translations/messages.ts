@@ -1668,6 +1668,20 @@ export type MessageKey =
   | "internetp.error.rules"
   | "internetp.error.stale"
   | "internetp.exit.removed"
+  | "internetp.lan.description.auto"
+  | "internetp.lan.description.autoLoading"
+  | "internetp.lan.description.container"
+  | "internetp.lan.description.custom"
+  | "internetp.lan.description.none"
+  | "internetp.lan.description.off"
+  | "internetp.lan.label"
+  | "internetp.lan.mode.auto"
+  | "internetp.lan.mode.custom"
+  | "internetp.lan.mode.off"
+  | "internetp.lan.subnets.hint"
+  | "internetp.lan.subnets.invalid"
+  | "internetp.lan.subnets.label"
+  | "internetp.lan.subnets.tooMany"
   | "internetp.route.hits"
   | "internetp.route.net.local"
   | "internetp.route.noSni"
@@ -1701,6 +1715,11 @@ export type MessageKey =
   | "internetp.rule.time.from"
   | "internetp.rule.time.to"
   | "internetp.rule.value"
+  | "internetp.speed.server.download"
+  | "internetp.speed.server.hint"
+  | "internetp.speed.server.reset"
+  | "internetp.speed.server.title"
+  | "internetp.speed.server.upload"
   | "internetp.traffic.blockedConnections"
   | "internetp.traffic.directNote"
   | "internetp.traffic.empty"
@@ -5245,6 +5264,8 @@ export interface MessageArgs {
   "internetp.dns.allow.tooMany": { count: number; max: number }
   "internetp.dns.custom.more": { number: number }
   "internetp.dns.list.updatedOn": { date: string | number }
+  "internetp.lan.description.auto": { subnets: string | number }
+  "internetp.lan.subnets.invalid": { value: string | number }
   "internetp.route.hits": { count: number }
   "internetp.rule.kind": { number: number }
   "internetp.rule.otherRefused": { number: number }

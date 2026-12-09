@@ -54,6 +54,7 @@ import {
   type RouteNames,
 } from "./exits-model"
 import { errText } from "./errors"
+import { LanRows } from "./lan-row"
 import { ErrorNote, Failed, UdpNote } from "./parts"
 import { SpeedDialog } from "./speed-dialog"
 
@@ -445,6 +446,7 @@ function SafetyGroup({ safety, onSafety }: { safety: SafetyView; onSafety: (patc
           }}
         />
       </SettingsRow>
+      <LanRows safety={safety} onSafety={onSafety} />
     </SettingsGroup>
   )
 }

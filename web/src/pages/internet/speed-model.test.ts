@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { mbps, speedRows, speedText } from "./speed-model"
+import type { Setting } from "../../api/api.gen"
+import { mbps, speedRows, speedServerSettings, speedText } from "./speed-model"
 
 describe("speed model", () => {
   test("megabits with one decimal below ten", () => {
@@ -28,5 +29,34 @@ describe("speed model", () => {
         uploadMs: 0,
       }),
     ).toEqual({ received: "1.2 Mb/s", sent: "—" })
+  })
+})
+
+const setting = (key: string, value = ""): Setting => ({
+  key,
+  value,
+  default: "",
+  group: "network",
+  isSet: false,
+  kind: "string",
+})
+
+describe("speed server settings", () => {
+  test("picks the two test server settings in order", () => {
+    const got = speedServerSettings([
+      setting("network.speedTestUpload", "https://up"),
+      setting("other.key"),
+      setting("network.speedTestDownload", "https://down"),
+    ])
+    expect(got.map((s) => [s.key, s.setting.value])).toEqual([
+      ["network.speedTestDownload", "https://down"],
+      ["network.speedTestUpload", "https://up"],
+    ])
+  })
+  test("missing settings give nothing", () => {
+    expect(speedServerSettings(undefined)).toEqual([])
+    expect(speedServerSettings([setting("network.speedTestUpload")]).map((s) => s.key)).toEqual([
+      "network.speedTestUpload",
+    ])
   })
 })

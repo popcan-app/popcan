@@ -6,6 +6,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { errText } from "./errors"
 import { ErrorNote } from "./parts"
 import { speedRows } from "./speed-model"
+import { SpeedServer } from "./speed-server"
 
 export function SpeedDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => void; onDone: () => void }) {
   const [result, setResult] = useState<Throughput>()
@@ -53,6 +54,7 @@ export function SpeedDialog({ exit, onClose, onDone }: { exit: ExitView; onClose
             <dd className="truncate text-lg font-semibold tabular-nums">{rows.sent}</dd>
           </div>
         </dl>
+        <SpeedServer />
         <div className="flex justify-end gap-2">
           <Button onClick={close}>{t("common.action.cancel")}</Button>
           <Button variant="primary" loading={running} disabled={running} onClick={run}>
