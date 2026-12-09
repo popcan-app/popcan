@@ -52,6 +52,7 @@ func (a *App) wireServer(ctx context.Context) {
 	a.Auth.SetPolicy(serverPolicy{a.Settings})
 	a.Audit = audit.New(a.Store.Q, now, a.Peers)
 	audit.Register(a.API, a.Audit)
+	audit.Watch(a.Node.API, a.Audit)
 	a.Notify = notify.New(a.Settings, func(ctx context.Context, f notify.Failure) error {
 		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: f.Sender, SenderKey: "system:" + strings.ToLower(f.Sender), Title: f.Title, Body: f.Body})
 		return err

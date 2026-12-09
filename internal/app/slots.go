@@ -31,6 +31,7 @@ func (a *App) wireSlots(ctx context.Context) error {
 	s := slots.NewManager(fleetDisplays{a.Fleet}, time.Now)
 	a.Slots = s
 	slotsapi.Register(a.API, s)
+	slotsapi.Register(a.Node.API, s)
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()

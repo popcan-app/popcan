@@ -63,7 +63,10 @@ func TestJoinOverAPI(t *testing.T) {
 		_ = json.Unmarshal([]byte(b), &pend)
 		return len(pend) == 1
 	})
-	if c, _ := me.Do(http.MethodPost, "/api/v1/servers/pending/"+pend[0].ID, `{"accept":true}`); c != 204 {
+	if c, _ := me.Do(http.MethodPost, "/api/v1/servers/pending/"+pend[0].ID, `{"accept":true}`); c != 409 {
+		t.Fatalf("accepted without the codes: %d", c)
+	}
+	if c, _ := me.Do(http.MethodPost, "/api/v1/servers/pending/"+pend[0].ID, `{"accept":true,"fingerprint":"`+pend[0].Fingerprint+`"}`); c != 204 {
 		t.Fatalf("decide %d", c)
 	}
 	poll(t, func() bool {

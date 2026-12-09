@@ -1642,6 +1642,8 @@ export type Item = {
 
 export type JoinDecideRequest = {
   accept: boolean
+  /** The fingerprint shown beside the emoji the owner compared; needed to accept */
+  fingerprint?: string
 }
 
 export type JoinStartRequest = {
@@ -2536,6 +2538,8 @@ export type SafetyView = {
 
 export type Self = {
   id: string
+  /** Whether servers can reach each other through the popcan.app relay */
+  relay: "off" | "starting" | "on"
   servers: Server[]
 }
 
@@ -2551,6 +2555,13 @@ export type Server = {
   name: string
   role: string
   short: string
+}
+
+export type ServerDevices = {
+  devices: Device[]
+  id: string
+  name: string
+  state: "off" | "connecting" | "online" | "offline"
 }
 
 export type ServerStats = {
@@ -3066,8 +3077,12 @@ export type TestRun = {
 }
 
 export type Token = {
+  /** Addresses in the token; with none and no relay the other server needs one typed in */
+  addresses: number
   expires: string
   id: string
+  /** The token leads through the popcan.app relay */
+  relay: boolean
   text: string
 }
 
@@ -4713,6 +4728,11 @@ export function runsList(params: { skill?: string; task?: string; limit?: number
 /** SkillRun a skill function */
 export function runsStart(params: { slug: string; fn: string }, body: StartBody, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/functions/${encodeURIComponent(String(params.fn))}/run`, undefined, body, options)
+}
+
+/** Devices of the servers that joined this one */
+export function serversDevices(options?: RequestOptions): Promise<ServerDevices[]> {
+  return request<ServerDevices[]>("GET", `/api/v1/servers/devices`, undefined, undefined, options)
 }
 
 /** This server's id and the servers joined with it */

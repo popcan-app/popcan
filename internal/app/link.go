@@ -2,14 +2,20 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/popcan-app/contracts/id"
+	"github.com/popcan-app/contracts/relay"
+
 	"github.com/popcan-app/popcan/internal/api/peersapi"
 	"github.com/popcan-app/popcan/internal/link/iroh"
+	"github.com/popcan-app/popcan/internal/mesh"
 	"github.com/popcan-app/popcan/internal/peers"
 )
 
@@ -24,6 +30,11 @@ func (a *App) wireLink(ctx context.Context) error {
 		return err
 	}
 	a.Peers = p
+	a.Node = mesh.NewNode(mesh.NodeOptions{
+		Roster: a.roster,
+		Listen: func() (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh) },
+		Log:    a.Log,
+	})
 	peersapi.Register(a.API, p)
 	stop := make(chan struct{})
 	go func() {
@@ -42,28 +53,92 @@ func (a *App) wireLink(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) wireRelay() error {
+func (a *App) wireRelay(ctx context.Context, change func(*iroh.Options)) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	l, err := iroh.New(iroh.Options{
+	opt := iroh.Options{
 		Dir:    filepath.Join(a.Config.DataDir, "link"),
 		Binary: filepath.Join(filepath.Dir(exe), "popcan-link"),
 		Key:    a.Peers.EndpointKey(),
 		Portal: a.Surfaces.Link,
 		Log:    a.Log,
-	})
+	}
+	if change != nil {
+		change(&opt)
+	}
+	l, err := iroh.New(opt)
 	if err != nil {
 		return err
 	}
 	a.Iroh = l
 	a.Settings.Subscribe(func(key, _ string) {
-		if key == "link.enabled" || key == "link.relay" {
+		if key == "link.enabled" || key == "link.relay" || key == "link.ddns" {
 			a.Surfaces.Link.Kick()
 		}
 	})
+	a.Peers.SetRelay(joinRelay{l: l, on: a.Surfaces.Link.RelayOn})
+	a.Hub = mesh.NewHub(a.API, mesh.HubOptions{
+		Roster: a.roster,
+		On:     a.Surfaces.Link.RelayOn,
+		Dial: func(ctx context.Context, key relay.EndpointID) (net.Conn, error) {
+			return l.DialPeer(ctx, key, iroh.ALPNMesh)
+		},
+	})
+	a.closers = append(a.closers, a.Node.Close, a.Hub.Close)
+	a.Peers.OnChange(func() { a.syncMesh(context.Background()) })
+	a.syncMesh(ctx)
 	return nil
+}
+
+func (a *App) syncMesh(ctx context.Context) {
+	a.Node.Sync(ctx)
+	a.Hub.Sync(ctx)
+}
+
+func (a *App) roster(ctx context.Context) ([]mesh.Peer, error) {
+	list, err := a.Peers.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]mesh.Peer, 0, len(list))
+	for _, s := range list {
+		key, err := id.DecodeID(s.ID)
+		if err != nil {
+			continue
+		}
+		out = append(out, mesh.Peer{ID: s.ID, Key: relay.EndpointID(key), Name: s.Name, Main: s.Role == peers.RoleMain})
+	}
+	return out, nil
+}
+
+type joinRelay struct {
+	l  *iroh.Link
+	on func(context.Context) bool
+}
+
+func (r joinRelay) On(ctx context.Context) bool { return r.on(ctx) }
+
+func (r joinRelay) Home(context.Context) string {
+	st, _ := r.l.Status()
+	return st.Relay
+}
+
+func (r joinRelay) Dial(ctx context.Context, main ed25519.PublicKey, url string) (net.Conn, error) {
+	c, err := r.l.Dial(ctx, relay.EndpointID(main), iroh.ALPNJoin, iroh.Route{Relay: url})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (r joinRelay) Listen() (net.Listener, error) {
+	ln, err := r.l.Listen(iroh.ALPNJoin)
+	if err != nil {
+		return nil, err
+	}
+	return ln, nil
 }
 
 func joinHints(v string) []netip.AddrPort {

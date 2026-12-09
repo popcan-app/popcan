@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"net/netip"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +30,7 @@ const (
 	TokenTTL       = 10 * time.Minute
 	decisionWait   = 5 * time.Minute
 	handshakeLimit = 30 * time.Second
+	maxSessions    = 16
 	RoleMain       = "main"
 	RoleMember     = "member"
 )
@@ -36,6 +39,8 @@ var (
 	ErrNotFound = errors.New("peers: not found")
 	ErrNoRoute  = errors.New("peers: no address to reach the main server")
 	ErrState    = errors.New("peers: wrong state")
+	ErrRelayOff = errors.New("peers: the token needs the relay, which is off on this server")
+	ErrCodes    = errors.New("peers: the confirmed codes are not the ones of this join")
 )
 
 type Server struct {
@@ -83,18 +88,26 @@ type Options struct {
 }
 
 type Service struct {
-	q    *db.Queries
-	opt  Options
-	key  ed25519.PrivateKey
-	cert tls.Certificate
-	reg  *join.Registry
+	q        *db.Queries
+	opt      Options
+	key      ed25519.PrivateKey
+	cert     tls.Certificate
+	reg      *join.Registry
+	sessions chan struct{}
+	ctx      context.Context
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+
+	doorMu  sync.Mutex
+	ln      net.Listener
+	relayLn net.Listener
 
 	mu       sync.Mutex
-	ln       net.Listener
+	relay    Relay
+	changed  []func()
 	pending  map[string]*Pending
 	attempts map[string]*Attempt
 	tokens   map[string]time.Time
-	wg       sync.WaitGroup
 }
 
 func New(ctx context.Context, q *db.Queries, opt Options) (*Service, error) {
@@ -130,8 +143,10 @@ func New(ctx context.Context, q *db.Queries, opt Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	run, cancel := context.WithCancel(context.Background())
 	return &Service{
-		q: q, opt: opt, key: key, cert: cert,
+		q: q, opt: opt, key: key, cert: cert, ctx: run, cancel: cancel,
+		sessions: make(chan struct{}, maxSessions),
 		reg:      join.NewRegistry(join.Config{}),
 		pending:  map[string]*Pending{},
 		attempts: map[string]*Attempt{},
@@ -179,29 +194,49 @@ func (s *Service) Remove(ctx context.Context, serverID string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
+	s.notify()
 	return nil
 }
 
 type Token struct {
-	ID      string    `json:"id"`
-	Text    string    `json:"text"`
-	Expires time.Time `json:"expires"`
+	ID        string    `json:"id"`
+	Text      string    `json:"text"`
+	Expires   time.Time `json:"expires"`
+	Relay     bool      `json:"relay" doc:"The token leads through the popcan.app relay"`
+	Addresses int       `json:"addresses" doc:"Addresses in the token; with none and no relay the other server needs one typed in"`
 }
 
-func (s *Service) NewToken(ctx context.Context) (Token, error) {
-	if err := s.listen(ctx); err != nil {
-		return Token{}, err
+func (s *Service) hints(ctx context.Context) []join.Hint {
+	var out []join.Hint
+	if r := s.relayOn(ctx); r != nil {
+		if home := r.Home(ctx); strings.HasPrefix(home, "https://") {
+			out = append(out, join.Hint{Relay: home})
+		}
 	}
-	var hints []join.Hint
 	if s.opt.Address != nil {
 		for _, a := range s.opt.Address(ctx) {
-			if len(hints) < join.MaxHints {
-				hints = append(hints, join.Hint{Addr: a})
+			if len(out) < join.MaxHints {
+				out = append(out, join.Hint{Addr: a})
 			}
 		}
 	}
+	return out
+}
+
+func (s *Service) NewToken(ctx context.Context) (Token, error) {
+	s.doorMu.Lock()
+	defer s.doorMu.Unlock()
+	if err := s.open(ctx); err != nil {
+		return Token{}, err
+	}
+	defer s.closeIdle()
 	now := s.opt.Now()
+	hints := s.hints(ctx)
 	t, err := join.NewToken(s.PublicKey(), rand.Reader, now, TokenTTL, hints)
+	for err != nil && len(hints) > 0 && (errors.Is(err, join.ErrHint) || errors.Is(err, join.ErrToken)) {
+		hints = hints[:len(hints)-1]
+		t, err = join.NewToken(s.PublicKey(), rand.Reader, now, TokenTTL, hints)
+	}
 	if err != nil {
 		return Token{}, err
 	}
@@ -212,11 +247,18 @@ func (s *Service) NewToken(ctx context.Context) (Token, error) {
 	if err != nil {
 		return Token{}, err
 	}
-	tid := t.ID().String()
+	out := Token{ID: t.ID().String(), Text: text, Expires: t.ExpiresAt()}
+	for _, h := range t.Hints {
+		if h.Relay != "" {
+			out.Relay = true
+		} else {
+			out.Addresses++
+		}
+	}
 	s.mu.Lock()
-	s.tokens[tid] = t.ExpiresAt()
+	s.tokens[out.ID] = t.ExpiresAt()
 	s.mu.Unlock()
-	return Token{ID: tid, Text: text, Expires: t.ExpiresAt()}, nil
+	return out, nil
 }
 
 func (s *Service) RevokeToken(tokenID string) error {
@@ -229,82 +271,15 @@ func (s *Service) RevokeToken(tokenID string) error {
 	if !s.reg.Revoke(tid) {
 		return ErrNotFound
 	}
+	s.spend(tokenID)
+	s.Sweep()
+	return nil
+}
+
+func (s *Service) spend(tokenID string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.tokens, tokenID)
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *Service) listen(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ln != nil {
-		return nil
-	}
-	addr := ":7443"
-	if s.opt.Listen != nil {
-		addr = s.opt.Listen(ctx)
-	}
-	lc := net.ListenConfig{}
-	raw, err := lc.Listen(context.WithoutCancel(ctx), "tcp", addr)
-	if err != nil {
-		return err
-	}
-	ln := tls.NewListener(raw, serverTLS(s.cert))
-	s.ln = ln
-	s.wg.Go(func() { s.accept(ln) })
-	return nil
-}
-
-func (s *Service) Addr() net.Addr {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ln == nil {
-		return nil
-	}
-	return s.ln.Addr()
-}
-
-func (s *Service) Sweep() {
-	now := s.opt.Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, exp := range s.tokens {
-		if !now.Before(exp) {
-			delete(s.tokens, k)
-		}
-	}
-	if s.ln != nil && len(s.tokens) == 0 && len(s.pending) == 0 {
-		_ = s.ln.Close()
-		s.ln = nil
-	}
-}
-
-func (s *Service) Close() error {
-	s.mu.Lock()
-	if s.ln != nil {
-		_ = s.ln.Close()
-		s.ln = nil
-	}
-	for _, p := range s.pending {
-		select {
-		case p.decide <- false:
-		default:
-		}
-	}
-	s.mu.Unlock()
-	s.wg.Wait()
-	return nil
-}
-
-func (s *Service) accept(ln net.Listener) {
-	for {
-		c, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		s.wg.Go(func() { s.serve(c.(*tls.Conn)) })
-	}
 }
 
 func emojiOf(sas join.SAS) []Emoji {
@@ -325,28 +300,9 @@ func reasonFor(err error) join.Reason {
 	return join.ReasonInvalid
 }
 
-func connKey(c *tls.Conn) (ed25519.PublicKey, error) {
-	certs := c.ConnectionState().PeerCertificates
-	raw := make([][]byte, 0, len(certs))
-	for _, x := range certs {
-		raw = append(raw, x.Raw)
-	}
-	return peerKey(raw)
-}
-
-func (s *Service) serve(c *tls.Conn) {
-	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(s.opt.Now().Add(handshakeLimit))
-	hctx, cancel := context.WithTimeout(context.Background(), handshakeLimit)
-	err := c.HandshakeContext(hctx)
-	cancel()
-	if err != nil {
-		return
-	}
-	jk, err := connKey(c)
-	if err != nil {
-		return
-	}
+func (s *Service) serve(c net.Conn, jk ed25519.PublicKey, address string) {
+	stop := context.AfterFunc(s.ctx, func() { _ = c.Close() })
+	defer stop()
 	ms, err := join.NewMainSession(s.reg, s.key, jk, rand.Reader)
 	if err != nil {
 		return
@@ -378,7 +334,8 @@ func (s *Service) serve(c *tls.Conn) {
 		return
 	}
 	server, _ := id.EncodeID(jk)
-	h := sha256.Sum256(append([]byte(ms.TokenID().String()), jk...))
+	tokenID := ms.TokenID().String()
+	h := sha256.Sum256(append([]byte(tokenID+sas.Fingerprint()), jk...))
 	p := &Pending{
 		ID: hex.EncodeToString(h[:8]), Name: ms.JoinerName(), Server: server,
 		Emoji: emojiOf(sas), Fingerprint: sas.Fingerprint(), Since: s.opt.Now(), decide: make(chan bool, 1),
@@ -390,6 +347,7 @@ func (s *Service) serve(c *tls.Conn) {
 		s.mu.Lock()
 		delete(s.pending, p.ID)
 		s.mu.Unlock()
+		s.Sweep()
 	}()
 	_ = c.SetDeadline(s.opt.Now().Add(decisionWait + handshakeLimit))
 	gone := make(chan struct{})
@@ -402,6 +360,8 @@ func (s *Service) serve(c *tls.Conn) {
 	select {
 	case ok = <-p.decide:
 	case <-gone:
+		return
+	case <-s.ctx.Done():
 		return
 	case <-time.After(decisionWait):
 		if msg, e := ms.Reject(join.ReasonTimeout); e == nil {
@@ -427,11 +387,13 @@ func (s *Service) serve(c *tls.Conn) {
 		refuse(err)
 		return
 	}
-	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: jk, Name: p.Name, Role: RoleMember, Epoch: epoch, Address: c.RemoteAddr().String(), AddedAt: s.opt.Now().Unix()}); err != nil {
+	s.spend(tokenID)
+	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: jk, Name: p.Name, Role: RoleMember, Epoch: epoch, Address: address, AddedAt: s.opt.Now().Unix()}); err != nil {
 		return
 	}
 	_ = writeMsg(c, msg)
 	s.opt.Log.Info("server joined", "server", id.Short(server), "epoch", epoch)
+	s.notify()
 }
 
 func (s *Service) name(ctx context.Context) string {
@@ -456,12 +418,15 @@ func (s *Service) Pending() []Pending {
 	return out
 }
 
-func (s *Service) Decide(pendingID string, accept bool) error {
+func (s *Service) Decide(pendingID string, accept bool, fingerprint string) error {
 	s.mu.Lock()
 	p, ok := s.pending[pendingID]
 	s.mu.Unlock()
 	if !ok {
 		return ErrNotFound
+	}
+	if accept && subtle.ConstantTimeCompare([]byte(fingerprint), []byte(p.Fingerprint)) != 1 {
+		return ErrCodes
 	}
 	select {
 	case p.decide <- accept:
@@ -476,20 +441,9 @@ func (s *Service) Join(ctx context.Context, text, address string) (Attempt, erro
 	if err != nil {
 		return Attempt{}, err
 	}
-	var addrs []string
-	if address != "" {
-		if _, _, err := net.SplitHostPort(address); err != nil {
-			return Attempt{}, ErrNoRoute
-		}
-		addrs = append(addrs, address)
-	}
-	for _, h := range t.Hints {
-		if h.Addr.IsValid() {
-			addrs = append(addrs, h.Addr.String())
-		}
-	}
-	if len(addrs) == 0 {
-		return Attempt{}, ErrNoRoute
+	ways, err := s.ways(ctx, t, address)
+	if err != nil {
+		return Attempt{}, err
 	}
 	main, _ := id.EncodeID(t.Main)
 	var rb [8]byte
@@ -510,7 +464,7 @@ func (s *Service) Join(ctx context.Context, text, address string) (Attempt, erro
 	s.attempts[a.ID] = a
 	s.mu.Unlock()
 	name := s.name(ctx)
-	s.wg.Go(func() { s.run(context.WithoutCancel(ctx), a, t, addrs, name) })
+	s.wg.Go(func() { s.run(s.ctx, a, t, ways, name) })
 	return *a, nil
 }
 
@@ -530,28 +484,21 @@ func (s *Service) update(a *Attempt, f func(*Attempt)) {
 	f(a)
 }
 
-func (s *Service) run(ctx context.Context, a *Attempt, t join.Token, addrs []string, name string) {
+func (s *Service) run(ctx context.Context, a *Attempt, t join.Token, ways []way, name string) {
 	fail := func(reason string) { s.update(a, func(a *Attempt) { a.State, a.Reason = "failed", reason }) }
-	var c *tls.Conn
-	for _, addr := range addrs {
-		raw, err := s.opt.Dial(ctx, addr)
-		if err != nil {
-			continue
+	c, address, err := s.reach(ctx, t, ways)
+	if err != nil {
+		if errors.Is(err, ErrRelayOff) {
+			fail("relay")
+		} else {
+			fail("unreachable")
 		}
-		tc := tls.Client(raw, clientTLS(s.cert, t.Main))
-		_ = tc.SetDeadline(s.opt.Now().Add(handshakeLimit))
-		if err := tc.HandshakeContext(ctx); err != nil {
-			_ = tc.Close()
-			continue
-		}
-		c = tc
-		break
-	}
-	if c == nil {
-		fail("unreachable")
 		return
 	}
 	defer func() { _ = c.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	_ = c.SetDeadline(s.opt.Now().Add(handshakeLimit))
 	js, hello, err := join.NewJoinerSession(t, t.Main, s.PublicKey(), name, rand.Reader, s.opt.Now())
 	if err != nil {
 		fail(rejectReason(err))
@@ -587,11 +534,12 @@ func (s *Service) run(ctx context.Context, a *Attempt, t join.Token, addrs []str
 		fail(rejectReason(err))
 		return
 	}
-	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: t.Main, Name: res.MainName, Role: RoleMain, Epoch: res.Epoch, Address: c.RemoteAddr().String(), AddedAt: s.opt.Now().Unix()}); err != nil {
+	if err := s.q.PutServer(ctx, db.PutServerParams{PublicKey: t.Main, Name: res.MainName, Role: RoleMain, Epoch: res.Epoch, Address: address, AddedAt: s.opt.Now().Unix()}); err != nil {
 		fail("storage")
 		return
 	}
 	s.update(a, func(a *Attempt) { a.State, a.MainName = "joined", res.MainName })
+	s.notify()
 }
 
 func rejectReason(err error) string {

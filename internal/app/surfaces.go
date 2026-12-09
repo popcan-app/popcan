@@ -115,7 +115,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 				News:         a.Settings.Bool(ctx, "link.news"),
 				Achievements: a.Settings.Bool(ctx, "link.achievements"),
 				Hosting:      a.Settings.Bool(ctx, "link.hosting"),
-				Relay:        a.Settings.Bool(ctx, "link.relay"),
+				Relay:        a.Settings.Bool(ctx, "link.relay") || a.Settings.Bool(ctx, "link.ddns"),
 				Portal:       a.Settings.Get(ctx, "link.portal"),
 			}
 		},
@@ -136,6 +136,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.DDNS.Forget(ctx); err != nil {
 			return err
 		}
+		a.syncMesh(ctx)
 		if err := keyring.Forget(); err != nil {
 			return err
 		}

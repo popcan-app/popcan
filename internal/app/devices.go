@@ -61,6 +61,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		o.AppForwarding = a.Surfaces.Inbox
 	}
 	devicesapi.Register(a.API, m, o)
+	devicesapi.Register(a.Node.API, m, o)
 	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
 	shared := sharedfiles.New(sharedfiles.Options{Dir: filepath.Join(a.Config.DataDir, "shared")})
 	a.closers = append(a.closers, shared.Close)

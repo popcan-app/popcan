@@ -6526,6 +6526,11 @@
         "properties": {
           "accept": {
             "type": "boolean"
+          },
+          "fingerprint": {
+            "description": "The fingerprint shown beside the emoji the owner compared; needed to accept",
+            "maxLength": 16,
+            "type": "string"
           }
         },
         "required": [
@@ -10114,6 +10119,15 @@
           "id": {
             "type": "string"
           },
+          "relay": {
+            "description": "Whether servers can reach each other through the popcan.app relay",
+            "enum": [
+              "off",
+              "starting",
+              "on"
+            ],
+            "type": "string"
+          },
           "servers": {
             "items": {
               "$ref": "#/components/schemas/Server"
@@ -10123,6 +10137,7 @@
         },
         "required": [
           "id",
+          "relay",
           "servers"
         ],
         "type": "object"
@@ -10176,6 +10191,39 @@
           "epoch",
           "address",
           "addedAt"
+        ],
+        "type": "object"
+      },
+      "ServerDevices": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "connecting",
+              "online",
+              "offline"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state",
+          "devices"
         ],
         "type": "object"
       },
@@ -12187,12 +12235,21 @@
       "Token": {
         "additionalProperties": false,
         "properties": {
+          "addresses": {
+            "description": "Addresses in the token; with none and no relay the other server needs one typed in",
+            "format": "int64",
+            "type": "integer"
+          },
           "expires": {
             "format": "date-time",
             "type": "string"
           },
           "id": {
             "type": "string"
+          },
+          "relay": {
+            "description": "The token leads through the popcan.app relay",
+            "type": "boolean"
           },
           "text": {
             "type": "string"
@@ -12201,7 +12258,9 @@
         "required": [
           "id",
           "text",
-          "expires"
+          "expires",
+          "relay",
+          "addresses"
         ],
         "type": "object"
       },
@@ -28183,6 +28242,51 @@
           }
         ],
         "summary": "This server's id and the servers joined with it",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/servers/devices": {
+      "get": {
+        "description": "A device id of another server, `\u003cdevice\u003e.\u003cserver\u003e`, works in the `/api/v1/devices/{id}` operations the other server allows its main server: state, screen, input, power, apps and notifications.",
+        "operationId": "servers-devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerDevices"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Devices of the servers that joined this one",
         "tags": [
           "Servers"
         ]

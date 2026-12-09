@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/link/iroh"
+	"github.com/popcan-app/popcan/internal/mesh"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/peers"
@@ -46,6 +47,8 @@ type App struct {
 	Peers    *peers.Service
 	DDNS     *ddns.Service
 	Iroh     *iroh.Link
+	Node     *mesh.Node
+	Hub      *mesh.Hub
 	Network  *network.Service
 	Surfaces Surfaces
 	Agents   Agents
@@ -62,6 +65,10 @@ type App struct {
 }
 
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
+	return build(ctx, cfg, dbPath, log, nil)
+}
+
+func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger, relay func(*iroh.Options)) (*App, error) {
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -89,7 +96,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	a.wireNetApply(ctx)
-	if err := a.wireRelay(); err != nil {
+	if err := a.wireRelay(ctx, relay); err != nil {
 		_ = a.Close()
 		return nil, err
 	}
@@ -107,6 +114,10 @@ func (a *App) Close() error {
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
 	return a.DDNS.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if mesh.Remote(r.URL.Path) {
+			a.Hub.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return

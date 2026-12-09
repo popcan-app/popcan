@@ -27,7 +27,7 @@ var Builtin = []Def{
 	{Key: "link.news", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.achievements", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.hosting", Kind: Bool, Default: "true", Group: "link"},
-	{Key: "link.relay", Kind: Bool, Default: "false", Group: "link"},
+	{Key: "link.relay", Kind: Bool, Default: "false", Group: "link", Owner: true},
 	{Key: "link.ddns", Kind: Bool, Default: "false", Group: "link", Owner: true},
 	{Key: "link.ddnsMode", Kind: Enum, Default: "ddns", Options: []string{"cert", "ddns"}, Group: "link", Owner: true},
 	{Key: "link.ddnsName", Kind: String, Default: "", Group: "link", Owner: true},

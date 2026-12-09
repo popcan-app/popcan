@@ -180,7 +180,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /devices/:id | devices-list, devices-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage | done |
+| story: Default | /devices/:id | devices-list, servers-devices, devices-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage | done |
 | story: Asleep | /devices/:id | devices-list, devices-start | done |
 | control: Button.onClick: Take over | /devices/:id | slots-action | done |
 | control: CameraInputCard.onCameraChange | /devices/:id | devices-prefs-update | done |
@@ -461,7 +461,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
 | control: Button.onClick: Show public key |  |  | planned |
 | control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
-| control: DropdownMenuItem.onSelect | /settings/:tab | servers-remove | done |
+| control: DropdownMenuItem.onSelect | /settings/:tab | servers-remove, servers-list, servers-devices | done |
 | control: InlineConfirm.onConfirm: Forget | /settings/:tab | agent-forget | done |
 | control: InlineConfirm.onConfirm: Revoke | /settings/:tab | session-revoke | done |
 | control: Input.onChange: Find a setting | /settings | client | done |
@@ -492,6 +492,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
+| panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |
+| panel: Join a main server with its token (not in the design) | /settings/:tab | join-start, join-attempt | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |

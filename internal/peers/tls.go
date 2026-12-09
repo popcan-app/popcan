@@ -47,6 +47,15 @@ func peerKey(raw [][]byte) (ed25519.PublicKey, error) {
 	return pub, nil
 }
 
+func connKey(c *tls.Conn) (ed25519.PublicKey, error) {
+	certs := c.ConnectionState().PeerCertificates
+	raw := make([][]byte, 0, len(certs))
+	for _, x := range certs {
+		raw = append(raw, x.Raw)
+	}
+	return peerKey(raw)
+}
+
 func serverTLS(cert tls.Certificate) *tls.Config {
 	return &tls.Config{
 		MinVersion:   tls.VersionTLS13,

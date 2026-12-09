@@ -27,13 +27,20 @@ func Actor(e api.Event) string {
 	if e.Principal.Kind == "token" {
 		return "token:" + e.Principal.TokenID
 	}
+	if e.Principal.Kind == "server" {
+		return "server:" + e.Principal.TokenID
+	}
 	return e.Principal.Kind
 }
 
-func Register(s *api.Server, l *Log) {
+func Watch(s *api.Server, l *Log) {
 	s.Observe(func(ctx context.Context, e api.Event) {
 		_ = l.Record(ctx, Actor(e), e.Operation, e.Target, e.Status)
 	})
+}
+
+func Register(s *api.Server, l *Log) {
+	Watch(s, l)
 	tags := []string{"Audit"}
 	api.Register(s, huma.Operation{OperationID: "audit-list", Method: http.MethodGet, Path: "/api/v1/audit", Summary: "Changes made by the owner, tokens, agents and tasks, newest first", Tags: tags},
 		func(ctx context.Context, in *struct {

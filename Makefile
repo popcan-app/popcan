@@ -76,7 +76,7 @@ $(IROH_RELAY):
 	cargo install iroh-relay --version $(IROH_VERSION) --locked --features server --root $(CURDIR)/target/tools/iroh-relay-$(IROH_VERSION)
 
 link-it: link $(IROH_RELAY)
-	IROH_RELAY_BIN=$(CURDIR)/$(IROH_RELAY) POPCAN_LINK_BIN=$(CURDIR)/bin/popcan-link $(GO) test -tags it -race -count=1 -run TestRealHelpers ./internal/link/iroh
+	IROH_RELAY_BIN=$(CURDIR)/$(IROH_RELAY) POPCAN_LINK_BIN=$(CURDIR)/bin/popcan-link $(GO) test -tags it -race -count=1 -run TestRealHelpers ./internal/link/iroh ./internal/app
 
 it: link-it
 	$(GO) test -tags it -race -count=1 ./...

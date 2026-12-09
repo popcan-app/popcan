@@ -68,6 +68,7 @@ type Link struct {
 	ready     chan struct{}
 	status    Status
 	listeners map[string]*Listener
+	found     map[relay.EndpointID]string
 }
 
 func New(opt Options) (*Link, error) {
@@ -96,7 +97,7 @@ func New(opt Options) (*Link, error) {
 	}
 	return &Link{
 		opt: opt, id: relay.EndpointID(opt.Key.Public().(ed25519.PublicKey)),
-		socket: filepath.Join(opt.Dir, "s"), ready: make(chan struct{}), listeners: map[string]*Listener{},
+		socket: filepath.Join(opt.Dir, "s"), ready: make(chan struct{}), listeners: map[string]*Listener{}, found: map[relay.EndpointID]string{},
 	}, nil
 }
 

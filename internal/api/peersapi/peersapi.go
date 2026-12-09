@@ -15,6 +15,7 @@ import (
 
 type Self struct {
 	ID      string         `json:"id"`
+	Relay   string         `json:"relay" enum:"off,starting,on" doc:"Whether servers can reach each other through the popcan.app relay"`
 	Servers []peers.Server `json:"servers"`
 }
 
@@ -33,7 +34,7 @@ func Register(s *api.Server, p *peers.Service) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return &struct{ Body Self }{Body: Self{ID: p.ID(), Servers: list}}, nil
+			return &struct{ Body Self }{Body: Self{ID: p.ID(), Relay: p.RelayState(ctx), Servers: list}}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-remove", Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Summary: "Forget a joined server", Tags: tags}, "servers.write"),
 		func(ctx context.Context, in *struct {
@@ -68,11 +69,15 @@ func Register(s *api.Server, p *peers.Service) {
 		func(_ context.Context, in *struct {
 			ID   string `path:"id" maxLength:"16"`
 			Body struct {
-				Accept bool `json:"accept"`
+				Accept      bool   `json:"accept"`
+				Fingerprint string `json:"fingerprint,omitempty" maxLength:"16" doc:"The fingerprint shown beside the emoji the owner compared; needed to accept"`
 			}
 		},
 		) (*struct{}, error) {
-			err := p.Decide(in.ID, in.Body.Accept)
+			err := p.Decide(in.ID, in.Body.Accept, in.Body.Fingerprint)
+			if errors.Is(err, peers.ErrCodes) {
+				return nil, huma.Error409Conflict("the codes are not the ones of this join")
+			}
 			if errors.Is(err, peers.ErrState) {
 				return nil, huma.Error409Conflict("already decided")
 			}
@@ -88,7 +93,7 @@ func Register(s *api.Server, p *peers.Service) {
 		) (*struct{ Body peers.Attempt }, error) {
 			a, err := p.Join(ctx, in.Body.Token, in.Body.Address)
 			switch {
-			case errors.Is(err, join.ErrToken), errors.Is(err, peers.ErrNoRoute):
+			case errors.Is(err, join.ErrToken), errors.Is(err, peers.ErrNoRoute), errors.Is(err, peers.ErrRelayOff):
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			case errors.Is(err, peers.ErrState):
 				return nil, huma.Error429TooManyRequests("too many join attempts")

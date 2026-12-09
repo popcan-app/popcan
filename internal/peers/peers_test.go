@@ -59,6 +59,15 @@ func waitPending(t *testing.T, s *Service) Pending {
 	return Pending{}
 }
 
+func waitClosed(t *testing.T, s *Service) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); s.Addr() != nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the join port stayed open without a live token")
+		}
+	}
+}
+
 func TestJoinAccepted(t *testing.T) {
 	ctx := context.Background()
 	main, member := newService(t, "Home"), newService(t, "Office")
@@ -70,6 +79,9 @@ func TestJoinAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := main.Decide("nope", true, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
 	cmp := waitState(t, member, a.ID, "compare", "failed")
 	p := waitPending(t, main)
 	if cmp.State != "compare" || cmp.Fingerprint != p.Fingerprint || len(p.Emoji) != 4 || cmp.Emoji[0] != p.Emoji[0] {
@@ -78,7 +90,7 @@ func TestJoinAccepted(t *testing.T) {
 	if p.Name != "Office" || p.Server != member.ID() {
 		t.Fatalf("pending %+v", p)
 	}
-	if err := main.Decide(p.ID, true); err != nil {
+	if err := main.Decide(p.ID, true, p.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
 	done := waitState(t, member, a.ID, "joined", "failed")
@@ -92,6 +104,10 @@ func TestJoinAccepted(t *testing.T) {
 	}
 	if len(js) != 1 || js[0].Role != RoleMain || js[0].ID != main.ID() {
 		t.Fatalf("member roster %+v", js)
+	}
+	waitClosed(t, main)
+	if _, err := main.NewToken(ctx); err != nil {
+		t.Fatal(err)
 	}
 	again, _ := member.Join(ctx, tok.Text, main.Addr().String())
 	if f := waitState(t, member, again.ID, "failed"); f.Reason != "invalid" {
@@ -109,7 +125,7 @@ func TestJoinDeclinedKeepsToken(t *testing.T) {
 	a, _ := member.Join(ctx, tok.Text, main.Addr().String())
 	waitState(t, member, a.ID, "compare")
 	p := waitPending(t, main)
-	_ = main.Decide(p.ID, false)
+	_ = main.Decide(p.ID, false, "")
 	if f := waitState(t, member, a.ID, "failed", "joined"); f.Reason != "declined" {
 		t.Fatalf("%+v", f)
 	}
@@ -119,6 +135,8 @@ func TestJoinDeclinedKeepsToken(t *testing.T) {
 	if err := main.RevokeToken(tok.ID); err != nil {
 		t.Fatal(err)
 	}
+	waitClosed(t, main)
+	_, _ = main.NewToken(ctx)
 	b, _ := member.Join(ctx, tok.Text, main.Addr().String())
 	if f := waitState(t, member, b.ID, "failed"); f.Reason != "invalid" {
 		t.Fatalf("revoked: %+v", f)
@@ -149,7 +167,7 @@ func TestJoinInputErrors(t *testing.T) {
 	if _, err := s.Join(ctx, tok.Text, ""); !errors.Is(err, ErrNoRoute) {
 		t.Fatalf("no route: %v", err)
 	}
-	if s.Decide("nope", true) == nil || s.RevokeToken("zz") == nil {
+	if s.Decide("nope", true, "") == nil || s.RevokeToken("zz") == nil {
 		t.Fatal("unknown ids accepted")
 	}
 	if _, err := s.Attempt("nope"); !errors.Is(err, ErrNotFound) {
