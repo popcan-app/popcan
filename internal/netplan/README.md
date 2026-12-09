@@ -59,7 +59,8 @@ Guarantees:
   default until the next compile, and every installed app already has its own choice, so this costs installed apps
   nothing. A rule for another device makes nothing wait. With `PendingChoices` a missing protected package does not
   route the default: it gets a stored `popcan` choice in `Pending` (names that cannot be packages are skipped), which the
-  device applies from the app's first packet. When the installed and missing choices together pass the device's 4096
+  device applies from the app's first packet. A name the device cannot store (a segment after the first that starts
+  with a digit, which the device's package check refuses) is left out of `Pending` and routes the default instead. When the installed and missing choices together pass the device's 4096
   stored choices, the plan is compiled as without the feature (`Stored` false).
 - A missing package never routes installed shared uids: an uninstalled app with a saved exit, or a rule naming an app the
   device never had, leaves unrelated shared-uid apps their UDP. A package that joins a shared uid follows that uid's choice

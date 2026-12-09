@@ -561,6 +561,11 @@ func TestCompileStoresChoicesOfMissingApps(t *testing.T) {
 	if !slices.EqualFunc(p.Apps, legacy.Apps, func(a, b deviceapi.NetAppChoice) bool { return a.UID == b.UID && *a.Route == *b.Route }) {
 		t.Fatal("installed choices differ")
 	}
+	in.AppExits["com.1bad"] = routing.ExitBlock
+	if p, _ := Compile(in); !p.Stored || p.Default != RouteID || slices.ContainsFunc(p.Pending, func(c deviceapi.NetAppChoice) bool { return c.Package == "com.1bad" }) {
+		t.Fatal("a missing app the device cannot store left the default direct", p.Default)
+	}
+	delete(in.AppExits, "com.1bad")
 	in.Rules.Default = "wg-home"
 	if p, _ := Compile(in); p.Default != RouteID {
 		t.Fatal("apps without a choice may leave and the default is direct")

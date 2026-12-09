@@ -31,7 +31,13 @@ func tighten(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error 
 		}
 	}
 	if plan.Stored {
-		return tightenStored(ctx, c, plan, before)
+		if err := tightenStored(ctx, c, plan, before); !refused(err) {
+			return err
+		}
+		plan = unstored(plan)
+		if before, err = c.NetState(ctx); err != nil {
+			return step("net.state", err)
+		}
 	}
 	flipped, cleared := false, false
 	if plan.Default != routing.ExitDirect {

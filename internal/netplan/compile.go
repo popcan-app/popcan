@@ -155,13 +155,18 @@ func Compile(in Input) (Plan, error) {
 	}
 	missing := slices.DeleteFunc(pending(&s), func(pkg string) bool { return in.Features.PendingChoices && !deviceapi.ValidPackage(pkg) })
 	p.Stored = in.Features.PendingChoices && len(p.Apps)+len(missing) <= deviceapi.MaxNetChoices
+	unstorable := false
 	if p.Stored {
 		p.Pending = []deviceapi.NetAppChoice{}
 		for _, pkg := range missing {
+			if !deviceapi.StorablePackage(pkg) {
+				unstorable = true
+				continue
+			}
 			p.Pending = append(p.Pending, choice([]string{pkg}, RouteID))
 		}
 	}
-	if ix.MayLeaveDirect(nil) || (!p.Stored && len(missing) > 0) {
+	if ix.MayLeaveDirect(nil) || unstorable || (!p.Stored && len(missing) > 0) {
 		p.Default = RouteID
 	}
 	return p, nil

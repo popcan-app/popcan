@@ -418,9 +418,12 @@ func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, er
 		if json.Unmarshal(b, &pkg) != nil || pkg == "" {
 			return none, bad()
 		}
+		if slices.Contains(s.st.NetSystem, pkg) {
+			return none, bad()
+		}
 		owner, found := s.st.netPackage(pkg)
 		if !found && !hasUID && s.st.pending() {
-			if !deviceapi.ValidPackage(pkg) {
+			if !deviceapi.StorablePackage(pkg) {
 				return none, bad()
 			}
 			return deviceapi.NetUID{Packages: []string{pkg}}, nil

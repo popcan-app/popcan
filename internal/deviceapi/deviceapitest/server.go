@@ -36,6 +36,7 @@ type State struct {
 	Isolated      []int
 	Net           deviceapi.NetState
 	NetUIDs       []deviceapi.NetUID
+	NetSystem     []string
 	NetAvailable  deviceapi.NetAvailable
 	NetDefault    NetDefault
 	NetChoices    map[string]NetChoice

@@ -37,7 +37,7 @@ func planStored(st deviceapi.NetState, plan netplan.Plan) storedCalls {
 		case a.UID != 0:
 			uids[a.UID] = true
 		case a.Package == "":
-			out.clear = out.clear || (loose(a.Route) && plan.Default == netplan.RouteID)
+			out.clear = out.clear || loose(a.Route) == (plan.Default == netplan.RouteID)
 		case !installed[a.Package]:
 			have[a.Package] = a
 		}
@@ -85,6 +85,16 @@ func planStored(st deviceapi.NetState, plan netplan.Plan) storedCalls {
 	out.clear = out.clear || len(st.Apps)-len(out.early)+added > deviceapi.MaxNetChoices
 	return out
 }
+
+func unstored(plan netplan.Plan) netplan.Plan {
+	if len(plan.Pending) > 0 {
+		plan.Default = netplan.RouteID
+	}
+	plan.Stored, plan.Pending = false, nil
+	return plan
+}
+
+func refused(err error) bool { return ErrorCode(err) == "net.apps.set:bad_params" }
 
 func clearUnderRoute(ctx context.Context, c *deviceapi.Client, st deviceapi.NetState) (bool, error) {
 	flipped := false

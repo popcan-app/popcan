@@ -85,11 +85,14 @@ const (
 
 var (
 	packageName  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+	storable     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 	sharedUserID = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
 	routeID      = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 )
 
 func ValidPackage(p string) bool { return len(p) <= 255 && packageName.MatchString(p) }
+
+func StorablePackage(p string) bool { return len(p) <= 255 && storable.MatchString(p) }
 
 func (c *Client) NetState(ctx context.Context) (NetState, error) {
 	var out NetState

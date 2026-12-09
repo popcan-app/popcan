@@ -96,14 +96,18 @@ and the device calls read the device's stored choices of missing packages from `
    `direct` default.
 
 `net.apps.clear` is not used, except when the device's stored choices would pass its cap during the apply, or when a
-`direct` stored choice of an uninstalled shared uid (which cannot be named by package) would beat a `popcan` default: then
-the default is `popcan` first, the choices are cleared and sent again, as without the feature. A plan that passes the cap
+stored choice of an uninstalled shared uid (which cannot be named by package) is `direct` under a `popcan` default (it
+would beat the default) or routed under a `direct` default (it would keep `newApps: reject` and route a reinstall for
+good): then the default is `popcan` first, the choices are cleared and sent again, as without the feature. When the
+device refuses a stored batch with `net.apps.set:bad_params` (a missing package it cannot store: an installed system
+package outside the app uid range, which `net.uids` never lists), `tighten` and the device calls finish the apply as
+without the feature, under a `popcan` default. A plan that passes the cap
 by itself is compiled as without the feature, and then a crowded device is cleared the same way. When the plan cannot be
 built, the stored choices are still sent from the rules and the per-app exits, also on a device without apps whose
 uid map is known. After the `direct` default
 `net.state` must report `newApps: reject` while a routed choice of a missing package is stored; otherwise the default goes
 back to `popcan` and the apply fails with `net.default.set:newApps`. Shared uids' stored choices cannot be named by package
-and are otherwise left alone; the package's own stored choice is the stricter one on reinstall.
+and are otherwise left alone.
 
 ## Scheduling
 

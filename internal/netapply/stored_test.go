@@ -354,3 +354,45 @@ func TestFailedApplyStoresChoicesOnADeviceWithoutApps(t *testing.T) {
 		t.Fatal("the missing app is not protected while the apply fails", c)
 	}
 }
+
+func TestMissingAppTheDeviceCannotStoreStillProtectsTheRest(t *testing.T) {
+	for _, odd := range []string{"com.1bad", "com.android.settings"} {
+		t.Run(odd, func(t *testing.T) {
+			e := newEnv(t, storedFeatures, []deviceapi.NetUID{notesApp}, kernel)
+			e.srv().Update(func(st *deviceapitest.State) { st.NetSystem = []string{"com.android.settings"} })
+			e.choose(t, odd, routing.ExitBlock)
+			e.choose(t, "com.example.new", routing.ExitBlock)
+			e.apply(t)
+			e.apply(t)
+			e.a = netapply.New(e.o)
+			e.apply(t)
+			if e.net().Default() != netplan.RouteID {
+				t.Fatal("the default stays direct while a missing app cannot be stored", e.net().Default())
+			}
+			at := len(e.net().Steps())
+			e.net().Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.new"}})
+			neverDirectPkg(t, e.net(), at, "com.example.new")
+		})
+	}
+}
+
+func TestRoutedSharedLeftoverGoesWhenNothingProtectsIt(t *testing.T) {
+	shared := deviceapi.NetUID{UID: 10110, Packages: []string{"com.example.a"}, SharedUserID: "com.example.shared"}
+	e := newEnv(t, storedFeatures, []deviceapi.NetUID{shared, notesApp}, kernel)
+	e.choose(t, "com.example.a", routing.ExitBlock)
+	e.apply(t)
+	e.net().Remove(shared.UID)
+	uidsEvent(t, e, nil, shared.UID)
+	e.choose(t, "com.example.a", network.ExitDefault)
+	e.apply(t)
+	e.apply(t)
+	if _, ok := stored(e, "shared:com.example.shared"); ok {
+		t.Fatal("the shared uid's routed leftover was kept")
+	}
+	if st, err := e.fleet.devs["d1"].cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
+		t.Fatal("new apps are still refused", st.NewApps, err)
+	}
+	if e.net().Default() != deviceapitest.RouteDirect || e.net().Routes()[notesApp.UID] != deviceapitest.RouteDirect {
+		t.Fatal(e.net().Default(), e.net().Routes())
+	}
+}

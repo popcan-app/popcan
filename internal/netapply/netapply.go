@@ -516,7 +516,9 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 			return step("net.routes.set", err)
 		}
 		if plan.Stored {
-			err = steerStored(ctx, c, plan, st)
+			if err = steerStored(ctx, c, plan, st); refused(err) {
+				err = steerApps(ctx, c, unstored(plan))
+			}
 		} else {
 			err = steerApps(ctx, c, plan)
 		}
