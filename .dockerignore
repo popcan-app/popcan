@@ -6,3 +6,4 @@ internal/webui/static/assets
 *.local.md
 go.work
 go.work.sum
+target
