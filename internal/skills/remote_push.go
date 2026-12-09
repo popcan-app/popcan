@@ -190,12 +190,12 @@ func fastForward(s storer.EncodedObjectStorer, old, head plumbing.Hash) error {
 	return nil
 }
 
-func sendPack(conn Conn, req *packp.ReferenceUpdateRequest, s storer.EncodedObjectStorer, hashes []plumbing.Hash) error {
+func sendPack(conn Conn, req *packp.ReferenceUpdateRequest, s *pushObjects, hashes []plumbing.Hash) error {
 	w := bufio.NewWriterSize(conn, 32<<10)
 	if err := req.Encode(w); err != nil {
 		return err
 	}
-	if _, err := packfile.NewEncoder(w, s, false).Encode(hashes, 0); err != nil {
+	if _, err := packfile.NewEncoder(w, packObjects{s}, false).Encode(hashes, 0); err != nil {
 		return err
 	}
 	if err := w.Flush(); err != nil {
@@ -276,3 +276,35 @@ func (p *pushObjects) IterEncodedObjects(plumbing.ObjectType) (storer.EncodedObj
 }
 
 func (p *pushObjects) AddAlternate(string) error { return errPushReadOnly }
+
+type packObjects struct{ *pushObjects }
+
+func (p packObjects) EncodedObject(t plumbing.ObjectType, h plumbing.Hash) (plumbing.EncodedObject, error) {
+	o, err := p.pushObjects.EncodedObject(t, h)
+	if err != nil {
+		return nil, err
+	}
+	return &packObject{from: p.pushObjects, hash: h, kind: o.Type(), size: o.Size()}, nil
+}
+
+type packObject struct {
+	from *pushObjects
+	hash plumbing.Hash
+	kind plumbing.ObjectType
+	size int64
+}
+
+func (o *packObject) Hash() plumbing.Hash             { return o.hash }
+func (o *packObject) Type() plumbing.ObjectType       { return o.kind }
+func (o *packObject) SetType(t plumbing.ObjectType)   { o.kind = t }
+func (o *packObject) Size() int64                     { return o.size }
+func (o *packObject) SetSize(n int64)                 { o.size = n }
+func (o *packObject) Writer() (io.WriteCloser, error) { return nil, errPushReadOnly }
+
+func (o *packObject) Reader() (io.ReadCloser, error) {
+	full, err := o.from.EncodedObject(o.kind, o.hash)
+	if err != nil {
+		return nil, err
+	}
+	return full.Reader()
+}

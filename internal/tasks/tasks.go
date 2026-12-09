@@ -86,17 +86,18 @@ type Agent interface {
 }
 
 type Service struct {
-	q      *db.Queries
-	runs   Runs
-	access Access
-	now    func() time.Time
-	locMu  sync.RWMutex
-	loc    *time.Location
-	mu     sync.Mutex
-	agent  Agent
-	early  map[string]string
-	stop   context.CancelFunc
-	wg     sync.WaitGroup
+	q         *db.Queries
+	runs      Runs
+	access    Access
+	now       func() time.Time
+	locMu     sync.RWMutex
+	loc       *time.Location
+	mu        sync.Mutex
+	agent     Agent
+	onRefused func(Task, string)
+	early     map[string]string
+	stop      context.CancelFunc
+	wg        sync.WaitGroup
 }
 
 func New(q *db.Queries, r Runs, a Access, now func() time.Time, loc *time.Location) *Service {
@@ -138,6 +139,12 @@ func (s *Service) SetLocation(ctx context.Context, loc *time.Location) error {
 func (s *Service) SetAgent(a Agent) {
 	s.mu.Lock()
 	s.agent = a
+	s.mu.Unlock()
+}
+
+func (s *Service) OnRefused(f func(t Task, reason string)) {
+	s.mu.Lock()
+	s.onRefused = f
 	s.mu.Unlock()
 }
 
@@ -347,7 +354,13 @@ func (s *Service) busy(id string) bool {
 func (s *Service) trigger(ctx context.Context, t Task) error {
 	caller, err := s.caller(ctx, t, "")
 	if err != nil {
-		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: runs.StatusFailed, LastRunID: t.LastRunID})
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: runs.StatusFailed})
+		s.mu.Lock()
+		f := s.onRefused
+		s.mu.Unlock()
+		if f != nil {
+			f(t, refusal(err))
+		}
 		return err
 	}
 	return s.launch(ctx, t, caller)

@@ -91,3 +91,17 @@ func (s *Service) allowed(ctx context.Context, by auth.Principal, in Input) (str
 	_, err = s.caller(ctx, Task{Kind: in.Kind, Ref: in.Ref, TokenID: token}, "")
 	return token, err
 }
+
+func refusal(err error) string {
+	switch {
+	case errors.Is(err, ErrNoToken):
+		return "the API token that made it was revoked or has expired"
+	case errors.Is(err, ErrDenied), errors.Is(err, skills.ErrDenied):
+		return "the API token that made it lacks a scope it needs"
+	case errors.Is(err, skills.ErrNotApproved):
+		return "its function waits for your approval"
+	case errors.Is(err, skills.ErrNotFound):
+		return "its function no longer exists"
+	}
+	return "its rights could not be checked"
+}

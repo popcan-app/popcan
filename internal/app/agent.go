@@ -169,6 +169,13 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
+	ag.Tasks.OnRefused(func(t tasks.Task, reason string) {
+		bg := context.WithoutCancel(ctx)
+		_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + t.Name, Body: "It did not start: " + reason + "."})
+		skill, _, _ := strings.Cut(t.Ref, "#")
+		a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": t.ID, "name": t.Name, "run": "", "skill": skill})
+	})
+
 	agentFetch := fetch.New(func(ctx context.Context) fetch.Policy {
 		return fetch.Policy{Allow: splitList(a.Settings.Get(ctx, "agent.httpAllow")), Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), HTTPSOnly: true}
 	})

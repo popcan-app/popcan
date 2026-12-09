@@ -407,3 +407,39 @@ func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
 		}
 	}
 }
+
+func TestRefusedTokenTaskTellsTheOwner(t *testing.T) {
+	e := newAccessEnv(t)
+	e.approve()
+	ctx := t.Context()
+	id, token := e.token("tasks.*", "skills.read")
+	var task tasks.Task
+	if c := e.do(token, http.MethodPost, "/api/v1/tasks", taskBody("parcel#plain", "apk-installed"), &task); c != http.StatusOK {
+		t.Fatal(c)
+	}
+	if e.a.Agents.Tasks.Fire(ctx, "apk-installed") != 1 || e.newRun().Status != runs.StatusDone {
+		t.Fatal("the task did not run")
+	}
+	refused := func(want string) {
+		t.Helper()
+		if n := e.a.Agents.Tasks.Fire(ctx, "apk-installed"); n != 0 || e.runCount() != 1 {
+			t.Fatalf("%d started", n)
+		}
+		got, err := e.a.Agents.Tasks.Get(ctx, task.ID)
+		if err != nil || got.LastStatus != runs.StatusFailed || got.LastRunID != "" {
+			t.Errorf("%+v %v", got, err)
+		}
+		var inbox string
+		if c := e.do(e.owner, http.MethodGet, "/api/v1/inbox", "", &inbox); c != http.StatusOK || !strings.Contains(inbox, want) {
+			t.Errorf("the owner was not told %q: %d", want, c)
+		}
+	}
+	if _, err := e.a.Agents.Skills.Save(ctx, "parcel", scripthost.Files{"index.ts": parcelSkill + "\nexport const x = 1\n"}, "x", "Agent"); err != nil {
+		t.Fatal(err)
+	}
+	refused("waits for your approval")
+	if err := e.a.Auth.RevokeAPIToken(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	refused("revoked or has expired")
+}
