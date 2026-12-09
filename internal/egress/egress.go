@@ -178,6 +178,8 @@ func (s *Server) Close() error {
 	return nil
 }
 
+const UnboundRetry = 2 * time.Second
+
 func (s *Server) Run(ctx context.Context, src AddrSource, every time.Duration) {
 	var (
 		cur netip.Addr
@@ -211,15 +213,16 @@ func (s *Server) Run(ctx context.Context, src AddrSource, every time.Duration) {
 		ln, cur = l, a
 		s.wg.Go(func() { _ = s.Serve(l) })
 	}
-	check()
-	t := time.NewTicker(every)
-	defer t.Stop()
 	for {
+		check()
+		wait := every
+		if ln == nil {
+			wait = min(every, UnboundRetry)
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			check()
+		case <-time.After(wait):
 		}
 	}
 }

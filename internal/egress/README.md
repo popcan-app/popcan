@@ -32,7 +32,8 @@ package: request heads come from the management network and are untrusted.
 
 ## Guarantees
 
-- Bound only to the address an `AddrSource` gives (`Run` re-checks it every interval and rebinds when it changes;
+- Bound only to the address an `AddrSource` gives (`Run` re-checks it every interval, every 2 s while nothing is bound so the listener is up soon after the
+  management network first appears, and rebinds when it changes;
   an unspecified address is never bound), on `netplan.PortEgress` unless `Options.Port` says otherwise (`-1` picks an
   ephemeral port, for tests).
 - Caps: `MaxConns` 1024 connections overall, counted from accept, of which `MaxPending` 128 may still be sending

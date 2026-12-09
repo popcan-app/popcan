@@ -386,6 +386,30 @@ func TestRunBindsTheManagementAddress(t *testing.T) {
 	<-done
 }
 
+func TestRunBindsSoonAfterTheNetworkAppears(t *testing.T) {
+	src := &addrs{}
+	s := New(Options{Pool: fake.New(), Tokens: tokens{}, Port: -1})
+	defer func() { _ = s.Close() }()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Run(ctx, src, time.Hour)
+	}()
+	defer func() { cancel(); <-done }()
+	time.Sleep(100 * time.Millisecond)
+	src.mu.Lock()
+	src.a = netip.MustParseAddr("127.0.0.1")
+	src.mu.Unlock()
+	deadline := time.Now().Add(UnboundRetry + time.Second)
+	for s.Addr() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("not bound soon after the network appeared")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestParseConnect(t *testing.T) {
 	r, err := ParseConnect([]byte(head("[2001:db8::1]:443", tokenA, "wg")))
 	if err != nil || r.Target != netip.MustParseAddrPort("[2001:db8::1]:443") || r.Token != tokenA || r.Exit != "wg" {
