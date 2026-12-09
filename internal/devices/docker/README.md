@@ -1,6 +1,6 @@
 # devices/docker
 
-The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`, `devices.uplinkNetwork`), so changes apply without a restart.
+The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer; when the daemon's minimum API version is newer, as with Docker 29 builds that refuse 1.43, the engine speaks that minimum, read once per socket from `/version`) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`, `devices.uplinkNetwork`), so changes apply without a restart.
 
 ## What a device is
 
@@ -18,6 +18,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 - `EgressAddr` is the server's address on the management network: its container's own address, joining that network first when the container is not on it (a server container recreated by an upgrade), or the network's gateway when the server runs on the host.
 - When `devices.sidecarImage` is empty the sidecar uses the server's own image (read from the server's container); outside a container the setting is required.
 - A sidecar container whose image id differs from the wanted one (that of `devices.sidecarImage`, or the image the server's container runs even when its tag has moved since) is replaced: by `Start` before Android starts, and by `UpdateSidecar` while the device runs. Only the sidecar is stopped, removed and created again, with the current limits and the same token volume; Android is not touched. The wanted image is resolved first (`Start` pulls it for at most 1 min when missing; `UpdateSidecar` never pulls, under the device lock, and needs `PullSidecar` to have fetched it), and when that fails the old sidecar stays. The new container carries the wanted id in the label `app.popcan.image`, so an engine that reports another id for the same image does not cause a second replacement. A replacement cut off halfway leaves the device `starting`, and the next `Start` creates the missing sidecar.
+- Containers are removed with `v=1`, so the anonymous volume the Popcan image's `VOLUME /data` gives every sidecar and copy helper goes with them; the named data, token and snapshot volumes are never anonymous and stay.
 - Images are pulled on first use (`Create` can take minutes then).
 - If the host has no `/dev/dma_heap/system`, the first start fails; the provider then recreates the containers without it (label `app.popcan.dmaheap=off`) and starts again.
 - `Start` starts Android, then (re)starts the sidecar, which must join a fresh namespace; a sidecar created with older limits gets the current ones first. With Android up and only the sidecar dead, `Start` starts the sidecar alone. `Stop` stops the sidecar, then Android (30 s grace).

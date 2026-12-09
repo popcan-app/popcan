@@ -29,6 +29,8 @@ type fakeContainer struct {
 
 type fakeEngine struct {
 	mu          sync.Mutex
+	minAPI      string
+	versions    map[string]int
 	images      map[string]bool
 	imageIDs    map[string]string
 	published   map[string]string
@@ -107,7 +109,18 @@ func fail(w http.ResponseWriter, status int, msg string) {
 }
 
 func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, apiVersion)
+	if r.URL.Path == "/version" {
+		writeJSON(w, 200, map[string]string{"ApiVersion": "1.52", "MinAPIVersion": f.minAPI})
+		return
+	}
+	version, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	path = "/" + path
+	f.mu.Lock()
+	if f.versions == nil {
+		f.versions = map[string]int{}
+	}
+	f.versions[version]++
+	f.mu.Unlock()
 	q := r.URL.Query()
 	if path == "/events" {
 		f.events(w, r)
@@ -337,6 +350,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		}
 		if c.Status == "running" && r.URL.Query().Get("force") != "1" {
 			fail(w, 409, "running")
+			return
+		}
+		if r.URL.Query().Get("v") != "1" {
+			fail(w, 500, "test: removal leaves anonymous volumes behind")
 			return
 		}
 		f.emit(c, "destroy")

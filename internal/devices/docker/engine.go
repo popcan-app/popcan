@@ -10,7 +10,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -18,6 +20,7 @@ import (
 
 const (
 	apiVersion   = "/v1.43"
+	maxVersion   = 64
 	maxJSON      = 4 << 20
 	maxEventLine = 1 << 20
 )
@@ -36,13 +39,15 @@ type engineError struct {
 func (e *engineError) Error() string { return "docker: engine error" }
 
 type engine struct {
-	hc   *http.Client
-	base string
+	hc      *http.Client
+	root    string
+	mu      sync.Mutex
+	version string
 }
 
 func newEngine(socket string) *engine {
 	if strings.HasPrefix(socket, "http://") {
-		return &engine{hc: &http.Client{}, base: strings.TrimRight(socket, "/") + apiVersion}
+		return &engine{hc: &http.Client{}, root: strings.TrimRight(socket, "/")}
 	}
 	path := strings.TrimPrefix(socket, "unix://")
 	tr := &http.Transport{
@@ -53,11 +58,53 @@ func newEngine(socket string) *engine {
 		MaxIdleConns:    8,
 		IdleConnTimeout: 30 * time.Second,
 	}
-	return &engine{hc: &http.Client{Transport: tr}, base: "http://docker" + apiVersion}
+	return &engine{hc: &http.Client{Transport: tr}, root: "http://docker"}
+}
+
+func (e *engine) base(ctx context.Context) (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.version != "" {
+		return e.root + e.version, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.root+"/version", nil)
+	if err != nil {
+		return "", devices.ErrInvalid
+	}
+	res, err := e.hc.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", devices.ErrUnavailable
+	}
+	defer res.Body.Close()
+	var v struct {
+		MinAPIVersion string
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, maxJSON)).Decode(&v) != nil {
+		return "", devices.ErrUnavailable
+	}
+	e.version = negotiate(v.MinAPIVersion)
+	return e.root + e.version, nil
+}
+
+func negotiate(minimum string) string {
+	major, minor, ok := strings.Cut(minimum, ".")
+	ma, err1 := strconv.Atoi(major)
+	mi, err2 := strconv.Atoi(minor)
+	if !ok || err1 != nil || err2 != nil || ma != 1 || mi <= 43 || mi > maxVersion {
+		return apiVersion
+	}
+	return "/v1." + strconv.Itoa(mi)
 }
 
 func (e *engine) request(ctx context.Context, method, path string, q url.Values, body io.Reader, contentType string) (*http.Response, error) {
-	u := e.base + path
+	base, err := e.base(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u := base + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}

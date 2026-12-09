@@ -17,6 +17,8 @@ var _ egress.AddrSource = (*Provider)(nil)
 func TestEgressAddr(t *testing.T) {
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/version":
+			_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
 		case apiVersion + "/containers/popcan-server/json":
 			_, _ = w.Write([]byte(`{"Id":"x","NetworkSettings":{"Networks":{"popcan-devices":{"IPAddress":"172.30.0.5"},"popcan-uplink":{"IPAddress":"172.31.0.5"}}}}`))
 		case apiVersion + "/containers/lonely/json":

@@ -426,7 +426,7 @@ func (p *Provider) createContainer(ctx context.Context, e *engine, name string, 
 }
 
 func (p *Provider) removeContainer(ctx context.Context, e *engine, name string) error {
-	err := e.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(name), url.Values{"force": {"1"}}, nil, nil)
+	err := e.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(name), url.Values{"force": {"1"}, "v": {"1"}}, nil, nil)
 	if errors.Is(err, errMissing) {
 		return nil
 	}
