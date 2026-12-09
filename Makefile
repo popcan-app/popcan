@@ -10,9 +10,9 @@ export CARGO_TARGET_DIR := $(CURDIR)/target
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations gen gen-check web it \
-	rust-check link link-it crate-licences
+	rust-check link link-it crate-licences go-licences web-licences licence-check e2e load
 
-check: clean-web gen-check go-check rust-check ts-check vendor-check formula
+check: clean-web gen-check go-check rust-check ts-check licence-check vendor-check formula
 
 go-check: lint vet test cross build
 
@@ -68,6 +68,18 @@ rust-check:
 crate-licences:
 	$(BUN) scripts/crate-licences.ts write
 
+go-licences:
+	$(BUN) scripts/go-licences.ts write
+
+web-licences: web
+	$(BUN) scripts/web-licences.ts write
+	$(MAKE) clean-web
+
+licence-check: web
+	$(BUN) scripts/go-licences.ts check
+	$(BUN) scripts/web-licences.ts check
+	$(MAKE) clean-web
+
 link:
 	cd $(LINK_CRATE) && cargo build --release --locked
 	mkdir -p bin && cp target/release/popcan-link bin/popcan-link
@@ -80,6 +92,12 @@ link-it: link $(IROH_RELAY)
 
 it: link-it
 	$(GO) test -tags it -race -count=1 ./...
+
+e2e:
+	$(GO) test -tags e2e -count=1 -v -timeout 30m ./internal/e2e
+
+load:
+	$(GO) test -tags load -count=1 -v -timeout 30m ./internal/e2e
 
 work:
 	test -f go.work || $(GO) work init . $(SIBLINGS)

@@ -9,10 +9,12 @@ FROM --platform=$BUILDPLATFORM ${BUN_IMAGE} AS web
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml tsconfig.base.json tsconfig.json ./
 COPY web ./web
-COPY scripts/tsconfig.json ./scripts/tsconfig.json
+COPY scripts/tsconfig.json scripts/licences.ts scripts/web-licences.ts ./scripts/
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY internal/webui/static ./internal/webui/static
-RUN bun run --cwd web build
+RUN bun run --cwd web build \
+ && bun scripts/web-licences.ts check \
+ && bun scripts/web-licences.ts bundle
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS go
 ARG TARGETOS TARGETARCH
@@ -22,20 +24,47 @@ RUN go mod download && go mod verify
 COPY cmd ./cmd
 COPY internal ./internal
 COPY --from=web /src/internal/webui/static ./internal/webui/static
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/popcan ./cmd/popcan
+RUN install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
+ && mkdir -p /out/data \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go list -deps \
+      -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/popcan | sort -u > /tmp/modules \
+ && test -s /tmp/modules \
+ && while read -r mod version dir; do \
+      grep -q "^$mod $version " cmd/popcan/THIRD-PARTY || { echo "not in cmd/popcan/THIRD-PARTY: $mod $version" >&2; exit 1; }; \
+      found=; \
+      for f in "$dir"/*; do \
+        case "$(basename "$f" | tr A-Z a-z)" in \
+          licen[cs]e*|copying*|notice*|unlicense*|patents*) install -D -m 0644 "$f" "/out/licenses/go/$mod@$version/$(basename "$f")"; found=1;; \
+        esac; \
+      done; \
+      test -n "$found" || { echo "no licence file: $mod $version" >&2; exit 1; }; \
+    done < /tmp/modules
+ARG VERSION=dev
+RUN printf '%s\n' "$VERSION" | grep -qxE '[A-Za-z0-9._+-]{1,64}' \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+      -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION" -o /out/popcan ./cmd/popcan
 
 FROM ${RUST_IMAGE} AS link
 WORKDIR /src
 COPY crates/popcan-link ./
 RUN cargo fetch --locked && cargo build --release --locked \
  && install -D -m 0755 target/release/popcan-link /out/popcan-link \
- && /out/popcan-link --help | grep -q -- --relay-token \
- && while read -r name version licence; do \
+ && /out/popcan-link --help | grep -q -- --relay-token
+COPY LICENSES/Apache-2.0.txt /licences/Apache-2.0.txt
+RUN while read -r name version licence; do \
       d=$(echo "${CARGO_HOME}"/registry/src/*/"${name}-${version#v}"); \
       test -d "$d" || exit 1; \
+      out="/out/licenses/${name}-${version#v}"; \
       for f in "$d"/LICENSE* "$d"/LICENCE* "$d"/COPYING* "$d"/NOTICE* "$d"/COPYRIGHT*; do \
-        if [ -f "$f" ]; then install -D -m 0644 "$f" "/out/licenses/${name}-${version#v}/$(basename "$f")"; fi; \
+        if [ -f "$f" ]; then install -D -m 0644 "$f" "$out/$(basename "$f")"; fi; \
       done; \
+      if [ ! -d "$out" ]; then \
+        case " $licence " in \
+          *" Apache-2.0 "*) install -D -m 0644 /licences/Apache-2.0.txt "$out/LICENSE-Apache-2.0" \
+            && printf '%s %s ships no licence file; used under Apache-2.0 from "%s".\n' "$name" "$version" "$licence" > "$out/README";; \
+          *) echo "no licence file: $name $version ($licence)" >&2; exit 1;; \
+        esac; \
+      fi; \
     done < THIRD-PARTY
 
 FROM ${ALPINE_IMAGE} AS openvpn
@@ -74,14 +103,23 @@ RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/
  && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
 
 FROM ${RUNTIME_IMAGE}
+LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
+      org.opencontainers.image.licenses=LicenseRef-PolyForm-Shield-1.0.0 \
+      org.opencontainers.image.title=Popcan
 COPY --from=go /out/popcan /usr/local/bin/popcan
 COPY --from=link /out/popcan-link /usr/local/bin/popcan-link
+COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
 COPY --from=link /out/licenses /usr/share/doc/popcan/licenses/popcan-link
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
 COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn
 COPY --from=openvpn /out/sources /usr/share/doc/popcan/sources
-COPY LICENSE NOTICE crates/popcan-link/THIRD-PARTY /usr/share/doc/popcan/
+COPY --from=web /src/internal/webui/static/.vite/licenses.md /usr/share/doc/popcan/licenses/web.md
+COPY LICENSE NOTICE /usr/share/doc/popcan/
+COPY crates/popcan-link/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-popcan-link
+COPY cmd/popcan/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-go
+COPY web/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-web
 COPY LICENSES /usr/share/doc/popcan/LICENSES
+COPY --from=go --chown=65532:65532 /out/data /data
 ENV POPCAN_DATA=/data
 VOLUME /data
 EXPOSE 8080

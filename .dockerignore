@@ -7,3 +7,5 @@ internal/webui/static/assets
 go.work
 go.work.sum
 target
+internal/webui/static/.vite
+.claude

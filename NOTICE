@@ -58,7 +58,21 @@ and the exact source archives it was built from, with
 images/popcan/Dockerfile as the build script, under
 /usr/share/doc/popcan/sources.
 
-Go modules (go.mod) and npm packages (bun.lock) are dependencies, not part of
-this repository; each carries its own licence. The web panel built from it
-bundles some of them, among them the Inter, Unbounded, Geist and Geist Mono
-fonts under the SIL Open Font License 1.1.
+The popcan binary links the Go modules listed with their licences in
+cmd/popcan/THIRD-PARTY, and the web panel embedded in it bundles the npm
+packages listed in web/THIRD-PARTY, among them the Geist and Geist Mono fonts
+(@fontsource/geist, @fontsource/geist-mono) under the SIL Open Font License
+1.1. make check regenerates both lists and fails when one is stale or names a
+licence outside the permissive set. The image carries their licence texts and
+notices under /usr/share/doc/popcan/licenses (go/ per module, web.md for the
+panel) and the lists as /usr/share/doc/popcan/THIRD-PARTY-*.
+
+github.com/cyphar/filepath-securejoin is under BSD-3-Clause AND MPL-2.0; its
+unmodified source is available from https://github.com/cyphar/filepath-securejoin
+at the version cmd/popcan/THIRD-PARTY names, and through the Go module proxy.
+The Go standard library and toolchain are under BSD-3-Clause; the text is in
+the image as /usr/share/doc/popcan/licenses/go/LICENSE.
+
+The image is based on gcr.io/distroless/static-debian12 (Apache-2.0), which
+holds Debian's base-files, ca-certificates, netbase and tzdata; their copyright
+files are in the image under /usr/share/doc/<package>/copyright.
