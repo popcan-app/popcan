@@ -1,7 +1,7 @@
 {
   "panel.about.doctor.none": "No host checks on this platform",
   "panel.about.doctor.title": "Host checks",
-  "panel.about.licence": "Popcan is {license}. It is built from these modules:",
+  "panel.about.licence": "Popcan is source available under the {license}: free to use, change and share, but not to provide a product that competes with Popcan, even a free one. The licence text governs. Popcan is built from these modules:",
   "panel.about.runtime": "Runtime",
   "panel.about.schema": "Database schema",
   "panel.about.started": "Running since",

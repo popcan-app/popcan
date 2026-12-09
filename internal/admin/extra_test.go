@@ -16,7 +16,7 @@ func TestLicences(t *testing.T) {
 			{Path: "a.example/a", Version: "v0.1.0", Replace: &debug.Module{Path: "a.example/fork", Version: "v0.1.1"}},
 		}}, true
 	})
-	if l.License != "Apache-2.0" || len(l.Modules) != 2 || l.Modules[0].Path != "a.example/fork" || l.Modules[1].Version != "v1.0.0" {
+	if l.License != "PolyForm Shield License 1.0.0" || len(l.Modules) != 2 || l.Modules[0].Path != "a.example/fork" || l.Modules[1].Version != "v1.0.0" {
 		t.Fatalf("%+v", l)
 	}
 	if l := Licences(func() (*debug.BuildInfo, bool) { return nil, false }); l.Modules == nil {

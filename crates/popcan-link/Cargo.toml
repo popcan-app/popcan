@@ -2,7 +2,7 @@
 name = "popcan-link"
 version = "0.1.0"
 edition = "2024"
-license = "Apache-2.0"
+license = "LicenseRef-PolyForm-Shield-1.0.0"
 publish = false
 rust-version = "1.100"
 

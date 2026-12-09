@@ -42,6 +42,7 @@ COPY --from=go /out/popcan /usr/local/bin/popcan
 COPY --from=link /out/popcan-link /usr/local/bin/popcan-link
 COPY --from=link /out/licenses /usr/share/doc/popcan/licenses/popcan-link
 COPY LICENSE NOTICE crates/popcan-link/THIRD-PARTY /usr/share/doc/popcan/
+COPY LICENSES /usr/share/doc/popcan/LICENSES
 ENV POPCAN_DATA=/data
 VOLUME /data
 EXPOSE 8080
