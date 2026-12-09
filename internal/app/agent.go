@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
+	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -65,8 +66,8 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	}
 	return agent.Settings{
 		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
-		Provider: s.Get(ctx, "agent.provider"), Model: s.Get(ctx, "agent.model"), APIKey: s.Get(ctx, "agent.apiKey"), BaseURL: s.Get(ctx, "agent.baseUrl"),
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
+		Rules: s.Get(ctx, "agent.rules"), Ask: s.Get(ctx, "agent.askRisky"),
 	}
 }
 
@@ -164,6 +165,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 				name = t.Name
 			}
 			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + " failed. Open Tasks to see its steps."})
+			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 		}
 	})
 
@@ -191,7 +193,23 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	ag.Agent = agent.New(agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now})
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now}
+	if a.Surfaces.Stash != nil {
+		deps.Secrets = stash.New(a.Surfaces.Stash)
+	}
+	if a.Surfaces.Inbox != nil {
+		deps.Approvals = agentApprovals{a.Surfaces.Inbox}
+	}
+	ag.Agent = agent.New(deps)
+	if err := ag.Agent.ImportLegacy(ctx); err != nil {
+		a.Log.Warn("agent key import failed")
+	}
+	if a.Surfaces.Inbox != nil {
+		a.Surfaces.Inbox.OnResolved(agent.ApprovalAsker, inbox.CallbackFunc(func(_ context.Context, r inbox.Resolution) error {
+			ag.Agent.Resolved(r.Ref, r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways)
+			return nil
+		}))
+	}
 	ag.Agent.Start(ctx)
 	a.closers = append(a.closers, ag.Agent.Close)
 	agent.Register(a.API, ag.Agent)
@@ -212,4 +230,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
 	return nil
+}
+
+type agentApprovals struct{ in *inbox.Service }
+
+func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (bool, error) {
+	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
+		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: agent.CallerLabel, SenderKey: "agent:" + agent.CallerID,
+		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL,
+	})
+	return t.Decision == inbox.AllowAlways, err
 }

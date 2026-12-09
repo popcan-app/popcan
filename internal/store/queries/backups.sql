@@ -1,5 +1,5 @@
 -- name: BackupInsert :exec
-INSERT INTO backups (id, trigger, status, created_at) VALUES (?, ?, 'running', ?);
+INSERT INTO backups (id, trigger, status, created_at, device, label, key_id) VALUES (?, ?, 'running', ?, ?, ?, ?);
 
 -- name: BackupFinish :exec
 UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ? WHERE id = ?;
@@ -20,7 +20,10 @@ ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: BackupDone :many
-SELECT * FROM backups WHERE status = 'done' ORDER BY created_at DESC, id DESC LIMIT ?;
+SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND device = sqlc.arg(device) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
+
+-- name: BackupDeviceKeys :many
+SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000;
 
 -- name: BackupFailedBefore :many
 SELECT id FROM backups WHERE status = 'failed' AND created_at < ? ORDER BY created_at, id LIMIT 100;
@@ -36,3 +39,16 @@ SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes FROM back
 
 -- name: BackupDelete :exec
 DELETE FROM backups WHERE id = ?;
+
+-- name: BackupSetPinned :exec
+UPDATE backups SET pinned = ? WHERE id = ?;
+
+-- name: BackupKeyGet :one
+SELECT * FROM backup_key WHERE id = 1;
+
+-- name: BackupKeyPut :exec
+INSERT INTO backup_key (id, key_id, public_key, created_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET key_id = excluded.key_id, public_key = excluded.public_key, created_at = excluded.created_at;
+
+-- name: BackupKeyDelete :exec
+DELETE FROM backup_key WHERE id = 1;

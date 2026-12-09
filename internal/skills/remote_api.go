@@ -23,9 +23,9 @@ func RemoteErrToHTTP(err error) error {
 	case errors.Is(err, ErrHostKeyChanged):
 		return huma.Error409Conflict("hostKeyChanged: the remote's host key differs from the trusted one; reset it only if you expected the change")
 	case errors.Is(err, ErrRemoteChanged):
-		return huma.Error409Conflict("failed: the mirror was changed during the push; push again")
+		return huma.Error409Conflict("changed: the mirror was changed during the push; push again")
 	case errors.Is(err, ErrPushRunning):
-		return huma.Error409Conflict("failed: another push is still running")
+		return huma.Error409Conflict("running: another push is still running")
 	case errors.Is(err, ErrRemoteAuth):
 		return huma.Error502BadGateway("auth: the remote refused the deploy key; add the public key with write access")
 	case errors.Is(err, ErrRemoteNotFound):

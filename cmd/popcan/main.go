@@ -36,6 +36,8 @@ Usage:
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
+  popcan decrypt-backup KEYFILE < ARCHIVE.pcbk > ARCHIVE.tar.gz
+                         decrypt an encrypted backup archive with its recovery key
   popcan openapi         print the OpenAPI document
   popcan openapi-ts      print the typed TypeScript client
   popcan version         print the version
@@ -89,6 +91,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return worker.Serve(os.Stdin, stdout)
 	case "sidecar":
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
+	case "decrypt-backup":
+		return decryptBackup(args[1:], os.Stdin, stdout)
 	}
 	cfg, err := loadConfig()
 	if err != nil {
@@ -162,4 +166,20 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 		return err
 	}
 	return sidecar.Run(ctx, cfg, sidecar.AbstractDialer{}, log)
+}
+
+func decryptBackup(args []string, in io.Reader, out io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("usage: popcan decrypt-backup KEYFILE < ARCHIVE.pcbk > ARCHIVE.tar.gz")
+	}
+	f, err := os.Open(args[0])
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	key, err := io.ReadAll(io.LimitReader(f, 1024))
+	if err != nil {
+		return err
+	}
+	return backup.Decrypt(out, in, string(key))
 }

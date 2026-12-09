@@ -23,15 +23,18 @@ type Owners interface {
 	UDP(peer netip.AddrPort) (int, bool)
 }
 
+const maxLookups = 16
+
 type sysOwners struct {
 	proc string
+	slot chan struct{}
 }
 
 func newSysOwners(proc string) *sysOwners {
 	if proc == "" {
 		proc = "/proc"
 	}
-	return &sysOwners{proc: proc}
+	return &sysOwners{proc: proc, slot: make(chan struct{}, maxLookups)}
 }
 
 func validUID(uid int, ok bool) (int, bool) {
@@ -42,6 +45,8 @@ func validUID(uid int, ok bool) (int, bool) {
 }
 
 func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
+	o.slot <- struct{}{}
+	defer func() { <-o.slot }()
 	uid, ok := validUID(diagTCP(peer, dst))
 	if !ok {
 		uid, ok = validUID(o.procLookup(peer, dst, "tcp"))
@@ -50,6 +55,8 @@ func (o *sysOwners) TCP(peer, dst netip.AddrPort) (int, bool) {
 }
 
 func (o *sysOwners) UDP(peer netip.AddrPort) (int, bool) {
+	o.slot <- struct{}{}
+	defer func() { <-o.slot }()
 	uid, ok := validUID(diagUDP(peer))
 	if !ok {
 		uid, ok = validUID(o.procLookup(peer, netip.AddrPort{}, "udp"))

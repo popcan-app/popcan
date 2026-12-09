@@ -1,9 +1,14 @@
 import {
-  BackendCard,
   Button,
   ChatComposer,
   ChatThread,
+  Chip,
   CopyButton,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
   Empty,
   IconButton,
   Input,
@@ -27,16 +32,19 @@ import {
   Tag,
   TokenList,
 } from "@popcan/ui"
-import { Bot, KeyRound, MessageSquare, Plus, Square, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Bot, ChevronDown, KeyRound, MessageSquare, Plus, Smartphone, Square, Trash2 } from "lucide-react"
+import { useState, type ReactNode } from "react"
 import {
   agentChatCancel,
   agentChatCreate,
   agentChatDelete,
   agentChatGet,
   agentChatSend,
+  agentChatUpdate,
   agentChats,
+  agentConnections,
   agentStatus,
+  devicesList,
   settingsList,
   settingsPut,
   tokensCreate,
@@ -44,15 +52,17 @@ import {
   tokensRevoke,
   type AgentStatus,
   type Chat,
+  type ModelConnection,
   type Setting,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { clock, when } from "../lib/format"
 import { useNow } from "../lib/use-now"
-import { useQuery } from "../lib/use-query"
+import { useQuery, type Query } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { Connections } from "./agent-connections"
 import {
-  backendStatus,
+  chatPick,
   MCP_SCOPE,
   MCP_SCOPES,
   mcpTokenScopes,
@@ -61,6 +71,7 @@ import {
   settingMap,
   toMessages,
 } from "./agent-model"
+import { PromptRules, RiskySteps } from "./agent-rules"
 import { kitProps } from "../i18n/kit.gen"
 
 type AgentTab = "chats" | "conn" | "set"
@@ -80,13 +91,25 @@ function ProblemNote({ status, onFix }: { status: AgentStatus | undefined; onFix
   )
 }
 
-function ChatInspector({ chat, toolCalls, onStop }: { chat: Chat; toolCalls: number; onStop: () => void }) {
+function ChatInspector({
+  chat,
+  toolCalls,
+  agent,
+  device,
+  onStop,
+}: {
+  chat: Chat
+  toolCalls: number
+  agent: string
+  device: string
+  onStop: () => void
+}) {
   return (
     <>
       <InspectorGroup title={t("agent.inspector.chat.title")}>
         <KeyValueList>
-          {chat.device && <KeyValueRow label={t("agentp.chat.device")} value={chat.device} />}
-          <KeyValueRow label={t("agent.inspector.chat.agent")} value={t("agentp.builtIn")} />
+          {device && <KeyValueRow label={t("agentp.chat.device")} value={device} />}
+          <KeyValueRow label={t("agent.inspector.chat.agent")} value={agent} />
           <KeyValueRow label={t("agentp.chat.toolCalls")} value={toolCalls.toLocaleString()} />
           <KeyValueRow
             label={t("agentp.chat.tokens")}
@@ -128,9 +151,12 @@ function useChats(status: AgentStatus | undefined, onError: (e: string | undefin
     list.reload()
     view.reload()
   }
+  const [fresh, setFresh] = useState({ device: "", connection: "" })
+  const open = view.data && id ? view.data.chat : undefined
+  const pick = open ? { device: open.device ?? "", connection: open.connection ?? "" } : fresh
   const send = (text: string) => {
     onError(undefined)
-    const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text })
+    const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text, ...fresh })
     p.then((c) => {
       setSelected(c.id)
       reload()
@@ -140,14 +166,75 @@ function useChats(status: AgentStatus | undefined, onError: (e: string | undefin
     onError(undefined)
     p.then(reload).catch((err: unknown) => onError(errText(err)))
   }
-  return { list, view, id, setSelected, send, act, ready: status?.ready ?? false }
+  const setPick = (next: Partial<typeof fresh>) => {
+    if (open) act(agentChatUpdate({ id: open.id }, { ...pick, ...next }))
+    else if (!id) setFresh({ ...fresh, ...next })
+  }
+  return { list, view, id, setSelected, send, act, pick, setPick, ready: status?.ready ?? false }
 }
 
-function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: string | undefined }) {
+function PickChip({
+  label,
+  icon,
+  text,
+  value,
+  options,
+  disabled,
+  onPick,
+}: {
+  label: string
+  icon: ReactNode
+  text: string
+  value: string
+  options: readonly (readonly [string, string])[]
+  disabled: boolean
+  onPick: (value: string) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <Chip aria-label={`${label}: ${text}`}>
+          {icon}
+          <bdi className="min-w-0 truncate">{text}</bdi>
+          <ChevronDown aria-hidden />
+        </Chip>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup value={value} onValueChange={onPick}>
+          {options.map(([id, name]) => (
+            <DropdownMenuRadioItem key={id} value={id}>
+              <bdi className="min-w-0 truncate">{name}</bdi>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+interface DeviceName {
+  id: string
+  name: string
+}
+
+function Chats({
+  chats,
+  error,
+  connections,
+  devices,
+}: {
+  chats: ReturnType<typeof useChats>
+  error: string | undefined
+  connections: readonly ModelConnection[]
+  devices: readonly DeviceName[]
+}) {
   const now = useNow(60_000)
   const { list, view, id } = chats
   const chat = view.data?.chat
   const live = chat?.status === "running"
+  const { pick, setPick } = chats
+  const deviceName = (d: string) => devices.find((x) => x.id === d)?.name ?? d
+  const conn = chatPick(connections, pick.connection)
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
       <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
@@ -170,7 +257,7 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
                     iconTone="agent"
                     icon={<MessageSquare />}
                     label={c.title || t("agent.chats.new")}
-                    description={[c.device, when(c.updatedAt, now)].filter(Boolean).join(" · ")}
+                    description={[deviceName(c.device ?? ""), when(c.updatedAt, now)].filter(Boolean).join(" · ")}
                     selected={c.id === id}
                     badge={
                       c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
@@ -192,7 +279,7 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
             className="min-h-0 flex-1"
             messages={view.data && id ? toMessages(view.data.items, clock) : []}
             typing={live}
-            agentLabel={t("agentp.builtIn")}
+            agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
           />
         )}
@@ -205,6 +292,28 @@ function Chats({ chats, error }: { chats: ReturnType<typeof useChats>; error: st
           <ChatComposer
             {...kitProps.chatComposer}
             placeholder={t("agent.chats.placeholder")}
+            context={
+              <>
+                <PickChip
+                  label={t("agentp.chat.device")}
+                  icon={<Smartphone aria-hidden />}
+                  text={pick.device ? deviceName(pick.device) : t("agentp.chat.anyDevice")}
+                  value={pick.device}
+                  options={[["", t("agentp.chat.anyDevice")], ...devices.map((d) => [d.id, d.name] as const)]}
+                  disabled={live}
+                  onPick={(device) => setPick({ device })}
+                />
+                <PickChip
+                  label={t("agent.inspector.chat.agent")}
+                  icon={<Bot aria-hidden />}
+                  text={conn?.name ?? t("agentp.chat.noModel")}
+                  value={conn?.id ?? ""}
+                  options={connections.map((c) => [c.id, c.name] as const)}
+                  disabled={live || connections.length === 0}
+                  onPick={(connection) => setPick({ connection })}
+                />
+              </>
+            }
             onSend={chats.send}
             running={live}
             onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
@@ -333,42 +442,24 @@ function McpClients() {
   )
 }
 
-function ConnectionsView({ status, onSetUp }: { status: AgentStatus | undefined; onSetUp: () => void }) {
-  const b = backendStatus(status)
-  const budget = status?.dailyBudget ?? 0
+function ConnectionsView({
+  list,
+  status,
+  onChanged,
+}: {
+  list: Query<ModelConnection[]>
+  status: AgentStatus | undefined
+  onChanged: () => void
+}) {
   return (
     <ScrollArea label={t("agent.connections.label")} className="h-full min-h-0">
       <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
         <p className="max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("agentp.connections.intro")}</p>
-        <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,16.25rem),1fr))] gap-2.5">
-          <BackendCard
-            {...kitProps.backendCard}
-            name={
-              status?.provider === "openai-compatible" ? t("agentp.provider.openai") : t("agentp.provider.anthropic")
-            }
-            via={t("agent.backend.via.apiKey")}
-            status={b}
-            icon={<Bot />}
-            isDefault
-            model={status?.model}
-            usage={
-              budget > 0
-                ? {
-                    value: status?.tokensToday ?? 0,
-                    max: budget,
-                    label: t("agentp.tokensToday"),
-                    valueText: `${(status?.tokensToday ?? 0).toLocaleString()} / ${budget.toLocaleString()}`,
-                  }
-                : undefined
-            }
-            note={status && problemOf(status) ? t(`agentp.problem.${problemOf(status)}`) : undefined}
-            actions={
-              <Button size="sm" onClick={onSetUp}>
-                {b === "connected" ? t("common.action.manage") : t("agent.backend.setUp")}
-              </Button>
-            }
-          />
-        </div>
+        {list.error && !list.data ? (
+          <LoadError {...kitProps.loadError} onRetry={list.reload} />
+        ) : (
+          <Connections list={list} status={status} onChanged={onChanged} />
+        )}
         <McpClients />
       </div>
     </ScrollArea>
@@ -438,7 +529,7 @@ function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
 const GROUPS: readonly { title: string; keys: readonly string[] }[] = [
   {
     title: "agentp.group.model",
-    keys: ["agent.enabled", "agent.consent", "agent.provider", "agent.model", "agent.apiKey", "agent.baseUrl"],
+    keys: ["agent.enabled", "agent.consent"],
   },
   {
     title: "agentp.group.may",
@@ -454,18 +545,24 @@ const GROUPS: readonly { title: string; keys: readonly string[] }[] = [
   { title: "agent.budget.title", keys: ["agent.dailyTokenBudget"] },
 ]
 
-function SettingsView() {
+function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; onSaved: () => void }) {
   const q = useQuery("agent-settings", () => settingsList())
   const map = settingMap(q.data)
+  const saved = () => {
+    q.reload()
+    onSaved()
+  }
   if (q.error && !q.data) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
   return (
     <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
       <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
+        <PromptRules setting={map.get("agent.rules")} status={status} onSaved={saved} />
+        <RiskySteps setting={map.get("agent.askRisky")} status={status} onSaved={saved} />
         {GROUPS.map((g) => (
           <SettingsGroup key={g.title} title={t(g.title)}>
             {g.keys.map((k) => {
               const s = map.get(k)
-              return s ? <SettingControl key={`${k}:${s.value}`} s={s} onSaved={q.reload} /> : null
+              return s ? <SettingControl key={`${k}:${s.value}`} s={s} onSaved={saved} /> : null
             })}
           </SettingsGroup>
         ))}
@@ -479,10 +576,17 @@ export default function AgentPage() {
   const [tab, setTab] = useState<AgentTab>("chats")
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
+  const connections = useQuery("agent-connections", () => agentConnections())
+  const devices = useQuery("agent-devices", () => devicesList())
   const chats = useChats(status.data, setError)
   const chat = chats.view.data?.chat
   const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
   const s = status.data
+  const names = devices.data ?? []
+  const reload = () => {
+    status.reload()
+    connections.reload()
+  }
   return (
     <PageShell
       section="agent"
@@ -497,11 +601,25 @@ export default function AgentPage() {
       }
       inspector={
         tab === "chats" && chat ? (
-          <ChatInspector chat={chat} toolCalls={toolCalls} onStop={() => chats.act(agentChatCancel({ id: chat.id }))} />
+          <ChatInspector
+            chat={chat}
+            toolCalls={toolCalls}
+            agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.builtIn")}
+            device={names.find((d) => d.id === chat.device)?.name ?? chat.device ?? ""}
+            onStop={() => chats.act(agentChatCancel({ id: chat.id }))}
+          />
         ) : undefined
       }
       inspectorLabel={tab === "chats" ? t("agent.inspector.chat.title") : undefined}
-      status={s ? t("agentp.status", { ready: s.ready ? "yes" : "no", model: s.model, running: s.running }) : undefined}
+      status={
+        s
+          ? t("agentp.status", {
+              ready: s.ready ? "yes" : "no",
+              model: s.connectionName || t("agentp.chat.noModel"),
+              running: s.running,
+            })
+          : undefined
+      }
       actions={
         tab === "chats" && chat ? (
           <IconButton
@@ -518,15 +636,15 @@ export default function AgentPage() {
     >
       {tab === "chats" ? (
         <div className="flex h-full min-h-0 flex-col">
-          <ProblemNote status={s} onFix={() => setTab("set")} />
+          <ProblemNote status={s} onFix={() => setTab(s && problemOf(s) === "key" ? "conn" : "set")} />
           <div className="min-h-0 flex-1">
-            <Chats chats={chats} error={error} />
+            <Chats chats={chats} error={error} connections={connections.data ?? []} devices={names} />
           </div>
         </div>
       ) : tab === "conn" ? (
-        <ConnectionsView status={s} onSetUp={() => setTab("set")} />
+        <ConnectionsView list={connections} status={s} onChanged={reload} />
       ) : (
-        <SettingsView />
+        <SettingsView status={s} onSaved={status.reload} />
       )}
     </PageShell>
   )

@@ -378,7 +378,17 @@ export function permissionsOf(needs: ReviewSet, hosts: ReviewSet): Record<keyof 
   return { added: items("added"), removed: items("removed"), unchanged: items("unchanged") }
 }
 
-const pushKinds = ["rejected", "hostKeyChanged", "auth", "notFound", "timeout", "unreachable", "failed"] as const
+const pushKinds = [
+  "rejected",
+  "hostKeyChanged",
+  "changed",
+  "running",
+  "auth",
+  "notFound",
+  "timeout",
+  "unreachable",
+  "failed",
+] as const
 
 export type RemoteProblem =
   | (typeof pushKinds)[number]

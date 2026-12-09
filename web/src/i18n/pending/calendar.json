@@ -28,5 +28,12 @@
   "field.end": "Ends",
   "field.calendar": "Calendar",
   "field.location": "Location",
-  "field.note": "Note"
+  "field.note": "Note",
+  "sources.popcan": "Popcan",
+  "sources.imported": "Imported",
+  "sources.emptyTitle": "No calendars yet",
+  "sources.emptyDescription": "Calendars from your devices, Popcan and imports show here.",
+  "open.asleep": "{device} is not running. Start it from Devices to open the event.",
+  "open.failed": "{device} could not open the event.",
+  "open.noApp": "{device} has no calendar app. Install one from Apps to open events there."
 }

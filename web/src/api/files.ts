@@ -22,11 +22,15 @@ export async function readFileStart(
   return res.arrayBuffer()
 }
 
-export function downloadFile(device: string, path: string): void {
+export function downloadUrl(url: string): void {
   const a = document.createElement("a")
-  a.href = fileContentUrl(device, path)
+  a.href = url
   a.rel = "noopener"
   a.click()
+}
+
+export function downloadFile(device: string, path: string): void {
+  downloadUrl(fileContentUrl(device, path))
 }
 
 export interface FileUpload {

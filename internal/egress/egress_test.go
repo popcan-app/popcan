@@ -200,8 +200,8 @@ func TestRefusals(t *testing.T) {
 		"wrong token":             {head(target, "nope-0123456789abcdefghijklmnopqrstuv", "wg"), 403, netplan.ReasonToken},
 		"basic auth":              {strings.Replace(head(target, tokenA, "wg"), "Bearer", "Basic", 1), 403, netplan.ReasonToken},
 		"empty bearer":            {strings.Replace(head(target, tokenA, "wg"), "Bearer "+tokenA, "Bearer ", 1), 403, netplan.ReasonToken},
-		"token of another device": {head(target, tokenB, "wg"), 403, netplan.ReasonExit},
-		"exit not allowed":        {head(target, tokenA, "other"), 403, netplan.ReasonExit},
+		"token of another device": {head(target, tokenB, "wg"), 403, exits.ReasonDenied},
+		"exit not allowed":        {head(target, tokenA, "other"), 403, exits.ReasonDenied},
 		"exit not in the pool":    {head(target, tokenA, "gone"), 403, netplan.ReasonExit},
 		"exit down":               {head(target, tokenA, "down"), 503, netplan.ReasonDown},
 		"dial failed":             {head(target, tokenA, "broken"), 502, netplan.ReasonDial},
@@ -462,7 +462,7 @@ func TestRecheckCutsRevokedConnections(t *testing.T) {
 	}
 	exitstest.Echo(t, other)
 	_, resp = e.send(t, head(target, tokenA, "wg"))
-	expect(t, resp, 403, netplan.ReasonExit)
+	expect(t, resp, 403, exits.ReasonDenied)
 }
 
 type panicMeter struct{}

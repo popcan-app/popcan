@@ -19,6 +19,9 @@ func TestSetLocationReschedules(t *testing.T) {
 	if err := svc.SetLocation(ctx, tokyo); err != nil {
 		t.Fatal(err)
 	}
+	if z := svc.Zone(); z.Name != "Asia/Tokyo" || z.OffsetMinutes != 9*60 {
+		t.Fatalf("zone %+v", z)
+	}
 	got, _ := svc.Get(ctx, on.ID)
 	if want := time.Date(2026, 12, 5, 14, 0, 0, 0, tokyo).Unix(); got.NextAt != want {
 		t.Fatalf("next %d want %d", got.NextAt, want)
@@ -28,6 +31,9 @@ func TestSetLocationReschedules(t *testing.T) {
 	}
 	if err := svc.SetLocation(ctx, nil); err != nil {
 		t.Fatal(err)
+	}
+	if z := svc.Zone(); z.Name != "UTC" || z.OffsetMinutes != 0 {
+		t.Fatalf("zone %+v", z)
 	}
 	if g, _ := svc.Get(ctx, on.ID); g.NextAt != on.NextAt {
 		t.Fatal("nil location is not UTC")

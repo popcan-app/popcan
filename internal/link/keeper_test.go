@@ -3,6 +3,7 @@ package link
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/contracts/contractstest"
+	"github.com/popcan-app/contracts/dns"
 	"github.com/popcan-app/contracts/id"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
@@ -359,5 +361,43 @@ func TestIDAPI(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatal("a phrase reached the logs")
 		}
+	}
+}
+
+func TestKeeperDNSKeyFollowsTheID(t *testing.T) {
+	ctx := t.Context()
+	k := NewKeeper(openStore(t).Q, memory.New(), nil, contractstest.Epoch)
+	if _, err := k.DNSKey(ctx); !errors.Is(err, ErrNoIdentity) {
+		t.Fatalf("no ID gave a DNS key: %v", err)
+	}
+	phrase, _ := fixturePhrase(t, 1)
+	if _, err := k.Restore(ctx, phrase, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := k.DNSKey(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := dns.DeriveKey(phrase)
+	if !got.Equal(want) {
+		t.Fatal("DNS key is not derived from the ID phrase")
+	}
+	ident, _ := id.FromMnemonic(phrase)
+	if pub, _ := got.Public().(ed25519.PublicKey); pub.Equal(ident.PublicKey()) {
+		t.Fatal("DNS key equals the ID key")
+	}
+	other, _ := fixturePhrase(t, 2)
+	if _, err := k.Restore(ctx, other, true); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := k.DNSKey(ctx)
+	if again.Equal(got) {
+		t.Fatal("DNS key kept after the ID changed")
+	}
+	if err := k.Forget(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.DNSKey(ctx); !errors.Is(err, ErrNoIdentity) {
+		t.Fatal("DNS key outlived the ID")
 	}
 }

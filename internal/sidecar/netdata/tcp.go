@@ -3,12 +3,12 @@ package netdata
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
 	"net/netip"
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/mitm"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -102,13 +102,26 @@ func (p *Plane) handleTCP(hctx context.Context, c net.Conn) {
 	peer := addrPort(c.RemoteAddr())
 	uid, found := p.o.Owners.TCP(peer, dst)
 	uid = p.owner(uid, found, dst.String())
+	if !p.uids.take(uid, p.o.MaxPerUID) {
+		p.refuseBusy(c, st, uid, dst, start)
+		return
+	}
+	defer p.uids.release(uid)
 	head, host := p.sniff(c)
 	if host == "" {
 		host, _ = p.names.get(nameKey{uid, dst.Addr().Unmap()}, p.now())
 	}
 	ctx, cancel := context.WithTimeout(hctx, p.o.Timeout)
-	r, up := p.connect(ctx, st, netplan.Conn{UID: uid, Addr: dst.Addr().Unmap(), Host: host, Time: start}, dst)
+	nc := netplan.Conn{UID: uid, Addr: dst.Addr().Unmap(), Host: host, Time: start}
+	r, up := p.connect(ctx, st, nc, dst)
 	cancel()
+	if up != nil {
+		lc := &liveConn{conn: nc, r: r, client: c, up: up}
+		defer p.live.remove(lc)
+		if !p.track(lc) {
+			r.exit, r.why, up = routing.ExitBlock, ReasonChanged, nil
+		}
+	}
 	f := traffic.Flow{
 		Device: st.cfg.Device, UID: uid, Package: first(r.d.Packages), Host: host, Dst: dst.String(),
 		Exit: r.exit, Rule: r.d.Rule, Reason: reasonOf(r), Start: start,
@@ -213,10 +226,10 @@ func splice(a, b net.Conn) (up, down int64) {
 	ia, ib := &idleConn{Conn: a}, &idleConn{Conn: b}
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		up, _ = io.Copy(b, ia)
+		up, _ = mitm.Copy(b, ia)
 		closeWrite(b)
 	})
-	down, _ = io.Copy(a, ib)
+	down, _ = mitm.Copy(a, ib)
 	closeWrite(a)
 	ia.stop()
 	wg.Wait()

@@ -355,6 +355,8 @@ test("each mirror failure has its own text", () => {
     [502, "unreachable: no", "unreachable"],
     [502, "failed: the push failed", "failed"],
     [504, "timeout: slow", "timeout"],
+    [409, "changed: push again", "changed"],
+    [409, "running: another push", "running"],
     [409, "no remote is configured", "notConfigured"],
     [409, "the skills repository has no commits yet", "noCommits"],
     [422, "skills: invalid skill: remote url must use ssh", "invalidUrl"],

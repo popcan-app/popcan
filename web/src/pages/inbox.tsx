@@ -5,8 +5,10 @@ import {
   Button,
   Empty,
   IconButton,
+  IconTile,
   LoadError,
   MessageThread,
+  NotificationDetailHeader,
   NotificationRow,
   OptionPrompt,
   ReplyComposer,
@@ -18,7 +20,7 @@ import {
   type PromptAnswer,
   type ThreadMessage,
 } from "@popcan/ui"
-import { Bell, BellOff, Bot, Check, CheckCheck, KeyRound, Settings, ShieldAlert } from "lucide-react"
+import { Bell, Bot, CheckCheck, KeyRound, Settings, ShieldAlert } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   inboxAction,
@@ -40,6 +42,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { dayLabel, metaOf, settingsPath } from "./inbox-model"
 import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | "needs" | "app" | "agent"
@@ -52,13 +55,10 @@ const filters: readonly { value: Filter; label: string }[] = [
 ]
 
 const DAYS: readonly Day[] = ["today", "yesterday", "earlier"]
-const dayLabel: Record<Day, string> = {
-  today: "inbox.day.today",
-  yesterday: "inbox.day.yesterday",
-  earlier: "inbox.day.earlier",
-}
 
 const bellIcon = <Bell />
+const shieldIcon = <ShieldAlert />
+const botIcon = <Bot />
 
 function levelOf(item: InboxItem): { level: NotificationLevel; label: string } | undefined {
   if (!item.needsYou) return undefined
@@ -83,6 +83,35 @@ function colorOf(c?: string): AppIconProps["color"] {
   return c && colors.has(c) ? (c as AppIconProps["color"]) : undefined
 }
 
+function DetailHeader({
+  item,
+  meta,
+  onMute,
+  onDone,
+}: {
+  item: InboxItem
+  meta: string
+  onMute?: () => void
+  onDone?: () => void
+}) {
+  const icon =
+    item.source === "app" ? (
+      <AppIcon name={item.sender} color={colorOf(item.color)} size="md" />
+    ) : (
+      <IconTile icon={item.kind === "approval" ? shieldIcon : botIcon} tone="agent" variant="solid" />
+    )
+  return (
+    <NotificationDetailHeader
+      {...kitProps.notificationDetailHeader}
+      title={item.title}
+      meta={meta}
+      icon={icon}
+      onMute={onMute}
+      onDone={onDone}
+    />
+  )
+}
+
 function Detail({
   item,
   now,
@@ -96,6 +125,7 @@ function Detail({
 }) {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<string>()
   if (!item)
     return (
       <Empty icon={bellIcon} title={t("inbox.detail.empty.title")} description={t("inbox.detail.empty.description")} />
@@ -107,7 +137,7 @@ function Detail({
       .catch((e: unknown) => setError(e instanceof Error && e.message ? e.message : t("inbox.error")))
       .finally(() => setBusy(false))
   }
-  const meta = [item.sender, item.task, item.device, clock(item.createdAt)].filter(Boolean).join(" · ")
+  const meta = metaOf(item, now)
   let body: ReactNode = (
     <p dir="auto" className="min-w-0 text-base leading-relaxed [overflow-wrap:anywhere]">
       {item.body}
@@ -226,38 +256,12 @@ function Detail({
   const mutable = item.kind !== "approval" && item.kind !== "question"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
-      <header className="flex min-w-0 items-center gap-3">
-        {item.source === "app" ? (
-          <AppIcon name={item.sender} color={colorOf(item.color)} size="md" />
-        ) : (
-          <span
-            aria-hidden
-            className="squircle grid size-7 shrink-0 place-items-center rounded-lg bg-agent text-agent-foreground [&_svg]:size-4"
-          >
-            {item.kind === "approval" ? <ShieldAlert /> : <Bot />}
-          </span>
-        )}
-        <div className="grid min-w-0 flex-1">
-          <h2 dir="auto" className="text-title font-semibold tracking-tight [overflow-wrap:anywhere]">
-            {item.title}
-          </h2>
-          <p dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {meta}
-          </p>
-        </div>
-        {mutable ? (
-          <IconButton label={t("inbox.detail.mute")} onClick={() => run(inboxMute({ id: item.id }).then(onDone))}>
-            <BellOff aria-hidden />
-          </IconButton>
-        ) : null}
-        <IconButton
-          label={t("inbox.detail.done")}
-          disabled={item.status === "pending"}
-          onClick={() => run(inboxDone({ id: item.id }).then(onDone))}
-        >
-          <Check aria-hidden />
-        </IconButton>
-      </header>
+      <DetailHeader
+        item={item}
+        meta={meta}
+        onMute={mutable ? () => run(inboxMute({ id: item.id }).then(onDone)) : undefined}
+        onDone={item.status === "pending" ? undefined : () => run(inboxDone({ id: item.id }).then(onDone))}
+      />
       {body}
       {item.actions.length > 0 ? (
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -266,7 +270,7 @@ function Detail({
               key={a}
               className="max-w-full"
               disabled={busy}
-              onClick={() => run(inboxAction({ id: item.id }, { action: a }))}
+              onClick={() => run(inboxAction({ id: item.id }, { action: a }).then(() => setSent(a)))}
             >
               <span dir="auto" className="truncate">
                 {a}
@@ -274,6 +278,11 @@ function Detail({
             </Button>
           ))}
         </div>
+      ) : null}
+      {sent && !error ? (
+        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {t("inbox.action.sent", { action: sent, device: item.device || "…" })}
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
@@ -327,7 +336,7 @@ export default function InboxPage({ match }: RouteProps) {
       <IconButton label={t("inbox.markAllRead")} onClick={() => void inboxReadAll().then(reload)}>
         <CheckCheck aria-hidden />
       </IconButton>
-      <IconButton label={t("inbox.settings")} onClick={() => navigate("/settings/notifications")}>
+      <IconButton label={t("inbox.settings")} onClick={() => navigate(settingsPath)}>
         <Settings aria-hidden />
       </IconButton>
     </>

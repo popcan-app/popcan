@@ -102,6 +102,14 @@ func (p *Plane) setHealth(part string, up bool, errCode string) {
 	}
 }
 
+func (p *Plane) emitPart(part string) {
+	p.healthMu.Lock()
+	state := p.health[part]
+	p.healthMu.Unlock()
+	code, up := strings.CutPrefix(state, "up:")
+	p.emitHealth(part, up, code, p.generation())
+}
+
 func (p *Plane) egressHealth(up bool, errCode string) {
 	v := int32(1)
 	if !up {

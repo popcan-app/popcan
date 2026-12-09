@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/appupdates"
@@ -16,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/sharedfiles"
 	"github.com/popcan-app/popcan/internal/shell"
 )
 
@@ -53,14 +55,16 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.Apps = apppolicy.New(a.Store.Q, now)
 	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
 	appupdates.Register(a.API, updates)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates}
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox
 	}
 	devicesapi.Register(a.API, m, o)
 	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
-	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
+	shared := sharedfiles.New(sharedfiles.Options{Dir: filepath.Join(a.Config.DataDir, "shared")})
+	a.closers = append(a.closers, shared.Close)
+	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Shared: shared})
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		total, running := m.Counts(ctx)
 		s.Devices, s.Running = total, running

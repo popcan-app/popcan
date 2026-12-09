@@ -25,9 +25,6 @@ type dnsCtx struct {
 
 func (p *Plane) answer(ctx context.Context, kind dnsKind, msg []byte, peer, dst netip.AddrPort, tcp bool) []byte {
 	st := p.cur.Load()
-	if st == nil {
-		return nil
-	}
 	limit := traffic.DNSMaxUDP
 	if tcp {
 		limit = traffic.DNSMaxMessage
@@ -35,6 +32,9 @@ func (p *Plane) answer(ctx context.Context, kind dnsKind, msg []byte, peer, dst 
 	q, err := traffic.ParseDNSQuestion(msg, limit)
 	if err != nil {
 		return nil
+	}
+	if st == nil {
+		return q.Reply(traffic.RcodeRefused, false)
 	}
 	var uid int
 	var ok bool

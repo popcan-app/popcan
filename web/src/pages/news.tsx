@@ -12,7 +12,7 @@ import {
 } from "@popcan/ui"
 import { Globe, Newspaper, RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
-import { linkNews, linkNewsRead, linkRefresh, linkStatus, settingsPut } from "../api/api.gen"
+import { linkDdnsStatus, linkNews, linkNewsRead, linkRefresh, linkStatus, settingsPut } from "../api/api.gen"
 import { locale, t } from "../i18n"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
@@ -20,6 +20,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
+import { ddnsSummary, panelAddress } from "./ddns-model"
 import { ago, emptyReason } from "./link-model"
 import {
   isNewsFilter,
@@ -45,6 +46,8 @@ export default function Page() {
   const [filter, setFilter] = useState<NewsFilter>("all")
   const q = useQuery(`link-news-${filter}`, () => linkNews({ filter, locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
+  const relay = useQuery("link-ddns", () => linkDdnsStatus(), 60_000)
+  const address = panelAddress(relay.data)
   const now = useNow(60_000)
   const [selected, setSelected] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -62,6 +65,7 @@ export default function Page() {
   const reload = () => {
     q.reload()
     status.reload()
+    relay.reload()
   }
 
   const refresh = async () => {
@@ -209,9 +213,18 @@ export default function Page() {
               icon={relayIcon}
               iconTone="ok"
               label={t("news.link.relay.label")}
-              description={t("newsp.relay.waiting")}
+              description={
+                address
+                  ? t("news.link.relay.description", { address })
+                  : t(relay.data?.on ? ddnsSummary(relay.data).key : "ddns.row.description")
+              }
             >
-              <Switch aria-label={t("news.link.relay.label")} checked={false} disabled />
+              <Switch
+                aria-label={t("news.link.relay.label")}
+                checked={relay.data?.on ?? false}
+                disabled={!st?.enabled || !relay.data}
+                onCheckedChange={(v) => void toggle("link.ddns", v)}
+              />
             </SettingsRow>
           </SettingsGroup>
         </div>

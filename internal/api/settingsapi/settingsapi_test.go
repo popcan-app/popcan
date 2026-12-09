@@ -3,6 +3,7 @@ package settingsapi_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,11 +15,11 @@ import (
 
 func TestSettingsAPI(t *testing.T) {
 	e := apitest.New(t)
-	st := settings.New(e.Store.Q, time.Now, settings.Builtin)
+	st := settings.New(e.Store.Q, time.Now, append(slices.Clone(settings.Builtin), settings.Def{Key: "test.secret", Kind: settings.String, Secret: true, Owner: true}))
 	settingsapi.Register(e.API, st)
 	e.Start()
 	e.Owner()
-	if err := st.Set(context.Background(), "agent.apiKey", "sk-test-not-real"); err != nil {
+	if err := st.Set(context.Background(), "test.secret", "sk-test-not-real"); err != nil {
 		t.Fatal(err)
 	}
 	c, b := e.Do(http.MethodGet, "/api/v1/settings", "")
@@ -42,7 +43,7 @@ func TestSettingsAPI(t *testing.T) {
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
 	e.Token = tok
-	for _, key := range []string{"agent.consent", "agent.deviceControl", "agent.apiKey", "sandbox.enabled"} {
+	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.askRisky", "sandbox.enabled"} {
 		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
 			t.Fatalf("token changed %s: %d", key, c)
 		}

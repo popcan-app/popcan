@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,36 +21,45 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("backup: not found")
-	ErrBusy     = errors.New("backup: another backup or restore is running")
-	ErrInvalid  = errors.New("backup: invalid request")
-	ErrNotDone  = errors.New("backup: the backup did not finish")
+	ErrNotFound  = errors.New("backup: not found")
+	ErrBusy      = errors.New("backup: another backup or restore is running")
+	ErrInvalid   = errors.New("backup: invalid request")
+	ErrNotDone   = errors.New("backup: the backup did not finish")
+	ErrPinned    = errors.New("backup: the backup is pinned")
+	ErrNoArchive = errors.New("backup: the backup has no archive")
 )
 
 const idPrefix = "bk_"
 
 type BackupDeviceSnapshot struct {
 	Device string `json:"device"`
+	Name   string `json:"name,omitempty"`
 	Ref    string `json:"ref"`
 	Size   int64  `json:"size"`
 }
 
 type Devices interface {
 	Snapshot(ctx context.Context, backupID string) ([]BackupDeviceSnapshot, error)
+	SnapshotDevice(ctx context.Context, device, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
 }
 
 type BackupItem struct {
-	ID       string                 `json:"id"`
-	Trigger  string                 `json:"trigger" enum:"manual,schedule"`
-	Status   string                 `json:"status" enum:"running,done,failed"`
-	Created  int64                  `json:"created"`
-	Finished int64                  `json:"finished,omitempty"`
-	Size     int64                  `json:"size"`
-	Parts    []string               `json:"parts"`
-	Devices  []BackupDeviceSnapshot `json:"devices"`
-	Error    string                 `json:"error,omitempty"`
+	ID        string                 `json:"id"`
+	Trigger   string                 `json:"trigger" enum:"manual,schedule,before-update"`
+	Status    string                 `json:"status" enum:"running,done,failed"`
+	Created   int64                  `json:"created"`
+	Finished  int64                  `json:"finished,omitempty"`
+	Size      int64                  `json:"size"`
+	Parts     []string               `json:"parts"`
+	Devices   []BackupDeviceSnapshot `json:"devices"`
+	Error     string                 `json:"error,omitempty"`
+	Device    string                 `json:"device,omitempty" doc:"Set for a backup of one device; its snapshot is the only part"`
+	Label     string                 `json:"label,omitempty" doc:"What the backup was taken for: image, or app:<package>"`
+	Pinned    bool                   `json:"pinned"`
+	Encrypted bool                   `json:"encrypted"`
+	KeyID     string                 `json:"keyId,omitempty"`
 }
 
 type BackupListResult struct {
@@ -57,22 +68,39 @@ type BackupListResult struct {
 }
 
 type BackupStatus struct {
-	Schedule      string      `json:"schedule"`
-	ScheduleValid bool        `json:"scheduleValid"`
-	Next          int64       `json:"next,omitempty"`
-	Keep          int         `json:"keep"`
-	Count         int         `json:"count"`
-	Bytes         int64       `json:"bytes"`
-	Last          *BackupItem `json:"last,omitempty"`
-	Running       bool        `json:"running"`
-	Pending       string      `json:"pendingRestore,omitempty"`
-	DevicesReady  bool        `json:"devicesReady"`
+	Schedule      string              `json:"schedule"`
+	ScheduleValid bool                `json:"scheduleValid"`
+	Next          int64               `json:"next,omitempty"`
+	Keep          int                 `json:"keep"`
+	Count         int                 `json:"count"`
+	Bytes         int64               `json:"bytes"`
+	Last          *BackupItem         `json:"last,omitempty"`
+	Running       bool                `json:"running"`
+	Pending       string              `json:"pendingRestore,omitempty"`
+	DevicesReady  bool                `json:"devicesReady"`
+	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
+	LastRestore   *BackupRestore      `json:"lastRestore,omitempty"`
+	EncryptKeyID  string              `json:"encryptKeyId,omitempty"`
+}
+
+type BackupRestoreState struct {
+	ID       string `json:"id"`
+	Device   string `json:"device,omitempty"`
+	Progress *int   `json:"progress,omitempty" doc:"Percent of the archive read; absent while a device copy runs"`
 }
 
 type BackupRestore struct {
 	ID             string `json:"id"`
+	Device         string `json:"device,omitempty"`
 	NeedsRestart   bool   `json:"needsRestart"`
 	DevicesSkipped bool   `json:"devicesSkipped"`
+	Error          string `json:"error,omitempty" enum:"failed,damaged,key"`
+	Finished       int64  `json:"finished,omitempty"`
+}
+
+type BackupKeyCreated struct {
+	KeyID       string `json:"keyId"`
+	RecoveryKey string `json:"recoveryKey"`
 }
 
 type Service struct {
@@ -87,11 +115,18 @@ type Service struct {
 	devices  Devices
 	started  time.Time
 	failures func(ctx context.Context, id, code string)
+	rand     io.Reader
+	progress *BackupRestoreState
+	last     *BackupRestore
+	bg       sync.WaitGroup
+	finished func(ctx context.Context, id string)
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir, version string, now func() time.Time) *Service {
-	return &Service{db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now()}
+	return &Service{db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now(), rand: rand.Reader}
 }
+
+func (s *Service) Wait() { s.bg.Wait() }
 
 func (s *Service) SetDevices(d Devices) {
 	s.mu.Lock()
@@ -100,6 +135,8 @@ func (s *Service) SetDevices(d Devices) {
 }
 
 func (s *Service) OnFailure(f func(ctx context.Context, id, code string)) { s.failures = f }
+
+func (s *Service) OnFinished(f func(ctx context.Context, id string)) { s.finished = f }
 
 func (s *Service) dir() string           { return filepath.Join(s.data, "backups") }
 func (s *Service) file(id string) string { return filepath.Join(s.dir(), id+".tar.gz") }
@@ -136,30 +173,99 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	defer s.end()
 	id := ids.New(idPrefix)
 	at := s.now()
-	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli()}); err != nil {
+	var pub *PublicKey
+	keyID := ""
+	k, ok, err := s.key(ctx)
+	if err != nil {
 		return BackupItem{}, err
 	}
-	m, size, err := s.write(ctx, id, at, devs)
+	if ok {
+		pub, keyID = &k, k.ID()
+	}
+	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli(), KeyID: keyID}); err != nil {
+		return BackupItem{}, err
+	}
+	m, size, err := s.write(ctx, id, at, devs, pub)
 	if err != nil {
 		code := "failed"
 		if errors.Is(err, ErrTooLarge) {
 			code = "too-large"
 		}
-		_ = s.q.BackupFail(context.WithoutCancel(ctx), db.BackupFailParams{FinishedAt: s.now().UnixMilli(), Error: code, ID: id})
-		if s.failures != nil {
-			s.failures(context.WithoutCancel(ctx), id, code)
-		}
-		return s.Get(context.WithoutCancel(ctx), id)
+		return s.fail(ctx, id, code)
 	}
 	parts, _ := json.Marshal(m.Parts)
 	devJSON, _ := json.Marshal(m.Devices)
 	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: size, Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
 		return BackupItem{}, err
 	}
+	if s.finished != nil {
+		s.finished(context.WithoutCancel(ctx), id)
+	}
 	return s.Get(ctx, id)
 }
 
-func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devices) (Manifest, int64, error) {
+func (s *Service) fail(ctx context.Context, id, code string) (BackupItem, error) {
+	ctx = context.WithoutCancel(ctx)
+	_ = s.q.BackupFail(ctx, db.BackupFailParams{FinishedAt: s.now().UnixMilli(), Error: code, ID: id})
+	if s.failures != nil {
+		s.failures(ctx, id, code)
+	}
+	return s.Get(ctx, id)
+}
+
+func ValidLabel(label string) bool {
+	if label == "image" {
+		return true
+	}
+	pkg, ok := strings.CutPrefix(label, "app:")
+	if !ok || pkg == "" || len(pkg) > 255 {
+		return false
+	}
+	for i := range len(pkg) {
+		c := pkg[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) CreateDevice(ctx context.Context, device, label string) (BackupItem, error) {
+	if device == "" || len(device) > 64 || !ValidLabel(label) {
+		return BackupItem{}, ErrInvalid
+	}
+	devs, err := s.begin()
+	if err != nil {
+		return BackupItem{}, err
+	}
+	defer s.end()
+	if devs == nil {
+		return BackupItem{}, ErrInvalid
+	}
+	id := ids.New(idPrefix)
+	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: "before-update", CreatedAt: s.now().UnixMilli(), Device: device, Label: label}); err != nil {
+		return BackupItem{}, err
+	}
+	snap, err := devs.SnapshotDevice(ctx, device, id)
+	if err != nil {
+		if _, ferr := s.fail(ctx, id, "failed"); ferr != nil {
+			return BackupItem{}, ferr
+		}
+		return BackupItem{}, err
+	}
+	snap.Device = device
+	parts, _ := json.Marshal([]string{"devices"})
+	devJSON, _ := json.Marshal([]BackupDeviceSnapshot{snap})
+	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: max(snap.Size, 0), Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
+		return BackupItem{}, err
+	}
+	if s.finished != nil {
+		s.finished(context.WithoutCancel(ctx), id)
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devices, pub *PublicKey) (Manifest, int64, error) {
 	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -181,7 +287,15 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 			_ = os.Remove(part)
 		}
 	}()
-	w := newWriter(f, s.lim, at)
+	var out io.Writer = f
+	var seal *sealer
+	if pub != nil {
+		if seal, err = newSealer(f, *pub, s.rand); err != nil {
+			return Manifest{}, 0, err
+		}
+		out = seal
+	}
+	w := newWriter(out, s.lim, at)
 	if err := w.addFile(nameDB, snap); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -216,6 +330,11 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 	if err := w.close(); err != nil {
 		return Manifest{}, 0, err
 	}
+	if seal != nil {
+		if err := seal.Close(); err != nil {
+			return Manifest{}, 0, err
+		}
+	}
 	st, err := f.Stat()
 	if err != nil {
 		return Manifest{}, 0, err
@@ -242,7 +361,7 @@ func compare(a, b string) int {
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, Device: r.Device, Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	if it.Parts == nil {
@@ -300,7 +419,28 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if it.Status == "running" {
 		return ErrBusy
 	}
+	if it.Pinned {
+		return ErrPinned
+	}
 	return s.drop(ctx, it)
+}
+
+func (s *Service) Pin(ctx context.Context, id string, pinned bool) (BackupItem, error) {
+	it, err := s.Get(ctx, id)
+	if err != nil {
+		return BackupItem{}, err
+	}
+	if it.Status != "done" {
+		return BackupItem{}, ErrNotDone
+	}
+	v := int64(0)
+	if pinned {
+		v = 1
+	}
+	if err := s.q.BackupSetPinned(ctx, db.BackupSetPinnedParams{Pinned: v, ID: id}); err != nil {
+		return BackupItem{}, err
+	}
+	return s.Get(ctx, id)
 }
 
 func (s *Service) drop(ctx context.Context, it BackupItem) error {
@@ -324,6 +464,9 @@ func (s *Service) Open(ctx context.Context, id string) (io.ReadCloser, int64, er
 	if it.Status != "done" {
 		return nil, 0, ErrNotDone
 	}
+	if it.Device != "" {
+		return nil, 0, ErrNoArchive
+	}
 	f, err := os.Open(s.file(id))
 	if err != nil {
 		return nil, 0, ErrNotFound
@@ -340,12 +483,19 @@ func (s *Service) Prune(ctx context.Context, keep int) (int, error) {
 	if keep < 1 {
 		keep = 1
 	}
-	done, err := s.q.BackupDone(ctx, int64(keep)+200)
+	scopes, err := s.q.BackupDeviceKeys(ctx)
 	if err != nil {
 		return 0, err
 	}
 	n := 0
-	if len(done) > keep {
+	for _, scope := range scopes {
+		done, err := s.q.BackupDone(ctx, db.BackupDoneParams{Device: scope, Lim: int64(keep) + 200})
+		if err != nil {
+			return n, err
+		}
+		if len(done) <= keep {
+			continue
+		}
 		for _, r := range done[keep:] {
 			if err := s.drop(ctx, toItem(r)); err != nil {
 				return n, err
@@ -389,8 +539,23 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 		it := toItem(last[0])
 		st.Last = &it
 	}
+	if k, ok, _ := s.key(ctx); ok {
+		st.EncryptKeyID = k.ID()
+	}
 	s.mu.Lock()
 	st.Running, st.DevicesReady = s.running, s.devices != nil
+	if s.progress != nil {
+		p := *s.progress
+		if p.Progress != nil {
+			v := *p.Progress
+			p.Progress = &v
+		}
+		st.Restoring = &p
+	}
+	if s.last != nil {
+		l := *s.last
+		st.LastRestore = &l
+	}
 	s.mu.Unlock()
 	return st
 }
@@ -431,3 +596,30 @@ func (s *Service) Run(ctx context.Context, every time.Duration, spec func(contex
 		}
 	}
 }
+
+func (s *Service) key(ctx context.Context) (PublicKey, bool, error) {
+	k, err := s.q.BackupKeyGet(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PublicKey{}, false, nil
+	}
+	if err != nil {
+		return PublicKey{}, false, err
+	}
+	if len(k.PublicKey) != 32 {
+		return PublicKey{}, false, ErrKey
+	}
+	return PublicKey(k.PublicKey), true, nil
+}
+
+func (s *Service) CreateKey(ctx context.Context) (BackupKeyCreated, error) {
+	recovery, pub, err := GenerateKey(s.rand)
+	if err != nil {
+		return BackupKeyCreated{}, err
+	}
+	if err := s.q.BackupKeyPut(ctx, db.BackupKeyPutParams{KeyID: pub.ID(), PublicKey: pub[:], CreatedAt: s.now().UnixMilli()}); err != nil {
+		return BackupKeyCreated{}, err
+	}
+	return BackupKeyCreated{KeyID: pub.ID(), RecoveryKey: recovery}, nil
+}
+
+func (s *Service) DeleteKey(ctx context.Context) error { return s.q.BackupKeyDelete(ctx) }

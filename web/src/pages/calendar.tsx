@@ -1,9 +1,11 @@
 import {
   Button,
   CalendarList,
+  CalendarSourceToggles,
   Dialog,
   DialogContent,
   Empty,
+  EventDetailDialog,
   Field,
   IconButton,
   Input,
@@ -11,7 +13,6 @@ import {
   PastDeck,
   SegmentedControl,
   SegmentedControlItem,
-  Switch,
   Textarea,
   WeekGrid,
   YearGrid,
@@ -25,7 +26,6 @@ import {
   formatWeekRange,
   startOfWeek,
   type CalendarEvent,
-  type EventTone,
   type ZoneOffset,
 } from "@popcan/ui"
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Upload } from "lucide-react"
@@ -34,6 +34,7 @@ import {
   calendarCreate,
   calendarDelete,
   calendarImport,
+  calendarOpen,
   calendarRange,
   calendarSources,
   calendarSync,
@@ -50,22 +51,9 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
+import { dayDefaults, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
-
-function toEvent(e: CalendarEventItem): CalendarEvent {
-  return {
-    id: e.id,
-    title: e.title,
-    start: e.start * 1000,
-    end: e.end * 1000,
-    allDay: e.allDay,
-    calendar: e.calendar,
-    source: e.device,
-    location: e.location,
-    tone: e.tone as EventTone,
-  }
-}
 
 function viewTitle(mode: CalendarMode, anchor: number) {
   const d = civilFromDays(anchor)
@@ -75,19 +63,18 @@ function viewTitle(mode: CalendarMode, anchor: number) {
   return formatWeekRange(first, first + 6)
 }
 
-function sourceKey(e: { calendar: string; source: string; device?: string }) {
-  return `${e.source}:${e.device ?? ""}:${e.calendar}`
-}
-
 function NewEvent({
   open,
+  day,
   onOpenChange,
   onSaved,
 }: {
   open: boolean
+  day: number | null
   onOpenChange: (o: boolean) => void
   onSaved: () => void
 }) {
+  const defaults = day === null ? undefined : dayDefaults(day)
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -122,10 +109,10 @@ function NewEvent({
             <Input name="title" required maxLength={500} />
           </Field>
           <Field label={t("calendar.field.start")}>
-            <Input name="start" type="datetime-local" required />
+            <Input name="start" type="datetime-local" required defaultValue={defaults?.start} />
           </Field>
           <Field label={t("calendar.field.end")}>
-            <Input name="end" type="datetime-local" required />
+            <Input name="end" type="datetime-local" required defaultValue={defaults?.end} />
           </Field>
           <Field label={t("calendar.field.calendar")}>
             <Input name="calendar" maxLength={100} placeholder="Popcan" />
@@ -157,7 +144,9 @@ export default function Page() {
   const [anchor, setAnchor] = useState(today)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<CalendarEventItem | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<{ day: number | null } | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [openError, setOpenError] = useState<string>()
   const [note, setNote] = useState<string>()
   const win = windowOf(mode, anchor, zone)
   const range = useQuery(`calendar:${win.from}:${win.to}`, () => calendarRange(win))
@@ -176,7 +165,27 @@ export default function Page() {
   const events = shown.map(toEvent)
   const upcoming = visible(soon.data?.events ?? []).map(toEvent)
   const byId = new Map([...(range.data?.events ?? []), ...(soon.data?.events ?? [])].map((e) => [e.id, e]))
-  const select = (e: CalendarEvent) => setSelected(byId.get(e.id) ?? null)
+  const select = (e: CalendarEvent) => {
+    setOpenError(undefined)
+    setSelected(byId.get(e.id) ?? null)
+  }
+  const names = { popcan: t("calendar.sources.popcan"), imported: t("calendar.sources.imported") }
+  const openOnDevice = (item: CalendarEventItem) => {
+    setOpening(true)
+    setOpenError(undefined)
+    calendarOpen({ id: item.eventId })
+      .catch((e: unknown) => {
+        const device = item.deviceName || item.device || ""
+        setOpenError(
+          e instanceof ApiError && e.status === 409
+            ? t("calendar.open.asleep", { device })
+            : e instanceof ApiError && e.status === 501
+              ? t("calendar.open.noApp", { device })
+              : t("calendar.open.failed", { device }),
+        )
+      })
+      .finally(() => setOpening(false))
+  }
   const d = civilFromDays(anchor)
   const toggle = (id: string, on: boolean) => {
     const next = new Set(hidden)
@@ -220,7 +229,7 @@ export default function Page() {
           <IconButton label={t("calendar.next")} onClick={() => setAnchor(shiftAnchor(mode, anchor, 1))}>
             <ChevronRight aria-hidden className="rtl:rotate-180" />
           </IconButton>
-          <IconButton label={t("calendar.new.title")} onClick={() => setCreating(true)}>
+          <IconButton label={t("calendar.new.title")} onClick={() => setCreating({ day: null })}>
             <Plus aria-hidden />
           </IconButton>
         </>
@@ -262,16 +271,21 @@ export default function Page() {
               onSelect={select}
               empty={empty}
             />
-            <section aria-label={t("calendar.sources.title")} className="mt-2 grid min-w-0 gap-1">
-              <h3 className="text-2xs font-semibold text-muted-foreground">{t("calendar.sources.title")}</h3>
-              {(sources.data?.sources ?? []).map((s) => (
-                <label key={s.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
-                  <Switch checked={!hidden.has(s.id)} onCheckedChange={(on) => toggle(s.id, on)} aria-label={s.name} />
-                  <bdi className="min-w-0 flex-1 truncate">{s.name}</bdi>
-                  <span className="text-xs text-muted-foreground tabular-nums">{s.count}</span>
-                </label>
-              ))}
-              <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2 grid min-w-0 gap-2">
+              <CalendarSourceToggles
+                {...kitProps.calendarSourceToggles}
+                sources={sourceRows(sources.data?.sources ?? [], names)}
+                hiddenIds={hidden}
+                onToggle={toggle}
+                empty={
+                  <Empty
+                    icon={<CalendarDays aria-hidden />}
+                    title={t("calendar.sources.emptyTitle")}
+                    description={t("calendar.sources.emptyDescription")}
+                  />
+                }
+              />
+              <div className="flex flex-wrap gap-1.5">
                 <Button
                   size="sm"
                   disabled={!sources.data?.syncAvailable}
@@ -306,7 +320,7 @@ export default function Page() {
                   {t("calendar.export.button")}
                 </Button>
               </div>
-            </section>
+            </div>
           </div>
         </aside>
         <section aria-labelledby="calendar-title" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
@@ -336,6 +350,7 @@ export default function Page() {
                 scrollToHour={8}
                 label={t("calendar.mode.week")}
                 onEventSelect={select}
+                onDaySelect={(day) => setCreating({ day })}
               />
             )}
             {mode === "month" && (
@@ -371,7 +386,19 @@ export default function Page() {
           </div>
         </section>
       </div>
-      <Dialog open={selected !== null} onOpenChange={(o) => !o && setSelected(null)}>
+      <EventDetailDialog
+        {...kitProps.eventDetail}
+        event={selected?.source === "device" ? toDetail(selected) : null}
+        now={now}
+        timeZone={zone}
+        onClose={() => setSelected(null)}
+        onOpenOnDevice={() => {
+          if (selected) openOnDevice(selected)
+        }}
+        opening={opening}
+        openDisabledReason={openError}
+      />
+      <Dialog open={selected !== null && selected.source !== "device"} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent {...kitProps.dialogContent} title={selected?.title ?? ""}>
           {selected ? (
             <div className="grid gap-2 text-sm">
@@ -380,7 +407,6 @@ export default function Page() {
               </p>
               <p className="text-muted-foreground">
                 <bdi>{selected.calendar}</bdi>
-                {selected.device ? ` · ${selected.device}` : ""}
               </p>
               {selected.location ? <p dir="auto">{selected.location}</p> : null}
               {selected.note ? (
@@ -389,20 +415,18 @@ export default function Page() {
                 </p>
               ) : null}
               <div className="mt-2 flex justify-end gap-2">
-                {selected.source !== "device" ? (
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() =>
-                      void calendarDelete({ id: selected.eventId }).then(() => {
-                        setSelected(null)
-                        reload()
-                      })
-                    }
-                  >
-                    {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
-                  </Button>
-                ) : null}
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() =>
+                    void calendarDelete({ id: selected.eventId }).then(() => {
+                      setSelected(null)
+                      reload()
+                    })
+                  }
+                >
+                  {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
+                </Button>
                 <Button size="sm" onClick={() => setSelected(null)}>
                   {t("common.action.close")}
                 </Button>
@@ -411,7 +435,13 @@ export default function Page() {
           ) : null}
         </DialogContent>
       </Dialog>
-      <NewEvent open={creating} onOpenChange={setCreating} onSaved={reload} />
+      <NewEvent
+        key={creating?.day ?? "none"}
+        open={creating !== null}
+        day={creating?.day ?? null}
+        onOpenChange={(o) => !o && setCreating(null)}
+        onSaved={reload}
+      />
     </PageShell>
   )
 }

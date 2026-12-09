@@ -1,28 +1,44 @@
-import { afterAll, afterEach, expect, spyOn, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
 import { ApiError, request } from "./request"
 
-const fetched = spyOn(globalThis, "fetch")
-afterEach(() => fetched.mockReset())
-afterAll(() => fetched.mockRestore())
+const realFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = realFetch
+})
 
-async function failure(res: Response): Promise<ApiError> {
-  fetched.mockResolvedValueOnce(res)
-  const err = await request("GET", "/x", undefined, undefined).catch((e: unknown) => e)
-  if (!(err instanceof ApiError)) throw new Error("not an ApiError")
-  return err
+async function failure(body: string, status = 422): Promise<ApiError> {
+  globalThis.fetch = Object.assign(() => Promise.resolve(new Response(body, { status })), {
+    preconnect: realFetch.preconnect,
+  })
+  try {
+    await request("PUT", "/api/v1/network/rules", undefined, {})
+  } catch (e) {
+    if (e instanceof ApiError) return e
+  }
+  throw new Error("no ApiError")
 }
+
+test("a 422 keeps the fields the server names", async () => {
+  const e = await failure(
+    JSON.stringify({
+      detail: "invalid rules",
+      errors: [{ location: "body.rules[2].conditions[0].value", message: "invalid value for net", value: "x" }],
+    }),
+  )
+  expect(e.message).toBe("invalid rules")
+  expect(e.errors).toEqual([{ location: "body.rules[2].conditions[0].value", message: "invalid value for net" }])
+})
+
+test("a malformed error list never breaks the error itself", async () => {
+  expect((await failure(JSON.stringify({ detail: "x", errors: "no" }))).errors).toEqual([])
+  expect((await failure(JSON.stringify({ detail: "x", errors: [null, 1, { message: "m" }] }))).errors).toEqual([
+    { location: "", message: "m" },
+  ])
+  expect((await failure("not json", 500)).errors).toEqual([])
+})
 
 test("a failed request keeps the problem body", async () => {
   const body = { detail: "does not compile", problems: [{ id: "p1" }] }
-  const err = await failure(Response.json(body, { status: 422 }))
-  expect(err.status).toBe(422)
-  expect(err.message).toBe("does not compile")
-  expect(err.body).toEqual(body)
-})
-
-test("a body that is no JSON object falls back to the status text", async () => {
-  for (const text of ["<html>", "null"]) {
-    const err = await failure(new Response(text, { status: 502, statusText: "Bad Gateway" }))
-    expect(err.message).toBe("Bad Gateway")
-  }
+  expect((await failure(JSON.stringify(body))).body).toEqual(body)
+  expect((await failure("null", 502)).status).toBe(502)
 })

@@ -206,6 +206,10 @@
       "Agent-chat-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "connection": {
+            "maxLength": 40,
+            "type": "string"
+          },
           "device": {
             "maxLength": 64,
             "type": "string"
@@ -221,9 +225,78 @@
         },
         "type": "object"
       },
+      "Agent-chat-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "device": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "connection"
+        ],
+        "type": "object"
+      },
+      "Agent-connection-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "baseUrl": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "provider",
+          "model",
+          "apiKey"
+        ],
+        "type": "object"
+      },
       "AgentStatus": {
         "additionalProperties": false,
         "properties": {
+          "approvalMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "connections": {
+            "format": "int64",
+            "type": "integer"
+          },
           "consent": {
             "type": "boolean"
           },
@@ -234,10 +307,10 @@
           "enabled": {
             "type": "boolean"
           },
-          "keySet": {
-            "type": "boolean"
-          },
           "model": {
+            "type": "string"
+          },
+          "popcanRules": {
             "type": "string"
           },
           "problem": {
@@ -275,13 +348,15 @@
           "consent",
           "provider",
           "model",
-          "keySet",
+          "connections",
           "ready",
           "dailyBudget",
           "tokensToday",
           "running",
           "scopes",
-          "tools"
+          "tools",
+          "popcanRules",
+          "approvalMinutes"
         ],
         "type": "object"
       },
@@ -617,6 +692,9 @@
           "device": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "ref": {
             "type": "string"
           },
@@ -639,11 +717,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "device": {
+            "description": "Set for a backup of one device; its snapshot is the only part",
+            "type": "string"
+          },
           "devices": {
             "items": {
               "$ref": "#/components/schemas/BackupDeviceSnapshot"
             },
             "type": "array"
+          },
+          "encrypted": {
+            "type": "boolean"
           },
           "error": {
             "type": "string"
@@ -655,11 +740,21 @@
           "id": {
             "type": "string"
           },
+          "keyId": {
+            "type": "string"
+          },
+          "label": {
+            "description": "What the backup was taken for: image, or app:\u003cpackage\u003e",
+            "type": "string"
+          },
           "parts": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "pinned": {
+            "type": "boolean"
           },
           "size": {
             "format": "int64",
@@ -676,7 +771,8 @@
           "trigger": {
             "enum": [
               "manual",
-              "schedule"
+              "schedule",
+              "before-update"
             ],
             "type": "string"
           }
@@ -688,7 +784,25 @@
           "created",
           "size",
           "parts",
-          "devices"
+          "devices",
+          "pinned",
+          "encrypted"
+        ],
+        "type": "object"
+      },
+      "BackupKeyCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "recoveryKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyId",
+          "recoveryKey"
         ],
         "type": "object"
       },
@@ -713,8 +827,23 @@
       "BackupRestore": {
         "additionalProperties": false,
         "properties": {
+          "device": {
+            "type": "string"
+          },
           "devicesSkipped": {
             "type": "boolean"
+          },
+          "error": {
+            "enum": [
+              "failed",
+              "damaged",
+              "key"
+            ],
+            "type": "string"
+          },
+          "finished": {
+            "format": "int64",
+            "type": "integer"
           },
           "id": {
             "type": "string"
@@ -727,6 +856,26 @@
           "id",
           "needsRestart",
           "devicesSkipped"
+        ],
+        "type": "object"
+      },
+      "BackupRestoreState": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "progress": {
+            "description": "Percent of the archive read; absent while a device copy runs",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -744,6 +893,9 @@
           "devicesReady": {
             "type": "boolean"
           },
+          "encryptKeyId": {
+            "type": "string"
+          },
           "keep": {
             "format": "int64",
             "type": "integer"
@@ -751,12 +903,18 @@
           "last": {
             "$ref": "#/components/schemas/BackupItem"
           },
+          "lastRestore": {
+            "$ref": "#/components/schemas/BackupRestore"
+          },
           "next": {
             "format": "int64",
             "type": "integer"
           },
           "pendingRestore": {
             "type": "string"
+          },
+          "restoring": {
+            "$ref": "#/components/schemas/BackupRestoreState"
           },
           "running": {
             "type": "boolean"
@@ -776,6 +934,18 @@
           "bytes",
           "running",
           "devicesReady"
+        ],
+        "type": "object"
+      },
+      "Backups-pinRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pinned"
         ],
         "type": "object"
       },
@@ -960,6 +1130,9 @@
           "device": {
             "type": "string"
           },
+          "deviceName": {
+            "type": "string"
+          },
           "end": {
             "format": "int64",
             "type": "integer"
@@ -975,6 +1148,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "onDevice": {
+            "type": "boolean"
           },
           "rrule": {
             "type": "string"
@@ -1007,7 +1183,8 @@
           "start",
           "end",
           "allDay",
-          "source"
+          "source",
+          "onDevice"
         ],
         "type": "object"
       },
@@ -1104,6 +1281,9 @@
           "device": {
             "type": "string"
           },
+          "deviceName": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1171,6 +1351,9 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
+          "connection": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "int64",
             "type": "integer"
@@ -2204,6 +2387,162 @@
         "required": [
           "id",
           "token"
+        ],
+        "type": "object"
+      },
+      "CreatedWebhook": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Signing key, returned once",
+            "type": "string"
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/Webhook"
+          }
+        },
+        "required": [
+          "webhook",
+          "key"
+        ],
+        "type": "object"
+      },
+      "DDNSAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unreachable",
+              "misconfigured",
+              "wrong-answer",
+              "lease-expired",
+              "replaced",
+              "budget",
+              "hold",
+              "takedown",
+              "mode"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "published",
+              "withdrawn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DDNSStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/DDNSAddress"
+            },
+            "type": "array"
+          },
+          "certError": {
+            "enum": [
+              "directory",
+              "dns",
+              "storage",
+              "unreachable",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "certNotAfter": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "certTriedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "enum": [
+              "busy",
+              "frozen",
+              "refused",
+              "replay",
+              "address",
+              "document",
+              "unreachable",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "lastErrorTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "listenFailed": {
+            "type": "boolean"
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "cert",
+              "ddns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "sentAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "pending",
+              "held",
+              "parked"
+            ],
+            "type": "string"
+          },
+          "waiting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "identity",
+          "names",
+          "mode",
+          "addresses",
+          "listening",
+          "listenFailed"
         ],
         "type": "object"
       },
@@ -3274,6 +3613,9 @@
           "color": {
             "type": "string"
           },
+          "conversationTitle": {
+            "type": "string"
+          },
           "hasContentIntent": {
             "type": "boolean"
           },
@@ -3283,6 +3625,12 @@
           },
           "key": {
             "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceNotificationMessage"
+            },
+            "type": "array"
           },
           "ongoing": {
             "type": "boolean"
@@ -3351,6 +3699,22 @@
         "required": [
           "key"
         ],
+        "type": "object"
+      },
+      "DeviceNotificationMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "sender": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "DevicePackage": {
@@ -4769,9 +5133,59 @@
         ],
         "type": "object"
       },
+      "FilesInstallRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "maxLength": 4096,
+            "minLength": 2,
+            "type": "string"
+          },
+          "toDevice": {
+            "description": "Device to upload the APK to; empty means the device the file is on",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "FilesInstallUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upload": {
+            "description": "Upload id to pass to devices-packages-install",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "upload",
+          "size"
+        ],
+        "type": "object"
+      },
       "FilesListing": {
         "additionalProperties": false,
         "properties": {
+          "cached": {
+            "description": "The device is not running; this is the last listing the server saw",
+            "type": "boolean"
+          },
+          "cachedAt": {
+            "description": "When the cached listing was taken, milliseconds since the epoch",
+            "format": "int64",
+            "type": "integer"
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/FilesEntry"
@@ -4948,6 +5362,30 @@
           "path",
           "size",
           "sha256"
+        ],
+        "type": "object"
+      },
+      "FilesUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "known": {
+            "description": "False when the volume cannot tell its usage",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "0 when unknown",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known",
+          "used",
+          "total"
         ],
         "type": "object"
       },
@@ -6215,6 +6653,27 @@
         "required": [
           "level",
           "text"
+        ],
+        "type": "object"
+      },
+      "Link-ddns-nameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "voucher": {
+            "maxLength": 512,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "voucher"
         ],
         "type": "object"
       },
@@ -7942,6 +8401,60 @@
         ],
         "type": "object"
       },
+      "ModelConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keySet": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          },
+          "testError": {
+            "type": "string"
+          },
+          "testOk": {
+            "type": "boolean"
+          },
+          "testedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "model",
+          "keySet",
+          "default",
+          "testOk",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "Net-app-exit-putRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9132,6 +9645,22 @@
           "cpuMillis",
           "memoryMiB"
         ],
+        "type": "object"
+      },
+      "RestoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "Restore only this device's snapshot from the backup",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "recoveryKey": {
+            "description": "Needed to restore an encrypted backup",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Result": {
@@ -12620,6 +13149,105 @@
         ],
         "type": "object"
       },
+      "Webhook": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failures": {
+            "description": "Deliveries given up in the last 7 days",
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "description": "Host of the address; the address itself is never returned",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastOk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "events",
+          "enabled",
+          "failures",
+          "pending"
+        ],
+        "type": "object"
+      },
+      "WebhookInput": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "enum": [
+                "task.failed",
+                "backup.finished",
+                "backup.failed"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "http or https address; empty on an update keeps the current one",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "events",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "WebhookTest": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
       "Widget": {
         "additionalProperties": false,
         "properties": {
@@ -12727,6 +13355,23 @@
           "package",
           "lease",
           "until"
+        ],
+        "type": "object"
+      },
+      "Zone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "offsetMinutes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "offsetMinutes"
         ],
         "type": "object"
       }
@@ -12949,6 +13594,66 @@
         "tags": [
           "Agent"
         ]
+      },
+      "patch": {
+        "operationId": "agent-chat-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-chat-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Pick the device and the model connection of an idle chat",
+        "tags": [
+          "Agent"
+        ]
       }
     },
     "/api/v1/agent/chats/{id}/cancel": {
@@ -13060,6 +13765,248 @@
           }
         ],
         "summary": "Send a message; the agent answers in the background",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections": {
+      "get": {
+        "operationId": "agent-connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelConnection"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.read"
+            ]
+          }
+        ],
+        "summary": "Model connections of the built-in agent, oldest first; API keys are never returned",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "post": {
+        "operationId": "agent-connection-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-connection-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Connect a model; the API key goes to Stash (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}": {
+      "delete": {
+        "operationId": "agent-connection-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Disconnect a model and delete its key from Stash (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/default": {
+      "post": {
+        "operationId": "agent-connection-default",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Make a connection the default for chats and AI tasks (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/test": {
+      "post": {
+        "operationId": "agent-connection-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Send a fixed one-line prompt through a connection and record the result (owner only)",
         "tags": [
           "Agent"
         ]
@@ -14755,6 +15702,79 @@
         ]
       }
     },
+    "/api/v1/backups-key": {
+      "delete": {
+        "operationId": "backups-key-delete",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-key-create",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-restore": {
       "delete": {
         "operationId": "backups-restore-cancel",
@@ -14970,9 +15990,9 @@
         ]
       }
     },
-    "/api/v1/backups/{id}/restore": {
-      "post": {
-        "operationId": "backups-restore",
+    "/api/v1/backups/{id}/pin": {
+      "put": {
+        "operationId": "backups-pin",
         "parameters": [
           {
             "in": "path",
@@ -14984,12 +16004,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-pinRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BackupRestore"
+                  "$ref": "#/components/schemas/BackupItem"
                 }
               }
             },
@@ -15016,7 +16046,68 @@
             ]
           }
         ],
-        "summary": "Stage a restore; it finishes when Popcan restarts (owner session signed in recently)",
+        "summary": "Pin or unpin a backup; pinned backups are never pruned or deleted",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{id}/restore": {
+      "post": {
+        "operationId": "backups-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRestoreState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status",
         "tags": [
           "Backups"
         ]
@@ -15451,6 +16542,51 @@
           }
         ],
         "summary": "Change an event kept by Popcan or imported",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/{id}/open": {
+      "post": {
+        "operationId": "calendar-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Open a device event in the device's calendar app on its main screen",
         "tags": [
           "Calendar"
         ]
@@ -18602,6 +19738,81 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/archive": {
+      "get": {
+        "operationId": "files-archive",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "description": "File name of the archive, without .zip",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "description": "File name of the archive, without .zip",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "ZIP bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "Download files and folders as one ZIP archive",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/content": {
       "get": {
         "operationId": "files-download",
@@ -18803,6 +20014,70 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/install": {
+      "post": {
+        "operationId": "files-install",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesInstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesInstallUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.write"
+            ]
+          }
+        ],
+        "summary": "Upload an APK from this volume to a device for devices-packages-install",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/move": {
       "post": {
         "operationId": "files-move",
@@ -18998,6 +20273,100 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/thumbnail": {
+      "get": {
+        "operationId": "files-thumbnail",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path relative to the shared storage root, starting with /",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Path relative to the shared storage root, starting with /",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Longest side in pixels",
+            "explode": false,
+            "in": "query",
+            "name": "side",
+            "schema": {
+              "default": 256,
+              "description": "Longest side in pixels",
+              "format": "int64",
+              "maximum": 512,
+              "minimum": 32,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "JPEG bytes",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "A small JPEG of a picture, made on the server",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/transfer": {
       "post": {
         "operationId": "files-transfer",
@@ -19057,6 +20426,60 @@
           }
         ],
         "summary": "Copy or move files and folders to a folder on this or another device",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/files/usage": {
+      "get": {
+        "operationId": "files-usage",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "How much of the volume's storage is used",
         "tags": [
           "Files"
         ]
@@ -22446,6 +23869,125 @@
           }
         ],
         "summary": "An image the signed bundle references (news image, achievement preview, provider logo)",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns": {
+      "get": {
+        "operationId": "link-ddns-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DDNSStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.read"
+            ]
+          }
+        ],
+        "summary": "This server's name under cans.page, its addresses and certificate",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns/name": {
+      "post": {
+        "operationId": "link-ddns-name",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link-ddns-nameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Ask popcan.app for a chosen name with a voucher",
+        "tags": [
+          "popcan.app"
+        ]
+      }
+    },
+    "/api/v1/link/ddns/refresh": {
+      "post": {
+        "operationId": "link-ddns-refresh",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "link.write"
+            ]
+          }
+        ],
+        "summary": "Check the name, its addresses and its certificate again now",
         "tags": [
           "popcan.app"
         ]
@@ -30153,6 +31695,47 @@
         ]
       }
     },
+    "/api/v1/tasks-zone": {
+      "get": {
+        "operationId": "tasks-zone",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tasks.read"
+            ]
+          }
+        ],
+        "summary": "The time zone schedules run in and its current offset",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
     "/api/v1/tasks/{id}": {
       "delete": {
         "operationId": "tasks-delete",
@@ -31303,6 +32886,256 @@
         "summary": "The parcel an order was read from, by its source (for example mail:\u003cmessage id\u003e)",
         "tags": [
           "Wallet"
+        ]
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "operationId": "webhooks-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Webhook"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "Outgoing webhooks without their addresses (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      },
+      "post": {
+        "operationId": "webhooks-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWebhook"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Add a webhook; the signing key is returned once (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "delete": {
+        "operationId": "webhooks-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Delete a webhook and what it still had to send (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      },
+      "put": {
+        "operationId": "webhooks-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Change a webhook (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}/test": {
+      "post": {
+        "operationId": "webhooks-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Send a test event now (owner only)",
+        "tags": [
+          "Webhooks"
         ]
       }
     },

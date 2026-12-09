@@ -14,10 +14,10 @@ Every request needs `Authorization: Bearer <token>`; the token is read once from
 | `GET /v1/sockets/{name}`             | WebSocket byte tunnel to a new connection of a side socket: `screen` (`@popcan.screen`), `files`, `logs`, `appdata`, `camera.feed` (`@popcan.camera.feed`), `audio` (`@popcan.audio`); anything else is 404 |
 | `PUT /v1/packages/uploads?id=&name=` | streams the body (exactly `Content-Length` bytes) into `@popcan.packages`; answers `{id, size, sha256}`                                                                                                     |
 
-| `PUT /v1/net` | the device's `netplan.Sidecar` (at most 1 MiB, `netplan.Decode`); 200 `{generation}`, 409 `stale` for a generation below the applied one, 400 `bad_config`, 413 `too_large`; the first config starts the data plane (`netdata`) |
+| `PUT /v1/net` | the device's `netplan.Sidecar` (at most 1 MiB, `netplan.Decode`); 200 `{generation}`, 409 `stale` for a generation below the applied one, 400 `bad_config`, 413 `too_large`; the data plane (`netdata`) refuses everything until the first config |
 | `PUT /v1/net/blocklists/{id}` | a normalized block list (`ads`, `malware`, `adult`; at most 32 MiB), `Popcan-SHA256` must match the body; 400 `bad_blocklist` otherwise |
 | `GET /v1/net/state` | `netplan.State`: applied generation (0 after a restart), listeners, the block lists held |
-| `GET /v1/net/events` | newline JSON `traffic.EncodeEvent` stream, one reader at a time: a new reader replaces the current one, whose stream ends; each write has a 30 s deadline; a queue of 4096 events, overflow counted and reported within 10 s as a `health` event of part `config` with error `dropped:<n>` |
+| `GET /v1/net/events` | newline JSON `traffic.EncodeEvent` stream, one reader at a time: a new reader replaces the current one, whose stream ends; each write has a 30 s deadline; a queue of 4096 events holding at most 16 MiB of headers and bodies (above that a flow is queued without them and marked `truncated`), overflow counted and reported within 10 s as a `health` event of part `config` with error `dropped:<n>` |
 
 The `net` routes ignore `peer`. `Client` implements `netplan.Client` (`PutNet`, `PutBlocklist`, `NetState`, `NetEvents`; `netplan.ErrStale` for 409). The config, and with it the device CA key and the egress token, stays in memory only.
 
@@ -30,6 +30,8 @@ Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_
 - At most 16 tunnels of any socket (`MaxTunnels`) and 4 uploads (`MaxUploads`) at once; more answer 503 `busy`.
 - Uploads up to 4 GiB (`MaxUpload`, the device's own cap), never buffered: the body is copied straight into the socket.
 - Messages from the server through a tunnel are capped at 1 MiB; the device's output is not parsed here, the server's `deviceapi` client parses it (SEC-2).
+- The data plane's ports (7310 to 7313) are bound when the sidecar starts, before the API answers.
+- The container is expected to allow 256 MiB of memory and 256 pids (`ContainerMemory`, `ContainerPids`). The Go memory limit is three quarters of the container's own limit, read from the cgroup (192 MiB when there is none), and at most 8 processors are used. The caps add up to about 200 MiB when all are reached at once: three full block lists 72 MiB, 768 connections 50 MiB, 48 decrypted ones 48 MiB, the event queue 16 MiB and the name cache 16 MiB.
 - Besides the token, the sidecar holds only the network config and block lists the server pushes, in memory; the pinned uid comes from the server with each request.
 
 ## Platform

@@ -33,6 +33,7 @@ import {
   Stethoscope,
   TriangleAlert,
   Wand,
+  Webhook,
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset } from "../api/api.gen"
@@ -51,6 +52,7 @@ import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
+import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
 import { Network, Nodes, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
@@ -65,6 +67,7 @@ type CategoryId =
   | "notify"
   | "storage"
   | "privacy"
+  | "integrations"
   | "link"
   | "danger"
   | "about"
@@ -138,6 +141,12 @@ function categories(): Category[] {
       label: t("settings.nav.privacy.label"),
       icon: <Eye />,
       keywords: t("settings.nav.privacy.keywords"),
+    },
+    {
+      id: "integrations",
+      label: t("settings.nav.integrations.label"),
+      icon: <Webhook />,
+      keywords: t("settings.nav.integrations.keywords"),
     },
     {
       id: "danger",
@@ -543,6 +552,8 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
       return <Storage s={s} />
     case "privacy":
       return <Privacy s={s} guarded={guarded} />
+    case "integrations":
+      return <Integrations />
     case "danger":
       return <Danger guarded={guarded} />
     default:

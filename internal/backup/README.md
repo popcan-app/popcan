@@ -1,21 +1,27 @@
 # backup
 
-Backups of one Popcan server: a gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) holding
+Backups of one Popcan server and its devices.
+
+A server backup is a gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) holding
 
 - `popcan.db`: a consistent copy of the database made with `VACUUM INTO` while the server runs;
 - `stash.key`: the Stash key, when it exists, so a restore can open the Stash again;
 - `skills/...`: the skills repository directory (`$POPCAN_DATA/skills`, `.git` included), regular files only, symlinks skipped;
-- `manifest.json`: format 1, id, time, version, parts and the device snapshots taken through `Devices`.
+- `manifest.json`: format 1, id, time, version, parts and the device snapshots taken through `Devices` (only devices that are stopped at that moment; a scheduled backup never stops a running device).
+
+A device backup (`CreateDevice`, trigger `before-update`) is one device's snapshot and no archive; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotDevice` stops the device for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for.
 
 Guarantees:
 
-- One backup or restore at a time (`ErrBusy`). A backup that fails leaves no archive, a `failed` row with a short code (`failed`, `too-large`) and calls the `OnFailure` hook. Rows still `running` at start are marked `interrupted`.
+- One backup or restore at a time (`ErrBusy`). A backup that fails leaves no archive, a `failed` row with a short code (`failed`, `too-large`) and calls the `OnFailure` hook; one that completes calls `OnFinished`. Rows still `running` at start are marked `interrupted`.
 - Archives are capped (`DefaultLimits`: 50 000 entries, 64 GiB).
-- `Tick` runs a scheduled backup when the cron schedule (`backups.schedule`) has a due minute after the last scheduled backup (or after the service started), then prunes. A schedule that does not parse turns scheduled backups off. `Prune` keeps the newest `keep` finished backups and drops failed rows after 30 days; dropping a backup also asks `Devices` to drop its snapshots.
+- `Tick` runs a scheduled backup when the cron schedule (`backups.schedule`) has a due minute after the last scheduled backup (or after the service started), then prunes. A schedule that does not parse turns scheduled backups off. `Prune` keeps the newest `keep` finished, unpinned backups of the server and, separately, of each device, and drops failed rows after 30 days; dropping a backup also asks `Devices` to drop its snapshots.
+- Pinned backups (`Pin`) are never pruned and cannot be deleted (`ErrPinned`) until unpinned.
 - Lists are newest first with keyset paging.
-- Restore is two-step. `Restore` checks and unpacks the archive into `$POPCAN_DATA/restore/` and writes `restore/PENDING`; `ApplyPending`, called by `popcan server` before the database opens, moves the current database, key and skills into `restore.previous/` and the staged ones into place. `CancelRestore` drops the staging. Device snapshots are restored through `Devices` when it is wired; otherwise the result says `devicesSkipped`.
+- Restore (`StartRestore`, in the background; `Restore` is the same work in the caller) is either one device or the whole server. With `device` set (or for a device backup) only that device's snapshot is restored through `Devices.Restore`, which stops a running device for the copy and starts it again; no restart of Popcan is needed. Otherwise the archive is checked and unpacked into `$POPCAN_DATA/restore/`, the device snapshots in the manifest are restored, and `restore/PENDING` is written; `ApplyPending`, called by `popcan server` before the database opens, moves the current database, key and skills into `restore.previous/` and the staged ones into place. `CancelRestore` drops the staging. While a restore runs `Status.restoring` names it, with the percent of the archive read for a server restore (none for a device copy); when it ends `Status.lastRestore` holds the result or an error code (`failed`, `damaged`, `key`). Without `Devices` the result says `devicesSkipped`.
 - `Extract` treats the archive as untrusted: only the names above, no links, no absolute or `..` paths, no duplicates, caps on entries and bytes, the database must start with the SQLite header; fuzzed by `FuzzExtract`.
-- API: listing, status and creating need `backups.read`/`backups.write`; deleting, cancelling a restore, downloading and restoring are owner-only, and downloading and restoring also need a recent sign-in (`428` otherwise), because the archive holds the Stash key.
+- Encryption (`crypt.go`, DECISIONS 61): with a key set (`CreateKey`) every new archive is sealed to its X25519 public key; the private half is returned once as a recovery key (`PCBK1-…`, with a 2-byte checksum) and never stored. Format: `PCBK`, version 1, key id (8 bytes of SHA-256 of the public key), an ephemeral X25519 public key and a 15-byte nonce prefix, then 64 KiB chunks sealed with XChaCha20-Poly1305 under a key from HKDF-SHA256 over the shared secret, each nonce carrying the chunk counter and a last-chunk flag and the header as associated data, so a wrong key, a changed byte, reordered chunks, truncation and appended data all fail (`ErrKey`, `ErrArchive`; fuzzed by `FuzzOpen` and `FuzzParseRecoveryKey`). Restoring an encrypted archive needs its recovery key; `popcan decrypt-backup` decrypts one offline. `DeleteKey` stops encrypting new archives. Device snapshots are volumes on the same host and are not encrypted.
+- API: listing, status and creating need `backups.read`/`backups.write`; deleting, pinning and cancelling a restore are owner-only; downloading, restoring and setting or removing the key also need a recent sign-in (`428` otherwise), because the archive holds the Stash key. A device backup has no archive to download (`409`).
 
 `Devices` (nil-safe; nil means no device snapshots) is wired by the coordinator to the device platform; `FakeDevices` serves tests.
 

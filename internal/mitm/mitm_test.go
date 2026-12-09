@@ -174,3 +174,33 @@ func TestSelfLoopAndAlerts(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+type drip struct{ left int }
+
+func (d *drip) Read(b []byte) (int, error) {
+	if d.left == 0 {
+		return 0, io.EOF
+	}
+	if len(b) > copyBuffer {
+		return 0, io.ErrShortBuffer
+	}
+	d.left--
+	return copy(b, "x"), nil
+}
+
+type greedy struct {
+	strings.Builder
+	used bool
+}
+
+func (g *greedy) ReadFrom(r io.Reader) (int64, error) {
+	g.used = true
+	return io.Copy(&g.Builder, r)
+}
+
+func TestCopyUsesTheSmallBuffer(t *testing.T) {
+	var g greedy
+	if n, err := Copy(&g, &drip{left: 3}); err != nil || n != 3 || g.String() != "xxx" || g.used {
+		t.Fatal(n, err, g.String(), g.used)
+	}
+}

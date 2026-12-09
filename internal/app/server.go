@@ -17,6 +17,7 @@ import (
 const (
 	housekeepingEvery = time.Hour
 	digestEvery       = 5 * time.Minute
+	webhookEvery      = 15 * time.Second
 )
 
 var panelPrefs = []string{
@@ -78,6 +79,12 @@ func (a *App) wireServer(ctx context.Context) {
 			}
 		})
 	})
+}
+
+func (a *App) emit(ctx context.Context, event string, data map[string]string) {
+	if err := a.Surfaces.Webhooks.Emit(ctx, event, data); err != nil {
+		a.Log.Warn("webhook event dropped", "event", event, "error", err)
+	}
 }
 
 func (a *App) wireServerLate(ctx context.Context) error {

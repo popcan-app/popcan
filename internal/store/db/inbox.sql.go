@@ -605,6 +605,53 @@ func (q *Queries) InboxOpen(ctx context.Context, limit int64) ([]InboxItem, erro
 	return items, nil
 }
 
+const inboxOpenNotification = `-- name: InboxOpenNotification :one
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type InboxOpenNotificationParams struct {
+	DeviceID string
+	Ref      string
+}
+
+func (q *Queries) InboxOpenNotification(ctx context.Context, arg InboxOpenNotificationParams) (InboxItem, error) {
+	row := q.db.QueryRowContext(ctx, inboxOpenNotification, arg.DeviceID, arg.Ref)
+	var i InboxItem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Source,
+		&i.Sender,
+		&i.SenderKey,
+		&i.Task,
+		&i.Device,
+		&i.DeviceID,
+		&i.Ref,
+		&i.Asker,
+		&i.GrantKey,
+		&i.Nonce,
+		&i.Title,
+		&i.Body,
+		&i.Details,
+		&i.Options,
+		&i.Actions,
+		&i.Thread,
+		&i.Color,
+		&i.Reply,
+		&i.Status,
+		&i.Answer,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ReadAt,
+		&i.DoneAt,
+		&i.AnsweredAt,
+	)
+	return i, err
+}
+
 const inboxPrune = `-- name: InboxPrune :exec
 DELETE FROM inbox_items WHERE id IN (
   SELECT id FROM inbox_items WHERE status != 'pending' ORDER BY done_at = 0, created_at, id LIMIT ?
@@ -640,5 +687,44 @@ DELETE FROM inbox_device_mutes WHERE device_id = ?
 
 func (q *Queries) InboxUnmuteDevice(ctx context.Context, deviceID string) error {
 	_, err := q.db.ExecContext(ctx, inboxUnmuteDevice, deviceID)
+	return err
+}
+
+const inboxUpdateNotification = `-- name: InboxUpdateNotification :exec
+UPDATE inbox_items
+SET title = ?1, body = ?2, actions = ?3, thread = ?4, color = ?5,
+    reply = ?6, device = ?7,
+    created_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN ?9 ELSE created_at END,
+    read_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN 0 ELSE read_at END,
+    answered_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN 0 ELSE answered_at END
+WHERE id = ?10
+`
+
+type InboxUpdateNotificationParams struct {
+	Title   string
+	Body    string
+	Actions string
+	Thread  string
+	Color   string
+	Reply   int64
+	Device  string
+	Reopen  int64
+	Now     int64
+	ID      string
+}
+
+func (q *Queries) InboxUpdateNotification(ctx context.Context, arg InboxUpdateNotificationParams) error {
+	_, err := q.db.ExecContext(ctx, inboxUpdateNotification,
+		arg.Title,
+		arg.Body,
+		arg.Actions,
+		arg.Thread,
+		arg.Color,
+		arg.Reply,
+		arg.Device,
+		arg.Reopen,
+		arg.Now,
+		arg.ID,
+	)
 	return err
 }

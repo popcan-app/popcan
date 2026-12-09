@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/admin"
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/calendar"
@@ -26,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
+	"github.com/popcan-app/popcan/internal/webhooks"
 )
 
 type Surfaces struct {
@@ -41,6 +43,7 @@ type Surfaces struct {
 	Mail     *mail.Service
 	Numbers  *numbers.Service
 	Codes    *codes.Service
+	Webhooks *webhooks.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -60,6 +63,10 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}, now)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 
+	a.Surfaces.Webhooks = webhooks.New(a.Store.Q, stash.New(a.Surfaces.Stash), webhooks.NewHTTP(webhooks.AllowedAddr), now)
+	webhooks.Register(a.API, a.Surfaces.Webhooks)
+	a.background(ctx, func(ctx context.Context) { a.Surfaces.Webhooks.Run(ctx, webhookEvery) })
+
 	a.Surfaces.Wallet = wallet.New(a.Store, now)
 	a.Surfaces.Wallet.SetSecrets(stash.New(a.Surfaces.Stash))
 	wallet.Register(a.API, a.Surfaces.Wallet, wallet.Auth{SignIns: a.Auth, Now: now, Window: func(ctx context.Context) time.Duration {
@@ -73,6 +80,10 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}
 	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {
 		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: "Backup " + id + " failed (" + code + "). Open Backups to try again."})
+		a.emit(ctx, webhooks.EventBackupFailed, map[string]string{"backup": id, "code": code})
+	})
+	a.Surfaces.Backups.OnFinished(func(ctx context.Context, id string) {
+		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
 	})
 	backupCfg := backup.Settings{
 		Schedule: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.schedule") },
@@ -86,16 +97,17 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		a.Surfaces.Backups.Run(ctx, time.Minute, backupCfg.Schedule, backupCfg.Keep)
 	})
 
-	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: a.Settings.SecretKeys(), Forget: a.forgetAgents})
+	a.Surfaces.Admin = admin.New(admin.Options{DB: a.Store.DB, Q: a.Store.Q, DataDir: a.Config.DataDir, Version: Version, Now: now, Probe: doctor.Host(), Secrets: append(a.Settings.SecretKeys(), agent.LegacyKeySetting), Forget: a.forgetAgents})
 	linkAssets, err := assets.Open(assets.Options{Dir: filepath.Join(a.Config.DataDir, "link-assets"), Now: now})
 	if err != nil {
 		return err
 	}
+	keeper := link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now)
 	a.Surfaces.Link = link.New(link.Options{
 		Q:        a.Store.Q,
 		Root:     link.RootKey(),
 		Fetch:    portal.New(now),
-		Identity: link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now),
+		Identity: keeper,
 		Assets:   linkAssets,
 		Switches: func(ctx context.Context) link.Switches {
 			return link.Switches{
@@ -110,6 +122,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Log: a.Log,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
+	a.wireDDNS(keeper, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))
@@ -117,6 +130,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
+			return err
+		}
+		if err := a.DDNS.Forget(ctx); err != nil {
 			return err
 		}
 		if err := keyring.Forget(); err != nil {

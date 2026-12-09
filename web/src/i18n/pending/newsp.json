@@ -8,7 +8,6 @@
   "newsOff.description": "The popcan.app link is on, but news is switched off. Nothing is fetched for this page.",
   "newsOff.title": "News is off",
   "refresh": "Refresh",
-  "relay.waiting": "Waits for the popcan.app relay",
   "severity.critical": "Critical",
   "severity.info": "Info",
   "severity.warning": "Warning",

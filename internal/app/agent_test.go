@@ -37,7 +37,7 @@ func TestAgentPlatformWired(t *testing.T) {
 	if st := a.agentSettings(ctx); st.Scopes[len(st.Scopes)-1] != "devices.control" {
 		t.Fatal(st.Scopes)
 	}
-	if _, _, err := a.Agents.Agent.Ready(ctx); err == nil {
+	if _, _, err := a.Agents.Agent.Ready(ctx, ""); err == nil {
 		t.Fatal("agent ready without being enabled")
 	}
 	if got := splitList("a.example, b.example\n*.c.example"); len(got) != 3 {

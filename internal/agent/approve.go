@@ -1,0 +1,108 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/toolbox"
+)
+
+var (
+	ErrStepBlocked = errors.New("agent: the owner blocks risky steps")
+	ErrStepDenied  = errors.New("agent: the owner did not allow this step")
+)
+
+const (
+	AskInbox        = "inbox"
+	AskPush         = "push"
+	AskNever        = "never"
+	ApprovalTTL     = 10 * time.Minute
+	ApprovalAsker   = "agent"
+	approvalRefBase = "apr_"
+)
+
+var riskyScopes = []string{"devices.control", "net.fetch", "sandbox.exec"}
+
+type Approval struct {
+	Ref      string
+	Title    string
+	Body     string
+	Details  string
+	Device   string
+	GrantKey string
+	TTL      time.Duration
+}
+
+type Approvals interface {
+	Request(ctx context.Context, a Approval) (allowedAlready bool, err error)
+}
+
+func Risky(t toolbox.Tool, c toolbox.Caller) bool {
+	if slices.Contains(riskyScopes, t.Scope) {
+		return true
+	}
+	return t.Name == "terminal_run" && c.Can("devices.control")
+}
+
+func (s *Service) Resolved(ref string, allowed bool) {
+	s.mu.Lock()
+	ch, ok := s.waits[ref]
+	delete(s.waits, ref)
+	s.mu.Unlock()
+	if ok {
+		ch <- allowed
+	}
+}
+
+func (s *Service) approve(ctx context.Context, st Settings, chat Chat, caller toolbox.Caller, u Block) error {
+	t, ok := s.d.Box.Find(u.Name)
+	if !ok || !caller.Can(t.Scope) || !Risky(t, caller) {
+		return nil
+	}
+	if st.Ask != AskInbox && st.Ask != AskPush {
+		return ErrStepBlocked
+	}
+	if s.d.Approvals == nil {
+		return ErrStepBlocked
+	}
+	ref := ids.New(approvalRefBase)
+	ch := make(chan bool, 1)
+	s.mu.Lock()
+	s.waits[ref] = ch
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.waits, ref)
+		s.mu.Unlock()
+	}()
+	body := chat.Title
+	if chat.Source == SourceTask {
+		body = "Task: " + chat.Title
+	}
+	always, err := s.d.Approvals.Request(ctx, Approval{
+		Ref: ref, Title: "The built-in agent wants to use " + t.Name, Body: body, Details: string(u.Input),
+		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL,
+	})
+	if err != nil {
+		return ErrStepDenied
+	}
+	if always {
+		return nil
+	}
+	timer := time.NewTimer(ApprovalTTL + time.Minute)
+	defer timer.Stop()
+	select {
+	case ok := <-ch:
+		if ok {
+			return nil
+		}
+		return ErrStepDenied
+	case <-timer.C:
+		return ErrStepDenied
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}

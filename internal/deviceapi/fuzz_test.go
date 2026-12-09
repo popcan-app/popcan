@@ -68,8 +68,11 @@ func FuzzDecodeUploadReply(f *testing.F) {
 
 func FuzzDecodeNotification(f *testing.F) {
 	f.Add([]byte(`{"key":"0|a|1|null|1","package":"a","title":"t","actions":[{"index":0,"title":"x"}]}`))
+	f.Add([]byte(`{"key":"k","messages":[{"time":1,"sender":"Ada","text":"Lunch?"},{"text":"Sure"}],"conversationTitle":"Lunch"}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = deviceapi.DecodeNotification(data)
+		if n, err := deviceapi.DecodeNotification(data); err == nil && (len(n.Messages) > deviceapi.MaxNotificationMessages || len(n.Actions) > deviceapi.MaxNotificationActions) {
+			t.Fatal("caps")
+		}
 		_, _ = deviceapi.DecodePackageOutcome(data)
 	})
 }

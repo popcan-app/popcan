@@ -3,10 +3,12 @@ package netdata
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/netplan"
@@ -16,6 +18,7 @@ import (
 const (
 	dnsTCPIdle    = 10 * time.Second
 	dnsTCPQueries = 64
+	acceptPause   = 50 * time.Millisecond
 )
 
 type listeners struct {
@@ -26,9 +29,13 @@ type listeners struct {
 	wg     sync.WaitGroup
 }
 
-type listenPart struct {
-	closers []io.Closer
-	ok      bool
+type listenPart struct{ socks []*listenSock }
+
+type listenSock struct {
+	open func(context.Context) (io.Closer, error)
+	tcp  bool
+	v4   bool
+	c    io.Closer
 }
 
 func (l *listeners) shutdown() {
@@ -41,10 +48,11 @@ func (l *listeners) shutdown() {
 func (l *listeners) wait() { l.wg.Wait() }
 
 func (pt *listenPart) close() {
-	for _, c := range pt.closers {
-		_ = c.Close()
+	for _, so := range pt.socks {
+		if so.c != nil {
+			_ = so.c.Close()
+		}
 	}
-	pt.closers = nil
 }
 
 func network(a netip.Addr, proto string) string {
@@ -67,7 +75,7 @@ func (p *Plane) listen(ports netplan.Listeners) *listeners {
 	ctx, cancel := context.WithCancel(p.ctx)
 	l := &listeners{ctx: ctx, cancel: cancel, ports: ports, parts: map[string]*listenPart{}}
 	for _, name := range listenParts {
-		l.parts[name] = &listenPart{}
+		l.parts[name] = p.part(l, name)
 		p.bind(l, name)
 	}
 	return l
@@ -75,62 +83,88 @@ func (p *Plane) listen(ports netplan.Listeners) *listeners {
 
 func (p *Plane) retry(l *listeners) {
 	for _, name := range listenParts {
-		if !l.parts[name].ok {
-			p.bind(l, name)
-		}
+		p.bind(l, name)
 	}
 }
 
-func (p *Plane) bind(l *listeners, name string) {
-	pt := l.parts[name]
-	pt.close()
+func (p *Plane) part(l *listeners, name string) *listenPart {
+	pt := &listenPart{}
 	lc := net.ListenConfig{}
-	code := ""
 	tcp := func(port int, serve func(context.Context, net.Listener)) {
-		up := false
 		for _, a := range p.o.Loopback {
-			ln, err := lc.Listen(l.ctx, network(a, "tcp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
-			if err != nil {
-				if a.Is4() {
-					code = "listen"
+			pt.socks = append(pt.socks, &listenSock{tcp: true, v4: a.Is4(), open: func(ctx context.Context) (io.Closer, error) {
+				ln, err := lc.Listen(ctx, network(a, "tcp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
+				if err != nil {
+					return nil, err
 				}
-				continue
-			}
-			up = true
-			pt.closers = append(pt.closers, ln)
-			l.wg.Go(func() { serve(l.ctx, ln) })
-		}
-		if !up {
-			code = "listen"
+				l.wg.Go(func() { serve(ctx, ln) })
+				return ln, nil
+			}})
 		}
 	}
-	udp := func(port int, kind dnsKind) {
+	dns := func(port int, kind dnsKind) {
 		for _, a := range p.o.Loopback {
-			pc, err := lc.ListenPacket(l.ctx, network(a, "udp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
-			if err != nil {
-				if a.Is4() {
-					code = "listen"
+			pt.socks = append(pt.socks, &listenSock{v4: a.Is4(), open: func(ctx context.Context) (io.Closer, error) {
+				pc, err := lc.ListenPacket(ctx, network(a, "udp"), netip.AddrPortFrom(a, uint16(port)).String()) //nolint:gosec // validated port
+				if err != nil {
+					return nil, err
 				}
-				continue
-			}
-			pt.closers = append(pt.closers, pc)
-			l.wg.Go(func() { p.serveUDP(l.ctx, pc, kind) })
+				l.wg.Go(func() { p.serveUDP(ctx, pc, kind) })
+				return pc, nil
+			}})
 		}
+		tcp(port, func(ctx context.Context, ln net.Listener) { p.serveDNSTCP(ctx, ln, kind) })
 	}
 	switch name {
 	case "dns":
-		udp(l.ports.DNS, dnsSteer)
-		tcp(l.ports.DNS, func(ctx context.Context, ln net.Listener) { p.serveDNSTCP(ctx, ln, dnsSteer) })
+		dns(l.ports.DNS, dnsSteer)
 	case "dns-route":
-		udp(l.ports.RouteDNS, dnsRoute)
-		tcp(l.ports.RouteDNS, func(ctx context.Context, ln net.Listener) { p.serveDNSTCP(ctx, ln, dnsRoute) })
+		dns(l.ports.RouteDNS, dnsRoute)
 	case "tcp":
 		tcp(l.ports.TCP, p.serveTCP)
 	case "mitm":
 		tcp(l.ports.Mitm, p.serveMitm)
 	}
-	pt.ok = code == ""
-	p.setHealth(name, pt.ok, code)
+	return pt
+}
+
+func (p *Plane) bind(l *listeners, name string) {
+	code, up := "", false
+	for _, so := range l.parts[name].socks {
+		if so.c == nil {
+			c, err := so.open(l.ctx)
+			if err != nil {
+				if so.v4 || !noAddress(err) {
+					code = "listen"
+				}
+				continue
+			}
+			so.c = c
+		}
+		up = up || so.tcp
+	}
+	if !up {
+		code = "listen"
+	}
+	p.setHealth(name, code == "", code)
+}
+
+func noAddress(err error) bool {
+	return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT)
+}
+
+func stopped(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	t := time.NewTimer(acceptPause)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return true
+	case <-t.C:
+		return false
+	}
 }
 
 func (p *Plane) accept(ctx context.Context, ln net.Listener, handle func(context.Context, net.Conn)) {
@@ -139,7 +173,10 @@ func (p *Plane) accept(ctx context.Context, ln net.Listener, handle func(context
 	for {
 		c, err := ln.Accept()
 		if err != nil {
-			return
+			if stopped(ctx, err) {
+				return
+			}
+			continue
 		}
 		if !p.acquire(p.conns) {
 			reset(c)
@@ -196,7 +233,10 @@ func (p *Plane) serveUDP(lctx context.Context, pc net.PacketConn, kind dnsKind) 
 	for {
 		n, from, err := pc.ReadFrom(buf)
 		if err != nil {
-			return
+			if stopped(lctx, err) {
+				return
+			}
+			continue
 		}
 		if n > traffic.DNSMaxUDP || !p.acquire(p.queries) {
 			continue
@@ -219,10 +259,16 @@ func (p *Plane) serveDNSTCP(lctx context.Context, ln net.Listener, kind dnsKind)
 	p.accept(lctx, ln, func(hctx context.Context, c net.Conn) {
 		defer c.Close()
 		peer := addrPort(c.RemoteAddr())
-		var dst netip.AddrPort
-		if kind == dnsRoute {
-			dst, _ = p.o.OrigDst(c)
+		dst, _ := p.o.OrigDst(c)
+		uid, ok := p.o.Owners.TCP(peer, dst)
+		if !ok {
+			uid = -1
 		}
+		if !p.uids.take(uid, p.o.MaxPerUID) {
+			reset(c)
+			return
+		}
+		defer p.uids.release(uid)
 		for range dnsTCPQueries {
 			_ = c.SetDeadline(time.Now().Add(dnsTCPIdle))
 			var hdr [2]byte

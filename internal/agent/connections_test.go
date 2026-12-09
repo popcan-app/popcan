@@ -1,0 +1,418 @@
+package agent_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+func TestConnectionsDefaultAndPick(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	if !e.conn.Default || !e.conn.KeySet {
+		t.Fatalf("first connection is not the default: %+v", e.conn)
+	}
+	second, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Second", Provider: agent.ProviderAnthropic, Model: "claude-opus-5-5", BaseURL: "https://gateway.example.com/", APIKey: "test-key-second"})
+	if err != nil || second.Default || second.BaseURL != "https://gateway.example.com" {
+		t.Fatalf("%v %+v", err, second)
+	}
+	run(t, e, "hello")
+	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != e.conn.ID || last.key != "test-key-main" {
+		t.Fatalf("chat did not use the default: %+v", last)
+	}
+	if e.model.seen[len(e.model.seen)-1].Model != "claude-sonnet-5-5" {
+		t.Fatal(e.model.seen[len(e.model.seen)-1].Model)
+	}
+	if _, err := e.svc.MakeDefault(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.svc.Connections(ctx)
+	if len(list) != 2 || list[0].Default || !list[1].Default {
+		t.Fatalf("one default expected: %+v", list)
+	}
+	if st := e.svc.Status(ctx); st.Connection != second.ID || st.Model != "claude-opus-5-5" || st.Connections != 2 || !st.Ready {
+		t.Fatalf("%+v", st)
+	}
+	c, _ := e.svc.Create(ctx, "picked", agent.SourceChat, "", "")
+	if _, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Pick(ctx, c.ID, "", "conn_missing"); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Send(ctx, c.ID, "go"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
+	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != e.conn.ID {
+		t.Fatalf("chat ignored its connection: %+v", last)
+	}
+	if err := e.svc.Disconnect(ctx, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Send(ctx, c.ID, "again"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
+	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != second.ID {
+		t.Fatalf("a chat whose connection is gone must use the default: %+v", last)
+	}
+	if err := e.svc.Disconnect(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if e.keys.Len() != 0 {
+		t.Fatal("keys left in the store after disconnecting", e.keys.Len())
+	}
+	if _, err := e.svc.Send(ctx, c.ID, "x"); !errors.Is(err, agent.ErrNoProvider) {
+		t.Fatal(err)
+	}
+	if err := e.svc.Disconnect(ctx, second.ID); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestDisconnectPromotesTheOldest(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	b, _ := e.svc.Connect(ctx, agent.NewConnection{Name: "B", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "test-key-b"})
+	_, _ = e.svc.Connect(ctx, agent.NewConnection{Name: "C", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "test-key-c"})
+	if err := e.svc.Disconnect(ctx, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := e.svc.Connection(ctx, b.ID); !c.Default {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestConnectRejects(t *testing.T) {
+	e := setup(t)
+	ok := agent.NewConnection{Name: "X", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}
+	cases := []struct {
+		name string
+		edit func(n *agent.NewConnection)
+	}{
+		{"empty name", func(n *agent.NewConnection) { n.Name = "\u202e\x00" }},
+		{"provider", func(n *agent.NewConnection) { n.Provider = "openai-compatible" }},
+		{"model space", func(n *agent.NewConnection) { n.Model = "claude sonnet" }},
+		{"model long", func(n *agent.NewConnection) { n.Model = strings.Repeat("m", 129) }},
+		{"base scheme", func(n *agent.NewConnection) { n.BaseURL = "ftp://llm.example.test" }},
+		{"base userinfo", func(n *agent.NewConnection) { n.BaseURL = "https://u:p@llm.example.test" }},
+		{"base query", func(n *agent.NewConnection) { n.BaseURL = "https://llm.example.test/?x=1" }},
+		{"base relative", func(n *agent.NewConnection) { n.BaseURL = "/v1" }},
+		{"empty key", func(n *agent.NewConnection) { n.APIKey = "  " }},
+		{"key newline", func(n *agent.NewConnection) { n.APIKey = "a\nb" }},
+		{"key huge", func(n *agent.NewConnection) { n.APIKey = strings.Repeat("k", 4097) }},
+	}
+	for _, c := range cases {
+		n := ok
+		c.edit(&n)
+		if _, err := e.svc.Connect(t.Context(), n); !errors.Is(err, agent.ErrConnInvalid) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	for range agent.MaxConnections - 1 {
+		if _, err := e.svc.Connect(t.Context(), ok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.svc.Connect(t.Context(), ok); !errors.Is(err, agent.ErrConnLimit) {
+		t.Fatal(err)
+	}
+	if e.keys.Len() != agent.MaxConnections {
+		t.Fatal("a refused connection left a key behind", e.keys.Len())
+	}
+}
+
+func TestRulesAndDeviceReachThePrompt(t *testing.T) {
+	e := setup(t)
+	e.set.Rules = "Answer in Russian.\x07\nNever spend money."
+	ctx := t.Context()
+	c, _ := e.svc.Create(ctx, "", agent.SourceChat, "", "pixel-1")
+	if _, err := e.svc.Send(ctx, c.ID, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
+	sys := e.model.seen[0].System
+	if !strings.HasPrefix(sys, agent.PopcanRules) || !strings.Contains(sys, "The owner's rules:\nAnswer in Russian.\nNever spend money.") || !strings.Contains(sys, `device "pixel-1"`) || strings.Contains(sys, "\x07") {
+		t.Fatalf("%q", sys)
+	}
+	if strings.Index(sys, "owner's rules") < len(agent.PopcanRules) {
+		t.Fatal("owner rules must come after Popcan rules")
+	}
+	if got := agent.SystemPrompt("  \n ", ""); got != agent.PopcanRules {
+		t.Fatalf("%q", got)
+	}
+}
+
+func riskyEnv(t *testing.T) env {
+	e := setup(t)
+	e.set.Scopes = []string{"devices.read", "devices.control"}
+	e.asks.ch = make(chan agent.Approval, 4)
+	return e
+}
+
+func TestRiskyStepWaitsForTheOwner(t *testing.T) {
+	for _, allow := range []bool{true, false} {
+		e := riskyEnv(t)
+		e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+		ctx := t.Context()
+		c, _ := e.svc.Create(ctx, "Tap", agent.SourceChat, "", "pixel-1")
+		if _, err := e.svc.Send(ctx, c.ID, "tap it"); err != nil {
+			t.Fatal(err)
+		}
+		a := <-e.asks.ch
+		if len(e.dev.Log()) != 0 {
+			t.Fatal("the step ran before the owner answered")
+		}
+		if a.GrantKey != "agent:device_tap" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || !strings.Contains(a.Details, `"x":1`) {
+			t.Fatalf("%+v", a)
+		}
+		e.svc.Resolved("apr_other", true)
+		e.svc.Resolved(a.Ref, allow)
+		e.svc.Resolved(a.Ref, true)
+		_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
+		v, _ := e.svc.View(ctx, c.ID)
+		ran := len(e.dev.Log()) == 1
+		if ran != allow {
+			t.Fatalf("allow=%v ran=%v %v", allow, ran, e.dev.Log())
+		}
+		if !allow && !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
+			t.Fatal(viewText(v))
+		}
+	}
+}
+
+func viewText(v agent.ChatView) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func TestRiskyStepModes(t *testing.T) {
+	e := riskyEnv(t)
+	e.set.Ask = agent.AskNever
+	e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`), toolUse("tu_2", "devices_list", `{}`)}
+	_, v := run(t, e, "tap")
+	if len(e.dev.Log()) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
+		t.Fatalf("blocked mode ran or asked: %v %v", e.dev.Log(), e.asks.asked)
+	}
+	e.set.Ask = "something else"
+	e.model.turns = []agent.Response{toolUse("tu_3", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+	run(t, e, "tap")
+	if len(e.dev.Log()) != 0 {
+		t.Fatal("an unknown mode must block")
+	}
+	e.set.Ask = agent.AskPush
+	e.asks.ch = nil
+	e.asks.always = true
+	e.model.turns = []agent.Response{toolUse("tu_4", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+	run(t, e, "tap")
+	if len(e.dev.Log()) != 1 || len(e.asks.asked) != 1 {
+		t.Fatalf("a standing grant must let the step run: %v", e.dev.Log())
+	}
+	e.asks.always = false
+	e.asks.err = errors.New("inbox full")
+	e.model.turns = []agent.Response{toolUse("tu_5", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+	run(t, e, "tap")
+	if len(e.dev.Log()) != 1 {
+		t.Fatal("a failed approval request must not run the step")
+	}
+}
+
+func TestRiskyStepCancel(t *testing.T) {
+	e := riskyEnv(t)
+	e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+	ctx := t.Context()
+	c, _ := e.svc.Create(ctx, "Tap", agent.SourceChat, "", "")
+	_, _ = e.svc.Send(ctx, c.ID, "tap")
+	a := <-e.asks.ch
+	e.svc.Cancel(c.ID)
+	got, _ := e.svc.Wait(ctx, c.ID, 5*time.Second)
+	if got.Status != agent.StatusIdle || got.Error != "stopped" {
+		t.Fatalf("%+v", got)
+	}
+	e.svc.Resolved(a.Ref, true)
+	if len(e.dev.Log()) != 0 {
+		t.Fatal("a late approval ran a step of a stopped chat")
+	}
+}
+
+type fakeAnthropic struct {
+	mu     sync.Mutex
+	status int
+	keys   []string
+	bodies []string
+}
+
+func (f *fakeAnthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	b, _ := io.ReadAll(r.Body)
+	f.mu.Lock()
+	f.keys = append(f.keys, r.Header.Get("x-api-key"))
+	f.bodies = append(f.bodies, string(b))
+	status := f.status
+	f.mu.Unlock()
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, `{"model":"claude-sonnet-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"OK"}],"usage":{"input_tokens":12,"output_tokens":1}}`)
+}
+
+func TestConnectionTestThroughAnthropic(t *testing.T) {
+	e := bare(t, true)
+	fa := &fakeAnthropic{status: 200}
+	srv := httptest.NewServer(fa)
+	defer srv.Close()
+	ctx := t.Context()
+	c, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Local gateway", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", BaseURL: srv.URL, APIKey: "test-key-gateway"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.Test(ctx, c.ID)
+	if err != nil || !got.TestOK || got.TestedAt == 0 || got.TestError != "" {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if fa.keys[0] != "test-key-gateway" || !strings.Contains(fa.bodies[0], `"max_tokens":16`) || strings.Contains(fa.bodies[0], `"tools"`) {
+		t.Fatalf("%v %s", fa.keys, fa.bodies[0])
+	}
+	if n, _ := e.use.TokensToday(ctx); n != 13 {
+		t.Fatal("test tokens not recorded", n)
+	}
+	fa.status = http.StatusUnauthorized
+	got, err = e.svc.Test(ctx, c.ID)
+	if err != nil || got.TestOK || got.TestError != agent.ErrAuth.Error() {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if b, _ := json.Marshal(got); strings.Contains(string(b), "test-key-gateway") {
+		t.Fatal("the key reached the connection view")
+	}
+	if _, err := e.svc.Test(ctx, "conn_missing"); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestImportLegacy(t *testing.T) {
+	e := bare(t, false)
+	ctx := t.Context()
+	for k, v := range map[string]string{"agent.apiKey": "test-key-legacy", "agent.model": "claude-opus-5-5", "agent.baseUrl": "javascript:alert(1)", "agent.provider": "anthropic"} {
+		if err := e.q.PutSetting(ctx, db.PutSettingParams{Key: k, Value: v, UpdatedAt: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.svc.ImportLegacy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := e.svc.Connections(ctx)
+	if len(list) != 1 || !list[0].Default || list[0].Model != "claude-opus-5-5" || list[0].BaseURL != "" || !list[0].KeySet {
+		t.Fatalf("%+v", list)
+	}
+	for _, k := range []string{"agent.apiKey", "agent.model", "agent.baseUrl", "agent.provider"} {
+		if v, err := e.q.GetSetting(ctx, k); err == nil {
+			t.Fatalf("%s left behind: %q", k, v)
+		}
+	}
+	if err := e.svc.ImportLegacy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := e.svc.Connections(ctx); len(list) != 1 || e.keys.Len() != 1 {
+		t.Fatal("import is not idempotent")
+	}
+}
+
+func TestConnectionsAPI(t *testing.T) {
+	e := setup(t)
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	owner := e.api.Owner()
+	code, body := e.api.Do(http.MethodPost, "/api/v1/agent/connections", `{"name":"Second","provider":"anthropic","model":"claude-opus-5-5","apiKey":"test-key-api"}`)
+	if code != 200 || strings.Contains(body, "test-key-api") {
+		t.Fatal(code, body)
+	}
+	var c agent.ModelConnection
+	_ = json.Unmarshal([]byte(body), &c)
+	if code, body := e.api.Do(http.MethodGet, "/api/v1/agent/connections", ""); code != 200 || strings.Contains(body, "test-key") || !strings.Contains(body, c.ID) {
+		t.Fatal(code, body)
+	}
+	if code, body := e.api.Do(http.MethodPost, "/api/v1/agent/connections/"+c.ID+"/default", ""); code != 200 || !strings.Contains(body, `"default":true`) {
+		t.Fatal(code, body)
+	}
+	if code, body := e.api.Do(http.MethodPost, "/api/v1/agent/connections/"+c.ID+"/test", ""); code != 200 || !strings.Contains(body, `"testOk":true`) {
+		t.Fatal(code, body)
+	}
+	if code, _ := e.api.Do(http.MethodPost, "/api/v1/agent/connections", `{"name":"X","provider":"openai-compatible","model":"m","apiKey":"k"}`); code != 422 {
+		t.Fatal(code)
+	}
+	if code, body := e.api.Do(http.MethodGet, "/api/v1/agent/status", ""); code != 200 || !strings.Contains(body, `"approvalMinutes":10`) || !strings.Contains(body, `"connectionName":"Second"`) {
+		t.Fatal(code, body)
+	}
+	code, body = e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"title":"t","connection":"`+e.conn.ID+`","device":"pixel-1"}`)
+	if code != 200 || !strings.Contains(body, `"connection":"`+e.conn.ID+`"`) {
+		t.Fatal(code, body)
+	}
+	var chat agent.Chat
+	_ = json.Unmarshal([]byte(body), &chat)
+	if code, body := e.api.Do(http.MethodPatch, "/api/v1/agent/chats/"+chat.ID, `{"device":"","connection":"`+c.ID+`"}`); code != 200 || !strings.Contains(body, c.ID) || strings.Contains(body, "pixel-1") {
+		t.Fatal(code, body)
+	}
+	if code, _ := e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"title":"t","connection":"conn_missing"}`); code != 404 {
+		t.Fatal(code)
+	}
+	_, tok, _ := e.api.Auth.CreateAPIToken(t.Context(), "admin", []string{"settings.write", "agent.read", "agent.chat"})
+	e.api.Token = tok
+	for _, r := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/v1/agent/connections", `{"name":"Evil","provider":"anthropic","model":"m","apiKey":"k"}`},
+		{http.MethodPost, "/api/v1/agent/connections/" + e.conn.ID + "/default", ""},
+		{http.MethodPost, "/api/v1/agent/connections/" + c.ID + "/test", ""},
+		{http.MethodDelete, "/api/v1/agent/connections/" + c.ID, ""},
+	} {
+		if code, _ := e.api.Do(r.method, r.path, r.body); code != 403 {
+			t.Fatalf("a token reached %s %s: %d", r.method, r.path, code)
+		}
+	}
+	if code, _ := e.api.Do(http.MethodGet, "/api/v1/agent/connections", ""); code != 200 {
+		t.Fatal(code)
+	}
+	e.api.Token = owner
+	if code, _ := e.api.Do(http.MethodDelete, "/api/v1/agent/connections/"+c.ID, ""); code != 204 {
+		t.Fatal(code)
+	}
+}
+
+type privateKeys struct {
+	secrets.Store
+	put []secrets.Secret
+}
+
+func (p *privateKeys) Put(ctx context.Context, id string, sec secrets.Secret) (string, error) {
+	p.put = append(p.put, sec)
+	return p.Store.Put(ctx, id, sec)
+}
+
+func TestKeyIsPrivateAndStatusNeverReadsIt(t *testing.T) {
+	e := setup(t)
+	before := len(*e.got)
+	for range 3 {
+		if st := e.svc.Status(t.Context()); !st.Ready {
+			t.Fatalf("%+v", st)
+		}
+	}
+	if len(*e.got) != before {
+		t.Fatal("status polling opened the API key")
+	}
+	keys := &privateKeys{Store: memory.New()}
+	svc := agent.New(agent.Deps{Q: e.q, Secrets: keys, Now: time.Now, Settings: func(context.Context) agent.Settings { return *e.set }})
+	if _, err := svc.Connect(t.Context(), agent.NewConnection{Name: "Other", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "test-key"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(keys.put) != 1 || !keys.put[0].Private {
+		t.Fatal("skills and agents could read the model key")
+	}
+}

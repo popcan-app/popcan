@@ -1,18 +1,36 @@
+export interface FieldProblem {
+  location: string
+  message: string
+}
+
 export class ApiError extends Error {
   readonly status: number
+  readonly errors: readonly FieldProblem[]
   readonly body: unknown
-  constructor(status: number, message: string, body?: unknown) {
+  constructor(status: number, message: string, errors: readonly FieldProblem[] = [], body?: unknown) {
     super(message)
     this.status = status
+    this.errors = errors
     this.body = body
   }
+}
+
+function fieldProblems(raw: unknown): FieldProblem[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((e: unknown) => {
+    if (typeof e !== "object" || e === null) return []
+    const { location, message } = e as { location?: unknown; message?: unknown }
+    return [
+      { location: typeof location === "string" ? location : "", message: typeof message === "string" ? message : "" },
+    ]
+  })
 }
 
 export interface RequestOptions {
   signal?: AbortSignal
 }
 
-type Query = Record<string, string | number | boolean | null | undefined>
+type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 export async function request<T>(
   method: string,
@@ -24,7 +42,10 @@ export async function request<T>(
   let url = path
   if (query) {
     const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) qs.set(k, String(v))
+    for (const [k, v] of Object.entries(query)) {
+      if (typeof v === "object" && v !== null) for (const item of v) qs.append(k, item)
+      else if (v !== undefined && v !== null) qs.set(k, String(v))
+    }
     const s = qs.toString()
     if (s) url += `?${s}`
   }
@@ -39,14 +60,16 @@ export async function request<T>(
   })
   if (!res.ok) {
     let detail = res.statusText
-    let problem: { detail?: string } | null | undefined
+    let errors: FieldProblem[] = []
+    let body: { detail?: string; errors?: unknown } | null | undefined
     try {
-      problem = (await res.json()) as { detail?: string } | null
-      if (problem?.detail) detail = problem.detail
+      body = (await res.json()) as { detail?: string; errors?: unknown } | null
+      if (body?.detail) detail = body.detail
+      errors = fieldProblems(body?.errors)
     } catch {
       // the body was not JSON
     }
-    throw new ApiError(res.status, detail, problem)
+    throw new ApiError(res.status, detail, errors, body)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()

@@ -24,5 +24,8 @@ a connection that should leave through an exit to the server's egress listener, 
 - `Spec` prints and logs only its id and kind, never keys.
 - Only the main server runs exits; servers that joined it never receive exit specs or keys.
 
-The implementation (`exits/wireguard`, userspace WireGuard on a netstack tun) is planned in
-[docs/INTERNET-PLAN.md](../../docs/INTERNET-PLAN.md); a conformance suite (`exits/exitstest`) comes with it.
+The implementation is `exits/wireguard` (userspace WireGuard on a netstack tun); `exits/exitstest` is the conformance
+suite and `exits/fake` the fake for other packages' tests.
+
+`ReasonDenied` (`exit-denied`) is the egress refusal for an exit the device may not use. Unlike `exit-unknown` and
+`exit-down` it never allows a direct fallback.

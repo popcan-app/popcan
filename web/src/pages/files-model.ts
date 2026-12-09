@@ -1,4 +1,11 @@
-import { fileExtension, fileKindOf, type BreadcrumbSegment, type FileEntry, type StorageSelection } from "@popcan/ui"
+import {
+  fileExtension,
+  fileKindOf,
+  type BreadcrumbSegment,
+  type FileEntry,
+  type StorageFolder,
+  type StorageSelection,
+} from "@popcan/ui"
 import type { FilesEntry } from "../api/api.gen"
 
 export const TEXT_PREVIEW_BYTES = 256 * 1024
@@ -91,4 +98,64 @@ export function filesHref(device: string, path: string): string {
 
 export function decodeText(buf: ArrayBuffer): string {
   return new TextDecoder("utf-8", { fatal: false }).decode(buf)
+}
+
+export const SHARED_ID = "shared"
+export const THUMB_MAX_BYTES = 32 * 1024 * 1024
+export const THUMB_SIDE = 256
+
+export function thumbnailUrl(volume: string, path: string, modifiedAt = 0): string {
+  const q = new URLSearchParams({ path, side: String(THUMB_SIDE), v: String(modifiedAt) })
+  return `/api/v1/devices/${encodeURIComponent(volume)}/files/thumbnail?${q}`
+}
+
+export function archiveUrl(volume: string, paths: readonly string[], name: string): string {
+  const q = new URLSearchParams()
+  for (const p of paths) q.append("path", p)
+  q.set("name", name.slice(0, 200))
+  return `/api/v1/devices/${encodeURIComponent(volume)}/files/archive?${q}`
+}
+
+export function withThumbnails(volume: string, entries: readonly FileEntry[]): FileEntry[] {
+  return entries.map((e) =>
+    e.kind === "image" && imageType(e.name) && (e.size ?? 0) > 0 && (e.size ?? 0) <= THUMB_MAX_BYTES
+      ? { ...e, thumbnailSrc: thumbnailUrl(volume, e.id, e.modifiedAt ?? 0) }
+      : e,
+  )
+}
+
+export function bulkDownload(
+  ids: readonly string[],
+  entries: readonly FileEntry[],
+): { kind: "files"; ids: string[] } | { kind: "archive"; ids: string[] } {
+  const chosen = entries.filter((e) => ids.includes(e.id))
+  const [first] = chosen
+  if (first && chosen.length === 1 && first.kind !== "folder") return { kind: "files", ids: [first.id] }
+  return { kind: "archive", ids: chosen.map((e) => e.id) }
+}
+
+export function mergeFolders(top: readonly StorageFolder[], extra: readonly string[]): StorageFolder[] {
+  const seen = new Set(top.map((f) => f.id))
+  const out = [...top]
+  for (const p of extra.toSorted((a, b) => a.localeCompare(b))) {
+    if (seen.has(p) || p === "/") continue
+    seen.add(p)
+    out.push({ id: p, name: p.slice(1) })
+  }
+  return out.toSorted((a, b) => a.id.localeCompare(b.id))
+}
+
+export function folderChain(path: string): string[] {
+  const parts = path.split("/").filter(Boolean)
+  return parts.map((_, i) => `/${parts.slice(0, i + 1).join("/")}`)
+}
+
+export function gigabytes(bytes: number): string {
+  const gb = bytes / 1024 ** 3
+  return gb >= 10 ? String(Math.round(gb)) : String(Math.round(gb * 10) / 10)
+}
+
+export function installTarget(volume: string, live: readonly { id: string; name: string }[]) {
+  if (volume === SHARED_ID) return live[0]
+  return live.find((d) => d.id === volume)
 }

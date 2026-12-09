@@ -58,6 +58,7 @@ import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { AppSizeBreakdown, PermissionsGroup, SpecialAccessGroup } from "./app-settings"
+import { AppTrafficRow } from "./internet/app-traffic-row"
 import { kitProps } from "../i18n/kit.gen"
 
 type ContactsMode = DeviceAppContactsInput["mode"]
@@ -268,6 +269,7 @@ function Extras({ entry, device }: { entry: Entry; device: Device | undefined })
           {t("apps.extras.stash.open")}
         </Button>
       </SettingsRow>
+      <AppTrafficRow device={entry.device} package={entry.pkg} appName={entry.name} />
       <SettingsRow label={t("apps.extras.agents.label")} description={t("apps.extras.agents.description")}>
         <Switch
           aria-label={t("apps.extras.agents.switchLabel", { name: entry.name })}

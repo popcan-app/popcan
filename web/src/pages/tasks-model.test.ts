@@ -1,7 +1,17 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
-import type { SkillRun } from "../api/api.gen"
-import { fromCron, parseParams, runOfSkill, taskStatus, took } from "./tasks-model"
+import type { SkillRun, UsageRow } from "../api/api.gen"
+import {
+  budgetOf,
+  describeSchedule,
+  fromCron,
+  parseParams,
+  runOfSkill,
+  scheduleOf,
+  taskStatus,
+  took,
+  zoneLabel,
+} from "./tasks-model"
 
 test("fromCron recognises the shapes the editor writes", () => {
   const cases: [string, ReturnType<typeof fromCron>][] = [
@@ -19,9 +29,89 @@ test("fromCron recognises the shapes the editor writes", () => {
 })
 
 test("fromCron round-trips through toCron", () => {
-  for (const expr of ["*/5 * * * *", "0 */3 * * *", "15 7 * * *", "0 18 * * 0,6"]) {
+  for (const expr of [
+    "*/5 * * * *",
+    "0 */3 * * *",
+    "15 7 * * *",
+    "0 18 * * 0,6",
+    "0 8-20/2 * * *",
+    "30 9-17 * * 1,2,3,4,5",
+    "*/15 8-19 * * *",
+    "0 6/6 * * *",
+    "0 9,17 * * *",
+  ]) {
     expect(toCron(fromCron(expr))).toBe(expr)
   }
+})
+
+test("fromCron reads windowed intervals", () => {
+  const all = [0, 1, 2, 3, 4, 5, 6]
+  const cases: [string, ReturnType<typeof fromCron>][] = [
+    ["0 8-20/2 * * *", { kind: "interval", every: 2, unit: "hours", window: { from: 480, to: 1200, days: all } }],
+    ["0 8-21/2 * * *", { kind: "interval", every: 2, unit: "hours", window: { from: 480, to: 1200, days: all } }],
+    ["*/15 8-19 * * 1", { kind: "interval", every: 15, unit: "minutes", window: { from: 480, to: 1185, days: [1] } }],
+    ["*/7 8-19 * * *", { kind: "cron", expression: "*/7 8-19 * * *" }],
+    ["0 20-8 * * *", { kind: "cron", expression: "0 20-8 * * *" }],
+    ["0 8,9,11 * * *", { kind: "cron", expression: "0 8,9,11 * * *" }],
+    ["0 8-20/0 * * *", { kind: "cron", expression: "0 8-20/0 * * *" }],
+    ["0 99-100 * * *", { kind: "cron", expression: "0 99-100 * * *" }],
+    ["0 8-20 * * 9", { kind: "cron", expression: "0 8-20 * * 9" }],
+  ]
+  for (const [expr, want] of cases) expect(fromCron(expr)).toEqual(want)
+})
+
+test("fromCron stays linear on hostile input", () => {
+  const long = `0 ${"1,".repeat(5000)}1 * * *`
+  const started = performance.now()
+  expect(fromCron(long).kind).toBe("cron")
+  expect(fromCron("\u202e0 9 * * *").kind).toBe("cron")
+  expect(performance.now() - started).toBeLessThan(500)
+})
+
+test("describeSchedule says the schedule in words", () => {
+  const cases: [Parameters<typeof describeSchedule>[0], string][] = [
+    [{ kind: "daily", at: 8 * 60 }, "Every day at 08:00"],
+    [{ kind: "weekly", days: [1], at: 9 * 60 }, "Mon at 09:00"],
+    [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], at: 60 }, "Every day at 01:00"],
+    [{ kind: "interval", every: 1, unit: "hours" }, "Every hour"],
+    [{ kind: "interval", every: 15, unit: "minutes" }, "Every 15 minutes"],
+    [
+      {
+        kind: "interval",
+        every: 2,
+        unit: "hours",
+        window: { from: 480, to: 1200, days: [0, 1, 2, 3, 4, 5, 6] },
+      },
+      "Every 2 hours, 08:00–20:00",
+    ],
+    [
+      { kind: "interval", every: 2, unit: "hours", window: { from: 480, to: 1200, days: [6, 0] } },
+      "Every 2 hours, 08:00–20:00, Sat, Sun",
+    ],
+    [{ kind: "event", event: "apk-installed" }, "When a new APK is installed"],
+    [{ kind: "event", event: "<b>unknown</b>" }, "<b>unknown</b>"],
+    [{ kind: "cron", expression: "0 9 1 * *" }, "0 9 1 * *"],
+  ]
+  for (const [s, want] of cases) expect(describeSchedule(s)).toBe(want)
+})
+
+test("scheduleOf prefers the event, then the cron", () => {
+  expect(scheduleOf({ event: "device-started", cron: "0 9 * * *" })).toEqual({ kind: "event", event: "device-started" })
+  expect(scheduleOf({ cron: "30 8 * * *" })).toEqual({ kind: "daily", at: 510 })
+  expect(scheduleOf({})).toEqual({ kind: "daily", at: 540 })
+})
+
+test("zoneLabel names the server zone and its offset", () => {
+  const cases: [Parameters<typeof zoneLabel>[0], string | undefined][] = [
+    [undefined, undefined],
+    [{ name: "UTC", offsetMinutes: 0 }, "UTC"],
+    [{ name: "Local", offsetMinutes: 60 }, "UTC+1"],
+    [{ name: "Europe/Berlin", offsetMinutes: 60 }, "Europe/Berlin · UTC+1"],
+    [{ name: "Asia/Kolkata", offsetMinutes: 330 }, "Asia/Kolkata · UTC+5:30"],
+    [{ name: "America/St_Johns", offsetMinutes: -150 }, "America/St_Johns · UTC−2:30"],
+    [{ name: "", offsetMinutes: -300 }, "UTC−5"],
+  ]
+  for (const [z, want] of cases) expect(zoneLabel(z)).toBe(want)
 })
 
 test("unknown statuses are dropped", () => {
@@ -58,4 +148,34 @@ test("params must be a JSON object", () => {
   expect(parseParams("")).toEqual({ ok: true, value: undefined })
   expect(parseParams('{"a":1}')).toEqual({ ok: true, value: { a: 1 } })
   for (const bad of ["[1]", "null", "3", "{", "x".repeat(9000)]) expect(parseParams(bad).ok).toBe(false)
+})
+
+const row = (kind: UsageRow["kind"], subject: string, cost: number, input: number, output: number): UsageRow => ({
+  kind,
+  subject,
+  cost,
+  input,
+  output,
+  cached: 0,
+  failed: 0,
+  requests: 1,
+  saved: 0,
+  seconds: 0,
+  written: 0,
+})
+
+test("budgetOf sums the task's rows and clamps bad numbers", () => {
+  expect(budgetOf(undefined, "t1")).toBeUndefined()
+  const report = {
+    rows: [
+      row("task", "t1", 420_000, 1000, 200),
+      row("task", "t1", 10_000, 10, 5),
+      row("task", "t2", 999_000, 1, 1),
+      row("chat", "t1", 999_000, 1, 1),
+      row("task", "t1", -5, -100, -100),
+    ],
+    tokensToday: 1500,
+    dailyBudget: -1,
+  }
+  expect(budgetOf(report, "t1")).toEqual({ taskCost: 430_000, taskTokens: 1215, tokensToday: 1500, dailyBudget: 0 })
 })

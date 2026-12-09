@@ -125,6 +125,8 @@
   "remote.pushed": "Last pushed {time}",
   "remote.error.rejected": "The remote branch has commits this server does not have. Popcan never force-pushes, so pick another branch or clean up the remote.",
   "remote.error.hostKeyChanged": "The host key differs from the trusted one. Someone may be in the way; forget the old key only if you expected the change.",
+  "remote.error.changed": "The mirror was changed during the push. Push again.",
+  "remote.error.running": "Another push is still running.",
   "remote.error.auth": "The remote refused the deploy key. Add the public key there with write access.",
   "remote.error.notFound": "The remote repository was not found. Check the address and that the deploy key may see it.",
   "remote.error.timeout": "The push took too long. Try again.",

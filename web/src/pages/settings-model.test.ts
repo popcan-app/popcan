@@ -6,11 +6,15 @@ import {
   cleanupKind,
   expiryDays,
   formatHosts,
+  hookProblem,
   parseHosts,
   splitTokens,
   storageParts,
   timeZones,
+  toggleEvent,
   usedPercent,
+  WEBHOOK_EVENTS,
+  webhookTone,
 } from "./settings-model"
 
 const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
@@ -78,4 +82,23 @@ test("hosts list parses, dedupes, caps and refuses hostile input", () => {
 test("time zones keep the current value", () => {
   expect(timeZones("Mars/Base", ["UTC"])).toEqual(["Mars/Base", "UTC"])
   expect(timeZones("", ["UTC"])).toEqual(["UTC"])
+})
+
+test("webhook forms need a name, a plain http address and an event", () => {
+  const all = [...WEBHOOK_EVENTS]
+  expect(hookProblem("Chat", "https://hooks.example.com/x?t=1", all, false)).toBeUndefined()
+  expect(hookProblem("Chat", "", all, true)).toBeUndefined()
+  expect(hookProblem(" ", "https://example.com", all, false)).toBe("name")
+  for (const url of ["", "javascript:alert(1)", "https://u:p@example.com", "https://example.com/#x", "nope"])
+    expect(hookProblem("Chat", url, all, false)).toBe("url")
+  expect(hookProblem("Chat", "https://example.com", [], false)).toBe("events")
+})
+
+test("webhook events keep their order and the tone follows failures", () => {
+  expect(toggleEvent(["backup.failed"], "task.failed", true)).toEqual(["task.failed", "backup.failed"])
+  expect(toggleEvent(["backup.failed"], "backup.failed", false)).toEqual([])
+  const w = { id: "h", name: "Chat", host: "example.com", events: [], enabled: true, failures: 0, pending: 0 }
+  expect(webhookTone(w)).toBe("ok")
+  expect(webhookTone({ ...w, failures: 2 })).toBe("warn")
+  expect(webhookTone({ ...w, enabled: false, failures: 2 })).toBe("neutral")
 })

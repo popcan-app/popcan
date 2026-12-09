@@ -54,17 +54,35 @@ export type AdminToken = {
 }
 
 export type AgentChatCreateRequest = {
+  connection?: string
   device?: string
   text?: string
   title?: string
 }
 
+export type AgentChatUpdateRequest = {
+  connection: string
+  device: string
+}
+
+export type AgentConnectionCreateRequest = {
+  apiKey: string
+  baseUrl?: string
+  model: string
+  name: string
+  provider: "anthropic"
+}
+
 export type AgentStatus = {
+  approvalMinutes: number
+  connection?: string
+  connectionName?: string
+  connections: number
   consent: boolean
   dailyBudget: number
   enabled: boolean
-  keySet: boolean
   model: string
+  popcanRules: string
   problem?: string
   provider: string
   ready: boolean
@@ -164,20 +182,33 @@ export type AuditPage = {
 
 export type BackupDeviceSnapshot = {
   device: string
+  name?: string
   ref: string
   size: number
 }
 
 export type BackupItem = {
   created: number
+  /** Set for a backup of one device; its snapshot is the only part */
+  device?: string
   devices: BackupDeviceSnapshot[]
+  encrypted: boolean
   error?: string
   finished?: number
   id: string
+  keyId?: string
+  /** What the backup was taken for: image, or app:<package> */
+  label?: string
   parts: string[]
+  pinned: boolean
   size: number
   status: "running" | "done" | "failed"
-  trigger: "manual" | "schedule"
+  trigger: "manual" | "schedule" | "before-update"
+}
+
+export type BackupKeyCreated = {
+  keyId: string
+  recoveryKey: string
 }
 
 export type BackupListResult = {
@@ -186,22 +217,39 @@ export type BackupListResult = {
 }
 
 export type BackupRestore = {
+  device?: string
   devicesSkipped: boolean
+  error?: "failed" | "damaged" | "key"
+  finished?: number
   id: string
   needsRestart: boolean
+}
+
+export type BackupRestoreState = {
+  device?: string
+  id: string
+  /** Percent of the archive read; absent while a device copy runs */
+  progress?: number
 }
 
 export type BackupStatus = {
   bytes: number
   count: number
   devicesReady: boolean
+  encryptKeyId?: string
   keep: number
   last?: BackupItem
+  lastRestore?: BackupRestore
   next?: number
   pendingRestore?: string
+  restoring?: BackupRestoreState
   running: boolean
   schedule: string
   scheduleValid: boolean
+}
+
+export type BackupsPinRequest = {
+  pinned: boolean
 }
 
 export type Block = {
@@ -251,11 +299,13 @@ export type CalendarEventItem = {
   allDay: boolean
   calendar: string
   device?: string
+  deviceName?: string
   end: number
   eventId: string
   id: string
   location?: string
   note?: string
+  onDevice: boolean
   rrule?: string
   source: "local" | "import" | "device"
   start: number
@@ -288,6 +338,7 @@ export type CalendarRange = {
 export type CalendarSource = {
   count: number
   device?: string
+  deviceName?: string
   id: string
   name: string
   source: string
@@ -307,6 +358,7 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  connection?: string
   createdAt: number
   device?: string
   error?: string
@@ -561,6 +613,38 @@ export type CreatedTokenOut = {
   expires?: number
   id: string
   token: string
+}
+
+export type CreatedWebhook = {
+  /** Signing key, returned once */
+  key: string
+  webhook: Webhook
+}
+
+export type DDNSAddress = {
+  address: string
+  reason?: "unreachable" | "misconfigured" | "wrong-answer" | "lease-expired" | "replaced" | "budget" | "hold" | "takedown" | "mode"
+  state: "pending" | "published" | "withdrawn"
+}
+
+export type DDNSStatus = {
+  addresses: DDNSAddress[]
+  certError?: "directory" | "dns" | "storage" | "unreachable" | "refused"
+  certNotAfter?: number
+  certTriedAt?: number
+  host?: string
+  identity: boolean
+  lastError?: "busy" | "frozen" | "refused" | "replay" | "address" | "document" | "unreachable" | "failed"
+  lastErrorTime?: number
+  listenFailed: boolean
+  listening: boolean
+  mode: "off" | "cert" | "ddns"
+  name?: string
+  names: string[]
+  on: boolean
+  sentAt?: number
+  state?: "active" | "pending" | "held" | "parked"
+  waiting?: string
 }
 
 export type DNSBlocks = {
@@ -841,9 +925,11 @@ export type DeviceNotification = {
   category?: string
   clearable?: boolean
   color?: string
+  conversationTitle?: string
   hasContentIntent?: boolean
   id: number
   key: string
+  messages?: DeviceNotificationMessage[]
   ongoing?: boolean
   package: string
   postTime: number
@@ -862,6 +948,12 @@ export type DeviceNotificationInput = {
   freeForm?: boolean
   key: string
   label?: string
+}
+
+export type DeviceNotificationMessage = {
+  sender?: string
+  text?: string
+  time?: number
 }
 
 export type DevicePackage = {
@@ -1197,7 +1289,24 @@ export type FilesInfo = {
   type: "file" | "dir" | "link" | "other"
 }
 
+export type FilesInstallRequest = {
+  path: string
+  /** Device to upload the APK to; empty means the device the file is on */
+  toDevice?: string
+}
+
+export type FilesInstallUpload = {
+  device: string
+  size: number
+  /** Upload id to pass to devices-packages-install */
+  upload: string
+}
+
 export type FilesListing = {
+  /** The device is not running; this is the last listing the server saw */
+  cached?: boolean
+  /** When the cached listing was taken, milliseconds since the epoch */
+  cachedAt?: number
   entries: FilesEntry[]
   path: string
   /** Entries left out because their names are unsafe or the folder is restricted */
@@ -1242,6 +1351,14 @@ export type FilesUploaded = {
   path: string
   sha256: string
   size: number
+}
+
+export type FilesUsage = {
+  /** False when the volume cannot tell its usage */
+  known: boolean
+  /** 0 when unknown */
+  total: number
+  used: number
 }
 
 export type Flow = {
@@ -1554,6 +1671,11 @@ export type Lease = {
 export type Line = {
   level: string
   text: string
+}
+
+export type LinkDdnsNameRequest = {
+  name: string
+  voucher: string
 }
 
 export type LinkIdMergeRequest = {
@@ -1973,6 +2095,20 @@ export type Meta = {
   version?: string
 }
 
+export type ModelConnection = {
+  baseUrl?: string
+  createdAt: number
+  default: boolean
+  id: string
+  keySet: boolean
+  model: string
+  name: string
+  provider: "anthropic"
+  testError?: string
+  testOk: boolean
+  testedAt?: number
+}
+
 export type NetAppExitPutRequest = {
   exit: string
 }
@@ -2279,6 +2415,13 @@ export type Resolver = {
 export type Resources = {
   cpuMillis: number
   memoryMiB: number
+}
+
+export type RestoreRequest = {
+  /** Restore only this device's snapshot from the backup */
+  device?: string
+  /** Needed to restore an encrypted backup */
+  recoveryKey?: string
 }
 
 export type Result = {
@@ -3147,6 +3290,32 @@ export type WalletTx = {
   what: string
 }
 
+export type Webhook = {
+  enabled: boolean
+  events: string[]
+  /** Deliveries given up in the last 7 days */
+  failures: number
+  /** Host of the address; the address itself is never returned */
+  host: string
+  id: string
+  lastOk?: number
+  name: string
+  pending: number
+}
+
+export type WebhookInput = {
+  enabled: boolean
+  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  name: string
+  /** http or https address; empty on an update keeps the current one */
+  url?: string
+}
+
+export type WebhookTest = {
+  error?: string
+  ok: boolean
+}
+
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   blocks: Block[]
@@ -3168,6 +3337,11 @@ export type Window = {
   lease: string
   package: string
   until: string
+}
+
+export type Zone = {
+  name: string
+  offsetMinutes: number
 }
 
 /** Stop a running chat */
@@ -3195,9 +3369,39 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
+/** Pick the device and the model connection of an idle chat */
+export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
+  return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Chats with the built-in agent, newest first */
 export function agentChats(params: { limit?: number } = {}, options?: RequestOptions): Promise<Chat[]> {
   return request<Chat[]>("GET", `/api/v1/agent/chats`, { "limit": params.limit }, undefined, options)
+}
+
+/** Connect a model; the API key goes to Stash (owner only) */
+export function agentConnectionCreate(body: AgentConnectionCreateRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections`, undefined, body, options)
+}
+
+/** Make a connection the default for chats and AI tasks (owner only) */
+export function agentConnectionDefault(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/default`, undefined, undefined, options)
+}
+
+/** Disconnect a model and delete its key from Stash (owner only) */
+export function agentConnectionDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Send a fixed one-line prompt through a connection and record the result (owner only) */
+export function agentConnectionTest(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Model connections of the built-in agent, oldest first; API keys are never returned */
+export function agentConnections(options?: RequestOptions): Promise<ModelConnection[]> {
+  return request<ModelConnection[]>("GET", `/api/v1/agent/connections`, undefined, undefined, options)
 }
 
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */
@@ -3350,14 +3554,29 @@ export function backupsGet(params: { id: string }, options?: RequestOptions): Pr
   return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently) */
+export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeyCreated> {
+  return request<BackupKeyCreated>("POST", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
+/** Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently) */
+export function backupsKeyDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
 /** List backups, newest first */
 export function backupsList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
   return request<BackupListResult>("GET", `/api/v1/backups`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
-/** Stage a restore; it finishes when Popcan restarts (owner session signed in recently) */
-export function backupsRestore(params: { id: string }, options?: RequestOptions): Promise<BackupRestore> {
-  return request<BackupRestore>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, undefined, options)
+/** Pin or unpin a backup; pinned backups are never pruned or deleted */
+export function backupsPin(params: { id: string }, body: BackupsPinRequest, options?: RequestOptions): Promise<BackupItem> {
+  return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
+}
+
+/** Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
+export function backupsRestore(params: { id: string }, body: RestoreRequest, options?: RequestOptions): Promise<BackupRestoreState> {
+  return request<BackupRestoreState>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, body, options)
 }
 
 /** Cancel a staged restore */
@@ -3393,6 +3612,11 @@ export function calendarGet(params: { id: string }, options?: RequestOptions): P
 /** Import an iCalendar file */
 export function calendarImport(body: CalendarImportRequest, options?: RequestOptions): Promise<CalendarImportResult> {
   return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
+}
+
+/** Open a device event in the device's calendar app on its main screen */
+export function calendarOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calendar/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
 }
 
 /** Events and expanded occurrences overlapping a window (at most 400 days) */
@@ -3805,6 +4029,11 @@ export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest
   return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Download files and folders as one ZIP archive */
+export function filesArchive(params: { id: string; path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
+}
+
 /** Delete a file, an empty folder, or a tree with recursive */
 export function filesDelete(params: { id: string; path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
   return request<FilesDeleteResponse>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
@@ -3813,6 +4042,11 @@ export function filesDelete(params: { id: string; path: string; recursive?: bool
 /** Download a file as an attachment */
 export function filesDownload(params: { id: string; path: string; size?: number }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "size": params.size }, undefined, options)
+}
+
+/** Upload an APK from this volume to a device for devices-packages-install */
+export function filesInstall(params: { id: string }, body: FilesInstallRequest, options?: RequestOptions): Promise<FilesInstallUpload> {
+  return request<FilesInstallUpload>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/install`, undefined, body, options)
 }
 
 /** List a folder of the device's shared storage */
@@ -3840,6 +4074,11 @@ export function filesStat(params: { id: string; path: string }, options?: Reques
   return request<FilesInfo>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/stat`, { "path": params.path }, undefined, options)
 }
 
+/** A small JPEG of a picture, made on the server */
+export function filesThumbnail(params: { id: string; path: string; side?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/thumbnail`, { "path": params.path, "side": params.side }, undefined, options)
+}
+
 /** Copy or move files and folders to a folder on this or another device */
 export function filesTransfer(params: { id: string }, body: FilesTransferRequest, options?: RequestOptions): Promise<FilesTransferResult> {
   return request<FilesTransferResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/transfer`, undefined, body, options)
@@ -3848,6 +4087,11 @@ export function filesTransfer(params: { id: string }, body: FilesTransferRequest
 /** Upload a file; the body is the raw bytes and Content-Length is required */
 export function filesUpload(params: { id: string; path: string; overwrite?: boolean }, options?: RequestOptions): Promise<FilesUploaded> {
   return request<FilesUploaded>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "overwrite": params.overwrite }, undefined, options)
+}
+
+/** How much of the volume's storage is used */
+export function filesUsage(params: { id: string }, options?: RequestOptions): Promise<FilesUsage> {
+  return request<FilesUsage>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/usage`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */
@@ -3978,6 +4222,21 @@ export function linkAchievements(params: { locale?: string } = {}, options?: Req
 /** An image the signed bundle references (news image, achievement preview, provider logo) */
 export function linkAsset(params: { sha256: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/link/assets/${encodeURIComponent(String(params.sha256))}`, undefined, undefined, options)
+}
+
+/** Ask popcan.app for a chosen name with a voucher */
+export function linkDdnsName(body: LinkDdnsNameRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/ddns/name`, undefined, body, options)
+}
+
+/** Check the name, its addresses and its certificate again now */
+export function linkDdnsRefresh(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/ddns/refresh`, undefined, undefined, options)
+}
+
+/** This server's name under cans.page, its addresses and certificate */
+export function linkDdnsStatus(options?: RequestOptions): Promise<DDNSStatus> {
+  return request<DDNSStatus>("GET", `/api/v1/link/ddns`, undefined, undefined, options)
 }
 
 /** Hosting providers and plans from popcan.app */
@@ -4760,6 +5019,11 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
   return request<Task>("PUT", `/api/v1/tasks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** The time zone schedules run in and its current offset */
+export function tasksZone(options?: RequestOptions): Promise<Zone> {
+  return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<CreatedTokenOut> {
   return request<CreatedTokenOut>("POST", `/api/v1/tokens`, undefined, body, options)
@@ -4903,6 +5167,31 @@ export function walletTxList(params: { id: string; limit?: number }, options?: R
 /** Change an item */
 export function walletUpdate(params: { id: string }, body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
   return request<WalletItem>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Add a webhook; the signing key is returned once (owner only) */
+export function webhooksCreate(body: WebhookInput, options?: RequestOptions): Promise<CreatedWebhook> {
+  return request<CreatedWebhook>("POST", `/api/v1/webhooks`, undefined, body, options)
+}
+
+/** Delete a webhook and what it still had to send (owner only) */
+export function webhooksDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Outgoing webhooks without their addresses (owner only) */
+export function webhooksList(options?: RequestOptions): Promise<Webhook[]> {
+  return request<Webhook[]>("GET", `/api/v1/webhooks`, undefined, undefined, options)
+}
+
+/** Send a test event now (owner only) */
+export function webhooksTest(params: { id: string }, options?: RequestOptions): Promise<WebhookTest> {
+  return request<WebhookTest>("POST", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Change a webhook (owner only) */
+export function webhooksUpdate(params: { id: string }, body: WebhookInput, options?: RequestOptions): Promise<Webhook> {
+  return request<Webhook>("PUT", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Remove a widget */

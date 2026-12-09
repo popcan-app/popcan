@@ -82,17 +82,37 @@ func TestForget(t *testing.T) {
 	if s.Get(ctx, "server.name") != "Popcan" {
 		t.Fatal("cache kept after Forget")
 	}
-	if keys := s.SecretKeys(); len(keys) == 0 || !slices.Contains(keys, "agent.apiKey") {
+	withSecret := New(st.Q, time.Now, append(slices.Clone(Builtin), Def{Key: "test.secret", Kind: String, Secret: true}))
+	if keys := withSecret.SecretKeys(); !slices.Equal(keys, []string{"test.secret"}) {
 		t.Fatalf("secret keys %v", keys)
 	}
 }
 
 func TestProtectionsAreOwnerOnly(t *testing.T) {
-	keys := []string{"mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages"}
+	keys := []string{"agent.rules", "agent.askRisky", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages"}
 	for _, k := range keys {
 		i := slices.IndexFunc(Builtin, func(d Def) bool { return d.Key == k })
 		if i < 0 || !Builtin[i].Owner {
 			t.Errorf("%s can be changed by an API token", k)
 		}
+	}
+}
+
+func TestFailedReadIsNotRemembered(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := New(st.Q, time.Now, Builtin).Set(ctx, "link.enabled", "false"); err != nil {
+		t.Fatal(err)
+	}
+	s := New(st.Q, time.Now, Builtin)
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	_ = s.Get(gone, "link.enabled")
+	if s.Bool(ctx, "link.enabled") {
+		t.Fatal("a cancelled read switched the link back on")
 	}
 }

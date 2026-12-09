@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/codes"
@@ -27,7 +27,7 @@ type bridge struct {
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, watched: map[string]bool{}, seen: map[string][32]byte{}}
 	a.Surfaces.Inbox.SetDevices(notifyActions{a.Fleet})
-	a.Surfaces.Backups.SetDevices(snapshots{a.Fleet})
+	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
 	_ = ctx
 }
@@ -52,8 +52,8 @@ func (b *bridge) ensure(ctx context.Context, d fleet.Device) {
 			if ev.Name != "notification.posted" {
 				continue
 			}
-			var n deviceapi.Notification
-			if json.Unmarshal(ev.Data, &n) != nil || n.Ongoing || n.Key == "" {
+			n, err := deviceapi.DecodeNotification(ev.Data)
+			if err != nil || n.Ongoing {
 				continue
 			}
 			b.post(ctx, d, n)
@@ -72,7 +72,13 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 	if body == "" {
 		body = n.Text
 	}
-	sum := sha256.Sum256([]byte(n.Title + "\x00" + body))
+	h := sha256.New()
+	h.Write([]byte(n.Title + "\x00" + body))
+	for _, m := range n.Messages {
+		h.Write([]byte("\x00" + m.Sender + "\x00" + m.Text))
+	}
+	var sum [32]byte
+	h.Sum(sum[:0])
 	k := d.ID + "\x00" + n.Key
 	b.mu.Lock()
 	if b.seen[k] == sum {
@@ -88,6 +94,9 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 		return
 	}
 	in := inbox.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
+	for _, m := range n.Messages {
+		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: m.Sender, Text: m.Text})
+	}
 	for _, a := range n.Actions {
 		if len(a.Inputs) > 0 {
 			in.Reply = true
@@ -141,7 +150,22 @@ func (n notifyActions) Act(ctx context.Context, deviceID, key, action string) er
 	})
 }
 
-type snapshots struct{ m *fleet.Manager }
+type snapshotFleet interface {
+	List(ctx context.Context) ([]fleet.Device, error)
+	Get(ctx context.Context, id string) (fleet.Device, error)
+	Stop(ctx context.Context, id string) error
+	Start(ctx context.Context, id string) error
+	CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error)
+	RestoreSnapshot(ctx context.Context, id, snap string) error
+	DeleteSnapshot(ctx context.Context, id, snap string) error
+}
+
+type snapshots struct {
+	m     snapshotFleet
+	ready time.Duration
+}
+
+const snapshotReadyWait = 3 * time.Minute
 
 func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, error) {
 	list, err := s.m.List(ctx)
@@ -157,15 +181,75 @@ func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.Back
 		if err != nil {
 			continue
 		}
-		out = append(out, backup.BackupDeviceSnapshot{Device: d.ID, Ref: snap.ID})
+		out = append(out, backup.BackupDeviceSnapshot{Device: d.ID, Name: d.Name, Ref: snap.ID})
 	}
 	return out, nil
+}
+
+func (s snapshots) stopped(ctx context.Context, id string, f func() error) error {
+	d, err := s.m.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	wasRunning := d.State == devices.Running || d.State == devices.Starting || d.Desired == "running"
+	if wasRunning {
+		if err := s.m.Stop(ctx, id); err != nil {
+			return err
+		}
+	}
+	err = f()
+	if wasRunning {
+		bg := context.WithoutCancel(ctx)
+		if serr := s.m.Start(bg, id); serr != nil {
+			return errors.Join(err, serr)
+		}
+		err = errors.Join(err, s.connected(ctx, id))
+	}
+	return err
+}
+
+func (s snapshots) connected(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, s.ready)
+	defer cancel()
+	t := time.NewTicker(500 * time.Millisecond)
+	defer t.Stop()
+	for {
+		if d, err := s.m.Get(ctx, id); err == nil && d.Connected && d.Ready && d.State == devices.Running {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fleet.ErrNotRunning
+		case <-t.C:
+		}
+	}
+}
+
+func (s snapshots) SnapshotDevice(ctx context.Context, device, backupID string) (backup.BackupDeviceSnapshot, error) {
+	var out backup.BackupDeviceSnapshot
+	err := s.stopped(ctx, device, func() error {
+		d, err := s.m.Get(ctx, device)
+		if err != nil {
+			return err
+		}
+		snap, err := s.m.CreateSnapshot(ctx, device, "backup-"+backupID)
+		if err != nil {
+			return err
+		}
+		out = backup.BackupDeviceSnapshot{Device: device, Name: d.Name, Ref: snap.ID}
+		return nil
+	})
+	if err != nil && out.Ref != "" {
+		_ = s.m.DeleteSnapshot(context.WithoutCancel(ctx), device, out.Ref)
+		return backup.BackupDeviceSnapshot{}, err
+	}
+	return out, err
 }
 
 func (s snapshots) Restore(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
 	var errs []error
 	for _, x := range snaps {
-		errs = append(errs, s.m.RestoreSnapshot(ctx, x.Device, x.Ref))
+		errs = append(errs, s.stopped(ctx, x.Device, func() error { return s.m.RestoreSnapshot(ctx, x.Device, x.Ref) }))
 	}
 	return errors.Join(errs...)
 }
@@ -176,4 +260,12 @@ func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot
 		errs = append(errs, s.m.DeleteSnapshot(ctx, x.Device, x.Ref))
 	}
 	return errors.Join(errs...)
+}
+
+func (a *App) backupBeforeUpdate(ctx context.Context, device, what string) error {
+	if a.Surfaces.Backups == nil || !a.Settings.Bool(ctx, "backups.beforeUpdates") {
+		return nil
+	}
+	_, err := a.Surfaces.Backups.CreateDevice(ctx, device, what)
+	return err
 }

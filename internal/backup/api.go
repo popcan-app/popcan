@@ -23,6 +23,12 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("another backup or restore is running")
 	case errors.Is(err, ErrNotDone):
 		return huma.Error409Conflict("the backup did not finish")
+	case errors.Is(err, ErrPinned):
+		return huma.Error409Conflict("the backup is pinned")
+	case errors.Is(err, ErrNoArchive):
+		return huma.Error409Conflict("the backup of one device has no archive")
+	case errors.Is(err, ErrKey):
+		return huma.Error422UnprocessableEntity("the recovery key is missing or does not match")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, ErrArchive), errors.Is(err, ErrTooLarge):
@@ -101,25 +107,72 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
+			name := ".tar.gz"
+			if it, _ := svc.Get(ctx, in.ID); it.Encrypted {
+				name = ".tar.gz.pcbk"
+			}
 			return &huma.StreamResponse{Body: func(hc huma.Context) {
 				defer f.Close()
 				hc.SetHeader("Content-Type", "application/gzip")
 				hc.SetHeader("Content-Length", strconv.FormatInt(size, 10))
-				hc.SetHeader("Content-Disposition", `attachment; filename="popcan-`+in.ID+`.tar.gz"`)
+				hc.SetHeader("Content-Disposition", `attachment; filename="popcan-`+in.ID+name+`"`)
 				hc.SetHeader("Cache-Control", "no-store")
 				_, _ = io.Copy(hc.BodyWriter(), f)
 			}}, nil
 		})
-	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Stage a restore; it finishes when Popcan restarts (owner session signed in recently)", "backups.write"),
-		func(ctx context.Context, in *idIn) (*struct{ Body BackupRestore }, error) {
+	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status", "backups.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body *RestoreRequest
+		},
+		) (*struct{ Body BackupRestoreState }, error) {
 			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
 				return nil, err
 			}
-			r, err := svc.Restore(ctx, in.ID)
+			var req RestoreRequest
+			if in.Body != nil {
+				req = *in.Body
+			}
+			r, err := svc.StartRestore(ctx, in.ID, req)
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body BackupRestore }{Body: r}, nil
+			return &struct{ Body BackupRestoreState }{Body: r}, nil
+		})
+	api.Register(s, op("backups-pin", http.MethodPut, "/api/v1/backups/{id}/pin", "Pin or unpin a backup; pinned backups are never pruned or deleted", "backups.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Pinned bool `json:"pinned"`
+			}
+		},
+		) (*struct{ Body BackupItem }, error) {
+			if err := owner(ctx); err != nil {
+				return nil, err
+			}
+			it, err := svc.Pin(ctx, in.ID, in.Body.Pinned)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body BackupItem }{Body: it}, nil
+		})
+	api.Register(s, op("backups-key-create", http.MethodPost, "/api/v1/backups-key", "Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupKeyCreated }, error) {
+			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
+				return nil, err
+			}
+			k, err := svc.CreateKey(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body BackupKeyCreated }{Body: k}, nil
+		})
+	api.Register(s, op("backups-key-delete", http.MethodDelete, "/api/v1/backups-key", "Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.DeleteKey(ctx))
 		})
 	api.Register(s, op("backups-restore-cancel", http.MethodDelete, "/api/v1/backups-restore", "Cancel a staged restore", "backups.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{}, error) {

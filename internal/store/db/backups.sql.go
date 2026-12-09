@@ -18,12 +18,44 @@ func (q *Queries) BackupDelete(ctx context.Context, id string) error {
 	return err
 }
 
-const backupDone = `-- name: BackupDone :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error FROM backups WHERE status = 'done' ORDER BY created_at DESC, id DESC LIMIT ?
+const backupDeviceKeys = `-- name: BackupDeviceKeys :many
+SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000
 `
 
-func (q *Queries) BackupDone(ctx context.Context, limit int64) ([]Backup, error) {
-	rows, err := q.db.QueryContext(ctx, backupDone, limit)
+func (q *Queries) BackupDeviceKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, backupDeviceKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var device string
+		if err := rows.Scan(&device); err != nil {
+			return nil, err
+		}
+		items = append(items, device)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupDone = `-- name: BackupDone :many
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id FROM backups WHERE status = 'done' AND pinned = 0 AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
+`
+
+type BackupDoneParams struct {
+	Device string
+	Lim    int64
+}
+
+func (q *Queries) BackupDone(ctx context.Context, arg BackupDoneParams) ([]Backup, error) {
+	rows, err := q.db.QueryContext(ctx, backupDone, arg.Device, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -41,6 +73,10 @@ func (q *Queries) BackupDone(ctx context.Context, limit int64) ([]Backup, error)
 			&i.Parts,
 			&i.Devices,
 			&i.Error,
+			&i.Pinned,
+			&i.Device,
+			&i.Label,
+			&i.KeyID,
 		); err != nil {
 			return nil, err
 		}
@@ -121,7 +157,7 @@ func (q *Queries) BackupFinish(ctx context.Context, arg BackupFinishParams) erro
 }
 
 const backupGet = `-- name: BackupGet :one
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error FROM backups WHERE id = ?
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id FROM backups WHERE id = ?
 `
 
 func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
@@ -137,22 +173,36 @@ func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
 		&i.Parts,
 		&i.Devices,
 		&i.Error,
+		&i.Pinned,
+		&i.Device,
+		&i.Label,
+		&i.KeyID,
 	)
 	return i, err
 }
 
 const backupInsert = `-- name: BackupInsert :exec
-INSERT INTO backups (id, trigger, status, created_at) VALUES (?, ?, 'running', ?)
+INSERT INTO backups (id, trigger, status, created_at, device, label, key_id) VALUES (?, ?, 'running', ?, ?, ?, ?)
 `
 
 type BackupInsertParams struct {
 	ID        string
 	Trigger   string
 	CreatedAt int64
+	Device    string
+	Label     string
+	KeyID     string
 }
 
 func (q *Queries) BackupInsert(ctx context.Context, arg BackupInsertParams) error {
-	_, err := q.db.ExecContext(ctx, backupInsert, arg.ID, arg.Trigger, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, backupInsert,
+		arg.ID,
+		arg.Trigger,
+		arg.CreatedAt,
+		arg.Device,
+		arg.Label,
+		arg.KeyID,
+	)
 	return err
 }
 
@@ -165,8 +215,49 @@ func (q *Queries) BackupInterrupted(ctx context.Context, finishedAt int64) error
 	return err
 }
 
+const backupKeyDelete = `-- name: BackupKeyDelete :exec
+DELETE FROM backup_key WHERE id = 1
+`
+
+func (q *Queries) BackupKeyDelete(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, backupKeyDelete)
+	return err
+}
+
+const backupKeyGet = `-- name: BackupKeyGet :one
+SELECT id, key_id, public_key, created_at FROM backup_key WHERE id = 1
+`
+
+func (q *Queries) BackupKeyGet(ctx context.Context) (BackupKey, error) {
+	row := q.db.QueryRowContext(ctx, backupKeyGet)
+	var i BackupKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyID,
+		&i.PublicKey,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const backupKeyPut = `-- name: BackupKeyPut :exec
+INSERT INTO backup_key (id, key_id, public_key, created_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET key_id = excluded.key_id, public_key = excluded.public_key, created_at = excluded.created_at
+`
+
+type BackupKeyPutParams struct {
+	KeyID     string
+	PublicKey []byte
+	CreatedAt int64
+}
+
+func (q *Queries) BackupKeyPut(ctx context.Context, arg BackupKeyPutParams) error {
+	_, err := q.db.ExecContext(ctx, backupKeyPut, arg.KeyID, arg.PublicKey, arg.CreatedAt)
+	return err
+}
+
 const backupLast = `-- name: BackupLast :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) BackupLast(ctx context.Context) ([]Backup, error) {
@@ -188,6 +279,10 @@ func (q *Queries) BackupLast(ctx context.Context) ([]Backup, error) {
 			&i.Parts,
 			&i.Devices,
 			&i.Error,
+			&i.Pinned,
+			&i.Device,
+			&i.Label,
+			&i.KeyID,
 		); err != nil {
 			return nil, err
 		}
@@ -214,7 +309,7 @@ func (q *Queries) BackupLastScheduled(ctx context.Context) (int64, error) {
 }
 
 const backupList = `-- name: BackupList :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error FROM backups
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id FROM backups
 WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
 ORDER BY created_at DESC, id DESC
 LIMIT ?3
@@ -245,6 +340,10 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 			&i.Parts,
 			&i.Devices,
 			&i.Error,
+			&i.Pinned,
+			&i.Device,
+			&i.Label,
+			&i.KeyID,
 		); err != nil {
 			return nil, err
 		}
@@ -257,6 +356,20 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 		return nil, err
 	}
 	return items, nil
+}
+
+const backupSetPinned = `-- name: BackupSetPinned :exec
+UPDATE backups SET pinned = ? WHERE id = ?
+`
+
+type BackupSetPinnedParams struct {
+	Pinned int64
+	ID     string
+}
+
+func (q *Queries) BackupSetPinned(ctx context.Context, arg BackupSetPinnedParams) error {
+	_, err := q.db.ExecContext(ctx, backupSetPinned, arg.Pinned, arg.ID)
+	return err
 }
 
 const backupTotals = `-- name: BackupTotals :one

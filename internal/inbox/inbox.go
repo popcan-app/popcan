@@ -366,25 +366,88 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
 	}
-	thread := make([]InboxMessage, 0, min(len(n.Thread), maxThread))
-	for _, m := range n.Thread {
-		if len(thread) == maxThread {
-			break
-		}
-		thread = append(thread, InboxMessage{Out: m.Out, Sender: textcap.Line(m.Sender, maxTitle), Text: textcap.Clean(m.Text, maxThreadText)})
-	}
+	thread := cleanThread(n.Thread)
+	body := textcap.Clean(n.Body, maxBody)
+	actions := jsonOf(textcap.List(n.Actions, maxActions, 60))
 	reply := int64(0)
 	if n.Reply {
 		reply = 1
 	}
+	device, deviceID, ref := textcap.Line(n.Device, maxTitle), textcap.Line(n.DeviceID, maxRef), textcap.Line(n.Key, maxRef)
+	color := textcap.Line(n.Color, 20)
+	if ref != "" {
+		prev, err := s.q.InboxOpenNotification(ctx, db.InboxOpenNotificationParams{DeviceID: deviceID, Ref: ref})
+		if err == nil {
+			old := []InboxMessage{}
+			_ = json.Unmarshal([]byte(prev.Thread), &old)
+			merged := mergeThread(old, thread, title, body, n.Reply)
+			reopen := int64(0)
+			if gainedIncoming(old, merged) || (len(merged) == 0 && (prev.Title != title || prev.Body != body)) {
+				reopen = 1
+			}
+			return prev.ID, s.q.InboxUpdateNotification(ctx, db.InboxUpdateNotificationParams{
+				Title: title, Body: body, Actions: actions, Thread: jsonOf(merged), Color: color, Reply: reply, Device: device,
+				Reopen: reopen, Now: s.now().Unix(), ID: prev.ID,
+			})
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+	}
+	if n.Reply && len(thread) == 0 && body != "" {
+		thread = []InboxMessage{{Sender: title, Text: textcap.Clean(body, maxThreadText)}}
+	}
 	id := ids.New("inb_")
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindNotification), Source: "app", Sender: label, SenderKey: key,
-		Device: textcap.Line(n.Device, maxTitle), DeviceID: textcap.Line(n.DeviceID, maxRef), Ref: textcap.Line(n.Key, maxRef),
-		Title: title, Body: textcap.Clean(n.Body, maxBody), Options: "[]", Actions: jsonOf(textcap.List(n.Actions, maxActions, 60)),
-		Thread: jsonOf(thread), Color: textcap.Line(n.Color, 20), Reply: reply, Status: StatusOpen, CreatedAt: s.now().Unix(),
+		Device: device, DeviceID: deviceID, Ref: ref, Title: title, Body: body, Options: "[]", Actions: actions,
+		Thread: jsonOf(thread), Color: color, Reply: reply, Status: StatusOpen, CreatedAt: s.now().Unix(),
 	})
 	return id, err
+}
+
+func cleanThread(in []InboxMessage) []InboxMessage {
+	if len(in) > maxThread {
+		in = in[len(in)-maxThread:]
+	}
+	out := make([]InboxMessage, 0, len(in))
+	for _, m := range in {
+		text := textcap.Clean(m.Text, maxThreadText)
+		if text == "" {
+			continue
+		}
+		out = append(out, InboxMessage{Out: m.Out, Sender: textcap.Line(m.Sender, maxTitle), Text: text})
+	}
+	return out
+}
+
+func gainedIncoming(old, merged []InboxMessage) bool {
+	if len(merged) == 0 {
+		return false
+	}
+	last := merged[len(merged)-1]
+	return !last.Out && (len(old) == 0 || old[len(old)-1] != last)
+}
+
+func mergeThread(old, fresh []InboxMessage, title, body string, reply bool) []InboxMessage {
+	if len(fresh) > 0 {
+		return fresh
+	}
+	text := textcap.Clean(body, maxThreadText)
+	if !reply || text == "" {
+		return old
+	}
+	if len(old) > 0 {
+		last := old[len(old)-1]
+		if !last.Out && last.Text == text {
+			return old
+		}
+	}
+	out := append(slices.Clone(old), InboxMessage{Sender: title, Text: text})
+	if len(out) > maxThread {
+		out = out[len(out)-maxThread:]
+	}
+	return out
 }
 
 func (s *Service) Post(ctx context.Context, m Message) (string, error) {
@@ -635,7 +698,7 @@ func (s *Service) Act(ctx context.Context, id, action string) error {
 	if err := d.Act(ctx, r.DeviceID, r.Ref, action); err != nil {
 		return ErrUnavailable
 	}
-	return nil
+	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
 }
 
 func (s *Service) Mute(ctx context.Context, id string) error {

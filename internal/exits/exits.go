@@ -19,6 +19,8 @@ var (
 	ErrClosed  = errors.New("exits: pool closed")
 )
 
+const ReasonDenied = "exit-denied"
+
 const (
 	KindWireGuard = "wireguard"
 	MaxExits      = 32

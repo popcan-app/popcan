@@ -17,26 +17,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
-| story: Connections | /agent | agent-status, tokens-create, tokens-list | partial |
+| story: Connections | /agent | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
 | story: SigningIn |  |  | todo-external |
-| story: Settings | /agent | settings-list, settings-put | partial |
+| story: Settings | /agent | agent-status, settings-list, settings-put, settings-reset | done |
 | control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
-| control: Button.onClick: Disconnect |  |  | planned |
-| control: Button.onClick: Make default |  |  | planned |
-| control: Button.onClick: Reset |  |  | planned |
-| control: Button.onClick: Set up | /agent | client | done |
+| control: Button.onClick: Disconnect | /agent | agent-connection-delete | done |
+| control: Button.onClick: Make default | /agent | agent-connection-default | done |
+| control: Button.onClick: Reset | /agent | settings-reset | done |
+| control: Button.onClick: Set up | /agent | agent-connection-create | done |
 | control: Button.onClick: Sign in |  |  | todo-external |
-| control: Button.onClick: Test |  |  | planned |
+| control: Button.onClick: Test | /agent | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
-| control: Chip.onClick |  |  | planned |
+| control: Chip.onClick | /agent | agent-chat-update, agent-connections, devices-list | done |
 | control: DeviceCode.onCancel |  |  | todo-external |
 | control: DeviceCode.onCopy |  |  | todo-external |
 | control: IconButton.onClick: New chat | /agent | client | done |
 | control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
-| control: SegmentedControl.onValueChange: Ask me |  |  | planned |
+| control: SegmentedControl.onValueChange: Ask me | /agent | settings-put | done |
 | control: SourceListItem.onClick | /agent | agent-chat-get | done |
 | control: Switch.onCheckedChange | /agent | settings-put | done |
-| control: Textarea.onChange |  |  | planned |
+| control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 
 ## Pages/Agent data
@@ -73,10 +73,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
 | control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
 | control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
-| control: Button.onClick: Routing |  |  | planned |
+| control: Button.onClick: Routing | /internet | net-rules-test | done |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
 | control: DeviceChip.onClick | /apps/:package | client | done |
-| control: ExitPicker.onValueChange |  |  | planned |
+| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
 | control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
 | control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
@@ -95,18 +95,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /backups | backups-status, backups-list | done |
-| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | partial |
+| story: Restoring | /backups | backups-restore, backups-restore-cancel, backups-status | done |
 | story: NoBackups | /backups | backups-status, backups-list | done |
 | story: Loading | /backups | backups-status, backups-list | done |
-| control: BackupDeviceRow.onSelect | /backups | client | partial |
+| control: BackupDeviceRow.onSelect | /backups | backups-list | done |
 | control: BackupTable.onDelete | /backups | backups-delete | done |
 | control: BackupTable.onDownload | /backups | backups-download | done |
-| control: BackupTable.onPin |  |  | planned |
-| control: BackupTable.onRestore | /backups | backups-restore | partial |
+| control: BackupTable.onPin | /backups | backups-pin | done |
+| control: BackupTable.onRestore | /backups | backups-restore, backups-status | done |
 | control: Button.onClick | /backups | backups-create | done |
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
-| control: Switch.onCheckedChange: Back up before updates |  |  | planned |
-| control: Switch.onCheckedChange: Encrypt copies |  |  | planned |
+| control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, devices-apps-update | done |
+| control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
 
 ## Pages/Calendar
 
@@ -118,9 +118,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: NoEvents | /calendar | calendar-range, calendar-sources | done |
 | control: Button.onClick: Today | /calendar | calendar-range | done |
 | control: CalendarList.onSelect | /calendar | calendar-range, calendar-sources | done |
-| control: CalendarSourceToggles.onToggle |  |  | planned |
-| control: EventDetailDialog.onClose |  |  | planned |
-| control: EventDetailDialog.onOpenOnDevice |  |  | planned |
+| control: CalendarSourceToggles.onToggle | /calendar | calendar-sources | done |
+| control: EventDetailDialog.onClose | /calendar | client | done |
+| control: EventDetailDialog.onOpenOnDevice | /calendar | calendar-open, calendar-sync | done |
 | control: IconButton.onClick: Next | /calendar | calendar-range, calendar-sources | done |
 | control: IconButton.onClick: Previous | /calendar | calendar-range, calendar-sources | done |
 | control: MonthGrid.onDaySelect | /calendar | calendar-range, calendar-sources | done |
@@ -129,7 +129,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NowAndNext.onToggle | /calendar | client | done |
 | control: PastDeck.onSelect | /calendar | calendar-range, calendar-sources | done |
 | control: SegmentedControl.onValueChange: Calendar view | /calendar | calendar-range, calendar-sources | done |
-| control: WeekGrid.onDaySelect: Week |  |  | planned |
+| control: WeekGrid.onDaySelect: Week | /calendar | calendar-create | done |
 | control: WeekGrid.onEventSelect: Week | /calendar | calendar-range, calendar-sources | done |
 | control: YearGrid.onMonthSelect | /calendar | calendar-range, calendar-sources | done |
 
@@ -215,14 +215,14 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /files | devices-list, files-list, files-download | partial |
-| story: GridOfPhotos | /files | files-list, files-download | partial |
-| story: DeviceDownloads | /files | files-list, files-download | partial |
-| story: AsleepDevice | /files | devices-list | partial |
+| story: Default | /files | devices-list, files-list, files-usage, files-download | done |
+| story: GridOfPhotos | /files | files-list, files-thumbnail | done |
+| story: DeviceDownloads | /files | files-list, files-download, files-install, devices-packages-install | done |
+| story: AsleepDevice | /files | devices-list, files-list | done |
 | story: EmptyFolder | /files | files-list | done |
 | story: Loading | /files | files-list | done |
 | story: MoveDialog | /files | files-transfer, files-list | done |
-| story: CopyWithConflicts | /files | files-transfer, files-list | partial |
+| story: CopyWithConflicts | /files | files-transfer, files-list | done |
 | story: UploadFiles | /files | files-upload | done |
 | story: NewFolder | /files | files-mkdir | done |
 | story: RenameItem | /files | files-rename | done |
@@ -231,11 +231,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: BulkBar.onClear | /files | client | done |
 | control: BulkBar.onCopy | /files | files-transfer | done |
 | control: BulkBar.onDelete | /files | files-delete | done |
-| control: BulkBar.onDownload | /files | files-download | partial |
+| control: BulkBar.onDownload | /files | files-download, files-archive | done |
 | control: BulkBar.onMove | /files | files-transfer | done |
 | control: CopyMoveDialog.onConfirm | /files | files-transfer | done |
 | control: CopyMoveDialog.onConflictPolicyChange | /files | files-transfer | done |
-| control: CopyMoveDialog.onDestinationChange | /files | files-list | partial |
+| control: CopyMoveDialog.onDestinationChange | /files | files-list | done |
 | control: CopyMoveDialog.onOpenChange | /files | client | done |
 | control: DeleteFilesDialog.onConfirm | /files | files-delete | done |
 | control: DeleteFilesDialog.onOpenChange | /files | client | done |
@@ -306,22 +306,22 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /inbox | inbox-list | done |
-| story: Reply | /inbox/:id | inbox-get, inbox-reply | partial |
+| story: Reply | /inbox/:id | inbox-list, inbox-read, inbox-reply | done |
 | story: AgentQuestion | /inbox/:id | inbox-answer | done |
 | story: AllCaughtUp | /inbox | inbox-list | done |
 | control: ApprovalCard.onAllow | /inbox/:id | inbox-decide | done |
 | control: ApprovalCard.onDeny | /inbox/:id | inbox-decide | done |
-| control: Button.onClick | /inbox/:id | inbox-action | partial |
+| control: Button.onClick | /inbox/:id | inbox-action | done |
 | control: Detail.onAnswer | /inbox/:id | inbox-answer, inbox-decide, inbox-reply | done |
 | control: Detail.onDone | /inbox/:id | inbox-done | done |
-| control: DetailHeader.onDone |  |  | planned |
+| control: DetailHeader.onDone | /inbox/:id | inbox-done | done |
 | control: IconButton.onClick: Mark all as read | /inbox | inbox-read-all | done |
-| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list | partial |
+| control: IconButton.onClick: Notification settings | /settings/:tab | settings-list, settings-put, inbox-mutes-list, inbox-unmute, inbox-grants-list, inbox-grant-revoke | done |
 | control: KeyRound.onSubmit | /inbox/:id | inbox-answer | done |
-| control: NotificationDetailHeader.onDone |  |  | planned |
-| control: NotificationDetailHeader.onMute |  |  | planned |
+| control: NotificationDetailHeader.onDone | /inbox/:id | inbox-done | done |
+| control: NotificationDetailHeader.onMute | /inbox/:id | inbox-mute | done |
 | control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
-| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | partial |
+| control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | done |
 | control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
 
 ## Pages/Mail
@@ -383,40 +383,40 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: CustomResolver |  |  | planned |
-| story: Vpn |  |  | planned |
-| story: Routing |  |  | planned |
-| story: RoutingInvalid |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Allow |  |  | planned |
-| control: Button.onClick: Edit |  |  | planned |
-| control: Button.onClick: Full log |  |  | planned |
-| control: DnsStats.onPageChange: DNS today |  |  | planned |
-| control: DnsView.onResolver |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: RadioGroup.onValueChange: DNS resolver |  |  | planned |
-| control: RouteTestForm.onTest |  |  | planned |
-| control: RouteView.onRules |  |  | planned |
-| control: RoutingRuleEditor.onAdd |  |  | planned |
-| control: RoutingRuleEditor.onDefaultExitChange |  |  | planned |
-| control: RoutingRuleEditor.onEdit |  |  | planned |
-| control: RoutingRuleEditor.onRulesChange |  |  | planned |
-| control: SegmentedControl.onValueChange: DNS protocol |  |  | planned |
-| control: SegmentedControl.onValueChange: Internet view |  |  | planned |
-| control: SettingsSelect.onValueChange |  |  | planned |
-| control: SettingsSelect.onValueChange: Reconnect after |  |  | planned |
-| control: Switch.onCheckedChange: Ads and trackers |  |  | planned |
-| control: Switch.onCheckedChange: Adult content |  |  | planned |
-| control: Switch.onCheckedChange: Fall back to plain DNS |  |  | planned |
-| control: Switch.onCheckedChange: Kill switch |  |  | planned |
-| control: Switch.onCheckedChange: Malware and phishing |  |  | planned |
-| control: Switch.onCheckedChange: Use the VPN's DNS |  |  | planned |
-| control: VpnConnectionCard.onConnect |  |  | planned |
-| control: VpnConnectionCard.onDisconnect |  |  | planned |
-| control: VpnConnectionCard.onEdit |  |  | planned |
-| control: VpnConnectionCard.onRemove |  |  | planned |
-| control: VpnImportOptions.onImport: Add a connection |  |  | planned |
+| story: Default | /internet | net-dns-get, net-resolvers, net-dns-stats, net-dns-log, devices-list | done |
+| story: CustomResolver | /internet | net-dns-get, net-dns-put | done |
+| story: Vpn | /internet | net-exits, net-safety-get, net-rules-get, net-apply-status | done |
+| story: Routing | /internet | net-rules-get, net-exits, net-traffic-today, net-rules-test | done |
+| story: RoutingInvalid | /internet | net-rules-get | done |
+| control: Button.onClick | /internet | net-dns-put | done |
+| control: Button.onClick: Allow | /internet | net-dns-allow | done |
+| control: Button.onClick: Edit | /internet | net-dns-get, net-dns-put | done |
+| control: Button.onClick: Full log | /internet | net-dns-log | done |
+| control: DnsStats.onPageChange: DNS today | /internet | net-dns-stats | done |
+| control: DnsView.onResolver | /internet | net-dns-put | done |
+| control: DropdownMenuItem.onSelect | /internet | net-exit-probe, net-exit-config | partial |
+| control: RadioGroup.onValueChange: DNS resolver | /internet | net-dns-put | done |
+| control: RouteTestForm.onTest | /internet | net-rules-test, devices-list, devices-apps-list | done |
+| control: RouteView.onRules | /internet | net-rules-put | done |
+| control: RoutingRuleEditor.onAdd | /internet | net-rules-put | partial |
+| control: RoutingRuleEditor.onDefaultExitChange | /internet | net-rules-put | done |
+| control: RoutingRuleEditor.onEdit | /internet | net-rules-put | partial |
+| control: RoutingRuleEditor.onRulesChange | /internet | net-rules-put | done |
+| control: SegmentedControl.onValueChange: DNS protocol | /internet | net-dns-put | done |
+| control: SegmentedControl.onValueChange: Internet view | /internet | client | done |
+| control: SettingsSelect.onValueChange | /internet | net-dns-put | done |
+| control: SettingsSelect.onValueChange: Reconnect after | /internet | net-safety-put | done |
+| control: Switch.onCheckedChange: Ads and trackers | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Adult content | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Fall back to plain DNS | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Kill switch | /internet | net-safety-put | done |
+| control: Switch.onCheckedChange: Malware and phishing | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Use the VPN's DNS | /internet | net-safety-put | done |
+| control: VpnConnectionCard.onConnect | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onDisconnect | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onEdit | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onRemove | /internet | net-exit-remove | done |
+| control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import | partial |
 
 ## Pages/News
 
@@ -433,7 +433,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
 | control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
-| control: Switch.onCheckedChange: Relay with DDNS |  |  | todo-external |
+| control: Switch.onCheckedChange: Relay with DDNS | /news | settings-put, link-ddns-status | done |
 
 ## Pages/Settings
 
@@ -449,7 +449,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | todo-external |
 | control: Button.onClick: Connect |  |  | todo-external |
-| control: Button.onClick: Edit |  |  | planned |
+| control: Button.onClick: Edit | /settings/:tab | webhooks-list, webhooks-create, webhooks-update, webhooks-delete, webhooks-test | done |
 | control: Button.onClick: Edit list | /settings/:tab | settings-put | done |
 | control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet | /settings/:tab | client | done |
@@ -492,6 +492,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
+| panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |
@@ -588,7 +590,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /tasks | tasks-list, runs-list, agent-chats, skills-list | partial |
+| story: Default | /tasks | tasks-list, tasks-zone, tasks-update, runs-list, agent-chats, skills-list, usage-get | done |
 | story: FailedScript | /tasks | runs-list, runs-cancel | done |
 | story: NewTask | /tasks | tasks-create | done |
 | story: NoTasks | /tasks | tasks-list | done |
@@ -601,7 +603,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ScheduleEditor.onValueChange | /tasks | tasks-update | done |
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
-| control: TextButton.onClick |  |  | planned |
+| control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
 
 ## Pages/Usage
 

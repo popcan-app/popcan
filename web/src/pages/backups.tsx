@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   Empty,
+  Field,
   InspectorGroup,
   Input,
   KeyValueList,
@@ -18,21 +19,23 @@ import {
   Switch,
   Tag,
   dayIndexOf,
-  type BackupAttempt,
   type BackupEntry,
 } from "@popcan/ui"
-import { HardDrive, HardDriveDownload } from "lucide-react"
+import { HardDrive, HardDriveDownload, Smartphone } from "lucide-react"
 import { useState } from "react"
 import {
   backupsCreate,
   backupsDelete,
+  backupsKeyCreate,
+  backupsKeyDelete,
   backupsList,
+  backupsPin,
   backupsRestore,
   backupsRestoreCancel,
   backupsStatus,
   type BackupItem,
-  type BackupRestore,
 } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { download } from "../lib/download"
 import { bytes, clock, when } from "../lib/format"
@@ -42,44 +45,49 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
+import { SERVER, attemptsOf, kindOf, labelOf, restoringFor, rowsOf, type LabelText } from "./backups-model"
 
 const KEEP = ["3", "7", "14", "30", "90"]
 
-function entry(b: BackupItem): BackupEntry {
-  return {
-    id: b.id,
-    device: b.status === "failed" ? t("backups.row.failed") : t("backups.row.server"),
-    name: b.parts.map((p) => t(`backups.part.${p}`)).join(" · "),
-    kind: b.trigger === "schedule" ? "scheduled" : "manual",
-    takenAt: b.created * 1000,
-    size: b.size,
-  }
+function labelText(l: LabelText): string {
+  if (l.key === "app") return t("backups.label.app", { app: l.app })
+  return t(`backups.label.${l.key}`)
 }
 
-function attempts(items: readonly BackupItem[]): BackupAttempt[] {
-  const byDay = new Map<number, BackupAttempt>()
-  for (const b of items) {
-    const day = dayIndexOf(b.created * 1000, -new Date(b.created * 1000).getTimezoneOffset())
-    const prev = byDay.get(day)
-    if (b.status === "done") byDay.set(day, { day, status: "ok" })
-    else if (b.status === "failed" && !prev) byDay.set(day, { day, status: "failed" })
+function entry(b: BackupItem, row: string): BackupEntry {
+  return {
+    id: b.id,
+    device: b.status === "failed" ? t("backups.row.failed") : labelText(labelOf(b, row)),
+    name: b.parts.map((p) => t(`backups.part.${p}`)).join(" · "),
+    kind: kindOf(b),
+    takenAt: b.created * 1000,
+    size: b.size,
+    pinned: b.pinned,
   }
-  return [...byDay.values()].toSorted((a, b) => a.day - b.day)
 }
 
 export default function Page() {
   const now = useNow(30_000)
-  const status = useQuery("backups-status", () => backupsStatus(), 15_000)
+  const [watch, setWatch] = useState<{ id: string; before: number } | null>(null)
+  const status = useQuery("backups-status", () => backupsStatus(), watch === null ? 15_000 : 2_000)
   const list = useQuery("backups-list", () => backupsList({ limit: 200 }), 15_000)
   const settings = useSettings()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [confirm, setConfirm] = useState<BackupItem | null>(null)
-  const [restored, setRestored] = useState<BackupRestore | null>(null)
+  const [recovery, setRecovery] = useState("")
+  const [newKey, setNewKey] = useState<string | null>(null)
+  const [seen, setSeen] = useState(0)
+  const [selected, setSelected] = useState(SERVER)
   const [reauth, setReauth] = useState<null | (() => void)>(null)
   const st = status.data
   const items = list.data?.items ?? []
-  const done = items.filter((b) => b.status !== "running")
+  const rows = rowsOf(items, t("backups.row.server"))
+  const row = rows.find((r) => r.key === selected) ?? rows[0]
+  const rowKey = row?.key ?? SERVER
+  const shown = (row?.items ?? []).filter((b) => b.status !== "running")
+  const last = st?.lastRestore
+  if (watch !== null && last && last.id === watch.id && (last.finished ?? 0) !== watch.before) setWatch(null)
   const reload = () => {
     status.reload()
     list.reload()
@@ -90,6 +98,7 @@ export default function Page() {
       await fn()
     } catch (e) {
       if (needsReauth(e)) setReauth(() => () => void guarded(fn))
+      else if (e instanceof ApiError && e.status === 422) setError(t("backups.restore.keyWrong"))
       else setError(t("app.error"))
     }
   }
@@ -102,10 +111,18 @@ export default function Page() {
     setBusy(false)
     reload()
   }
+  const restore = (b: BackupItem, device?: string, recoveryKey?: string) =>
+    void guarded(async () => {
+      const before = last?.finished ?? 0
+      await backupsRestore({ id: b.id }, { device, recoveryKey: recoveryKey || undefined })
+      setWatch({ id: b.id, before })
+    }).then(reload)
   const schedule = settings.get("backups.schedule")
   const time = dailyAt(schedule)
   const keep = settings.get("backups.keep")
+  const beforeUpdates = settings.get("backups.beforeUpdates") === "true"
   const zone = -new Date(now).getTimezoneOffset()
+  const deviceName = (key?: string) => rows.find((r) => r.key === key)?.name ?? key ?? ""
 
   const inspector = (
     <div className="min-w-0">
@@ -145,10 +162,24 @@ export default function Page() {
             />
           ) : null}
           <KeyValueRow
+            label={t("backups.settings.schedule.beforeUpdates")}
+            value={
+              <Switch
+                aria-label={t("backups.settings.schedule.beforeUpdatesSwitch")}
+                checked={beforeUpdates}
+                disabled={!settings.ready || !st?.devicesReady}
+                onCheckedChange={(on) =>
+                  void guarded(() => settings.put("backups.beforeUpdates", on ? "true" : "false"))
+                }
+              />
+            }
+          />
+          <KeyValueRow
             label={t("backups.kpi.next.label")}
             value={st?.next ? <span className="tabular-nums">{when(st.next, now)}</span> : t("common.state.off")}
           />
         </KeyValueList>
+        <p className="px-3 pb-3 text-xs text-muted-foreground">{t("backups.beforeUpdates.hint")}</p>
       </InspectorGroup>
       <InspectorGroup title={t("backups.settings.keep.title")}>
         <KeyValueList>
@@ -171,6 +202,7 @@ export default function Page() {
               </Select>
             }
           />
+          <KeyValueRow label={t("backups.settings.keep.pinned")} value={t("backups.settings.keep.forever")} />
         </KeyValueList>
       </InspectorGroup>
       <InspectorGroup title={t("backups.settings.where.title")}>
@@ -190,6 +222,32 @@ export default function Page() {
           />
         </KeyValueList>
       </InspectorGroup>
+      <InspectorGroup title={t("backups.settings.encryption.title")}>
+        <KeyValueList>
+          <KeyValueRow
+            label={t("backups.settings.encryption.encrypt")}
+            value={
+              <Switch
+                aria-label={t("backups.settings.encryption.encrypt")}
+                checked={Boolean(st?.encryptKeyId)}
+                disabled={!st}
+                onCheckedChange={(on) =>
+                  void guarded(async () => {
+                    if (on) setNewKey((await backupsKeyCreate()).recoveryKey)
+                    else await backupsKeyDelete()
+                  }).then(reload)
+                }
+              />
+            }
+          />
+          <KeyValueRow
+            label={t("backups.settings.encryption.key")}
+            value={st?.encryptKeyId ?? t("common.state.off")}
+            mono={Boolean(st?.encryptKeyId)}
+          />
+        </KeyValueList>
+        <p className="px-3 pb-3 text-xs text-muted-foreground">{t("backups.encryption.hint")}</p>
+      </InspectorGroup>
       <InspectorGroup title={t("backups.contents.title")}>
         <p className="px-3 pb-3 text-xs text-muted-foreground">
           {st?.devicesReady ? t("backups.contents.withDevices") : t("backups.contents.noDevices")}
@@ -204,6 +262,17 @@ export default function Page() {
       {t("backups.page.backUpNow")}
     </Button>
   )
+
+  const lastNote =
+    last && last.finished && last.finished > seen && !st?.restoring
+      ? last.error
+        ? t(`backups.restore.error.${last.error}`)
+        : last.device
+          ? t("backups.restore.deviceDone", { device: deviceName(last.device) })
+          : last.devicesSkipped
+            ? t("backups.restore.devicesSkipped")
+            : null
+      : null
 
   const failed = list.error ?? status.error
   return (
@@ -225,6 +294,17 @@ export default function Page() {
             <span className="min-w-0 flex-1">{t("backups.restore.pending", { id: st.pendingRestore })}</span>
             <Button size="sm" onClick={() => void guarded(() => backupsRestoreCancel()).then(reload)}>
               {t("backups.restore.cancel")}
+            </Button>
+          </div>
+        ) : null}
+        {lastNote && last ? (
+          <div
+            role="status"
+            className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-surface px-3.5 py-3 text-sm inset-ring inset-ring-border"
+          >
+            <span className="min-w-0 flex-1">{lastNote}</span>
+            <Button size="sm" onClick={() => setSeen(last.finished ?? 0)}>
+              {t("common.action.done")}
             </Button>
           </div>
         ) : null}
@@ -263,34 +343,64 @@ export default function Page() {
             loading={!st}
           />
         </div>
-        <section className="mt-2.5 grid min-w-0 gap-1.5" aria-label={t("backups.history.title")}>
+        <section className="mt-2.5 grid min-w-0 gap-1.5" aria-label={t("backups.devices.title")}>
           <h2 className="text-2xs font-semibold text-muted-foreground">{t("backups.history.title")}</h2>
-          <BackupDeviceRow
-            {...kitProps.backupDeviceRow}
-            name={t("backups.row.server")}
-            icon={<HardDrive />}
-            count={t("backups.devices.count", { count: st?.count ?? 0 })}
-            attempts={attempts(done)}
-            today={dayIndexOf(now, zone)}
-            selected
-          />
+          {rows.map((r) => (
+            <BackupDeviceRow
+              {...kitProps.backupDeviceRow}
+              key={r.key}
+              name={r.name}
+              icon={r.key === SERVER ? <HardDrive /> : <Smartphone />}
+              count={t("backups.devices.count", { count: r.items.filter((b) => b.status === "done").length })}
+              attempts={attemptsOf(r.items)}
+              today={dayIndexOf(now, zone)}
+              selected={r.key === rowKey}
+              onSelect={() => setSelected(r.key)}
+            />
+          ))}
         </section>
-        <section className="mt-3 grid min-w-0 gap-2" aria-label={t("backups.table.title")}>
-          <h2 className="text-2xs font-semibold text-muted-foreground">{t("backups.table.title")}</h2>
+        <section className="mt-3 grid min-w-0 gap-2" aria-label={row?.name ?? t("backups.table.title")}>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <h2 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">
+              {row?.name ?? t("backups.table.title")}
+            </h2>
+            {rowKey !== SERVER ? (
+              <span className="text-2xs text-muted-foreground">{t("backups.table.warning")}</span>
+            ) : null}
+          </div>
           <div className="squircle min-w-0 overflow-auto rounded-xl bg-surface inset-ring inset-ring-border">
             <BackupTable
               {...kitProps.backupTable}
-              backups={done.map(entry)}
+              backups={shown.map((b) => entry(b, rowKey))}
               now={now}
               loading={list.loading && !list.data}
               labels={{
                 ...kitProps.backupTable.labels,
                 device: t("backups.table.device"),
-                table: t("backups.table.title"),
+                table: t("backups.table.label", { name: row?.name ?? "" }),
               }}
-              onRestore={(b) => setConfirm(done.find((x) => x.id === b.id && x.status === "done") ?? null)}
-              onDownload={(b) =>
-                void guarded(() => download(`/api/v1/backups/${encodeURIComponent(b.id)}/archive`, `${b.id}.tar.gz`))
+              restoring={restoringFor(st?.restoring, rowKey)}
+              onRestore={(e) => {
+                const b = shown.find((x) => x.id === e.id && x.status === "done")
+                if (!b) return
+                if (rowKey === SERVER) {
+                  setRecovery("")
+                  setConfirm(b)
+                } else restore(b, rowKey)
+              }}
+              onDownload={
+                rowKey === SERVER
+                  ? (b) =>
+                      void guarded(() =>
+                        download(
+                          `/api/v1/backups/${encodeURIComponent(b.id)}/archive`,
+                          shown.find((x) => x.id === b.id)?.encrypted ? `${b.id}.tar.gz.pcbk` : `${b.id}.tar.gz`,
+                        ),
+                      )
+                  : undefined
+              }
+              onPin={(b) =>
+                void guarded(() => backupsPin({ id: b.id }, { pinned: !b.pinned }).then(() => {})).then(reload)
               }
               onDelete={(b) => void guarded(() => backupsDelete({ id: b.id })).then(reload)}
               empty={
@@ -308,33 +418,50 @@ export default function Page() {
       </div>
       <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <DialogContent {...kitProps.dialogContent} title={t("backups.restore.title")}>
-          <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setConfirm(null)}>{t("common.action.cancel")}</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                const b = confirm
-                setConfirm(null)
-                if (b)
-                  void guarded(async () => {
-                    setRestored(await backupsRestore({ id: b.id }))
-                  }).then(reload)
-              }}
-            >
-              {t("backups.restore.confirm")}
-            </Button>
-          </div>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const b = confirm
+              setConfirm(null)
+              if (b) restore(b, undefined, recovery.trim())
+            }}
+          >
+            <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
+            {confirm?.encrypted ? (
+              <Field label={t("backups.restore.keyLabel")} description={t("backups.restore.keyHint")}>
+                <Input
+                  value={recovery}
+                  onChange={(e) => setRecovery(e.currentTarget.value)}
+                  required
+                  maxLength={256}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono"
+                />
+              </Field>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" onClick={() => setConfirm(null)}>
+                {t("common.action.cancel")}
+              </Button>
+              <Button type="submit" variant="danger">
+                {t("backups.restore.confirm")}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
-      <Dialog open={restored !== null} onOpenChange={(o) => !o && setRestored(null)}>
-        <DialogContent {...kitProps.dialogContent} title={t("backups.restore.staged")}>
-          <p className="text-sm text-muted-foreground">{t("backups.restore.restart")}</p>
-          {restored?.devicesSkipped ? (
-            <p className="text-sm text-muted-foreground">{t("backups.restore.devicesSkipped")}</p>
-          ) : null}
+      <Dialog open={newKey !== null} onOpenChange={(o) => !o && setNewKey(null)}>
+        <DialogContent {...kitProps.dialogContent} title={t("backups.encryption.keyTitle")}>
+          <p className="text-sm text-muted-foreground">{t("backups.encryption.keyWarning")}</p>
+          <code className="block rounded-lg bg-surface px-3 py-2 font-mono text-sm break-all select-all inset-ring inset-ring-border">
+            {newKey}
+          </code>
           <div className="flex justify-end">
-            <Button onClick={() => setRestored(null)}>{t("common.action.done")}</Button>
+            <Button variant="primary" onClick={() => setNewKey(null)}>
+              {t("backups.encryption.keySaved")}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

@@ -18,6 +18,7 @@ import (
 const (
 	HeaderSHA256 = "Popcan-SHA256"
 	EventQueue   = 4096
+	EventBytes   = 16 << 20
 	eventWrite   = 30 * time.Second
 	dropFlush    = 10 * time.Second
 )
@@ -31,6 +32,7 @@ type NetPlane interface {
 type eventQueue struct {
 	ch      chan traffic.Event
 	dropped atomic.Int64
+	bytes   atomic.Int64
 	reader  sync.Mutex
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -38,11 +40,31 @@ type eventQueue struct {
 
 func (s *Server) Emit(e traffic.Event) {
 	s.init()
+	if n := eventBytes(e); n > 0 && s.events.bytes.Add(n) > EventBytes {
+		s.events.bytes.Add(-n)
+		f := *e.Flow
+		f.ReqHead, f.RespHead, f.ReqBody, f.RespBody, f.Truncated = nil, nil, nil, nil, true
+		e.Flow = &f
+	}
 	select {
 	case s.events.ch <- e:
 	default:
+		s.events.bytes.Add(-eventBytes(e))
 		s.events.dropped.Add(1)
 	}
+}
+
+func eventBytes(e traffic.Event) int64 {
+	if e.Flow == nil {
+		return 0
+	}
+	n := cap(e.Flow.ReqBody) + cap(e.Flow.RespBody)
+	for _, h := range []map[string]string{e.Flow.ReqHead, e.Flow.RespHead} {
+		for k, v := range h {
+			n += len(k) + len(v)
+		}
+	}
+	return int64(n)
 }
 
 func (s *Server) netRoutes(mux *http.ServeMux) {
@@ -145,6 +167,7 @@ func (s *Server) netEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()
 	write := func(e traffic.Event) bool {
+		defer s.events.bytes.Add(-eventBytes(e))
 		line, err := traffic.EncodeEvent(e)
 		if err != nil {
 			return true

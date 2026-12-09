@@ -21,6 +21,22 @@ type AgentChat struct {
 	Bytes        int64
 	CreatedAt    int64
 	UpdatedAt    int64
+	Connection   string
+}
+
+type AgentConnection struct {
+	ID        string
+	Name      string
+	Provider  string
+	Model     string
+	BaseUrl   string
+	SecretID  string
+	IsDefault int64
+	TestedAt  int64
+	TestOk    int64
+	TestError string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type AgentMessage struct {
@@ -92,6 +108,17 @@ type Backup struct {
 	Parts      string
 	Devices    string
 	Error      string
+	Pinned     int64
+	Device     string
+	Label      string
+	KeyID      string
+}
+
+type BackupKey struct {
+	ID        int64
+	KeyID     string
+	PublicKey []byte
+	CreatedAt int64
 }
 
 type Blocklist struct {
@@ -103,20 +130,22 @@ type Blocklist struct {
 }
 
 type CalendarEvent struct {
-	ID        string
-	Calendar  string
-	Title     string
-	Location  string
-	Note      string
-	StartsAt  int64
-	EndsAt    int64
-	AllDay    int64
-	Rrule     string
-	Uid       string
-	Source    string
-	Device    string
-	CreatedAt int64
-	UpdatedAt int64
+	ID         string
+	Calendar   string
+	Title      string
+	Location   string
+	Note       string
+	StartsAt   int64
+	EndsAt     int64
+	AllDay     int64
+	Rrule      string
+	Uid        string
+	Source     string
+	Device     string
+	CreatedAt  int64
+	UpdatedAt  int64
+	DeviceName string
+	LocalID    string
 }
 
 type Code struct {
@@ -180,6 +209,26 @@ type ContactSyncDevice struct {
 	DirtyAt  int64
 	SyncedAt int64
 	Error    string
+}
+
+type DdnsEvent struct {
+	ID          int64
+	LastError   string
+	ErrorAt     int64
+	CertError   string
+	CertTriedAt int64
+}
+
+type DdnsName struct {
+	Name      string
+	DnsKey    string
+	Generated int64
+	Seq       int64
+	SentMode  string
+	SentAt    int64
+	Revision  int64
+	Status    string
+	UpdatedAt int64
 }
 
 type Device struct {
@@ -805,6 +854,28 @@ type WalletTx struct {
 	Kind   string
 	What   string
 	Amount string
+}
+
+type Webhook struct {
+	ID        string
+	Name      string
+	Host      string
+	Events    string
+	Enabled   int64
+	SecretID  string
+	CreatedAt int64
+}
+
+type WebhookDelivery struct {
+	ID        string
+	WebhookID string
+	Event     string
+	Body      string
+	Status    string
+	Attempts  int64
+	NextAt    int64
+	Error     string
+	CreatedAt int64
 }
 
 type Widget struct {

@@ -50,6 +50,17 @@ func errHTTP(err error) error {
 
 type taskOut struct{ Body Task }
 
+type Zone struct {
+	Name          string `json:"name"`
+	OffsetMinutes int    `json:"offsetMinutes"`
+}
+
+func (s *Service) Zone() Zone {
+	loc := s.location()
+	_, off := s.now().In(loc).Zone()
+	return Zone{Name: loc.String(), OffsetMinutes: off / 60}
+}
+
 type Preview struct {
 	Cron string  `json:"cron"`
 	Next []int64 `json:"next"`
@@ -87,6 +98,10 @@ func Register(s *api.Server, svc *Service) {
 				out.Next = append(out.Next, t.Unix())
 			}
 			return &struct{ Body Preview }{Body: out}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-zone", Method: http.MethodGet, Path: "/api/v1/tasks-zone", Summary: "The time zone schedules run in and its current offset", Tags: tags}, "tasks.read"),
+		func(_ context.Context, _ *struct{}) (*struct{ Body Zone }, error) {
+			return &struct{ Body Zone }{Body: svc.Zone()}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-create", Method: http.MethodPost, Path: "/api/v1/tasks", Summary: "Create a task", Tags: tags}, "tasks.write"),
 		func(ctx context.Context, in *struct{ Body Input }) (*taskOut, error) {

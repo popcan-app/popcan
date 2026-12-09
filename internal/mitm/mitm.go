@@ -161,25 +161,28 @@ func (p *Proxy) finish(f *traffic.Flow) {
 	}
 }
 
-type counter struct {
-	n int64
-}
+const copyBuffer = 16 << 10
 
-func (c *counter) Write(b []byte) (int, error) { c.n += int64(len(b)); return len(b), nil }
+var buffers = sync.Pool{New: func() any { return new([copyBuffer]byte) }}
+
+func Copy(dst io.Writer, src io.Reader) (int64, error) {
+	b, _ := buffers.Get().(*[copyBuffer]byte)
+	defer buffers.Put(b)
+	return io.CopyBuffer(struct{ io.Writer }{dst}, struct{ io.Reader }{src}, b[:])
+}
 
 func pipe(a, b net.Conn) (up, down int64) {
 	var wg sync.WaitGroup
-	var cu, cd counter
 	wg.Go(func() {
-		_, _ = io.Copy(io.MultiWriter(b, &cu), a)
+		up, _ = Copy(b, a)
 		if cw, ok := b.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
 		}
 	})
-	_, _ = io.Copy(io.MultiWriter(a, &cd), b)
+	down, _ = Copy(a, b)
 	_ = a.SetReadDeadline(time.Now())
 	wg.Wait()
-	return cu.n, cd.n
+	return up, down
 }
 
 func (p *Proxy) splice(client net.Conn, f *traffic.Flow) {

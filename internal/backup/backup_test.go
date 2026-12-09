@@ -75,7 +75,7 @@ func TestCreateListRestore(t *testing.T) {
 		t.Fatalf("page 2 %+v", l2)
 	}
 
-	r, err := svc.Restore(ctx, it.ID)
+	r, err := svc.Restore(ctx, it.ID, RestoreRequest{})
 	if err != nil || !r.NeedsRestart || r.DevicesSkipped || len(devs.Restored) != 1 {
 		t.Fatalf("%+v %v", r, err)
 	}
@@ -120,7 +120,7 @@ func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 	svc.SetDevices(devs)
 	it, _ := svc.Create(t.Context(), "manual")
 	svc.SetDevices(nil)
-	r, err := svc.Restore(t.Context(), it.ID)
+	r, err := svc.Restore(t.Context(), it.ID, RestoreRequest{})
 	if err != nil || !r.DevicesSkipped {
 		t.Fatalf("%+v %v", r, err)
 	}
@@ -129,6 +129,21 @@ func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "restore")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("staging left")
+	}
+}
+
+func TestFinishedHook(t *testing.T) {
+	svc, _, _, _ := setup(t)
+	var done, failed []string
+	svc.OnFinished(func(_ context.Context, id string) { done = append(done, id) })
+	svc.OnFailure(func(_ context.Context, id, _ string) { failed = append(failed, id) })
+	it, err := svc.Create(t.Context(), "manual")
+	if err != nil || len(done) != 1 || done[0] != it.ID || len(failed) != 0 {
+		t.Fatal(err, done, failed)
+	}
+	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})
+	if _, err := svc.Create(t.Context(), "manual"); err != nil || len(done) != 1 || len(failed) != 1 {
+		t.Fatal(err, done, failed)
 	}
 }
 
@@ -144,7 +159,7 @@ func TestFailureAndDeviceError(t *testing.T) {
 	if _, _, err := svc.Open(t.Context(), it.ID); !errors.Is(err, ErrNotDone) {
 		t.Fatal(err)
 	}
-	if _, err := svc.Restore(t.Context(), it.ID); !errors.Is(err, ErrNotDone) {
+	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); !errors.Is(err, ErrNotDone) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(svc.file(it.ID)); !errors.Is(err, os.ErrNotExist) {
@@ -316,8 +331,12 @@ func TestAPI(t *testing.T) {
 		}
 	}
 	e.Token = owner
-	if c, b := e.Do(http.MethodPost, "/api/v1/backups/"+it.ID+"/restore", ""); c != 200 || !strings.Contains(b, `"needsRestart":true`) {
+	if c, b := e.Do(http.MethodPost, "/api/v1/backups/"+it.ID+"/restore", ""); c != 200 || !strings.Contains(b, `"progress":0`) {
 		t.Fatalf("restore %d %s", c, b)
+	}
+	svc.Wait()
+	if c, b := e.Do(http.MethodGet, "/api/v1/backups-status", ""); c != 200 || !strings.Contains(b, `"needsRestart":true`) || !strings.Contains(b, `"pendingRestore":"`+it.ID) || strings.Contains(b, `"restoring"`) {
+		t.Fatalf("status after restore %d %s", c, b)
 	}
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/backups-restore", ""); c != 204 && c != 200 {
 		t.Fatalf("cancel %d", c)
