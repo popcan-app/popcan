@@ -10117,6 +10117,11 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "This server's ID: its Ed25519 public key in bech32m, the key joined servers pin",
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "The same Ed25519 public key in standard base64",
             "type": "string"
           },
           "relay": {
@@ -10133,10 +10138,16 @@
               "$ref": "#/components/schemas/Server"
             },
             "type": "array"
+          },
+          "short": {
+            "description": "The ID shortened for display",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "short",
+          "publicKey",
           "relay",
           "servers"
         ],

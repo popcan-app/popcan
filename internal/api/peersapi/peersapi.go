@@ -2,12 +2,14 @@ package peersapi
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/contracts/id"
 	"github.com/popcan-app/contracts/join"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -15,9 +17,11 @@ import (
 )
 
 type Self struct {
-	ID      string         `json:"id"`
-	Relay   string         `json:"relay" enum:"off,starting,on" doc:"Whether servers can reach each other through the popcan.app relay"`
-	Servers []peers.Server `json:"servers"`
+	ID        string         `json:"id" doc:"This server's ID: its Ed25519 public key in bech32m, the key joined servers pin"`
+	Short     string         `json:"short" doc:"The ID shortened for display"`
+	PublicKey string         `json:"publicKey" doc:"The same Ed25519 public key in standard base64"`
+	Relay     string         `json:"relay" enum:"off,starting,on" doc:"Whether servers can reach each other through the popcan.app relay"`
+	Servers   []peers.Server `json:"servers"`
 }
 
 func notFound(err error, what string) error {
@@ -59,7 +63,14 @@ func Register(s *api.Server, p *peers.Service, auth Auth) {
 			if err != nil {
 				return nil, api.Err(err)
 			}
-			return &struct{ Body Self }{Body: Self{ID: p.ID(), Relay: p.RelayState(ctx), Servers: list}}, nil
+			self := p.ID()
+			return &struct{ Body Self }{Body: Self{
+				ID:        self,
+				Short:     id.Short(self),
+				PublicKey: base64.StdEncoding.EncodeToString(p.PublicKey()),
+				Relay:     p.RelayState(ctx),
+				Servers:   list,
+			}}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "servers-remove", Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Summary: "Forget a joined server", Tags: tags}, "servers.write"),
 		func(ctx context.Context, in *struct {

@@ -1,13 +1,17 @@
 package peersapi_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/popcan-app/contracts/id"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/api/peersapi"
@@ -38,6 +42,32 @@ func env(t *testing.T, name string) (*apitest.Env, *peers.Service) {
 	e.Start()
 	e.Owner()
 	return e, p
+}
+
+func TestSelfShowsThePublicKey(t *testing.T) {
+	e, p := env(t, "Home")
+	c, b := e.Do(http.MethodGet, "/api/v1/servers", "")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	var self peersapi.Self
+	if err := json.Unmarshal([]byte(b), &self); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(self.PublicKey)
+	if err != nil || !bytes.Equal(raw, p.PublicKey()) {
+		t.Fatalf("public key %q", self.PublicKey)
+	}
+	fromID, err := id.DecodeID(self.ID)
+	if err != nil || !bytes.Equal(fromID, raw) {
+		t.Fatalf("id %q does not carry the key", self.ID)
+	}
+	if self.Short != id.Short(self.ID) || len(self.Short) >= len(self.ID) {
+		t.Fatalf("short %q", self.Short)
+	}
+	if strings.Contains(b, base64.StdEncoding.EncodeToString(p.EndpointKey())) {
+		t.Fatal("the private key left the server")
+	}
 }
 
 func poll(t *testing.T, f func() bool) {

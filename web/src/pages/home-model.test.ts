@@ -121,6 +121,8 @@ const server = (id: string) => ({ id, name: id, role: "member", short: id, addre
 
 test("the server count includes this server once", () => {
   expect(serverCount(undefined)).toBe(1)
-  expect(serverCount({ id: "a", relay: "off", servers: [] })).toBe(1)
-  expect(serverCount({ id: "a", relay: "off", servers: [server("a"), server("b"), server("c")] })).toBe(3)
+  expect(serverCount({ id: "a", short: "a", publicKey: "", relay: "off", servers: [] })).toBe(1)
+  expect(
+    serverCount({ id: "a", short: "a", publicKey: "", relay: "off", servers: [server("a"), server("b"), server("c")] }),
+  ).toBe(3)
 })

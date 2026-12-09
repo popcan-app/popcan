@@ -2537,10 +2537,15 @@ export type SafetyView = {
 }
 
 export type Self = {
+  /** This server's ID: its Ed25519 public key in bech32m, the key joined servers pin */
   id: string
+  /** The same Ed25519 public key in standard base64 */
+  publicKey: string
   /** Whether servers can reach each other through the popcan.app relay */
   relay: "off" | "starting" | "on"
   servers: Server[]
+  /** The ID shortened for display */
+  short: string
 }
 
 export type SendBody = {

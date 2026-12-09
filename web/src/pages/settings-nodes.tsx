@@ -189,6 +189,25 @@ function TokenDialog({ token, guarded, close }: { token: Token; guarded: Guarded
   )
 }
 
+function KeyDialog({ self }: { self: Self }) {
+  const [copied, setCopied] = useState<string>()
+  const field = (label: string, value: string) => (
+    <CopyField
+      {...kitProps.copyField}
+      label={label}
+      value={value}
+      copied={copied === value}
+      onCopy={(v) => void navigator.clipboard.writeText(v).then(() => setCopied(v))}
+    />
+  )
+  return (
+    <DialogContent {...kitProps.dialogContent} title={t("nodes.key.title")} description={t("nodes.key.intro")}>
+      {field(t("nodes.key.id"), self.id)}
+      {field(t("nodes.key.raw"), self.publicKey)}
+    </DialogContent>
+  )
+}
+
 function JoinDialog({ guarded }: { guarded: Guarded }) {
   const [token, setToken] = useState("")
   const [address, setAddress] = useState("")
@@ -280,6 +299,7 @@ export function Nodes({ s, guarded }: { s: Settings; guarded: Guarded }) {
   const servers = useQuery("settings-servers", () => serversList(), 5_000)
   const remote = useQuery("settings-servers-devices", () => serversDevices(), 10_000)
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
+  const [showKey, setShowKey] = useState(false)
   const list = servers.data?.servers ?? []
   const states = new Map((remote.data ?? []).map((r) => [r.id, r.state]))
   return (
@@ -334,7 +354,18 @@ export function Nodes({ s, guarded }: { s: Settings; guarded: Guarded }) {
         <SettingsRow label={t("settings.nodes.signing.label")} description={t("settings.nodes.signing.description")}>
           <Tag tone="ok">{t("settings.nodes.signing.on")}</Tag>
         </SettingsRow>
+        <SettingsRow
+          label={t("nodes.key.label")}
+          description={servers.data ? <Mono>{servers.data.short}</Mono> : t("nodes.key.description")}
+        >
+          <Button size="sm" disabled={!servers.data} onClick={() => setShowKey(true)}>
+            {t("nodes.key.show")}
+          </Button>
+        </SettingsRow>
       </SettingsGroup>
+      <Dialog open={showKey && servers.data !== undefined} onOpenChange={setShowKey}>
+        {servers.data ? <KeyDialog self={servers.data} /> : null}
+      </Dialog>
       <Dialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)}>
         <DialogContent {...kitProps.dialogContent} title={t("common.action.remove")}>
           <p className="text-sm text-muted-foreground">
