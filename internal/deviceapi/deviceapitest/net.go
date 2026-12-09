@@ -1,106 +1,460 @@
 package deviceapitest
 
 import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"regexp"
 	"slices"
-	"sync"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
-type Net struct {
-	s         *Server
-	mu        sync.Mutex
-	uids      []deviceapi.NetUID
-	available deviceapi.NetAvailable
-	def       string
-	defMitm   bool
-	subnets   []string
-	afterUIDs func()
+const (
+	RouteDirect = "direct"
+
+	netMaxRoutes    = 16
+	netMaxItems     = 500
+	netMaxList      = 50
+	netMaxMitmPorts = 16
+	netMaxWindowMs  = 30 * 60 * 1000
+	firstAppUID     = 10000
+	lastAppUID      = 19999
+	firstInstallUID = 10200
+)
+
+var netRouteID = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+type NetChoice struct {
+	Route   *string
+	Mitm    *bool
+	Decrypt *string
+	DNS     *bool
 }
+
+type NetDefault struct {
+	Route string `json:"route"`
+	Mitm  bool   `json:"mitm"`
+}
+
+type NetStep struct {
+	Method string
+	Routes map[int]string
+}
+
+type Net struct{ s *Server }
 
 type netState struct {
 	deviceapi.NetState
 	Available deviceapi.NetAvailable `json:"available"`
-	Default   map[string]any         `json:"default"`
+	Default   NetDefault             `json:"default"`
 }
 
 func ServeNet(s *Server, uids []deviceapi.NetUID, available deviceapi.NetAvailable) *Net {
-	n := &Net{s: s, uids: slices.Clone(uids), available: available, def: "direct"}
-	s.Handle("net.uids", func(*Call) (any, error) {
-		n.mu.Lock()
-		out := map[string]any{"uids": slices.Clone(n.uids)}
-		hook := n.afterUIDs
-		n.mu.Unlock()
+	s.Update(func(st *State) {
+		st.NetUIDs, st.NetAvailable, st.NetSubnets = slices.Clone(uids), available, nil
+		st.NetDefault, st.NetChoices, st.Net = NetDefault{Route: RouteDirect}, nil, deviceapi.NetState{}
+	})
+	return &Net{s: s}
+}
+
+func netKey(u deviceapi.NetUID) string {
+	if u.SharedUserID != "" {
+		return "shared:" + u.SharedUserID
+	}
+	return u.Packages[0]
+}
+
+func (st *State) netUID(uid int) (deviceapi.NetUID, bool) {
+	for _, u := range st.NetUIDs {
+		if u.UID == uid {
+			return u, true
+		}
+	}
+	return deviceapi.NetUID{}, false
+}
+
+func (st *State) netPackage(pkg string) (int, bool) {
+	for _, u := range st.NetUIDs {
+		if slices.Contains(u.Packages, pkg) {
+			return u.UID, true
+		}
+	}
+	return 0, false
+}
+
+func (st *State) netDefault() NetDefault {
+	if st.NetDefault.Route == "" {
+		return NetDefault{Route: RouteDirect, Mitm: st.NetDefault.Mitm}
+	}
+	return st.NetDefault
+}
+
+func (st *State) hasRoute(id string) bool {
+	return id == RouteDirect || slices.ContainsFunc(st.Net.Routes, func(r deviceapi.Route) bool { return r.ID == id })
+}
+
+func (st *State) steers(def NetDefault, choices map[string]NetChoice) bool {
+	if def.Route != RouteDirect || def.Mitm || st.Net.DNS != nil {
+		return true
+	}
+	for _, c := range choices {
+		if (c.Route != nil && *c.Route != RouteDirect) || (c.Mitm != nil && *c.Mitm) {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *State) netApp(key string) deviceapi.NetApp {
+	def, c := st.netDefault(), st.NetChoices[key]
+	a := deviceapi.NetApp{Route: def.Route, Mitm: def.Mitm, Decrypt: "always"}
+	if c.Route != nil {
+		a.Route = *c.Route
+	}
+	if c.Mitm != nil {
+		a.Mitm = *c.Mitm
+	}
+	if c.Decrypt != nil {
+		a.Decrypt = *c.Decrypt
+	}
+	a.DNS = st.Net.DNS != nil && a.Route == RouteDirect && (c.DNS == nil || *c.DNS)
+	for _, u := range st.NetUIDs {
+		if netKey(u) == key {
+			a.UID, a.Packages = u.UID, slices.Clone(u.Packages)
+		}
+	}
+	if !strings.HasPrefix(key, "shared:") {
+		a.Package = key
+	}
+	a.Decrypting = a.Mitm && (a.Decrypt == "always" || slices.ContainsFunc(a.Packages, func(p string) bool { return st.MitmWindows[p] > 0 }))
+	return a
+}
+
+func (st *State) netRoutes() map[int]string {
+	out := map[int]string{}
+	for _, u := range st.NetUIDs {
+		out[u.UID] = st.netApp(netKey(u)).Route
+	}
+	return out
+}
+
+func (s *Server) netView() netState {
+	st := &s.st
+	st.Net.Apps = []deviceapi.NetApp{}
+	for _, k := range slices.Sorted(maps.Keys(st.NetChoices)) {
+		st.Net.Apps = append(st.Net.Apps, st.netApp(k))
+	}
+	if st.Net.Routes == nil {
+		st.Net.Routes = []deviceapi.Route{}
+	}
+	return netState{NetState: st.Net, Available: st.NetAvailable, Default: st.netDefault()}
+}
+
+func (s *Server) netStep(method string) {
+	s.netSteps = append(s.netSteps, NetStep{Method: method, Routes: s.st.netRoutes()})
+}
+
+func (s *Server) netCommit(c *Call) (any, error) {
+	v := s.netView()
+	s.netStep(c.Method)
+	c.After(func() { s.Emit(deviceapi.EventNetChanged, v) })
+	return v, nil
+}
+
+func unsupported() error { return &deviceapi.Error{Code: "unsupported"} }
+
+func netPort(p int) bool { return p >= 1 && p <= 65535 }
+
+func isNull(b json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(b), []byte("null")) }
+
+func (s *Server) netHandlers() {
+	locked := func(f Handler) Handler {
+		return func(c *Call) (any, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return f(c)
+		}
+	}
+	s.handlers["net.uids"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		uids := append([]deviceapi.NetUID{}, s.st.NetUIDs...)
+		hook := s.afterUIDs
+		s.mu.Unlock()
 		if hook != nil {
 			hook()
 		}
-		return out, nil
+		return map[string]any{"uids": uids}, nil
+	}
+	s.handlers["net.state"] = locked(func(*Call) (any, error) { return s.netView(), nil })
+	s.handlers["net.isolation.state"] = locked(func(*Call) (any, error) {
+		return map[string]any{"applied": true, "subnets": append([]string{}, s.st.NetSubnets...)}, nil
 	})
-	s.Handle("net.state", func(*Call) (any, error) { return n.state(), nil })
-	s.Handle("net.isolation.state", func(*Call) (any, error) {
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		return map[string]any{"applied": true, "subnets": slices.Clone(n.subnets)}, nil
-	})
-	s.Handle("net.default.set", func(c *Call) (any, error) {
-		var p struct {
-			Route string `json:"route"`
-			Mitm  bool   `json:"mitm"`
-		}
-		if err := decode(c, &p); err != nil || p.Route == "" {
-			return nil, bad()
-		}
-		n.mu.Lock()
-		n.def, n.defMitm = p.Route, p.Mitm
-		n.mu.Unlock()
-		return n.state(), nil
-	})
-	return n
+	s.handlers["net.routes.set"] = locked(s.netRoutesSet)
+	s.handlers["net.default.set"] = locked(s.netDefaultSet)
+	s.handlers["net.apps.set"] = locked(s.netAppsSet)
+	s.handlers["net.dns.set"] = locked(s.netDNSSet)
+	s.handlers["net.mitm.window"] = locked(s.netWindow)
 }
 
-func (n *Net) state() netState {
-	st := n.s.State().Net
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return netState{NetState: st, Available: n.available, Default: map[string]any{"route": n.def, "mitm": n.defMitm}}
+func decodeMitm(b json.RawMessage, cur *deviceapi.Mitm) (*deviceapi.Mitm, error) {
+	if len(b) == 0 {
+		return cur, nil
+	}
+	if isNull(b) {
+		return nil, nil
+	}
+	m := &deviceapi.Mitm{}
+	if json.Unmarshal(b, m) != nil || !netPort(m.TCP) || len(m.Ports) > netMaxMitmPorts ||
+		slices.ContainsFunc(m.Ports, func(n int) bool { return !netPort(n) }) || (m.QUIC != "" && m.QUIC != "reject") {
+		return nil, bad()
+	}
+	return m, nil
+}
+
+func (s *Server) netRoutesSet(c *Call) (any, error) {
+	var p struct {
+		Routes *[]deviceapi.Route `json:"routes"`
+	}
+	var raw map[string]json.RawMessage
+	if decode(c, &p) != nil || decode(c, &raw) != nil || p.Routes == nil || len(*p.Routes) > netMaxRoutes {
+		return nil, bad()
+	}
+	known := map[string]bool{RouteDirect: true}
+	for _, r := range *p.Routes {
+		if !netRouteID.MatchString(r.ID) || known[r.ID] || !netPort(r.TCP) || (r.UDP != 0 && !netPort(r.UDP)) || (r.DNS != 0 && !netPort(r.DNS)) || len(r.Proxy) > 256 {
+			return nil, bad()
+		}
+		known[r.ID] = true
+	}
+	mitm, err := decodeMitm(raw["mitm"], s.st.Net.Mitm)
+	if err != nil {
+		return nil, err
+	}
+	def := s.st.netDefault()
+	used, mitmUsed := []string{def.Route}, def.Mitm
+	for _, ch := range s.st.NetChoices {
+		if ch.Route != nil {
+			used = append(used, *ch.Route)
+		}
+		mitmUsed = mitmUsed || (ch.Mitm != nil && *ch.Mitm)
+	}
+	if slices.ContainsFunc(used, func(id string) bool { return !known[id] }) || (mitm == nil && mitmUsed) {
+		return nil, bad()
+	}
+	s.st.Net.Routes, s.st.Net.Mitm = *p.Routes, mitm
+	return s.netCommit(c)
+}
+
+func (s *Server) netDefaultSet(c *Call) (any, error) {
+	var p NetDefault
+	if decode(c, &p) != nil || p.Route == "" || !s.st.hasRoute(p.Route) || (p.Mitm && s.st.Net.Mitm == nil) {
+		return nil, bad()
+	}
+	if s.st.steers(p, s.st.NetChoices) && !s.st.NetAvailable.Redirect {
+		return nil, unsupported()
+	}
+	s.st.NetDefault = p
+	return s.netCommit(c)
+}
+
+func setField[T any](raw map[string]json.RawMessage, key string, dst **T, ok func(T) bool) error {
+	b, has := raw[key]
+	if !has {
+		return nil
+	}
+	if isNull(b) {
+		*dst = nil
+		return nil
+	}
+	var v T
+	if json.Unmarshal(b, &v) != nil || !ok(v) {
+		return bad()
+	}
+	*dst = &v
+	return nil
+}
+
+func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, error) {
+	var none deviceapi.NetUID
+	uid := -1
+	b, hasUID := raw["uid"]
+	if hasUID && json.Unmarshal(b, &uid) != nil {
+		return none, bad()
+	}
+	if b, ok := raw["package"]; ok {
+		var pkg string
+		if json.Unmarshal(b, &pkg) != nil || pkg == "" {
+			return none, bad()
+		}
+		owner, found := s.st.netPackage(pkg)
+		if !found {
+			return none, notFound()
+		}
+		if hasUID && uid != owner {
+			return none, bad()
+		}
+		uid = owner
+	}
+	if uid < firstAppUID || uid > lastAppUID {
+		return none, bad()
+	}
+	u, found := s.st.netUID(uid)
+	if !found {
+		return none, notFound()
+	}
+	if u.SharedUserID != "" && !hasUID {
+		return none, bad()
+	}
+	return u, nil
+}
+
+func (s *Server) netAppsSet(c *Call) (any, error) {
+	var p struct {
+		Apps *[]map[string]json.RawMessage `json:"apps"`
+	}
+	if decode(c, &p) != nil || p.Apps == nil || len(*p.Apps) > netMaxItems {
+		return nil, bad()
+	}
+	next := map[string]NetChoice{}
+	maps.Copy(next, s.st.NetChoices)
+	for _, raw := range *p.Apps {
+		u, err := s.netTarget(raw)
+		if err != nil {
+			return nil, err
+		}
+		ch := next[netKey(u)]
+		for _, err := range []error{
+			setField(raw, "route", &ch.Route, s.st.hasRoute),
+			setField(raw, "mitm", &ch.Mitm, func(on bool) bool { return !on || s.st.Net.Mitm != nil }),
+			setField(raw, "decrypt", &ch.Decrypt, func(d string) bool { return d == "always" || d == "window" }),
+			setField(raw, "dns", &ch.DNS, func(bool) bool { return true }),
+		} {
+			if err != nil {
+				return nil, err
+			}
+		}
+		if ch == (NetChoice{}) {
+			delete(next, netKey(u))
+		} else {
+			next[netKey(u)] = ch
+		}
+	}
+	if s.st.steers(s.st.netDefault(), next) && !s.st.NetAvailable.Redirect {
+		return nil, unsupported()
+	}
+	s.st.NetChoices = next
+	return s.netCommit(c)
+}
+
+func (s *Server) netDNSSet(c *Call) (any, error) {
+	var raw map[string]json.RawMessage
+	if decode(c, &raw) != nil || len(raw["port"]) == 0 {
+		return nil, bad()
+	}
+	if isNull(raw["port"]) {
+		s.st.Net.DNS = nil
+		return s.netCommit(c)
+	}
+	var d deviceapi.NetDNS
+	if decode(c, &d) != nil || !netPort(d.Port) {
+		return nil, bad()
+	}
+	if !s.st.NetAvailable.Redirect || !s.st.NetAvailable.DNS {
+		return nil, unsupported()
+	}
+	s.st.Net.DNS = &d
+	return s.netCommit(c)
+}
+
+func (s *Server) netWindow(c *Call) (any, error) {
+	var p struct {
+		Packages   []string `json:"packages"`
+		DurationMs *int64   `json:"durationMs"`
+	}
+	if decode(c, &p) != nil || p.DurationMs == nil || *p.DurationMs < 0 || *p.DurationMs > netMaxWindowMs || len(p.Packages) == 0 || len(p.Packages) > netMaxList {
+		return nil, bad()
+	}
+	for _, pkg := range p.Packages {
+		if _, ok := s.st.netPackage(pkg); !ok {
+			return nil, notFound()
+		}
+	}
+	if s.st.MitmWindows == nil {
+		s.st.MitmWindows = map[string]int64{}
+	}
+	for _, pkg := range p.Packages {
+		s.st.MitmWindows[pkg] = *p.DurationMs
+	}
+	return s.netCommit(c)
+}
+
+func (s *Server) netInstall(u deviceapi.NetUID) {
+	s.mu.Lock()
+	s.st.NetUIDs = append(slices.DeleteFunc(slices.Clone(s.st.NetUIDs), func(x deviceapi.NetUID) bool { return x.UID == u.UID }), u)
+	s.netStep("install")
+	s.mu.Unlock()
+	s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{u}, Removed: []int{}})
+}
+
+func (s *Server) netInstallPackage(pkg string) {
+	s.mu.Lock()
+	_, known := s.st.netPackage(pkg)
+	uid := firstInstallUID
+	for _, u := range s.st.NetUIDs {
+		uid = max(uid, u.UID+1)
+	}
+	s.mu.Unlock()
+	if !known {
+		s.netInstall(deviceapi.NetUID{UID: uid, Packages: []string{pkg}})
+	}
+}
+
+func (s *Server) netRemove(uid int) {
+	s.mu.Lock()
+	s.st.NetUIDs = slices.DeleteFunc(slices.Clone(s.st.NetUIDs), func(x deviceapi.NetUID) bool { return x.UID == uid })
+	s.netStep("remove")
+	s.mu.Unlock()
+	s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{}, Removed: []int{uid}})
 }
 
 func (n *Net) Default() string {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.def
+	n.s.mu.Lock()
+	defer n.s.mu.Unlock()
+	return n.s.st.netDefault().Route
 }
 
-func (n *Net) Install(u deviceapi.NetUID) {
-	n.mu.Lock()
-	n.uids = slices.DeleteFunc(n.uids, func(x deviceapi.NetUID) bool { return x.UID == u.UID })
-	n.uids = append(n.uids, u)
-	n.mu.Unlock()
-	n.s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{u}, Removed: []int{}})
+func (n *Net) Routes() map[int]string {
+	n.s.mu.Lock()
+	defer n.s.mu.Unlock()
+	return n.s.st.netRoutes()
 }
 
-func (n *Net) Remove(uid int) {
-	n.mu.Lock()
-	n.uids = slices.DeleteFunc(n.uids, func(x deviceapi.NetUID) bool { return x.UID == uid })
-	n.mu.Unlock()
-	n.s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{}, Removed: []int{uid}})
+func (n *Net) Steps() []NetStep {
+	n.s.mu.Lock()
+	defer n.s.mu.Unlock()
+	return slices.Clone(n.s.netSteps)
 }
+
+func (n *Net) Install(u deviceapi.NetUID) { n.s.netInstall(u) }
+
+func (n *Net) Remove(uid int) { n.s.netRemove(uid) }
 
 func (n *Net) SetSubnets(subnets ...string) {
-	n.mu.Lock()
-	n.subnets = slices.Clone(subnets)
-	n.mu.Unlock()
+	n.s.Update(func(st *State) { st.NetSubnets = slices.Clone(subnets) })
 }
 
 func (n *Net) SetAvailable(av deviceapi.NetAvailable) {
-	n.mu.Lock()
-	n.available = av
-	n.mu.Unlock()
-	n.s.Emit(deviceapi.EventNetChanged, n.state())
+	n.s.mu.Lock()
+	n.s.st.NetAvailable = av
+	v := n.s.netView()
+	n.s.mu.Unlock()
+	n.s.Emit(deviceapi.EventNetChanged, v)
 }
 
 func (n *Net) AfterUIDs(f func()) {
-	n.mu.Lock()
-	n.afterUIDs = f
-	n.mu.Unlock()
+	n.s.mu.Lock()
+	n.s.afterUIDs = f
+	n.s.mu.Unlock()
 }

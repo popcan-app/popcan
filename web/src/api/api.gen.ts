@@ -113,7 +113,7 @@ export type ApplyStatus = {
   error: string
   features: string[]
   generation: number
-  /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed */
+  /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns */
   warnings: string[]
 }
 

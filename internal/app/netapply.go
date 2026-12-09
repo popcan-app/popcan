@@ -16,10 +16,6 @@ import (
 	"github.com/popcan-app/popcan/internal/network"
 )
 
-type sidecarSource interface {
-	NetClient(ctx context.Context, device string) (netplan.Client, error)
-}
-
 type savedLists struct{ dir blocklist.Dir }
 
 func (s savedLists) Open(_ context.Context, ref netplan.BlocklistRef) (io.ReadCloser, error) {
@@ -94,9 +90,10 @@ func (a *App) wireNetApply(ctx context.Context) {
 }
 
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
-	o := netapply.Options{
+	return netapply.Options{
 		Network:    n,
 		Fleet:      a.Fleet,
+		Sidecar:    a.Fleet.NetClient,
 		Log:        a.Log,
 		Now:        time.Now,
 		Pool:       eg.Pool,
@@ -110,8 +107,4 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 			return "UTC"
 		},
 	}
-	if s, ok := any(a.Fleet).(sidecarSource); ok {
-		o.Sidecar = s.NetClient
-	}
-	return o
 }

@@ -433,7 +433,7 @@
             "type": "integer"
           },
           "warnings": {
-            "description": "no-dns-steering, routed-lookups-direct, udp-blocked-for-routed",
+            "description": "no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns",
             "items": {
               "type": "string"
             },

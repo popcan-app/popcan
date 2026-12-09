@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
+	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
@@ -32,17 +33,22 @@ var (
 
 const (
 	DefaultAPIPort = 7300
-	AppsChunk      = 1024
+	AppsChunk      = deviceapi.MaxNetApps
 	MaxParallel    = 4
 	RetryMax       = 30 * time.Second
 	PollEvery      = 30 * time.Second
 	ScanEvery      = 10 * time.Second
 	MaxPending     = 4096
 
+	SidecarWait   = 15 * time.Second
+	BlocklistWait = time.Minute
+	DeviceWait    = time.Minute
+
 	WarnNoDNSSteering = "no-dns-steering"
 	WarnLookupsDirect = "routed-lookups-direct"
 	WarnUDPBlocked    = "udp-blocked-for-routed"
 	WarnBlocklist     = "blocklist-unavailable"
+	WarnExitNoDNS     = "exit-no-dns"
 )
 
 var placeholderEgress = netip.MustParseAddr("192.0.2.1")
@@ -99,6 +105,8 @@ type device struct {
 	running   bool
 	dirty     bool
 	connected bool
+	polling   bool
+	down      map[string]bool
 }
 
 type Applier struct {
@@ -211,6 +219,8 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	d.dmu.Lock()
 	seq := d.uidSeq
 	d.dmu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, DeviceWait)
+	defer cancel()
 	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
 		var err error
 		if uids, err = c.NetUIDs(ctx); err != nil {
@@ -360,6 +370,9 @@ func warnings(features []string, av deviceapi.NetAvailable, p netplan.Plan) []st
 	if routed {
 		out = append(out, WarnUDPBlocked)
 	}
+	if len(p.Sidecar.ExitsWithoutDNS()) > 0 {
+		out = append(out, WarnExitNoDNS)
+	}
 	return out
 }
 
@@ -465,7 +478,7 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	}
 	fp := fingerprint(plan)
 	d.dmu.Lock()
-	same := fp == d.fp && rec.Error == ""
+	same := fp == d.fp && rec.Error == "" && len(d.down) == 0
 	av := d.available
 	d.dmu.Unlock()
 	if same {
@@ -477,14 +490,21 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 		return fail(err)
 	}
 	if err := a.callDevice(ctx, id, features, d, plan); err != nil {
+		d.dmu.Lock()
+		d.loaded = false
+		d.dmu.Unlock()
 		return fail(err)
 	}
 	warn := warnings(features, av, plan)
 	if degraded {
 		warn = append(warn, WarnBlocklist)
 	}
-	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, "", warn); err != nil {
+	down := d.listenerDown()
+	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, ErrorCode(down), warn); err != nil {
 		return err
+	}
+	if down != nil {
+		return down
 	}
 	d.dmu.Lock()
 	if d.force == force && !degraded {
@@ -494,11 +514,39 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	return nil
 }
 
-func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) (bool, error) {
-	if a.o.Sidecar == nil {
-		return false, ErrNoSidecar
+func (d *device) listenerDown() error {
+	d.dmu.Lock()
+	defer d.dmu.Unlock()
+	for _, part := range netplan.ListenerParts {
+		if d.down[part] {
+			return &stepError{code: "listener:" + part}
+		}
 	}
-	c, err := a.o.Sidecar(ctx, id)
+	return nil
+}
+
+func (d *device) listener(part string, up bool) bool {
+	if !slices.Contains(netplan.ListenerParts, part) {
+		return false
+	}
+	d.dmu.Lock()
+	defer d.dmu.Unlock()
+	if d.down[part] == !up {
+		return false
+	}
+	if up {
+		delete(d.down, part)
+		return true
+	}
+	if d.down == nil {
+		d.down = map[string]bool{}
+	}
+	d.down[part] = true
+	return true
+}
+
+func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) (bool, error) {
+	c, err := a.sidecar(ctx, id)
 	if err != nil {
 		return false, ErrNoSidecar
 	}
@@ -557,6 +605,8 @@ func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen u
 }
 
 func (a *Applier) callDevice(ctx context.Context, id string, features []string, d *device, plan netplan.Plan) error {
+	ctx, cancel := context.WithTimeout(ctx, DeviceWait)
+	defer cancel()
 	return a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
 		if has(features, "isolation") {
 			if _, err := c.IsolationSet(ctx, plan.Isolation, nil); err != nil {
@@ -587,13 +637,8 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 		if _, err := c.NetRoutesSet(ctx, plan.Routes, &mitm); err != nil {
 			return step("net.routes.set", err)
 		}
-		if _, err := c.NetDefaultSet(ctx, plan.Default, false); err != nil {
-			return step("net.default.set", err)
-		}
-		for chunk := range slices.Chunk(plan.Apps, AppsChunk) {
-			if _, err := c.NetAppsSet(ctx, chunk); err != nil {
-				return step("net.apps.set", err)
-			}
+		if err := steerApps(ctx, c, plan); err != nil {
+			return err
 		}
 		if plan.DNS != nil && has(features, "dnsSteering") {
 			if _, err := c.NetDNSSet(ctx, plan.DNS.Port, plan.DNS.All); err != nil {
@@ -609,6 +654,39 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 		}
 		return nil
 	})
+}
+
+func steerApps(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error {
+	setDefault := func() error {
+		_, err := c.NetDefaultSet(ctx, plan.Default, false)
+		return step("net.default.set", err)
+	}
+	if plan.Default != routing.ExitDirect {
+		if err := setDefault(); err != nil {
+			return err
+		}
+	}
+	for chunk := range slices.Chunk(steeredFirst(plan.Apps), AppsChunk) {
+		if _, err := c.NetAppsSet(ctx, chunk); err != nil {
+			return step("net.apps.set", err)
+		}
+	}
+	if plan.Default == routing.ExitDirect {
+		return setDefault()
+	}
+	return nil
+}
+
+func steeredFirst(apps []deviceapi.NetAppChoice) []deviceapi.NetAppChoice {
+	out := make([]deviceapi.NetAppChoice, 0, len(apps))
+	for _, steered := range []bool{true, false} {
+		for _, c := range apps {
+			if (c.Route != nil && *c.Route != routing.ExitDirect) == steered {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
 }
 
 func (a *Applier) plan(ctx context.Context, id string) (netplan.Plan, error) {
@@ -706,6 +784,9 @@ func (a *Applier) Ingest(id string, ev traffic.Event) {
 		}
 	case ev.Health != nil:
 		if ev.Health.Part == "config" && (!ev.Health.Up || ev.Health.Generation == 0) {
+			a.Force(id)
+		}
+		if a.dev(id).listener(ev.Health.Part, ev.Health.Up) {
 			a.Force(id)
 		}
 	}

@@ -29,6 +29,12 @@ func TestNetUIDsAgainstFake(t *testing.T) {
 	if err != nil || !av.DNS || !av.Redirect || av.TProxy {
 		t.Fatal(av, err)
 	}
+	if _, err := c.NetDefaultSet(t.Context(), "popcan", false); deviceapi.Code(err) != "bad_params" {
+		t.Fatal("default on a route that does not exist", err)
+	}
+	if _, err := c.NetRoutesSet(t.Context(), []deviceapi.Route{{ID: "popcan", TCP: 7310}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.NetDefaultSet(t.Context(), "popcan", false); err != nil || n.Default() != "popcan" {
 		t.Fatal(err, n.Default())
 	}
@@ -41,17 +47,24 @@ func TestNetUIDsAgainstFake(t *testing.T) {
 		t.Fatal(subnets, err)
 	}
 	n.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
-	select {
-	case ev := <-c.Events():
-		if ev.Name != deviceapi.EventNetUIDs {
-			t.Fatal(ev.Name)
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-c.Events():
+			if ev.Name == deviceapi.EventNetChanged {
+				continue
+			}
+			if ev.Name != deviceapi.EventNetUIDs {
+				t.Fatal(ev.Name)
+			}
+			e, err := deviceapi.DecodeNetUIDsEvent(ev.Data)
+			if err != nil || len(e.Added) != 1 || e.Added[0].UID != 10200 {
+				t.Fatal(e, err)
+			}
+			return
+		case <-deadline:
+			t.Fatal("no event")
 		}
-		e, err := deviceapi.DecodeNetUIDsEvent(ev.Data)
-		if err != nil || len(e.Added) != 1 || e.Added[0].UID != 10200 {
-			t.Fatal(e, err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no event")
 	}
 }
 

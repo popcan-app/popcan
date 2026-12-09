@@ -35,6 +35,11 @@ type State struct {
 	Ready         *bool
 	Isolated      []int
 	Net           deviceapi.NetState
+	NetUIDs       []deviceapi.NetUID
+	NetAvailable  deviceapi.NetAvailable
+	NetDefault    NetDefault
+	NetChoices    map[string]NetChoice
+	NetSubnets    []string
 	CAs           []deviceapi.CACert
 	MitmWindows   map[string]int64
 	Owner         *deviceapi.NetOwner
@@ -86,6 +91,9 @@ type Server struct {
 	files    *storage
 	apps     *appData
 	book     *contactBook
+
+	netSteps  []NetStep
+	afterUIDs func()
 }
 
 type conn struct {
@@ -114,6 +122,7 @@ func New(st State) *Server {
 	s.cameraHandlers()
 	s.appDataHandlers()
 	s.contactHandlers()
+	s.netHandlers()
 	return s
 }
 
@@ -124,7 +133,7 @@ func Default() State {
 		UID:       &uid,
 		SocketUID: &uid,
 		Ready:     &t,
-		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready", "files", "appdata"},
+		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready", "files", "appdata", "net", "dnsSteering", "caCerts", "mitmWindows"},
 		Displays:  []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
 		Windows: []deviceapi.Window{{
 			WindowID: 1, Display: 0, Type: "application", Layer: 1, Bounds: []int{0, 0, 1080, 2400}, Package: "app.popcan.device", Focused: true, Active: true,
@@ -148,6 +157,14 @@ func Default() State {
 		},
 		Device: deviceapi.DeviceState{Battery: &deviceapi.BatteryState{Level: 100, Plugged: "ac"}, Rotation: "0", Locales: "en-US", Timezone: "UTC", Hour24: true, Wifi: true},
 		Tasks:  []deviceapi.Task{{TaskID: 1, Display: 0, Package: "app.popcan.device", Top: true}},
+		NetUIDs: []deviceapi.NetUID{
+			{UID: 10050, Packages: []string{"com.android.systemui"}, SharedUserID: "android.uid.systemui"},
+			{UID: 10071, Packages: []string{"com.example.notes"}},
+			{UID: 10112, Packages: []string{"org.chromium.chrome"}},
+		},
+		NetAvailable: deviceapi.NetAvailable{Redirect: true, TProxy: true, IPv6: true, DNS: true},
+		NetDefault:   NetDefault{Route: RouteDirect},
+		NetSubnets:   []string{"169.254.0.0/16", "172.30.0.0/16"},
 	}
 }
 
@@ -585,6 +602,7 @@ func (s *Server) builtin() {
 			s.st.Packages = append(s.st.Packages, deviceapi.Package{Package: pkg, VersionName: "1.0", VersionCode: 1, Enabled: true})
 			s.st.Apps = append(slices.DeleteFunc(s.st.Apps, func(x deviceapi.App) bool { return x.Package == pkg }), deviceapi.App{Package: pkg, Activity: pkg + ".Main", Label: u.Name})
 			s.mu.Unlock()
+			s.netInstallPackage(pkg)
 			s.Emit("packages.installed", map[string]any{"id": id, "package": pkg, "format": "apk", "versionCode": 1, "versionName": "1.0", "splits": []string{}, "ms": 10})
 		})
 		return map[string]any{"id": id, "queued": 0}, nil
@@ -605,6 +623,9 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		s.st.Apps = slices.DeleteFunc(s.st.Apps, func(x deviceapi.App) bool { return x.Package == p.Package })
+		if uid, ok := s.st.netPackage(p.Package); ok {
+			c.After(func() { s.netRemove(uid) })
+		}
 		return map[string]any{"package": p.Package, "keptData": p.KeepData}, nil
 	}
 	s.handlers["notifications.list"] = func(c *Call) (any, error) {
@@ -669,63 +690,6 @@ func (s *Server) builtin() {
 		}
 		return removeNotification(c, p.Key, 2)
 	}
-	s.handlers["net.state"] = func(*Call) (any, error) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return s.st.Net, nil
-	}
-	s.handlers["net.routes.set"] = func(c *Call) (any, error) {
-		var p struct {
-			Routes []deviceapi.Route `json:"routes"`
-			Mitm   *deviceapi.Mitm   `json:"mitm"`
-		}
-		if err := decode(c, &p); err != nil {
-			return nil, bad()
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.st.Net.Routes, s.st.Net.Mitm = p.Routes, p.Mitm
-		return s.st.Net, nil
-	}
-	s.handlers["net.apps.set"] = func(c *Call) (any, error) {
-		var p struct {
-			Apps []deviceapi.NetAppChoice `json:"apps"`
-		}
-		if err := decode(c, &p); err != nil {
-			return nil, bad()
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		for _, a := range p.Apps {
-			s.st.Net.Apps = slices.DeleteFunc(s.st.Net.Apps, func(x deviceapi.NetApp) bool { return x.Package == a.Package })
-			if a.Mitm != nil && *a.Mitm {
-				d := "always"
-				if a.Decrypt != nil {
-					d = *a.Decrypt
-				}
-				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, Mitm: true, Decrypt: d, Decrypting: d == "always", DNS: a.DNS != nil && *a.DNS})
-			} else if a.DNS != nil {
-				s.st.Net.Apps = append(s.st.Net.Apps, deviceapi.NetApp{Package: a.Package, DNS: *a.DNS})
-			}
-		}
-		return s.st.Net, nil
-	}
-	s.handlers["net.dns.set"] = func(c *Call) (any, error) {
-		var p struct {
-			Port *int `json:"port"`
-			All  bool `json:"all"`
-		}
-		if err := decode(c, &p); err != nil {
-			return nil, bad()
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.st.Net.DNS = nil
-		if p.Port != nil {
-			s.st.Net.DNS = &deviceapi.NetDNS{Port: *p.Port, All: p.All}
-		}
-		return s.st.Net, nil
-	}
 	s.handlers["contacts.visibility.set"] = func(c *Call) (any, error) {
 		var v deviceapi.ContactsVisibility
 		if err := decode(c, &v); err != nil {
@@ -751,24 +715,6 @@ func (s *Server) builtin() {
 			apps = append(apps, s.st.Visibility[k])
 		}
 		return map[string]any{"apps": apps, "ready": true}, nil
-	}
-	s.handlers["net.mitm.window"] = func(c *Call) (any, error) {
-		var p struct {
-			Packages   []string `json:"packages"`
-			DurationMs int64    `json:"durationMs"`
-		}
-		if err := decode(c, &p); err != nil {
-			return nil, bad()
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.st.MitmWindows == nil {
-			s.st.MitmWindows = map[string]int64{}
-		}
-		for _, pkg := range p.Packages {
-			s.st.MitmWindows[pkg] = p.DurationMs
-		}
-		return s.st.Net, nil
 	}
 	s.handlers["net.owner"] = func(*Call) (any, error) {
 		s.mu.Lock()
