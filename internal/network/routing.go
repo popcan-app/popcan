@@ -69,30 +69,101 @@ func (s *Service) DNS(ctx context.Context) (routing.DNS, error) {
 	return d, err
 }
 
-func (s *Service) SetDNS(ctx context.Context, d routing.DNS) (routing.DNS, error) {
+type DNSView struct {
+	routing.DNS
+	All     bool  `json:"all"`
+	Version int64 `json:"version"`
+}
+
+type SafetyView struct {
+	routing.Safety
+	Version int64 `json:"version"`
+}
+
+func (s *Service) DNSView(ctx context.Context) (DNSView, error) {
+	s.np.dnsMu.Lock()
+	defer s.np.dnsMu.Unlock()
+	return s.dnsView(ctx)
+}
+
+func (s *Service) dnsView(ctx context.Context) (DNSView, error) {
+	var v DNSView
+	var err error
+	if v.DNS, err = s.DNS(ctx); err != nil {
+		return v, err
+	}
+	if v.All, err = s.DNSAll(ctx); err != nil {
+		return v, err
+	}
+	v.Version, err = getJSON(ctx, s.q, "dnsVersion", int64(0))
+	return v, err
+}
+
+func (s *Service) SetDNSSettings(ctx context.Context, d routing.DNS, all bool, version *int64) (DNSView, error) {
+	s.np.dnsMu.Lock()
+	defer s.np.dnsMu.Unlock()
+	return s.putDNS(ctx, d, all, version)
+}
+
+func (s *Service) putDNS(ctx context.Context, d routing.DNS, all bool, version *int64) (DNSView, error) {
 	if err := d.Check(); err != nil {
-		return d, err
+		return DNSView{}, err
+	}
+	next, err := s.nextVersion(ctx, "dnsVersion", version)
+	if err != nil {
+		return DNSView{}, err
+	}
+	if err := s.putJSON(ctx, "dnsAll", all); err != nil {
+		return DNSView{}, err
 	}
 	if err := s.putJSON(ctx, "dns", d); err != nil {
-		return d, err
+		return DNSView{}, err
 	}
 	s.changed("")
-	return d, nil
+	return DNSView{DNS: d, All: all, Version: next}, nil
+}
+
+func (s *Service) nextVersion(ctx context.Context, key string, version *int64) (int64, error) {
+	cur, err := getJSON(ctx, s.q, key, int64(0))
+	if err != nil {
+		return 0, err
+	}
+	if version != nil && *version != cur {
+		return 0, ErrStale
+	}
+	return cur + 1, s.putJSON(ctx, key, cur+1)
+}
+
+func (s *Service) SafetyView(ctx context.Context) (SafetyView, error) {
+	s.np.safetyMu.Lock()
+	defer s.np.safetyMu.Unlock()
+	v, err := s.Safety(ctx)
+	if err != nil {
+		return SafetyView{}, err
+	}
+	n, err := getJSON(ctx, s.q, "safetyVersion", int64(0))
+	return SafetyView{Safety: v, Version: n}, err
 }
 
 func (s *Service) Safety(ctx context.Context) (routing.Safety, error) {
 	return getJSON(ctx, s.q, "safety", routing.DefaultSafety())
 }
 
-func (s *Service) SetSafety(ctx context.Context, v routing.Safety) error {
+func (s *Service) SetSafety(ctx context.Context, v routing.Safety, version *int64) (SafetyView, error) {
 	if !slices.Contains(ReconnectChoices, v.Reconnect) {
-		return routing.ErrRule
+		return SafetyView{}, routing.ErrRule
+	}
+	s.np.safetyMu.Lock()
+	defer s.np.safetyMu.Unlock()
+	next, err := s.nextVersion(ctx, "safetyVersion", version)
+	if err != nil {
+		return SafetyView{}, err
 	}
 	if err := s.putJSON(ctx, "safety", v); err != nil {
-		return err
+		return SafetyView{}, err
 	}
 	s.changed("")
-	return nil
+	return SafetyView{Safety: v, Version: next}, nil
 }
 
 func (s *Service) exitSet(ctx context.Context) (map[string]bool, error) {
@@ -108,7 +179,7 @@ func (s *Service) exitSet(ctx context.Context) (map[string]bool, error) {
 }
 
 func (s *Service) Rules(ctx context.Context) (RulesView, error) {
-	r, err := s.storedRules(ctx)
+	r, version, err := s.versionedRules(ctx)
 	if err != nil {
 		return RulesView{}, err
 	}
@@ -120,15 +191,22 @@ func (s *Service) Rules(ctx context.Context) (RulesView, error) {
 	if err != nil {
 		problems = map[string]string{}
 	}
-	version, err := getJSON(ctx, s.q, "rulesVersion", int64(0))
-	if err != nil {
-		return RulesView{}, err
-	}
 	hits, err := s.RuleHits(ctx)
 	if err != nil {
 		return RulesView{}, err
 	}
 	return RulesView{Rules: r, Version: version, Problems: problems, Hits: hits}, nil
+}
+
+func (s *Service) versionedRules(ctx context.Context) (routing.Rules, int64, error) {
+	s.np.rulesMu.Lock()
+	defer s.np.rulesMu.Unlock()
+	r, err := s.storedRules(ctx)
+	if err != nil {
+		return r, 0, err
+	}
+	version, err := getJSON(ctx, s.q, "rulesVersion", int64(0))
+	return r, version, err
 }
 
 func (s *Service) storedRules(ctx context.Context) (routing.Rules, error) {

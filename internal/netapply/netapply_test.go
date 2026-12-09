@@ -317,7 +317,7 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	dns, _ := e.n.DNS(ctx)
-	if _, err := e.n.SetDNSSettings(ctx, dns, true); err != nil {
+	if _, err := e.n.SetDNSSettings(ctx, dns, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.a.Apply(ctx, "d1"); err != nil {
@@ -533,7 +533,7 @@ func TestRunAppliesConnectedDevices(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no apply on connect")
 	}
-	if _, err := e.n.SetDNSSettings(context.Background(), routing.DefaultDNS(), true); err != nil {
+	if _, err := e.n.SetDNSSettings(context.Background(), routing.DefaultDNS(), true, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -735,7 +735,7 @@ func TestMissingBlocklistStillSteers(t *testing.T) {
 	}
 	dns := routing.DefaultDNS()
 	dns.Blocks.Ads = true
-	if _, err := e.n.SetDNS(ctx, dns); err != nil {
+	if _, err := e.n.SetDNSSettings(ctx, dns, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	a := netapply.New(netapply.Options{

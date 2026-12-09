@@ -28,7 +28,7 @@ import {
   type ApplyStatus,
   type Device,
   type ExitView,
-  type Safety,
+  type SafetyView,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -329,16 +329,16 @@ function DeviceStatus({ devices }: { devices: readonly Device[] }) {
 
 export interface VpnViewProps {
   exits: readonly ExitView[]
-  safety: Safety | undefined
+  safety: SafetyView | undefined
   safetyError: Error | undefined
   onSafetyRetry: () => void
   devices: readonly Device[]
   names: RouteNames
   onExitsChanged: () => void
-  onSafety: (patch: Partial<Safety>) => void
+  onSafety: (patch: Partial<SafetyView>) => void
 }
 
-function SafetyGroup({ safety, onSafety }: { safety: Safety; onSafety: (patch: Partial<Safety>) => void }) {
+function SafetyGroup({ safety, onSafety }: { safety: SafetyView; onSafety: (patch: Partial<SafetyView>) => void }) {
   const reconnectList = reconnectOptions(safety.reconnect)
   return (
     <SettingsGroup title={t("internet.vpn.safety.title")}>

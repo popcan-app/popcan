@@ -39,10 +39,11 @@ func registerDNSStats(s *api.Server, n *network.Service) {
 			}
 		},
 		) (*struct{ Body DNSSettings }, error) {
-			if _, err := n.AllowDomain(ctx, in.Body.Domain); err != nil {
+			v, err := n.AllowDomain(ctx, in.Body.Domain)
+			if err != nil {
 				return nil, invalid(err)
 			}
-			d, err := dnsSettings(ctx, n)
+			d, err := withLists(ctx, n, v)
 			return &struct{ Body DNSSettings }{Body: d}, api.Err(err)
 		})
 }

@@ -13,14 +13,19 @@ import (
 )
 
 type DNSSettings struct {
-	routing.DNS
-	All   bool                `json:"all"`
+	network.DNSView
 	Lists []network.Blocklist `json:"lists"`
 }
 
 type DNSInput struct {
 	routing.DNS
-	All bool `json:"all"`
+	All     bool   `json:"all"`
+	Version *int64 `json:"version,omitempty" minimum:"0" doc:"The version this change was made from; 409 stale when it moved. Left out, the change always wins"`
+}
+
+type SafetyInput struct {
+	routing.Safety
+	Version *int64 `json:"version,omitempty" minimum:"0" doc:"The version this change was made from; 409 stale when it moved. Left out, the change always wins"`
 }
 
 type RulesInput struct {
@@ -55,19 +60,19 @@ func operation(id, method, path, summary, scope string) huma.Operation {
 }
 
 func dnsSettings(ctx context.Context, n *network.Service) (DNSSettings, error) {
-	d, err := n.DNS(ctx)
+	v, err := n.DNSView(ctx)
 	if err != nil {
 		return DNSSettings{}, err
 	}
-	all, err := n.DNSAll(ctx)
-	if err != nil {
-		return DNSSettings{}, err
-	}
+	return withLists(ctx, n, v)
+}
+
+func withLists(ctx context.Context, n *network.Service, v network.DNSView) (DNSSettings, error) {
 	lists, err := n.Blocklists(ctx)
 	if err != nil {
 		return DNSSettings{}, err
 	}
-	return DNSSettings{DNS: d, All: all, Lists: lists}, nil
+	return DNSSettings{DNSView: v, Lists: lists}, nil
 }
 
 func Register(s *api.Server, n *network.Service) {
@@ -83,23 +88,25 @@ func Register(s *api.Server, n *network.Service) {
 		})
 	api.Register(s, op("net-dns-put", http.MethodPut, "/dns", "Change DNS settings", "network.write"),
 		func(ctx context.Context, in *struct{ Body DNSInput }) (*struct{ Body DNSSettings }, error) {
-			if _, err := n.SetDNSSettings(ctx, in.Body.DNS, in.Body.All); err != nil {
+			v, err := n.SetDNSSettings(ctx, in.Body.DNS, in.Body.All, in.Body.Version)
+			if err != nil {
 				return nil, invalid(err)
 			}
-			d, err := dnsSettings(ctx, n)
+			d, err := withLists(ctx, n, v)
 			return &struct{ Body DNSSettings }{Body: d}, api.Err(err)
 		})
 	api.Register(s, op("net-safety-get", http.MethodGet, "/safety", "VPN safety settings", "network.read"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body routing.Safety }, error) {
-			v, err := n.Safety(ctx)
-			return &struct{ Body routing.Safety }{Body: v}, api.Err(err)
+		func(ctx context.Context, _ *struct{}) (*struct{ Body network.SafetyView }, error) {
+			v, err := n.SafetyView(ctx)
+			return &struct{ Body network.SafetyView }{Body: v}, api.Err(err)
 		})
 	api.Register(s, op("net-safety-put", http.MethodPut, "/safety", "Change VPN safety settings", "network.write"),
-		func(ctx context.Context, in *struct{ Body routing.Safety }) (*struct{}, error) {
-			if err := n.SetSafety(ctx, in.Body); err != nil {
+		func(ctx context.Context, in *struct{ Body SafetyInput }) (*struct{ Body network.SafetyView }, error) {
+			v, err := n.SetSafety(ctx, in.Body.Safety, in.Body.Version)
+			if err != nil {
 				return nil, invalid(err)
 			}
-			return &struct{}{}, nil
+			return &struct{ Body network.SafetyView }{Body: v}, nil
 		})
 	api.Register(s, op("net-rules-get", http.MethodGet, "/rules", "Routing rules", "network.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body network.RulesView }, error) {

@@ -2560,6 +2560,12 @@
           "resolver": {
             "maxLength": 32,
             "type": "string"
+          },
+          "version": {
+            "description": "The version this change was made from; 409 stale when it moved. Left out, the change always wins",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2662,11 +2668,16 @@
           "resolver": {
             "maxLength": 32,
             "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "all",
           "lists",
+          "all",
+          "version",
           "resolver",
           "custom",
           "protocol",
@@ -9758,7 +9769,7 @@
         ],
         "type": "object"
       },
-      "Safety": {
+      "SafetyInput": {
         "additionalProperties": false,
         "properties": {
           "killSwitch": {
@@ -9770,11 +9781,45 @@
             "minimum": 0,
             "type": "integer"
           },
+          "version": {
+            "description": "The version this change was made from; 409 stale when it moved. Left out, the change always wins",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "vpnDns": {
             "type": "boolean"
           }
         },
         "required": [
+          "killSwitch",
+          "vpnDns",
+          "reconnect"
+        ],
+        "type": "object"
+      },
+      "SafetyView": {
+        "additionalProperties": false,
+        "properties": {
+          "killSwitch": {
+            "type": "boolean"
+          },
+          "reconnect": {
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "vpnDns": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
           "killSwitch",
           "vpnDns",
           "reconnect"
@@ -26465,7 +26510,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Safety"
+                  "$ref": "#/components/schemas/SafetyView"
                 }
               }
             },
@@ -26503,15 +26548,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Safety"
+                "$ref": "#/components/schemas/SafetyInput"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafetyView"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
