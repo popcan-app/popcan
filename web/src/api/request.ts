@@ -1,9 +1,27 @@
+export interface FieldProblem {
+  location: string
+  message: string
+}
+
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly errors: readonly FieldProblem[]
+  constructor(status: number, message: string, errors: readonly FieldProblem[] = []) {
     super(message)
     this.status = status
+    this.errors = errors
   }
+}
+
+function fieldProblems(raw: unknown): FieldProblem[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((e: unknown) => {
+    if (typeof e !== "object" || e === null) return []
+    const { location, message } = e as { location?: unknown; message?: unknown }
+    return [
+      { location: typeof location === "string" ? location : "", message: typeof message === "string" ? message : "" },
+    ]
+  })
 }
 
 export interface RequestOptions {
@@ -40,13 +58,15 @@ export async function request<T>(
   })
   if (!res.ok) {
     let detail = res.statusText
+    let errors: FieldProblem[] = []
     try {
-      const j = (await res.json()) as { detail?: string }
+      const j = (await res.json()) as { detail?: string; errors?: unknown }
       if (j.detail) detail = j.detail
+      errors = fieldProblems(j.errors)
     } catch {
       // the body was not JSON
     }
-    throw new ApiError(res.status, detail)
+    throw new ApiError(res.status, detail, errors)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
