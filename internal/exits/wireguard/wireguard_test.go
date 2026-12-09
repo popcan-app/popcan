@@ -19,7 +19,9 @@ import (
 	"golang.org/x/crypto/curve25519"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 
 	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/exits/exitstest"
@@ -58,11 +60,11 @@ type peer struct {
 
 func startPeer(t *testing.T, self keypair, client []byte) *peer {
 	t.Helper()
-	tunDev, tnet, err := netstack.CreateNetTUN([]netip.Addr{peerAddr}, nil, 1420)
+	tnet, err := newTun([]netip.Addr{peerAddr}, 1420)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	dev := device.NewDevice(tnet, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	uapi := fmt.Sprintf("private_key=%s\nlisten_port=0\npublic_key=%s\nallowed_ip=%s\n", hex.EncodeToString(self.priv), hex.EncodeToString(client), clientAddr)
 	if err := dev.IpcSet(uapi); err != nil {
 		t.Fatal(err)
@@ -82,7 +84,7 @@ func startPeer(t *testing.T, self keypair, client []byte) *peer {
 		t.Fatal("no peer port")
 	}
 	for _, port := range []uint16{7, 53} {
-		ln, err := tnet.ListenTCPAddrPort(netip.AddrPortFrom(peerAddr, port))
+		ln, err := gonet.ListenTCP(tnet.stack, tcpip.FullAddress{NIC: nicID, Addr: tcpip.AddrFromSlice(peerAddr.AsSlice()), Port: port}, ipv4.ProtocolNumber)
 		if err != nil {
 			t.Fatal(err)
 		}

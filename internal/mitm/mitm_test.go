@@ -103,6 +103,82 @@ func TestDecryptRecordsHTTP(t *testing.T) {
 	}
 }
 
+type endless struct{ n int }
+
+func (e *endless) Read(b []byte) (int, error) {
+	e.n += len(b)
+	if e.n > 4<<20 {
+		return 0, io.EOF
+	}
+	for i := range b {
+		b[i] = 'a'
+	}
+	return len(b), nil
+}
+
+func TestHeadersAreCapped(t *testing.T) {
+	fits := strings.Repeat("a", 48<<10)
+	over := strings.Repeat("a", 64<<10)
+	big := strings.Repeat("b", 1<<20)
+	for _, c := range []struct {
+		name, req, resp, body, err string
+	}{
+		{"both fit, large bodies", fits, fits, big, ""},
+		{"request", over, "", "", "header-size"},
+		{"response", "", over, "", "header-size"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t, true)
+			r.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+				b, _ := io.ReadAll(q.Body)
+				w.Header().Set("X-Big", c.resp)
+				_, _ = w.Write(b)
+			})
+			cl := r.client(r.pool)
+			cl.Transport.(*http.Transport).MaxResponseHeaderBytes = 8 << 20
+			rounds := 1
+			if c.err == "" {
+				rounds = 3
+			}
+			for range rounds {
+				q, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://shop.example.com/", strings.NewReader(c.body))
+				q.Header.Set("X-Big", c.req)
+				resp, err := cl.Do(q)
+				if err == nil {
+					b, _ := io.ReadAll(resp.Body)
+					_ = resp.Body.Close()
+					if c.err == "" && string(b) != c.body {
+						t.Fatal("body damaged", len(b))
+					}
+				}
+				if c.err == "" && (err != nil || resp.StatusCode != http.StatusOK) || c.err != "" && err == nil && resp.StatusCode == http.StatusOK {
+					t.Fatal("wrong answer", err)
+				}
+				if f := <-r.flows; f.Error != c.err {
+					t.Fatalf("flow error %q", f.Error)
+				}
+			}
+		})
+	}
+}
+
+func TestEndlessHeaderStopsAtTheCap(t *testing.T) {
+	r := newRig(t, true)
+	c, err := tls.Dial("tcp", r.addr, &tls.Config{RootCAs: r.pool, ServerName: "shop.example.com", MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nX: ")
+	if _, err := io.Copy(struct{ io.Writer }{c}, &endless{}); err == nil {
+		t.Fatal("4 MiB of one header line were read")
+	}
+	if f := <-r.flows; f.Error != "header-size" {
+		t.Fatalf("%+v", f)
+	}
+}
+
 func TestPassthroughWhenNotDecrypting(t *testing.T) {
 	r := newRig(t, false)
 	roots := x509.NewCertPool()

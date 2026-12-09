@@ -1,7 +1,7 @@
 # exits/wireguard
 
-The `exits.Pool` implementation: one userspace WireGuard device per exit on `golang.zx2c4.com/wireguard` with its
-gVisor netstack tun. No root, no kernel interface, no capabilities; the only host resource an exit uses is one UDP
+The `exits.Pool` implementation: one userspace WireGuard device per exit on `golang.zx2c4.com/wireguard` and
+gVisor's netstack. No root, no kernel interface, no capabilities; the only host resource an exit uses is one UDP
 socket (`conn.NewDefaultBind`) towards its peer. Connections through an exit live entirely in the netstack, so a
 refused or failed exit can never fall back to the host's network.
 
@@ -42,7 +42,11 @@ system resolver, used only for the peer's endpoint, never for an app's target), 
   a backoff of `Tick` doubling up to 5 min, reset once it is `up`.
 - Allowed IPs and addresses given as IPv4-mapped IPv6 (`::ffff:10.0.0.0/104`) become the IPv4 prefix (`10.0.0.0/8`);
   a mapped prefix shorter than /96 is `ErrSpec`.
+- Closing an exit (`Apply`, a reconnect, `Close`) is safe with traffic in flight in both directions: `netTun` (`tun.go`)
+  ends senders and readers through a `done` channel and never closes the packet channel. The library's own
+  `tun/netstack` does close it, which panics ("send on closed channel") when the stack is answering a packet of the peer
+  and hangs when nobody reads the tun. Open connections of the exit end with an error. The stack speaks TCP and ICMP only.
 - `Close` stops every device and the background loop and waits for them.
 
 Tests run real peer pairs in-process (two netstack devices over loopback UDP) through `exitstest.Run`, plus silence,
-reconnect, allowed-IP, hostile field, shared key and endpoint resolution cases.
+reconnect, close under load, allowed-IP, hostile field, shared key and endpoint resolution cases.

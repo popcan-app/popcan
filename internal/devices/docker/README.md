@@ -17,6 +17,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 - Two networks per device (the device image's `managementNetworks`): `popcan-devices` is created as an internal bridge and carries the sidecar's port, and `popcan-uplink` is a routable bridge connected before the Android container first starts; Android takes the interface holding the default route as its uplink and treats every other network as management, guarded from app uids. A device created before the uplink existed is connected to it on its next start. Setting both to the same name keeps one routable bridge (the older layout). An existing `popcan-devices` created as a plain bridge stays as it is. When the server runs in a container, it connects itself to the management network (`Self`). `Device.Endpoint` is `http://<android IP on popcan-devices>:7300`.
 - `EgressAddr` is the server's address on the management network: its container's own address, joining that network first when the container is not on it (a server container recreated by an upgrade), or the network's gateway when the server runs on the host.
 - When `devices.sidecarImage` is empty the sidecar uses the server's own image (read from the server's container); outside a container the setting is required.
+- A sidecar container whose image id differs from the wanted one (that of `devices.sidecarImage`, or the image the server's container runs even when its tag has moved since) is replaced: by `Start` before Android starts, and by `UpdateSidecar` while the device runs. Only the sidecar is stopped, removed and created again, with the current limits and the same token volume; Android is not touched. The wanted image is resolved first (pulled for at most 1 min when missing), and when that fails the old sidecar stays. The new container carries the wanted id in the label `app.popcan.image`, so an engine that reports another id for the same image does not cause a second replacement. A replacement cut off halfway leaves the device `starting`, and the next `Start` creates the missing sidecar.
 - Images are pulled on first use (`Create` can take minutes then).
 - If the host has no `/dev/dma_heap/system`, the first start fails; the provider then recreates the containers without it (label `app.popcan.dmaheap=off`) and starts again.
 - `Start` starts Android, then (re)starts the sidecar, which must join a fresh namespace; a sidecar created with older limits gets the current ones first. With Android up and only the sidecar dead, `Start` starts the sidecar alone. `Stop` stops the sidecar, then Android (30 s grace).
@@ -27,7 +28,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 
 ## Tests
 
-`go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the dma_heap fallback and the snapshot helper.
+`go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the sidecar replacement, the dma_heap fallback and the snapshot helper.
 
 The integration tests (`it_test.go`, `-tags it`) need a Linux host with binder (for example a Lima VM) and a locally built Popcan image:
 

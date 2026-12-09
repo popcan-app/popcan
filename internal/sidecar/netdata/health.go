@@ -71,10 +71,15 @@ func (p *Plane) flushLoop() {
 		case <-p.ctx.Done():
 			return
 		case <-t.C:
-			p.flushMisses()
-			p.retryListeners()
+			p.tick()
 		}
 	}
+}
+
+func (p *Plane) tick() {
+	p.flushMisses()
+	p.retryListeners()
+	p.recheckTimed()
 }
 
 func (p *Plane) generation() uint64 {

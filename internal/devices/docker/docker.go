@@ -33,6 +33,7 @@ const (
 	labelIdentity = "app.popcan.identity"
 	labelSnapshot = "app.popcan.snapshot"
 	labelDMAHeap  = "app.popcan.dmaheap"
+	labelImage    = "app.popcan.image"
 
 	roleAndroid  = "android"
 	roleSidecar  = "sidecar"
@@ -230,12 +231,15 @@ func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 	return cc
 }
 
-func (p *Provider) sidecarConfig(c Config, image string, m meta) containerConfig {
+func (p *Provider) sidecarConfig(c Config, image sidecarImage, m meta) containerConfig {
 	cc := containerConfig{
-		Image:  image,
+		Image:  image.ref,
 		Cmd:    []string{"sidecar", "-listen", ":" + strconv.Itoa(c.SidecarPort), "-token-file", "/run/popcan/token"},
 		User:   "0:0",
 		Labels: m.labels(roleSidecar),
+	}
+	if image.id != "" {
+		cc.Labels[labelImage] = image.id
 	}
 	hc := &cc.HostConfig
 	hc.NetworkMode = "container:" + androidName(m.ID)
@@ -249,20 +253,6 @@ func (p *Provider) sidecarConfig(c Config, image string, m meta) containerConfig
 	hc.Mounts = []mount{{Type: "volume", Source: runVolume(m.ID), Target: "/run/popcan"}}
 	hc.RestartPolicy.Name = "no"
 	return cc
-}
-
-func (p *Provider) sidecarImage(ctx context.Context, c Config, e *engine) (string, error) {
-	if c.SidecarImage != "" {
-		return c.SidecarImage, nil
-	}
-	if c.Self == "" {
-		return "", devices.ErrUnavailable
-	}
-	var ci containerInfo
-	if err := e.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(c.Self)+"/json", nil, nil, &ci); err != nil || ci.Config.Image == "" {
-		return "", devices.ErrUnavailable
-	}
-	return ci.Config.Image, nil
 }
 
 func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error {
@@ -460,7 +450,7 @@ func tokenArchive(token string) []byte {
 	return buf.Bytes()
 }
 
-func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m meta, image string) error {
+func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m meta, image sidecarImage) error {
 	binder, err := p.binder(c)
 	if err != nil {
 		return err
@@ -485,14 +475,11 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 	} else if !errors.Is(err, devices.ErrNotFound) {
 		return devices.Device{}, err
 	}
-	image, err := p.sidecarImage(ctx, c, e)
-	if err != nil {
-		return devices.Device{}, err
-	}
 	if err := p.ensureImage(ctx, e, c.Image); err != nil {
 		return devices.Device{}, err
 	}
-	if err := p.ensureImage(ctx, e, image); err != nil {
+	image, err := p.wantedSidecar(ctx, c, e)
+	if err != nil {
 		return devices.Device{}, err
 	}
 	if err := p.ensureNetwork(ctx, c, e); err != nil {
@@ -655,6 +642,9 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if err := p.ensureSidecar(ctx, c, e, metaFrom(a)); err != nil {
+		return err
+	}
 	err = p.startContainer(ctx, e, androidName(id))
 	var ee *engineError
 	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
@@ -685,15 +675,9 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 }
 
 func (p *Provider) recreate(ctx context.Context, c Config, e *engine, m meta, a containerInfo) error {
-	image := ""
-	if s, err := p.inspect(ctx, e, sidecarName(m.ID)); err == nil {
-		image = s.Config.Image
-	}
-	if image == "" {
-		var err error
-		if image, err = p.sidecarImage(ctx, c, e); err != nil {
-			return err
-		}
+	image, err := p.availableSidecar(ctx, c, e, m.ID)
+	if err != nil {
+		return err
 	}
 	if err := p.removeContainer(ctx, e, sidecarName(m.ID)); err != nil {
 		return err
@@ -826,12 +810,7 @@ func (p *Provider) stoppedDevice(ctx context.Context, e *engine, id string) erro
 }
 
 func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from, to string, clean bool) error {
-	image, err := p.sidecarImage(ctx, c, e)
-	if err != nil {
-		if s, ierr := p.inspect(ctx, e, sidecarName(id)); ierr == nil {
-			image, err = s.Config.Image, nil
-		}
-	}
+	image, err := p.availableSidecar(ctx, c, e, id)
 	if err != nil {
 		return err
 	}
@@ -839,7 +818,7 @@ func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from
 	if clean {
 		cmd = append(cmd, "-clean")
 	}
-	cc := containerConfig{Image: image, Cmd: append(cmd, "/from", "/to"), User: "0:0", Labels: map[string]string{labelDevice: id, labelRole: roleHelper}}
+	cc := containerConfig{Image: image.ref, Cmd: append(cmd, "/from", "/to"), User: "0:0", Labels: map[string]string{labelDevice: id, labelRole: roleHelper}}
 	hc := &cc.HostConfig
 	hc.NetworkMode = "none"
 	hc.CapDrop = []string{"ALL"}
