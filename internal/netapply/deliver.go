@@ -325,12 +325,6 @@ func lockdown(in netplan.Input) (netplan.Sidecar, error) {
 }
 
 func (a *Applier) upload(ctx context.Context, id string, d *device, up *uploads, prev error) error {
-	select {
-	case a.lists <- struct{}{}:
-	case <-ctx.Done():
-		return prev
-	}
-	defer func() { <-a.lists }()
 	uctx, stop := context.WithCancel(ctx)
 	defer stop()
 	d.dmu.Lock()
@@ -346,6 +340,12 @@ func (a *Applier) upload(ctx context.Context, id string, d *device, up *uploads,
 	if cut {
 		return prev
 	}
+	select {
+	case a.lists <- struct{}{}:
+	case <-uctx.Done():
+		return prev
+	}
+	defer func() { <-a.lists }()
 	result, changed := listsPushed, false
 	refs := slices.Clone(up.s.DNS.Blocklists)
 	for _, ref := range up.pending {

@@ -215,3 +215,33 @@ func TestNewChangeEndsAHangingUpload(t *testing.T) {
 		}
 	})
 }
+
+func TestNewChangeDoesNotWaitForOtherDevicesLists(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, notesApp}, kernel)
+		blockAds(t, e)
+		e.o.Now = nil
+		a := netapply.New(e.o)
+		release := netapply.HoldListSlots(a, netapply.MaxParallel)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { a.Run(ctx); close(done) }()
+		defer func() { cancel(); <-done; synctest.Wait() }()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		if e.sc.count() == 0 {
+			t.Fatal("no first push")
+		}
+		e.choose(t, "com.example.notes", routing.ExitBlock)
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		got := e.decides(t, notesApp.UID)
+		route := e.net().Routes()[notesApp.UID]
+		release()
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		if got != routing.ExitBlock || route != netplan.RouteID {
+			t.Errorf("a new block waited for other devices' uploads: sidecar %s, device route %s", got, route)
+		}
+	})
+}

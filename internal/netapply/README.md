@@ -29,7 +29,7 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
    A failed device call makes the next apply load `net.uids` again;
 8. uploads the block lists the sidecar lacks (by SHA-256, from `Options.Blocklists`) after the device calls, outside the
    four apply slots (at most four uploads at once), and `PutNet`s the config again with them. A change that arrives
-   meanwhile cancels the upload, so a hanging sidecar never holds back the next rule. A list that cannot be opened or
+   meanwhile cancels the upload, or its wait for a free upload slot, so a hanging sidecar never holds back the next rule. A list that cannot be opened or
    uploaded keeps the version the sidecar has, with the warning `blocklist-unavailable`, and the plan is not remembered so
    the next change applies again; a failed upload is also the error `blocklist` and is retried;
 9. records the applied generation, an error code without content (`sidecar`, `egress`, `guard`, `compile`, `blocklist`,
@@ -104,3 +104,6 @@ address and token when the real ones are unknown, and evaluate `netplan.Index.De
 route test works before the device ever connected and agrees with the data plane. Dry runs create no records.
 
 `Health` and `Probe` pass through to the exit pool (`ErrNoPool` without one).
+
+Known limit: a degraded apply (no uid map, or a refused `PutNet`) sends the degraded or lockdown config even when the
+change only loosens an app, so routed apps that worked can be cut until the next full apply.
