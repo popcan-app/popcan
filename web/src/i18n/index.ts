@@ -12,6 +12,7 @@ import backups from "./pending/backups.json"
 import calendar from "./pending/calendar.json"
 import commands from "./pending/commands.json"
 import contacts from "./pending/contacts.json"
+import ddns from "./pending/ddns.json"
 import devices from "./pending/devices.json"
 import files from "./pending/files.json"
 import home from "./pending/home.json"
@@ -47,6 +48,7 @@ const pending: Record<string, Messages> = {
   calendar,
   commands,
   contacts,
+  ddns,
   devices,
   files,
   home,

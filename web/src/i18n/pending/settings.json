@@ -53,8 +53,6 @@
   "panel.link.news.description": "Signed news from popcan.app",
   "panel.link.news.label": "News",
   "panel.link.note": "The link to popcan.app is light and optional. With it off, Popcan never contacts popcan.app.",
-  "panel.link.relay.description": "Reach this server and join others through the popcan.app relay with DDNS",
-  "panel.link.relay.label": "Relay and DDNS",
   "panel.link.title": "popcan.app",
   "panel.minutes": "{count, plural, one {# minute} other {# minutes}}",
   "panel.nav.link.keywords": "popcan.app news achievements relay ddns privacy link",

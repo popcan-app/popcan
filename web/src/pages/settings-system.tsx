@@ -38,6 +38,7 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { InboxSettings } from "./inbox-settings"
+import { Ddns } from "./settings-ddns"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
 
@@ -520,13 +521,8 @@ export function PopcanLink({ s, guarded }: { s: Settings; guarded: Guarded }) {
         >
           <Toggle s={s} k="link.achievements" label={t("settings.panel.link.achievements.label")} disabled={!on} />
         </SettingsRow>
-        <SettingsRow
-          label={t("settings.panel.link.relay.label")}
-          description={t("settings.panel.link.relay.description")}
-        >
-          <Toggle s={s} k="link.relay" label={t("settings.panel.link.relay.label")} disabled={!on} />
-        </SettingsRow>
       </SettingsGroup>
+      <Ddns s={s} guarded={guarded} linkOn={on} />
       <LinkIdentity guarded={guarded} />
     </>
   )

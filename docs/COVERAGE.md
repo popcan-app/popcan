@@ -433,7 +433,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
 | control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
 | control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
-| control: Switch.onCheckedChange: Relay with DDNS |  |  | todo-external |
+| control: Switch.onCheckedChange: Relay with DDNS | /news | settings-put, link-ddns-status | done |
 
 ## Pages/Settings
 
@@ -492,6 +492,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
+| panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab | link-id-restore | done |
