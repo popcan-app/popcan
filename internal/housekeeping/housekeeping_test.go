@@ -238,3 +238,25 @@ func TestUsageAndAPI(t *testing.T) {
 		t.Fatalf("read-only token %d", code)
 	}
 }
+
+func TestUsageCountsSkillArtifacts(t *testing.T) {
+	f := newFixture(t)
+	f.file(t, "popcan.db", 5000, 0)
+	if err := f.e.Store.Q.PutSkill(t.Context(), db.PutSkillParams{Slug: "demo", Meta: "{}"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.e.Store.Q.PutSkillArtifact(t.Context(), db.PutSkillArtifactParams{Slug: "demo", Name: "a", Kind: "text", Content: []byte("x"), SizeBytes: 1200}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := f.svc.Usage(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, p := range u.Parts {
+		got[p.ID] = p.Bytes
+	}
+	if got["artifacts"] != 1200 || got["database"] != 3800 {
+		t.Fatalf("%v", got)
+	}
+}

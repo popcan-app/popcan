@@ -50,6 +50,15 @@ func (q *Queries) DeleteSkillFunctions(ctx context.Context, slug string) error {
 	return err
 }
 
+const deleteSkillTests = `-- name: DeleteSkillTests :exec
+DELETE FROM skill_tests WHERE slug = ?
+`
+
+func (q *Queries) DeleteSkillTests(ctx context.Context, slug string) error {
+	_, err := q.db.ExecContext(ctx, deleteSkillTests, slug)
+	return err
+}
+
 const getSkill = `-- name: GetSkill :one
 SELECT slug, tree_hash, commit_hash, meta, updated_at FROM skills WHERE slug = ?
 `

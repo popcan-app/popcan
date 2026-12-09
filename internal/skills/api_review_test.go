@@ -91,7 +91,7 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	}
 	c, b = e.Do(http.MethodGet, "/api/v1/skills/demo/review", "")
 	var rv skills.SkillReview
-	if err := json.Unmarshal([]byte(b), &rv); c != 200 || err != nil || rv.ApprovedTree != "" || len(rv.Files) != 1 || rv.Files[0].Before != "" || len(rv.Needs.Added) != 2 {
+	if err := json.Unmarshal([]byte(b), &rv); c != 200 || err != nil || rv.Reject != nil || len(rv.Files) != 1 || rv.Files[0].Before != "" || len(rv.Needs.Added) != 2 {
 		t.Fatal(c, b)
 	}
 

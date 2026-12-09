@@ -2,6 +2,7 @@ package scripthost
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"maps"
 	"path"
@@ -110,19 +111,23 @@ func ProblemsOf(err error) []Problem {
 	return nil
 }
 
-func (h *Host) Lint(files Files) []Problem {
+func Lintable(name, src string) bool {
+	switch path.Ext(name) {
+	case ".ts", ".js", ".mjs", ".cjs", ".json":
+	default:
+		return false
+	}
+	_, err := CleanPath(name)
+	return err == nil && len(src) <= DefaultLimits().MaxSourceBytes
+}
+
+func (h *Host) Lint(ctx context.Context, files Files) []Problem {
 	var out []Problem
-	lim := DefaultLimits()
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if len(out) >= MaxProblems {
+		if len(out) >= MaxProblems || ctx.Err() != nil {
 			break
 		}
-		switch path.Ext(name) {
-		case ".ts", ".js", ".mjs", ".cjs", ".json":
-		default:
-			continue
-		}
-		if _, err := CleanPath(name); err != nil || len(files[name]) > lim.MaxSourceBytes {
+		if !Lintable(name, files[name]) {
 			continue
 		}
 		_, warnings, err := h.compiler.compile(name, files[name])

@@ -52,7 +52,7 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 			}
 			return &struct{}{}, ErrToHTTP(svc.DeleteArtifact(ctx, in.Slug, in.ID))
 		})
-	api.Register(s, op("skills-review", http.MethodGet, "/api/v1/skills/{slug}/review", "What changed since the last approved version", "skills.read"),
+	api.Register(s, op("skills-review", http.MethodGet, "/api/v1/skills/{slug}/review", "What the functions waiting for approval would run and may do, against the last approval of each", "skills.read"),
 		func(ctx context.Context, in *slugIn) (*struct{ Body SkillReview }, error) {
 			rv, err := svc.Review(ctx, in.Slug)
 			if err != nil {
@@ -60,7 +60,7 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 			}
 			return &struct{ Body SkillReview }{Body: rv}, nil
 		})
-	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only)", "skills.write"),
+	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
 			Body struct {
@@ -73,7 +73,7 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 			}
 			sk, err := svc.Reject(ctx, in.Slug, in.Body.TreeHash, "Owner")
 			if errors.Is(err, ErrNoApproval) {
-				return nil, huma.Error409Conflict("the skill has no approved version to return to")
+				return nil, huma.Error409Conflict("no approved version to return to: the waiting functions were never approved")
 			}
 			if err != nil {
 				return nil, ErrToHTTP(err)

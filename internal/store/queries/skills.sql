@@ -48,3 +48,6 @@ SELECT * FROM skill_tests WHERE slug = ?;
 -- name: PutSkillTests :exec
 INSERT INTO skill_tests (slug, tree_hash, results, error, ran_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, results = excluded.results, error = excluded.error, ran_at = excluded.ran_at;
+
+-- name: DeleteSkillTests :exec
+DELETE FROM skill_tests WHERE slug = ?;

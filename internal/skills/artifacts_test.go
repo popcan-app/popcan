@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func stores(t *testing.T) map[string]func() skills.ArtifactStore {
@@ -24,6 +25,9 @@ func stores(t *testing.T) map[string]func() skills.ArtifactStore {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = st.Close() })
+			if err := st.Q.PutSkill(t.Context(), db.PutSkillParams{Slug: "demo", Meta: "{}"}); err != nil {
+				t.Fatal(err)
+			}
 			return skills.SQLArtifacts(st.Q)
 		},
 	}

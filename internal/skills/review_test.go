@@ -2,6 +2,7 @@ package skills_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -21,13 +22,13 @@ func TestReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rv.ApprovedTree != "" || len(rv.Files) != 2 || rv.Files[0].Status != "added" || rv.Files[0].Before != "" || rv.Files[0].After != v1 {
+	if rv.Reject != nil || len(rv.Files) != 2 || rv.Files[0].Status != "added" || rv.Files[0].Before != "" || rv.Files[0].After != v1 {
 		t.Fatalf("%+v", rv)
 	}
 	if len(rv.Needs.Removed) != 0 || len(rv.Needs.Unchanged) != 0 || !slices.Contains(rv.Needs.Added, "kv") || !slices.Equal(rv.Hosts.Added, []string{"api.example.com"}) {
 		t.Fatalf("needs %+v hosts %+v", rv.Needs, rv.Hosts)
 	}
-	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.PendingFunctions) != 6 {
+	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.Functions) != 6 {
 		t.Fatalf("%+v", rv)
 	}
 	if _, err := e.svc.Reject(ctx, "demo", rv.TreeHash, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
@@ -37,7 +38,7 @@ func TestReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rv, _ := e.svc.Review(ctx, "demo"); rv.ApprovedTree != approved.TreeHash || len(rv.Files) != 0 || len(rv.Commits) != 0 || len(rv.PendingFunctions) != 0 {
+	if rv, _ := e.svc.Review(ctx, "demo"); rv.Reject != nil || len(rv.Files) != 0 || len(rv.Commits) != 0 || len(rv.Functions) != 0 {
 		t.Fatalf("approved skill still under review: %+v", rv)
 	}
 
@@ -53,15 +54,18 @@ func TestReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rv.Commits) != 2 || rv.Commits[0].Message != "agent again" || rv.Commits[0].AuthorKind != "agent" || rv.Commits[1].Message != "agent change" {
+	if len(rv.Commits) != 3 || rv.Commits[0].Message != "agent again" || rv.Commits[0].AuthorKind != "agent" || rv.Commits[1].Message != "agent change" {
 		t.Fatalf("commits %+v", rv.Commits)
 	}
 	paths := []string{}
 	for _, f := range rv.Files {
-		paths = append(paths, f.Path+":"+f.Status)
+		paths = append(paths, fmt.Sprint(f.Path, ":", f.Status, ":", len(f.Functions)))
 	}
-	if !slices.Equal(paths, []string{"index.ts:modified", "lib/a.ts:deleted", "lib/b.ts:added"}) || rv.Files[0].Before != v1 || rv.Files[0].After != v2 {
+	if !slices.Equal(paths, []string{"index.ts:modified:6", "index.ts:added:1", "lib/a.ts:deleted:6", "lib/b.ts:added:7"}) || rv.Files[0].Before != v1 || rv.Files[0].After != v2 {
 		t.Fatalf("files %v", paths)
+	}
+	if rv.Reject == nil || rv.Reject.TreeHash != approved.TreeHash || len(rv.Reject.Approved) != 6 || !slices.Equal(rv.Reject.NotApproved, []string{"shout"}) {
+		t.Fatalf("reject %+v", rv.Reject)
 	}
 	if !slices.Equal(rv.Needs.Added, []string{"notify"}) || len(rv.Needs.Removed) != 0 || !slices.Contains(rv.Needs.Unchanged, "kv") {
 		t.Fatalf("needs %+v", rv.Needs)
@@ -87,22 +91,6 @@ func TestReview(t *testing.T) {
 	}
 	if _, err := e.svc.Review(ctx, "nope"); !errors.Is(err, skills.ErrNotFound) {
 		t.Fatal(err)
-	}
-}
-
-func TestReviewCapsFiles(t *testing.T) {
-	e := newEnv(t)
-	ctx := t.Context()
-	big := "// " + strings.Repeat("é", 200<<10) + "\nexport const a = 1\n"
-	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": "export const a = 1", "big.ts": big}, "x", "Owner"); err != nil {
-		t.Fatal(err)
-	}
-	rv, err := e.svc.Review(ctx, "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rv.Files[0].Path != "big.ts" || !rv.Files[0].Truncated || len(rv.Files[0].After) > skills.MaxReviewFileBytes || !strings.HasSuffix(rv.Files[0].After, "é") {
-		t.Fatalf("not capped on a rune boundary: %d bytes", len(rv.Files[0].After))
 	}
 }
 

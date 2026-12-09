@@ -122,6 +122,11 @@ func (a *App) forgetAgents(ctx context.Context) (admin.Forgotten, error) {
 		}
 	}
 	n, err := a.Store.Q.ClearRunArtifacts(ctx, 0)
+	if err != nil {
+		return f, err
+	}
 	f.Artifacts = n
+	n, err = a.Store.Q.ForgetSkillArtifacts(ctx)
+	f.Artifacts += n
 	return f, err
 }

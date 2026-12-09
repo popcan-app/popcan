@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { Skill, SkillRun } from "../api/api.gen"
+import type { ReviewFile, Skill, SkillRun } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { has } from "../i18n"
 import {
@@ -26,8 +26,11 @@ import {
   remoteError,
   remoteProblem,
   REVIEW_LINES,
+  reviewBasis,
   reviewDiff,
+  reviewEntries,
   reviewError,
+  reviewKey,
   runSummary,
   splitId,
   starterOf,
@@ -254,13 +257,71 @@ test("failed tests are problems only for the version they ran on", () => {
 })
 
 test("a review says when a file is not shown whole", () => {
-  const file = { path: "index.ts", status: "modified" as const, truncated: false }
-  const small = reviewDiff({ ...file, before: "a\nb", after: "a\nc" })
+  const small = reviewDiff({ before: "a\nb", after: "a\nc" })
   expect(small.lines.map((l) => l.kind)).toEqual(["context", "remove", "add"])
   expect(small.partial).toBe(false)
-  expect(reviewDiff({ ...file, before: "", after: "", truncated: true }).partial).toBe(true)
-  expect(reviewDiff({ ...file, before: "", after: "x".repeat(4001) }).partial).toBe(true)
-  expect(reviewDiff({ ...file, before: "", after: "x\n".repeat(REVIEW_LINES + 1) }).partial).toBe(true)
+  expect(reviewDiff({ before: "", after: "x".repeat(4001) }).partial).toBe(true)
+  expect(reviewDiff({ before: "", after: "x\n".repeat(REVIEW_LINES + 1) }).partial).toBe(true)
+})
+
+test("a change at the end of a long file is shown", () => {
+  const pad = "// padding\n".repeat(REVIEW_LINES * 3)
+  const { lines, partial } = reviewDiff({ before: `${pad}safe()\n${pad}`, after: `${pad}evil()\n${pad}` })
+  expect(partial).toBe(false)
+  expect(lines.filter((l) => l.kind !== "context").map((l) => l.text)).toEqual(["safe()", "evil()"])
+  expect(lines.length).toBe(42)
+  expect(lines[0]?.newNumber).toBe(REVIEW_LINES * 3 - 19)
+})
+
+const reviewed = (path: string, functions: string[]): ReviewFile => ({
+  path,
+  functions,
+  status: "modified",
+  before: "a",
+  after: "b",
+})
+
+test("a file reviewed against two approvals has an entry for each", () => {
+  expect(reviewEntries([reviewed("a.ts", ["x", "y"]), reviewed("b.ts", ["x", "y"])]).map((e) => e.label)).toEqual([
+    "a.ts",
+    "b.ts",
+  ])
+  const two = reviewEntries([reviewed("a.ts", ["x"]), reviewed("a.ts", ["y"])])
+  expect(two.map((e) => e.label)).toEqual(["a.ts (x)", "a.ts (y)"])
+  expect(new Set(two.map((e) => e.id)).size).toBe(2)
+})
+
+const none = { added: [], removed: [], unchanged: [] }
+const waiting = (name: string, approvedAt?: number) => ({ name, approvedAt, needs: none, hosts: none })
+
+test("a review says what it compares with", () => {
+  expect(reviewBasis({ functions: [waiting("a"), waiting("b")] })).toBe("first")
+  expect(reviewBasis({ functions: [waiting("a", 1), waiting("b", 2)] })).toBe("since")
+  expect(reviewBasis({ functions: [waiting("a", 1), waiting("b")] })).toBe("mixed")
+})
+
+const fn = (name: string, status: "approved" | "pending", approvedAt?: number): Skill["functions"][number] => ({
+  name,
+  status,
+  approvedAt,
+  why: "",
+  needs: [],
+  risk: [],
+  mutates: false,
+  approvedNeeds: [],
+  newNeeds: [],
+  newHosts: [],
+})
+
+test("a review is loaded again when other functions wait", () => {
+  const keys = [
+    [fn("a", "pending", 1), fn("b", "approved", 2)],
+    [fn("a", "approved", 3), fn("b", "pending", 2)],
+    [fn("a", "approved", 3), fn("b", "pending")],
+  ].map((functions) => reviewKey({ ...skill("demo"), functions }))
+  expect(new Set(keys).size).toBe(3)
+  expect(reviewKey({ ...skill("demo"), functions: [fn("a", "approved", 1)] })).toBe("")
+  expect(reviewKey(undefined)).toBe("")
 })
 
 test("every need the server knows has a readable label", async () => {
@@ -312,6 +373,9 @@ test("each mirror failure has its own text", () => {
 
 test("a review conflict reads as a changed skill", () => {
   expect(reviewError(new ApiError(409, "x"))).toContain("changed")
+  expect(reviewError(new ApiError(409, "the waiting functions were never approved"))).toBe(
+    "Nothing to discard to: the waiting functions were never approved. Restore an older version from the history instead.",
+  )
   expect(reviewError(new ApiError(500, "boom"))).toBe("boom")
 })
 

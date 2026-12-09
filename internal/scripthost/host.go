@@ -49,7 +49,7 @@ func DefaultLimits() Limits {
 	}
 }
 
-func (l Limits) withDefaults() Limits {
+func (l Limits) WithDefaults() Limits {
 	d := DefaultLimits()
 	if l.Timeout <= 0 {
 		l.Timeout = d.Timeout
@@ -114,6 +114,13 @@ func (e Env) granted(need string) bool {
 }
 
 type Files map[string]string
+
+type Engine interface {
+	Describe(ctx context.Context, files Files, entry string, env Env) (Description, error)
+	Call(ctx context.Context, files Files, entry, fn string, params json.RawMessage, mutates bool, env Env) (json.RawMessage, error)
+	Test(ctx context.Context, files Files, testFile string, env Env) ([]TestOutcome, error)
+	Lint(ctx context.Context, files Files) []Problem
+}
 
 type Host struct {
 	compiler *Compiler
@@ -290,7 +297,7 @@ func frozen() time.Time { return time.Unix(0, 0).UTC() }
 func zeroRand() float64 { return 0 }
 
 func (h *Host) session(ctx context.Context, files Files, env Env, body func(*session) error) (err error) {
-	env.Limits = env.Limits.withDefaults()
+	env.Limits = env.Limits.WithDefaults()
 	if env.Now == nil {
 		env.Now = frozen
 	}

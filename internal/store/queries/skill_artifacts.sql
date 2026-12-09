@@ -14,3 +14,9 @@ DELETE FROM skill_artifacts WHERE slug = ? AND name = ?;
 
 -- name: DeleteSkillArtifacts :exec
 DELETE FROM skill_artifacts WHERE slug = ?;
+
+-- name: ForgetSkillArtifacts :execrows
+DELETE FROM skill_artifacts;
+
+-- name: SkillArtifactBytes :one
+SELECT CAST(COALESCE(SUM(size_bytes), 0) AS INTEGER) FROM skill_artifacts;

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/worker"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -69,6 +70,13 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	}
 }
 
+func (a *App) scriptEngine() scripthost.Engine {
+	if len(a.Config.ScriptWorker) > 0 {
+		return worker.New(worker.Options{Command: a.Config.ScriptWorker, Env: a.Config.ScriptEnv})
+	}
+	return scripthost.New(nil, nil)
+}
+
 func (a *App) wireAgent(ctx context.Context) error {
 	now := time.Now
 	q := a.Store.Q
@@ -95,8 +103,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body})
 		return err
 	}
-	host := scripthost.New(scripthost.NewCompiler(256), scripthost.NewHeapGuard(1<<30, nil))
-	ag.Skills = skills.New(repo, q, host, skills.Deps{
+	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
 		Devices: ag.Devices, WebContent: ag.WebContent, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 	}, now)

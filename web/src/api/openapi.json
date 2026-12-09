@@ -9202,10 +9202,19 @@
         "additionalProperties": false,
         "properties": {
           "after": {
+            "description": "The whole file under review",
             "type": "string"
           },
           "before": {
+            "description": "The whole file as last approved for these functions; empty when they were never approved",
             "type": "string"
+          },
+          "functions": {
+            "description": "The pending functions this difference is for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "path": {
             "type": "string"
@@ -9217,9 +9226,6 @@
               "deleted"
             ],
             "type": "string"
-          },
-          "truncated": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -9227,7 +9233,65 @@
           "status",
           "before",
           "after",
-          "truncated"
+          "functions"
+        ],
+        "type": "object"
+      },
+      "ReviewFunction": {
+        "additionalProperties": false,
+        "properties": {
+          "approvedAt": {
+            "description": "When this function was last approved; missing when never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hosts": {
+            "$ref": "#/components/schemas/ReviewSet"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needs": {
+            "$ref": "#/components/schemas/ReviewSet"
+          }
+        },
+        "required": [
+          "name",
+          "needs",
+          "hosts"
+        ],
+        "type": "object"
+      },
+      "ReviewReject": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "description": "Functions that are approved in that version",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "approvedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "notApproved": {
+            "description": "Functions of the current version that are missing or not approved in that version",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "treeHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "treeHash",
+          "approvedAt",
+          "approved",
+          "notApproved"
         ],
         "type": "object"
       },
@@ -9875,13 +9939,6 @@
       "SkillReview": {
         "additionalProperties": false,
         "properties": {
-          "approvedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "approvedTree": {
-            "type": "string"
-          },
           "commits": {
             "items": {
               "$ref": "#/components/schemas/ReviewCommit"
@@ -9894,17 +9951,23 @@
             },
             "type": "array"
           },
+          "functions": {
+            "description": "The functions waiting for approval, each against its own last approval",
+            "items": {
+              "$ref": "#/components/schemas/ReviewFunction"
+            },
+            "type": "array"
+          },
           "hosts": {
             "$ref": "#/components/schemas/ReviewSet"
           },
           "needs": {
-            "$ref": "#/components/schemas/ReviewSet"
+            "$ref": "#/components/schemas/ReviewSet",
+            "description": "Over all functions; added when any function asks for what it was not granted itself"
           },
-          "pendingFunctions": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "reject": {
+            "$ref": "#/components/schemas/ReviewReject",
+            "description": "The version a reject returns to; missing when there is none"
           },
           "slug": {
             "type": "string"
@@ -9916,8 +9979,7 @@
         "required": [
           "slug",
           "treeHash",
-          "approvedTree",
-          "pendingFunctions",
+          "functions",
           "commits",
           "files",
           "needs",
@@ -28840,7 +28902,7 @@
             ]
           }
         ],
-        "summary": "Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only)",
+        "summary": "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only)",
         "tags": [
           "Skills"
         ]
@@ -28954,7 +29016,7 @@
             ]
           }
         ],
-        "summary": "What changed since the last approved version",
+        "summary": "What the functions waiting for approval would run and may do, against the last approval of each",
         "tags": [
           "Skills"
         ]

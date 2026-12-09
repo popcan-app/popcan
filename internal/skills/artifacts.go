@@ -527,9 +527,9 @@ func artifactModule(r artifactRun) scripthost.Module {
 	}
 }
 
-func (s *Service) runArtifacts(slug string, granted []string, h Hooks) scripthost.Module {
+func (s *Service) runArtifacts(slug string, granted []string, h Hooks, alive *life) scripthost.Module {
 	return artifactModule(artifactRun{
-		store: s.arts, slug: slug, runID: h.RunID, device: h.Device, display: h.Display,
+		store: livingArtifacts{ArtifactStore: s.arts, lives: &s.lives, life: alive}, slug: slug, runID: h.RunID, device: h.Device, display: h.Display,
 		devices: s.deps.Devices, granted: granted, now: s.now,
 	})
 }

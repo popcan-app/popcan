@@ -1,6 +1,6 @@
 -- +goose Up
 CREATE TABLE skill_artifacts (
-  slug TEXT NOT NULL,
+  slug TEXT NOT NULL REFERENCES skills (slug) ON DELETE CASCADE,
   name TEXT NOT NULL,
   kind TEXT NOT NULL,
   content BLOB NOT NULL,

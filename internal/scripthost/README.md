@@ -1,6 +1,11 @@
 # scripthost
 
-Runs TypeScript modules (skills, their tests) in goja. Every `.ts` file is transpiled on its own by esbuild's Go API (`Transform`, CommonJS, ES2017) and cached by content hash in a bounded LRU (`NewCompiler(capacity)`). A fresh goja runtime is made for every `Describe`, `Call` and `Test`, so nothing leaks between runs.
+`Engine` is the contract for running TypeScript modules (skills, their tests): `Describe`, `Call`, `Test` and `Lint`. It has two implementations that pass the same suite (`scripthosttest`):
+
+- `Host` (this package) runs everything in the calling process. It is for trusted sources (tests, generating the OpenAPI document) and for the inside of a worker. **Never give it agent-written source in the server**: deep nesting overflows the Go stack inside esbuild, goja and the regular expression compiler, which ends the process and cannot be recovered, and some of their work cannot be interrupted.
+- `worker.Host` runs every session in a process of its own; `popcan server` uses it.
+
+`Host` runs modules in goja. Every `.ts` file is transpiled on its own by esbuild's Go API (`Transform`, CommonJS, ES2017) and cached by content hash in a bounded LRU (`NewCompiler(capacity)`). A fresh goja runtime is made for every `Describe`, `Call` and `Test`, so nothing leaks between runs.
 
 ## Modules
 
@@ -16,11 +21,11 @@ Runs TypeScript modules (skills, their tests) in goja. Every `.ts` file is trans
 - Capabilities: a host function with `Need` runs only when `Env.Granted` holds that need, `*`, or a `prefix:*` wildcard. Catching the error in the script does not grant anything. A host function with `Mutates` runs only from a call made with `mutates = true` (the function's spec says `mutates`).
 - Time: the whole session runs under `Timeout` (30 s); the runtime is interrupted when the context ends (`ErrTimeout`). A promise that never settles is `ErrPending`.
 - Size: at most `MaxFiles` files of `MaxSourceBytes` each, `MaxHostCalls` host calls, `MaxValueBytes` for every value crossing the boundary (arguments, host results, the return value), `MaxLogLines` log lines of at most 2000 bytes, `MaxCallStack` frames.
-- Memory: goja has no heap cap, so `HeapGuard` interrupts every running runtime with `ErrTooLarge` when the process heap passes its limit (`Run` polls it; `Check` is the single step).
+- Memory: goja has no heap cap, so `HeapGuard` interrupts every running runtime with `ErrTooLarge` when the process heap passes its limit (`Run` polls it, and nothing is checked unless it runs; `Check` is the single step).
 - Determinism: `Date` and `Math.random` come from `Env.Now` and `Env.Rand` (frozen epoch and 0 by default).
 - Isolation: a Go panic inside a session is recovered and returned as `ErrPanic` (SEC-10).
 - Values cross the boundary only as JSON. Script output is untrusted display text (SEC-2, SEC-12): errors carry the script's message for display, never for decisions.
 
-`Lint(files)` compiles every `.ts`, `.js` and `.json` file on its own (through the same cache) and returns its compile errors and esbuild warnings as `Problem`s: file, 1-based line, 1-based UTF-16 column, severity, message; files with bad paths or over `MaxSourceBytes` are skipped. `ProblemsOf(err)` reads the problems of a `CompileError`. At most `MaxProblems` (100), errors first, sorted by file, line and column; messages are capped at `MaxProblemMessage` bytes on a rune boundary with control characters replaced.
+`Lint(ctx, files)` compiles every `.ts`, `.js` and `.json` file on its own (through the same cache) and returns its compile errors and esbuild warnings as `Problem`s: file, 1-based line, 1-based UTF-16 column, severity, message; files with bad paths or over `MaxSourceBytes` are skipped (`Lintable`). `Host` stops between files when the context ends. `ProblemsOf(err)` reads the problems of a `CompileError`. At most `MaxProblems` (100), errors first, sorted by file, line and column; messages are capped at `MaxProblemMessage` bytes on a rune boundary with control characters replaced.
 
 `Validate(schema, value, max)` checks a JSON value against the JSON Schema subset `s.*` produces (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, `minLength`, `maxLength`, `minimum`, `maximum`, `maxItems`), with depth and size caps; error messages never contain input keys or values.

@@ -1,3 +1,3 @@
 # popcan
 
-The one binary: `server` (default), `sidecar` (inside a device's sidecar container), `doctor`, `setup-link`, `recover-link`, `openapi` and `openapi-ts` (used by `make gen`), `version`. The composition root; it exits non-zero on any error.
+The one binary: `server` (default), `sidecar` (inside a device's sidecar container), `scripts` (one skill session over stdin and stdout; the server starts it for every skill it checks or runs), `doctor`, `setup-link`, `recover-link`, `openapi` and `openapi-ts` (used by `make gen`), `version`. The composition root; it exits non-zero on any error.

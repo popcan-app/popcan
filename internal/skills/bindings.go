@@ -526,7 +526,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 
 func (s *Service) stubModules() map[string]scripthost.Module {
 	m := s.modules("describe", nil, nil)
-	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{})
+	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{}, &life{ended: true})
 	return m
 }
 

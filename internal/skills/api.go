@@ -161,7 +161,7 @@ func Register(s *api.Server, svc *Service) {
 			files := toFiles(in.Body.Files)
 			meta, fns, problems, err := svc.CheckProblems(ctx, files)
 			if err != nil {
-				return nil, svc.problemsErr(files, err)
+				return nil, svc.problemsErr(ctx, files, err)
 			}
 			if fns == nil {
 				fns = []scripthost.FnSpec{}
@@ -184,7 +184,7 @@ func Register(s *api.Server, svc *Service) {
 			files := toFiles(in.Body.Files)
 			sk, err := svc.Save(ctx, in.Slug, files, in.Body.Message, author)
 			if err != nil {
-				return nil, svc.problemsErr(files, err)
+				return nil, svc.problemsErr(ctx, files, err)
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})

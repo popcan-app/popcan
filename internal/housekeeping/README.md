@@ -5,7 +5,7 @@ Disk use of the data directory and retention. It owns no data; it prunes what ot
 What it removes:
 
 - `runs`: finished task and skill runs queued longer ago than `retention.runDays`. Queued and running runs stay.
-- `artifacts`: the steps, logs and result of finished runs past the newest `retention.artifactRuns` runs of each skill. The run rows stay.
+- `artifacts`: the steps, logs and result of finished runs past the newest `retention.artifactRuns` runs of each skill. The run rows stay. Files that skills keep between runs (`skill_artifacts`) are capped per skill and not removed here; the `artifacts` part of the usage counts them.
 - `recordings`: regular files under `<data>/recordings` older than `retention.recordingsDays` (`0` keeps them forever). Anything that records sessions writes there.
 - `logs`: regular files under `<data>/logs` older than `retention.logcatDays`. Anything that stores device logs writes there.
 - `temp`: files under `<data>/tmp` and stray `.export-*` files in the data directory older than an hour.

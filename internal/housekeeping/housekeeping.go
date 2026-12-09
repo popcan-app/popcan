@@ -135,7 +135,11 @@ func (s *Service) Usage(ctx context.Context) (StorageUsage, error) {
 	if err != nil {
 		return StorageUsage{}, err
 	}
-	artifacts = min(artifacts, dbBytes)
+	kept, err := s.o.Q.SkillArtifactBytes(ctx)
+	if err != nil {
+		return StorageUsage{}, err
+	}
+	artifacts = min(artifacts+kept, dbBytes)
 	known := map[string]bool{"popcan.db": true, "popcan.db-wal": true, "popcan.db-shm": true}
 	parts := []StoragePart{{ID: "database", Bytes: dbBytes - artifacts}, {ID: "artifacts", Bytes: artifacts}}
 	for _, d := range []struct{ id, dir string }{

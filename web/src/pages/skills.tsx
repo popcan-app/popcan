@@ -37,14 +37,12 @@ import {
   type GitChange,
 } from "@popcan/ui"
 import {
-  CircleCheck,
   FlaskConical,
   FolderPlus,
   Play,
   Plus,
   RotateCcw,
   ScanEye,
-  ShieldCheck,
   ShieldOff,
   Trash2,
   TriangleAlert,
@@ -54,7 +52,6 @@ import { useMemo, useState } from "react"
 import {
   runsList,
   runsStart,
-  skillsApprove,
   skillsCheck,
   skillsDelete,
   skillsDiff,
@@ -105,6 +102,7 @@ import {
   problemsOf,
   remoteError,
   reviewError,
+  reviewKey,
   runSummary,
   skillError,
   splitId,
@@ -136,14 +134,10 @@ function FunctionRows({
   onChange: () => void
 }) {
   const [error, setError] = useState<string>()
-  const changed = review !== undefined && review.files.length > 0
-  const pending = skill.functions.filter((f) => f.status === "pending").length
+  const pending = skill.functions.some((f) => f.status === "pending")
   const act = (p: Promise<unknown>) => {
     setError(undefined)
     p.catch((err: unknown) => setError(reviewError(err))).finally(onChange)
-  }
-  const approve = (name?: string) => {
-    if (review) act(skillsApprove({ slug: skill.slug }, { function: name, treeHash: review.treeHash }))
   }
   return (
     <div className="grid min-w-0 gap-2">
@@ -175,8 +169,8 @@ function FunctionRows({
               })}
             </p>
           )}
-          <div className="flex min-w-0 flex-wrap gap-1.5">
-            {f.status === "approved" ? (
+          {f.status === "approved" && (
+            <div className="flex min-w-0 flex-wrap gap-1.5">
               <Button
                 size="sm"
                 variant="ghost"
@@ -185,25 +179,14 @@ function FunctionRows({
                 <ShieldOff aria-hidden />
                 {t("skillsp.revoke")}
               </Button>
-            ) : changed ? null : (
-              <Button size="sm" disabled={!review} onClick={() => approve(f.name)}>
-                <ShieldCheck aria-hidden />
-                {t("skillsp.approve")}
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ))}
-      {pending > 0 && changed && (
-        <Button variant="primary" onClick={onReview}>
+      {pending && (
+        <Button variant="primary" disabled={!review} onClick={onReview}>
           <ScanEye aria-hidden />
           {t("skillsp.review.open")}
-        </Button>
-      )}
-      {pending > 1 && !changed && (
-        <Button disabled={!review} onClick={() => approve()}>
-          <CircleCheck aria-hidden />
-          {t("skillsp.approveAll")}
         </Button>
       )}
       {error && (
@@ -705,12 +688,11 @@ export default function SkillsPage() {
     setLoaded(files.data)
     setSnaps({ ...snaps, [files.data.slug]: files.data.out })
   }
-  const pendingHere = skill?.functions.filter((f) => f.status === "pending").length ?? 0
-  const reviewKey = skill && pendingHere > 0 ? `${skill.slug}:${skill.treeHash}:${pendingHere}` : ""
-  const reviewQuery = useQuery(`skills-review:${reviewKey}`, () =>
-    skill && reviewKey ? skillsReview({ slug: skill.slug }) : Promise.resolve(undefined),
+  const waiting = reviewKey(skill)
+  const reviewQuery = useQuery(`skills-review:${waiting}`, () =>
+    skill && waiting ? skillsReview({ slug: skill.slug }) : Promise.resolve(undefined),
   )
-  const review = reviewKey ? reviewQuery.data : undefined
+  const review = waiting ? reviewQuery.data : undefined
   const remote = useQuery("skills-status", () => skillsStatus(), 30_000)
   const runs = useQuery(
     `skills-runs:${skill?.slug ?? ""}`,

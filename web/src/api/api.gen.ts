@@ -2297,11 +2297,31 @@ export type ReviewCommit = {
 }
 
 export type ReviewFile = {
+  /** The whole file under review */
   after: string
+  /** The whole file as last approved for these functions; empty when they were never approved */
   before: string
+  /** The pending functions this difference is for */
+  functions: string[]
   path: string
   status: "added" | "modified" | "deleted"
-  truncated: boolean
+}
+
+export type ReviewFunction = {
+  /** When this function was last approved; missing when never */
+  approvedAt?: number
+  hosts: ReviewSet
+  name: string
+  needs: ReviewSet
+}
+
+export type ReviewReject = {
+  /** Functions that are approved in that version */
+  approved: string[]
+  approvedAt: number
+  /** Functions of the current version that are missing or not approved in that version */
+  notApproved: string[]
+  treeHash: string
 }
 
 export type ReviewSet = {
@@ -2467,13 +2487,15 @@ export type SkillArtifact = {
 }
 
 export type SkillReview = {
-  approvedAt?: number
-  approvedTree: string
   commits: ReviewCommit[]
   files: ReviewFile[]
+  /** The functions waiting for approval, each against its own last approval */
+  functions: ReviewFunction[]
   hosts: ReviewSet
+  /** Over all functions; added when any function asks for what it was not granted itself */
   needs: ReviewSet
-  pendingFunctions: string[]
+  /** The version a reject returns to; missing when there is none */
+  reject?: ReviewReject
   slug: string
   treeHash: string
 }
@@ -4539,7 +4561,7 @@ export function skillsPush(options?: RequestOptions): Promise<RemoteState> {
   return request<RemoteState>("POST", `/api/v1/skills-remote/push`, undefined, undefined, options)
 }
 
-/** Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only) */
+/** Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or the skill changed since the owner saw it (owner only) */
 export function skillsReject(params: { slug: string }, body: SkillsRejectRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, body, options)
 }
@@ -4574,7 +4596,7 @@ export function skillsRevert(params: { slug: string }, body: SkillsRevertRequest
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/revert`, undefined, body, options)
 }
 
-/** What changed since the last approved version */
+/** What the functions waiting for approval would run and may do, against the last approval of each */
 export function skillsReview(params: { slug: string }, options?: RequestOptions): Promise<SkillReview> {
   return request<SkillReview>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/review`, undefined, undefined, options)
 }

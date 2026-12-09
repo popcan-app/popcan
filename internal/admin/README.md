@@ -9,4 +9,4 @@ Owner administration behind the Settings page: signed-in browsers, API tokens, v
 - `Reset` needs the word `reset`; it deletes every row of every table except the migration table in one transaction (foreign keys deferred) and then runs the `OnReset` hooks (the app forgets cached settings, deletes the Stash key and prints a new setup link). Backup archives on disk are kept.
 - API: sessions, tokens, export and reset are owner-only; export and reset also need a recent sign-in (`428`); about and doctor need `settings.read`.
 
-- `system-licences` lists the licence of Popcan and every Go module built into the binary (from the build info, at most 500); `agent-forget` deletes every agent chat that is not running, the built-in agent's data stores and every skill run's artifacts, with a recent sign-in like reset.
+- `system-licences` lists the licence of Popcan and every Go module built into the binary (from the build info, at most 500); `agent-forget` deletes every agent chat that is not running, the built-in agent's data stores and every skill run's artifacts (steps, logs, results and the files skills keep between runs), with a recent sign-in like reset.

@@ -11,7 +11,7 @@ import {
   type RunSummary,
   type SkillCommit,
 } from "@popcan/ui"
-import type { Commit, File, ReviewFile, ReviewSet, Skill, SkillRun } from "../api/api.gen"
+import type { Commit, File, ReviewFile, ReviewSet, Skill, SkillReview, SkillRun } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { has, t } from "../i18n"
 
@@ -303,10 +303,57 @@ export function problemsOf(
 export const REVIEW_LINES = 5000
 const REVIEW_LINE_LENGTH = 4000
 
-export function reviewDiff(f: ReviewFile): { lines: DiffLine[]; partial: boolean } {
-  const { lines } = diffLines(f.before, f.after)
+const REVIEW_CONTEXT = 20
+
+function nearChanges(lines: readonly DiffLine[]): DiffLine[] {
+  const keep = new Uint8Array(lines.length)
+  let until = -1
+  for (const [i, l] of lines.entries()) {
+    if (l.kind !== "context") until = i + REVIEW_CONTEXT
+    if (i <= until) keep[i] = 1
+  }
+  let from = lines.length
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (lines[i]?.kind !== "context") from = i - REVIEW_CONTEXT
+    if (i >= from) keep[i] = 1
+  }
+  return lines.filter((_, i) => keep[i] === 1)
+}
+
+export function reviewDiff(f: Pick<ReviewFile, "before" | "after">): { lines: DiffLine[]; partial: boolean } {
+  const all = diffLines(f.before, f.after).lines
+  const lines = all.length > REVIEW_LINES ? nearChanges(all) : all
   const long = lines.some((l) => l.kind !== "context" && l.text.length > REVIEW_LINE_LENGTH)
-  return { lines, partial: f.truncated || lines.length > REVIEW_LINES || long }
+  return { lines, partial: lines.length > REVIEW_LINES || long }
+}
+
+export interface ReviewEntry {
+  id: string
+  label: string
+  file: ReviewFile
+}
+
+export function reviewEntries(files: readonly ReviewFile[]): ReviewEntry[] {
+  const groups = new Set(files.map((f) => f.functions.join(",")))
+  return files.map((file, i) => ({
+    id: String(i),
+    label: groups.size > 1 ? `${file.path} (${file.functions.join(", ")})` : file.path,
+    file,
+  }))
+}
+
+export type ReviewBasis = "first" | "since" | "mixed"
+
+export function reviewBasis(review: Pick<SkillReview, "functions">): ReviewBasis {
+  const approved = review.functions.filter((f) => f.approvedAt !== undefined).length
+  if (approved === 0) return "first"
+  return approved === review.functions.length ? "since" : "mixed"
+}
+
+export function reviewKey(skill: Pick<Skill, "slug" | "treeHash" | "functions"> | undefined): string {
+  const pending = skill?.functions.filter((f) => f.status === "pending") ?? []
+  if (!skill || pending.length === 0) return ""
+  return [skill.slug, skill.treeHash, ...pending.map((f) => `${f.name}@${f.approvedAt ?? 0}`)].join(":")
 }
 
 const risky = new Set(["devices.control", "devices.shell", "sandbox", "mail.send", "sms.send"])
@@ -355,7 +402,8 @@ export function skillError(err: unknown): string {
 }
 
 export function reviewError(err: unknown): string {
-  return err instanceof ApiError && err.status === 409 ? t("skillsp.review.changed") : skillError(err)
+  if (!(err instanceof ApiError) || err.status !== 409) return skillError(err)
+  return t(err.message.includes("never approved") ? "skillsp.review.noReject" : "skillsp.review.changed")
 }
 
 export function remoteError(err: unknown): string {

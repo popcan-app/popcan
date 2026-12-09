@@ -47,11 +47,11 @@ func numbered(ps []scripthost.Problem) []CodeProblem {
 	return out
 }
 
-func (s *Service) Problems(files scripthost.Files, err error) []CodeProblem {
+func (s *Service) Problems(ctx context.Context, files scripthost.Files, err error) []CodeProblem {
 	if cerr := CheckFiles(files); cerr != nil {
 		return numbered([]scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}})
 	}
-	ps := s.host.Lint(files)
+	ps := s.host.Lint(ctx, files)
 	if err != nil {
 		hasError := false
 		for _, p := range ps {
@@ -69,14 +69,14 @@ func (s *Service) Problems(files scripthost.Files, err error) []CodeProblem {
 
 func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Meta, []scripthost.FnSpec, []CodeProblem, error) {
 	meta, fns, err := s.Check(ctx, files)
-	return meta, fns, s.Problems(files, err), err
+	return meta, fns, s.Problems(ctx, files, err), err
 }
 
-func (s *Service) problemsErr(files scripthost.Files, err error) error {
+func (s *Service) problemsErr(ctx context.Context, files scripthost.Files, err error) error {
 	herr := ErrToHTTP(err)
 	var em *huma.ErrorModel
 	if !errors.As(herr, &em) || em.Status != http.StatusUnprocessableEntity {
 		return herr
 	}
-	return &ProblemsError{ErrorModel: *em, Problems: s.Problems(files, err)}
+	return &ProblemsError{ErrorModel: *em, Problems: s.Problems(ctx, files, err)}
 }

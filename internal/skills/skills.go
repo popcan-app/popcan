@@ -101,15 +101,16 @@ type Service struct {
 	mu     sync.RWMutex
 	repo   *Repo
 	q      *db.Queries
-	host   *scripthost.Host
+	host   scripthost.Engine
 	deps   Deps
 	now    func() time.Time
 	limits scripthost.Limits
 	arts   ArtifactStore
 	remote *Remote
+	lives  lives
 }
 
-func New(repo *Repo, q *db.Queries, host *scripthost.Host, deps Deps, now func() time.Time) *Service {
+func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
 	return &Service{repo: repo, q: q, host: host, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q)}
 }
 
@@ -227,6 +228,11 @@ func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files,
 }
 
 func (s *Service) store(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec, msg, author string) (Skill, error) {
+	if _, err := s.q.GetSkill(ctx, slug); errors.Is(err, sql.ErrNoRows) {
+		if err := s.purge(ctx, slug); err != nil {
+			return Skill{}, err
+		}
+	}
 	commit, err := s.repo.Save(slug, files, msg, author)
 	if err != nil {
 		return Skill{}, err
@@ -271,7 +277,9 @@ func (s *Service) Sync(ctx context.Context) error {
 	}
 	for _, r := range rows {
 		if !slices.Contains(slugs, r.Slug) {
-			_ = s.q.DeleteSkill(ctx, r.Slug)
+			if err := s.purge(ctx, r.Slug); err != nil {
+				return err
+			}
 		}
 	}
 	for _, slug := range slugs {
@@ -302,16 +310,22 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.repo.Delete(slug, author); err != nil {
-		return err
+		if _, gerr := s.q.GetSkill(ctx, slug); !errors.Is(err, ErrNotFound) || gerr != nil {
+			return err
+		}
 	}
-	if err := s.q.DeleteSkillApprovals(ctx, slug); err != nil {
-		return ErrStorage
-	}
+	return s.purge(ctx, slug)
+}
+
+func (s *Service) purge(ctx context.Context, slug string) error {
+	s.lives.end(slug)
 	if err := s.arts.DeleteAll(ctx, slug); err != nil {
 		return err
 	}
-	if err := s.q.DeleteSkill(ctx, slug); err != nil {
-		return ErrStorage
+	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill} {
+		if err := del(ctx, slug); err != nil {
+			return ErrStorage
+		}
 	}
 	return nil
 }
@@ -531,6 +545,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := scripthost.Validate(g.Function.Params, params, 1<<20); err != nil {
 		return nil, err
 	}
+	alive := s.lives.of(slug)
 	files, tree, err := s.repo.Files(slug, "")
 	if err != nil {
 		return nil, err
@@ -543,7 +558,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
 	mods := s.modules(slug, g.Needs, g.Hosts)
-	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h)
+	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	env := scripthost.Env{
 		Modules: mods,
 		Granted: g.Needs,

@@ -8,7 +8,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 
 ## Layout
 
-- `cmd/popcan`: the binary, the only composition root (`server`, `sidecar`, `doctor`, `setup-link`, `recover-link`, `openapi`, `openapi-ts`)
+- `cmd/popcan`: the binary, the only composition root (`server`, `sidecar`, `scripts`, `doctor`, `setup-link`, `recover-link`, `openapi`, `openapi-ts`)
 - `internal/app`: wiring of `popcan server`
 - `internal/api`: the huma server, auth middleware and error mapping; `internal/api/*`: operations per area
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)

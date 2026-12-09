@@ -19,12 +19,12 @@ type HeapGuard struct {
 
 func NewHeapGuard(limitBytes uint64, read func() uint64) *HeapGuard {
 	if read == nil {
-		read = heapBytes
+		read = HeapBytes
 	}
 	return &HeapGuard{limit: limitBytes, read: read, vms: map[*goja.Runtime]struct{}{}}
 }
 
-func heapBytes() uint64 {
+func HeapBytes() uint64 {
 	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 	metrics.Read(s)
 	if s[0].Value.Kind() != metrics.KindUint64 {

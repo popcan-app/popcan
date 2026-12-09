@@ -6,7 +6,15 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
-import { commitsOf, permissionsOf, REVIEW_LINES, reviewDiff, reviewError } from "./skills-model"
+import {
+  commitsOf,
+  permissionsOf,
+  REVIEW_LINES,
+  reviewBasis,
+  reviewDiff,
+  reviewEntries,
+  reviewError,
+} from "./skills-model"
 
 const warnIcon = <TriangleAlert />
 
@@ -30,16 +38,18 @@ export function ReviewPane({
   onStale: () => void
 }) {
   const now = useNow(60_000)
-  const [path, setPath] = useState(review.files[0]?.path)
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set(review.files.slice(0, 1).map((f) => f.path)))
+  const entries = useMemo(() => reviewEntries(review.files), [review.files])
+  const [id, setId] = useState(entries[0]?.id)
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set(entries.slice(0, 1).map((e) => e.id)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const file = review.files.find((f) => f.path === path)
+  const entry = entries.find((e) => e.id === id)
+  const file = entry?.file
   const diff = useMemo(() => (file ? reviewDiff(file) : undefined), [file])
-  if (!file || !diff) return null
+  if (!entry || !file || !diff) return null
 
   const outdated = skill.treeHash !== review.treeHash || (latest !== undefined && latest.treeHash !== review.treeHash)
-  const unseen = review.files.filter((f) => !seen.has(f.path)).length
+  const unseen = entries.filter((e) => !seen.has(e.id)).length
   const commits = commitsOf(review.commits, (at) => when(at, now))
   const newest = commits[0]
   const act = (p: Promise<unknown>) => {
@@ -58,7 +68,9 @@ export function ReviewPane({
       <div className="mx-auto grid max-w-3xl min-w-0 gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-            {t(review.approvedTree ? "skillsp.review.since" : "skillsp.review.first", { count: review.files.length })}
+            {t(`skillsp.review.${reviewBasis(review)}`, {
+              count: new Set(review.files.map((f) => f.path)).size,
+            })}
           </p>
           <Button size="sm" variant="ghost" onClick={onClose}>
             {t("skillsp.review.close")}
@@ -79,15 +91,15 @@ export function ReviewPane({
           />
         )}
         {error && !outdated && <Callout role="alert" tone="danger" icon={warnIcon} title={error} />}
-        {review.files.length > 1 && (
+        {entries.length > 1 && (
           <EditorTabs
             {...kitProps.editorTabs}
             label={t("skillsp.review.files")}
             unsavedLabel={t("skillsp.review.notSeen")}
-            tabs={review.files.map((f) => ({ id: f.path, label: f.path, dirty: !seen.has(f.path) }))}
-            value={file.path}
+            tabs={entries.map((e) => ({ id: e.id, label: e.label, dirty: !seen.has(e.id) }))}
+            value={entry.id}
             onValueChange={(next) => {
-              setPath(next)
+              setId(next)
               setSeen(new Set([...seen, next]))
             }}
           />
@@ -108,11 +120,12 @@ export function ReviewPane({
         )}
         <ReviewCard
           {...kitProps.skillReview}
-          key={file.path}
+          key={entry.id}
           title={newest?.message ?? skill.meta.name}
           file={`${skill.slug}/${file.path}`}
           lines={diff.lines}
           maxLines={REVIEW_LINES}
+          description={t("skillsp.review.for", { functions: file.functions.join(", ") })}
           meta={newest && t("skillsp.review.by", { author: newest.author, time: newest.timeText })}
           permissions={{
             ...kitProps.permissionsDelta,
@@ -129,11 +142,20 @@ export function ReviewPane({
           }
           onApprove={() => act(skillsApprove({ slug: skill.slug }, { treeHash: review.treeHash }))}
           onReject={
-            review.approvedTree && !outdated
+            review.reject && !outdated
               ? () => act(skillsReject({ slug: skill.slug }, { treeHash: review.treeHash }))
               : undefined
           }
         />
+        {!review.reject && <p className="text-xs text-muted-foreground">{t("skillsp.review.noReject")}</p>}
+        {review.reject && review.reject.notApproved.length > 0 && (
+          <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+            {t("skillsp.review.rejectTo", {
+              time: when(review.reject.approvedAt, now),
+              functions: review.reject.notApproved.join(", "),
+            })}
+          </p>
+        )}
         {commits.length > 1 && (
           <section className="grid min-w-0 gap-2">
             <h3 className="text-xs font-semibold text-muted-foreground">{t("skillsp.review.commits")}</h3>

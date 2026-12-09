@@ -35,6 +35,18 @@ func (q *Queries) DeleteSkillArtifacts(ctx context.Context, slug string) error {
 	return err
 }
 
+const forgetSkillArtifacts = `-- name: ForgetSkillArtifacts :execrows
+DELETE FROM skill_artifacts
+`
+
+func (q *Queries) ForgetSkillArtifacts(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetSkillArtifacts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getSkillArtifact = `-- name: GetSkillArtifact :one
 SELECT slug, name, kind, content, size_bytes, description, run_id, saved_at, seq FROM skill_artifacts WHERE slug = ? AND name = ?
 `
@@ -139,4 +151,15 @@ func (q *Queries) PutSkillArtifact(ctx context.Context, arg PutSkillArtifactPara
 		arg.Seq,
 	)
 	return err
+}
+
+const skillArtifactBytes = `-- name: SkillArtifactBytes :one
+SELECT CAST(COALESCE(SUM(size_bytes), 0) AS INTEGER) FROM skill_artifacts
+`
+
+func (q *Queries) SkillArtifactBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, skillArtifactBytes)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
