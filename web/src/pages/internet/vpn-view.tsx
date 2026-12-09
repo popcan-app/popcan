@@ -22,6 +22,7 @@ import {
   netApplyStatus,
   netExitConfig,
   netExitImport,
+  netExitImportOpenvpn,
   netExitProbe,
   netExitRemove,
   netExitUpdate,
@@ -62,7 +63,58 @@ const warnIcon = <TriangleAlert />
 const moreRoutes = (count: number) => t("internetp.vpn.moreRoutes", { count })
 const turnOff = (name: string) => t("internetp.vpn.turnOff", { name })
 
-type ImportKind = "conf" | "qr"
+type ImportKind = "conf" | "qr" | "ovpn"
+
+function importTitle(kind: ImportKind): string {
+  if (kind === "conf") return t("internet.vpn.add.wireguard.title")
+  if (kind === "qr") return t("internet.vpn.add.qr.title")
+  return t("internet.vpn.add.openvpn.title")
+}
+
+function importDescription(kind: ImportKind): string {
+  if (kind === "conf") return t("internet.vpn.add.wireguard.description")
+  if (kind === "qr") return t("internet.vpn.add.qr.description")
+  return t("internet.vpn.add.openvpn.description")
+}
+
+function LoginFields({
+  username,
+  password,
+  passwordHint,
+  onUsername,
+  onPassword,
+}: {
+  username: string
+  password: string
+  passwordHint?: string
+  onUsername: (v: string) => void
+  onPassword: (v: string) => void
+}) {
+  return (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <Field label={t("stash.value.username")}>
+        <Input
+          value={username}
+          maxLength={256}
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => onUsername(e.currentTarget.value)}
+        />
+      </Field>
+      <Field label={t("stash.value.password")} description={passwordHint}>
+        <Input
+          type="password"
+          value={password}
+          maxLength={256}
+          dir="ltr"
+          autoComplete="new-password"
+          onChange={(e) => onPassword(e.currentTarget.value)}
+        />
+      </Field>
+    </div>
+  )
+}
 
 interface Detector {
   detect: (image: ImageBitmap) => Promise<{ rawValue: string }[]>
@@ -92,16 +144,19 @@ async function decodeQr(file: File): Promise<string> {
 function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState("")
   const [config, setConfig] = useState("")
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const ovpn = kind === "ovpn"
   const load = (file: File | undefined) => {
     if (!file) return
     setError(undefined)
-    if (kind === "conf") {
+    if (kind !== "qr") {
       readConfig(file)
         .then((s) => {
           setConfig(s)
-          setName((n) => n || fitName(file.name.replace(/\.conf$/i, "")))
+          setName((n) => n || fitName(file.name.replace(/\.(conf|ovpn)$/i, "")))
         })
         .catch((e: unknown) => setError(errText(e)))
       return
@@ -113,7 +168,10 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
   const submit = () => {
     setBusy(true)
     setError(undefined)
-    netExitImport({ name: name.trim(), config })
+    const done = ovpn
+      ? netExitImportOpenvpn({ name: name.trim(), profile: config, username, password })
+      : netExitImport({ name: name.trim(), config })
+    done
       .then(() => {
         onDone()
         onClose()
@@ -123,13 +181,7 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        {...kitProps.dialogContent}
-        title={kind === "conf" ? t("internet.vpn.add.wireguard.title") : t("internet.vpn.add.qr.title")}
-        description={
-          kind === "conf" ? t("internet.vpn.add.wireguard.description") : t("internet.vpn.add.qr.description")
-        }
-      >
+      <DialogContent {...kitProps.dialogContent} title={importTitle(kind)} description={importDescription(kind)}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -143,14 +195,14 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
           >
             <Input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
           </Field>
-          <Field label={kind === "conf" ? t("internetp.vpn.import.file") : t("internetp.vpn.import.image")}>
+          <Field label={kind === "qr" ? t("internetp.vpn.import.image") : t("internetp.vpn.import.file")}>
             <Input
               type="file"
-              accept={kind === "conf" ? ".conf,text/plain" : "image/*"}
+              accept={kind === "conf" ? ".conf,text/plain" : ovpn ? ".ovpn,.conf,text/plain" : "image/*"}
               onChange={(e) => load(e.currentTarget.files?.[0])}
             />
           </Field>
-          <Field label={t("internetp.vpn.import.config")} error={error}>
+          <Field label={ovpn ? t("internet.vpn.add.openvpn.title") : t("internetp.vpn.import.config")} error={error}>
             <Textarea
               value={config}
               rows={8}
@@ -162,6 +214,9 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
               onChange={(e) => setConfig(e.currentTarget.value)}
             />
           </Field>
+          {ovpn ? (
+            <LoginFields username={username} password={password} onUsername={setUsername} onPassword={setPassword} />
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
@@ -184,14 +239,19 @@ function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: ()
 function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState(exit.name)
   const [config, setConfig] = useState("")
+  const [username, setUsername] = useState(exit.username ?? "")
+  const [password, setPassword] = useState("")
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const ovpn = exit.kind === "openvpn"
   const submit = () => {
     setBusy(true)
     setError(undefined)
-    const body: { name?: string; config?: string } = {}
+    const body: { name?: string; config?: string; username?: string; password?: string } = {}
     if (name.trim() !== exit.name) body.name = name.trim()
     if (config.trim()) body.config = config
+    if (ovpn && username && username !== (exit.username ?? "")) body.username = username
+    if (ovpn && password) body.password = password
     netExitUpdate({ id: exit.id }, body)
       .then(() => {
         onDone()
@@ -216,7 +276,11 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
           >
             <Input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
           </Field>
-          <Field label={t("internetp.vpn.edit.config")} description={t("internetp.vpn.edit.configHint")} error={error}>
+          <Field
+            label={t("internetp.vpn.edit.config")}
+            description={ovpn ? undefined : t("internetp.vpn.edit.configHint")}
+            error={error}
+          >
             <Textarea
               value={config}
               rows={6}
@@ -228,6 +292,15 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
               onChange={(e) => setConfig(e.currentTarget.value)}
             />
           </Field>
+          {ovpn ? (
+            <LoginFields
+              username={username}
+              password={password}
+              passwordHint={exit.login ? t("mailp.account.field.password.keep") : undefined}
+              onUsername={setUsername}
+              onPassword={setPassword}
+            />
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
@@ -429,8 +502,7 @@ export function VpnView({
       id: "ovpn",
       icon: <FileText />,
       title: t("internet.vpn.add.openvpn.title"),
-      description: t("internetp.vpn.add.soon"),
-      disabled: true,
+      description: t("internet.vpn.add.openvpn.description"),
     },
     {
       id: "service",
@@ -505,7 +577,7 @@ export function VpnView({
         title={t("internet.vpn.add.title")}
         options={options}
         onImport={(id) => {
-          if (id === "conf" || id === "qr") setImporting(id)
+          if (id === "conf" || id === "qr" || id === "ovpn") setImporting(id)
         }}
       />
       {steered ? <UdpNote /> : null}

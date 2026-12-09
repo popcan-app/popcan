@@ -46,6 +46,9 @@ func parse(s exits.Spec) (config, error) {
 	w := s.WireGuard
 	var c config
 	var ok bool
+	if s.Kind != exits.KindWireGuard {
+		return c, exits.ErrSpec
+	}
 	if c.private, ok = hexKey(w.PrivateKey); !ok {
 		return c, exits.ErrSpec
 	}

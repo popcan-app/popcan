@@ -242,11 +242,22 @@ func (s *Service) ExitSpecs(ctx context.Context) ([]exits.Spec, error) {
 	}
 	out := []exits.Spec{}
 	for _, r := range rows {
-		var w routing.WireGuard
-		if r.Enabled == 0 || json.Unmarshal([]byte(r.Config), &w) != nil {
+		if r.Enabled == 0 {
 			continue
 		}
-		out = append(out, exits.Spec{ID: r.ID, Kind: r.Kind, WireGuard: w, Reconnect: time.Duration(safety.Reconnect) * time.Second})
+		var sp exits.Spec
+		switch r.Kind {
+		case exits.KindOpenVPN:
+			sp = s.openvpnSpec(ctx, r)
+		default:
+			var w routing.WireGuard
+			if json.Unmarshal([]byte(r.Config), &w) != nil {
+				continue
+			}
+			sp = exits.Spec{ID: r.ID, Kind: r.Kind, WireGuard: w}
+		}
+		sp.Reconnect = time.Duration(safety.Reconnect) * time.Second
+		out = append(out, sp)
 	}
 	slices.SortFunc(out, func(a, b exits.Spec) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil

@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/scripthost/worker"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
@@ -44,6 +45,9 @@ Usage:
 `
 
 func main() {
+	if openvpn.IsChild() {
+		os.Exit(openvpn.Child())
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()

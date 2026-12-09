@@ -1245,8 +1245,11 @@ export type Exit = {
   endpoint: string
   id: string
   kind: string
+  /** The connection signs in with a username and password kept in Stash */
+  login: boolean
   name: string
   status: string
+  username?: string
 }
 
 export type ExitRoute = {
@@ -1266,12 +1269,15 @@ export type ExitView = {
   id: string
   kind: string
   latencyMs: number
+  /** The connection signs in with a username and password kept in Stash */
+  login: boolean
   name: string
   routes: ExitRoute[]
   rx: number
   state: "off" | "connecting" | "up" | "down"
   status: string
   tx: number
+  username?: string
 }
 
 export type File = {
@@ -2177,6 +2183,14 @@ export type NetExitConfigResponse = {
   config: string
 }
 
+export type NetExitImportOpenvpnRequest = {
+  name: string
+  password?: string
+  profile: string
+  /** For profiles with auth-user-pass; kept with the password in Stash */
+  username?: string
+}
+
 export type NetExitImportRequest = {
   config: string
   name: string
@@ -2187,9 +2201,14 @@ export type NetExitProbeResponse = {
 }
 
 export type NetExitUpdateRequest = {
+  /** A WireGuard config or an OpenVPN profile, by the connection's kind */
   config?: string
   enabled?: boolean
   name?: string
+  /** OpenVPN connections only; empty keeps the stored one */
+  password?: string
+  /** OpenVPN connections only */
+  username?: string
 }
 
 export type NetRulesTestRequest = {
@@ -4621,6 +4640,11 @@ export function netExitConfig(params: { id: string }, options?: RequestOptions):
 /** Import a WireGuard config */
 export function netExitImport(body: NetExitImportRequest, options?: RequestOptions): Promise<Exit> {
   return request<Exit>("POST", `/api/v1/network/exits`, undefined, body, options)
+}
+
+/** Import an OpenVPN profile */
+export function netExitImportOpenvpn(body: NetExitImportOpenvpnRequest, options?: RequestOptions): Promise<Exit> {
+  return request<Exit>("POST", `/api/v1/network/exits/openvpn`, undefined, body, options)
 }
 
 /** Measure a VPN connection's latency */

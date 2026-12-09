@@ -46,7 +46,10 @@ func invalid(err error) error {
 		return huma.Error409Conflict("stale")
 	case errors.Is(err, network.ErrDuplicateKey):
 		return huma.Error409Conflict("duplicate-key")
+	case errors.Is(err, network.ErrSecrets):
+		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, routing.ErrDNS), errors.Is(err, routing.ErrRule), errors.Is(err, routing.ErrConfig), errors.Is(err, network.ErrName),
+		errors.Is(err, routing.ErrOpenVPN), errors.Is(err, routing.ErrOpenVPNUnsupported), errors.Is(err, network.ErrLogin),
 		errors.Is(err, network.ErrExit), errors.Is(err, network.ErrDevice), errors.Is(err, network.ErrPackage), errors.Is(err, network.ErrLimit):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, network.ErrNotFound):
@@ -135,17 +138,35 @@ func Register(s *api.Server, n *network.Service) {
 			}
 			return &struct{ Body network.Exit }{Body: e}, nil
 		})
+	api.Register(s, op("net-exit-import-openvpn", http.MethodPost, "/exits/openvpn", "Import an OpenVPN profile", "network.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Name     string `json:"name" maxLength:"80"`
+				Profile  string `json:"profile" maxLength:"65536"`
+				Username string `json:"username,omitempty" maxLength:"256" doc:"For profiles with auth-user-pass; kept with the password in Stash"`
+				Password string `json:"password,omitempty" maxLength:"256"`
+			}
+		},
+		) (*struct{ Body network.Exit }, error) {
+			e, err := n.ImportOpenVPN(ctx, in.Body.Name, in.Body.Profile, in.Body.Username, in.Body.Password)
+			if err != nil {
+				return nil, invalid(err)
+			}
+			return &struct{ Body network.Exit }{Body: e}, nil
+		})
 	api.Register(s, op("net-exit-update", http.MethodPatch, "/exits/{id}", "Rename, reconfigure, connect or disconnect a VPN connection", "network.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body struct {
-				Name    *string `json:"name,omitempty" maxLength:"80"`
-				Enabled *bool   `json:"enabled,omitempty"`
-				Config  *string `json:"config,omitempty" maxLength:"16384"`
+				Name     *string `json:"name,omitempty" maxLength:"80"`
+				Enabled  *bool   `json:"enabled,omitempty"`
+				Config   *string `json:"config,omitempty" maxLength:"65536" doc:"A WireGuard config or an OpenVPN profile, by the connection's kind"`
+				Username *string `json:"username,omitempty" maxLength:"256" doc:"OpenVPN connections only"`
+				Password *string `json:"password,omitempty" maxLength:"256" doc:"OpenVPN connections only; empty keeps the stored one"`
 			}
 		},
 		) (*struct{ Body network.Exit }, error) {
-			e, err := n.UpdateExit(ctx, in.ID, in.Body.Name, in.Body.Enabled, in.Body.Config)
+			e, err := n.ChangeExit(ctx, in.ID, network.ExitChange{Name: in.Body.Name, Enabled: in.Body.Enabled, Config: in.Body.Config, Username: in.Body.Username, Password: in.Body.Password})
 			if err != nil {
 				return nil, invalid(err)
 			}

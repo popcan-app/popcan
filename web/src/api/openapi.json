@@ -4931,10 +4931,17 @@
           "kind": {
             "type": "string"
           },
+          "login": {
+            "description": "The connection signs in with a username and password kept in Stash",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "username": {
             "type": "string"
           }
         },
@@ -4946,7 +4953,8 @@
           "addresses",
           "dns",
           "enabled",
-          "status"
+          "status",
+          "login"
         ],
         "type": "object"
       },
@@ -5014,6 +5022,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "login": {
+            "description": "The connection signs in with a username and password kept in Stash",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -5044,6 +5056,9 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "username": {
+            "type": "string"
           }
         },
         "required": [
@@ -5059,7 +5074,8 @@
           "addresses",
           "dns",
           "enabled",
-          "status"
+          "status",
+          "login"
         ],
         "type": "object"
       },
@@ -8693,6 +8709,33 @@
         ],
         "type": "object"
       },
+      "Net-exit-import-openvpnRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "profile": {
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "username": {
+            "description": "For profiles with auth-user-pass; kept with the password in Stash",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "profile"
+        ],
+        "type": "object"
+      },
       "Net-exit-importRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8728,7 +8771,8 @@
         "additionalProperties": false,
         "properties": {
           "config": {
-            "maxLength": 16384,
+            "description": "A WireGuard config or an OpenVPN profile, by the connection's kind",
+            "maxLength": 65536,
             "type": "string"
           },
           "enabled": {
@@ -8736,6 +8780,16 @@
           },
           "name": {
             "maxLength": 80,
+            "type": "string"
+          },
+          "password": {
+            "description": "OpenVPN connections only; empty keeps the stored one",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "username": {
+            "description": "OpenVPN connections only",
+            "maxLength": 256,
             "type": "string"
           }
         },
@@ -27259,6 +27313,57 @@
           }
         ],
         "summary": "Import a WireGuard config",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/exits/openvpn": {
+      "post": {
+        "operationId": "net-exit-import-openvpn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Net-exit-import-openvpnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Import an OpenVPN profile",
         "tags": [
           "Network"
         ]

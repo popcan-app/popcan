@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -27,6 +28,7 @@ type Service struct {
 	cas      map[string]*traffic.CA
 	watchers []func(device string)
 	np       *plane
+	sec      secrets.Store
 }
 
 func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {

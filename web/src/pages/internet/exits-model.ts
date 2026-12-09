@@ -108,7 +108,9 @@ export function statusText(e: ExitView, probing = false): string {
 }
 
 export function kindLabel(kind: string): string {
-  return kind === "wireguard" ? t("internetp.vpn.kind.wireguard") : kind
+  if (kind === "wireguard") return t("internetp.vpn.kind.wireguard")
+  if (kind === "openvpn") return t("internet.vpn.add.openvpn.title")
+  return kind
 }
 
 export interface RouteNames {

@@ -110,17 +110,30 @@ func (p *Pool) loop() {
 	}
 }
 
-func (p *Pool) Apply(_ context.Context, specs []exits.Spec) error {
+func (p *Pool) Validate(specs []exits.Spec) error {
+	_, err := parseAll(specs)
+	return err
+}
+
+func parseAll(specs []exits.Spec) ([]config, error) {
 	if err := exits.Check(specs); err != nil {
-		return err
+		return nil, err
 	}
 	cfgs := make([]config, len(specs))
 	for i, s := range specs {
 		c, err := parse(s)
 		if err != nil {
-			return exits.ErrSpec
+			return nil, exits.ErrSpec
 		}
 		cfgs[i] = c
+	}
+	return cfgs, nil
+}
+
+func (p *Pool) Apply(_ context.Context, specs []exits.Spec) error {
+	cfgs, err := parseAll(specs)
+	if err != nil {
+		return err
 	}
 	var stale []func()
 	defer func() { closeAll(stale) }()

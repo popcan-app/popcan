@@ -134,23 +134,26 @@ func Run(t *testing.T, factory func(t *testing.T) Harness) {
 		badID := other
 		badID.ID = "Bad ID\n"
 		kind := other
-		kind.Kind = "openvpn"
+		kind.Kind = "ipsec"
 		slow := other
 		slow.Reconnect = time.Hour
 		many := make([]exits.Spec, exits.MaxExits+1)
 		for i := range many {
 			many[i] = other
 		}
-		for name, set := range map[string][]exits.Spec{
-			"same key twice": {good, sameKey},
-			"duplicate id":   {good, good},
-			"direct":         {good, reserved},
-			"block":          {good, blocked},
-			"bad id":         {good, badID},
-			"kind":           {good, kind},
-			"reconnect":      {good, slow},
-			"too many":       many,
-		} {
+		hostile := map[string][]exits.Spec{
+			"duplicate id": {good, good},
+			"direct":       {good, reserved},
+			"block":        {good, blocked},
+			"bad id":       {good, badID},
+			"kind":         {good, kind},
+			"reconnect":    {good, slow},
+			"too many":     many,
+		}
+		if good.WireGuard.PrivateKey != "" {
+			hostile["same key twice"] = []exits.Spec{good, sameKey}
+		}
+		for name, set := range hostile {
 			if err := h.Pool.Apply(t.Context(), set); !errors.Is(err, exits.ErrSpec) {
 				t.Fatalf("%s accepted: %v", name, err)
 			}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -104,12 +105,7 @@ func (p *Pool) Apply(_ context.Context, specs []exits.Spec) error {
 	return nil
 }
 
-func same(a, b exits.Spec) bool {
-	wa, wb := a.WireGuard, b.WireGuard
-	return a.Kind == b.Kind && a.Reconnect == b.Reconnect && wa.PrivateKey == wb.PrivateKey && wa.PeerKey == wb.PeerKey &&
-		wa.PresharedKey == wb.PresharedKey && wa.Endpoint == wb.Endpoint && wa.MTU == wb.MTU && wa.Keepalive == wb.Keepalive &&
-		slices.Equal(wa.Addresses, wb.Addresses) && slices.Equal(wa.AllowedIPs, wb.AllowedIPs) && slices.Equal(wa.DNS, wb.DNS)
-}
+func same(a, b exits.Spec) bool { return reflect.DeepEqual(a, b) }
 
 func (p *Pool) check(exit string) (*counters, error) {
 	if p.closed {

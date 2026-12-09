@@ -13,6 +13,8 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/egress"
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exits/mux"
+	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/exits/wireguard"
 )
 
@@ -56,7 +58,10 @@ type Egress struct {
 }
 
 func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
-	pool := wireguard.New(wireguard.Options{Log: a.Log})
+	pool := mux.New(map[string]exits.Pool{
+		exits.KindWireGuard: wireguard.New(wireguard.Options{Log: a.Log}),
+		exits.KindOpenVPN:   openvpn.New(openvpn.Options{Log: a.Log}),
+	})
 	a.closers = append(a.closers, pool.Close)
 	srv := egress.New(egress.Options{Pool: pool, Tokens: d.Tokens, Meter: d.Meter, Log: a.Log, Port: d.port})
 	a.closers = append(a.closers, srv.Close)

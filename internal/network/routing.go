@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -30,6 +31,8 @@ type Exit struct {
 	DNS       []string `json:"dns"`
 	Enabled   bool     `json:"enabled"`
 	Status    string   `json:"status"`
+	Login     bool     `json:"login" doc:"The connection signs in with a username and password kept in Stash"`
+	Username  string   `json:"username,omitempty"`
 }
 
 type RulesView struct {
@@ -263,6 +266,10 @@ func toExit(r db.VpnExit) Exit {
 	var w routing.WireGuard
 	_ = json.Unmarshal([]byte(r.Config), &w)
 	e := Exit{ID: r.ID, Name: r.Name, Kind: r.Kind, Endpoint: w.Endpoint, Addresses: w.Addresses, DNS: w.DNS, Enabled: r.Enabled != 0, Status: "offline"}
+	if r.Kind == exits.KindOpenVPN {
+		e.Addresses = nil
+		openvpnExit(&e, r)
+	}
 	if e.Addresses == nil {
 		e.Addresses = []string{}
 	}
@@ -331,14 +338,31 @@ func (s *Service) findExit(ctx context.Context, id string) (db.VpnExit, error) {
 }
 
 func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabled *bool, config *string) (Exit, error) {
+	return s.ChangeExit(ctx, id, ExitChange{Name: name, Enabled: enabled, Config: config})
+}
+
+func (s *Service) ChangeExit(ctx context.Context, id string, ch ExitChange) (Exit, error) {
 	s.np.exitsMu.Lock()
 	defer s.np.exitsMu.Unlock()
 	r, err := s.findExit(ctx, id)
 	if err != nil {
 		return Exit{}, err
 	}
-	if config != nil {
-		w, err := routing.ParseWireGuard(*config)
+	if ch.Name != nil {
+		if r.Name, err = checkName(*ch.Name); err != nil {
+			return Exit{}, err
+		}
+	}
+	var cleanup func()
+	switch {
+	case r.Kind == exits.KindOpenVPN:
+		if cleanup, err = s.changeOpenVPN(ctx, &r, ch); err != nil {
+			return Exit{}, err
+		}
+	case ch.Username != nil || ch.Password != nil:
+		return Exit{}, routing.ErrConfig
+	case ch.Config != nil:
+		w, err := routing.ParseWireGuard(*ch.Config)
 		if err != nil {
 			return Exit{}, err
 		}
@@ -348,25 +372,27 @@ func (s *Service) UpdateExit(ctx context.Context, id string, name *string, enabl
 		b, _ := json.Marshal(w)
 		r.Config = string(b)
 	}
-	if name != nil {
-		if r.Name, err = checkName(*name); err != nil {
-			return Exit{}, err
-		}
-	}
-	if enabled != nil {
+	if ch.Enabled != nil {
 		r.Enabled = 0
-		if *enabled {
+		if *ch.Enabled {
 			r.Enabled = 1
 		}
 	}
 	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(r)); err != nil {
 		return Exit{}, err
 	}
+	if cleanup != nil {
+		cleanup()
+	}
 	s.changed("")
 	return toExit(r), nil
 }
 
 func (s *Service) RemoveExit(ctx context.Context, id string) error {
+	secret := ""
+	if r, err := s.findExit(ctx, id); err == nil && r.Kind == exits.KindOpenVPN {
+		secret = readOpenVPN(r).Secret
+	}
 	n, err := s.q.DeleteVPNExit(ctx, id)
 	if err != nil {
 		return err
@@ -374,6 +400,7 @@ func (s *Service) RemoveExit(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
+	s.dropLogin(ctx, secret)
 	s.changed("")
 	return nil
 }
@@ -382,6 +409,9 @@ func (s *Service) ExitConfig(ctx context.Context, id string) (string, error) {
 	r, err := s.findExit(ctx, id)
 	if err != nil {
 		return "", err
+	}
+	if r.Kind == exits.KindOpenVPN {
+		return openvpnConfigText(r), nil
 	}
 	var w routing.WireGuard
 	if err := json.Unmarshal([]byte(r.Config), &w); err != nil {

@@ -35,6 +35,7 @@ function exit(over: Partial<ExitView> = {}): ExitView {
     id: "wg-home",
     kind: "wireguard",
     latencyMs: 0,
+    login: false,
     name: "Home",
     routes: [],
     rx: 0,
@@ -132,6 +133,7 @@ describe("VPN cards", () => {
 
   test("kinds and connected count", () => {
     expect(kindLabel("wireguard")).toBe("WireGuard")
+    expect(kindLabel("openvpn")).toBe("OpenVPN profile")
     expect(kindLabel("other")).toBe("other")
     expect(connectedCount([exit(), exit({ state: "down" }), exit({ enabled: false })])).toBe(1)
   })

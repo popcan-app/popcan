@@ -1,0 +1,147 @@
+package network
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/secrets/memory"
+)
+
+func testCA(t *testing.T) (string, string) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca.example.com"}, NotBefore: time.Unix(0, 0), NotAfter: time.Unix(4e9, 0)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kd, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}))
+}
+
+type countingSecrets struct {
+	*memory.Store
+	deleted []string
+}
+
+func (c *countingSecrets) Delete(ctx context.Context, id string) error {
+	c.deleted = append(c.deleted, id)
+	return c.Store.Delete(ctx, id)
+}
+
+func TestOpenVPNExits(t *testing.T) {
+	s, _ := newService(t)
+	ctx := context.Background()
+	ca, key := testCA(t)
+	login := "client\ndev tun\nremote vpn.example.com 443 tcp\nauth-user-pass\ndhcp-option DNS 10.8.0.1\n<ca>\n" + ca + "</ca>\n"
+	if _, err := s.ImportOpenVPN(ctx, "Work", login, "user@example.com", "pw"); !errors.Is(err, ErrSecrets) {
+		t.Fatalf("import without Stash: %v", err)
+	}
+	sec := &countingSecrets{Store: memory.New()}
+	s.SetSecrets(sec)
+	if _, err := s.ImportOpenVPN(ctx, "Work", login, "", ""); !errors.Is(err, ErrLogin) {
+		t.Fatalf("import without a login: %v", err)
+	}
+	if _, err := s.ImportOpenVPN(ctx, "Work", login, "user@example.com", "a\nb"); !errors.Is(err, ErrLogin) {
+		t.Fatalf("import with a bad password: %v", err)
+	}
+	if _, err := s.ImportOpenVPN(ctx, "Work", "remote vpn.example.com\nup /bin/sh\n", "u", "p"); !errors.Is(err, routing.ErrOpenVPNUnsupported) {
+		t.Fatalf("import of a script: %v", err)
+	}
+	e, err := s.ImportOpenVPN(ctx, "Work", login, "user@example.com", "s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Kind != exits.KindOpenVPN || !strings.HasPrefix(e.ID, "ov-") || e.Endpoint != "vpn.example.com:443" || !e.Login || e.Username != "user@example.com" || len(e.DNS) != 1 || len(e.Addresses) != 0 {
+		t.Fatalf("exit %+v", e)
+	}
+	rows, err := s.q.ListVPNExits(ctx)
+	if err != nil || len(rows) != 1 || strings.Contains(rows[0].Config, "s3cret") {
+		t.Fatalf("password stored outside Stash: %v %v", rows, err)
+	}
+	specs, err := s.ExitSpecs(ctx)
+	if err != nil || len(specs) != 1 || specs[0].Login != (exits.Login{Username: "user@example.com", Password: "s3cret"}) || specs[0].OpenVPN.Remotes[0].Port != 443 {
+		t.Fatalf("specs %+v %v", specs, err)
+	}
+
+	user := "other@example.com"
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Username: &user}); err != nil {
+		t.Fatal(err)
+	}
+	specs, _ = s.ExitSpecs(ctx)
+	if specs[0].Login != (exits.Login{Username: user, Password: "s3cret"}) {
+		t.Fatalf("username change lost the password: %+v", specs[0].Login)
+	}
+	pw := "n3w"
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Password: &pw}); err != nil {
+		t.Fatal(err)
+	}
+	specs, _ = s.ExitSpecs(ctx)
+	if specs[0].Login.Password != "n3w" {
+		t.Fatalf("password not replaced: %+v", specs[0].Login)
+	}
+	text, err := s.ExitConfig(ctx, e.ID)
+	if err != nil || strings.Contains(text, "n3w") || !strings.Contains(text, "remote vpn.example.com 443 tcp") {
+		t.Fatalf("config %q %v", text, err)
+	}
+
+	certProfile := "client\nremote vpn.example.com\n<ca>\n" + ca + "</ca>\n<cert>\n" + ca + "</cert>\n<key>\n" + key + "</key>\n"
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Config: &certProfile}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sec.deleted) != 1 {
+		t.Fatalf("login kept after it was no longer needed: %v", sec.deleted)
+	}
+	text, _ = s.ExitConfig(ctx, e.ID)
+	if strings.Contains(text, "PRIVATE KEY") {
+		t.Fatal("private key shown")
+	}
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Config: &login}); !errors.Is(err, ErrLogin) {
+		t.Fatalf("switch to a login profile without one: %v", err)
+	}
+	wgText := wg(testKey)
+	w, err := s.ImportWireGuard(ctx, "Home", wgText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ChangeExit(ctx, w.ID, ExitChange{Username: &user}); !errors.Is(err, routing.ErrConfig) {
+		t.Fatalf("login on a WireGuard exit: %v", err)
+	}
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Config: &wgText}); err == nil {
+		t.Fatal("a WireGuard config replaced an OpenVPN profile")
+	}
+
+	inline := "remote vpn.example.com\n<ca>\n" + ca + "</ca>\n<auth-user-pass>\ninline@example.com\ninlinepw\n</auth-user-pass>\n"
+	e2, err := s.ImportOpenVPN(ctx, "Inline", inline, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveExit(ctx, e2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(sec.deleted) != 2 {
+		t.Fatalf("login left in Stash after remove: %v", sec.deleted)
+	}
+	if _, err := sec.Value(ctx, sec.deleted[1], "t"); !errors.Is(err, secrets.ErrNotFound) {
+		t.Fatalf("secret still there: %v", err)
+	}
+}

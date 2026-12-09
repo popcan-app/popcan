@@ -24,6 +24,7 @@ const ReasonDenied = "exit-denied"
 
 const (
 	KindWireGuard = "wireguard"
+	KindOpenVPN   = "openvpn"
 	MaxExits      = 32
 	MaxReconnect  = 300 * time.Second
 )
@@ -41,8 +42,17 @@ type Spec struct {
 	ID        string
 	Kind      string
 	WireGuard routing.WireGuard
+	OpenVPN   routing.OpenVPN
+	Login     Login
 	Reconnect time.Duration
 }
+
+type Login struct {
+	Username string
+	Password string
+}
+
+func ValidKind(k string) bool { return k == KindWireGuard || k == KindOpenVPN }
 
 type Health struct {
 	ID            string
@@ -92,7 +102,7 @@ func Check(specs []Spec) error {
 	seen := map[string]bool{}
 	keys := map[string]bool{}
 	for _, s := range specs {
-		if !ValidID(s.ID) || seen[s.ID] || s.Kind != KindWireGuard || s.Reconnect < 0 || s.Reconnect > MaxReconnect {
+		if !ValidID(s.ID) || seen[s.ID] || !ValidKind(s.Kind) || s.Reconnect < 0 || s.Reconnect > MaxReconnect {
 			return ErrSpec
 		}
 		if k := s.WireGuard.PrivateKey; k != "" {

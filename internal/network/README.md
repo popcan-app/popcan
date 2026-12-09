@@ -20,6 +20,15 @@ Keeps the traffic state of every device: its CA (created on first use, stored in
   another exit already uses (`ErrDuplicateKey`), with the check and the write serialized so two concurrent imports of
   one key cannot both pass; `ExitSpecs` gives the enabled exits as `exits.Spec` for the pool;
   `ExitRoutes` lists the rules and app choices that use each exit.
+- OpenVPN exits (`ov-…` ids): `ImportOpenVPN(name, profile, username, password)` parses the profile with
+  `routing.ParseOpenVPN`; a profile with `auth-user-pass` needs a login (`ErrLogin`), taken from the arguments or the
+  profile's inline `<auth-user-pass>`, and stores it in Stash through `SetSecrets` as a private password entry ("VPN:
+  name"; `ErrSecrets` when Stash is unavailable). The row keeps the parsed profile (certificates and the client key
+  in plain text, like WireGuard keys), the username and the Stash id; the password is only in Stash. `ChangeExit` takes
+  a new name, state, profile, username or password (an empty password keeps the stored one; a profile that no longer
+  needs a login drops the Stash entry after the row is written); `RemoveExit` drops it too. `ExitSpecs` reads the
+  password from Stash on every call (reader "Internet: VPN"); when that fails the exit gets no login and its pool
+  reports `login`. `ExitConfig` shows the profile without the key, the TLS keys and the password.
 - Per-app exits (`app_exits`): `default` clears the choice; `direct`, `block` or an existing exit id; at most 1024 per
   device.
 - Egress tokens (`device_net`, plain text so they can be pushed again after a sidecar restart): 32 random bytes,
