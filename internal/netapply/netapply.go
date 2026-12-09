@@ -338,7 +338,7 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 	d.dmu.Lock()
 	in.Guard = append(slices.Clone(server), d.subnets...)
 	complete := d.guarded || !has(features, "isolation")
-	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS}
+	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS, PendingChoices: has(features, "pendingChoices")}
 	d.dmu.Unlock()
 	if !dry {
 		if g := guardSet(in.Guard); len(g) == 0 || len(g) > netplan.MaxGuard || !complete {
@@ -380,11 +380,13 @@ func fingerprint(p netplan.Plan) string {
 		Mitm      deviceapi.Mitm
 		Default   string
 		Apps      []deviceapi.NetAppChoice
+		Pending   []deviceapi.NetAppChoice
+		Stored    bool
 		DNS       *deviceapi.NetDNS
 		Isolation []int
 		CA        []byte
 		Windows   []string
-	}{s, p.Routes, p.Mitm, p.Default, p.Apps, p.DNS, p.Isolation, p.CAPEM, windows})
+	}{s, p.Routes, p.Mitm, p.Default, p.Apps, p.Pending, p.Stored, p.DNS, p.Isolation, p.CAPEM, windows})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
@@ -509,10 +511,16 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 			}
 		}
 		mitm := plan.Mitm
-		if _, err := c.NetRoutesSet(ctx, plan.Routes, &mitm); err != nil {
+		st, err := c.NetRoutesSet(ctx, plan.Routes, &mitm)
+		if err != nil {
 			return step("net.routes.set", err)
 		}
-		if err := steerApps(ctx, c, plan); err != nil {
+		if plan.Stored {
+			err = steerStored(ctx, c, plan, st)
+		} else {
+			err = steerApps(ctx, c, plan)
+		}
+		if err != nil {
 			return err
 		}
 		if plan.DNS != nil && has(features, "dnsSteering") {

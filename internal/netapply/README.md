@@ -26,6 +26,9 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
    `net.mitm.window` (feature `mitmWindows` only). `net.default.set` comes before `net.apps.set` when the default is
    `popcan` and after every `net.apps.set` when it is `direct`; the choices go in chunks of 500 (the device's limit), the
    steered ones first. So no app that may leave non-direct is direct after any single call, also when a later call fails.
+   With feature `pendingChoices` (Stored choices below) the order is: the `popcan` default, removals of stale `direct`
+   stored choices of missing packages, the `popcan` choices of missing protected packages, the installed apps' choices,
+   removals of stale routed stored choices, the `direct` default.
    A failed device call makes the next apply load `net.uids` again;
 8. uploads the block lists the sidecar lacks (by SHA-256, from `Options.Blocklists`) after the device calls, outside the
    four apply slots (at most four uploads at once), and `PutNet`s the config again with them. A change that arrives
@@ -71,11 +74,36 @@ Everything that loosens (a `direct` choice for a routed app, a `direct` default,
 without a config the sidecar refuses its connections, and its UDP is rejected. A retry sends nothing the device already has, and a device without a protected app gets no call. When the
 default turns to `popcan`, apps that were direct by the default get their own `direct` choice, so they keep working.
 
-The device keeps the choice of an uninstalled package and gives it back after a reinstall, before the default. A leftover
-`direct` choice of a package the plan protects (or of a shared uid, whose packages are unknown) is dropped with
-`net.apps.clear`, the only call that reaches uninstalled packages. The default is `popcan` before the clear and every
-installed app gets its route and decryption back after it, so no protected app is direct in between; unprotected apps are
-routed for that moment.
+The device keeps the choice of an uninstalled package and gives it back after a reinstall, before the default. Without
+feature `pendingChoices`, a leftover `direct` choice of a package the plan protects (or of a shared uid, whose packages
+are unknown) is dropped with `net.apps.clear`, the only call that reaches uninstalled packages there. The default is
+`popcan` before the clear and every installed app gets its route and decryption back after it, so no protected app is
+direct in between; unprotected apps are routed for that moment.
+
+## Stored choices
+
+On a device with feature `pendingChoices` the plan carries a stored `popcan` choice (package, no uid) for every protected
+package without a uid, and the default is no longer `popcan` because such a package is missing (DECISIONS 53). `tighten`
+and the device calls read the device's stored choices of missing packages from `net.state` and send, in order:
+
+1. the `popcan` default when the plan has one;
+2. `null` for every field of stale stored choices that are `direct` (a package the plan does not store, or a protected
+   one the `popcan` default already covers): never looser, and room under the device's 4096 stored choices;
+3. the stored `popcan` choices the device lacks, which also replace a looser leftover from before an uninstall (`tighten`
+   sends only the route; MITM and decryption follow after the push);
+4. the installed apps' choices (routed first; `tighten` sends only what tightens);
+5. after the sidecar push only: `null` for stale routed stored choices of packages the plan no longer protects, then the
+   `direct` default.
+
+`net.apps.clear` is not used, except when the device's stored choices would pass its cap during the apply, or when a
+`direct` stored choice of an uninstalled shared uid (which cannot be named by package) would beat a `popcan` default: then
+the default is `popcan` first, the choices are cleared and sent again, as without the feature. A plan that passes the cap
+by itself is compiled as without the feature, and then a crowded device is cleared the same way. When the plan cannot be
+built, the stored choices are still sent from the rules and the per-app exits, also on a device without apps whose
+uid map is known. After the `direct` default
+`net.state` must report `newApps: reject` while a routed choice of a missing package is stored; otherwise the default goes
+back to `popcan` and the apply fails with `net.default.set:newApps`. Shared uids' stored choices cannot be named by package
+and are otherwise left alone; the package's own stored choice is the stricter one on reinstall.
 
 ## Scheduling
 

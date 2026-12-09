@@ -12,7 +12,7 @@ import (
 func routed(c deviceapi.NetAppChoice) bool { return c.Route != nil && *c.Route != routing.ExitDirect }
 
 func (a *Applier) tighten(ctx context.Context, id string, plan netplan.Plan) error {
-	if plan.Default == routing.ExitDirect && !slices.ContainsFunc(plan.Apps, routed) {
+	if plan.Default == routing.ExitDirect && !slices.ContainsFunc(plan.Apps, routed) && len(plan.Pending) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, TightenWait)
@@ -30,6 +30,9 @@ func tighten(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error 
 			return step("net.routes.set", err)
 		}
 	}
+	if plan.Stored {
+		return tightenStored(ctx, c, plan, before)
+	}
 	flipped, cleared := false, false
 	if plan.Default != routing.ExitDirect {
 		now := before
@@ -39,7 +42,7 @@ func tighten(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error 
 			}
 			flipped = true
 		}
-		if hasLooseLeftover(now, plan) {
+		if hasLooseLeftover(now, plan) || (c.Hello().Has("pendingChoices") && crowded(now, plan)) {
 			if _, err := c.NetAppsClear(ctx); err != nil {
 				return step("net.apps.clear", err)
 			}
@@ -67,6 +70,16 @@ func hasLooseLeftover(st deviceapi.NetState, plan netplan.Plan) bool {
 	return slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool {
 		return a.UID == 0 && a.Route == routing.ExitDirect && (a.Package == "" || ix.MayLeaveDirect([]string{a.Package}))
 	})
+}
+
+func crowded(st deviceapi.NetState, plan netplan.Plan) bool {
+	missing := 0
+	for _, a := range st.Apps {
+		if a.UID == 0 {
+			missing++
+		}
+	}
+	return missing+len(plan.Apps) > deviceapi.MaxNetChoices
 }
 
 func tightened(st deviceapi.NetState, plan netplan.Plan, flipped, cleared bool) []deviceapi.NetAppChoice {

@@ -14,9 +14,10 @@ import (
 )
 
 type Features struct {
-	DNSSteering bool
-	Windows     bool
-	KernelDNS   bool
+	DNSSteering    bool
+	Windows        bool
+	KernelDNS      bool
+	PendingChoices bool
 }
 
 type Exit struct {
@@ -54,6 +55,8 @@ type Plan struct {
 	Mitm        deviceapi.Mitm
 	Default     string
 	Apps        []deviceapi.NetAppChoice
+	Pending     []deviceapi.NetAppChoice
+	Stored      bool
 	DNS         *deviceapi.NetDNS
 	Isolation   []int
 	CAPEM       []byte
@@ -112,9 +115,6 @@ func Compile(in Input) (Plan, error) {
 		MitmWindows: windows,
 		Sidecar:     s,
 	}
-	if ix.MayLeaveDirect(nil) || len(pending(&s)) > 0 {
-		p.Default = RouteID
-	}
 	mapped := s.packages()
 	p.MitmWindows = slices.DeleteFunc(p.MitmWindows, func(w MitmWindow) bool {
 		return !in.Features.Windows || !slices.ContainsFunc(w.Packages, func(pkg string) bool { return mapped[pkg] })
@@ -126,19 +126,15 @@ func Compile(in Input) (Plan, error) {
 	for _, a := range s.Mitm.Apps {
 		modes[a.Package] = a.Mode
 	}
-	for _, u := range s.UIDs {
-		route := routing.ExitDirect
-		if ix.MayLeaveDirect(u.Packages) {
-			route = RouteID
-		}
+	choice := func(pkgs []string, route string) deviceapi.NetAppChoice {
 		mode := traffic.Never
-		for _, pkg := range u.Packages {
+		for _, pkg := range pkgs {
 			if m, ok := modes[pkg]; ok && (mode == traffic.Never || m == traffic.Always) {
 				mode = m
 			}
 		}
 		mitm := mode != traffic.Never
-		c := deviceapi.NetAppChoice{Package: u.Packages[0], UID: u.UID, Route: &route, Mitm: &mitm}
+		c := deviceapi.NetAppChoice{Package: pkgs[0], Route: &route, Mitm: &mitm}
 		if mitm && in.Features.Windows {
 			d := "always"
 			if mode == traffic.Task {
@@ -146,7 +142,27 @@ func Compile(in Input) (Plan, error) {
 			}
 			c.Decrypt = &d
 		}
+		return c
+	}
+	for _, u := range s.UIDs {
+		route := routing.ExitDirect
+		if ix.MayLeaveDirect(u.Packages) {
+			route = RouteID
+		}
+		c := choice(u.Packages, route)
+		c.UID = u.UID
 		p.Apps = append(p.Apps, c)
+	}
+	missing := slices.DeleteFunc(pending(&s), func(pkg string) bool { return in.Features.PendingChoices && !deviceapi.ValidPackage(pkg) })
+	p.Stored = in.Features.PendingChoices && len(p.Apps)+len(missing) <= deviceapi.MaxNetChoices
+	if p.Stored {
+		p.Pending = []deviceapi.NetAppChoice{}
+		for _, pkg := range missing {
+			p.Pending = append(p.Pending, choice([]string{pkg}, RouteID))
+		}
+	}
+	if ix.MayLeaveDirect(nil) || (!p.Stored && len(missing) > 0) {
+		p.Default = RouteID
 	}
 	return p, nil
 }

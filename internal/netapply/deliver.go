@@ -108,6 +108,7 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	if err != nil {
 		return nil, fail(cmp.Or(loadErr, err))
 	}
+	base.Features.PendingChoices = has(features, "pendingChoices")
 	in, soft, hard := a.input(ctx, base, d, rec.Token, features, false)
 	var plan netplan.Plan
 	err = cmp.Or(loadErr, hard, soft)
@@ -115,7 +116,7 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 		plan, err = compile(in)
 	}
 	if err != nil {
-		if p, perr := compile(base); perr == nil && len(base.UIDs) > 0 {
+		if p, perr := compile(base); perr == nil && (len(base.UIDs) > 0 || (loadErr == nil && p.Stored)) {
 			_ = a.tighten(ctx, id, p)
 		}
 		if t, rerr := a.reach(ctx, id); rerr == nil {

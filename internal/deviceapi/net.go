@@ -45,9 +45,15 @@ type NetState struct {
 	Routes  []Route    `json:"routes"`
 	Mitm    *Mitm      `json:"mitm"`
 	Default NetDefault `json:"default"`
+	NewApps string     `json:"newApps,omitempty"`
 	DNS     *NetDNS    `json:"dns"`
 	Apps    []NetApp   `json:"apps"`
 }
+
+const (
+	NewAppsDefault = "default"
+	NewAppsReject  = "reject"
+)
 
 type NetAppChoice struct {
 	Package string  `json:"package"`
@@ -56,6 +62,7 @@ type NetAppChoice struct {
 	Mitm    *bool   `json:"mitm,omitempty"`
 	Decrypt *string `json:"decrypt,omitempty"`
 	DNS     *bool   `json:"dns,omitempty"`
+	Remove  bool    `json:"-"`
 }
 
 type NetOwner struct {
@@ -71,7 +78,10 @@ type CACert struct {
 	Source string `json:"source"`
 }
 
-const MaxNetApps = 500
+const (
+	MaxNetApps    = 500
+	MaxNetChoices = 4096
+)
 
 var (
 	packageName  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
@@ -103,14 +113,31 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 	if len(apps) > MaxNetApps {
 		return NetState{}, ErrInvalid
 	}
+	items := make([]any, 0, len(apps))
 	for _, a := range apps {
 		if !ValidPackage(a.Package) || a.UID < 0 || (a.Decrypt != nil && *a.Decrypt != "always" && *a.Decrypt != "window") ||
-			(a.Route != nil && !routeID.MatchString(*a.Route)) {
+			(a.Route != nil && !routeID.MatchString(*a.Route)) ||
+			(a.Remove && (a.Route != nil || a.Mitm != nil || a.Decrypt != nil || a.DNS != nil)) {
 			return NetState{}, ErrInvalid
 		}
+		if !a.Remove {
+			items = append(items, a)
+			continue
+		}
+		item := map[string]any{"package": a.Package, "route": nil, "mitm": nil}
+		if a.UID > 0 {
+			item["uid"] = a.UID
+		}
+		if c.hello.Has("mitmWindows") {
+			item["decrypt"], item["mitmUntil"] = nil, nil
+		}
+		if c.hello.Has("dnsSteering") {
+			item["dns"] = nil
+		}
+		items = append(items, item)
 	}
 	var out NetState
-	err := c.Call(ctx, "net.apps.set", map[string]any{"apps": apps}, &out)
+	err := c.Call(ctx, "net.apps.set", map[string]any{"apps": items}, &out)
 	return out, err
 }
 

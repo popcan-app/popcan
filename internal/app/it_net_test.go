@@ -412,6 +412,39 @@ func TestITRoutedApp(t *testing.T) {
 		noLeak(t, "reinstalled")
 		through(t)
 	})
+	t.Run("install after the choice was stored", func(t *testing.T) {
+		s.ok(t, http.MethodDelete, dev+"/packages/"+probe, "", nil)
+		applied(t, "the plan without the app")
+		s.ok(t, http.MethodPut, exitPath, `{"exit":"direct"}`, nil)
+		applied(t, "a direct choice for the missing app")
+		stores := false
+		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+			if stores = c.Hello().Has("pendingChoices"); !stores {
+				return nil
+			}
+			loose := "direct"
+			_, err := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: probe, Route: &loose}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := route(t); stores && r != "direct" {
+			t.Errorf("the missing app's leftover choice is %q", r)
+		}
+		s.ok(t, http.MethodPut, exitPath, `{"exit":"`+e.ID+`"}`, nil)
+		applied(t, "the exit for the missing app")
+		if r, _ := route(t); stores && r != "popcan" {
+			t.Errorf("the missing app's stored choice is %q", r)
+		}
+		install(t)
+		installed := time.Now()
+		for range 3 {
+			noLeak(t, "launched "+time.Since(installed).Round(time.Millisecond).String()+" after the install")
+		}
+		applied(t, "the plan with the app again")
+		noLeak(t, "installed")
+		through(t)
+	})
 	t.Run("exit down", func(t *testing.T) {
 		if err := peer.Down(); err != nil {
 			t.Fatal(err)

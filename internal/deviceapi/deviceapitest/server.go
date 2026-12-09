@@ -174,6 +174,12 @@ func (s *Server) Handle(method string, h Handler) {
 	s.mu.Unlock()
 }
 
+func (s *Server) Handler(method string) Handler {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.handlers[method]
+}
+
 func (s *Server) Calls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

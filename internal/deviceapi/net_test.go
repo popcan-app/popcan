@@ -80,6 +80,43 @@ func TestNetAgainstFake(t *testing.T) {
 	}
 }
 
+func TestNetAppsSetRemovesStoredChoices(t *testing.T) {
+	st := deviceapitest.Default()
+	st.Features = append(st.Features, "pendingChoices")
+	srv := deviceapitest.New(st)
+	deviceapitest.ServeNet(srv, nil, deviceapi.NetAvailable{Redirect: true})
+	var sent string
+	h := srv.Handler("net.apps.set")
+	srv.Handle("net.apps.set", func(c *deviceapitest.Call) (any, error) {
+		sent = string(c.Params)
+		return h(c)
+	})
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx := t.Context()
+	if _, err := c.NetRoutesSet(ctx, []deviceapi.Route{{ID: "popcan", TCP: 7310}}, &deviceapi.Mitm{TCP: 7312}); err != nil {
+		t.Fatal(err)
+	}
+	route := "popcan"
+	ns, err := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.example.later", Route: &route}})
+	if err != nil || ns.NewApps != deviceapi.NewAppsReject || len(ns.Apps) != 1 || ns.Apps[0].UID != 0 {
+		t.Fatal(ns, err)
+	}
+	if _, err := c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.example.later", Remove: true, Route: &route}}); !errors.Is(err, deviceapi.ErrInvalid) {
+		t.Fatal("a removal that also sets a field", err)
+	}
+	ns, err = c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.example.later", Remove: true}})
+	if err != nil || ns.NewApps != deviceapi.NewAppsDefault || len(ns.Apps) != 0 {
+		t.Fatal(ns, err)
+	}
+	if want := `{"apps":[{"decrypt":null,"dns":null,"mitm":null,"mitmUntil":null,"package":"com.example.later","route":null}]}`; sent != want {
+		t.Fatal(sent)
+	}
+}
+
 func TestNetValidation(t *testing.T) {
 	srv := deviceapitest.New(deviceapitest.Default())
 	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})

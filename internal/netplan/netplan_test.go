@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -521,6 +522,64 @@ func TestCompileGuardsAppsNotInstalledYet(t *testing.T) {
 	}
 	if d := NewIndex(&p.Sidecar).Decide(Conn{UID: 10999, Time: noon}); d.Exit != routing.ExitDirect {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestCompileStoresChoicesOfMissingApps(t *testing.T) {
+	in := input()
+	in.Rules = routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{
+		{ID: "late", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}}},
+		{ID: "odd", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "not a package"}}},
+		{ID: "free", Enabled: true, Exit: routing.ExitDirect, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.free"}}},
+	}}
+	in.AppExits = map[string]string{"com.example.later": "wg-home", "com.example.shop": "wg-home", "com.example.gone": routing.ExitDirect}
+	legacy, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Stored || legacy.Pending != nil || legacy.Default != RouteID {
+		t.Fatal("a device without pendingChoices changed", legacy.Stored, legacy.Pending, legacy.Default)
+	}
+	in.Features.PendingChoices = true
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Stored || p.Default != routing.ExitDirect {
+		t.Fatal("the default still routes every app", p.Stored, p.Default)
+	}
+	var got []string
+	for _, c := range p.Pending {
+		if c.UID != 0 || c.Route == nil || *c.Route != RouteID || c.Mitm == nil || *c.Mitm {
+			t.Fatalf("%+v", c)
+		}
+		got = append(got, c.Package)
+	}
+	if !slices.Equal(got, []string{"com.example.late", "com.example.later"}) {
+		t.Fatal(got)
+	}
+	if !slices.EqualFunc(p.Apps, legacy.Apps, func(a, b deviceapi.NetAppChoice) bool { return a.UID == b.UID && *a.Route == *b.Route }) {
+		t.Fatal("installed choices differ")
+	}
+	in.Rules.Default = "wg-home"
+	if p, _ := Compile(in); p.Default != RouteID {
+		t.Fatal("apps without a choice may leave and the default is direct")
+	}
+	in.Rules.Default = routing.ExitDirect
+	for i := range deviceapi.MaxNetChoices {
+		in.UIDs = append(in.UIDs, UID{UID: 10200 + i, Packages: []string{"com.example.many" + strconv.Itoa(i)}})
+	}
+	in.UIDs = in.UIDs[:MaxUIDs]
+	in.AppExits = map[string]string{}
+	for i := range 2 {
+		in.AppExits["com.example.missing"+strconv.Itoa(i)] = routing.ExitBlock
+	}
+	full, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full.Stored || full.Pending != nil || full.Default != RouteID {
+		t.Fatal("more choices than the device stores", len(full.Apps), len(full.Pending), full.Default)
 	}
 }
 

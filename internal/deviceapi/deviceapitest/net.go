@@ -16,6 +16,7 @@ const (
 
 	netMaxRoutes    = 16
 	netMaxItems     = 500
+	netMaxChoices   = 4096
 	netMaxList      = 50
 	netMaxMitmPorts = 16
 	netMaxWindowMs  = 30 * 60 * 1000
@@ -36,8 +37,34 @@ type NetChoice struct {
 type NetDefault = deviceapi.NetDefault
 
 type NetStep struct {
-	Method string
-	Routes map[int]string
+	Method  string
+	Routes  map[int]string
+	Default string
+	NewApps string
+	UIDs    []deviceapi.NetUID
+	Stored  map[string]string
+}
+
+const RouteReject = "reject"
+
+func (s NetStep) Route(pkg string) string {
+	for _, u := range s.UIDs {
+		if slices.Contains(u.Packages, pkg) {
+			return s.Routes[u.UID]
+		}
+	}
+	later := s.Default
+	if r, ok := s.Stored[pkg]; ok {
+		later = r
+	}
+	first := s.Default
+	if s.NewApps == deviceapi.NewAppsReject {
+		first = RouteReject
+	}
+	if first == RouteDirect || later == RouteDirect {
+		return RouteDirect
+	}
+	return later
 }
 
 type Net struct{ s *Server }
@@ -103,8 +130,96 @@ func (st *State) steers(def NetDefault, choices map[string]NetChoice) bool {
 	return false
 }
 
+func (st *State) pending() bool { return slices.Contains(st.Features, "pendingChoices") }
+
+func (st *State) resolve(c NetChoice) NetChoice {
+	def := st.netDefault()
+	r, m, d, dns := def.Route, def.Mitm, "always", true
+	if c.Route != nil {
+		r = *c.Route
+	}
+	if c.Mitm != nil {
+		m = *c.Mitm
+	}
+	if c.Decrypt != nil {
+		d = *c.Decrypt
+	}
+	if c.DNS != nil {
+		dns = *c.DNS
+	}
+	return NetChoice{Route: &r, Mitm: &m, Decrypt: &d, DNS: &dns}
+}
+
+func (st *State) merged(u deviceapi.NetUID) (NetChoice, bool) {
+	key := netKey(u)
+	own, hasOwn := st.NetChoices[key]
+	if !st.pending() || u.SharedUserID == "" {
+		return own, false
+	}
+	var cands []NetChoice
+	if hasOwn {
+		cands = append(cands, st.resolve(own))
+	}
+	missing, members := false, 0
+	for _, p := range slices.Sorted(slices.Values(u.Packages)) {
+		if c, ok := st.NetChoices[p]; ok {
+			cands = append(cands, st.resolve(c))
+			members++
+		} else {
+			missing = true
+		}
+	}
+	if members == 0 {
+		return own, false
+	}
+	if !hasOwn && missing {
+		cands = append(cands, st.resolve(NetChoice{}))
+	}
+	route, mitm, decrypt, dns := RouteDirect, false, "window", false
+	for _, c := range cands {
+		if route == RouteDirect && *c.Route != RouteDirect {
+			route = *c.Route
+		}
+		mitm = mitm || *c.Mitm
+		if *c.Decrypt == "always" {
+			decrypt = "always"
+		}
+		dns = dns || *c.DNS
+	}
+	return NetChoice{Route: &route, Mitm: &mitm, Decrypt: &decrypt, DNS: &dns}, true
+}
+
+func (st *State) choice(key string) NetChoice {
+	for _, u := range st.NetUIDs {
+		if netKey(u) == key || (st.pending() && slices.Contains(u.Packages, key)) {
+			c, _ := st.merged(u)
+			return c
+		}
+	}
+	return st.NetChoices[key]
+}
+
+func (st *State) installed(key string) bool {
+	if strings.HasPrefix(key, "shared:") {
+		return slices.ContainsFunc(st.NetUIDs, func(u deviceapi.NetUID) bool { return netKey(u) == key })
+	}
+	_, ok := st.netPackage(key)
+	return ok
+}
+
+func (st *State) newApps() string {
+	def := st.netDefault()
+	for k, c := range st.NetChoices {
+		r := st.resolve(c)
+		if !st.installed(k) && ((*r.Route != RouteDirect && def.Route == RouteDirect) || (*r.Mitm && !def.Mitm)) {
+			return deviceapi.NewAppsReject
+		}
+	}
+	return deviceapi.NewAppsDefault
+}
+
 func (st *State) netApp(key string) deviceapi.NetApp {
-	def, c := st.netDefault(), st.NetChoices[key]
+	def, c := st.netDefault(), st.choice(key)
 	a := deviceapi.NetApp{Route: def.Route, Mitm: def.Mitm, Decrypt: "always"}
 	if c.Route != nil {
 		a.Route = *c.Route
@@ -117,7 +232,7 @@ func (st *State) netApp(key string) deviceapi.NetApp {
 	}
 	a.DNS = st.Net.DNS != nil && a.Route == RouteDirect && (c.DNS == nil || *c.DNS)
 	for _, u := range st.NetUIDs {
-		if netKey(u) == key {
+		if netKey(u) == key || (st.pending() && slices.Contains(u.Packages, key)) {
 			a.UID, a.Packages = u.UID, slices.Clone(u.Packages)
 		}
 	}
@@ -146,11 +261,25 @@ func (s *Server) netView() netState {
 		st.Net.Routes = []deviceapi.Route{}
 	}
 	st.Net.Default = st.netDefault()
+	st.Net.NewApps = ""
+	if st.pending() {
+		st.Net.NewApps = st.newApps()
+	}
 	return netState{NetState: st.Net, Available: st.NetAvailable}
 }
 
 func (s *Server) netStep(method string) {
-	s.netSteps = append(s.netSteps, NetStep{Method: method, Routes: s.st.netRoutes()})
+	st := &s.st
+	step := NetStep{Method: method, Routes: st.netRoutes(), Default: st.netDefault().Route, UIDs: slices.Clone(st.NetUIDs), Stored: map[string]string{}}
+	if st.pending() {
+		step.NewApps = st.newApps()
+	}
+	for k, c := range st.NetChoices {
+		if !strings.HasPrefix(k, "shared:") && !st.installed(k) {
+			step.Stored[k] = *st.resolve(c).Route
+		}
+	}
+	s.netSteps = append(s.netSteps, step)
 }
 
 func (s *Server) netCommit(c *Call) (any, error) {
@@ -290,6 +419,12 @@ func (s *Server) netTarget(raw map[string]json.RawMessage) (deviceapi.NetUID, er
 			return none, bad()
 		}
 		owner, found := s.st.netPackage(pkg)
+		if !found && !hasUID && s.st.pending() {
+			if !deviceapi.ValidPackage(pkg) {
+				return none, bad()
+			}
+			return deviceapi.NetUID{Packages: []string{pkg}}, nil
+		}
 		if !found {
 			return none, notFound()
 		}
@@ -326,6 +461,12 @@ func (s *Server) netAppsSet(c *Call) (any, error) {
 			return nil, err
 		}
 		ch := next[netKey(u)]
+		if c, ok := s.st.merged(u); ok {
+			ch = c
+			for _, p := range u.Packages {
+				delete(next, p)
+			}
+		}
 		for _, err := range []error{
 			setField(raw, "route", &ch.Route, s.st.hasRoute),
 			setField(raw, "mitm", &ch.Mitm, func(on bool) bool { return !on || s.st.Net.Mitm != nil }),
@@ -341,6 +482,9 @@ func (s *Server) netAppsSet(c *Call) (any, error) {
 		} else {
 			next[netKey(u)] = ch
 		}
+	}
+	if len(next) > netMaxChoices {
+		return nil, bad()
 	}
 	if s.st.steers(s.st.netDefault(), next) && !s.st.NetAvailable.Redirect {
 		return nil, unsupported()
@@ -393,6 +537,16 @@ func (s *Server) netWindow(c *Call) (any, error) {
 
 func (s *Server) netInstall(u deviceapi.NetUID) {
 	s.mu.Lock()
+	if _, known := s.st.netUID(u.UID); !known {
+		s.netStep("install-new")
+		first := s.st.netDefault().Route
+		if s.st.pending() && s.st.newApps() == deviceapi.NewAppsReject {
+			first = RouteReject
+		}
+		last := &s.netSteps[len(s.netSteps)-1]
+		last.Routes[u.UID] = first
+		last.UIDs = append(last.UIDs, u)
+	}
 	s.st.NetUIDs = append(slices.DeleteFunc(slices.Clone(s.st.NetUIDs), func(x deviceapi.NetUID) bool { return x.UID == u.UID }), u)
 	s.netStep("install")
 	s.mu.Unlock()

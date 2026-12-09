@@ -33,7 +33,9 @@ token, the subnets the sidecar must never dial, the sidecar's API port, block li
 into:
 
 - the device calls: one route `popcan` (`tcp` 7310, `dns` 7313, never `udp`), the MITM listener (7312, ports 80 and
-  443), the default route, one `net.apps.set` choice per uid (package, `uid`, route, `mitm`, `decrypt`),
+  443), the default route, one `net.apps.set` choice per uid (package, `uid`, route, `mitm`, `decrypt`), with the device
+  feature `pendingChoices` (`Features.PendingChoices`) a `popcan` choice without `uid` for every protected package that
+  has no uid yet (`Pending`, `Stored` true),
   `net.dns.set` (port 7311, `all` from the owner's switch; `Plan.DNS` is nil, meaning "do not call", unless the device
   has the `dnsSteering` feature and `available.dns`), the isolation ports (the four listeners and the API port), the CA
   to add and the windows to open (none without `mitmWindows`, and none for a package that has no uid yet);
@@ -55,10 +57,14 @@ Guarantees:
 - Fresh installs are steered. The default route is `popcan` when an app with no own choice could leave, or when any
   package with a non-direct own exit or a non-direct `app` rule has no uid yet: the device gives a fresh install the
   default until the next compile, and every installed app already has its own choice, so this costs installed apps
-  nothing. A rule for another device makes nothing wait.
+  nothing. A rule for another device makes nothing wait. With `PendingChoices` a missing protected package does not
+  route the default: it gets a stored `popcan` choice in `Pending` (names that cannot be packages are skipped), which the
+  device applies from the app's first packet. When the installed and missing choices together pass the device's 4096
+  stored choices, the plan is compiled as without the feature (`Stored` false).
 - A missing package never routes installed shared uids: an uninstalled app with a saved exit, or a rule naming an app the
   device never had, leaves unrelated shared-uid apps their UDP. A package that joins a shared uid follows that uid's choice
-  until its `net.uids` event recompiles; only the device can close that gap (DECISIONS 53).
+  until its `net.uids` event recompiles; a device with `pendingChoices` closes that gap with the package's stored choice
+  (DECISIONS 53).
 - The CA certificate and key are in the config only while some app has decryption consent or an open window; windows
   are clamped to 30 minutes (the device's cap).
 - The compiled config always passes `Validate`; an input that cannot (bad device id, location, egress address or token,
