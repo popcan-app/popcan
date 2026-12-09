@@ -179,7 +179,9 @@ export default function Page() {
         setOpenError(
           e instanceof ApiError && e.status === 409
             ? t("calendar.open.asleep", { device })
-            : t("calendar.open.failed", { device }),
+            : e instanceof ApiError && e.status === 501
+              ? t("calendar.open.noApp", { device })
+              : t("calendar.open.failed", { device }),
         )
       })
       .finally(() => setOpening(false))

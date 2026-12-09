@@ -24,6 +24,7 @@ var (
 	ErrUnavailable = errors.New("calendar: device sync is not available")
 	ErrNotOnDevice = errors.New("calendar: the event is not on a device")
 	ErrAsleep      = errors.New("calendar: the device is not running")
+	ErrNoApp       = errors.New("calendar: the device has no calendar app")
 	ErrOpenFailed  = errors.New("calendar: the device could not open the event")
 )
 

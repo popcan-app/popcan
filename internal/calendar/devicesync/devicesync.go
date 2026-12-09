@@ -171,6 +171,8 @@ func (e *Engine) Open(ctx context.Context, device, localID string) error {
 		return nil
 	case errors.Is(err, fleet.ErrNotRunning):
 		return calendar.ErrAsleep
+	case deviceapi.Code(err) == "not_found":
+		return calendar.ErrNoApp
 	}
 	return calendar.ErrOpenFailed
 }

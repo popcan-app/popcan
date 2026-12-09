@@ -32,6 +32,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the event is not on a device")
 	case errors.Is(err, ErrAsleep):
 		return huma.Error409Conflict("the device is not running")
+	case errors.Is(err, ErrNoApp):
+		return huma.Error501NotImplemented("the device has no calendar app")
 	case errors.Is(err, ErrOpenFailed):
 		return huma.Error502BadGateway("the device could not open the event")
 	}

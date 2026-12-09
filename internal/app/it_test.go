@@ -273,7 +273,12 @@ func TestITDeviceScreens(t *testing.T) {
 		if i < 0 || rg.Events[i].Start != start.Unix() || rg.Events[i].Device != d.ID || !rg.Events[i].OnDevice {
 			t.Fatalf("sync %+v range %+v", sync, rg)
 		}
-		s.ok(t, http.MethodPost, "/api/v1/calendar/"+rg.Events[i].EventID+"/open", "", nil)
+		open := "/api/v1/calendar/" + rg.Events[i].EventID + "/open"
+		if os.Getenv("POPCAN_IT_CALENDAR") != "" {
+			s.ok(t, http.MethodPost, open, "", nil)
+		} else if code, b := s.do(t, http.MethodPost, open, nil, nil); code != http.StatusNotImplemented {
+			t.Fatalf("open without a calendar app: %d %s", code, b)
+		}
 	})
 
 	t.Run("backup and restore", func(t *testing.T) {

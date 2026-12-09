@@ -181,6 +181,12 @@ func TestHostileDevice(t *testing.T) {
 	if len(rg.Events) == 0 || strings.ContainsRune(rg.Events[0].Title, '\u202e') {
 		t.Fatalf("%+v", rg.Events[:min(1, len(rg.Events))])
 	}
+	if err := svc.OpenOnDevice(ctx, rg.Events[0].ID); !errors.Is(err, calendar.ErrNoApp) {
+		t.Fatal(err)
+	}
+	d.srv.Handle("display.launch", func(*deviceapitest.Call) (any, error) {
+		return nil, &deviceapi.Error{Code: "rejected"}
+	})
 	if err := svc.OpenOnDevice(ctx, rg.Events[0].ID); !errors.Is(err, calendar.ErrOpenFailed) {
 		t.Fatal(err)
 	}
