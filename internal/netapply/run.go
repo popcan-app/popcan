@@ -229,6 +229,7 @@ func (a *Applier) watch(ctx context.Context, id string, connected bool) {
 				a.UIDs(id, ev.Data)
 			case deviceapi.EventNetChanged:
 				a.Available(id, ev.Data)
+				continue
 			case deviceapi.EventDeviceReady, fleet.EventReconnected:
 				a.Connected(id)
 			case deviceapi.EventNetHelper:

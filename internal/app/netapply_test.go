@@ -122,3 +122,49 @@ func TestBuiltServerAppliesThePlan(t *testing.T) {
 	}
 	t.Fatal("the plan never reached the sidecar", rec.Applied, rec.Error, err)
 }
+
+func TestAppliedPlanStaysQuiet(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
+	db := filepath.Join(cfg.DataDir, "popcan.db")
+	a, err := Build(ctx, cfg, db, store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.Settings.Set(ctx, "devices.provider", "fake")
+	a.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	var rec network.NetRecord
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if rec, err = a.Network.PeekRecord(ctx, d.ID); err == nil && rec.Applied > 0 && rec.Error == "" {
+			c, err := a.Fleet.NetClient(ctx, d.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st, err := c.NetState(ctx); err != nil || st.Generation < rec.Applied {
+				t.Fatal(st.Generation, rec.Applied, err)
+			}
+			first := rec.Generation
+			time.Sleep(3 * time.Second)
+			rec, _ = a.Network.PeekRecord(ctx, d.ID)
+			if rec.Generation > first+3 {
+				t.Fatalf("the plan is applied again and again: generation %d, then %d", first, rec.Generation)
+			}
+			return
+		}
+	}
+	t.Fatal("the plan never reached the sidecar", rec.Applied, rec.Error, err)
+}
