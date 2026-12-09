@@ -215,14 +215,14 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /files | devices-list, files-list, files-download | partial |
-| story: GridOfPhotos | /files | files-list, files-download | partial |
-| story: DeviceDownloads | /files | files-list, files-download | partial |
-| story: AsleepDevice | /files | devices-list | partial |
+| story: Default | /files | devices-list, files-list, files-usage, files-download | done |
+| story: GridOfPhotos | /files | files-list, files-thumbnail | done |
+| story: DeviceDownloads | /files | files-list, files-download, files-install, devices-packages-install | done |
+| story: AsleepDevice | /files | devices-list, files-list | done |
 | story: EmptyFolder | /files | files-list | done |
 | story: Loading | /files | files-list | done |
 | story: MoveDialog | /files | files-transfer, files-list | done |
-| story: CopyWithConflicts | /files | files-transfer, files-list | partial |
+| story: CopyWithConflicts | /files | files-transfer, files-list | done |
 | story: UploadFiles | /files | files-upload | done |
 | story: NewFolder | /files | files-mkdir | done |
 | story: RenameItem | /files | files-rename | done |
@@ -231,11 +231,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: BulkBar.onClear | /files | client | done |
 | control: BulkBar.onCopy | /files | files-transfer | done |
 | control: BulkBar.onDelete | /files | files-delete | done |
-| control: BulkBar.onDownload | /files | files-download | partial |
+| control: BulkBar.onDownload | /files | files-download, files-archive | done |
 | control: BulkBar.onMove | /files | files-transfer | done |
 | control: CopyMoveDialog.onConfirm | /files | files-transfer | done |
 | control: CopyMoveDialog.onConflictPolicyChange | /files | files-transfer | done |
-| control: CopyMoveDialog.onDestinationChange | /files | files-list | partial |
+| control: CopyMoveDialog.onDestinationChange | /files | files-list | done |
 | control: CopyMoveDialog.onOpenChange | /files | client | done |
 | control: DeleteFilesDialog.onConfirm | /files | files-delete | done |
 | control: DeleteFilesDialog.onOpenChange | /files | client | done |

@@ -336,6 +336,11 @@ func TestTransfer(t *testing.T) {
 	if len(r.Failed) != 1 || r.Failed[0].Code != "invalid" {
 		t.Fatalf("into itself: %+v", r)
 	}
+	devA.PutFile("/Nest/in/Nest", []byte("kept"))
+	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Nest/in/Nest"],"toFolder":"/","policy":"replace"}`, http.StatusOK, &r)
+	if d, _ := devA.FileData("/Nest/in/Nest"); len(r.Failed) != 1 || string(d) != "kept" {
+		t.Fatalf("replacing a folder with something inside it: %+v %q", r, d)
+	}
 	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Download/Trip","/nope","/../x"],"toDevice":"`+b+`","toFolder":"/Download"}`, http.StatusOK, &r)
 	if len(r.Done) != 1 || len(r.Failed) != 2 || r.Failed[0].Code != "not_found" || r.Failed[1].Code != "invalid" {
 		t.Fatalf("move across devices: %+v", r)

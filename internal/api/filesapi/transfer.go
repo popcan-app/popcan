@@ -207,6 +207,9 @@ func (h *Handler) transferOne(ctx context.Context, mode, policy, from, src, to, 
 		return "", false, err
 	}
 	if replace {
+		if same && strings.HasPrefix(src, dst+"/") {
+			return "", false, errInside
+		}
 		if _, err := toVol.remove(ctx, dst, true); err != nil {
 			return "", false, err
 		}

@@ -2,6 +2,7 @@ package sharedfiles
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -21,6 +22,7 @@ const (
 	MaxFolderEntries = 100_000
 	MaxUsageEntries  = 200_000
 	reserve          = 512 << 20
+	partsDir         = ".popcan-parts"
 )
 
 type Options struct {
@@ -79,6 +81,10 @@ func (s *Store) open() (*os.Root, error) {
 	if err != nil {
 		return nil, fail("failed")
 	}
+	if err := r.RemoveAll(partsDir); err != nil {
+		_ = r.Close()
+		return nil, fail("failed")
+	}
 	s.root = r
 	return r, nil
 }
@@ -101,6 +107,9 @@ func rel(p string) (string, error) {
 	}
 	if c == "/" {
 		return ".", nil
+	}
+	if top, _, _ := strings.Cut(c[1:], "/"); strings.EqualFold(top, partsDir) {
+		return "", deviceapi.ErrInvalid
 	}
 	return c[1:], nil
 }
@@ -156,6 +165,9 @@ func (s *Store) List(ctx context.Context, dir string, offset, limit int) (device
 	for ctx.Err() == nil {
 		batch, err := f.ReadDir(256)
 		for _, d := range batch {
+			if name == "." && d.Name() == partsDir {
+				continue
+			}
 			if !deviceapi.ValidFileName(d.Name()) || len(all) >= MaxFolderEntries {
 				skipped++
 				continue
@@ -338,7 +350,11 @@ func (s *Store) Write(ctx context.Context, p string, size int64, body io.Reader)
 			return deviceapi.FileWriteResult{}, mapErr(err)
 		}
 	}
-	f, err := r.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err := r.MkdirAll(partsDir, 0o700); err != nil {
+		return deviceapi.FileWriteResult{}, mapErr(err)
+	}
+	part := partsDir + "/" + rand.Text()
+	f, err := r.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return deviceapi.FileWriteResult{}, mapErr(err)
 	}
@@ -350,12 +366,15 @@ func (s *Store) Write(ctx context.Context, p string, size int64, body io.Reader)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil || n != size {
-		_ = r.Remove(name)
+	if err == nil {
+		err = r.Rename(part, name)
+	}
+	if err != nil {
+		_ = r.Remove(part)
 		if ctx.Err() != nil {
 			return deviceapi.FileWriteResult{}, ctx.Err()
 		}
-		return deviceapi.FileWriteResult{}, fail("failed")
+		return deviceapi.FileWriteResult{}, mapErr(err)
 	}
 	clean, _ := deviceapi.CleanPath(p)
 	return deviceapi.FileWriteResult{Path: clean, Size: n, Total: n, SHA256: hex.EncodeToString(h.Sum(nil))}, nil

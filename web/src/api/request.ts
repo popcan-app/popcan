@@ -10,7 +10,7 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-type Query = Record<string, string | number | boolean | null | undefined>
+type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 export async function request<T>(
   method: string,
@@ -22,7 +22,10 @@ export async function request<T>(
   let url = path
   if (query) {
     const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) qs.set(k, String(v))
+    for (const [k, v] of Object.entries(query)) {
+      if (typeof v === "object" && v !== null) for (const item of v) qs.append(k, item)
+      else if (v !== undefined && v !== null) qs.set(k, String(v))
+    }
     const s = qs.toString()
     if (s) url += `?${s}`
   }

@@ -5,6 +5,8 @@ import {
   conflicts,
   decodeText,
   filesHref,
+  folderChain,
+  gigabytes,
   imageType,
   installTarget,
   joinPath,
@@ -14,12 +16,11 @@ import {
   previewKind,
   segments,
   SHARED_ID,
-  THUMB_MAX_ENTRIES,
-  thumbnailable,
   thumbnailUrl,
   toEntry,
   topFolder,
   where,
+  withThumbnails,
 } from "./files-model"
 
 test("paths join, split and climb", () => {
@@ -92,7 +93,7 @@ test("conflicts and text decoding", () => {
 
 test("thumbnail and archive URLs keep hostile paths in the query", () => {
   expect(thumbnailUrl("ab1", "/a&b=c/../x.png", 128)).toBe(
-    "/api/v1/devices/ab1/files/thumbnail?path=%2Fa%26b%3Dc%2F..%2Fx.png&side=128",
+    "/api/v1/devices/ab1/files/thumbnail?path=%2Fa%26b%3Dc%2F..%2Fx.png&side=256&v=128",
   )
   expect(archiveUrl(SHARED_ID, ["/a,b", "/c d"], "Photos")).toBe(
     "/api/v1/devices/shared/files/archive?path=%2Fa%2Cb&path=%2Fc+d&name=Photos",
@@ -100,17 +101,32 @@ test("thumbnail and archive URLs keep hostile paths in the query", () => {
   expect(archiveUrl("ab1", ["/x"], "n".repeat(500))).toContain(`name=${"n".repeat(200)}`)
 })
 
-test("only small raster pictures get thumbnails, capped", () => {
-  const many = Array.from({ length: THUMB_MAX_ENTRIES + 10 }, (_, i) => e(`p${i}.jpg`))
-  expect(thumbnailable([e("a.png"), e("b.txt"), e("big.jpg", 64 * 1024 * 1024), e("zero.png", 0)])).toEqual(["a.png"])
-  expect(thumbnailable(many)).toHaveLength(THUMB_MAX_ENTRIES)
-  expect(thumbnailable([])).toEqual([])
+test("only small raster pictures get thumbnails", () => {
+  const out = withThumbnails("ab1", [
+    e("a.png"),
+    e("b.txt"),
+    e("big.jpg", 64 * 1024 * 1024),
+    e("zero.png", 0),
+    e("x.svg"),
+  ])
+  expect(out.map((x) => x.thumbnailSrc !== undefined)).toEqual([true, false, false, false, false])
+})
+
+test("folder chains and usage in gigabytes", () => {
+  expect(folderChain("/DCIM/Camera/2026")).toEqual(["/DCIM", "/DCIM/Camera", "/DCIM/Camera/2026"])
+  expect(folderChain("/")).toEqual([])
+  expect(gigabytes(1.25 * 1024 ** 3)).toBe("1.3")
+  expect(gigabytes(38.4 * 1024 ** 3)).toBe("38")
+  expect(gigabytes(0)).toBe("0")
 })
 
 test("bulk download zips folders and several files", () => {
   const folder = { id: "/F", name: "F", kind: "folder" as const }
   expect(bulkDownload(["a.png"], [e("a.png"), e("b.png")])).toEqual({ kind: "files", ids: ["a.png"] })
-  expect(bulkDownload(["a.png", "b.png"], [e("a.png"), e("b.png")])).toEqual({ kind: "archive", ids: ["a.png", "b.png"] })
+  expect(bulkDownload(["a.png", "b.png"], [e("a.png"), e("b.png")])).toEqual({
+    kind: "archive",
+    ids: ["a.png", "b.png"],
+  })
   expect(bulkDownload(["/F"], [folder])).toEqual({ kind: "archive", ids: ["/F"] })
   expect(bulkDownload(["gone"], [e("a.png")])).toEqual({ kind: "archive", ids: [] })
 })

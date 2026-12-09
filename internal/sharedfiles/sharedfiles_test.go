@@ -184,6 +184,19 @@ func TestWriteLimits(t *testing.T) {
 	if _, err := s.Stat(ctx, "/short.bin"); deviceapi.Code(err) != "not_found" {
 		t.Fatal("a truncated upload was kept")
 	}
+	write(t, s, "/keep.txt", "old")
+	if _, err := s.Write(ctx, "/keep.txt", 4, strings.NewReader("n")); err == nil {
+		t.Fatal("a truncated overwrite succeeded")
+	}
+	if got := read(t, s, "/keep.txt", 0, 0); got != "old" {
+		t.Fatalf("a failed overwrite destroyed the file: %q", got)
+	}
+	if l, err := s.List(ctx, "/", 0, 0); err != nil || len(l.Entries) != 1 {
+		t.Fatalf("partial uploads are visible: %+v %v", l, err)
+	}
+	if _, err := s.Delete(ctx, "/"+partsDir, true); !errors.Is(err, deviceapi.ErrInvalid) {
+		t.Fatalf("the parts folder can be reached: %v", err)
+	}
 	if _, err := s.Mkdir(ctx, "/folder"); err != nil {
 		t.Fatal(err)
 	}
