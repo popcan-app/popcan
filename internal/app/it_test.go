@@ -308,6 +308,7 @@ func TestITDeviceScreens(t *testing.T) {
 		s.ok(t, http.MethodPost, "/api/v1/backups/"+b.ID+"/restore", `{"device":"`+d.ID+`"}`, nil)
 		var st backup.BackupStatus
 		eventually(t, "restore finished", 10*time.Minute, func() bool {
+			st = backup.BackupStatus{}
 			s.ok(t, http.MethodGet, "/api/v1/backups-status", "", &st)
 			return st.Restoring == nil && st.LastRestore != nil
 		})
