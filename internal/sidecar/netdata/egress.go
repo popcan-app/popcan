@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/netplan"
 )
 
@@ -25,7 +26,7 @@ func (r *Refusal) Error() string { return "netdata: egress refused: " + r.Reason
 
 var knownReasons = map[string]bool{
 	netplan.ReasonToken: true, netplan.ReasonExit: true, netplan.ReasonDown: true,
-	netplan.ReasonDial: true, netplan.ReasonBusy: true, netplan.ReasonBadRequest: true,
+	exits.ReasonDenied: true, netplan.ReasonDial: true, netplan.ReasonBusy: true, netplan.ReasonBadRequest: true,
 }
 
 type headLimit struct {

@@ -26,3 +26,6 @@ a connection that should leave through an exit to the server's egress listener, 
 
 The implementation is `exits/wireguard` (userspace WireGuard on a netstack tun); `exits/exitstest` is the conformance
 suite and `exits/fake` the fake for other packages' tests.
+
+`ReasonDenied` (`exit-denied`) is the egress refusal for an exit the device may not use. Unlike `exit-unknown` and
+`exit-down` it never allows a direct fallback.

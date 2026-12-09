@@ -20,12 +20,15 @@ package: request heads come from the management network and are untrusted.
   | -------------- | ---- | ----------------------------------------------------------------------------- |
   | `bad-request`  | 400  | head over 8 KiB, not complete within 10 s, or refused by `ParseConnect`       |
   | `token`        | 403  | no bearer, or `Tokens.Device` does not know it                                |
-  | `exit-unknown` | 403  | `Tokens.Allowed(device, exit)` is false, or the pool has no such exit         |
+  | `exit-denied`  | 403  | `Tokens.Allowed(device, exit)` is false (`exits.ReasonDenied`)                |
+  | `exit-unknown` | 403  | the device may use the exit, but the pool has no such exit                    |
   | `exit-down`    | 503  | the pool says `ErrDown` (or is closed)                                        |
   | `dial-failed`  | 502  | any other dial error (10 s dial timeout)                                      |
   | `busy`         | 503  | over 1024 connections, 128 heads being read, or 256 connections of the device |
 
-  An exit another device may use is answered as `exit-unknown` too, so a device cannot probe which exits exist.
+  A device is answered `exit-denied` for every exit it may not use, existing or not, so it cannot probe which exits
+  exist. The sidecar always blocks on it: it means the sidecar's config is older than the owner's change, not that the
+  exit is gone, so it never counts as a reason to go direct with the kill switch off.
 
 ## Guarantees
 

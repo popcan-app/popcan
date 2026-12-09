@@ -337,8 +337,8 @@ func (s *Server) handle(c net.Conn) {
 		return
 	}
 	if !s.o.Tokens.Allowed(device, req.Exit) {
-		s.o.Log.Debug("egress refused", "device", device, "exit", req.Exit, "reason", netplan.ReasonExit)
-		refuse(c, 403, netplan.ReasonExit)
+		s.o.Log.Debug("egress refused", "device", device, "exit", req.Exit, "reason", exits.ReasonDenied)
+		refuse(c, 403, exits.ReasonDenied)
 		return
 	}
 	if !s.takeDevice(device) {
@@ -367,7 +367,7 @@ func (s *Server) handle(c net.Conn) {
 	}
 	defer s.untrack(up)
 	if !s.o.Tokens.Allowed(device, req.Exit) {
-		refuse(c, 403, netplan.ReasonExit)
+		refuse(c, 403, exits.ReasonDenied)
 		return
 	}
 	_ = c.SetReadDeadline(time.Time{})
