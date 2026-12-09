@@ -9194,6 +9194,9 @@
           },
           "message": {
             "type": "string"
+          },
+          "pushed": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9201,7 +9204,8 @@
           "hash",
           "message",
           "author",
-          "at"
+          "at",
+          "pushed"
         ],
         "type": "object"
       },

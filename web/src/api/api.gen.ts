@@ -404,6 +404,7 @@ export type Commit = {
   author: string
   hash: string
   message: string
+  pushed: boolean
 }
 
 export type Condition = {
@@ -2238,6 +2239,31 @@ export type RecoveryCodesOut = {
   total: number
 }
 
+export type RemoteState = {
+  /** Commits not pushed yet, at most 999 */
+  ahead: number
+  branch: string
+  configured: boolean
+  /** SHA256 fingerprint trusted on the first successful push; empty until then */
+  hostKeyFingerprint: string
+  /** Empty, or rejected, hostKeyChanged, auth, notFound, timeout, unreachable, failed */
+  lastError: string
+  lastPushed: string
+  lastPushedAt: number
+  /** OpenSSH authorized_keys line of the deploy key; add it to the remote with write access */
+  publicKey: string
+  url: string
+}
+
+export type RemoteStatus = {
+  /** Commits not pushed yet, at most 999 */
+  ahead: number
+  branch: string
+  configured: boolean
+  lastError: string
+  lastPushedAt: number
+}
+
 export type Request = {
   apps?: string[]
   atomicMax?: number
@@ -2272,6 +2298,7 @@ export type ReviewCommit = {
   authorKind: "agent" | "person"
   hash: string
   message: string
+  pushed: boolean
 }
 
 export type ReviewFile = {
@@ -2478,6 +2505,13 @@ export type SkillRun = {
 
 export type SkillsCheckRequest = {
   files: File[]
+}
+
+export type SkillsRemotePutRequest = {
+  /** Remote branch; empty means main */
+  branch?: string
+  /** git@host:path/repo.git or ssh://git@host[:port]/path/repo.git */
+  url: string
 }
 
 export type SkillsRevertRequest = {
@@ -4489,9 +4523,39 @@ export function skillsList(options?: RequestOptions): Promise<Skill[]> {
   return request<Skill[]>("GET", `/api/v1/skills`, undefined, undefined, options)
 }
 
+/** Push the skills branch to the git mirror; never forces (owner only) */
+export function skillsPush(options?: RequestOptions): Promise<RemoteState> {
+  return request<RemoteState>("POST", `/api/v1/skills-remote/push`, undefined, undefined, options)
+}
+
 /** Return a skill to its last approved version as a new commit (owner only) */
 export function skillsReject(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, undefined, options)
+}
+
+/** The git mirror of the skills repository (owner only) */
+export function skillsRemote(options?: RequestOptions): Promise<RemoteState> {
+  return request<RemoteState>("GET", `/api/v1/skills-remote`, undefined, undefined, options)
+}
+
+/** Forget the git mirror and its deploy key (owner only) */
+export function skillsRemoteDelete(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/skills-remote`, undefined, undefined, options)
+}
+
+/** Set the git mirror; the first call creates the deploy key (owner only) */
+export function skillsRemotePut(body: SkillsRemotePutRequest, options?: RequestOptions): Promise<RemoteState> {
+  return request<RemoteState>("PUT", `/api/v1/skills-remote`, undefined, body, options)
+}
+
+/** Forget the trusted host key; the next push trusts the key it sees (owner only) */
+export function skillsRemoteResetHostKey(options?: RequestOptions): Promise<RemoteState> {
+  return request<RemoteState>("POST", `/api/v1/skills-remote/reset-host-key`, undefined, undefined, options)
+}
+
+/** Replace the deploy key with a new pair (owner only) */
+export function skillsRemoteRotateKey(options?: RequestOptions): Promise<RemoteState> {
+  return request<RemoteState>("POST", `/api/v1/skills-remote/rotate-key`, undefined, undefined, options)
 }
 
 /** Restore a skill as it was at a commit (a new commit) */
@@ -4512,6 +4576,11 @@ export function skillsRevoke(params: { slug: string }, body: FnBody, options?: R
 /** Save a skill as a new commit; changed functions need review again */
 export function skillsSave(params: { slug: string }, body: SkillsSaveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("PUT", `/api/v1/skills/${encodeURIComponent(String(params.slug))}`, undefined, body, options)
+}
+
+/** Branch of the git mirror and how many commits are not pushed yet */
+export function skillsStatus(options?: RequestOptions): Promise<RemoteStatus> {
+  return request<RemoteStatus>("GET", `/api/v1/skills-status`, undefined, undefined, options)
 }
 
 /** Run a skill's tests against fakes and fixtures */
