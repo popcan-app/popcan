@@ -41,10 +41,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 )
 
-const (
-	tunnelName        = "inside.popcan.test"
-	deviceSteersAfter = 2 * time.Second
-)
+const tunnelName = "inside.popcan.test"
 
 var tunnelAddr = netip.MustParseAddr("10.9.0.1")
 
@@ -407,9 +404,9 @@ func TestITRoutedApp(t *testing.T) {
 		s.ok(t, http.MethodDelete, dev+"/packages/"+probe, "", nil)
 		applied(t, "the plan without the app")
 		install(t)
-		time.Sleep(deviceSteersAfter)
+		installed := time.Now()
 		for range 3 {
-			noLeak(t, "fresh install")
+			noLeak(t, "launched "+time.Since(installed).Round(time.Millisecond).String()+" after the install")
 		}
 		applied(t, "the plan with the app again")
 		noLeak(t, "reinstalled")
