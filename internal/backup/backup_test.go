@@ -132,6 +132,21 @@ func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 	}
 }
 
+func TestFinishedHook(t *testing.T) {
+	svc, _, _, _ := setup(t)
+	var done, failed []string
+	svc.OnFinished(func(_ context.Context, id string) { done = append(done, id) })
+	svc.OnFailure(func(_ context.Context, id, _ string) { failed = append(failed, id) })
+	it, err := svc.Create(t.Context(), "manual")
+	if err != nil || len(done) != 1 || done[0] != it.ID || len(failed) != 0 {
+		t.Fatal(err, done, failed)
+	}
+	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})
+	if _, err := svc.Create(t.Context(), "manual"); err != nil || len(done) != 1 || len(failed) != 1 {
+		t.Fatal(err, done, failed)
+	}
+}
+
 func TestFailureAndDeviceError(t *testing.T) {
 	svc, _, _, _ := setup(t)
 	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})

@@ -1,4 +1,4 @@
-import type { AdminToken, CleanupItem as ApiCleanupItem, StoragePart } from "../api/api.gen"
+import type { AdminToken, CleanupItem as ApiCleanupItem, StoragePart, Webhook } from "../api/api.gen"
 
 export const MCP_SCOPE = "mcp.use"
 export const MAX_HOSTS = 100
@@ -98,4 +98,37 @@ export function supportedZones(): string[] {
   } catch {
     return ["UTC"]
   }
+}
+
+export const WEBHOOK_EVENTS = ["task.failed", "backup.finished", "backup.failed"] as const
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+
+export function toggleEvent(list: readonly WebhookEvent[], e: WebhookEvent, on: boolean): WebhookEvent[] {
+  return WEBHOOK_EVENTS.filter((x) => (x === e ? on : list.includes(x)))
+}
+
+export function webhookTone(w: Webhook): "neutral" | "warn" | "ok" {
+  if (!w.enabled) return "neutral"
+  return w.failures > 0 ? "warn" : "ok"
+}
+
+export function hookProblem(
+  name: string,
+  url: string,
+  events: readonly WebhookEvent[],
+  existing: boolean,
+): "name" | "url" | "events" | undefined {
+  if (!name.trim()) return "name"
+  const text = url.trim()
+  if (text || !existing) {
+    let u: URL
+    try {
+      u = new URL(text)
+    } catch {
+      return "url"
+    }
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || u.hash || /\s/.test(text))
+      return "url"
+  }
+  return events.length > 0 ? undefined : "events"
 }

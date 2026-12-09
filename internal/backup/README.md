@@ -13,7 +13,7 @@ A device backup (`CreateDevice`, trigger `before-update`) is one device's snapsh
 
 Guarantees:
 
-- One backup or restore at a time (`ErrBusy`). A backup that fails leaves no archive, a `failed` row with a short code (`failed`, `too-large`) and calls the `OnFailure` hook. Rows still `running` at start are marked `interrupted`.
+- One backup or restore at a time (`ErrBusy`). A backup that fails leaves no archive, a `failed` row with a short code (`failed`, `too-large`) and calls the `OnFailure` hook; one that completes calls `OnFinished`. Rows still `running` at start are marked `interrupted`.
 - Archives are capped (`DefaultLimits`: 50 000 entries, 64 GiB).
 - `Tick` runs a scheduled backup when the cron schedule (`backups.schedule`) has a due minute after the last scheduled backup (or after the service started), then prunes. A schedule that does not parse turns scheduled backups off. `Prune` keeps the newest `keep` finished, unpinned backups of the server and, separately, of each device, and drops failed rows after 30 days; dropping a backup also asks `Devices` to drop its snapshots.
 - Pinned backups (`Pin`) are never pruned and cannot be deleted (`ErrPinned`) until unpinned.

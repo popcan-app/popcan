@@ -1,13 +1,29 @@
 import { expect, test } from "bun:test"
-import type { AgentStatus } from "../api/api.gen"
-import { backendStatus, mcpTokenScopes, parseBudget, problemOf, settingMap, toMessages } from "./agent-model"
+import type { AgentStatus, ModelConnection } from "../api/api.gen"
+import {
+  askOf,
+  chatPick,
+  connStatus,
+  draftProblem,
+  emptyDraft,
+  mcpTokenScopes,
+  parseBudget,
+  problemOf,
+  ruleCount,
+  settingMap,
+  toMessages,
+} from "./agent-model"
 
 const base: AgentStatus = {
   enabled: true,
   consent: true,
   provider: "anthropic",
   model: "claude-sonnet-5-5",
-  keySet: true,
+  connection: "c1",
+  connectionName: "Main",
+  connections: 1,
+  popcanRules: "",
+  approvalMinutes: 10,
   ready: true,
   dailyBudget: 100,
   tokensToday: 0,
@@ -20,22 +36,54 @@ test("problems are named in the order the server checks them", () => {
   const cases: [Partial<AgentStatus>, ReturnType<typeof problemOf>][] = [
     [{}, undefined],
     [{ ready: false, enabled: false, consent: false }, "disabled"],
-    [{ ready: false, consent: false, keySet: false }, "consent"],
-    [{ ready: false, provider: "none" }, "provider"],
-    [{ ready: false, provider: "openai-compatible", keySet: false }, "provider"],
-    [{ ready: false, keySet: false }, "key"],
+    [{ ready: false, consent: false, connections: 0 }, "consent"],
+    [{ ready: false, connections: 0, connection: "" }, "key"],
     [{ ready: false, tokensToday: 100 }, "budget"],
     [{ ready: false }, "other"],
   ]
   for (const [patch, want] of cases) expect(problemOf({ ...base, ...patch })).toBe(want)
 })
 
-test("backend card status", () => {
-  expect(backendStatus(undefined)).toBe("off")
-  expect(backendStatus(base)).toBe("connected")
-  expect(backendStatus({ ...base, enabled: false, ready: false })).toBe("off")
-  expect(backendStatus({ ...base, ready: false, keySet: false })).toBe("signin")
-  expect(backendStatus({ ...base, ready: false, tokensToday: 500 })).toBe("error")
+const conn: ModelConnection = {
+  id: "c1",
+  name: "Main",
+  provider: "anthropic",
+  model: "claude-sonnet-5-5",
+  keySet: true,
+  default: true,
+  testOk: false,
+  createdAt: 1,
+}
+
+test("a connection is an error only without a key or after a failed test", () => {
+  expect(connStatus(conn)).toBe("connected")
+  expect(connStatus({ ...conn, keySet: false })).toBe("error")
+  expect(connStatus({ ...conn, testedAt: 5, testOk: false })).toBe("error")
+  expect(connStatus({ ...conn, testedAt: 5, testOk: true })).toBe("connected")
+})
+
+test("a chat uses its picked connection, or the default when that one is gone", () => {
+  const other = { ...conn, id: "c2", default: false }
+  expect(chatPick([conn, other], "c2")?.id).toBe("c2")
+  expect(chatPick([conn, other], "gone")?.id).toBe("c1")
+  expect(chatPick(undefined, "c2")).toBeUndefined()
+})
+
+test("connection drafts name the first field that is wrong", () => {
+  const ok = { ...emptyDraft, name: "Main", apiKey: "test-key" }
+  expect(draftProblem(ok)).toBeUndefined()
+  expect(draftProblem({ ...ok, name: " " })).toBe("name")
+  expect(draftProblem({ ...ok, model: "a b" })).toBe("model")
+  expect(draftProblem({ ...ok, apiKey: "a b" })).toBe("key")
+  for (const baseUrl of ["javascript:alert(1)", "https://u:p@example.com", "https://example.com/?a=1", "nope"])
+    expect(draftProblem({ ...ok, baseUrl })).toBe("baseUrl")
+  expect(draftProblem({ ...ok, baseUrl: "https://gateway.example.com/v1" })).toBeUndefined()
+})
+
+test("rules and the approval mode", () => {
+  expect(ruleCount("one\n\n  \ntwo")).toBe(2)
+  expect(askOf("never")).toBe("never")
+  expect(askOf("whatever")).toBe("inbox")
 })
 
 test("chat items become thread messages", () => {

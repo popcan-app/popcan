@@ -17,26 +17,26 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | Item | Route | API | Status |
 |---|---|---|---|
 | story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
-| story: Connections | /agent | agent-status, tokens-create, tokens-list | partial |
+| story: Connections | /agent | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
 | story: SigningIn |  |  | todo-external |
-| story: Settings | /agent | settings-list, settings-put | partial |
+| story: Settings | /agent | agent-status, settings-list, settings-put, settings-reset | done |
 | control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
-| control: Button.onClick: Disconnect |  |  | planned |
-| control: Button.onClick: Make default |  |  | planned |
-| control: Button.onClick: Reset |  |  | planned |
-| control: Button.onClick: Set up | /agent | client | done |
+| control: Button.onClick: Disconnect | /agent | agent-connection-delete | done |
+| control: Button.onClick: Make default | /agent | agent-connection-default | done |
+| control: Button.onClick: Reset | /agent | settings-reset | done |
+| control: Button.onClick: Set up | /agent | agent-connection-create | done |
 | control: Button.onClick: Sign in |  |  | todo-external |
-| control: Button.onClick: Test |  |  | planned |
+| control: Button.onClick: Test | /agent | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
-| control: Chip.onClick |  |  | planned |
+| control: Chip.onClick | /agent | agent-chat-update, agent-connections, devices-list | done |
 | control: DeviceCode.onCancel |  |  | todo-external |
 | control: DeviceCode.onCopy |  |  | todo-external |
 | control: IconButton.onClick: New chat | /agent | client | done |
 | control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
-| control: SegmentedControl.onValueChange: Ask me |  |  | planned |
+| control: SegmentedControl.onValueChange: Ask me | /agent | settings-put | done |
 | control: SourceListItem.onClick | /agent | agent-chat-get | done |
 | control: Switch.onCheckedChange | /agent | settings-put | done |
-| control: Textarea.onChange |  |  | planned |
+| control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 
 ## Pages/Agent data
@@ -73,10 +73,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
 | control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
 | control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
-| control: Button.onClick: Routing | /internet | net-rules-test | partial |
+| control: Button.onClick: Routing | /internet | net-rules-test | done |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
 | control: DeviceChip.onClick | /apps/:package | client | done |
-| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | partial |
+| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
 | control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
 | control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
@@ -449,7 +449,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
 | control: Button.onClick: Check now |  |  | todo-external |
 | control: Button.onClick: Connect |  |  | todo-external |
-| control: Button.onClick: Edit |  |  | planned |
+| control: Button.onClick: Edit | /settings/:tab | webhooks-list, webhooks-create, webhooks-update, webhooks-delete, webhooks-test | done |
 | control: Button.onClick: Edit list | /settings/:tab | settings-put | done |
 | control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet | /settings/:tab | client | done |

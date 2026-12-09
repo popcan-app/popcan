@@ -206,6 +206,10 @@
       "Agent-chat-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "connection": {
+            "maxLength": 40,
+            "type": "string"
+          },
           "device": {
             "maxLength": 64,
             "type": "string"
@@ -221,9 +225,78 @@
         },
         "type": "object"
       },
+      "Agent-chat-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "device": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "connection"
+        ],
+        "type": "object"
+      },
+      "Agent-connection-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "baseUrl": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "provider",
+          "model",
+          "apiKey"
+        ],
+        "type": "object"
+      },
       "AgentStatus": {
         "additionalProperties": false,
         "properties": {
+          "approvalMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "connections": {
+            "format": "int64",
+            "type": "integer"
+          },
           "consent": {
             "type": "boolean"
           },
@@ -234,10 +307,10 @@
           "enabled": {
             "type": "boolean"
           },
-          "keySet": {
-            "type": "boolean"
-          },
           "model": {
+            "type": "string"
+          },
+          "popcanRules": {
             "type": "string"
           },
           "problem": {
@@ -275,13 +348,15 @@
           "consent",
           "provider",
           "model",
-          "keySet",
+          "connections",
           "ready",
           "dailyBudget",
           "tokensToday",
           "running",
           "scopes",
-          "tools"
+          "tools",
+          "popcanRules",
+          "approvalMinutes"
         ],
         "type": "object"
       },
@@ -1276,6 +1351,9 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
+          "connection": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "int64",
             "type": "integer"
@@ -2260,6 +2338,23 @@
         "required": [
           "id",
           "token"
+        ],
+        "type": "object"
+      },
+      "CreatedWebhook": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Signing key, returned once",
+            "type": "string"
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/Webhook"
+          }
+        },
+        "required": [
+          "webhook",
+          "key"
         ],
         "type": "object"
       },
@@ -8108,6 +8203,60 @@
         ],
         "type": "object"
       },
+      "ModelConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keySet": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          },
+          "testError": {
+            "type": "string"
+          },
+          "testOk": {
+            "type": "boolean"
+          },
+          "testedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "model",
+          "keySet",
+          "default",
+          "testOk",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "Net-app-exit-putRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12388,6 +12537,105 @@
         ],
         "type": "object"
       },
+      "Webhook": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failures": {
+            "description": "Deliveries given up in the last 7 days",
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "description": "Host of the address; the address itself is never returned",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastOk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "events",
+          "enabled",
+          "failures",
+          "pending"
+        ],
+        "type": "object"
+      },
+      "WebhookInput": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "enum": [
+                "task.failed",
+                "backup.finished",
+                "backup.failed"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "http or https address; empty on an update keeps the current one",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "events",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "WebhookTest": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
       "Widget": {
         "additionalProperties": false,
         "properties": {
@@ -12734,6 +12982,66 @@
         "tags": [
           "Agent"
         ]
+      },
+      "patch": {
+        "operationId": "agent-chat-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-chat-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Pick the device and the model connection of an idle chat",
+        "tags": [
+          "Agent"
+        ]
       }
     },
     "/api/v1/agent/chats/{id}/cancel": {
@@ -12845,6 +13153,248 @@
           }
         ],
         "summary": "Send a message; the agent answers in the background",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections": {
+      "get": {
+        "operationId": "agent-connections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelConnection"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.read"
+            ]
+          }
+        ],
+        "summary": "Model connections of the built-in agent, oldest first; API keys are never returned",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "post": {
+        "operationId": "agent-connection-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-connection-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Connect a model; the API key goes to Stash (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}": {
+      "delete": {
+        "operationId": "agent-connection-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Disconnect a model and delete its key from Stash (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/default": {
+      "post": {
+        "operationId": "agent-connection-default",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Make a connection the default for chats and AI tasks (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/test": {
+      "post": {
+        "operationId": "agent-connection-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Send a fixed one-line prompt through a connection and record the result (owner only)",
         "tags": [
           "Agent"
         ]
@@ -31039,6 +31589,256 @@
         "summary": "The parcel an order was read from, by its source (for example mail:\u003cmessage id\u003e)",
         "tags": [
           "Wallet"
+        ]
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "operationId": "webhooks-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Webhook"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "Outgoing webhooks without their addresses (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      },
+      "post": {
+        "operationId": "webhooks-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWebhook"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Add a webhook; the signing key is returned once (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "delete": {
+        "operationId": "webhooks-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Delete a webhook and what it still had to send (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      },
+      "put": {
+        "operationId": "webhooks-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Change a webhook (owner only)",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}/test": {
+      "post": {
+        "operationId": "webhooks-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Send a test event now (owner only)",
+        "tags": [
+          "Webhooks"
         ]
       }
     },

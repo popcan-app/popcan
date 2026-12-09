@@ -21,6 +21,22 @@ type AgentChat struct {
 	Bytes        int64
 	CreatedAt    int64
 	UpdatedAt    int64
+	Connection   string
+}
+
+type AgentConnection struct {
+	ID        string
+	Name      string
+	Provider  string
+	Model     string
+	BaseUrl   string
+	SecretID  string
+	IsDefault int64
+	TestedAt  int64
+	TestOk    int64
+	TestError string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type AgentMessage struct {
@@ -790,6 +806,28 @@ type WalletTx struct {
 	Kind   string
 	What   string
 	Amount string
+}
+
+type Webhook struct {
+	ID        string
+	Name      string
+	Host      string
+	Events    string
+	Enabled   int64
+	SecretID  string
+	CreatedAt int64
+}
+
+type WebhookDelivery struct {
+	ID        string
+	WebhookID string
+	Event     string
+	Body      string
+	Status    string
+	Attempts  int64
+	NextAt    int64
+	Error     string
+	CreatedAt int64
 }
 
 type Widget struct {

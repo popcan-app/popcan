@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -11,27 +12,39 @@ import (
 )
 
 type AgentStatus struct {
-	Enabled     bool     `json:"enabled"`
-	Consent     bool     `json:"consent"`
-	Provider    string   `json:"provider"`
-	Model       string   `json:"model"`
-	KeySet      bool     `json:"keySet"`
-	Ready       bool     `json:"ready"`
-	Problem     string   `json:"problem,omitempty"`
-	DailyBudget int64    `json:"dailyBudget"`
-	TokensToday int64    `json:"tokensToday"`
-	Running     int      `json:"running"`
-	Scopes      []string `json:"scopes"`
-	Tools       []string `json:"tools"`
+	Enabled         bool     `json:"enabled"`
+	Consent         bool     `json:"consent"`
+	Connection      string   `json:"connection,omitempty"`
+	ConnectionName  string   `json:"connectionName,omitempty"`
+	Provider        string   `json:"provider"`
+	Model           string   `json:"model"`
+	Connections     int      `json:"connections"`
+	Ready           bool     `json:"ready"`
+	Problem         string   `json:"problem,omitempty"`
+	DailyBudget     int64    `json:"dailyBudget"`
+	TokensToday     int64    `json:"tokensToday"`
+	Running         int      `json:"running"`
+	Scopes          []string `json:"scopes"`
+	Tools           []string `json:"tools"`
+	PopcanRules     string   `json:"popcanRules"`
+	ApprovalMinutes int      `json:"approvalMinutes"`
 }
 
 func (s *Service) Status(ctx context.Context) AgentStatus {
 	st := s.d.Settings(ctx)
-	out := AgentStatus{Enabled: st.Enabled, Consent: st.Consent, Provider: st.Provider, Model: st.Model, KeySet: st.APIKey != "", DailyBudget: st.DailyBudget, Scopes: append([]string{}, st.Scopes...), Tools: []string{}}
+	out := AgentStatus{Enabled: st.Enabled, Consent: st.Consent, DailyBudget: st.DailyBudget, Scopes: append([]string{}, st.Scopes...), Tools: []string{}, PopcanRules: PopcanRules, ApprovalMinutes: int(ApprovalTTL / time.Minute)}
+	if conns, err := s.Connections(ctx); err == nil {
+		out.Connections = len(conns)
+		for _, c := range conns {
+			if c.Default {
+				out.Connection, out.ConnectionName, out.Provider, out.Model = c.ID, c.Name, c.Provider, c.Model
+			}
+		}
+	}
 	if s.d.Usage != nil {
 		out.TokensToday, _ = s.d.Usage.TokensToday(ctx)
 	}
-	if _, _, err := s.Ready(ctx); err != nil {
+	if err := s.Check(ctx, ""); err != nil {
 		out.Problem = err.Error()
 	} else {
 		out.Ready = true
@@ -49,8 +62,14 @@ func errHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("chat not found")
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, ErrConnNotFound):
+		return huma.Error404NotFound("connection not found")
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid):
 		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, ErrConnLimit):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, ErrNoKey):
+		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
 	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull):
@@ -95,14 +114,20 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-create", Method: http.MethodPost, Path: "/api/v1/agent/chats", Summary: "Start a chat, optionally with a first message", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Title  string `json:"title,omitempty" maxLength:"120"`
-				Text   string `json:"text,omitempty" maxLength:"16000"`
-				Device string `json:"device,omitempty" maxLength:"64"`
+				Title      string `json:"title,omitempty" maxLength:"120"`
+				Text       string `json:"text,omitempty" maxLength:"16000"`
+				Device     string `json:"device,omitempty" maxLength:"64"`
+				Connection string `json:"connection,omitempty" maxLength:"40"`
 			}
 		},
 		) (*chatOut, error) {
+			if in.Body.Connection != "" {
+				if _, err := svc.Connection(ctx, in.Body.Connection); err != nil {
+					return nil, errHTTP(err)
+				}
+			}
 			if in.Body.Text != "" {
-				if _, _, err := svc.Ready(ctx); err != nil {
+				if err := svc.Check(ctx, in.Body.Connection); err != nil {
 					return nil, errHTTP(err)
 				}
 			}
@@ -113,6 +138,11 @@ func Register(s *api.Server, svc *Service) {
 			c, err := svc.Create(ctx, title, SourceChat, "", in.Body.Device)
 			if err != nil {
 				return nil, errHTTP(err)
+			}
+			if in.Body.Connection != "" {
+				if c, err = svc.Pick(ctx, c.ID, in.Body.Device, in.Body.Connection); err != nil {
+					return nil, errHTTP(err)
+				}
 			}
 			if in.Body.Text != "" {
 				if c, err = svc.Send(ctx, c.ID, in.Body.Text); err != nil {
@@ -152,4 +182,86 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
 		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Pick the device and the model connection of an idle chat", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Device     string `json:"device" maxLength:"64"`
+				Connection string `json:"connection" maxLength:"40"`
+			}
+		},
+		) (*chatOut, error) {
+			c, err := svc.Pick(ctx, in.ID, in.Body.Device, in.Body.Connection)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &chatOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connections", Method: http.MethodGet, Path: "/api/v1/agent/connections", Summary: "Model connections of the built-in agent, oldest first; API keys are never returned", Tags: tags}, "agent.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []ModelConnection }, error) {
+			l, err := svc.Connections(ctx)
+			return &struct{ Body []ModelConnection }{Body: l}, errHTTP(err)
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-create", Method: http.MethodPost, Path: "/api/v1/agent/connections", Summary: "Connect a model; the API key goes to Stash (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Name     string `json:"name" minLength:"1" maxLength:"60"`
+				Provider string `json:"provider" enum:"anthropic"`
+				Model    string `json:"model" minLength:"1" maxLength:"128"`
+				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512"`
+				APIKey   string `json:"apiKey" minLength:"1" maxLength:"4096"`
+			}
+		},
+		) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.Connect(ctx, NewConnection{Name: in.Body.Name, Provider: in.Body.Provider, Model: in.Body.Model, BaseURL: in.Body.BaseURL, APIKey: in.Body.APIKey})
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-delete", Method: http.MethodDelete, Path: "/api/v1/agent/connections/{id}", Summary: "Disconnect a model and delete its key from Stash (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, errHTTP(svc.Disconnect(ctx, in.ID))
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-default", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/default", Summary: "Make a connection the default for chats and AI tasks (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.MakeDefault(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-test", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/test", Summary: "Send a fixed one-line prompt through a connection and record the result (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.Test(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+}
+
+type connIn struct {
+	ID string `path:"id" maxLength:"40"`
+}
+
+type connOut struct{ Body ModelConnection }
+
+func ownerOnly(ctx context.Context) error {
+	if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+		return huma.Error403Forbidden("only the owner can change model connections")
+	}
+	return nil
 }

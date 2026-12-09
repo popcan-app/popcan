@@ -1,22 +1,67 @@
 import type { BackendStatus, ChatMessage } from "@popcan/ui"
-import type { AgentStatus, ChatItem, Setting } from "../api/api.gen"
+import type { AgentStatus, ChatItem, ModelConnection, Setting } from "../api/api.gen"
 
-export type Problem = "disabled" | "consent" | "key" | "budget" | "provider" | "other"
+export type Problem = "disabled" | "consent" | "key" | "budget" | "other"
 
 export function problemOf(s: AgentStatus): Problem | undefined {
   if (s.ready) return undefined
   if (!s.enabled) return "disabled"
   if (!s.consent) return "consent"
-  if (s.provider !== "anthropic") return "provider"
-  if (!s.keySet) return "key"
+  if (s.connections === 0 || !s.connection) return "key"
   if (s.dailyBudget > 0 && s.tokensToday >= s.dailyBudget) return "budget"
   return "other"
 }
 
-export function backendStatus(s: AgentStatus | undefined): BackendStatus {
-  if (!s || !s.enabled || s.provider === "none") return "off"
-  if (s.ready) return "connected"
-  return problemOf(s) === "key" ? "signin" : "error"
+export function connStatus(c: ModelConnection): BackendStatus {
+  if (!c.keySet) return "error"
+  if (c.testedAt && !c.testOk) return "error"
+  return "connected"
+}
+
+export type Ask = "inbox" | "push" | "never"
+
+export function askOf(value: string | undefined): Ask {
+  return value === "push" || value === "never" ? value : "inbox"
+}
+
+export function ruleCount(text: string): number {
+  return text.split("\n").filter((l) => l.trim()).length
+}
+
+export interface ConnectionDraft {
+  name: string
+  model: string
+  apiKey: string
+  baseUrl: string
+}
+
+export const emptyDraft: ConnectionDraft = { name: "", model: "claude-sonnet-5-5", apiKey: "", baseUrl: "" }
+
+export function draftProblem(d: ConnectionDraft): "name" | "model" | "key" | "baseUrl" | undefined {
+  if (!d.name.trim()) return "name"
+  if (!/^[A-Za-z0-9._:/@-]{1,128}$/.test(d.model.trim())) return "model"
+  const key = d.apiKey.trim()
+  if (!/^[!-~]{1,4096}$/.test(key)) return "key"
+  const base = d.baseUrl.trim()
+  if (base) {
+    let u: URL
+    try {
+      u = new URL(base)
+    } catch {
+      return "baseUrl"
+    }
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || u.search || u.hash)
+      return "baseUrl"
+  }
+  return undefined
+}
+
+export function chatPick(
+  connections: readonly ModelConnection[] | undefined,
+  picked: string | undefined,
+): ModelConnection | undefined {
+  const list = connections ?? []
+  return list.find((c) => c.id === picked) ?? list.find((c) => c.default)
 }
 
 export function toMessages(items: readonly ChatItem[], time: (at: number) => string): ChatMessage[] {

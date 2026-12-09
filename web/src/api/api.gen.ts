@@ -54,17 +54,35 @@ export type AdminToken = {
 }
 
 export type AgentChatCreateRequest = {
+  connection?: string
   device?: string
   text?: string
   title?: string
 }
 
+export type AgentChatUpdateRequest = {
+  connection: string
+  device: string
+}
+
+export type AgentConnectionCreateRequest = {
+  apiKey: string
+  baseUrl?: string
+  model: string
+  name: string
+  provider: "anthropic"
+}
+
 export type AgentStatus = {
+  approvalMinutes: number
+  connection?: string
+  connectionName?: string
+  connections: number
   consent: boolean
   dailyBudget: number
   enabled: boolean
-  keySet: boolean
   model: string
+  popcanRules: string
   problem?: string
   provider: string
   ready: boolean
@@ -340,6 +358,7 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  connection?: string
   createdAt: number
   device?: string
   error?: string
@@ -583,6 +602,12 @@ export type CreatedTokenOut = {
   expires?: number
   id: string
   token: string
+}
+
+export type CreatedWebhook = {
+  /** Signing key, returned once */
+  key: string
+  webhook: Webhook
 }
 
 export type DNSBlocks = {
@@ -2033,6 +2058,20 @@ export type Meta = {
   version?: string
 }
 
+export type ModelConnection = {
+  baseUrl?: string
+  createdAt: number
+  default: boolean
+  id: string
+  keySet: boolean
+  model: string
+  name: string
+  provider: "anthropic"
+  testError?: string
+  testOk: boolean
+  testedAt?: number
+}
+
 export type NetAppExitPutRequest = {
   exit: string
 }
@@ -3095,6 +3134,32 @@ export type WalletTx = {
   what: string
 }
 
+export type Webhook = {
+  enabled: boolean
+  events: string[]
+  /** Deliveries given up in the last 7 days */
+  failures: number
+  /** Host of the address; the address itself is never returned */
+  host: string
+  id: string
+  lastOk?: number
+  name: string
+  pending: number
+}
+
+export type WebhookInput = {
+  enabled: boolean
+  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  name: string
+  /** http or https address; empty on an update keeps the current one */
+  url?: string
+}
+
+export type WebhookTest = {
+  error?: string
+  ok: boolean
+}
+
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   blocks: Block[]
@@ -3148,9 +3213,39 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
+/** Pick the device and the model connection of an idle chat */
+export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
+  return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Chats with the built-in agent, newest first */
 export function agentChats(params: { limit?: number } = {}, options?: RequestOptions): Promise<Chat[]> {
   return request<Chat[]>("GET", `/api/v1/agent/chats`, { "limit": params.limit }, undefined, options)
+}
+
+/** Connect a model; the API key goes to Stash (owner only) */
+export function agentConnectionCreate(body: AgentConnectionCreateRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections`, undefined, body, options)
+}
+
+/** Make a connection the default for chats and AI tasks (owner only) */
+export function agentConnectionDefault(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/default`, undefined, undefined, options)
+}
+
+/** Disconnect a model and delete its key from Stash (owner only) */
+export function agentConnectionDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Send a fixed one-line prompt through a connection and record the result (owner only) */
+export function agentConnectionTest(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Model connections of the built-in agent, oldest first; API keys are never returned */
+export function agentConnections(options?: RequestOptions): Promise<ModelConnection[]> {
+  return request<ModelConnection[]>("GET", `/api/v1/agent/connections`, undefined, undefined, options)
 }
 
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */
@@ -4841,6 +4936,31 @@ export function walletTxList(params: { id: string; limit?: number }, options?: R
 /** Change an item */
 export function walletUpdate(params: { id: string }, body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
   return request<WalletItem>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Add a webhook; the signing key is returned once (owner only) */
+export function webhooksCreate(body: WebhookInput, options?: RequestOptions): Promise<CreatedWebhook> {
+  return request<CreatedWebhook>("POST", `/api/v1/webhooks`, undefined, body, options)
+}
+
+/** Delete a webhook and what it still had to send (owner only) */
+export function webhooksDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Outgoing webhooks without their addresses (owner only) */
+export function webhooksList(options?: RequestOptions): Promise<Webhook[]> {
+  return request<Webhook[]>("GET", `/api/v1/webhooks`, undefined, undefined, options)
+}
+
+/** Send a test event now (owner only) */
+export function webhooksTest(params: { id: string }, options?: RequestOptions): Promise<WebhookTest> {
+  return request<WebhookTest>("POST", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Change a webhook (owner only) */
+export function webhooksUpdate(params: { id: string }, body: WebhookInput, options?: RequestOptions): Promise<Webhook> {
+  return request<Webhook>("PUT", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Remove a widget */

@@ -55,6 +55,17 @@ func (q *Queries) CountAgentChats(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countAgentConnections = `-- name: CountAgentConnections :one
+SELECT COUNT(*) FROM agent_connections
+`
+
+func (q *Queries) CountAgentConnections(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAgentConnections)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAgentMessages = `-- name: CountAgentMessages :one
 SELECT COUNT(*) FROM agent_messages WHERE chat_id = ?
 `
@@ -78,6 +89,18 @@ func (q *Queries) DeleteAgentChat(ctx context.Context, id string) (int64, error)
 	return result.RowsAffected()
 }
 
+const deleteAgentConnection = `-- name: DeleteAgentConnection :execrows
+DELETE FROM agent_connections WHERE id = ?
+`
+
+func (q *Queries) DeleteAgentConnection(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAgentConnection, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const failRunningAgentChats = `-- name: FailRunningAgentChats :exec
 UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart' WHERE status = 'running'
 `
@@ -88,7 +111,7 @@ func (q *Queries) FailRunningAgentChats(ctx context.Context) error {
 }
 
 const getAgentChat = `-- name: GetAgentChat :one
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at FROM agent_chats WHERE id = ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection FROM agent_chats WHERE id = ?
 `
 
 func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error) {
@@ -105,6 +128,31 @@ func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error
 		&i.InputTokens,
 		&i.OutputTokens,
 		&i.Bytes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Connection,
+	)
+	return i, err
+}
+
+const getAgentConnection = `-- name: GetAgentConnection :one
+SELECT id, name, provider, model, base_url, secret_id, is_default, tested_at, test_ok, test_error, created_at, updated_at FROM agent_connections WHERE id = ?
+`
+
+func (q *Queries) GetAgentConnection(ctx context.Context, id string) (AgentConnection, error) {
+	row := q.db.QueryRowContext(ctx, getAgentConnection, id)
+	var i AgentConnection
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Provider,
+		&i.Model,
+		&i.BaseUrl,
+		&i.SecretID,
+		&i.IsDefault,
+		&i.TestedAt,
+		&i.TestOk,
+		&i.TestError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -138,6 +186,37 @@ func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams
 	return err
 }
 
+const insertAgentConnection = `-- name: InsertAgentConnection :exec
+INSERT INTO agent_connections (id, name, provider, model, base_url, secret_id, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertAgentConnectionParams struct {
+	ID        string
+	Name      string
+	Provider  string
+	Model     string
+	BaseUrl   string
+	SecretID  string
+	IsDefault int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+func (q *Queries) InsertAgentConnection(ctx context.Context, arg InsertAgentConnectionParams) error {
+	_, err := q.db.ExecContext(ctx, insertAgentConnection,
+		arg.ID,
+		arg.Name,
+		arg.Provider,
+		arg.Model,
+		arg.BaseUrl,
+		arg.SecretID,
+		arg.IsDefault,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const insertAgentMessage = `-- name: InsertAgentMessage :exec
 INSERT INTO agent_messages (chat_id, role, content, created_at) VALUES (?, ?, ?, ?)
 `
@@ -160,7 +239,7 @@ func (q *Queries) InsertAgentMessage(ctx context.Context, arg InsertAgentMessage
 }
 
 const listAgentChats = `-- name: ListAgentChats :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat, error) {
@@ -183,6 +262,47 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 			&i.InputTokens,
 			&i.OutputTokens,
 			&i.Bytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Connection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentConnections = `-- name: ListAgentConnections :many
+SELECT id, name, provider, model, base_url, secret_id, is_default, tested_at, test_ok, test_error, created_at, updated_at FROM agent_connections ORDER BY created_at, rowid LIMIT 100
+`
+
+func (q *Queries) ListAgentConnections(ctx context.Context) ([]AgentConnection, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentConnections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentConnection{}
+	for rows.Next() {
+		var i AgentConnection
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Provider,
+			&i.Model,
+			&i.BaseUrl,
+			&i.SecretID,
+			&i.IsDefault,
+			&i.TestedAt,
+			&i.TestOk,
+			&i.TestError,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -243,6 +363,36 @@ func (q *Queries) OldestAgentChat(ctx context.Context) (string, error) {
 	return id, err
 }
 
+const promoteOldestAgentConnection = `-- name: PromoteOldestAgentConnection :exec
+UPDATE agent_connections SET is_default = 1 WHERE id = (SELECT c.id FROM agent_connections AS c ORDER BY c.created_at, c.rowid LIMIT 1) AND NOT EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.is_default = 1)
+`
+
+func (q *Queries) PromoteOldestAgentConnection(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, promoteOldestAgentConnection)
+	return err
+}
+
+const setAgentChatPick = `-- name: SetAgentChatPick :exec
+UPDATE agent_chats SET device = ?, connection = ?, updated_at = ? WHERE id = ?
+`
+
+type SetAgentChatPickParams struct {
+	Device     string
+	Connection string
+	UpdatedAt  int64
+	ID         string
+}
+
+func (q *Queries) SetAgentChatPick(ctx context.Context, arg SetAgentChatPickParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentChatPick,
+		arg.Device,
+		arg.Connection,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const setAgentChatStatus = `-- name: SetAgentChatStatus :exec
 UPDATE agent_chats SET status = ?, error = ?, updated_at = ? WHERE id = ?
 `
@@ -259,6 +409,44 @@ func (q *Queries) SetAgentChatStatus(ctx context.Context, arg SetAgentChatStatus
 		arg.Status,
 		arg.Error,
 		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const setAgentConnectionDefault = `-- name: SetAgentConnectionDefault :execrows
+UPDATE agent_connections SET is_default = CASE WHEN agent_connections.id = ?1 THEN 1 ELSE 0 END, updated_at = ?2 WHERE EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.id = ?1)
+`
+
+type SetAgentConnectionDefaultParams struct {
+	Pick      string
+	UpdatedAt int64
+}
+
+func (q *Queries) SetAgentConnectionDefault(ctx context.Context, arg SetAgentConnectionDefaultParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAgentConnectionDefault, arg.Pick, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAgentConnectionTest = `-- name: SetAgentConnectionTest :exec
+UPDATE agent_connections SET tested_at = ?, test_ok = ?, test_error = ? WHERE id = ?
+`
+
+type SetAgentConnectionTestParams struct {
+	TestedAt  int64
+	TestOk    int64
+	TestError string
+	ID        string
+}
+
+func (q *Queries) SetAgentConnectionTest(ctx context.Context, arg SetAgentConnectionTestParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentConnectionTest,
+		arg.TestedAt,
+		arg.TestOk,
+		arg.TestError,
 		arg.ID,
 	)
 	return err

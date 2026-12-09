@@ -15,7 +15,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
 - `images/popcan`: the Dockerfile of the server and sidecar image
-- `scripts/`: `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`
+- `scripts/`: `check-fast.sh`, `fuzz.sh` and `siblings-refs.sh` are written by `formula sync`; `fuzz-shard.sh` runs the nightly fuzzing in six shards, each within a fixed total time
 - `docs/`: repository documents
 
 Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
