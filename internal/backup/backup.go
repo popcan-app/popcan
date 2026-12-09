@@ -259,6 +259,9 @@ func (s *Service) CreateDevice(ctx context.Context, device, label string) (Backu
 	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: max(snap.Size, 0), Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
 		return BackupItem{}, err
 	}
+	if s.finished != nil {
+		s.finished(context.WithoutCancel(ctx), id)
+	}
 	return s.Get(ctx, id)
 }
 
