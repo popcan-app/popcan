@@ -122,7 +122,7 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	}
 
 	e.Token = ownerTok
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(rv, namesOf(rv)...)); c != 200 {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve-anyway", approveBody(rv, namesOf(rv)...)); c != 200 {
 		t.Fatal(c, b)
 	}
 	stale := map[string]string{"approve": approveBody(rv, namesOf(rv)...), "reject": shown()}

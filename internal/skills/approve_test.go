@@ -32,7 +32,7 @@ func approveAll(t *testing.T, svc *skills.Service, slug string) skills.Skill {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sk, err := svc.Approve(t.Context(), slug, namesOf(rv), rv.Shown)
+	sk, err := svc.ApproveAnyway(t.Context(), slug, namesOf(rv), rv.Shown)
 	if err != nil {
 		t.Fatal(err)
 	}

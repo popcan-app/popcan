@@ -585,6 +585,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SkillInspector.onSide | /skills | client | done |
 | control: SkillReview.onApprove: Skip promos that need a coupon code | /skills | skills-approve | done |
 | control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
+| panel: Review: approve although a gate fails (not in the design, phase J) | /skills | skills-approve-anyway | planned |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete a skill after a confirmation | /skills | skills-delete | done |
 

@@ -16,6 +16,16 @@ RUN bun run --cwd web build \
  && bun scripts/web-licences.ts check \
  && bun scripts/web-licences.ts bundle
 
+FROM web AS typescript
+ARG TARGETARCH
+RUN cpu=$(if [ "$TARGETARCH" = amd64 ]; then echo x64; else echo "$TARGETARCH"; fi) \
+ && bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$cpu" \
+ && pkg="node_modules/@typescript/typescript-linux-$cpu" \
+ && test -x "$pkg/lib/tsc" \
+ && mkdir -p /out/typescript /out/licenses \
+ && cp -R "$pkg/lib/." /out/typescript/ \
+ && cp "$pkg/LICENSE" "$pkg/NOTICE.txt" /out/licenses/
+
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS go
 ARG TARGETOS TARGETARCH
 WORKDIR /src
@@ -108,6 +118,8 @@ LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
       org.opencontainers.image.title=Popcan
 COPY --from=go /out/popcan /usr/local/bin/popcan
 COPY --from=link /out/popcan-link /usr/local/bin/popcan-link
+COPY --from=typescript /out/typescript /usr/local/lib/popcan/typescript
+COPY --from=typescript /out/licenses /usr/share/doc/popcan/licenses/typescript
 COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
 COPY --from=link /out/licenses /usr/share/doc/popcan/licenses/popcan-link
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn

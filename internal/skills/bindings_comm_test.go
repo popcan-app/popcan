@@ -290,7 +290,7 @@ func TestCommEndToEnd(t *testing.T) {
 	for _, f := range rv.Functions {
 		names = append(names, f.Name)
 	}
-	if _, err := svc.Approve(ctx, "texter", names, rv.Shown); err != nil {
+	if _, err := svc.ApproveAnyway(ctx, "texter", names, rv.Shown); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := call(agent, "text"); err != nil || out != `{"status":"pending_approval","id":"ap_1"}` || len(f.texts) != 1 {

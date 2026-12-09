@@ -3062,15 +3062,6 @@ export type SkillRun = {
   work?: string
 }
 
-export type SkillsApproveRequest = {
-  /** The functions to approve; each must wait for approval */
-  functions: string[]
-  /** Changes with the version, the waiting functions and what each was last approved with */
-  reviewHash: string
-  /** Tree hash of the version under review */
-  treeHash: string
-}
-
 export type SkillsCheckRequest = {
   files: File[]
 }
@@ -3100,6 +3091,15 @@ export type SkillsRevokeRequest = {
 export type SkillsSaveRequest = {
   files: File[]
   message?: string
+}
+
+export type SkillsApproveRequest = {
+  /** The functions to approve; each must wait for approval */
+  functions: string[]
+  /** Changes with the version, the waiting functions and what each was last approved with */
+  reviewHash: string
+  /** Tree hash of the version under review */
+  treeHash: string
 }
 
 export type SmsMessage = {
@@ -5351,9 +5351,14 @@ export function skillsApplyTake(params: { id: string }, options?: RequestOptions
   return request<Skill>("POST", `/api/v1/skills-applies/${encodeURIComponent(String(params.id))}/take`, undefined, undefined, options)
 }
 
-/** Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only) */
+/** Approve the named functions, all or none, as the review showed them; 422 when the check finds errors or a test or tape fails, 409 when anything in the review changed since (owner only) */
 export function skillsApprove(params: { slug: string }, body: SkillsApproveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve`, undefined, body, options)
+}
+
+/** Approve the named functions although the check or the tests fail; the audit log keeps it (owner only) */
+export function skillsApproveAnyway(params: { slug: string }, body: SkillsApproveRequest, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve-anyway`, undefined, body, options)
 }
 
 /** Delete one artifact (owner only) */

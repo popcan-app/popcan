@@ -83,6 +83,9 @@ func TestHostileSources(t *testing.T) {
 			if errors.Is(derr, scripthost.ErrPanic) {
 				t.Errorf("describe: %v", derr)
 			}
+			if _, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": src}, scripthost.LintSpec{}); errors.Is(err, scripthost.ErrPanic) {
+				t.Errorf("analyze: %v", err)
+			}
 			ps := h.Lint(t.Context(), scripthost.Files{"notes.ts": src, "zlast.ts": "export const = 1"})
 			last := len(ps) > 0 && ps[len(ps)-1].File == "zlast.ts"
 			if !last && len(ps) < scripthost.MaxProblems {
@@ -263,4 +266,17 @@ func FuzzReadFrame(f *testing.F) {
 		_, _ = s.answer(context.Background(), m)
 		_ = s.resolve(m.Err)
 	})
+}
+
+func TestAnalyzeHostileNestingEndsTheWorker(t *testing.T) {
+	h := newHost(t)
+	for _, src := range []string{fill("("), "export const a = " + fill("[")} {
+		if _, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": src}, scripthost.LintSpec{}); !errors.Is(err, scripthost.ErrTooLarge) {
+			t.Fatalf("hostile nesting: %v", err)
+		}
+	}
+	ps, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({}, () => eval("1"))`}, scripthost.LintSpec{})
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("the next analysis after a crash: %+v %v", ps, err)
+	}
 }

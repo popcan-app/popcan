@@ -85,6 +85,8 @@ type Request struct {
 	Resume      *skills.Resume
 	ResumeOf    string
 	Work        *work.Work
+	Draft       bool
+	DryRun      bool
 }
 
 type Caller interface {
@@ -284,6 +286,8 @@ func (s *Service) execute(l *live) {
 			Device:  l.req.Device,
 			Display: l.req.Display,
 			Resume:  l.req.Resume,
+			Draft:   l.req.Draft,
+			DryRun:  l.req.DryRun,
 			Failed: func(f skills.Failure) {
 				l.mu.Lock()
 				l.run.Failure = &f

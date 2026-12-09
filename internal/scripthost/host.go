@@ -126,6 +126,7 @@ type Engine interface {
 	Test(ctx context.Context, files Files, testFile string, env Env) ([]TestOutcome, error)
 	Lint(ctx context.Context, files Files) []Problem
 	Checks(ctx context.Context, files Files) ([]Check, error)
+	Analyze(ctx context.Context, files Files, spec LintSpec) ([]Problem, error)
 }
 
 type Host struct {

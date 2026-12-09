@@ -198,6 +198,12 @@ func (c *child) exec(ctx context.Context, r *request) fromWorker {
 		out.Problems = c.host.Lint(ctx, files)
 	case opChecks:
 		out.Checks, err = c.host.Checks(ctx, files)
+	case opAnalyze:
+		if r.Spec == nil {
+			err = errFrame
+			break
+		}
+		out.Problems, err = c.host.Analyze(ctx, files, *r.Spec)
 	default:
 		err = errFrame
 	}

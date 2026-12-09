@@ -391,6 +391,22 @@ func (h *Host) Checks(ctx context.Context, files scripthost.Files) ([]scripthost
 	return out.Checks, nil
 }
 
+func (h *Host) Analyze(ctx context.Context, files scripthost.Files, spec scripthost.LintSpec) ([]scripthost.Problem, error) {
+	release, err := h.check(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	out, err := h.run(ctx, files, scripthost.Env{Limits: scripthost.Limits{Timeout: MaxLint}}, request{Op: opAnalyze, Spec: &spec})
+	if err != nil {
+		return nil, err
+	}
+	if out.Problems == nil {
+		out.Problems = []scripthost.Problem{}
+	}
+	return out.Problems, nil
+}
+
 func (h *Host) lintFile(ctx context.Context, p *process, name, src string) ([]scripthost.Problem, error) {
 	ctx, cancel := context.WithTimeout(ctx, MaxLintFile)
 	defer cancel()

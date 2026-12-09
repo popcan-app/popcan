@@ -24,6 +24,7 @@ const (
 	opTest     = "test"
 	opLint     = "lint"
 	opChecks   = "checks"
+	opAnalyze  = "analyze"
 
 	kindHost  = "host"
 	kindNow   = "now"
@@ -57,6 +58,7 @@ type request struct {
 	Log     bool                           `json:"log,omitempty"`
 	Step    bool                           `json:"step,omitempty"`
 	Run     bool                           `json:"run,omitempty"`
+	Spec    *scripthost.LintSpec           `json:"spec,omitempty"`
 }
 
 type fromParent struct {

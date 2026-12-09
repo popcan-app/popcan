@@ -12151,38 +12151,6 @@
         ],
         "type": "object"
       },
-      "Skills-approveRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "functions": {
-            "description": "The functions to approve; each must wait for approval",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "type": "array"
-          },
-          "reviewHash": {
-            "description": "Changes with the version, the waiting functions and what each was last approved with",
-            "maxLength": 64,
-            "minLength": 64,
-            "type": "string"
-          },
-          "treeHash": {
-            "description": "Tree hash of the version under review",
-            "maxLength": 40,
-            "minLength": 40,
-            "type": "string"
-          }
-        },
-        "required": [
-          "functions",
-          "treeHash",
-          "reviewHash"
-        ],
-        "type": "object"
-      },
       "Skills-checkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12281,6 +12249,38 @@
         },
         "required": [
           "files"
+        ],
+        "type": "object"
+      },
+      "SkillsApproveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "functions": {
+            "description": "The functions to approve; each must wait for approval",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reviewHash": {
+            "description": "Changes with the version, the waiting functions and what each was last approved with",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "treeHash": {
+            "description": "Tree hash of the version under review",
+            "maxLength": 40,
+            "minLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "functions",
+          "treeHash",
+          "reviewHash"
         ],
         "type": "object"
       },
@@ -33097,7 +33097,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Skills-approveRequest"
+                "$ref": "#/components/schemas/SkillsApproveRequest"
               }
             }
           },
@@ -33135,7 +33135,69 @@
             ]
           }
         ],
-        "summary": "Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only)",
+        "summary": "Approve the named functions, all or none, as the review showed them; 422 when the check finds errors or a test or tape fails, 409 when anything in the review changed since (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/approve-anyway": {
+      "post": {
+        "operationId": "skills-approve-anyway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Approve the named functions although the check or the tests fail; the audit log keeps it (owner only)",
         "tags": [
           "Skills"
         ]

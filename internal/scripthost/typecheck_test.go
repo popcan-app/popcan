@@ -1,0 +1,81 @@
+package scripthost
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+)
+
+func TestTypeCheckWithoutTheBinary(t *testing.T) {
+	if _, err := (TypeChecker{}).Check(context.Background(), Files{"index.ts": "const a: number = 1"}); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := (TypeChecker{Bin: "/nonexistent/tsc"}).Check(context.Background(), Files{"index.ts": "1"}); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+func TestTypeCheck(t *testing.T) {
+	wd, _ := os.Getwd()
+	bin := FindTypeScript("", wd)
+	if bin == "" {
+		t.Skip("no TypeScript compiler in node_modules")
+	}
+	tc := TypeChecker{Bin: bin, Decls: `declare module "popcan" { export function tap(x: number): void }`}
+	cases := map[string]struct {
+		files Files
+		want  []string
+	}{
+		"clean": {files: Files{"index.ts": `import { tap } from "popcan"
+import { n } from "./lib/n"
+import data from "./fixtures/d.json"
+tap(n + data.a)`, "lib/n.ts": "export const n = 1", "fixtures/d.json": `{"a": 2}`}},
+		"errors": {files: Files{"index.ts": "import { tap } from \"popcan\"\nconst s: string = 1\ntap(\"x\")"}, want: []string{
+			"index.ts:2:7 TS2322: Type 'number' is not assignable to type 'string'.",
+			"index.ts:3:5 TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.",
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			ps, err := tc.Check(context.Background(), c.files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, p := range ps {
+				got = append(got, p.File+":"+itoa(p.Line)+":"+itoa(p.Column)+" "+p.Message)
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("got %q want %q", got, c.want)
+			}
+			for i := range got {
+				if got[i] != c.want[i] {
+					t.Errorf("got %q want %q", got[i], c.want[i])
+				}
+			}
+		})
+	}
+}
+
+func itoa(n int) string {
+	b := []byte{}
+	for {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		if n /= 10; n == 0 {
+			return string(b)
+		}
+	}
+}
+
+func FuzzParseTypeErrors(f *testing.F) {
+	f.Add([]byte("index.ts(1,2): error TS2322: Type 'a' is not assignable.\n  More text\n"))
+	f.Add([]byte("x(9999999,1): warning TS1: \x00\xff"))
+	f.Fuzz(func(t *testing.T, out []byte) {
+		for _, p := range parseTypeErrors(out) {
+			if p.Line < 1 || p.Column < 1 || len(p.Message) > MaxProblemMessage+4 {
+				t.Fatalf("%+v", p)
+			}
+		}
+	})
+}

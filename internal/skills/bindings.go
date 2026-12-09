@@ -415,9 +415,6 @@ func imageModule() scripthost.Module {
 }
 
 func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scripthost.Module {
-	if st == nil {
-		return nil
-	}
 	return map[string]scripthost.Module{
 		"kv": {
 			"get": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
@@ -574,7 +571,9 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
-	maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
+	if s.deps.Data != nil {
+		maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
+	}
 	maps.Copy(m, s.commModules(slug))
 	m["codes"] = codesModule(s.deps.Codes, slug, granted)
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {

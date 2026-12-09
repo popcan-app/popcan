@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,6 +152,9 @@ type runState struct {
 	failed  *scripthost.Checkpoint
 	broke   int
 	brokeAs string
+	tape    *tapeRecorder
+	dry     bool
+	stopped string
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
@@ -165,6 +169,10 @@ func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, para
 	}
 	if w, ok := work.From(ctx); ok {
 		st.work = w.ID
+	}
+	st.dry = h.DryRun
+	if st.traces != nil && st.work != "" {
+		st.tape = newTapeRecorder(h.RunID, ref, g.Skill.TreeHash, params)
 	}
 	if s.deps.ScreenText != nil {
 		st.screen = s.deps.ScreenText(ctx)
@@ -187,28 +195,60 @@ func (st *runState) record(ctx context.Context, kind string, data any, blob []by
 }
 
 func (st *runState) wrap(mods map[string]scripthost.Module) {
-	if !st.risky {
-		return
-	}
-	for _, m := range mods {
+	for mod, m := range mods {
 		for name, f := range m {
-			if !f.Mutates || f.Call == nil {
+			if f.Call == nil {
 				continue
 			}
-			call := f.Call
+			call, mutates, full := f.Call, f.Mutates, mod+"."+name
+			module, fn := mod, name
 			f.Call = func(ctx context.Context, a []any) (any, error) {
 				st.mu.Lock()
+				if st.stopped != "" {
+					st.mu.Unlock()
+					return nil, ErrStopped
+				}
+				if mutates && st.risky {
+					if st.dry {
+						st.stopped = full
+						if st.inStep {
+							st.stopped += " in step " + strconv.Itoa(st.current) + " " + textcap.Line(st.name, 80)
+						}
+						st.mu.Unlock()
+						return nil, ErrStopped
+					}
+					if st.inStep {
+						st.effect = true
+					} else {
+						st.outside = true
+					}
+				}
+				step := 0
 				if st.inStep {
-					st.effect = true
-				} else {
-					st.outside = true
+					step = st.current
 				}
 				st.mu.Unlock()
-				return call(ctx, a)
+				v, err := call(ctx, a)
+				st.tape.call(module, fn, a, v, err, step)
+				return v, err
 			}
 			m[name] = f
 		}
 	}
+}
+
+func (st *runState) nowFunc(now func() time.Time) func() time.Time {
+	return func() time.Time {
+		t := now()
+		st.tape.now(t)
+		return t
+	}
+}
+
+func (st *runState) stoppedBefore() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.stopped
 }
 
 func (st *runState) log(next func(scripthost.Line)) func(scripthost.Line) {
@@ -250,6 +290,7 @@ func (st *runState) begin(ctx context.Context, name string) (json.RawMessage, bo
 		st.inStep = false
 		st.mu.Unlock()
 		st.record(ctx, TraceStep, stepRecord{Run: st.run, Step: i, Name: name, OK: rec.OK, Effect: rec.Effect, Skipped: true}, res)
+		st.tape.add(TapeCall{Kind: tapeSkip, Name: name, Result: res, Step: i})
 		return res, true, nil
 	}
 	st.mu.Lock()
@@ -277,8 +318,24 @@ func (st *runState) end(ctx context.Context, name string, result json.RawMessage
 
 func (st *runState) checkpoint(ctx context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
 	st.mu.Lock()
-	since := st.mark
+	since, stopped, step := st.mark, st.stopped, 0
+	if st.inStep {
+		step = st.current
+	}
 	st.mu.Unlock()
+	if stopped != "" {
+		return nil, ErrStopped
+	}
+	res, err := st.evaluate(ctx, cp, since)
+	tc := TapeCall{Kind: tapeCheck, Name: cp.Name, Result: res, Error: tapeErr(err), Step: step}
+	if err != nil {
+		tc.Result = nil
+	}
+	st.tape.add(tc)
+	return res, err
+}
+
+func (st *runState) evaluate(ctx context.Context, cp scripthost.Checkpoint, since uint64) (json.RawMessage, error) {
 	res, fail, took, err := st.check.evaluate(ctx, cp, since)
 	if err != nil {
 		return nil, err
@@ -339,21 +396,34 @@ func checkReturns(schema, out json.RawMessage) error {
 
 func (st *runState) finish(ctx context.Context, err error) {
 	st.mu.Lock()
-	outside := st.outside
+	outside, stopped := st.outside, st.stopped
 	st.mu.Unlock()
 	if outside {
 		st.record(ctx, TraceEffect, map[string]string{"run": st.run}, nil)
 	}
-	if err == nil {
+	if err == nil || stopped != "" {
+		st.writeTape(ctx, stopped, false, 0)
 		return
 	}
 	b := st.bundle(ctx, err)
+	st.writeTape(ctx, "", true, b.Step)
 	if blob, merr := json.Marshal(b); merr == nil {
 		st.record(ctx, TraceFailure, b.Failure, blob)
 	}
 	if st.hooks.Failed != nil {
 		st.hooks.Failed(b.Failure)
 	}
+}
+
+func (st *runState) writeTape(ctx context.Context, stopped string, failed bool, step int) {
+	if st.tape == nil {
+		return
+	}
+	t, blob, sum := st.tape.finish(stopped, failed, step)
+	if blob == nil {
+		return
+	}
+	st.record(ctx, TraceTape, TapeInfo{Run: st.run, Ref: st.ref, TreeHash: st.tree, Calls: len(t.Calls), SHA256: sum, Stopped: stopped, Truncated: t.Truncated, Failed: failed}, blob)
 }
 
 func (st *runState) bundle(ctx context.Context, err error) Bundle {

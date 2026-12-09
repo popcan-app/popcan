@@ -104,6 +104,9 @@ func TestAuthoringFlow(t *testing.T) {
 	if check := callJSON(t, e, author, "skills_check", `{"slug":"calc"}`); check["draft"] != true || len(check["problems"].([]any)) != 0 {
 		t.Fatal(check)
 	}
+	if dry := callJSON(t, e, author, "skills_dryrun", `{"slug":"calc","function":"half","params":{"n":-4}}`); dry["status"] != "done" || dry["result"] != 2.0 || dry["pinned"] != false {
+		t.Fatal("a dry run runs the draft", dry)
+	}
 	diff, err := e.box.Call(ctx, author, "skills_diff", json.RawMessage(`{"slug":"calc"}`))
 	if err != nil || !strings.Contains(diff.Text, "+  if (n < 0) return -n / 2") {
 		t.Fatal(diff.Text, err)
@@ -140,7 +143,7 @@ func TestAuthoringFlow(t *testing.T) {
 		t.Fatal("drafts are the caller's own", err)
 	}
 	listed, _ := e.box.Call(ctx, author, "runs_list", json.RawMessage(`{"skill":"calc"}`))
-	if strings.Count(listed.Text, `"run":`) != 2 {
+	if strings.Count(listed.Text, `"run":`) != 3 {
 		t.Fatal(listed.Text)
 	}
 

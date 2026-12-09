@@ -128,6 +128,7 @@ type Service struct {
 	remote  *Remote
 	lives   lives
 	notices Notices
+	types   scripthost.TypeChecker
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -483,7 +484,60 @@ func (s *Service) shown(ctx context.Context, slug string, seen Shown) (Skill, sc
 	return sk, files, nil
 }
 
+// GatesError says why the owner's approval needs the override: check errors (types and lints
+// included) or failing tests and tapes.
+type GatesError struct {
+	Reasons []string
+}
+
+func (e *GatesError) Error() string {
+	return "skills: the checks did not pass: " + strings.Join(e.Reasons, "; ")
+}
+
+func (e *GatesError) Unwrap() error { return ErrInvalid }
+
+func (s *Service) Gates(ctx context.Context, slug string, files scripthost.Files) []string {
+	var out []string
+	_, _, problems, err := s.CheckProblems(ctx, files)
+	if err != nil || hasErrors(problems) {
+		var first []string
+		for _, p := range problems {
+			if p.Severity == scripthost.SeverityError && len(first) < 3 {
+				first = append(first, fmt.Sprintf("%s:%d %s", p.File, p.Line, p.Message))
+			}
+		}
+		out = append(out, "the check found errors ("+strings.Join(first, "; ")+")")
+	}
+	if failed := failedTests(s.TestFiles(ctx, slug, files)); len(failed) > 0 {
+		out = append(out, "tests failed ("+strings.Join(failed[:min(len(failed), 3)], "; ")+")")
+	}
+	return out
+}
+
+// Approve approves when the gates pass (Gates); ApproveAnyway is the owner's override.
 func (s *Service) Approve(ctx context.Context, slug string, names []string, seen Shown) (Skill, error) {
+	if len(names) == 0 {
+		return Skill{}, fmt.Errorf("%w: no functions named", ErrInvalid)
+	}
+	sk, files, err := s.shown(ctx, slug, seen)
+	if err != nil {
+		return Skill{}, err
+	}
+	if err := hiddenIn(files); err != nil {
+		return Skill{}, err
+	}
+	tree := sk.TreeHash
+	if reasons := s.Gates(ctx, slug, files); len(reasons) > 0 {
+		return Skill{}, &GatesError{Reasons: reasons}
+	}
+	return s.approve(ctx, slug, names, seen, tree)
+}
+
+func (s *Service) ApproveAnyway(ctx context.Context, slug string, names []string, seen Shown) (Skill, error) {
+	return s.approve(ctx, slug, names, seen, "")
+}
+
+func (s *Service) approve(ctx context.Context, slug string, names []string, seen Shown, gated string) (Skill, error) {
 	if len(names) == 0 {
 		return Skill{}, fmt.Errorf("%w: no functions named", ErrInvalid)
 	}
@@ -492,6 +546,9 @@ func (s *Service) Approve(ctx context.Context, slug string, names []string, seen
 	sk, files, err := s.shown(ctx, slug, seen)
 	if err != nil {
 		return Skill{}, err
+	}
+	if gated != "" && sk.TreeHash != gated {
+		return Skill{}, ErrChanged
 	}
 	if err := hiddenIn(files); err != nil {
 		return Skill{}, err
@@ -538,6 +595,8 @@ type Hooks struct {
 	Display int
 	Resume  *Resume
 	Failed  func(Failure)
+	DryRun  bool
+	Draft   bool
 }
 
 type Grant struct {
@@ -584,7 +643,15 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err != nil {
 		return nil, err
 	}
-	g, err := s.Authorize(ctx, c, slug, name)
+	var (
+		g     Grant
+		files scripthost.Files
+	)
+	if h.Draft {
+		g, files, err = s.draftGrant(ctx, c, slug, name)
+	} else {
+		g, err = s.Authorize(ctx, c, slug, name)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -595,12 +662,14 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		return nil, err
 	}
 	alive := s.lives.of(slug)
-	files, tree, err := s.repo.Files(slug, "")
-	if err != nil {
-		return nil, err
-	}
-	if tree != g.Skill.TreeHash {
-		return nil, ErrNotApproved
+	if files == nil {
+		var tree string
+		if files, tree, err = s.repo.Files(slug, ""); err != nil {
+			return nil, err
+		}
+		if tree != g.Skill.TreeHash {
+			return nil, ErrNotApproved
+		}
 	}
 	lim := s.limits
 	if g.Function.Timeout > 0 {
@@ -614,20 +683,63 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	env := scripthost.Env{
 		Modules: mods,
 		Granted: g.Needs,
-		Now:     s.now,
+		Now:     st.nowFunc(s.now),
 		Limits:  lim,
 		Step:    h.Step,
 		Log:     st.log(h.Log),
 		Run:     st.env(),
 	}
 	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
-	if err == nil {
+	if stopped := st.stoppedBefore(); stopped != "" {
+		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
+	} else if err == nil {
 		err = checkReturns(g.Function.Returns, out)
 	}
 	if ctx.Err() == nil {
 		st.finish(ctx, err)
 	}
 	return out, err
+}
+
+// draftGrant runs the caller's draft of a skill (main when there is none). An agent's draft
+// runs only with what the owner already approved for that function on main: no more needs,
+// hosts or mutates than main has.
+func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (Grant, scripthost.Files, error) {
+	files, tree, draft, err := s.Working(c, slug)
+	if err != nil {
+		return Grant{}, nil, err
+	}
+	if !draft {
+		g, err := s.Authorize(ctx, c, slug, name)
+		return g, nil, err
+	}
+	meta, fns, err := s.Check(ctx, files)
+	if err != nil {
+		return Grant{}, nil, err
+	}
+	i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == name })
+	if i < 0 {
+		return Grant{}, nil, ErrNotFound
+	}
+	fn := fns[i]
+	g := Grant{Function: Function{FnSpec: fn}, Skill: Skill{Slug: slug, TreeHash: tree, Meta: meta}, Needs: fn.Needs, Hosts: meta.Hosts}
+	if c.owner() {
+		return g, files, nil
+	}
+	approved, err := s.Authorize(ctx, c, slug, name)
+	if err != nil {
+		return Grant{}, nil, err
+	}
+	switch {
+	case len(minus(fn.Needs, approved.Needs)) > 0:
+		return Grant{}, nil, fmt.Errorf("%w: the draft needs %s, which the owner has not approved", ErrDenied, strings.Join(minus(fn.Needs, approved.Needs), ", "))
+	case len(minus(meta.Hosts, approved.Hosts)) > 0:
+		return Grant{}, nil, fmt.Errorf("%w: the draft reaches hosts the owner has not approved", ErrDenied)
+	case fn.Mutates && !approved.Function.Mutates:
+		return Grant{}, nil, fmt.Errorf("%w: the draft changes things and the approved version does not", ErrDenied)
+	}
+	g.Function.Risk = sortedSet(append(slices.Clone(fn.Risk), approved.Function.Risk...))
+	return g, files, nil
 }
 
 const testTimeout = 30 * time.Second

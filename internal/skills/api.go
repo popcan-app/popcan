@@ -247,19 +247,27 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
-	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the named functions, all or none, as the review showed them; 409 when anything in the review changed since (owner only)", "skills.write"),
-		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
-			Body struct {
-				Functions []string `json:"functions" minItems:"1" maxItems:"100" nullable:"false" doc:"The functions to approve; each must wait for approval"`
-				Shown
-			}
-		},
-		) (*struct{ Body Skill }, error) {
+	type approveIn struct {
+		Slug string `path:"slug" maxLength:"40"`
+		Body SkillsApproveRequest
+	}
+	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the named functions, all or none, as the review showed them; 422 when the check finds errors or a test or tape fails, 409 when anything in the review changed since (owner only)", "skills.write"),
+		func(ctx context.Context, in *approveIn) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
 			sk, err := svc.Approve(ctx, in.Slug, in.Body.Functions, in.Body.Shown)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-approve-anyway", http.MethodPost, "/api/v1/skills/{slug}/approve-anyway", "Approve the named functions although the check or the tests fail; the audit log keeps it (owner only)", "skills.write"),
+		func(ctx context.Context, in *approveIn) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.ApproveAnyway(ctx, in.Slug, in.Body.Functions, in.Body.Shown)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
@@ -296,4 +304,9 @@ func Register(s *api.Server, svc *Service) {
 			return &struct{ Body string }{Body: Declarations}, nil
 		})
 	registerReview(s, svc, op)
+}
+
+type SkillsApproveRequest struct {
+	Functions []string `json:"functions" minItems:"1" maxItems:"100" nullable:"false" doc:"The functions to approve; each must wait for approval"`
+	Shown
 }

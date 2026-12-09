@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -48,12 +51,16 @@ func numbered(ps []scripthost.Problem) []CodeProblem {
 }
 
 func (s *Service) Problems(ctx context.Context, files scripthost.Files, err error) []CodeProblem {
+	return numbered(s.problems(ctx, files, err))
+}
+
+func (s *Service) problems(ctx context.Context, files scripthost.Files, err error) []scripthost.Problem {
 	cerr := CheckFiles(files)
 	if he, ok := errors.AsType[*HiddenError](cerr); ok {
-		return numbered(he.Problems)
+		return he.Problems
 	}
 	if cerr != nil {
-		return numbered([]scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}})
+		return []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}}
 	}
 	ps := s.host.Lint(ctx, files)
 	if err != nil {
@@ -71,12 +78,71 @@ func (s *Service) Problems(ctx context.Context, files scripthost.Files, err erro
 			ps = append(ps, scripthost.Problem{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(err)})
 		}
 	}
-	return numbered(ps)
+	return ps
 }
 
+// CheckProblems describes the files and lists every problem: compile and describe errors, the
+// lints and, when the compiler is installed, type errors.
 func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Meta, []scripthost.FnSpec, []CodeProblem, error) {
 	meta, fns, err := s.Check(ctx, files)
-	return meta, fns, s.Problems(ctx, files, err), err
+	ps := s.problems(ctx, files, err)
+	if err == nil && !slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError }) {
+		ps = append(ps, s.lint(ctx, files, meta, fns)...)
+		if s.types.Available() {
+			found, terr := s.types.Check(ctx, files)
+			if terr != nil {
+				found = []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityWarning, Message: "The type check did not run: " + problemText(terr)}}
+			}
+			ps = append(ps, found...)
+		}
+	}
+	return meta, fns, numbered(ps), err
+}
+
+func (s *Service) TypeCheck() string {
+	if s.types.Available() {
+		return "on"
+	}
+	return "unavailable"
+}
+
+func (s *Service) SetTypeScript(bin string) {
+	s.types = scripthost.TypeChecker{Bin: bin, Decls: Declarations}
+}
+
+func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) []scripthost.Problem {
+	found, err := s.host.Analyze(ctx, files, s.lintSpec(meta, fns))
+	if err != nil {
+		return []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "The code could not be analyzed: " + problemText(err)}}
+	}
+	return found
+}
+
+func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSpec {
+	spec := scripthost.LintSpec{
+		Modules:  map[string]map[string]scripthost.LintHost{},
+		Hosts:    meta.Hosts,
+		HostArgs: map[string]int{"http.fetch": 0},
+		Packages: map[string]scripthost.LintPackage{
+			"devices.launch": {Arg: 2, Need: "apps:"}, "devices.stop": {Arg: 1, Need: "apps:"},
+			"appdata.query": {Arg: 1, Need: "appdata:"}, "appdata.summary": {Arg: 1, Need: "appdata:"},
+		},
+		Sources: []string{"codes"},
+		Sinks:   []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},
+		Actions: []string{"devices"},
+	}
+	mods := s.stubModules()
+	maps.Copy(mods, dataModules(nil, agentdata.Owner{}))
+	for name, m := range mods {
+		spec.Modules[name] = map[string]scripthost.LintHost{}
+		for fn, f := range m {
+			spec.Modules[name][fn] = scripthost.LintHost{Need: f.Need, Mutates: f.Mutates}
+		}
+	}
+	for _, f := range fns {
+		spec.Functions = append(spec.Functions, scripthost.LintFn{Name: f.Name, Needs: f.Needs, Mutates: f.Mutates})
+	}
+	return spec
 }
 
 func (s *Service) problemsErr(ctx context.Context, files scripthost.Files, err error) error {

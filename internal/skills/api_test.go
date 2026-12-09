@@ -53,7 +53,10 @@ func TestAPI(t *testing.T) {
 	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{"functions":["hello"]}`); c != 422 {
 		t.Fatalf("approved without naming a version: %d %s", c, b)
 	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(first, "hello")); c != 200 || !strings.Contains(b, `"approved"`) {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", approveBody(first, "hello")); c != 422 || !strings.Contains(b, `sneaky calls kv.set, which needs \"kv\"`) {
+		t.Fatalf("approved with lint errors: %d %s", c, b)
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve-anyway", approveBody(first, "hello")); c != 200 || !strings.Contains(b, `"approved"`) {
 		t.Fatal(c, b)
 	}
 	c, b := e.Do(http.MethodGet, "/api/v1/skills/demo/history", "")

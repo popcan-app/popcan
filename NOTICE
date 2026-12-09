@@ -48,6 +48,12 @@ popcan-link is linked statically with musl libc (https://musl.libc.org),
 Copyright 2005-2020 Rich Felker, et al., under the MIT licence; the text is in
 LICENSES/MIT-musl.txt and in the image under /usr/share/doc/popcan/LICENSES.
 
+The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
+Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
+with its library declarations, a separate program Popcan runs to type check
+skills. Its licence and third-party notices are in the image under
+/usr/share/doc/popcan/licenses/typescript.
+
 The image also ships OpenVPN (https://openvpn.net, GPL-2.0 with the OpenSSL
 linking exception) as /usr/local/sbin/openvpn, a separate program Popcan runs
 for OpenVPN exits and never links. It is linked statically with LZO

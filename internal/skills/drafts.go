@@ -2,6 +2,7 @@ package skills
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,6 +15,8 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/trace"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 var ErrStale = errors.New("skills: the skill changed on main since the draft started; save again with fresh")
@@ -53,13 +56,15 @@ type SkillApply struct {
 }
 
 type ApplyResult struct {
-	Applied  bool          `json:"applied"`
-	Review   bool          `json:"review"`
-	Apply    string        `json:"apply,omitempty"`
-	TreeHash string        `json:"treeHash"`
-	Reasons  []string      `json:"reasons"`
-	Problems []CodeProblem `json:"problems,omitempty"`
-	Failed   []string      `json:"failedTests,omitempty"`
+	Applied    bool          `json:"applied"`
+	Review     bool          `json:"review"`
+	Apply      string        `json:"apply,omitempty"`
+	TreeHash   string        `json:"treeHash"`
+	Reasons    []string      `json:"reasons"`
+	Problems   []CodeProblem `json:"problems,omitempty"`
+	Failed     []string      `json:"failedTests,omitempty"`
+	TypeCheck  string        `json:"typeCheck" enum:"on,unavailable" doc:"Whether type errors were checked (the TypeScript compiler is part of the server image)"`
+	Regression string        `json:"regression,omitempty" doc:"The replay of the run that broke: passed, or how the new code left it"`
 }
 
 // Notices tell the owner about a change an agent applied on its own and about a draft that waits for them.
@@ -196,6 +201,7 @@ func (s *Service) TestFiles(ctx context.Context, slug string, files scripthost.F
 			break
 		}
 	}
+	run.Results = append(run.Results, s.tapeOutcomes(ctx, slug, files)...)
 	return run
 }
 
@@ -231,7 +237,7 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 	if mainTree != d.Base {
 		return ApplyResult{}, ErrStale
 	}
-	res := ApplyResult{TreeHash: d.Tree, Reasons: []string{}}
+	res := ApplyResult{TreeHash: d.Tree, Reasons: []string{}, TypeCheck: s.TypeCheck()}
 	meta, fns, problems, cerr := s.CheckProblems(ctx, files)
 	if broken := cerr != nil || hasErrors(problems); broken {
 		res.Problems, res.Reasons = problems, []string{"the check found errors"}
@@ -240,6 +246,15 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 	if failed := failedTests(s.TestFiles(ctx, slug, files)); len(failed) > 0 {
 		res.Failed, res.Reasons = failed, []string{"tests failed"}
 		return res, nil
+	}
+	if t := s.failedTape(ctx, slug); t != nil {
+		r := s.Regression(ctx, files, t)
+		res.Regression = "passed"
+		if !r.OK {
+			res.Regression = cmp.Or(r.Diverged, r.Error)
+			res.Reasons = []string{"the new code does not replay the run that broke up to where it broke"}
+			return res, nil
+		}
 	}
 	reasons, err := s.widens(ctx, slug, files, meta, fns)
 	if err != nil {
@@ -254,6 +269,36 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 	res.Applied = true
 	res.Apply, err = s.selfApply(ctx, d, files, meta, fns, label, note)
 	return res, err
+}
+
+// failedTape is the tape of the last run of the skill that broke in the caller's work: the
+// repair chat works inside the work of the run it repairs.
+func (s *Service) failedTape(ctx context.Context, slug string) *Tape {
+	w, ok := work.From(ctx)
+	if !ok {
+		return nil
+	}
+	run := ""
+	_ = s.records(ctx, w.ID, func(r trace.TraceRecord) bool {
+		if r.Kind != TraceFailure {
+			return true
+		}
+		var f Failure
+		if json.Unmarshal(r.Data, &f) == nil {
+			if fs, _, err := ParseRef(f.Ref); err == nil && fs == slug {
+				run = f.Run
+			}
+		}
+		return true
+	})
+	if run == "" {
+		return nil
+	}
+	_, t, err := s.RunTape(ctx, w.ID, run)
+	if err != nil {
+		return nil
+	}
+	return t
 }
 
 func (s *Service) widens(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) ([]string, error) {

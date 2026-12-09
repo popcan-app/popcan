@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -124,6 +125,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Traces:     a.Traces,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 	}, now)
+	if len(a.Config.ScriptWorker) > 0 {
+		wd, _ := os.Getwd()
+		tsc := scripthost.FindTypeScript(a.Config.ScriptWorker[0], wd)
+		ag.Skills.SetTypeScript(tsc)
+		if tsc == "" {
+			a.Log.Info("skills type check unavailable: no TypeScript compiler beside the binary")
+		}
+	}
 	if err := ag.Skills.Seed(ctx); err != nil {
 		a.Log.Warn("skills seed failed")
 	}

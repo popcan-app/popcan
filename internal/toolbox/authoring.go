@@ -228,6 +228,74 @@ func authoringTools(d Deps) []Tool {
 			},
 		},
 		{
+			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true, Group: GroupSkill,
+			Description: "Run a function of your draft of a skill (main when you have no draft) for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Your draft runs only with the needs and hosts the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
+			Schema: obj(map[string]prop{
+				"slug":     slugProp(),
+				"function": str("Function name", 64),
+				"params":   anyValue("Parameters for the function"),
+				"device":   device(),
+				"display":  display(),
+				"tape":     str("Pin the run as a tape with this name", 80),
+			}, "slug", "function"),
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Slug     string          `json:"slug"`
+					Function string          `json:"function"`
+					Params   json.RawMessage `json:"params"`
+					Device   string          `json:"device"`
+					Display  int             `json:"display"`
+					Tape     string          `json:"tape"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				sc := c.Skills()
+				req := runs.Request{Ref: in.Slug + "#" + in.Function, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: in.Display, Draft: true, DryRun: true}
+				if w, ok := work.From(ctx); ok {
+					req.Work = w
+				}
+				r, err := d.Runs.Submit(ctx, req)
+				if err != nil {
+					return Result{}, err
+				}
+				if r, err = d.Runs.Wait(ctx, r.ID, d.Wait); err != nil {
+					return Result{}, err
+				}
+				out := struct {
+					runView
+					StoppedBefore string               `json:"stoppedBefore,omitempty"`
+					Checkpoints   []skills.Mark        `json:"checkpoints"`
+					Failure       *skills.Failure      `json:"failure,omitempty"`
+					Tape          *skills.TapeRef      `json:"tape,omitempty"`
+					Pinned        bool                 `json:"pinned"`
+					Problems      []skills.CodeProblem `json:"problems,omitempty"`
+				}{runView: viewOf(r), Failure: r.Failure, Checkpoints: []skills.Mark{}}
+				var stop struct {
+					StoppedBefore string `json:"stoppedBefore"`
+				}
+				if json.Unmarshal(r.Result, &stop) == nil {
+					out.StoppedBefore = stop.StoppedBefore
+				}
+				if r.Work != "" {
+					out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
+					if ref, _, err := d.Skills.RunTape(ctx, r.Work, r.ID); err == nil {
+						out.Tape = &ref
+						if in.Tape != "" && r.Status == runs.StatusDone {
+							_, out.Problems, err = d.Skills.PinTape(ctx, sc, label(c), in.Slug, in.Tape, ref)
+							if err != nil {
+								return Result{}, err
+							}
+							out.Pinned = true
+						}
+					}
+				}
+				res, err := jsonText(out)
+				res.Text = cut(res.Text, maxAuthorText)
+				return res, err
+			},
+		},
+		{
 			Name: "skills_get", Scope: "skills.read", Group: GroupSkill,
 			Description: "Files of a skill: your draft (the default when you have one) or main. Without file, every file when they fit 32 KB, else their paths and sizes.",
 			Schema: obj(map[string]prop{

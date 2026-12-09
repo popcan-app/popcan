@@ -28,6 +28,7 @@ func Run(t *testing.T, factory func(t *testing.T) scripthost.Engine) {
 		"HostErrors":               testHostErrors,
 		"JSFunctions":              testJSFunctions,
 		"Checks":                   testChecks,
+		"Analyze":                  testAnalyze,
 		"Run":                      testRun,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, factory(t)) })
@@ -417,6 +418,44 @@ declare const other: any`,
 	}
 	if _, err := h.Checks(context.Background(), scripthost.Files{"index.ts": "export const x = ("}); err == nil {
 		t.Fatal("a file that does not compile has no checks")
+	}
+}
+
+func testAnalyze(t *testing.T, h scripthost.Engine) {
+	files := scripthost.Files{
+		"index.ts": `import { fn, devices, log } from "popcan"
+export const meta = { name: "A" }
+
+export const peek = fn({ why: "Peek" }, () => {
+  devices.tap("d", 0, 1, 1)
+  log(devices.code())
+})`,
+		"index.test.ts": `eval("1")`,
+	}
+	spec := scripthost.LintSpec{
+		Functions: []scripthost.LintFn{{Name: "peek"}},
+		Modules:   map[string]map[string]scripthost.LintHost{"devices": {"tap": {Need: "devices.control", Mutates: true}, "code": {}}},
+		Sources:   []string{"devices"},
+		Sinks:     []string{"log"},
+	}
+	got, err := h.Analyze(context.Background(), files, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range got {
+		lines = append(lines, fmt.Sprintf("%s:%d %s %s", p.File, p.Line, p.Severity, p.Message))
+	}
+	want := []string{
+		`index.ts:5 error peek calls devices.tap, which changes things; add mutates: true to its spec`,
+		`index.ts:5 error peek calls devices.tap, which needs "devices.control"; add it to needs`,
+		`index.ts:6 error a sign-in code, password or token reaches log; never log, show or store codes and credentials`,
+	}
+	if !reflect.DeepEqual(lines, want) {
+		t.Fatalf("analyze\n got %q\nwant %q", lines, want)
+	}
+	if _, err := h.Analyze(context.Background(), scripthost.Files{"index.ts": "export const x = ("}, spec); err == nil {
+		t.Fatal("a file that does not compile has no problems")
 	}
 }
 
