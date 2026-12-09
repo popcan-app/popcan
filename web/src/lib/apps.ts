@@ -1,8 +1,9 @@
+import type { MessageKey } from "../i18n"
 import type { DeviceApp, DevicePackage } from "../api/api.gen"
 
 export type Kind = "user" | "sys" | "run" | "all"
 
-export const KINDS: readonly (readonly [Kind, string])[] = [
+export const KINDS: readonly (readonly [Kind, MessageKey])[] = [
   ["user", "apps.filter.installed"],
   ["sys", "apps.filter.system"],
   ["run", "apps.filter.running"],

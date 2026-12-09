@@ -56,7 +56,7 @@ import {
   type StashOTP,
   type StashSecret,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { formText } from "../lib/form"
 import { dateTime } from "../lib/format"
 import { useNow } from "../lib/use-now"
@@ -73,7 +73,7 @@ const moreIcon = <MoreHorizontal aria-hidden />
 
 type Filter = "all" | StoredKind
 
-const FILTERS: readonly [Filter, string][] = [
+const FILTERS: readonly [Filter, MessageKey][] = [
   ["all", "common.filter.all"],
   ["password", "stash.filter.passwords"],
   ["otp", "stash.filter.otp"],

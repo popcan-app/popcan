@@ -72,7 +72,7 @@ import {
   type SkillReview,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { t, tOr } from "../i18n"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
@@ -395,7 +395,9 @@ function GitSide({
       })
       .finally(() => setPushing(false))
   }
-  const lastError = status?.lastError ? t(`skillsp.remote.error.${status.lastError}`) : undefined
+  const lastError = status?.lastError
+    ? tOr(`skillsp.remote.error.${status.lastError}`, t("skillsp.remote.error.unknown"))
+    : undefined
   return (
     <>
       <InspectorGroup>
@@ -884,7 +886,7 @@ export default function SkillsPage() {
         ) : undefined
       }
       inspectorLabel={t("skillsp.side.info")}
-      status={t("skillsp.status", { count: skills.length, pending })}
+      status={t("skillsp.summary", { count: skills.length, pending })}
     >
       <div className="flex h-full min-h-0 min-w-0">
         <nav

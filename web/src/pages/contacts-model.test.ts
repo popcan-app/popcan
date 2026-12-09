@@ -170,7 +170,7 @@ describe("calls", () => {
 describe("phoneLabelKey", () => {
   test("known labels, device types and custom labels", () => {
     expect(phoneLabelKey("mobile")).toBe("contacts.label.mobile")
-    expect(phoneLabelKey("work_mobile")).toBe("contacts.label.work_mobile")
+    expect(phoneLabelKey("work_mobile")).toBe("contacts.label.workMobile")
     expect(phoneLabelKey("assistant")).toBe("contacts.label.assistant")
     expect(phoneLabelKey("Boat")).toBeUndefined()
     expect(phoneLabelKey("toString")).toBeUndefined()

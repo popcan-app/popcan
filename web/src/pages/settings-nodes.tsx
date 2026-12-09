@@ -32,7 +32,7 @@ import {
   type Self,
   type Token,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { dateTime } from "../lib/format"
 import type { Settings } from "../lib/settings"
@@ -92,7 +92,7 @@ function Waiting({ guarded, onDone }: { guarded: Guarded; onDone: () => void }) 
           }
         >
           <Button size="sm" variant="primary" onClick={() => decide(p, true)}>
-            {t("nodes.approve")}
+            {t("nodes.approve.action")}
           </Button>
           <Button size="sm" onClick={() => decide(p, false)}>
             {t("nodes.decline")}
@@ -193,7 +193,7 @@ function JoinDialog({ guarded }: { guarded: Guarded }) {
   const [token, setToken] = useState("")
   const [address, setAddress] = useState("")
   const [attempt, setAttempt] = useState<string>()
-  const [problem, setProblem] = useState<string>()
+  const [problem, setProblem] = useState<MessageKey>()
   const q = useQuery(
     `join-attempt:${attempt ?? ""}`,
     () => (attempt ? joinAttempt({ id: attempt }) : Promise.resolve(undefined)),
@@ -293,35 +293,39 @@ export function Nodes({ s, guarded }: { s: Settings; guarded: Guarded }) {
         >
           <Tag size="sm">{t(isMember(list) ? "settings.nodes.node" : "settings.nodes.primary")}</Tag>
         </SettingsRow>
-        {list.map((sv) => (
-          <SettingsRow
-            key={sv.id}
-            icon={<HardDrive />}
-            iconTone="primary"
-            label={<bdi className="truncate">{sv.name}</bdi>}
-            description={
-              <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                <Tag size="sm">{sv.role === "main" ? t("settings.nodes.primary") : t("settings.nodes.node")}</Tag>
-                <Mono>{sv.short}</Mono>
-                {states.has(sv.id) ? <Muted>{t(`nodes.state.${states.get(sv.id)}`)}</Muted> : null}
-              </span>
-            }
-          >
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="flat" aria-label={t("settings.nodes.manageAria", { name: sv.name })}>
-                  {t("common.action.manage")}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem tone="danger" onSelect={() => setRemoving({ id: sv.id, name: sv.name })}>
-                  <Trash2 aria-hidden />
-                  {t("common.action.remove")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SettingsRow>
-        ))}
+        {list.map((sv) => {
+          const state = states.get(sv.id)
+          const stateKey = state ? (`nodes.state.${state}` as const) : undefined
+          return (
+            <SettingsRow
+              key={sv.id}
+              icon={<HardDrive />}
+              iconTone="primary"
+              label={<bdi className="truncate">{sv.name}</bdi>}
+              description={
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+                  <Tag size="sm">{sv.role === "main" ? t("settings.nodes.primary") : t("settings.nodes.node")}</Tag>
+                  <Mono>{sv.short}</Mono>
+                  {stateKey ? <Muted>{t(stateKey)}</Muted> : null}
+                </span>
+              }
+            >
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="flat" aria-label={t("settings.nodes.manageAria", { name: sv.name })}>
+                    {t("common.action.manage")}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem tone="danger" onSelect={() => setRemoving({ id: sv.id, name: sv.name })}>
+                    <Trash2 aria-hidden />
+                    {t("common.action.remove")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SettingsRow>
+          )
+        })}
         {servers.data && list.length === 0 ? <SettingsRow label={t("settings.panel.nodes.none")} /> : null}
       </SettingsGroup>
       <Waiting guarded={guarded} onDone={servers.reload} />

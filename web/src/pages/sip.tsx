@@ -67,7 +67,7 @@ import {
   type Setting,
   type SmsThread,
 } from "../api/api.gen"
-import { locale, t } from "../i18n"
+import { locale, type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
@@ -368,7 +368,7 @@ function NewMessage({
                 </SelectContent>
               </Select>
             </Field>
-            <Field label={t("numbersp.new.to")}>
+            <Field label={t("numbersp.new.to.label")}>
               <Input type="tel" dir="ltr" maxLength={32} value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
             <Field label={t("inbox.calls.composer.label")} error={error}>
@@ -579,6 +579,7 @@ function AccountEditor({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const need = fieldsOf(f.provider)
+  const accountKey = accountKeys[f.provider]
   const set = (k: keyof ConnectForm) => (e: { target: { value: string } }) =>
     setF((x) => ({ ...x, [k]: e.target.value }))
   const submit = () => {
@@ -620,8 +621,8 @@ function AccountEditor({
           <Field label={t("numbersp.account.field.name")}>
             <Input maxLength={100} value={f.name} onChange={set("name")} />
           </Field>
-          {need.account && (
-            <Field label={t(`numbersp.account.field.account.${f.provider}`)}>
+          {need.account && accountKey && (
+            <Field label={t(accountKey)}>
               <Input maxLength={200} dir="ltr" className="font-mono" value={f.account} onChange={set("account")} />
             </Field>
           )}
@@ -644,7 +645,7 @@ function AccountEditor({
           )}
           {need.signatureSecret && (
             <Field
-              label={t("numbersp.account.field.signatureSecret")}
+              label={t("numbersp.account.field.signatureSecret.label")}
               description={
                 account?.hasSecret
                   ? t("numbersp.account.field.secret.keep")
@@ -675,7 +676,14 @@ function AccountEditor({
   )
 }
 
-const serviceDetail: Record<Provider, string> = {
+const accountKeys: Partial<Record<Provider, MessageKey>> = {
+  plivo: "numbersp.account.field.account.plivo",
+  twilio: "numbersp.account.field.account.twilio",
+  vonage: "numbersp.account.field.account.vonage",
+  zadarma: "numbersp.account.field.account.zadarma",
+}
+
+const serviceDetail: Record<Provider, MessageKey> = {
   zadarma: "numbersp.service.zadarma",
   twilio: "inbox.calls.services.twilio",
   telnyx: "inbox.calls.services.telnyx",
@@ -1183,7 +1191,7 @@ function LinesTab({
                         run(numbersAccountsDelete({ id: a.id }))
                     }}
                   >
-                    {t("numbersp.account.remove")}
+                    {t("numbersp.account.remove.action")}
                   </DropdownMenuItem>
                 </MoreMenu>
               </div>

@@ -51,7 +51,7 @@ import {
   type DeviceAppContactsInput,
 } from "../api/api.gen"
 import { uploadId, uploadPackage } from "../api/upload"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { entries, KINDS, matches, otherDevices, runningPackages, type Entry, type Kind } from "../lib/apps"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
@@ -63,7 +63,7 @@ import { kitProps } from "../i18n/kit.gen"
 
 type ContactsMode = DeviceAppContactsInput["mode"]
 
-const CONTACT_MODES: readonly (readonly [ContactsMode, string])[] = [
+const CONTACT_MODES: readonly (readonly [ContactsMode, MessageKey])[] = [
   ["none", "apps.extras.contacts.none"],
   ["favorites", "apps.extras.contacts.favourites"],
   ["everyone", "apps.extras.contacts.everyone"],

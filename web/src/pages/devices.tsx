@@ -195,7 +195,7 @@ function NewDeviceDialog({
           <Field label={t("devices.new.name")}>
             <Input name="name" required maxLength={64} defaultValue="Pixel" />
           </Field>
-          <Field label={t("devices.new.kind")}>
+          <Field label={t("devices.new.kind.label")}>
             <Select value={kind} onValueChange={(v) => setKind(v === "tablet" ? "tablet" : "phone")}>
               <SelectTrigger />
               <SelectContent>

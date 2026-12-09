@@ -24,6 +24,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
+import type { MessageKey } from "../i18n"
 
 export type SectionId =
   | "home"
@@ -55,12 +56,12 @@ export interface Section {
   id: SectionId
   path: string
   icon: LucideIcon
-  countKey?: string
+  countKey?: MessageKey
   agent?: boolean
 }
 
 export interface SectionGroup {
-  labelKey?: string
+  labelKey?: MessageKey
   sections: readonly Section[]
 }
 

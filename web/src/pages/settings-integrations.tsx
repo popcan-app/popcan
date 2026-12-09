@@ -22,14 +22,14 @@ import {
   webhooksUpdate,
   type Webhook,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
 import { hookProblem, toggleEvent, WEBHOOK_EVENTS, webhookTone, type WebhookEvent } from "./settings-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
-const eventName = (e: string) => t(`settings.panel.webhooks.event.${e}`)
+const eventName = (e: string) => tOr(`settings.panel.webhooks.event.${e}`, e)
 
 function WebhookForm({
   hook,

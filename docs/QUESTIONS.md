@@ -4,7 +4,7 @@ What only the maintainer can decide, each with a recommended answer. An answered
 
 ## 1. Strings the panel needs that translations lacks
 
-The sign-in, setup and command palette strings are in `web/src/i18n/pending/`. Recommended: move them into `popcan-app/translations` as namespaces `auth`, `commands` and `app`, then delete the pending files.
+Answered: DECISIONS 72.
 
 ## 2. The sidecar listens on every interface of the device's network namespace
 
@@ -31,7 +31,6 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 - **Type checking skills on save.** Skills are checked by describing them, not by the TypeScript compiler. Recommended: run `tsgo --noEmit` against `skills-types` in a background job after each save and show its errors as problems, without blocking the save.
 - **Draft branches for skills.** Every save goes to one branch and makes the skill pending. Recommended: keep that until two people edit skills. (The remote mirror asked about here is answered: a push-only SSH mirror, DECISIONS 69.)
 - **Other model providers.** Model connections are Anthropic only. Recommended: add an OpenAI-compatible provider on the same `agent.Provider` interface when a local model is wanted, and keep consent required for any non-local base URL.
-- **Agent page strings.** `web/src/i18n/pending/{agentp,agentdata,skillsp,tasks,usage}.json` hold the new strings. Recommended: move them into translations, folding `agentp` into `agent` and `skillsp` into `skills`.
 - **Two widget layouts.** Agent widgets keep their own size, tone and order (`widgets-layout`), while the Overview orders them with the home layout. Recommended: drop `widgets-layout` once the Overview page edits agent widgets through `home-layout-put`.
 - **Migration order on existing databases.** The agent tables are migrations 00020–00026, below main's 00040+; goose's provider refuses to apply lower versions to a database that already has higher ones. Recommended: before the first real install, either renumber into one sequence or open the provider with `goose.WithAllowOutofOrder(true)`.
 

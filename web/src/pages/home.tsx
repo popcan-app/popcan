@@ -87,7 +87,7 @@ import {
   type HomeWidgetShot,
   type HomeWidgets,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
@@ -160,9 +160,20 @@ const toneLabels: Record<WidgetTone, string> = {
   solid: t("ui.widgetLookMenu.toneLabels.solid"),
 }
 
+const roleKeys: Readonly<Record<string, MessageKey>> = {
+  main: "home.servers.role.main",
+  member: "home.servers.role.member",
+}
+
+function roleName(role: string): string {
+  const key = Object.hasOwn(roleKeys, role) ? roleKeys[role] : undefined
+  return key ? t(key) : role
+}
+
 function text(w: HomeWidget, field: string, fallback?: string): string {
   if (!w.builtin) return fallback ?? ""
-  return t(`home.builtin.${w.source}.${w.id.slice(w.source.length + 1)}.${field}`, w.body.args)
+  const key = `home.builtin.${w.source}.${w.id.slice(w.source.length + 1)}.${field}`
+  return tOr(key, fallback ?? key, w.body.args)
 }
 
 function titleOf(w: HomeWidget) {
@@ -175,7 +186,7 @@ interface Handlers {
 }
 
 function askForWidget() {
-  navigate(agentPath(t("home.ask.new")))
+  navigate(agentPath(`${t("home.ask.new")} `))
 }
 
 function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Handlers) {
@@ -331,7 +342,7 @@ function Widget({
       tone={w.tone}
       onSizeChange={(size) => onLook(size, w.tone)}
       onToneChange={(tone) => onLook(w.size, tone)}
-      onAsk={actions.ask ? () => navigate(agentPath(t("home.ask.change", { title }))) : undefined}
+      onAsk={actions.ask ? () => navigate(agentPath(`${t("home.ask.change", { title })} `)) : undefined}
       onOpenSkill={actions.openSkill ? () => navigate(actions.openSkill ?? "/skills") : undefined}
       onRemove={onHide}
     >
@@ -366,7 +377,7 @@ function Summary() {
   const counts = status?.counts ?? {}
   const tiles = [
     {
-      id: "devices",
+      id: "devices" as const,
       icon: <Smartphone />,
       value: String(status?.running ?? 0),
       caption: t("home.summary.devices.caption", { total: status?.devices ?? 0 }),
@@ -374,7 +385,7 @@ function Summary() {
       to: "/devices",
     },
     {
-      id: "agents",
+      id: "agents" as const,
       icon: <Bot />,
       value: String(status?.agents ?? 0),
       caption: t("home.summary.agents.caption"),
@@ -382,7 +393,7 @@ function Summary() {
       to: "/agent",
     },
     {
-      id: "inbox",
+      id: "inbox" as const,
       icon: <Bell />,
       value: String(counts.inbox ?? 0),
       caption: t("home.summary.inbox.caption"),
@@ -390,7 +401,7 @@ function Summary() {
       to: "/inbox",
     },
     {
-      id: "disk",
+      id: "disk" as const,
       icon: <HardDrive />,
       value: status ? bytes(status.freeBytes) : "—",
       caption: t("home.summary.disk.caption"),
@@ -507,7 +518,7 @@ function Servers() {
           {...kitProps.serverCard}
           statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
           name={name}
-          role={self ? t(`home.servers.role.${self.role}`) : undefined}
+          role={self ? roleName(self.role) : undefined}
           uptime={uptime}
           cpu={view.cpu}
           cpuNow={view.cpuNow}
@@ -547,7 +558,7 @@ function Servers() {
                   <bdi className="truncate">{s.name || s.short}</bdi>
                 </span>
               }
-              value={t(`home.servers.role.${s.role}`)}
+              value={roleName(s.role)}
             />
           ))}
         </KeyValueList>

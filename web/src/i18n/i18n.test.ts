@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { has, keys, t } from "./index"
+import { has, keys, t, tOr } from "./index"
 
 test("strings come from the vendored translations", () => {
   expect(keys().length).toBeGreaterThan(100)
@@ -10,7 +10,8 @@ test("strings come from the vendored translations", () => {
 })
 
 test("a missing key renders the key, never throws", () => {
-  expect(t("nope.missing")).toBe("nope.missing")
+  expect(tOr("nope.missing", "fallback")).toBe("fallback")
+  expect(has("nope.missing")).toBe(false)
 })
 
 test("every literal key the panel asks for exists", async () => {

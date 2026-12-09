@@ -13,7 +13,7 @@ import {
 import { RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkAchievements, linkRefresh, linkStatus, type LinkAchievement } from "../api/api.gen"
-import { has, locale, t } from "../i18n"
+import { has, locale, t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -149,7 +149,7 @@ export default function Page() {
           <LevelCard
             {...kitProps.levelCard}
             level={lv.level}
-            title={t(`achievements.levelName.${lv.level}`)}
+            title={tOr(`achievements.levelName.level${lv.level}`, String(lv.level))}
             points={data.points}
             nextLevelPoints={lv.next}
             description={t("achievements.level.text", {

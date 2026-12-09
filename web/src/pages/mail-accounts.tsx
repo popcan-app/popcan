@@ -170,7 +170,7 @@ function AccountEditor({
                   />
                 </Field>
               </div>
-              <Field label={t("mailp.account.field.username")}>
+              <Field label={t("mailp.account.field.username.label")}>
                 <Input
                   maxLength={254}
                   placeholder={t("mailp.account.field.username.placeholder")}
@@ -178,7 +178,7 @@ function AccountEditor({
                 />
               </Field>
               <Field
-                label={t("mailp.account.field.password")}
+                label={t("mailp.account.field.password.label")}
                 description={editing && account.hasPassword ? t("mailp.account.field.password.keep") : undefined}
               >
                 <Input type="password" maxLength={1000} autoComplete="new-password" {...text("password")} />
@@ -229,7 +229,7 @@ function AccountEditor({
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t("mailp.account.field.username")}>
+            <Field label={t("mailp.account.field.username.label")}>
               <Input
                 maxLength={254}
                 placeholder={t("mailp.account.field.username.placeholder")}
@@ -237,7 +237,7 @@ function AccountEditor({
               />
             </Field>
             <Field
-              label={t("mailp.account.field.smtpPassword")}
+              label={t("mailp.account.field.smtpPassword.label")}
               description={f.kind === "imap" ? t("mailp.account.field.smtpPassword.same") : undefined}
             >
               <Input type="password" maxLength={1000} autoComplete="new-password" {...text("smtpPassword")} />

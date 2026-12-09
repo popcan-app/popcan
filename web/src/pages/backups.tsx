@@ -36,7 +36,7 @@ import {
   type BackupItem,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { download } from "../lib/download"
 import { bytes, clock, when } from "../lib/format"
 import { dailyAt, dailySpec, useSettings } from "../lib/settings"
@@ -54,11 +54,23 @@ function labelText(l: LabelText): string {
   return t(`backups.label.${l.key}`)
 }
 
+const partKeys: Readonly<Record<string, MessageKey>> = {
+  database: "backups.part.database",
+  devices: "backups.part.devices",
+  skills: "backups.part.skills",
+  "stash-key": "backups.part.stashKey",
+}
+
+function partName(p: string): string {
+  const key = partKeys[p]
+  return key ? t(key) : p
+}
+
 function entry(b: BackupItem, row: string): BackupEntry {
   return {
     id: b.id,
     device: b.status === "failed" ? t("backups.row.failed") : labelText(labelOf(b, row)),
-    name: b.parts.map((p) => t(`backups.part.${p}`)).join(" · "),
+    name: b.parts.map(partName).join(" · "),
     kind: kindOf(b),
     takenAt: b.created * 1000,
     size: b.size,

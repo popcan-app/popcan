@@ -1,6 +1,6 @@
 import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
 import type { Chat, SkillRun, UsageReport } from "../api/api.gen"
-import { has, locale, t } from "../i18n"
+import { locale, type MessageKey, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
   if (!/^\d{1,2}$/.test(s)) return undefined
@@ -66,6 +66,17 @@ function windowed(m: string, h: string, dow: string): Schedule | undefined {
   }
 }
 
+const eventKeys: Readonly<Record<string, MessageKey>> = {
+  "server-started": "tasks.event.serverStarted",
+  "device-started": "tasks.event.deviceStarted",
+  "apk-installed": "tasks.event.apkInstalled",
+}
+
+export function eventLabel(id: string): string {
+  const key = Object.hasOwn(eventKeys, id) ? eventKeys[id] : undefined
+  return key ? t(key) : id
+}
+
 export function fromCron(expr: string): Schedule {
   const f = expr.trim().split(/\s+/)
   const fallback: Schedule = { kind: "cron", expression: expr.trim() }
@@ -117,7 +128,7 @@ export function describeSchedule(s: Schedule): string {
       return t("tasks.schedule.windowDays", { ...range, days: dayList(s.window.days) })
     }
     case "event":
-      return has(`tasks.event.${s.event}`) ? t(`tasks.event.${s.event}`) : s.event
+      return eventLabel(s.event)
     case "cron":
       return s.expression
   }

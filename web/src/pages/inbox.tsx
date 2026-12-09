@@ -35,7 +35,7 @@ import {
   type InboxItem,
 } from "../api/api.gen"
 import type { RouteProps } from "../routes"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { clock, dayOf, type Day } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -47,7 +47,7 @@ import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | "needs" | "app" | "agent"
 
-const filters: readonly { value: Filter; label: string }[] = [
+const filters: readonly { value: Filter; label: MessageKey }[] = [
   { value: "all", label: "common.filter.all" },
   { value: "needs", label: "inbox.filter.needsYou" },
   { value: "app", label: "inbox.filter.apps" },

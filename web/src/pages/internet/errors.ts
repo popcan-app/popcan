@@ -1,7 +1,7 @@
 import { ApiError } from "../../api/request"
-import { t } from "../../i18n"
+import { type MessageKey, t } from "../../i18n"
 
-const known: Record<string, string> = {
+const known: Record<string, MessageKey> = {
   stale: "internetp.error.stale",
   "duplicate-key": "internetp.error.duplicateKey",
   "exit-unavailable": "internetp.error.exitUnavailable",

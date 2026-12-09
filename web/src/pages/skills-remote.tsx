@@ -18,7 +18,7 @@ import {
   skillsRemoteRotateKey,
   type RemoteState,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
 import { copy } from "./mail-shared"
@@ -100,7 +100,7 @@ function RemoteForm({ state, onState }: { state: RemoteState; onState: (next: Re
             <p className="text-xs text-muted-foreground">{t("skillsp.remote.keyHint")}</p>
             <CopyField {...kitProps.copyField} label={t("skillsp.remote.key")} value={state.publicKey} onCopy={copy} />
             <Button size="sm" className="justify-self-start" disabled={busy} onClick={() => setAsk("rotate")}>
-              {t("skillsp.remote.rotate")}
+              {t("skillsp.remote.rotate.action")}
             </Button>
           </section>
           <section className="grid min-w-0 gap-1.5">
@@ -109,7 +109,7 @@ function RemoteForm({ state, onState }: { state: RemoteState; onState: (next: Re
               <>
                 <p className="font-mono text-xs [overflow-wrap:anywhere]">{state.hostKeyFingerprint}</p>
                 <Button size="sm" className="justify-self-start" disabled={busy} onClick={() => setAsk("reset")}>
-                  {t("skillsp.remote.reset")}
+                  {t("skillsp.remote.reset.action")}
                 </Button>
               </>
             ) : (
@@ -123,13 +123,13 @@ function RemoteForm({ state, onState }: { state: RemoteState; onState: (next: Re
             disabled={busy}
             onClick={() => setAsk("remove")}
           >
-            {t("skillsp.remote.remove")}
+            {t("skillsp.remote.remove.action")}
           </Button>
         </>
       )}
       {(error || state.lastError) && (
         <p role="alert" className="text-sm text-danger">
-          {error ?? t(`skillsp.remote.error.${state.lastError}`)}
+          {error ?? tOr(`skillsp.remote.error.${state.lastError}`, t("skillsp.remote.error.unknown"))}
         </p>
       )}
       <AlertDialog open={ask !== undefined} onOpenChange={(o) => !o && !busy && setAsk(undefined)}>
@@ -138,7 +138,7 @@ function RemoteForm({ state, onState }: { state: RemoteState; onState: (next: Re
             {...kitProps.alertDialogContent}
             title={t(`skillsp.remote.${ask}.title`)}
             description={t(`skillsp.remote.${ask}.description`)}
-            confirmLabel={t(`skillsp.remote.${ask}`)}
+            confirmLabel={t(`skillsp.remote.${ask}.action`)}
             confirming={busy}
             onConfirm={(e) => {
               e.preventDefault()

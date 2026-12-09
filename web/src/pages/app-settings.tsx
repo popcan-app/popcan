@@ -18,7 +18,7 @@ import {
   devicesAppsSize,
   type DeviceAppAccessSet,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import {
   allowedLevels,
@@ -161,7 +161,7 @@ export function PermissionsGroup({ entry }: { entry: Entry }) {
       })}
       {unused.length > 0 ? (
         <div className="min-w-0 px-3 py-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {t("apps.permissions.notAskedFor", { list: unused.map((g) => t(`apps.permission.${g}`)).join(", ") })}
+          {t("apps.permissions.notAskedFor", { list: unused.map((g) => tOr(`apps.permission.${g}`, g)).join(", ") })}
         </div>
       ) : null}
       <Alert text={error ?? (perms.error ? t("app.error") : undefined)} />

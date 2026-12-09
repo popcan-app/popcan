@@ -80,7 +80,7 @@ export function NewAliasDialog({
             make()
           }}
         >
-          <Field label={t("mailp.alias.new.site")}>
+          <Field label={t("mailp.alias.new.site.label")}>
             <Input
               value={site}
               maxLength={200}
@@ -248,7 +248,10 @@ function ManageDialog({ settings, onClose }: { settings: Settings; onClose: () =
             save()
           }}
         >
-          <Field label={t("mailp.aliases.manage.domains")} description={t("mailp.aliases.manage.domains.description")}>
+          <Field
+            label={t("mailp.aliases.manage.domains.label")}
+            description={t("mailp.aliases.manage.domains.description")}
+          >
             <Input
               value={domains}
               maxLength={1000}
@@ -259,7 +262,7 @@ function ManageDialog({ settings, onClose }: { settings: Settings; onClose: () =
             />
           </Field>
           <Field
-            label={t("mailp.aliases.manage.smtp")}
+            label={t("mailp.aliases.manage.smtp.label")}
             description={t("mailp.aliases.manage.smtp.description")}
             error={error}
           >

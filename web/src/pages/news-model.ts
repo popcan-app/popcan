@@ -1,11 +1,12 @@
 import type { NewsBlock, NewsItem, NewsTag } from "@popcan/ui"
 import type { LinkNewsItem } from "../api/api.gen"
+import type { MessageKey } from "../i18n"
 import { assetSrc } from "./link-model"
 
 export const NEWS_FILTERS = ["all", "unread", "release", "image", "tip", "product"] as const
 export type NewsFilter = (typeof NEWS_FILTERS)[number]
 
-export const NEWS_FILTER_LABELS: Record<NewsFilter, string> = {
+export const NEWS_FILTER_LABELS: Record<NewsFilter, MessageKey> = {
   all: "newsp.filter.all",
   unread: "newsp.filter.unread",
   release: "news.filter.releases",

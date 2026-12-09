@@ -16,7 +16,7 @@ import {
 import { Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
 import type { Condition, Device } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { type MessageKey, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import type { RuleProblems } from "./errors"
 import { ErrorNote } from "./parts"
@@ -38,7 +38,7 @@ export interface AppOption {
   label: string
 }
 
-export const whenKeys: Record<ConditionKind, string> = {
+export const whenKeys: Record<ConditionKind, MessageKey> = {
   app: "internet.routing.when.app",
   device: "internet.routing.when.device",
   domain: "internet.routing.when.domain",
@@ -46,7 +46,7 @@ export const whenKeys: Record<ConditionKind, string> = {
   time: "internet.routing.when.time",
 }
 
-const hintKeys: Partial<Record<ConditionKind, string>> = {
+const hintKeys: Partial<Record<ConditionKind, MessageKey>> = {
   app: "internetp.rule.hint.app",
   domain: "internetp.route.noSni",
   net: "internetp.rule.hint.net",

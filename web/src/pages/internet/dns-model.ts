@@ -1,5 +1,5 @@
 import type { Blocklist, DNSInput, DNSLogEntry, DNSSettings, DNSStats, Resolver } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { type MessageKey, t } from "../../i18n"
 import { clock, shortDate } from "../../lib/format"
 
 export const MAX_CUSTOM = 4
@@ -22,7 +22,7 @@ export function dnsInput(s: DNSSettings): Required<DNSInput> {
 
 export type TagTone = "primary" | "ok" | "warn" | "agent"
 
-const tagOf: Record<string, readonly [string, TagTone]> = {
+const tagOf: Record<string, readonly [MessageKey, TagTone]> = {
   fast: ["internet.dns.resolver.tag.fast", "primary"],
   "no-logs": ["internet.dns.resolver.tag.noLogs", "ok"],
   malware: ["internet.dns.resolver.tag.blocksMalware", "warn"],

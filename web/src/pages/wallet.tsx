@@ -54,7 +54,7 @@ import {
   type WalletItem,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { formText } from "../lib/form"
 import { useLocation } from "../lib/router"
@@ -91,7 +91,23 @@ import {
   type Ops,
 } from "./wallet-views"
 
-const SECTIONS: readonly { id: Kind; label: string; icon: LucideIcon }[] = [
+const confirmKeys: Partial<Record<ActName, MessageKey>> = {
+  cancel: "wallet.confirm.action.cancel",
+  cancelTrial: "wallet.confirm.action.cancelTrial",
+  checkout: "wallet.confirm.action.checkout",
+  extend: "wallet.confirm.action.extend",
+  redeem: "wallet.confirm.action.redeem",
+  return: "wallet.confirm.action.return",
+  stop: "wallet.confirm.action.stop",
+  topUp: "wallet.confirm.action.topUp",
+}
+
+function confirmVerb(action: ActName): string {
+  const key = confirmKeys[action]
+  return key ? t(key) : action
+}
+
+const SECTIONS: readonly { id: Kind; label: MessageKey; icon: LucideIcon }[] = [
   { id: "card", label: "wallet.nav.cards", icon: CreditCard },
   { id: "order", label: "wallet.nav.orders", icon: Box },
   { id: "ticket", label: "wallet.nav.tickets", icon: Ticket },
@@ -299,13 +315,13 @@ function Detail({
           <AlertDialogContent
             {...kitProps.alertDialogContent}
             title={t("wallet.confirm.title", {
-              action: t(`wallet.confirm.action.${confirm.action}`),
+              action: confirmVerb(confirm.action),
               item: confirm.it.title,
             })}
             description={t(confirmKind(confirm.action) === "money" ? "wallet.confirm.money" : "wallet.confirm.final", {
               ref: actionRefOf(confirm.it, confirm.action) ?? "?",
             })}
-            confirmLabel={t(`wallet.confirm.action.${confirm.action}`)}
+            confirmLabel={confirmVerb(confirm.action)}
             tone={confirmKind(confirm.action) === "money" ? "primary" : "danger"}
             onConfirm={() => {
               const c = confirm
@@ -344,7 +360,7 @@ function NewDialog({
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...kitProps.dialogContent} title={t("wallet.new.title")}>
+      <DialogContent {...kitProps.dialogContent} title={t("wallet.new.title.dialog")}>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
@@ -390,7 +406,7 @@ function NewDialog({
           <Field label={t("wallet.new.number")}>
             <Input name="number" maxLength={128} autoComplete="off" />
           </Field>
-          <Field label={t("wallet.new.format")}>
+          <Field label={t("wallet.new.format.label")}>
             <Select value={format} onValueChange={(v) => setFormat(v as typeof format)}>
               <SelectTrigger />
               <SelectContent>
@@ -400,7 +416,7 @@ function NewDialog({
               </SelectContent>
             </Select>
           </Field>
-          <Field label={t("wallet.new.secret")} description={t("wallet.new.secret.hint")}>
+          <Field label={t("wallet.new.secret.label")} description={t("wallet.new.secret.hint")}>
             <Input name="secret" type="password" maxLength={256} autoComplete="off" />
           </Field>
           <Field label={t("wallet.new.balance")} error={error}>
@@ -441,13 +457,14 @@ export default function WalletPage() {
   const counts = summary.data?.counts ?? {}
   const monthly = monthlyTotal(subs.data?.items ?? [])
   const cards = useMemo(() => (kind === "card" ? items.map(toLoyaltyCard) : []), [kind, items])
-  const label = t(SECTIONS.find((s) => s.id === kind)?.label ?? "")
+  const section = SECTIONS.find((s) => s.id === kind)
+  const label = section ? t(section.label) : ""
   const pick = (k: Kind, id?: string) => {
     setKind(k)
     setSelected(id)
   }
   const actions = (
-    <Button variant="agent" disabled title={t("wallet.page.findOffers.later")}>
+    <Button variant="agent" disabled title={t("wallet.page.findOffersLater")}>
       <Sparkles aria-hidden />
       {t("wallet.page.findOffers")}
     </Button>

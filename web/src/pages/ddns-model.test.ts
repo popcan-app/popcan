@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { DDNSStatus } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import pending from "../i18n/pending/ddns.json"
+import { has } from "../i18n"
 import { addressKey, certErrorKey, claimProblem, claimReady, ddnsSummary, panelAddress } from "./ddns-model"
 
 const base: DDNSStatus = {
@@ -17,8 +17,6 @@ const base: DDNSStatus = {
   listenFailed: false,
   certNotAfter: 1_900_000_000,
 }
-
-const has = (key: string) => key.replace(/^ddns\./, "") in pending
 
 test("the summary names the first thing in the way", () => {
   const cases: [Partial<DDNSStatus>, string][] = [
@@ -39,7 +37,7 @@ test("the summary names the first thing in the way", () => {
     [{ addresses: [{ address: "1.2.3.4", state: "withdrawn", reason: "unreachable" }] }, "ddns.status.withdrawn"],
   ]
   for (const [patch, want] of cases) {
-    const got = ddnsSummary({ ...base, ...patch }).key
+    const got: string = ddnsSummary({ ...base, ...patch }).key
     expect(got).toBe(want)
     expect(has(got)).toBe(true)
   }

@@ -23,7 +23,7 @@ import type {
   SkillsApproveRequest,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { has, t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 
 export const SLUG = /^[a-z][a-z0-9-]{0,39}$/
 
@@ -433,12 +433,33 @@ export function permissionsFor(
 
 const risky = new Set(["devices.control", "devices.shell", "sandbox", "mail.send", "sms.send"])
 
+export const needKeys: Readonly<Record<string, MessageKey>> = {
+  devices: "skillsp.need.devices",
+  "devices.control": "skillsp.need.devicesControl",
+  "devices.shell": "skillsp.need.devicesShell",
+  web: "skillsp.need.web",
+  net: "skillsp.need.net",
+  image: "skillsp.need.image",
+  db: "skillsp.need.db",
+  kv: "skillsp.need.kv",
+  artifacts: "skillsp.need.artifacts",
+  widgets: "skillsp.need.widgets",
+  notify: "skillsp.need.notify",
+  sandbox: "skillsp.need.sandbox",
+  keyboard: "skillsp.need.keyboard",
+  camera: "skillsp.need.camera",
+  mail: "skillsp.need.mail",
+  "mail.send": "skillsp.need.mailSend",
+  sms: "skillsp.need.sms",
+  "sms.send": "skillsp.need.smsSend",
+}
+
 function needItem(need: string): PermissionItem {
   const id = `need:${need}`
   if (need === "apps:*") return { id, label: t("skillsp.need.anyApp"), risky: true }
   if (need.startsWith("apps:")) return { id, label: t("skillsp.need.app", { app: need.slice(5) }) }
-  const key = `skillsp.need.${need}`
-  return { id, label: has(key) ? t(key) : need, risky: risky.has(need) }
+  const key = Object.hasOwn(needKeys, need) ? needKeys[need] : undefined
+  return { id, label: key ? t(key) : need, risky: risky.has(need) }
 }
 
 function hostItem(host: string): PermissionItem {

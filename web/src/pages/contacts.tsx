@@ -53,7 +53,7 @@ import {
   type ContactValue,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
@@ -476,7 +476,7 @@ function capabilities(levels: LevelOption<Level>[], notYet: LevelOption<Level>[]
   ]
 }
 
-const clientNames: Record<ClientKind, string> = {
+const clientNames: Record<ClientKind, MessageKey> = {
   agent: "inbox.contacts.access.client.builtIn.name",
   token: "contacts.access.client.token.name",
   task: "inbox.contacts.access.client.skills.name",

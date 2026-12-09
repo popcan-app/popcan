@@ -7,7 +7,7 @@ import type {
   SafetyView,
   TrafficToday,
 } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { type MessageKey, t } from "../../i18n"
 import { bytes } from "../../lib/format"
 
 export const DIRECT = "direct"
@@ -74,7 +74,7 @@ export function cardStatus(e: Pick<ExitView, "state" | "enabled" | "error">): Ca
   return "error"
 }
 
-const downKeys: Record<string, string> = {
+const downKeys: Record<string, MessageKey> = {
   handshake: "internetp.vpn.status.down",
   resolve: "internetp.vpn.status.resolve",
   bind: "internetp.vpn.status.bind",
@@ -206,7 +206,7 @@ export type Warning =
   | "blocklist-unavailable"
   | "exit-no-dns"
 
-const warningKeys: Record<Warning, string> = {
+const warningKeys: Record<Warning, MessageKey> = {
   "no-dns-steering": "internetp.warn.noDnsSteering",
   "routed-lookups-direct": "internetp.warn.routedLookupsDirect",
   "udp-blocked-for-routed": "internetp.warn.udpBlockedForRouted",
@@ -219,7 +219,7 @@ export function warningText(code: string): string {
   return key ? t(key) : t("internetp.warn.unknown", { code })
 }
 
-const errorKeys: Record<string, string> = {
+const errorKeys: Record<string, MessageKey> = {
   sidecar: "internetp.applyError.sidecar",
   egress: "internetp.applyError.egress",
   guard: "internetp.applyError.guard",

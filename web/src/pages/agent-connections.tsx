@@ -24,7 +24,8 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const problem = draftProblem(draft)
-  const bad = (field: typeof problem) => (touched && problem === field ? t(`agentp.conn.bad.${field}`) : undefined)
+  const bad = (field: typeof problem) =>
+    touched && field && problem === field ? t(`agentp.conn.bad.${field}`) : undefined
   const set = (key: keyof ConnectionDraft) => (e: { target: { value: string } }) =>
     setDraft({ ...draft, [key]: e.target.value })
   return (

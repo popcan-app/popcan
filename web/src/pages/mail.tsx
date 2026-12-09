@@ -132,7 +132,7 @@ function badgeOf(m: MailMessageSummary): ReactNode {
       {(m.lure || m.leak) && (
         <Tag size="sm" tone="danger">
           <TriangleExclamationPoint aria-hidden />
-          {m.lure ? t("mailp.lure") : t("mailp.leak")}
+          {m.lure ? t("mailp.lure.title") : t("mailp.leak")}
         </Tag>
       )}
       {m.code && (
@@ -308,7 +308,7 @@ function Reader({
           )}
         </div>
         {m.lure && (
-          <Callout tone="danger" icon={warnIcon} title={t("mailp.lure")}>
+          <Callout tone="danger" icon={warnIcon} title={t("mailp.lure.title")}>
             {t("mailp.lure.detail")}
           </Callout>
         )}

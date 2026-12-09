@@ -55,7 +55,7 @@ import {
   type ModelConnection,
   type Setting,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t, tIf, tOr } from "../i18n"
 import { clock, when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
@@ -475,7 +475,7 @@ function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
       .then(onSaved)
       .catch((err: unknown) => setError(errText(err)))
   }
-  const label = t(`agentp.setting.${s.key}`)
+  const label = tOr(`agentp.setting.${s.key}`, s.key)
   let control
   if (s.kind === "bool") {
     control = <Switch aria-label={label} checked={s.value === "true"} onCheckedChange={(v) => put(String(v))} />
@@ -486,7 +486,7 @@ function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
         <SelectContent>
           {(s.options ?? []).map((o) => (
             <SelectItem key={o} value={o}>
-              {t(`agentp.option.${o}`)}
+              {tOr(`agentp.option.${o}`, o)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -520,13 +520,13 @@ function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
     )
   }
   return (
-    <SettingsRow label={label} description={error ?? t(`agentp.settingHint.${s.key}`)}>
+    <SettingsRow label={label} description={error ?? tIf(`agentp.settingHint.${s.key}`)}>
       {control}
     </SettingsRow>
   )
 }
 
-const GROUPS: readonly { title: string; keys: readonly string[] }[] = [
+const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
   {
     title: "agentp.group.model",
     keys: ["agent.enabled", "agent.consent"],

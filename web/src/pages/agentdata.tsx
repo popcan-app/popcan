@@ -42,7 +42,7 @@ import {
   type Policy,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { bytes, dateTime } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -65,7 +65,7 @@ type View = "data" | "schema" | "sql"
 
 const MAX_OWNER_BYTES = 64 << 20
 const PAGE = 100
-const GROUPS: readonly { kind: Group; label: string }[] = [
+const GROUPS: readonly { kind: Group; label: MessageKey }[] = [
   { kind: "task", label: "agent.data.group.tasks" },
   { kind: "skill", label: "agent.data.group.skills" },
   { kind: "agent", label: "agent.data.group.memory" },
@@ -77,7 +77,7 @@ const tones: Record<Group, string> = {
   agent: "bg-primary-soft text-primary",
   upload: "bg-ok-soft text-ok",
 }
-const describe: Record<Group, string> = {
+const describe: Record<Group, MessageKey> = {
   task: "agent.data.owner.scriptTask",
   skill: "agent.data.owner.skill",
   agent: "agent.data.owner.memory",
@@ -559,7 +559,7 @@ export default function AgentDataPage() {
           </div>
           {importButton}
           <SegmentedControl
-            aria-label={t("agentdata.view")}
+            aria-label={t("agentdata.view.label")}
             value={view}
             onValueChange={(v) => setView(v === "schema" || v === "sql" ? v : "data")}
           >

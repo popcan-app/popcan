@@ -226,7 +226,7 @@ export default function Page() {
           <Button size="sm" variant="flat" onClick={() => setAnchor(today)}>
             {t("common.time.today")}
           </Button>
-          <IconButton label={t("calendar.next")} onClick={() => setAnchor(shiftAnchor(mode, anchor, 1))}>
+          <IconButton label={t("calendar.next.label")} onClick={() => setAnchor(shiftAnchor(mode, anchor, 1))}>
             <ChevronRight aria-hidden className="rtl:rotate-180" />
           </IconButton>
           <IconButton label={t("calendar.new.title")} onClick={() => setCreating({ day: null })}>

@@ -16,7 +16,7 @@ import {
 import { ChevronRight, Download, Eye, Globe, History, Shield } from "lucide-react"
 import { useState } from "react"
 import { auditList, cleanupPlan, cleanupRun, storageUsage, tokensList, type AuditEntry } from "../api/api.gen"
-import { t } from "../i18n"
+import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
 import { bytes, dateTime } from "../lib/format"
@@ -177,7 +177,7 @@ function StorageBar() {
         {...kitProps.spendBreakdown}
         items={parts.map((p) => ({
           id: p.id,
-          label: t(`settings.panel.storage.part.${p.id}`),
+          label: tOr(`settings.panel.storage.part.${p.id}`, p.id),
           value: p.bytes,
           tone: p.tone,
         }))}
@@ -190,7 +190,7 @@ function StorageBar() {
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <b className="text-2xl font-semibold tracking-tight tabular-nums">{bytes(total)}</b>
             <span className="min-w-0 text-sm text-muted-foreground tabular-nums">
-              {t("settings.panel.storage.disk", {
+              {t("settings.panel.storage.disk.usage", {
                 free: bytes(u.diskFree),
                 used: usedPercent(u.diskTotal, u.diskFree),
               })}
@@ -213,8 +213,8 @@ function Cleanup() {
       {...kitProps.storageCleanup}
       items={items.map((it) => ({
         id: it.id,
-        label: t(`settings.panel.cleanup.${it.id}.label`),
-        description: t(`settings.panel.cleanup.${it.id}.description`, {
+        label: tOr(`settings.panel.cleanup.${it.id}.label`, it.id),
+        description: tOr(`settings.panel.cleanup.${it.id}.description`, "", {
           count: it.count,
           days: it.days ?? 0,
           keep: it.keep ?? 0,

@@ -14,7 +14,7 @@ import {
 import { Info, RefreshCw, Server } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkHosting, linkRefresh, linkStatus } from "../api/api.gen"
-import { has, locale, t } from "../i18n"
+import { locale, t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
@@ -25,7 +25,7 @@ import { emptyReason, humanize, viewStatus } from "./link-model"
 const infoIcon = <Info />
 
 const text: HostingText = {
-  badge: (slug) => (has(`hostingp.badge.${slug}`) ? t(`hostingp.badge.${slug}`) : humanize(slug)),
+  badge: (slug) => tOr(`hostingp.badge.${slug}`, humanize(slug)),
   cpu: (count) => t("hostingp.plan.cpu", { count }),
   size: (size) => t("hostingp.plan.size", { size }),
   disk: (size, kind) => (kind ? t("hostingp.plan.disk", { size, kind }) : t("hostingp.plan.size", { size })),

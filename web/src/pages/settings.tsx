@@ -37,7 +37,7 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
 import { dateTime } from "../lib/format"
@@ -77,6 +77,20 @@ interface Category extends SettingsSectionItem {
   id: CategoryId
   keywords: string
   intro?: string
+}
+
+const doctorKeys: Readonly<Record<string, MessageKey>> = {
+  binder: "settings.panel.doctor.binder",
+  "dma-heap": "settings.panel.doctor.dmaHeap",
+  "cgroup-v2": "settings.panel.doctor.cgroupV2",
+  docker: "settings.panel.doctor.docker",
+  memory: "settings.panel.doctor.memory",
+  "nft-tproxy": "settings.panel.doctor.nftTproxy",
+}
+
+function doctorName(id: string): string {
+  const key = Object.hasOwn(doctorKeys, id) ? doctorKeys[id] : undefined
+  return key ? t(key) : id
 }
 
 function categories(): Category[] {
@@ -487,7 +501,7 @@ function About() {
             key={c.id}
             icon={<Stethoscope />}
             iconTone={c.status === "ok" ? "ok" : c.status === "warn" ? "warn" : "danger"}
-            label={t(`settings.panel.doctor.${c.id}`)}
+            label={doctorName(c.id)}
             description={c.detail}
           >
             <Tag size="sm" tone={c.status === "ok" ? "ok" : c.status === "warn" ? "warn" : "danger"}>

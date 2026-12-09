@@ -1,22 +1,23 @@
 import type { DDNSAddress, DDNSStatus } from "../api/api.gen"
 import { ApiError } from "../api/request"
+import type { MessageKey } from "../i18n"
 
 export const DDNS_DOMAIN = "cans.page"
 export const PROBE_PATH = "/.well-known/popcan/dns"
 
 const ERRORS = ["address", "document", "failed", "frozen", "refused", "replay", "unreachable"] as const
 const CERT_ERRORS = ["directory", "dns", "refused", "storage", "unreachable"] as const
-const REASONS = [
-  "budget",
-  "hold",
-  "lease-expired",
-  "misconfigured",
-  "mode",
-  "replaced",
-  "takedown",
-  "unreachable",
-  "wrong-answer",
-] as const
+const REASONS: Readonly<Record<string, MessageKey>> = {
+  budget: "ddns.address.reason.budget",
+  hold: "ddns.address.reason.hold",
+  "lease-expired": "ddns.address.reason.leaseExpired",
+  misconfigured: "ddns.address.reason.misconfigured",
+  mode: "ddns.address.reason.mode",
+  replaced: "ddns.address.reason.replaced",
+  takedown: "ddns.address.reason.takedown",
+  unreachable: "ddns.address.reason.unreachable",
+  "wrong-answer": "ddns.address.reason.wrongAnswer",
+}
 
 function known<T extends string>(list: readonly T[], v: string | undefined): T | undefined {
   return list.find((x) => x === v)
@@ -24,7 +25,7 @@ function known<T extends string>(list: readonly T[], v: string | undefined): T |
 
 export type Tone = "ok" | "wait" | "bad"
 
-export function ddnsSummary(s: DDNSStatus): { key: string; tone: Tone } {
+export function ddnsSummary(s: DDNSStatus): { key: MessageKey; tone: Tone } {
   if (!s.on) return { key: "ddns.status.off", tone: "wait" }
   if (!s.identity) return { key: "ddns.status.needsId", tone: "bad" }
   if (s.lastError === "busy") return { key: "ddns.status.busy", tone: "wait" }
@@ -40,14 +41,14 @@ export function ddnsSummary(s: DDNSStatus): { key: string; tone: Tone } {
   return { key: "ddns.status.checking", tone: "wait" }
 }
 
-export function addressKey(a: DDNSAddress): string {
-  const reason = known(REASONS, a.reason)
-  if (reason) return `ddns.address.reason.${reason}`
+export function addressKey(a: DDNSAddress): MessageKey {
+  const reason = a.reason && Object.hasOwn(REASONS, a.reason) ? REASONS[a.reason] : undefined
+  if (reason) return reason
   if (a.state === "published") return "ddns.address.published"
   return a.state === "withdrawn" ? "ddns.address.withdrawn" : "ddns.address.checking"
 }
 
-export function certErrorKey(code: string | undefined): string | undefined {
+export function certErrorKey(code: string | undefined): MessageKey | undefined {
   return code ? `ddns.cert.error.${known(CERT_ERRORS, code) ?? "refused"}` : undefined
 }
 

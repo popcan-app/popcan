@@ -22,6 +22,7 @@ import {
   mergeFiles,
   newFileError,
   newFilePath,
+  needKeys,
   outputOf,
   permissionsFor,
   permissionsOf,
@@ -419,7 +420,7 @@ test("every need the server knows has a readable label", async () => {
   const list = /var Needs = \[\]string\{([^}]*)\}/.exec(go)?.[1] ?? ""
   const needs = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "")
   expect(needs.length).toBeGreaterThan(10)
-  expect(needs.filter((n) => !has(`skillsp.need.${n}`))).toEqual([])
+  expect(needs.filter((n) => !Object.hasOwn(needKeys, n))).toEqual([])
   const p = permissionsOf(
     { added: ["sms.send", "apps:*", "apps:com.example.a", "odd"], removed: ["kv"], unchanged: [] },
     { added: ["*.example.com"], removed: [], unchanged: ["api.example.com"] },

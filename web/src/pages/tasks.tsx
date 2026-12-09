@@ -66,6 +66,7 @@ import { money, tokens } from "./usage-model"
 import {
   budgetOf,
   describeSchedule,
+  eventLabel,
   parseParams,
   runOfChat,
   runOfSkill,
@@ -85,7 +86,7 @@ const defaultSchedule: Schedule = { kind: "daily", at: 9 * 60 }
 const browserOffset = -new Date().getTimezoneOffset()
 
 function scheduleEvents(): ScheduleEvent[] {
-  return EVENTS.map((id) => ({ id, label: t(`tasks.event.${id}`) }))
+  return EVENTS.map((id) => ({ id, label: eventLabel(id) }))
 }
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))

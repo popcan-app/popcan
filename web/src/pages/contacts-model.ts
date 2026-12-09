@@ -6,6 +6,7 @@ import type {
   ContactSyncDevice,
   ContactVisibilityInput,
 } from "../api/api.gen"
+import type { MessageKey } from "../i18n"
 
 export type Tab = "people" | "calls" | "access"
 export type CallFilter = "all" | "missed" | "agent" | "blocked"
@@ -25,29 +26,29 @@ export function clientSettable(k: string): k is "token" {
   return k === "token"
 }
 
-const phoneLabels = new Set([
-  "mobile",
-  "home",
-  "work",
-  "fax",
-  "pager",
-  "main",
-  "other",
-  "work_mobile",
-  "work_pager",
-  "callback",
-  "car",
-  "company_main",
-  "isdn",
-  "radio",
-  "telex",
-  "tty_tdd",
-  "assistant",
-  "mms",
-])
+const phoneLabels: Readonly<Record<string, MessageKey>> = {
+  mobile: "contacts.label.mobile",
+  home: "contacts.label.home",
+  work: "contacts.label.work",
+  fax: "contacts.label.fax",
+  pager: "contacts.label.pager",
+  main: "contacts.label.main",
+  other: "contacts.label.other",
+  work_mobile: "contacts.label.workMobile",
+  work_pager: "contacts.label.workPager",
+  callback: "contacts.label.callback",
+  car: "contacts.label.car",
+  company_main: "contacts.label.companyMain",
+  isdn: "contacts.label.isdn",
+  radio: "contacts.label.radio",
+  telex: "contacts.label.telex",
+  tty_tdd: "contacts.label.ttyTdd",
+  assistant: "contacts.label.assistant",
+  mms: "contacts.label.mms",
+}
 
-export function phoneLabelKey(label: string): string | undefined {
-  return phoneLabels.has(label) ? `contacts.label.${label}` : undefined
+export function phoneLabelKey(label: string): MessageKey | undefined {
+  return Object.hasOwn(phoneLabels, label) ? phoneLabels[label] : undefined
 }
 
 export function callsBlocked(phones: readonly { value: string }[]): boolean {

@@ -1,19 +1,20 @@
 import type { Device, Self, Server, ServerDevices } from "../api/api.gen"
 import { ApiError } from "../api/request"
+import type { MessageKey } from "../i18n"
 
 const REASONS = ["busy", "declined", "expired", "relay", "timeout", "unreachable"] as const
 
-export function failureKey(reason: string | undefined): string {
+export function failureKey(reason: string | undefined): MessageKey {
   return `nodes.join.error.${REASONS.find((r) => r === reason) ?? "failed"}`
 }
 
-export function startProblemKey(e: unknown): string {
+export function startProblemKey(e: unknown): MessageKey {
   if (e instanceof ApiError && e.status === 422) return "nodes.join.error.token"
   if (e instanceof ApiError && e.status === 429) return "nodes.join.error.many"
   return "nodes.join.error.failed"
 }
 
-export function relayKey(linkOn: boolean, ddns: boolean, state: Self["relay"] | undefined): string {
+export function relayKey(linkOn: boolean, ddns: boolean, state: Self["relay"] | undefined): MessageKey {
   if (!linkOn) return "nodes.relay.linkOff"
   if (state === "starting") return "nodes.relay.starting"
   if (state !== "on") return "nodes.relay.off"
