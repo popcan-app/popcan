@@ -29,7 +29,7 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 ## 9. Agent platform
 
 - **Type checking skills on save.** Skills are checked by describing them, not by the TypeScript compiler. Recommended: run `tsgo --noEmit` against `skills-types` in a background job after each save and show its errors as problems, without blocking the save.
-- **Draft branches for skills.** Every save goes to one branch and makes the skill pending. Recommended: keep that until two people edit skills. (The remote mirror asked about here is answered: a push-only SSH mirror, DECISIONS 67.)
+- **Draft branches for skills.** Every save goes to one branch and makes the skill pending. Recommended: keep that until two people edit skills. (The remote mirror asked about here is answered: a push-only SSH mirror, DECISIONS 69.)
 - **Other model providers.** Model connections are Anthropic only. Recommended: add an OpenAI-compatible provider on the same `agent.Provider` interface when a local model is wanted, and keep consent required for any non-local base URL.
 - **Agent page strings.** `web/src/i18n/pending/{agentp,agentdata,skillsp,tasks,usage}.json` hold the new strings. Recommended: move them into translations, folding `agentp` into `agent` and `skillsp` into `skills`.
 - **Two widget layouts.** Agent widgets keep their own size, tone and order (`widgets-layout`), while the Overview orders them with the home layout. Recommended: drop `widgets-layout` once the Overview page edits agent widgets through `home-layout-put`.
@@ -39,7 +39,7 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 
 ## 10. Device API client and the host network
 
-- **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is public under Apache-2.0, so CI fetches the module without a token or `GOPRIVATE`. Recommended: replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
+- **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is public, so CI fetches the module without a token or `GOPRIVATE`. Recommended: replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
 - **Host addresses apps must not reach.** `net.isolation.set` also takes `subnets`: the Docker host's other addresses and the owner's LAN, where the panel and other devices' published ports listen. Popcan sets only the sidecar port today. Recommended: a panel setting listing those subnets (prefilled from the host's interfaces by `popcan doctor`), sent with the port on every connection.
 
 ## 15. Support page figures and achievement levels

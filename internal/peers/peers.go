@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -139,6 +140,8 @@ func New(ctx context.Context, q *db.Queries, opt Options) (*Service, error) {
 }
 
 func (s *Service) PublicKey() ed25519.PublicKey { return s.key.Public().(ed25519.PublicKey) }
+
+func (s *Service) EndpointKey() ed25519.PrivateKey { return slices.Clone(s.key) }
 
 func (s *Service) Sign(msg []byte) []byte { return ed25519.Sign(s.key, msg) }
 

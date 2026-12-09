@@ -65,6 +65,8 @@ type CACert struct {
 	Source string `json:"source"`
 }
 
+const MaxNetApps = 500
+
 var (
 	packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 	routeID     = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
@@ -91,7 +93,7 @@ func (c *Client) NetRoutesSet(ctx context.Context, routes []Route, mitm *Mitm) (
 }
 
 func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState, error) {
-	if len(apps) > 1024 {
+	if len(apps) > MaxNetApps {
 		return NetState{}, ErrInvalid
 	}
 	for _, a := range apps {

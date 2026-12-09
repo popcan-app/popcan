@@ -16,6 +16,15 @@ type State struct {
 	Blocklists []BlocklistRef `json:"blocklists"`
 }
 
+const (
+	PartTCP      = "tcp"
+	PartDNS      = "dns"
+	PartRouteDNS = "dns-route"
+	PartMitm     = "mitm"
+)
+
+var ListenerParts = []string{PartTCP, PartRouteDNS, PartDNS, PartMitm}
+
 type Applied struct {
 	Generation uint64 `json:"generation"`
 }

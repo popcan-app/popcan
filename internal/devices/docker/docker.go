@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/sidecar"
 )
 
 const (
@@ -242,8 +243,8 @@ func (p *Provider) sidecarConfig(c Config, image string, m meta) containerConfig
 	hc.SecurityOpt = []string{"no-new-privileges"}
 	hc.ReadonlyRootfs = true
 	hc.Tmpfs = map[string]string{"/tmp": "rw,noexec,nosuid,size=16m"}
-	hc.PidsLimit = 64
-	hc.Memory = 128 << 20
+	hc.PidsLimit = sidecar.ContainerPids
+	hc.Memory = sidecar.ContainerMemory
 	hc.MemorySwap = hc.Memory
 	hc.Mounts = []mount{{Type: "volume", Source: runVolume(m.ID), Target: "/run/popcan"}}
 	hc.RestartPolicy.Name = "no"
@@ -392,7 +393,7 @@ func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error
 		}
 	}
 	if c.Self != "" {
-		_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)
+		_ = p.joinSelf(ctx, c, e)
 	}
 	return nil
 }
@@ -670,6 +671,12 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	s, err := p.inspect(ctx, e, sidecarName(id))
 	if err != nil {
 		return err
+	}
+	if s.HostConfig.Memory != sidecar.ContainerMemory || s.HostConfig.PidsLimit != sidecar.ContainerPids {
+		body := map[string]int64{"Memory": sidecar.ContainerMemory, "MemorySwap": sidecar.ContainerMemory, "PidsLimit": sidecar.ContainerPids}
+		if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(sidecarName(id))+"/update", nil, body, nil); err != nil {
+			c.Log.Warn("sidecar limits not updated", "device", id)
+		}
 	}
 	if s.State.Running {
 		return mapErr(e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(sidecarName(id))+"/restart", url.Values{"t": {"2"}}, nil, nil))

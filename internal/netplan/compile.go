@@ -115,9 +115,10 @@ func Compile(in Input) (Plan, error) {
 	if ix.MayLeaveDirect(nil) || len(pending(&s)) > 0 {
 		p.Default = RouteID
 	}
-	if !in.Features.Windows {
-		p.MitmWindows = []MitmWindow{}
-	}
+	mapped := s.packages()
+	p.MitmWindows = slices.DeleteFunc(p.MitmWindows, func(w MitmWindow) bool {
+		return !in.Features.Windows || !slices.ContainsFunc(w.Packages, func(pkg string) bool { return mapped[pkg] })
+	})
 	if in.Features.DNSSteering && in.Features.KernelDNS {
 		p.DNS = &deviceapi.NetDNS{Port: PortDNS, All: in.DNSAll}
 	}
@@ -137,10 +138,7 @@ func Compile(in Input) (Plan, error) {
 			}
 		}
 		mitm := mode != traffic.Never
-		c := deviceapi.NetAppChoice{Package: u.Packages[0], Route: &route, Mitm: &mitm}
-		if len(u.Packages) > 1 {
-			c.UID = u.UID
-		}
+		c := deviceapi.NetAppChoice{Package: u.Packages[0], UID: u.UID, Route: &route, Mitm: &mitm}
 		if mitm && in.Features.Windows {
 			d := "always"
 			if mode == traffic.Task {
@@ -153,13 +151,46 @@ func Compile(in Input) (Plan, error) {
 	return p, nil
 }
 
-func pending(s *Sidecar) []string {
-	mapped := map[string]bool{}
+func (s *Sidecar) packages() map[string]bool {
+	out := map[string]bool{}
 	for _, u := range s.UIDs {
 		for _, p := range u.Packages {
-			mapped[p] = true
+			out[p] = true
 		}
 	}
+	return out
+}
+
+func (s *Sidecar) ExitsWithoutDNS() []string {
+	if slices.ContainsFunc(slices.Concat(s.DNS.Upstreams, s.DNS.Fallback), func(u Upstream) bool { return u.Protocol == "plain" || u.Protocol == "dot" }) {
+		return []string{}
+	}
+	used := map[string]bool{s.Rules.Default: true}
+	for _, a := range s.Apps {
+		used[a.Exit] = true
+	}
+	for _, r := range s.Rules.Rules {
+		other := slices.ContainsFunc(r.Conditions, func(c routing.Condition) bool { return c.Kind == "device" && c.Value != s.Device })
+		if r.Enabled && !other {
+			used[r.Exit] = true
+		}
+	}
+	if s.DNS.VPNDNS {
+		for _, e := range s.DNS.ExitDNS {
+			delete(used, e.Exit)
+		}
+	}
+	out := []string{}
+	for _, e := range s.Exits {
+		if used[e] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func pending(s *Sidecar) []string {
+	mapped := s.packages()
 	out := []string{}
 	for _, a := range s.Apps {
 		if a.Exit != routing.ExitDirect && !mapped[a.Package] {

@@ -30,7 +30,7 @@ type ApplyStatus struct {
 	Applied    uint64    `json:"applied"`
 	Error      string    `json:"error"`
 	Features   []string  `json:"features"`
-	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed"`
+	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns"`
 	AppliedAt  time.Time `json:"appliedAt"`
 }
 

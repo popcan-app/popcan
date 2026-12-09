@@ -6,12 +6,17 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/blocklist"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -47,8 +52,8 @@ func TestNetApplyWiringSetsTheGuard(t *testing.T) {
 	}
 	defer a.Close()
 	o := a.netApplyOptions(a.Network, &Egress{Addr: fixedAddr(netip.MustParseAddr("192.0.2.1"))})
-	if o.Guard == nil || o.Egress == nil || o.Blocklists == nil {
-		t.Fatal("wiring without a guard source")
+	if o.Guard == nil || o.Egress == nil || o.Blocklists == nil || o.Sidecar == nil {
+		t.Fatal("wiring without a guard source or a sidecar")
 	}
 }
 
@@ -76,4 +81,44 @@ func TestSavedListsCheckTheHash(t *testing.T) {
 	if _, err := s.Open(context.Background(), netplan.BlocklistRef{ID: "adult", SHA256: l.SHA256}); err == nil {
 		t.Fatal("missing list served")
 	}
+}
+
+func TestBuiltServerAppliesThePlan(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
+	db := filepath.Join(cfg.DataDir, "popcan.db")
+	a, err := Build(ctx, cfg, db, store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.Settings.Set(ctx, "devices.provider", "fake")
+	a.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	var rec network.NetRecord
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if rec, err = a.Network.PeekRecord(ctx, d.ID); err == nil && rec.Applied > 0 && rec.Error == "" {
+			c, err := a.Fleet.NetClient(ctx, d.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st, err := c.NetState(ctx); err != nil || st.Generation < rec.Applied {
+				t.Fatal(st.Generation, rec.Applied, err)
+			}
+			return
+		}
+	}
+	t.Fatal("the plan never reached the sidecar", rec.Applied, rec.Error, err)
 }

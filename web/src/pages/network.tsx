@@ -13,7 +13,7 @@ import {
   type DNSSettings,
   type RulesInput,
   type RulesView,
-  type Safety,
+  type SafetyView,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { navigate } from "../lib/router"
@@ -61,7 +61,7 @@ export default function Page({ match }: RouteProps) {
   const resolversQ = useQuery("net:resolvers", () => netResolvers())
   const exitsQ = useQuery("net:exits", () => netExits(), 15_000)
   const rulesQ = useSaved<RulesView>("net:rules", () => netRulesGet(), everyMinute)
-  const safetyQ = useSaved<Safety>("net:safety", () => netSafetyGet(), everyMinute)
+  const safetyQ = useSaved<SafetyView>("net:safety", () => netSafetyGet(), everyMinute)
   const dns = dnsQ.data
   const rules = rulesQ.data
   const [error, setError] = useState<string>()
@@ -81,10 +81,13 @@ export default function Page({ match }: RouteProps) {
       apply: (cur) => ({ ...cur, allow: addAllow(cur.allow, domain) }),
       send: () => netDnsAllow({ domain }),
     })
-  const saveSafety = (patch: Partial<Safety>) => {
+  const saveSafety = (patch: Partial<SafetyView>) => {
     setError(undefined)
     safetyQ
-      .save({ apply: (cur) => ({ ...cur, ...patch }), send: (next) => netSafetyPut(next).then(() => next) })
+      .save({
+        apply: (cur) => ({ ...cur, ...patch }),
+        send: ({ killSwitch, vpnDns, reconnect }) => netSafetyPut({ killSwitch, vpnDns, reconnect }),
+      })
       .catch((e: unknown) => setError(errText(e)))
   }
   const saveRules = async (next: RulesInput) => {

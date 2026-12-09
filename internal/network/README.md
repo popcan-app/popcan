@@ -9,6 +9,9 @@ Keeps the traffic state of every device: its CA (created on first use, stored in
 - DNS settings (`network_config` `dns`), the "filter system lookups too" switch (`dnsAll`), `AllowDomain` (idempotent,
   at most 500 entries), safety (`reconnect` only 0, 5, 10 or 30 seconds) and the block lists' state (`blocklists`:
   hash, domain count, last error; `RecordBlocklist` and `BlocklistFailed` are for the daily fetch).
+- DNS and safety have a version (`dnsVersion`, `safetyVersion`) that every change, `AllowDomain` included, increments.
+  `SetDNSSettings` and `SetSafety` take the version the change was made from and answer `ErrStale` when it moved; `nil`
+  skips the check. `DNSView` and `SafetyView` read value and version together.
 - Rules with a version (`rulesVersion`): `SetRules(rules, version)` answers `ErrStale` unless `version` equals the
   stored one and then increments it; invalid rules are refused as `*InvalidRules` with field paths such as
   `body.rules[2].conditions[0].value` before anything is stored. `Rules` adds `problems` (rules or the default pointing

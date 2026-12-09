@@ -15,4 +15,8 @@ To reach the panel from anywhere at a name under `cans.page` with its own certif
 
 Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` with `POPCAN_DATA=./data`.
 
-Licensed under the [Apache License 2.0](LICENSE); third-party notices are in [NOTICE](NOTICE).
+## Licence
+
+Popcan is source available under the [PolyForm Shield License 1.0.0](LICENSE). You may use it for free, at home and at work, change it and share it, but not to provide a product that competes with Popcan, even a free one. The licence text governs. Versions published under Apache-2.0 before 2026-12-09 stay available under it.
+
+Third-party parts keep their own licences; their notices are in [NOTICE](NOTICE). Contributions from outside need the agreement in [CLA.md](CLA.md); [CONTRIBUTING.md](CONTRIBUTING.md) says how.

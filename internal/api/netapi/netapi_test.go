@@ -145,6 +145,36 @@ func TestDNS(t *testing.T) {
 	}
 }
 
+func TestDNSAndSafetyVersions(t *testing.T) {
+	e, _ := setup(t, false)
+	for _, r := range []struct{ path, body string }{
+		{"/api/v1/network/dns", `"resolver":"quad9","custom":[],"protocol":"doh","fallback":true,"blocks":{"ads":true,"malware":true,"adult":false},"allow":[],"devices":{},"all":true}`},
+		{"/api/v1/network/safety", `"killSwitch":false,"vpnDns":true,"reconnect":30}`},
+	} {
+		if _, b := e.Do(http.MethodGet, r.path, ""); !strings.Contains(b, `"version":0`) {
+			t.Fatal(b)
+		}
+		if c, b := e.Do(http.MethodPut, r.path, `{"version":0,`+r.body); c != 200 || !strings.Contains(b, `"version":1`) {
+			t.Fatal(c, b)
+		}
+		if c, b := e.Do(http.MethodPut, r.path, `{"version":0,`+r.body); c != 409 || !strings.Contains(b, "stale") {
+			t.Fatal("stale version accepted", c, b)
+		}
+		if c, b := e.Do(http.MethodPut, r.path, `{`+r.body); c != 200 || !strings.Contains(b, `"version":2`) {
+			t.Fatal("change without a version", c, b)
+		}
+	}
+	if _, b := e.Do(http.MethodPost, "/api/v1/network/dns/allow", `{"domain":"ok.example.com"}`); !strings.Contains(b, `"version":3`) || !strings.Contains(b, `"all":true`) {
+		t.Fatal(b)
+	}
+	if _, b := e.Do(http.MethodPost, "/api/v1/network/dns/allow", `{"domain":"ok.example.com"}`); !strings.Contains(b, `"version":3`) {
+		t.Fatal("repeated allow moved the version", b)
+	}
+	if _, b := e.Do(http.MethodGet, "/api/v1/network/dns", ""); !strings.Contains(b, `"version":3`) || !strings.Contains(b, "ok.example.com") {
+		t.Fatal(b)
+	}
+}
+
 func TestRules(t *testing.T) {
 	e, _ := setup(t, false)
 	c, ex := importExit(t, e, "Home router", key)
@@ -250,7 +280,7 @@ func TestExits(t *testing.T) {
 	if c, _ := e.Do(http.MethodPut, "/api/v1/network/safety", `{"killSwitch":false,"vpnDns":true,"reconnect":7}`); c != 422 {
 		t.Fatal("reconnect 7 accepted")
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/network/safety", `{"killSwitch":false,"vpnDns":true,"reconnect":30}`); c != 204 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/network/safety", `{"killSwitch":false,"vpnDns":true,"reconnect":30}`); c != 200 {
 		t.Fatal("safety")
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/network/exits", `{"name":"x","config":"junk"}`); c != 422 {

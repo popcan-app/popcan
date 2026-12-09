@@ -37,6 +37,7 @@ const settings: DNSSettings = {
   lists: [{ id: "ads", enabled: true, domains: 10, updatedAt: "2026-12-05T04:00:00Z" }],
   protocol: "doh",
   resolver: "adguard",
+  version: 0,
 }
 
 describe("settings", () => {

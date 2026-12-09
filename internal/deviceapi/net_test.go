@@ -33,11 +33,11 @@ func TestNetAgainstFake(t *testing.T) {
 		t.Fatal(ns, err)
 	}
 	on, win := true, "window"
-	ns, err = c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.example.shop", Mitm: &on, Decrypt: &win}})
+	ns, err = c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "com.example.notes", Mitm: &on, Decrypt: &win}})
 	if err != nil || len(ns.Apps) != 1 || ns.Apps[0].Decrypting {
 		t.Fatal(ns, err)
 	}
-	if err := c.NetMitmWindow(ctx, []string{"com.example.shop"}, 60_000); err != nil {
+	if err := c.NetMitmWindow(ctx, []string{"com.example.notes"}, 60_000); err != nil {
 		t.Fatal(err)
 	}
 	o, err := c.NetOwner(ctx, netip.MustParseAddrPort("10.0.0.2:40000"), netip.MustParseAddrPort("203.0.113.7:443"))
@@ -48,12 +48,15 @@ func TestNetAgainstFake(t *testing.T) {
 	if err != nil || ns.DNS == nil || ns.DNS.Port != 7402 || !ns.DNS.All {
 		t.Fatal(ns, err)
 	}
-	if ns, err = c.NetDNSSet(ctx, 0, false); err != nil || ns.DNS != nil {
-		t.Fatal(ns, err)
-	}
 	dns := true
 	if ns, err = c.NetAppsSet(ctx, []deviceapi.NetAppChoice{{Package: "org.chromium.chrome", DNS: &dns}}); err != nil || !slices.ContainsFunc(ns.Apps, func(a deviceapi.NetApp) bool { return a.Package == "org.chromium.chrome" && a.DNS }) {
 		t.Fatal(ns, err)
+	}
+	if ns, err = c.NetDNSSet(ctx, 0, false); err != nil || ns.DNS != nil {
+		t.Fatal(ns, err)
+	}
+	if _, err := c.NetAppsSet(ctx, make([]deviceapi.NetAppChoice, 501)); !errors.Is(err, deviceapi.ErrInvalid) {
+		t.Fatal("more choices than the device takes", err)
 	}
 	v, err := c.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: "com.example.chat", Mode: "some", Groups: []string{"Family"}})
 	if err != nil || v.Mode != "some" {

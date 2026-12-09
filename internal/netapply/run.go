@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
@@ -173,7 +174,7 @@ func (a *Applier) watch(ctx context.Context, id string) {
 				a.UIDs(id, ev.Data)
 			case deviceapi.EventNetChanged:
 				a.Available(id, ev.Data)
-			case deviceapi.EventDeviceReady:
+			case deviceapi.EventDeviceReady, fleet.EventReconnected:
 				a.Connected(id)
 			case deviceapi.EventNetHelper:
 				if up, err := deviceapi.DecodeNetHelper(ev.Data); err == nil && up {
@@ -193,11 +194,11 @@ func (a *Applier) events(ctx context.Context, id string) {
 	}
 	wait := time.Second
 	for ctx.Err() == nil {
-		c, err := a.o.Sidecar(ctx, id)
-		if err == nil {
+		if c, err := a.sidecar(ctx, id); err == nil {
 			a.PollOne(ctx, id)
-			err = c.NetEvents(ctx, func(ev traffic.Event) { a.Ingest(id, ev) })
-			if err == nil {
+			opened := a.o.Now()
+			_ = c.NetEvents(ctx, func(ev traffic.Event) { a.Ingest(id, ev) })
+			if a.o.Now().Sub(opened) >= RetryMax {
 				wait = time.Second
 			}
 		}
@@ -228,12 +229,27 @@ func (a *Applier) poll(ctx context.Context) {
 		return
 	}
 	for _, id := range a.connectedIDs() {
-		a.PollOne(ctx, id)
+		d := a.dev(id)
+		d.dmu.Lock()
+		busy := d.polling
+		d.polling = true
+		d.dmu.Unlock()
+		if busy {
+			continue
+		}
+		go func() {
+			defer func() {
+				d.dmu.Lock()
+				d.polling = false
+				d.dmu.Unlock()
+			}()
+			a.PollOne(ctx, id)
+		}()
 	}
 }
 
 func (a *Applier) PollOne(ctx context.Context, id string) {
-	c, err := a.o.Sidecar(ctx, id)
+	c, err := a.sidecar(ctx, id)
 	if err != nil {
 		return
 	}

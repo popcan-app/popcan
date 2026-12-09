@@ -115,6 +115,56 @@ func TestUplinkJoinsOlderDevicesAndSingleNetworkMode(t *testing.T) {
 	}
 }
 
+func TestStartRaisesOlderSidecarLimits(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dold", Name: "Old", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	hc := &f.containers["popcan-dold-sidecar"].Config.HostConfig
+	if hc.Memory != 256<<20 || hc.PidsLimit != 256 {
+		t.Fatal("limits of a new sidecar", hc.Memory, hc.PidsLimit)
+	}
+	hc.Memory, hc.MemorySwap, hc.PidsLimit = 128<<20, 128<<20, 64
+	if err := p.Start(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	if hc.Memory != 256<<20 || hc.MemorySwap != 256<<20 || hc.PidsLimit != 256 {
+		t.Fatal("limits after the start", hc.Memory, hc.MemorySwap, hc.PidsLimit)
+	}
+}
+
+func TestStartRevivesOnlyTheSidecar(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dhalf", Name: "Half", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Start(ctx, "dhalf"); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.containers["popcan-dhalf-sidecar"].Status = "exited"
+	f.requests = nil
+	f.mu.Unlock()
+	if d, err := p.Get(ctx, "dhalf"); err != nil || d.State != devices.Starting {
+		t.Fatal(d.State, err)
+	}
+	if err := p.Start(ctx, "dhalf"); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := p.Get(ctx, "dhalf"); d.State != devices.Running {
+		t.Fatal(d.State)
+	}
+	if slices.ContainsFunc(f.requests, func(r string) bool {
+		return strings.HasSuffix(r, "popcan-dhalf/stop") || strings.HasSuffix(r, "popcan-dhalf/restart")
+	}) {
+		t.Fatal("android was restarted", f.requests)
+	}
+}
+
 func labelsOf(c *fakeContainer) []string {
 	out := []string{}
 	for k, v := range c.Config.Labels {

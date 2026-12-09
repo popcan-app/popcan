@@ -26,7 +26,7 @@ type Forgotten struct {
 }
 
 func Licences(read func() (*debug.BuildInfo, bool)) AdminLicences {
-	out := AdminLicences{License: "Apache-2.0", Modules: []AdminModule{}}
+	out := AdminLicences{License: "PolyForm Shield License 1.0.0", Modules: []AdminModule{}}
 	bi, ok := read()
 	if !ok {
 		return out

@@ -173,7 +173,7 @@ func (p *Provider) Start(_ context.Context, id string) error {
 	}
 	d.dev = deviceapitest.New(d.data)
 	dev := d.dev
-	sc := &sidecar.Server{Token: d.token, Dialer: sidecar.DialerFunc(func(_ context.Context, s sidecar.Socket) (net.Conn, error) {
+	sc := &sidecar.Server{Token: d.token, Net: &plane{}, Dialer: sidecar.DialerFunc(func(_ context.Context, s sidecar.Socket) (net.Conn, error) {
 		switch s {
 		case sidecar.SocketDevice:
 			return dev.Pipe(), nil

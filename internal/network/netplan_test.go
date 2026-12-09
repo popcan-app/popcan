@@ -206,7 +206,7 @@ func TestDuplicateKeys(t *testing.T) {
 	if strings.Contains(specs[0].String(), testKey) {
 		t.Fatal("spec printed its key")
 	}
-	if err := s.SetSafety(ctx, routing.Safety{Reconnect: 7}); err == nil {
+	if _, err := s.SetSafety(ctx, routing.Safety{Reconnect: 7}, nil); err == nil {
 		t.Fatal("reconnect 7")
 	}
 }

@@ -11,3 +11,4 @@ storybook-static/
 AGENTS.local.md
 CLAUDE.local.md
 .DS_Store
+target/

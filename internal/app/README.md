@@ -4,7 +4,7 @@ The composition root of `popcan server`: opens the store, builds every service, 
 
 On the first start with no owner, `EnsureSetupLink` writes a one-time setup link to the console (stdout, never the log, SEC-3).
 
-popcan.app: the link service gets the pinned root key (`link.RootKey()`) and a `link.Keeper` over the Stash as its identity. Its refresh loop starts in `Serve`, not in `Build`, so `popcan openapi`, `setup-link`, `recover-link` and tests that build the app never contact popcan.app.
+popcan.app: the link service gets the pinned root key (`link.RootKey()`) and a `link.Keeper` over the Stash as its identity. Its refresh loop starts in `Serve`, not in `Build`, so `popcan openapi`, `setup-link`, `recover-link` and tests that build the app never contact popcan.app. `wireRelay` builds `link/iroh` on the endpoint key of `peers`; it too runs only from `Serve`, and joins do not use it yet.
 
 DDNS: `wireDDNS` builds `internal/ddns` from the `link.ddns*` settings and kicks it when one changes; its loop starts in `Serve` too, and `Handler` answers the probe path.
 

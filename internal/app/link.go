@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/peersapi"
+	"github.com/popcan-app/popcan/internal/link/iroh"
 	"github.com/popcan-app/popcan/internal/peers"
 )
 
@@ -36,6 +39,30 @@ func (a *App) wireLink(ctx context.Context) error {
 		}
 	}()
 	a.closers = append(a.closers, func() error { close(stop); return p.Close() })
+	return nil
+}
+
+func (a *App) wireRelay() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	l, err := iroh.New(iroh.Options{
+		Dir:    filepath.Join(a.Config.DataDir, "link"),
+		Binary: filepath.Join(filepath.Dir(exe), "popcan-link"),
+		Key:    a.Peers.EndpointKey(),
+		Portal: a.Surfaces.Link,
+		Log:    a.Log,
+	})
+	if err != nil {
+		return err
+	}
+	a.Iroh = l
+	a.Settings.Subscribe(func(key, _ string) {
+		if key == "link.enabled" || key == "link.relay" {
+			a.Surfaces.Link.Kick()
+		}
+	})
 	return nil
 }
 

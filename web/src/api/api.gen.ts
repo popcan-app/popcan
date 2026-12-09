@@ -113,7 +113,7 @@ export type ApplyStatus = {
   error: string
   features: string[]
   generation: number
-  /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed */
+  /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns */
   warnings: string[]
 }
 
@@ -662,6 +662,8 @@ export type DNSInput = {
   fallback: boolean
   protocol: "plain" | "doh" | "dot"
   resolver: string
+  /** The version this change was made from; 409 stale when it moved. Left out, the change always wins */
+  version?: number
 }
 
 export type DNSLogEntry = {
@@ -684,6 +686,7 @@ export type DNSSettings = {
   lists: Blocklist[]
   protocol: "plain" | "doh" | "dot"
   resolver: string
+  version: number
 }
 
 export type DNSStats = {
@@ -2516,9 +2519,18 @@ export type RunStep = {
   label: string
 }
 
-export type Safety = {
+export type SafetyInput = {
   killSwitch: boolean
   reconnect: number
+  /** The version this change was made from; 409 stale when it moved. Left out, the change always wins */
+  version?: number
+  vpnDns: boolean
+}
+
+export type SafetyView = {
+  killSwitch: boolean
+  reconnect: number
+  version: number
   vpnDns: boolean
 }
 
@@ -4534,13 +4546,13 @@ export function netRulesTest(body: NetRulesTestRequest, options?: RequestOptions
 }
 
 /** VPN safety settings */
-export function netSafetyGet(options?: RequestOptions): Promise<Safety> {
-  return request<Safety>("GET", `/api/v1/network/safety`, undefined, undefined, options)
+export function netSafetyGet(options?: RequestOptions): Promise<SafetyView> {
+  return request<SafetyView>("GET", `/api/v1/network/safety`, undefined, undefined, options)
 }
 
 /** Change VPN safety settings */
-export function netSafetyPut(body: Safety, options?: RequestOptions): Promise<void> {
-  return request<void>("PUT", `/api/v1/network/safety`, undefined, body, options)
+export function netSafetyPut(body: SafetyInput, options?: RequestOptions): Promise<SafetyView> {
+  return request<SafetyView>("PUT", `/api/v1/network/safety`, undefined, body, options)
 }
 
 /** Where traffic went today */

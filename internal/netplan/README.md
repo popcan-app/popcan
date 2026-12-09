@@ -33,10 +33,10 @@ token, the subnets the sidecar must never dial, the sidecar's API port, block li
 into:
 
 - the device calls: one route `popcan` (`tcp` 7310, `dns` 7313, never `udp`), the MITM listener (7312, ports 80 and
-  443), the default route, one `net.apps.set` choice per uid (route, `mitm`, `decrypt`; a shared uid carries `uid`),
+  443), the default route, one `net.apps.set` choice per uid (package, `uid`, route, `mitm`, `decrypt`),
   `net.dns.set` (port 7311, `all` from the owner's switch; `Plan.DNS` is nil, meaning "do not call", unless the device
   has the `dnsSteering` feature and `available.dns`), the isolation ports (the four listeners and the API port), the CA
-  to add and the windows to open (none without `mitmWindows`);
+  to add and the windows to open (none without `mitmWindows`, and none for a package that has no uid yet);
 - the sidecar config `Sidecar`, which the server sends with `PUT /v1/net`.
 
 Guarantees:
@@ -118,6 +118,8 @@ for a generation older than the applied one), `PutBlocklist` (by `BlocklistRef`,
 `NetState` (`State{Generation, Listeners, Blocklists}`; generation 0 after a restart, when the sidecar holds no config
 and every steered lookup and connection fails closed until the next push) and `NetEvents` (calls `fn` for each decoded
 `traffic.Event` until the context ends or the stream breaks).
+
+`Sidecar.ExitsWithoutDNS()` lists the enabled exits this device can use for which no DNS server is reachable.
 
 `IsolationPorts(apiPort)` is the sorted list the server registers with `net.isolation.set`: the sidecar's API port and
 the four listener ports.

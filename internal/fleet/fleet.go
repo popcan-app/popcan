@@ -18,6 +18,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -88,6 +89,9 @@ type Manager struct {
 	act      sync.Mutex
 	activity map[string]activity
 	updating sync.Map
+	ops      sync.Map
+	revived  map[string]revival
+	reviving sync.WaitGroup
 }
 
 func New(o Options) *Manager {
@@ -112,7 +116,7 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}}
+	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}}
 }
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
@@ -300,10 +304,22 @@ func (m *Manager) setDesired(ctx context.Context, id, state string) error {
 	return m.q.SetDeviceState(ctx, db.SetDeviceStateParams{State: state, UpdatedAt: m.now().Unix(), ID: id})
 }
 
+func (m *Manager) op(id string) *sync.Mutex {
+	mu, _ := m.ops.LoadOrStore(id, &sync.Mutex{})
+	return mu.(*sync.Mutex)
+}
+
+func (m *Manager) lock(id string) func() {
+	mu := m.op(id)
+	mu.Lock()
+	return mu.Unlock
+}
+
 func (m *Manager) Start(ctx context.Context, id string) error {
 	if _, err := m.row(ctx, id); err != nil {
 		return err
 	}
+	defer m.lock(id)()
 	if err := m.p.Start(ctx, id); err != nil {
 		return err
 	}
@@ -318,6 +334,7 @@ func (m *Manager) Stop(ctx context.Context, id string) error {
 	if _, err := m.row(ctx, id); err != nil {
 		return err
 	}
+	defer m.lock(id)()
 	m.drop(id)
 	if err := m.p.Stop(ctx, id); err != nil {
 		return err
@@ -340,12 +357,14 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	if _, err := m.row(ctx, id); err != nil {
 		return err
 	}
+	defer m.lock(id)()
 	m.drop(id)
 	if err := m.p.Delete(ctx, id); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return err
 	}
 	m.mu.Lock()
 	delete(m.cache, id)
+	delete(m.revived, id)
 	m.mu.Unlock()
 	return m.q.DeleteDevice(ctx, id)
 }
@@ -491,6 +510,14 @@ func (m *Manager) Upload(ctx context.Context, id string, h deviceapi.UploadHeade
 	return c.sidecar().Upload(ctx, h, body)
 }
 
+func (m *Manager) NetClient(ctx context.Context, id string) (netplan.Client, error) {
+	c, err := m.conn(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return c.sidecar(), nil
+}
+
 func (m *Manager) Socket(ctx context.Context, id, name string) (net.Conn, error) {
 	c, err := m.conn(ctx, id)
 	if err != nil {
@@ -544,6 +571,7 @@ func (m *Manager) Run(ctx context.Context) {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	defer m.closeAll()
+	defer m.reviving.Wait()
 	for {
 		select {
 		case <-ctx.Done():
@@ -600,6 +628,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 	}
 	for id, d := range live {
 		m.ensure(ctx, id, d)
+		m.revive(ctx, id, d)
 	}
 }
 

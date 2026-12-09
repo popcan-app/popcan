@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
+	"github.com/popcan-app/popcan/internal/link/iroh"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/peers"
@@ -44,6 +45,7 @@ type App struct {
 	Shell    *shell.Registry
 	Peers    *peers.Service
 	DDNS     *ddns.Service
+	Iroh     *iroh.Link
 	Network  *network.Service
 	Surfaces Surfaces
 	Agents   Agents
@@ -87,6 +89,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	a.wireNetApply(ctx)
+	if err := a.wireRelay(); err != nil {
+		_ = a.Close()
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -143,6 +149,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.Log.Info("listening", "addr", ln.Addr().String())
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })
+	a.background(ctx, a.Iroh.Run)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

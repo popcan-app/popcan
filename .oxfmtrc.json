@@ -7,6 +7,9 @@
   "ignorePatterns": [
     "bun.lock",
     "docs/RULES.md",
+    "CLA.md",
+    "CONTRIBUTING.md",
+    "cla/**",
     "**/storybook-static/**",
     "**/components/ui/**",
     "**/*.gen.ts",

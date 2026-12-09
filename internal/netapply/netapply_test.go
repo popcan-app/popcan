@@ -179,6 +179,7 @@ type env struct {
 	fleet *fakeFleet
 	sc    *fakeSidecar
 	a     *netapply.Applier
+	o     netapply.Options
 	now   time.Time
 }
 
@@ -209,14 +210,14 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 	t.Cleanup(func() { _ = cl.Close() })
 	f := &fakeFleet{devs: map[string]*fakeDevice{"d1": {srv: srv, net: nd, cl: cl, features: features, connected: true, events: make(chan deviceapi.Event, 8)}}}
 	sc := &fakeSidecar{put: make(chan struct{}, 1)}
-	a := netapply.New(netapply.Options{
+	o := netapply.Options{
 		Network: n, Fleet: f, Now: clock,
 		Sidecar:  func(context.Context, string) (netplan.Client, error) { return sc, nil },
 		Egress:   func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
 		Guard:    func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} },
 		Location: func(context.Context) string { return "Europe/Berlin" },
-	})
-	return &env{n: n, fleet: f, sc: sc, a: a, now: now}
+	}
+	return &env{n: n, fleet: f, sc: sc, a: netapply.New(o), o: o, now: now}
 }
 
 func (e *env) srv() *deviceapitest.Server { return e.fleet.devs["d1"].srv }
@@ -252,7 +253,7 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := mutating(e.srv().Calls())
-	want := []string{"net.isolation.set", "net.routes.set", "net.default.set", "net.apps.set", "net.dns.set"}
+	want := []string{"net.isolation.set", "net.routes.set", "net.apps.set", "net.default.set", "net.dns.set"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("calls %v", got)
 	}
@@ -270,6 +271,9 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 	}
 	if eff, steered, err := e.a.Steered(ctx, "d1", "com.example.tv"); err != nil || !steered || eff != ex {
 		t.Fatal("routed app not on the route", eff, steered, err)
+	}
+	if r := e.fleet.devs["d1"].net.Routes(); r[10100] != netplan.RouteID || r[10101] != deviceapitest.RouteDirect {
+		t.Fatal("effective routes on the device", r)
 	}
 	for _, r := range e.srv().State().Net.Routes {
 		if r.UDP != 0 {
@@ -317,7 +321,7 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	dns, _ := e.n.DNS(ctx)
-	if _, err := e.n.SetDNSSettings(ctx, dns, true); err != nil {
+	if _, err := e.n.SetDNSSettings(ctx, dns, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.a.Apply(ctx, "d1"); err != nil {
@@ -459,6 +463,8 @@ func TestUIDEventsRecompile(t *testing.T) {
 	if e.fleet.devs["d1"].net.Default() != netplan.RouteID {
 		t.Fatal("pending install not steered by default")
 	}
+	nd := e.fleet.devs["d1"].net
+	nd.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
 	e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
 	if err := e.a.Apply(ctx, "d1"); err != nil {
 		t.Fatal(err)
@@ -466,6 +472,8 @@ func TestUIDEventsRecompile(t *testing.T) {
 	if !slices.ContainsFunc(e.sc.last().UIDs, func(u netplan.UID) bool { return u.UID == 10200 }) {
 		t.Fatal("uid not pushed")
 	}
+	nd.Remove(10200)
+	nd.Install(deviceapi.NetUID{UID: 10300, Packages: []string{"com.example.tv"}})
 	e.a.UIDs("d1", []byte(`{"added":[{"uid":10300,"packages":["com.example.tv"]}],"removed":[10200]}`))
 	if err := e.a.Apply(ctx, "d1"); err != nil {
 		t.Fatal(err)
@@ -533,7 +541,7 @@ func TestRunAppliesConnectedDevices(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no apply on connect")
 	}
-	if _, err := e.n.SetDNSSettings(context.Background(), routing.DefaultDNS(), true); err != nil {
+	if _, err := e.n.SetDNSSettings(context.Background(), routing.DefaultDNS(), true, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -735,7 +743,7 @@ func TestMissingBlocklistStillSteers(t *testing.T) {
 	}
 	dns := routing.DefaultDNS()
 	dns.Blocks.Ads = true
-	if _, err := e.n.SetDNS(ctx, dns); err != nil {
+	if _, err := e.n.SetDNSSettings(ctx, dns, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	a := netapply.New(netapply.Options{

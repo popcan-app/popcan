@@ -138,9 +138,11 @@ type DNSLogEntry struct {
 }
 
 type plane struct {
-	rulesMu sync.Mutex
-	exitsMu sync.Mutex
-	flushMu sync.Mutex
+	rulesMu  sync.Mutex
+	dnsMu    sync.Mutex
+	safetyMu sync.Mutex
+	exitsMu  sync.Mutex
+	flushMu  sync.Mutex
 
 	mu      sync.Mutex
 	zone    func(context.Context) *time.Location
@@ -254,27 +256,16 @@ func (s *Service) DNSAll(ctx context.Context) (bool, error) {
 	return getJSON(ctx, s.q, "dnsAll", false)
 }
 
-func (s *Service) SetDNSSettings(ctx context.Context, d routing.DNS, all bool) (routing.DNS, error) {
-	if err := d.Check(); err != nil {
-		return d, err
-	}
-	if err := s.putJSON(ctx, "dnsAll", all); err != nil {
-		return d, err
-	}
-	return s.SetDNS(ctx, d)
-}
-
-func (s *Service) AllowDomain(ctx context.Context, domain string) (routing.DNS, error) {
+func (s *Service) AllowDomain(ctx context.Context, domain string) (DNSView, error) {
 	domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
-	d, err := s.DNS(ctx)
-	if err != nil {
-		return d, err
+	s.np.dnsMu.Lock()
+	defer s.np.dnsMu.Unlock()
+	v, err := s.dnsView(ctx)
+	if err != nil || slices.Contains(v.Allow, domain) {
+		return v, err
 	}
-	if slices.Contains(d.Allow, domain) {
-		return d, nil
-	}
-	d.Allow = append(d.Allow, domain)
-	return s.SetDNS(ctx, d)
+	v.Allow = append(v.Allow, domain)
+	return s.putDNS(ctx, v.DNS, v.All, nil)
 }
 
 type Blocklist struct {

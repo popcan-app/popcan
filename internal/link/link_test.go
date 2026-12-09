@@ -2,6 +2,8 @@ package link
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/contractstest"
 	"github.com/popcan-app/contracts/id"
+	"github.com/popcan-app/contracts/relay"
 	"github.com/popcan-app/contracts/sign"
 
 	"github.com/popcan-app/popcan/internal/store"
@@ -18,6 +21,7 @@ import (
 const hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 type fakeFetch struct {
+	ticketCalls   int
 	bundle, state []byte
 	err           error
 	stateCalls    int
@@ -75,6 +79,11 @@ func (f *fakeFetch) ExportRead(context.Context, string, sign.Signer) ([]byte, er
 
 func (f *fakeFetch) Merge(context.Context, string, sign.Signer, sign.Signer, []byte) error {
 	return f.err
+}
+
+func (f *fakeFetch) RelayTicket(_ context.Context, _ string, key ed25519.PrivateKey) (relay.TicketResponse, error) {
+	f.ticketCalls++
+	return relay.TicketResponse{Ticket: hex.EncodeToString(key.Public().(ed25519.PublicKey))}, f.err
 }
 
 type fakeIdentity struct{ id *id.Identity }

@@ -6,4 +6,6 @@ present self-signed Ed25519 certificates and the joiner pins the token's main ke
 are the ones TLS authenticated. The owner compares four emoji (or the fingerprint) and approves on the main server;
 both rosters live in the `servers` table.
 
+`EndpointKey` returns a copy of the endpoint key for `link/iroh`, so the iroh endpoint ID is the key servers pair with.
+
 `Sign` signs with the endpoint key; the audit export trailer uses it so the owner can check an export against the key nodes pair with.
