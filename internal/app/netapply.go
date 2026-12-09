@@ -161,16 +161,19 @@ func (a *App) wireNetApply(ctx context.Context) {
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 	guard := localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr)
 	return netapply.Options{
-		Network:    n,
-		Fleet:      a.Fleet,
-		Sidecar:    a.Fleet.NetClient,
-		Log:        a.Log,
-		Now:        time.Now,
-		Pool:       eg.Pool,
-		Egress:     eg.Addr.EgressAddr,
-		Guard:      guard,
-		LAN:        hostLAN(systemIfaces, guard),
-		Container:  inContainer(os.Stat),
+		Network:   n,
+		Fleet:     a.Fleet,
+		Sidecar:   a.Fleet.NetClient,
+		Log:       a.Log,
+		Now:       time.Now,
+		Pool:      eg.Pool,
+		Egress:    eg.Addr.EgressAddr,
+		Guard:     guard,
+		LAN:       hostLAN(systemIfaces, guard),
+		Container: inContainer(os.Stat),
+		SpeedTest: func(ctx context.Context) (string, string) {
+			return a.Settings.Get(ctx, "network.speedTestDownload"), a.Settings.Get(ctx, "network.speedTestUpload")
+		},
 		Blocklists: savedLists{dir: eg.Blocklists},
 		Location: func(ctx context.Context) string {
 			if l := a.Settings.Location(ctx).String(); l != "Local" {

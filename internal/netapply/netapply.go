@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
@@ -29,6 +31,7 @@ var (
 	ErrNoSidecar    = errors.New("netapply: no sidecar client")
 	ErrNoEgress     = errors.New("netapply: no egress address")
 	ErrNoPool       = errors.New("netapply: no exit pool")
+	ErrBusy         = errors.New("netapply: a speed test is running")
 	ErrNoGuard      = errors.New("netapply: no guard subnets")
 )
 
@@ -78,6 +81,7 @@ type Options struct {
 	Guard      func(ctx context.Context) []netip.Prefix
 	LAN        func(ctx context.Context) []netip.Prefix
 	Container  bool
+	SpeedTest  func(ctx context.Context) (download, upload string)
 	Location   func(ctx context.Context) string
 	Blocklists Blocklists
 	APIPort    int
@@ -121,6 +125,7 @@ type device struct {
 
 type Applier struct {
 	o      Options
+	speed  chan struct{}
 	sem    chan struct{}
 	lists  chan struct{}
 	signal chan struct{}
@@ -144,7 +149,7 @@ func New(o Options) *Applier {
 	if o.APIPort == 0 {
 		o.APIPort = DefaultAPIPort
 	}
-	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
+	a := &Applier{o: o, speed: make(chan struct{}, 1), sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
 	o.Network.Watch(a.Kick)
 	return a
 }
@@ -705,6 +710,45 @@ func (a *Applier) Probe(ctx context.Context, exit string) (time.Duration, error)
 		return 0, ErrNoPool
 	}
 	return a.o.Pool.Probe(ctx, exit)
+}
+
+func (a *Applier) Throughput(ctx context.Context, exit string) (exitspeed.Throughput, error) {
+	if a.o.Pool == nil {
+		return exitspeed.Throughput{}, ErrNoPool
+	}
+	select {
+	case a.speed <- struct{}{}:
+		defer func() { <-a.speed }()
+	default:
+		return exitspeed.Throughput{}, ErrBusy
+	}
+	list, err := a.o.Network.Exits(ctx)
+	if err != nil {
+		return exitspeed.Throughput{}, err
+	}
+	i := slices.IndexFunc(list, func(e network.Exit) bool { return e.ID == exit })
+	if i < 0 {
+		return exitspeed.Throughput{}, exits.ErrUnknown
+	}
+	resolvers := []netip.Addr{}
+	for _, d := range list[i].DNS {
+		if ip, err := netip.ParseAddr(d); err == nil {
+			resolvers = append(resolvers, ip)
+		}
+	}
+	down, up := exitspeed.DefaultDownload, exitspeed.DefaultUpload
+	if a.o.SpeedTest != nil {
+		down, up = a.o.SpeedTest(ctx)
+	}
+	return exitspeed.Run(ctx, exitspeed.Options{
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return a.o.Pool.Dial(ctx, exit, network, addr)
+		},
+		Resolvers: resolvers,
+		Download:  down,
+		Upload:    up,
+		Now:       a.o.Now,
+	})
 }
 
 func (a *Applier) ApplyExits(ctx context.Context) error {

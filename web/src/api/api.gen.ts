@@ -3183,6 +3183,17 @@ export type TestRun = {
   treeHash: string
 }
 
+export type Throughput = {
+  /** Bits per second received through the exit */
+  downloadBps: number
+  downloadBytes: number
+  downloadMs: number
+  /** Bits per second sent through the exit; 0 when no upload address is set */
+  uploadBps: number
+  uploadBytes: number
+  uploadMs: number
+}
+
 export type Token = {
   /** Addresses in the token; with none and no relay the other server needs one typed in */
   addresses: number
@@ -4655,6 +4666,11 @@ export function netExitProbe(params: { id: string }, options?: RequestOptions): 
 /** Remove a VPN connection */
 export function netExitRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Measure a VPN connection's throughput */
+export function netExitSpeed(params: { id: string }, options?: RequestOptions): Promise<Throughput> {
+  return request<Throughput>("POST", `/api/v1/network/exits/${encodeURIComponent(String(params.id))}/speed`, undefined, undefined, options)
 }
 
 /** Rename, reconfigure, connect or disconnect a VPN connection */

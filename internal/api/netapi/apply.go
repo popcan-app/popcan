@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
@@ -57,6 +58,22 @@ func applyErr(err error) error {
 		return huma.Error422UnprocessableEntity("the network plan cannot be compiled")
 	}
 	return invalid(err)
+}
+
+func speedErr(err error) error {
+	switch {
+	case errors.Is(err, netapply.ErrBusy):
+		return huma.Error409Conflict("speed-busy")
+	case errors.Is(err, exitspeed.ErrTarget):
+		return huma.Error422UnprocessableEntity("speed-target")
+	case errors.Is(err, exitspeed.ErrResolve):
+		return huma.Error502BadGateway("speed-resolve")
+	case errors.Is(err, exitspeed.ErrFailed):
+		return huma.Error502BadGateway("speed-failed")
+	case errors.Is(err, context.Canceled):
+		return huma.NewError(499, "canceled")
+	}
+	return applyErr(err)
 }
 
 func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
@@ -143,6 +160,20 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 			}{}
 			out.Body.LatencyMs = d.Milliseconds()
 			return out, nil
+		})
+	api.Register(s, op("net-exit-speed", http.MethodPost, "/exits/{id}/speed", "Measure a VPN connection's throughput", "network.write"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"64"`
+		},
+		) (*struct{ Body exitspeed.Throughput }, error) {
+			if !exits.ValidID(in.ID) {
+				return nil, huma.Error404NotFound("no such connection")
+			}
+			r, err := a.Throughput(ctx, in.ID)
+			if err != nil {
+				return nil, speedErr(err)
+			}
+			return &struct{ Body exitspeed.Throughput }{Body: r}, nil
 		})
 	api.Register(s, op("net-lan", http.MethodGet, "/lan", "The server's networks apps may not reach", "network.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body netapply.LAN }, error) {

@@ -38,6 +38,8 @@ var Builtin = []Def{
 	{Key: "link.joinAddress", Kind: String, Default: "", Group: "link"},
 	{Key: "link.portal", Kind: String, Default: "https://popcan.app", Group: "link"},
 	{Key: "network.mitm", Kind: Bool, Default: "true", Group: "network"},
+	{Key: "network.speedTestDownload", Kind: String, Default: "https://speed.cloudflare.com/__down?bytes=25000000", Group: "network"},
+	{Key: "network.speedTestUpload", Kind: String, Default: "https://speed.cloudflare.com/__up", Group: "network"},
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},
 	{Key: "agent.dailyTokenBudget", Kind: Int, Default: "2000000", Min: 0, Max: 1 << 30, Group: "agent"},
 	{Key: "agent.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},

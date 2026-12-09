@@ -16,7 +16,7 @@ import {
   VpnConnectionCard,
   VpnImportOptions,
 } from "@popcan/ui"
-import { Code, FileText, Gauge, Plug, QrCode, TriangleAlert, User } from "lucide-react"
+import { Code, FileText, Gauge, Plug, QrCode, Timer, TriangleAlert, User } from "lucide-react"
 import { useState } from "react"
 import {
   netApplyStatus,
@@ -55,8 +55,10 @@ import {
 } from "./exits-model"
 import { errText } from "./errors"
 import { ErrorNote, Failed, UdpNote } from "./parts"
+import { SpeedDialog } from "./speed-dialog"
 
 const gaugeIcon = <Gauge aria-hidden />
+const timerIcon = <Timer aria-hidden />
 const codeIcon = <Code aria-hidden />
 const warnIcon = <TriangleAlert />
 
@@ -462,6 +464,7 @@ export function VpnView({
   const [editing, setEditing] = useState<ExitView>()
   const [removing, setRemoving] = useState<ExitView>()
   const [showing, setShowing] = useState<ExitView>()
+  const [measuring, setMeasuring] = useState<ExitView>()
   const [probing, setProbing] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string>()
@@ -559,8 +562,12 @@ export function VpnView({
                       onSelect={() => probe(e)}
                       disabled={status !== "online" || probing[e.id] === true}
                     >
-                      {gaugeIcon}
+                      {timerIcon}
                       {t("internetp.vpn.menu.latency")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setMeasuring(e)} disabled={status !== "online"}>
+                      {gaugeIcon}
+                      {t("internet.vpn.menu.speedTest")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setShowing(e)}>
                       {codeIcon}
@@ -596,6 +603,9 @@ export function VpnView({
         <RemoveDialog exit={removing} onClose={() => setRemoving(undefined)} onDone={onExitsChanged} />
       ) : null}
       {showing ? <ConfigDialog exit={showing} onClose={() => setShowing(undefined)} /> : null}
+      {measuring ? (
+        <SpeedDialog exit={measuring} onClose={() => setMeasuring(undefined)} onDone={onExitsChanged} />
+      ) : null}
     </>
   )
 }

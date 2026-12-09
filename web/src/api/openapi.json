@@ -12596,6 +12596,46 @@
         ],
         "type": "object"
       },
+      "Throughput": {
+        "additionalProperties": false,
+        "properties": {
+          "downloadBps": {
+            "description": "Bits per second received through the exit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "downloadBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "downloadMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploadBps": {
+            "description": "Bits per second sent through the exit; 0 when no upload address is set",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploadBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploadMs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "downloadBps",
+          "downloadBytes",
+          "downloadMs",
+          "uploadBps",
+          "uploadBytes",
+          "uploadMs"
+        ],
+        "type": "object"
+      },
       "Token": {
         "additionalProperties": false,
         "properties": {
@@ -27573,6 +27613,58 @@
           }
         ],
         "summary": "Measure a VPN connection's latency",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/exits/{id}/speed": {
+      "post": {
+        "operationId": "net-exit-speed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Throughput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.write"
+            ]
+          }
+        ],
+        "summary": "Measure a VPN connection's throughput",
         "tags": [
           "Network"
         ]

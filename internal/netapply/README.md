@@ -151,3 +151,25 @@ list comes from `Options.LAN` on every apply, so a change of the owner's setting
 host's interfaces at the next apply; `internal/app` also compares the detected list every minute and applies to every
 device when it changed. Devices without `isolationSubnets` still get the LAN in the sidecar guard, which covers routed
 apps only.
+
+## Speed test
+
+`Applier.Throughput(ctx, exit)` runs `exitspeed.Run` with `exits.Pool.Dial` bound to that exit, the exit's DNS servers
+and the addresses from `Options.SpeedTest` (the settings `network.speedTestDownload` and `network.speedTestUpload`).
+One test runs at a time on the server (`ErrBusy`), so two owners' windows cannot load one tunnel twice; it never dials
+anything outside the exit. The tunnel's own byte counters (`Health`) include the test's traffic.
+
+## UDP over an exit (not built)
+
+Routed apps lose UDP other than DNS (DECISIONS 53). Carrying it needs all of: the route's `udp` port on the device,
+which the device steers with TPROXY, so the sidecar needs `NET_ADMIN` (today it runs with no capability); a UDP
+listener in the sidecar that finds the owner uid of each datagram's socket (sock_diag by the local address and port, as
+the route DNS listener does), decides it with the same `Index.Decide`, keeps per-flow state with caps and idle timeouts,
+and sends replies from the original destination (`IP_TRANSPARENT`); a datagram relay to the server (CONNECT carries a
+byte stream, so either length-prefixed datagrams over one TCP connection per flow, with the head-of-line cost for QUIC,
+or a second, authenticated UDP listener on the management network); `exits.Pool` gaining a datagram dial (the
+WireGuard netstack has one, the OpenVPN and Tailscale kinds another stream adds would each need theirs); and fail-closed
+behaviour at every step, so a down listener, relay or exit drops the datagram instead of letting the kernel send it
+direct. Each part changes a trust boundary and needs tests against the real device image (TPROXY and `IP_TRANSPARENT`
+cannot be faked in unit tests). Until all of that exists and is tested end to end, the route keeps no `udp` port and
+the device keeps rejecting routed apps' UDP (DECISIONS 80).

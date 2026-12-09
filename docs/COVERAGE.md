@@ -401,7 +401,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Full log | /internet | net-dns-log | done |
 | control: DnsStats.onPageChange: DNS today | /internet | net-dns-stats | done |
 | control: DnsView.onResolver | /internet | net-dns-put | done |
-| control: DropdownMenuItem.onSelect | /internet | net-exit-probe, net-exit-config | partial |
+| control: DropdownMenuItem.onSelect | /internet | net-exit-probe, net-exit-speed, net-exit-config | done |
 | control: RadioGroup.onValueChange: DNS resolver | /internet | net-dns-put | done |
 | control: RouteTestForm.onTest | /internet | net-rules-test, devices-list, devices-apps-list | done |
 | control: RouteView.onRules | /internet | net-rules-put | done |

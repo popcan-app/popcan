@@ -13,6 +13,10 @@ const known: Record<string, MessageKey> = {
   "network: limit reached": "internetp.error.limit",
   "invalid rules": "internetp.error.rules",
   "internal error": "internetp.error.generic",
+  "speed-busy": "internetp.error.generic",
+  "speed-target": "internetp.error.generic",
+  "speed-resolve": "internetp.error.generic",
+  "speed-failed": "internetp.error.generic",
 }
 
 export function isStale(e: unknown): boolean {
