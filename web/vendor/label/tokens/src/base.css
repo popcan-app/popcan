@@ -26,7 +26,41 @@
     }
   }
 
-  :where(a[href], [role="link"]) {
+  :where(
+    a[href],
+    button,
+    select,
+    summary,
+    input:is(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="file"],
+      [type="color"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"]
+    ),
+    [role="link"],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="treeitem"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="switch"],
+    [role="slider"],
+    label:has(:is(input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"])),
+    :is(input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]) ~ label,
+    :is(input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]) ~ * > label,
+    :has(> :is(input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="switch"]))
+      ~ *
+      > label
+  ) {
     cursor: pointer;
   }
 

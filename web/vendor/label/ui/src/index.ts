@@ -35,7 +35,32 @@ export { Empty, type EmptyProps } from "./components/empty"
 export { LoadError, type LoadErrorProps } from "./components/load-error"
 export { Meter, Progress, type MeterProps, type MeterTone, type ProgressProps } from "./components/meter"
 export { Skeleton, type SkeletonProps } from "./components/skeleton"
-export { StatusDot, type Status, type StatusDotProps } from "./components/status-dot"
+export {
+  StatusDot,
+  StatusLabel,
+  type Status,
+  type StatusDotProps,
+  type StatusLabelProps,
+} from "./components/status-dot"
+export {
+  StageFlow,
+  stageFlowLabels,
+  type StageFlowLabels,
+  type StageFlowProps,
+  type StageFlowStage,
+  type StageTone,
+} from "./components/stage-flow"
+export { ChipGroup, type ChipGroupItem, type ChipGroupProps } from "./components/chip-group"
+export {
+  ChangeGroup,
+  ChangeItem,
+  changeItemLabels,
+  type ChangeGroupProps,
+  type ChangeItemLabels,
+  type ChangeItemProps,
+  type ChangeItemKind,
+} from "./components/change-list"
+export { NoticeItem, NoticeList, type NoticeItemProps, type NoticeListProps } from "./components/notice-list"
 export {
   clampStep,
   maxSteps,
@@ -172,7 +197,13 @@ export {
   type ToastTone,
 } from "./components/toast"
 export { InlineConfirm, type InlineConfirmProps } from "./components/inline-confirm"
-export { Callout, type CalloutProps, type CalloutTitleStyle, type CalloutTone } from "./components/callout"
+export {
+  Callout,
+  type CalloutProps,
+  type CalloutTitleStyle,
+  type CalloutTone,
+  type CalloutVariant,
+} from "./components/callout"
 export {
   NeedsYouCard,
   NeedsYouItem,

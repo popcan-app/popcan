@@ -5,6 +5,8 @@ export type CalloutTone = "info" | "warn" | "danger" | "success" | "agent" | "ne
 
 export type CalloutTitleStyle = "text" | "mono" | "code"
 
+export type CalloutVariant = "card" | "bar"
+
 const boxTones: Record<CalloutTone, string> = {
   info: "bg-[color-mix(in_oklab,var(--color-primary)_8%,var(--color-surface))] inset-ring-primary/22",
   warn: "bg-[color-mix(in_oklab,var(--color-warn)_8%,var(--color-surface))] inset-ring-warn/22",
@@ -12,6 +14,15 @@ const boxTones: Record<CalloutTone, string> = {
   success: "bg-[color-mix(in_oklab,var(--color-ok)_8%,var(--color-surface))] inset-ring-ok/22",
   agent: "bg-[color-mix(in_oklab,var(--color-agent)_8%,var(--color-surface))] inset-ring-agent/22",
   neutral: "bg-surface-2 inset-ring-border",
+}
+
+const barTones: Record<CalloutTone, string> = {
+  info: "border-primary/22",
+  warn: "border-warn/22",
+  danger: "border-danger/22",
+  success: "border-ok/22",
+  agent: "border-agent/22",
+  neutral: "border-border",
 }
 
 const iconTones: Record<CalloutTone, string> = {
@@ -35,6 +46,7 @@ export interface CalloutProps extends Omit<ComponentProps<"div">, "title"> {
   title?: ReactNode
   titleStyle?: CalloutTitleStyle
   actions?: ReactNode
+  variant?: CalloutVariant
 }
 
 function Callout({
@@ -43,6 +55,7 @@ function Callout({
   title,
   titleStyle = "text",
   actions,
+  variant = "card",
   role = "note",
   className,
   children,
@@ -52,10 +65,13 @@ function Callout({
     <div
       data-slot="callout"
       data-tone={tone}
+      data-variant={variant}
       role={role}
       className={cn(
-        "squircle flex min-w-0 flex-wrap items-start gap-3 rounded-2xl px-3.5 py-3 inset-ring",
+        "flex min-w-0 flex-wrap items-start gap-3",
         boxTones[tone],
+        variant === "card" ? "squircle rounded-2xl px-3.5 py-3 inset-ring" : "items-center border-b px-5 py-2.5",
+        variant === "bar" && barTones[tone],
         className,
       )}
       {...props}
@@ -64,12 +80,22 @@ function Callout({
         <span
           data-slot="callout-icon"
           aria-hidden
-          className={cn("squircle grid size-8 shrink-0 place-items-center rounded-lg [&_svg]:size-4", iconTones[tone])}
+          className={cn(
+            "squircle grid size-8 shrink-0 place-items-center rounded-lg [&_svg]:size-4",
+            iconTones[tone],
+            variant === "bar" && "size-5 bg-transparent",
+          )}
         >
           {icon}
         </span>
       )}
-      <div data-slot="callout-body" className="grid min-w-0 flex-1 basis-44 gap-0.5 pt-px leading-snug">
+      <div
+        data-slot="callout-body"
+        className={cn(
+          "min-w-0 flex-1 basis-44 leading-snug",
+          variant === "card" ? "grid gap-0.5 pt-px" : "flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5",
+        )}
+      >
         {title && (
           <div
             data-slot="callout-title"
@@ -83,7 +109,10 @@ function Callout({
           <div
             data-slot="callout-description"
             dir="auto"
-            className="min-w-0 text-xs text-foreground/80 [overflow-wrap:anywhere]"
+            className={cn(
+              "min-w-0 text-foreground/80 [overflow-wrap:anywhere]",
+              variant === "card" ? "text-xs" : "text-sm",
+            )}
           >
             {children}
           </div>

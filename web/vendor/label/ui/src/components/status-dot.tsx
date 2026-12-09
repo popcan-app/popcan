@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../lib/utils"
 
 const statuses = {
@@ -31,4 +31,34 @@ function StatusDot({ status, label, className, ...props }: StatusDotProps) {
   )
 }
 
-export { StatusDot }
+const textTones: Record<Status, string> = {
+  ok: "text-ok",
+  busy: "text-agent",
+  warn: "text-warn",
+  error: "text-danger",
+  off: "text-muted-foreground",
+}
+
+export interface StatusLabelProps extends Omit<ComponentProps<"span">, "children"> {
+  status: Status
+  toned?: boolean
+  children: ReactNode
+}
+
+function StatusLabel({ status, toned = false, className, children, ...props }: StatusLabelProps) {
+  return (
+    <span
+      data-slot="status-label"
+      data-status={status}
+      className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", toned && textTones[status], className)}
+      {...props}
+    >
+      <StatusDot status={status} label={null} />
+      <span data-slot="status-label-text" dir="auto" className="min-w-0 truncate">
+        {children}
+      </span>
+    </span>
+  )
+}
+
+export { StatusDot, StatusLabel }

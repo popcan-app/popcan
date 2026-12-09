@@ -15,9 +15,12 @@ const sizes = {
   lg: "grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))]",
 } as const
 
+export type KeyValueGridLayout = "grid" | "inline"
+
 export interface KeyValueGridProps extends Omit<ComponentProps<"dl">, "children"> {
   items: readonly KeyValueGridItem[]
   size?: keyof typeof sizes
+  layout?: KeyValueGridLayout
   emptyValue?: ReactNode
 }
 
@@ -25,9 +28,56 @@ function isBlank(value: ReactNode): boolean {
   return value === null || value === undefined || value === false || value === ""
 }
 
-function KeyValueGrid({ items, size = "md", emptyValue = "—", className, ...props }: KeyValueGridProps) {
+function KeyValueGrid({
+  items,
+  size = "md",
+  layout = "grid",
+  emptyValue = "—",
+  className,
+  ...props
+}: KeyValueGridProps) {
+  if (layout === "inline") {
+    return (
+      <dl
+        data-slot="key-value-grid"
+        data-layout="inline"
+        className={cn("grid min-w-0 gap-1.5 text-sm", className)}
+        {...props}
+      >
+        {items.map((item, index) => (
+          <div
+            key={item.id ?? `${index}-${item.label}`}
+            data-slot="key-value-grid-item"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
+          >
+            <dt className="min-w-0 font-semibold [overflow-wrap:anywhere]" dir="auto">
+              {item.label}
+            </dt>
+            <span aria-hidden className="text-muted-foreground">
+              ·
+            </span>
+            <dd
+              className={cn(
+                "min-w-0 flex-1 basis-40 text-muted-foreground [overflow-wrap:anywhere]",
+                item.mono && "font-mono text-xs",
+              )}
+              dir="auto"
+            >
+              {isBlank(item.value) ? emptyValue : item.value}
+              {item.hint && <span className="block text-2xs">{item.hint}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
   return (
-    <dl data-slot="key-value-grid" className={cn("grid min-w-0 gap-x-4 gap-y-3", sizes[size], className)} {...props}>
+    <dl
+      data-slot="key-value-grid"
+      data-layout="grid"
+      className={cn("grid min-w-0 gap-x-4 gap-y-3", sizes[size], className)}
+      {...props}
+    >
       {items.map((item, index) => (
         <div
           key={item.id ?? `${index}-${item.label}`}
