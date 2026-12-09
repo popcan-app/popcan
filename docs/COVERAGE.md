@@ -73,10 +73,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
 | control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
 | control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
-| control: Button.onClick: Routing |  |  | planned |
+| control: Button.onClick: Routing | /internet | net-rules-test | partial |
 | control: Chip.onClick | /apps/:package | devices-packages-list | done |
 | control: DeviceChip.onClick | /apps/:package | client | done |
-| control: ExitPicker.onValueChange |  |  | planned |
+| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | partial |
 | control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
 | control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
 | control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
@@ -383,40 +383,40 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default |  |  | planned |
-| story: CustomResolver |  |  | planned |
-| story: Vpn |  |  | planned |
-| story: Routing |  |  | planned |
-| story: RoutingInvalid |  |  | planned |
-| control: Button.onClick |  |  | planned |
-| control: Button.onClick: Allow |  |  | planned |
-| control: Button.onClick: Edit |  |  | planned |
-| control: Button.onClick: Full log |  |  | planned |
-| control: DnsStats.onPageChange: DNS today |  |  | planned |
-| control: DnsView.onResolver |  |  | planned |
-| control: DropdownMenuItem.onSelect |  |  | planned |
-| control: RadioGroup.onValueChange: DNS resolver |  |  | planned |
-| control: RouteTestForm.onTest |  |  | planned |
-| control: RouteView.onRules |  |  | planned |
-| control: RoutingRuleEditor.onAdd |  |  | planned |
-| control: RoutingRuleEditor.onDefaultExitChange |  |  | planned |
-| control: RoutingRuleEditor.onEdit |  |  | planned |
-| control: RoutingRuleEditor.onRulesChange |  |  | planned |
-| control: SegmentedControl.onValueChange: DNS protocol |  |  | planned |
-| control: SegmentedControl.onValueChange: Internet view |  |  | planned |
-| control: SettingsSelect.onValueChange |  |  | planned |
-| control: SettingsSelect.onValueChange: Reconnect after |  |  | planned |
-| control: Switch.onCheckedChange: Ads and trackers |  |  | planned |
-| control: Switch.onCheckedChange: Adult content |  |  | planned |
-| control: Switch.onCheckedChange: Fall back to plain DNS |  |  | planned |
-| control: Switch.onCheckedChange: Kill switch |  |  | planned |
-| control: Switch.onCheckedChange: Malware and phishing |  |  | planned |
-| control: Switch.onCheckedChange: Use the VPN's DNS |  |  | planned |
-| control: VpnConnectionCard.onConnect |  |  | planned |
-| control: VpnConnectionCard.onDisconnect |  |  | planned |
-| control: VpnConnectionCard.onEdit |  |  | planned |
-| control: VpnConnectionCard.onRemove |  |  | planned |
-| control: VpnImportOptions.onImport: Add a connection |  |  | planned |
+| story: Default | /internet | net-dns-get, net-resolvers, net-dns-stats, net-dns-log, devices-list | done |
+| story: CustomResolver | /internet | net-dns-get, net-dns-put | done |
+| story: Vpn | /internet | net-exits, net-safety-get, net-rules-get, net-apply-status | done |
+| story: Routing | /internet | net-rules-get, net-exits, net-traffic-today, net-rules-test | done |
+| story: RoutingInvalid | /internet | net-rules-get | done |
+| control: Button.onClick | /internet | net-dns-put | done |
+| control: Button.onClick: Allow | /internet | net-dns-allow | done |
+| control: Button.onClick: Edit | /internet | net-dns-get, net-dns-put | done |
+| control: Button.onClick: Full log | /internet | net-dns-log | done |
+| control: DnsStats.onPageChange: DNS today | /internet | net-dns-stats | done |
+| control: DnsView.onResolver | /internet | net-dns-put | done |
+| control: DropdownMenuItem.onSelect | /internet | net-exit-probe, net-exit-config | done |
+| control: RadioGroup.onValueChange: DNS resolver | /internet | net-dns-put | done |
+| control: RouteTestForm.onTest | /internet | net-rules-test, devices-list, devices-apps-list | done |
+| control: RouteView.onRules | /internet | net-rules-put | done |
+| control: RoutingRuleEditor.onAdd | /internet | net-rules-put | partial |
+| control: RoutingRuleEditor.onDefaultExitChange | /internet | net-rules-put | done |
+| control: RoutingRuleEditor.onEdit | /internet | net-rules-put | partial |
+| control: RoutingRuleEditor.onRulesChange | /internet | net-rules-put | done |
+| control: SegmentedControl.onValueChange: DNS protocol | /internet | net-dns-put | done |
+| control: SegmentedControl.onValueChange: Internet view | /internet | client | done |
+| control: SettingsSelect.onValueChange | /internet | net-dns-put | done |
+| control: SettingsSelect.onValueChange: Reconnect after | /internet | net-safety-put | done |
+| control: Switch.onCheckedChange: Ads and trackers | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Adult content | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Fall back to plain DNS | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Kill switch | /internet | net-safety-put | done |
+| control: Switch.onCheckedChange: Malware and phishing | /internet | net-dns-put | done |
+| control: Switch.onCheckedChange: Use the VPN's DNS | /internet | net-safety-put | done |
+| control: VpnConnectionCard.onConnect | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onDisconnect | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onEdit | /internet | net-exit-update | done |
+| control: VpnConnectionCard.onRemove | /internet | net-exit-remove | done |
+| control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import | partial |
 
 ## Pages/News
 

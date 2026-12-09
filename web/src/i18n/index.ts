@@ -17,6 +17,7 @@ import files from "./pending/files.json"
 import home from "./pending/home.json"
 import hostingp from "./pending/hostingp.json"
 import inbox from "./pending/inbox.json"
+import internetp from "./pending/internetp.json"
 import linkid from "./pending/linkid.json"
 import mailp from "./pending/mailp.json"
 import newsp from "./pending/newsp.json"
@@ -51,6 +52,7 @@ const pending: Record<string, Messages> = {
   home,
   hostingp,
   inbox,
+  internetp,
   linkid,
   mailp,
   newsp,
