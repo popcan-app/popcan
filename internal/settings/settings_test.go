@@ -97,3 +97,22 @@ func TestProtectionsAreOwnerOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedReadIsNotRemembered(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := New(st.Q, time.Now, Builtin).Set(ctx, "link.enabled", "false"); err != nil {
+		t.Fatal(err)
+	}
+	s := New(st.Q, time.Now, Builtin)
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	_ = s.Get(gone, "link.enabled")
+	if s.Bool(ctx, "link.enabled") {
+		t.Fatal("a cancelled read switched the link back on")
+	}
+}

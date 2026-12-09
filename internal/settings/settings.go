@@ -113,12 +113,18 @@ func (s *Store) Get(ctx context.Context, key string) string {
 		return v
 	}
 	v, err := s.q.GetSetting(ctx, key)
-	if errors.Is(err, sql.ErrNoRows) || err != nil {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		v = d.Default
+	case err != nil:
+		return d.Default
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, ok := s.cache[key]; ok {
+		return cur
+	}
 	s.cache[key] = v
-	s.mu.Unlock()
 	return v
 }
 
