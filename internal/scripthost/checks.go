@@ -15,15 +15,23 @@ const (
 	CheckHard   = "checkpoint"
 	CheckSoft   = "soft"
 	CheckAssert = "assert"
+	// CheckApp is a call that moves to an app (withApp, switchTo, devices.launch); its
+	// Name is the package when written as a literal.
+	CheckApp = "app"
+	// CheckUses is a call that needs a device resource; its Name is the resource
+	// (clipboard for devices.paste, keyboard for devices.text).
+	CheckUses = "uses"
 
 	MaxChecks     = 2000
 	maxCheckNodes = 500_000
 	maxCheckArg   = 4000
 )
 
-// Check is one checkpoint, checkpoint.soft or assert call found in a skill's code.
+// Check is one checkpoint, checkpoint.soft or assert call, or one call that moves to an
+// app, found in a skill's code.
 type Check struct {
 	File string            `json:"file"`
+	Line int               `json:"line,omitempty"`
 	Kind string            `json:"kind"`
 	Name string            `json:"name"`
 	Args map[string]string `json:"args"`
@@ -89,8 +97,15 @@ func checksIn(name, js string) ([]Check, error) {
 			}
 			if v.Kind() == reflect.Pointer {
 				if c, ok := reflect.TypeAssert[*ast.CallExpression](v); ok {
+					line := prog.File.Position(int(c.Idx0()) - prog.File.Base()).Line
 					if k := checkKind(c.Callee); k != "" {
-						out = append(out, checkOf(name, k, c, src))
+						ch := checkOf(name, k, c, src)
+						ch.Line = line
+						out = append(out, ch)
+					} else if call, arg := appCall(c.Callee); call != "" {
+						out = append(out, appCheck(name, line, call, arg, c, src))
+					} else if r := usesCall(c.Callee); r != "" {
+						out = append(out, Check{File: name, Line: line, Kind: CheckUses, Name: r, Args: map[string]string{}})
 					}
 				}
 			}
@@ -183,6 +198,71 @@ func checkOf(file, kind string, c *ast.CallExpression, src func(ast.Node) string
 			key = src(pk.Key)
 		}
 		ch.Args[key] = src(pk.Value)
+	}
+	return ch
+}
+
+func appCall(callee ast.Expression) (string, int) {
+	switch c := callee.(type) {
+	case *ast.SequenceExpression:
+		if len(c.Sequence) > 0 {
+			return appCall(c.Sequence[len(c.Sequence)-1])
+		}
+	case *ast.Identifier:
+		if n := c.Name.String(); n == "withApp" || n == "switchTo" {
+			return n, 0
+		}
+	case *ast.DotExpression:
+		n := c.Identifier.Name.String()
+		_, plain := c.Left.(*ast.Identifier)
+		switch {
+		case (n == "withApp" || n == "switchTo") && (plain || namesDevices(c.Left)):
+			return n, 0
+		case n == "launch" && namesDevices(c.Left):
+			return n, 2
+		}
+	}
+	return "", 0
+}
+
+func usesCall(callee ast.Expression) string {
+	switch c := callee.(type) {
+	case *ast.SequenceExpression:
+		if len(c.Sequence) > 0 {
+			return usesCall(c.Sequence[len(c.Sequence)-1])
+		}
+	case *ast.DotExpression:
+		if !namesDevices(c.Left) {
+			return ""
+		}
+		switch c.Identifier.Name.String() {
+		case "paste":
+			return "clipboard"
+		case "text":
+			return "keyboard"
+		}
+	}
+	return ""
+}
+
+func namesDevices(e ast.Expression) bool {
+	switch x := e.(type) {
+	case *ast.Identifier:
+		return x.Name.String() == "devices"
+	case *ast.DotExpression:
+		return x.Identifier.Name.String() == "devices"
+	}
+	return false
+}
+
+func appCheck(file string, line int, call string, arg int, c *ast.CallExpression, src func(ast.Node) string) Check {
+	ch := Check{File: file, Line: line, Kind: CheckApp, Args: map[string]string{"call": call}}
+	if arg < len(c.ArgumentList) {
+		if s, ok := c.ArgumentList[arg].(*ast.StringLiteral); ok {
+			ch.Name = s.Value.String()
+		} else {
+			ch.Args["*"] = src(c.ArgumentList[arg])
+		}
 	}
 	return ch
 }

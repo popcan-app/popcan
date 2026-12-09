@@ -379,7 +379,17 @@ export const go = fn({ why: "Go" }, (p: { n: number }) => {
   assert("sane", p.n > 0 && p.n < 10, { n: p.n })
   return 1
 })`,
-		"lib/nav.ts":      "export function open() { checkpoint(`dyn`, cfg) }\ndeclare const cfg: any",
+		"lib/nav.ts": "export function open() { checkpoint(`dyn`, cfg) }\ndeclare const cfg: any",
+		"lib/apps.ts": `import { devices, withApp as wa } from "popcan"
+export function a(pkg: string) {
+  withApp("com.authenticator.example", () => 1)
+  wa(pkg, () => 2)
+  devices.switchTo("com.bank.example")
+  devices.launch("pixel-1", 0, "com.greenleaf.example")
+  other.launch("x")
+  devices.paste("pixel-1", 0, "1")
+}
+declare const other: any`,
 		"lib/imp.ts":      `import { checkpoint as cp, assert as ok } from "popcan"; export function x() { cp("imp", { app: "a" }); cp.soft("s", { app: "b" }); ok("a2", 1 > 0) }`,
 		"index.test.ts":   `test("t", () => { assert("ignored", true) })`,
 		"fixtures/a.json": `{"checkpoint": 1}`,
@@ -389,13 +399,18 @@ export const go = fn({ why: "Go" }, (p: { n: number }) => {
 		t.Fatal(err)
 	}
 	want := []scripthost.Check{
-		{File: "index.ts", Kind: scripthost.CheckHard, Name: "promos", Args: map[string]string{"ui": `{ text: "Promos" }`, "flow": `{ path: "/v2/promos", status: 200 }`, "timeoutMs": "8e3"}},
-		{File: "index.ts", Kind: scripthost.CheckSoft, Name: "banner", Args: map[string]string{"ui": `{ id: "b", gone: true }`}},
-		{File: "index.ts", Kind: scripthost.CheckAssert, Name: "sane", Args: map[string]string{"cond": "p.n > 0 && p.n < 10"}},
-		{File: "lib/imp.ts", Kind: scripthost.CheckHard, Name: "imp", Args: map[string]string{"app": `"a"`}},
-		{File: "lib/imp.ts", Kind: scripthost.CheckSoft, Name: "s", Args: map[string]string{"app": `"b"`}},
-		{File: "lib/imp.ts", Kind: scripthost.CheckAssert, Name: "a2", Args: map[string]string{"cond": "1 > 0"}},
-		{File: "lib/nav.ts", Kind: scripthost.CheckHard, Name: "`dyn`", Args: map[string]string{"*": "cfg"}},
+		{File: "index.ts", Line: 6, Kind: scripthost.CheckHard, Name: "promos", Args: map[string]string{"ui": `{ text: "Promos" }`, "flow": `{ path: "/v2/promos", status: 200 }`, "timeoutMs": "8e3"}},
+		{File: "index.ts", Line: 7, Kind: scripthost.CheckSoft, Name: "banner", Args: map[string]string{"ui": `{ id: "b", gone: true }`}},
+		{File: "index.ts", Line: 8, Kind: scripthost.CheckAssert, Name: "sane", Args: map[string]string{"cond": "p.n > 0 && p.n < 10"}},
+		{File: "lib/apps.ts", Line: 3, Kind: scripthost.CheckApp, Name: "com.authenticator.example", Args: map[string]string{"call": "withApp"}},
+		{File: "lib/apps.ts", Line: 4, Kind: scripthost.CheckApp, Args: map[string]string{"call": "withApp", "*": "pkg"}},
+		{File: "lib/apps.ts", Line: 5, Kind: scripthost.CheckApp, Name: "com.bank.example", Args: map[string]string{"call": "switchTo"}},
+		{File: "lib/apps.ts", Line: 6, Kind: scripthost.CheckApp, Name: "com.greenleaf.example", Args: map[string]string{"call": "launch"}},
+		{File: "lib/apps.ts", Line: 8, Kind: scripthost.CheckUses, Name: "clipboard", Args: map[string]string{}},
+		{File: "lib/imp.ts", Line: 1, Kind: scripthost.CheckHard, Name: "imp", Args: map[string]string{"app": `"a"`}},
+		{File: "lib/imp.ts", Line: 1, Kind: scripthost.CheckSoft, Name: "s", Args: map[string]string{"app": `"b"`}},
+		{File: "lib/imp.ts", Line: 1, Kind: scripthost.CheckAssert, Name: "a2", Args: map[string]string{"cond": "1 > 0"}},
+		{File: "lib/nav.ts", Line: 1, Kind: scripthost.CheckHard, Name: "`dyn`", Args: map[string]string{"*": "cfg"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("checks\n got %#v\nwant %#v", got, want)

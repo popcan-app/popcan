@@ -64,7 +64,15 @@ const Declarations = `declare module "popcan" {
     stop(device: string, pkg: string): void
     shell(device: string, command: string, args?: Record<string, string>): { exitCode: number; output: string; truncated: boolean }
     page(device: string, display?: number, format?: "markdown" | "html" | "links" | "images"): { url: string; title: string; markdown?: string; html?: string; links?: { href: string; text: string }[]; images?: { src: string; alt: string }[] }
+    paste(device: string, display: number, text: string): void
+    withApp<R>(pkg: string, f: () => R): R
+    switchTo(pkg: string): void
+    open(uri: string, opts?: { package?: string; action?: string; type?: string }): void
+    atomic<R>(f: () => R): R
   }
+  export const withApp: typeof devices.withApp
+  export const switchTo: typeof devices.switchTo
+  export const atomic: typeof devices.atomic
   export const appdata: {
     query(device: string, pkg: string, db: string, sql: string, args?: (string | number | boolean | null)[]): { columns: string[]; rows: unknown[][]; truncated: boolean; possiblyIncomplete: boolean }
     summary(device: string, pkg: string): string
@@ -135,6 +143,9 @@ const Declarations = `declare module "popcan" {
 declare const checkpoint: typeof import("popcan").checkpoint
 declare const assert: typeof import("popcan").assert
 declare const step: typeof import("popcan").step
+declare const withApp: typeof import("popcan").withApp
+declare const switchTo: typeof import("popcan").switchTo
+declare const atomic: typeof import("popcan").atomic
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void
   export function expect(actual: unknown): {

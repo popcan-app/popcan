@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -87,15 +88,16 @@ func TestRunLeasesTakeAppDataApps(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	clock := func() time.Time { return time.Unix(1000, 0) }
 	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
-	src := `import { fn, appdata } from "popcan"
-export const meta = { name: "Orders", app: "com.greenleaf.example" }
+	src := `import { fn, appdata, devices } from "popcan"
+export const meta = { name: "Orders", app: "com.greenleaf.example", apps: ["com.authenticator.example"] }
 export const orders = fn({ why: "Orders", needs: ["appdata:com.example.notes", "apps:com.greenleaf.example"] }, () => appdata.query("pixel-1", "com.example.notes", "notes.db", "select 1"))
+export const code = fn({ why: "Code", mutates: true }, () => devices.paste("pixel-1", 0, "1"))
 `
 	if _, err := sk.Save(ctx, "orders", scripthost.Files{"index.ts": src}, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	got := runLeases{skills: sk}.apps(ctx, "orders#orders")
-	if !slices.Equal(got, []string{"com.greenleaf.example", "com.example.notes"}) {
-		t.Fatalf("%v", got)
+	got := runLeases{skills: sk}.need(ctx, runs.Request{Ref: "orders#orders", Device: "pixel-1", Display: 2})
+	if got.Device != "pixel-1" || got.Display != 2 || !slices.Equal(got.Apps, []string{"com.authenticator.example", "com.example.notes", "com.greenleaf.example"}) || !slices.Equal(got.Resources, []slots.Resource{slots.Clipboard}) {
+		t.Fatalf("%+v", got)
 	}
 }

@@ -325,3 +325,51 @@ func TestHoldingsAPI(t *testing.T) {
 		t.Fatal(code, body)
 	}
 }
+
+func TestAtomicSectionIsNotPreempted(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		atomic bool
+	}{{"outside a section the run is preempted", false}, {"inside a section it keeps the lease", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := setup(t)
+			ctx := context.Background()
+			run := begin(t, s, KindRun)
+			rctx := With(ctx, run)
+			need := Need{Devices: []DeviceNeed{{Device: "d1", Display: 1, Apps: []string{"com.authenticator.example"}}}}
+			if err := s.Acquire(ctx, run, need, time.Second); err != nil {
+				t.Fatal(err)
+			}
+			if tc.atomic {
+				if err := s.Atomic(rctx, "d1", true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mcp := begin(t, s, KindMCP)
+			err := s.Acquire(ctx, mcp, Need{Devices: []DeviceNeed{{Device: "d1", Display: 2, Apps: []string{"com.authenticator.example"}}}}, 20*time.Millisecond)
+			if _, ok := errors.AsType[*Queued](err); !ok {
+				t.Fatalf("the higher work did not queue: %v", err)
+			}
+			err = s.Use(rctx, "d1", 1, []string{"com.authenticator.example"}, nil, time.Second)
+			if tc.atomic != (err == nil) {
+				t.Fatalf("use inside=%v: %v", tc.atomic, err)
+			}
+			if !tc.atomic {
+				if !errors.Is(err, slots.ErrPreempted) {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err := s.Atomic(rctx, "d1", false); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Use(rctx, "d1", 1, []string{"com.authenticator.example"}, nil, 20*time.Millisecond); !errors.Is(err, slots.ErrPreempted) {
+				t.Fatalf("after the section: %v", err)
+			}
+		})
+	}
+	s, _, _ := setup(t)
+	if err := s.Atomic(context.Background(), "d1", true); !errors.Is(err, ErrNoLease) {
+		t.Fatal(err)
+	}
+}

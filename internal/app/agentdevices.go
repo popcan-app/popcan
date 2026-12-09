@@ -311,6 +311,62 @@ func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg
 	})
 }
 
+func (d agentDevices) TopApp(ctx context.Context, id string, display int) (string, error) {
+	if err := d.lease(ctx, id, display, "tasks", nil, nil); err != nil {
+		return "", err
+	}
+	var top string
+	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+		tasks, err := c.Tasks(ctx, &display)
+		for _, t := range tasks {
+			if t.Top && t.Display == display {
+				top = t.Package
+				break
+			}
+		}
+		return err
+	})
+	return top, err
+}
+
+func (d agentDevices) Open(ctx context.Context, id string, display int, o agenttools.Open) error {
+	target := o.Target()
+	if !o.Valid() || target == "" {
+		return agenttools.ErrInvalid
+	}
+	if d.policy != nil {
+		if ok, err := d.policy.AgentsAllowed(ctx, id, target); err != nil || !ok {
+			return agenttools.ErrDenied
+		}
+	}
+	if err := d.lease(ctx, id, display, "open", []string{target}, nil); err != nil {
+		return err
+	}
+	return d.do(ctx, id, func(c *deviceapi.Client) error {
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, URI: o.URI, Action: o.Action, Type: o.Type})
+		return err
+	})
+}
+
+const pasteKey = 279
+
+func (d agentDevices) Paste(ctx context.Context, id string, display int, text string) error {
+	return d.noteTyped(ctx, text, d.guarded(ctx, id, display, "paste", true, []slots.Resource{slots.Clipboard}, func(c *deviceapi.Client) error {
+		if err := c.ClipboardSet(ctx, text, true); err != nil {
+			return err
+		}
+		err := c.Key(ctx, display, pasteKey, 0, true)
+		return errors.Join(err, c.ClipboardClear(context.WithoutCancel(ctx)))
+	}))
+}
+
+func (d agentDevices) Atomic(ctx context.Context, id string, on bool) error {
+	if d.works == nil {
+		return nil
+	}
+	return leaseErr(d.works.Atomic(ctx, id, on))
+}
+
 func (d agentDevices) StopApp(ctx context.Context, id, pkg string) error {
 	if err := d.lease(ctx, id, d.anyDisplay(ctx, id), "stop", []string{pkg}, nil); err != nil {
 		return err

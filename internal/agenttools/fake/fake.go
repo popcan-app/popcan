@@ -20,6 +20,9 @@ type Devices struct {
 	trees   map[string]agenttools.UINode
 	apps    map[string][]agenttools.App
 	running map[string][]string
+	top     map[string]string
+	appTree map[string]agenttools.UINode
+	clip    map[string]string
 	log     []string
 }
 
@@ -32,7 +35,85 @@ func New() *Devices {
 		}}},
 		apps:    map[string][]agenttools.App{"pixel-1": {{Package: "com.greenleaf.example", Label: "Greenleaf"}, {Package: "com.android.settings", Label: "Settings", System: true}}},
 		running: map[string][]string{},
+		top:     map[string]string{},
+		appTree: map[string]agenttools.UINode{},
+		clip:    map[string]string{},
 	}
+}
+
+// SetAppTree is the UI tree shown while pkg is on top of a display of device id.
+func (d *Devices) SetAppTree(id, pkg string, n agenttools.UINode) {
+	d.mu.Lock()
+	d.appTree[id+"/"+pkg] = n
+	d.mu.Unlock()
+}
+
+// AddApp installs pkg on device id.
+func (d *Devices) AddApp(id, pkg, label string) {
+	d.mu.Lock()
+	d.apps[id] = append(d.apps[id], agenttools.App{Package: pkg, Label: label})
+	d.mu.Unlock()
+}
+
+func (d *Devices) Clipboard(id string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.clip[id]
+}
+
+func (d *Devices) tree(id string, display int) agenttools.UINode {
+	if t, ok := d.appTree[id+"/"+d.top[slot(id, display)]]; ok {
+		return t
+	}
+	return d.trees[id]
+}
+
+func slot(id string, display int) string { return fmt.Sprintf("%s/%d", id, display) }
+
+func (d *Devices) TopApp(_ context.Context, id string, display int) (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return "", err
+	}
+	return d.top[slot(id, display)], nil
+}
+
+func (d *Devices) Open(_ context.Context, id string, display int, o agenttools.Open) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	target := o.Target()
+	if !o.Valid() || target == "" {
+		return agenttools.ErrInvalid
+	}
+	if target != agenttools.Browser && !slices.ContainsFunc(d.apps[id], func(a agenttools.App) bool { return a.Package == target }) {
+		return agenttools.ErrNotFound
+	}
+	d.top[slot(id, display)] = target
+	d.record("open %s/%d %s %s", id, display, target, o.URI)
+	return nil
+}
+
+func (d *Devices) Paste(_ context.Context, id string, display int, text string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if _, err := d.find(id, display); err != nil {
+		return err
+	}
+	d.clip[id] = text
+	d.record("paste %s/%d %d", id, display, len(text))
+	d.clip[id] = ""
+	return nil
+}
+
+func (d *Devices) Atomic(_ context.Context, id string, on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.record("atomic %s %v", id, on)
+	return nil
 }
 
 func (d *Devices) SetTree(id string, n agenttools.UINode) {
@@ -136,7 +217,7 @@ func (d *Devices) UITree(_ context.Context, id string, display int) (agenttools.
 	if _, err := d.find(id, display); err != nil {
 		return agenttools.UINode{}, err
 	}
-	return d.trees[id], nil
+	return d.tree(id, display), nil
 }
 
 func match(n agenttools.UINode, s agenttools.Selector) bool {
@@ -166,7 +247,7 @@ func (d *Devices) Act(_ context.Context, id string, display int, sel agenttools.
 		return err
 	}
 	hits := 0
-	if !walk(d.trees[id], sel, &hits) {
+	if !walk(d.tree(id, display), sel, &hits) {
 		return agenttools.ErrNotFound
 	}
 	d.record("act %s/%d %s", id, display, act.Kind)
@@ -183,6 +264,7 @@ func (d *Devices) LaunchApp(_ context.Context, id string, display int, pkg strin
 		return agenttools.ErrNotFound
 	}
 	d.running[id] = append(d.running[id], pkg)
+	d.top[slot(id, display)] = pkg
 	d.record("launch %s/%d %s", id, display, pkg)
 	return nil
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -13,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -113,8 +112,8 @@ type runLeases struct {
 
 func callerKey(kind, id string) string { return kind + ":" + id }
 
-// Hold takes the run's lease before its worker starts: the skill's app and every app
-// its function needs (apps:<pkg>, appdata:<pkg>) on the run's display.
+// Hold takes the run's lease before its worker starts: the skill's apps and the device
+// resources its code uses (skills.Lease) on the run's display.
 func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
 	kind := work.KindRun
 	if req.TaskID != "" {
@@ -130,7 +129,7 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	}
 	var err error
 	if req.Device != "" {
-		err = r.works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: r.apps(ctx, req.Ref)}}}, runLeaseWait)
+		err = r.works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{r.need(ctx, req)}}, runLeaseWait)
 	}
 	if err != nil {
 		release()
@@ -142,34 +141,20 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	return work.With(ctx, w), w.ID, release, nil
 }
 
-func (r runLeases) apps(ctx context.Context, ref string) []string {
-	slug, fn, err := skills.ParseRef(ref)
-	if err != nil || r.skills == nil {
-		return nil
+func (r runLeases) need(ctx context.Context, req runs.Request) work.DeviceNeed {
+	d := work.DeviceNeed{Device: req.Device, Display: req.Display}
+	if r.skills == nil {
+		return d
 	}
-	sk, err := r.skills.Get(ctx, slug)
+	apps, res, err := r.skills.Lease(ctx, req.Ref)
 	if err != nil {
-		return nil
+		return d
 	}
-	var out []string
-	if agenttools.ValidPackage(sk.Meta.App) {
-		out = append(out, sk.Meta.App)
+	d.Apps = apps
+	for _, x := range res {
+		d.Resources = append(d.Resources, slots.Resource(x))
 	}
-	for _, f := range sk.Functions {
-		if f.Name != fn {
-			continue
-		}
-		for _, n := range f.Needs {
-			pkg, ok := strings.CutPrefix(n, "apps:")
-			if !ok {
-				pkg, ok = strings.CutPrefix(n, "appdata:")
-			}
-			if ok && agenttools.ValidPackage(pkg) && !slices.Contains(out, pkg) {
-				out = append(out, pkg)
-			}
-		}
-	}
-	return out
+	return d
 }
 
 type leasedWeb struct {

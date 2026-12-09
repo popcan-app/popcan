@@ -9,7 +9,7 @@ Guarantees (property-tested over random sequences):
 - `any` and `new` never take display 0; `main` and `display:0` wait while the owner is present (input in the last 120 s, or pinned by Take over).
 - Conflicts are checked in the order package → resource → display budget, and every waiter has a reason the panel shows.
 - Priorities: owner 100, MCP 50, built-in agent 45, script run 40, task 20, schedule 10; ties first come first served; aging +1 per 30 s, capped below the next class.
-- Preemption is cooperative: a higher conflicting request marks the holder; its next `Check` returns `ErrPreempted` unless it is inside `Atomic` for less than its `AtomicMax` (default 20 s, max 60 s). The owner's Stop revokes at once (`ErrRevoked`); lost displays give `ErrDisplayLost`.
+- Preemption is cooperative: a higher conflicting request marks the holder; its next `Check` returns `ErrPreempted` unless it is inside `Atomic` (or between `EnterAtomic` and `LeaveAtomic`) for less than its `AtomicMax` (default 20 s, max 60 s). The owner's Stop revokes at once (`ErrRevoked`); lost displays give `ErrDisplayLost`.
 - Idle virtual displays are removed after 2 minutes without a holder. The queue holds at most 256 waiters.
 - Equal input gives equal decisions (leases ordered by id, displays by number).
 - A lease holds at most 16 apps.

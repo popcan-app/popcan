@@ -300,6 +300,9 @@ func (s *Service) widens(ctx context.Context, slug string, files scripthost.File
 	if meta.App != sk.Meta.App {
 		out = append(out, "the skill's app changes")
 	}
+	if a := minus(meta.Apps, sk.Meta.Apps); len(a) > 0 {
+		out = append(out, "the skill moves to "+strings.Join(a, ", "))
+	}
 	mainFiles, _, err := s.mainFiles(slug)
 	if err != nil {
 		return nil, err

@@ -12,6 +12,10 @@ import (
 	"github.com/dop251/goja"
 )
 
+// DeviceGlobals are functions of the devices module a script also reaches as globals and
+// as imports from "popcan".
+var DeviceGlobals = []string{"withApp", "switchTo", "atomic"}
+
 type session struct {
 	host     *Host
 	vm       *goja.Runtime
@@ -87,6 +91,14 @@ func (s *session) init() error {
 			}
 		}
 		_ = p.Set(name, m)
+	}
+	if d, ok := p.Get("devices").(*goja.Object); ok {
+		for _, k := range DeviceGlobals {
+			if v := d.Get(k); v != nil && !goja.IsUndefined(v) {
+				_ = p.Set(k, v)
+				_ = s.vm.Set(k, v)
+			}
+		}
 	}
 	s.popcan = p
 	return nil

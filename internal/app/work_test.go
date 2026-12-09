@@ -91,3 +91,69 @@ func TestNoDeviceCallWithoutALease(t *testing.T) {
 		t.Fatalf("flows would be tagged %q", got)
 	}
 }
+
+func TestSwitchingAppsAndPastingNeedTheLease(t *testing.T) {
+	m, srv, id := fleetDevice(t)
+	sm := slots.NewManager(nil, time.Now)
+	ws := work.New(work.Options{Slots: sm})
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	ctx := context.Background()
+	for name, err := range map[string]error{
+		"open":   ad.Open(ctx, id, 0, agenttools.Open{Package: "com.example.notes"}),
+		"paste":  ad.Paste(ctx, id, 0, "482913"),
+		"atomic": ad.Atomic(ctx, id, true),
+	} {
+		if !errors.Is(err, agenttools.ErrLease) {
+			t.Errorf("%s without a work: %v", name, err)
+		}
+	}
+	w, _ := ws.Begin(work.KindRun, "owner:", "run", 0)
+	defer ws.End(w)
+	wctx := work.With(ctx, w)
+	for _, tc := range []struct {
+		name string
+		open agenttools.Open
+		top  string
+		err  error
+	}{
+		{"an app", agenttools.Open{Package: "com.example.notes"}, "com.example.notes", nil},
+		{"a web link opens the browser", agenttools.Open{URI: "https://shop.example.com/confirm?t=1"}, agenttools.Browser, nil},
+		{"a link no app is named for", agenttools.Open{URI: "geo:0,0"}, "", agenttools.ErrInvalid},
+		{"a link with spaces", agenttools.Open{URI: "https://a b"}, "", agenttools.ErrInvalid},
+	} {
+		err := ad.Open(wctx, id, 0, tc.open)
+		if !errors.Is(err, tc.err) {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.err != nil {
+			continue
+		}
+		if top, err := ad.TopApp(wctx, id, 0); err != nil || top != tc.top {
+			t.Fatalf("%s: top %q %v", tc.name, top, err)
+		}
+		if !ws.Holds(w, id, tc.top) {
+			t.Fatalf("%s: %s is not leased", tc.name, tc.top)
+		}
+	}
+	if !slices.Contains(srv.State().Opened, "https://shop.example.com/confirm?t=1") {
+		t.Fatalf("the link was not opened: %v", srv.State().Opened)
+	}
+	if err := ad.Paste(wctx, id, 0, "482913"); err != nil {
+		t.Fatal(err)
+	}
+	calls := srv.Calls()
+	i := slices.Index(calls, "clipboard.set")
+	if i < 0 || !slices.Equal(calls[i:i+3], []string{"clipboard.set", "input.key", "clipboard.clear"}) || srv.State().Clipboard != "" {
+		t.Fatalf("paste did not clear the clipboard: %v %q", calls, srv.State().Clipboard)
+	}
+	v := ws.View(w)
+	if len(v.Leases) != 1 || !slices.Contains(v.Leases[0].Resources, slots.Clipboard) {
+		t.Fatalf("paste did not take the clipboard: %+v", v)
+	}
+	if err := ad.Atomic(wctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := ad.Atomic(wctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+}

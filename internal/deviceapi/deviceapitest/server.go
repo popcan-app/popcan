@@ -31,6 +31,9 @@ type State struct {
 	Notifications []deviceapi.Notification
 	Device        deviceapi.DeviceState
 	Tasks         []deviceapi.Task
+	Opened        []string
+	Clipboard     string
+	ClipSensitive bool
 	UID           *uint32
 	SocketUID     *uint32
 	Ready         *bool
@@ -456,8 +459,14 @@ func (s *Server) builtin() {
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
+		if p.URI != "" && p.Package == "" && (strings.HasPrefix(p.URI, "https://") || strings.HasPrefix(p.URI, "http://")) {
+			p.Package = "org.chromium.chrome"
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if p.URI != "" {
+			s.st.Opened = append(s.st.Opened, p.URI)
+		}
 		i := slices.IndexFunc(s.st.Apps, func(a deviceapi.App) bool { return a.Package == p.Package })
 		if i < 0 {
 			return nil, notFound()
@@ -469,6 +478,25 @@ func (s *Server) builtin() {
 		}
 		s.st.Tasks = append(s.st.Tasks, deviceapi.Task{TaskID: len(s.st.Tasks) + 1, Display: p.Display, Package: p.Package, Component: p.Package + "/" + s.st.Apps[i].Activity, Top: true})
 		return map[string]string{"component": p.Package + "/" + s.st.Apps[i].Activity}, nil
+	}
+	s.handlers["clipboard.set"] = func(c *Call) (any, error) {
+		var p struct {
+			Text      string `json:"text"`
+			Sensitive bool   `json:"sensitive"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.Clipboard, s.st.ClipSensitive = p.Text, p.Sensitive
+		return map[string]any{"empty": p.Text == "", "text": p.Text, "sensitive": p.Sensitive, "source": "set"}, nil
+	}
+	s.handlers["clipboard.clear"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.st.Clipboard, s.st.ClipSensitive = "", false
+		return map[string]bool{"empty": true}, nil
 	}
 	s.handlers["tasks.list"] = func(c *Call) (any, error) {
 		var p struct {

@@ -588,8 +588,14 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 
 func (s *Service) trafficMark() uint64 { return s.deps.Traffic.Seq() }
 
+func (s *Service) switcher() agenttools.Switcher {
+	sw, _ := s.deps.Devices.(agenttools.Switcher)
+	return sw
+}
+
 func (s *Service) stubModules() map[string]scripthost.Module {
 	m := s.modules("describe", nil, nil)
+	maps.Copy(m["devices"], switchModule(nil, appScope{}))
 	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{}, &life{ended: true})
 	return m
 }
@@ -628,6 +634,12 @@ func testDevices(files scripthost.Files) *fake.Devices {
 	return devs
 }
 
+func testDeviceModule(devs *fake.Devices) scripthost.Module {
+	m := deviceModule(devs, fake.WebContent{}, []string{"*"})
+	maps.Copy(m, switchModule(devs, appScope{any: true, device: "pixel-1"}))
+	return m
+}
+
 func testRun(files scripthost.Files) *scripthost.Run {
 	st := &runState{check: checker{
 		devices: testDevices(files), web: fake.WebContent{}, appdata: agenttools.AppDataOr(nil), codes: testCodes(files), granted: []string{"*"},
@@ -647,7 +659,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 	kv := map[string]json.RawMessage{}
 	ws := map[string]any{}
 	return map[string]scripthost.Module{
-		"devices": deviceModule(devs, fake.WebContent{}, []string{"*"}),
+		"devices": testDeviceModule(devs),
 		"appdata": appDataModule(nil, []string{"*"}),
 		"traffic": testTrafficModule(files),
 		"http":    httpModule(fx),

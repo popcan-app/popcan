@@ -587,6 +587,31 @@ func (s *Service) Use(ctx context.Context, device string, display int, apps []st
 	return nil
 }
 
+// Atomic starts (on) or ends a section of the work's lease on device that a preemption
+// waits for; the owner's Stop still ends it at once.
+func (s *Service) Atomic(ctx context.Context, device string, on bool) error {
+	w, ok := From(ctx)
+	if !ok {
+		return ErrNoLease
+	}
+	w.mu.Lock()
+	h := w.leases[device]
+	w.mu.Unlock()
+	if h == nil {
+		return ErrNoLease
+	}
+	if !on {
+		h.LeaveAtomic()
+		return nil
+	}
+	if err := h.Check(); err != nil {
+		return err
+	}
+	h.EnterAtomic()
+	s.record(w.ID, "lease", map[string]string{"event": "atomic", "device": device})
+	return nil
+}
+
 // Holds reports whether the work holds pkg on device.
 func (s *Service) Holds(w *Work, device, pkg string) bool {
 	w.mu.Lock()

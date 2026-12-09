@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -61,6 +62,8 @@ type Meta struct {
 	Hosts       []string `json:"hosts"`
 	Needs       []string `json:"needs"`
 	Repair      string   `json:"repair,omitempty" enum:",off,ask,auto" doc:"What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing"`
+	Apps        []string `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
+	Uses        []string `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
 }
 
 type Function struct {
@@ -157,6 +160,16 @@ func parseMeta(raw json.RawMessage) (Meta, error) {
 	if !slices.Contains([]string{"", "off", "ask", "auto"}, m.Repair) {
 		return Meta{}, fmt.Errorf("%w: meta", ErrInvalid)
 	}
+	if len(m.Apps) > 15 {
+		return Meta{}, fmt.Errorf("%w: meta.apps", ErrInvalid)
+	}
+	for _, a := range m.Apps {
+		if !agenttools.ValidPackage(a) {
+			return Meta{}, fmt.Errorf("%w: meta.apps", ErrInvalid)
+		}
+	}
+	m.Apps = slices.DeleteFunc(sortedSet(m.Apps), func(a string) bool { return a == m.App })
+	m.Uses = nil
 	m.Hosts = sortedSet(m.Hosts)
 	m.Needs = sortedSet(m.Needs)
 	return m, nil
@@ -217,7 +230,7 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 			}
 		}
 	}
-	return meta, d.Functions, nil
+	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
 }
 
 func truncate(s string, n int) string {
@@ -311,7 +324,7 @@ func (s *Service) Sync(ctx context.Context) error {
 			continue
 		}
 		meta, fns, err := s.describe(ctx, files)
-		if err != nil {
+		if _, apps := errors.AsType[*AppsError](err); err != nil && !apps {
 			meta, fns = Meta{Name: slug, Hosts: []string{}, Needs: []string{}}, nil
 		}
 		hist, _ := s.repo.History(slug, 1)
@@ -594,6 +607,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
 	mods := s.modules(slug, g.Needs, g.Hosts)
+	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), device: h.Device, display: h.Display}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	st := s.newRun(ctx, g, ref, h, params)
 	st.wrap(mods)

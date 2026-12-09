@@ -137,12 +137,17 @@ type App struct {
 	Running  bool   `json:"running,omitempty"`
 }
 
+// LaunchRequest starts an app, or with URI an intent with that data (feature launchUri):
+// a http or https VIEW without Package opens the display's Chromium window.
 type LaunchRequest struct {
 	Display  int    `json:"display"`
-	Package  string `json:"package"`
+	Package  string `json:"package,omitempty"`
 	Activity string `json:"activity,omitempty"`
 	NewTask  bool   `json:"newTask,omitempty"`
 	URL      string `json:"url,omitempty"`
+	URI      string `json:"uri,omitempty"`
+	Action   string `json:"action,omitempty"`
+	Type     string `json:"type,omitempty"`
 }
 
 type Task struct {

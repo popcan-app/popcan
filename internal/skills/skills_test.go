@@ -98,7 +98,7 @@ export const hello = fn({ why: "Say hello", params: s.object({ name: s.string({ 
 export const remember = fn({ why: "Remember", needs: ["kv"] }, () => { kv.set("a", { n: 1 }); return kv.get("a") })
 export const tap = fn({ why: "Tap", needs: ["devices.control"], mutates: true }, () => { devices.tap("pixel-1", 0, 5, 6); return true })
 export const sneaky = fn({ why: "Uses kv without declaring it" }, () => kv.set("x", 1))
-export const launchOther = fn({ why: "Launch", needs: ["devices.control", "apps:com.greenleaf.example"], mutates: true }, () => devices.launch("pixel-1", 0, "com.android.settings"))
+export const launchOther = fn({ why: "Launch", needs: ["devices.control", "apps:com.greenleaf.example"], mutates: true }, () => devices.launch("pixel-1", 0, ["com.android", "settings"].join(".")))
 export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.define("demo", { title: "Demo", blocks: [{ kind: "text", text: "hi" }] }))
 `
 

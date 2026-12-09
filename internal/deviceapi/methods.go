@@ -163,6 +163,16 @@ func (c *Client) Launch(ctx context.Context, req LaunchRequest) (string, error) 
 	return out.Component, err
 }
 
+// ClipboardSet replaces the device's primary clip; sensitive marks it as Android's
+// EXTRA_IS_SENSITIVE so keyboards and previews hide it.
+func (c *Client) ClipboardSet(ctx context.Context, text string, sensitive bool) error {
+	return c.Call(ctx, "clipboard.set", map[string]any{"text": text, "sensitive": sensitive}, nil)
+}
+
+func (c *Client) ClipboardClear(ctx context.Context) error {
+	return c.Call(ctx, "clipboard.clear", nil, nil)
+}
+
 func (c *Client) Tasks(ctx context.Context, display *int) ([]Task, error) {
 	p := map[string]int{}
 	if display != nil {

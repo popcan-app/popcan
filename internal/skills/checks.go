@@ -12,6 +12,9 @@ import (
 // A checkpoint may change its ui selector and hint (they locate, not judge) but keeps every other
 // condition as written, never turns soft and never waits longer; an assert keeps its condition.
 func Weakened(before, after []scripthost.Check) []string {
+	notCheck := func(c scripthost.Check) bool { return c.Kind == scripthost.CheckApp || c.Kind == scripthost.CheckUses }
+	before = slices.DeleteFunc(slices.Clone(before), notCheck)
+	after = slices.DeleteFunc(slices.Clone(after), notCheck)
 	used := make([]bool, len(after))
 	var out []string
 	for _, b := range before {

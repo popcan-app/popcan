@@ -61,7 +61,10 @@ func (s *Service) Problems(ctx context.Context, files scripthost.Files, err erro
 		for _, p := range ps {
 			hasError = hasError || p.Severity == scripthost.SeverityError
 		}
+		ae, apps := errors.AsType[*AppsError](err)
 		switch {
+		case apps:
+			ps = append(ps, ae.Problems...)
 		case errors.Is(err, scripthost.ErrCompile) && !hasError:
 			ps = append(ps, scripthost.ProblemsOf(err)...)
 		case !errors.Is(err, scripthost.ErrCompile):

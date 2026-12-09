@@ -9152,6 +9152,13 @@
           "app": {
             "type": "string"
           },
+          "apps": {
+            "description": "Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "description": {
             "type": "string"
           },
@@ -9179,6 +9186,13 @@
               "auto"
             ],
             "type": "string"
+          },
+          "uses": {
+            "description": "Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "version": {
             "type": "string"

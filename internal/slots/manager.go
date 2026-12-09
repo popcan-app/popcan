@@ -112,15 +112,22 @@ func (h *Handle) Active(ctx context.Context) error {
 }
 
 func (h *Handle) Atomic(fn func() error) error {
+	h.EnterAtomic()
+	defer h.LeaveAtomic()
+	return fn()
+}
+
+// EnterAtomic starts a section a preemption waits for, at most the lease's AtomicMax.
+func (h *Handle) EnterAtomic() {
 	h.m.mu.Lock()
 	h.m.dev(h.device).core.EnterAtomic(h.lease.ID, h.m.now())
 	h.m.mu.Unlock()
-	defer func() {
-		h.m.mu.Lock()
-		h.m.dev(h.device).core.LeaveAtomic(h.lease.ID)
-		h.m.mu.Unlock()
-	}()
-	return fn()
+}
+
+func (h *Handle) LeaveAtomic() {
+	h.m.mu.Lock()
+	h.m.dev(h.device).core.LeaveAtomic(h.lease.ID)
+	h.m.mu.Unlock()
 }
 
 func (h *Handle) Release() {

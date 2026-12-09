@@ -2291,12 +2291,16 @@ export type MailServerFolderList = {
 
 export type Meta = {
   app?: string
+  /** Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app */
+  apps?: string[]
   description?: string
   hosts: string[]
   name: string
   needs: string[]
   /** What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing */
   repair?: "" | "off" | "ask" | "auto"
+  /** Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them */
+  uses?: string[]
   version?: string
 }
 
