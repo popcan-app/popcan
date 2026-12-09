@@ -101,6 +101,8 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { DeviceBrowser } from "./device-browser"
+import { DeviceLogs } from "./device-logs"
 import { allDevices, isRemote, pickDevice } from "./nodes-model"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -649,6 +651,18 @@ function Inspector({
           </InspectorBox>
         </InspectorGroup>
       ) : null}
+      {running && !remote ? (
+        <InspectorGroup title={t("devices.browser.title")}>
+          <InspectorBox>
+            <DeviceBrowser device={device} display={display} />
+          </InspectorBox>
+        </InspectorGroup>
+      ) : null}
+      <InspectorGroup title={t("devices.logs.title")}>
+        <InspectorBox>
+          <DeviceLogs device={device} running={running} />
+        </InspectorBox>
+      </InspectorGroup>
       {remote ? null : (
         <InspectorGroup title={t("devices.snapshot.title")}>
           <InspectorBox>

@@ -210,6 +210,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: StageOverlay.onWake | /devices/:id | devices-start | done |
 | control: SwitchRow.onCheckedChange: Forward notifications | /devices/:id | devices-prefs-update | done |
 | control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
+| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices/:id | devices-logs | done |
+| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices/:id | devices-browser-open, devices-browser-close | done |
 
 ## Pages/Files
 

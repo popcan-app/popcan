@@ -799,6 +799,15 @@ export type MessageKey =
   | "devices.away.back"
   | "devices.away.description"
   | "devices.away.title"
+  | "devices.browser.close"
+  | "devices.browser.closed"
+  | "devices.browser.invalid"
+  | "devices.browser.open"
+  | "devices.browser.opened"
+  | "devices.browser.openedUnwatched"
+  | "devices.browser.placeholder"
+  | "devices.browser.title"
+  | "devices.browser.url"
   | "devices.camera.asleepReason"
   | "devices.camera.back"
   | "devices.camera.badFile"
@@ -833,6 +842,29 @@ export type MessageKey =
   | "devices.keyboard.asleepReason"
   | "devices.launcher.label"
   | "devices.location.denied"
+  | "devices.logs.asleep"
+  | "devices.logs.description"
+  | "devices.logs.dialogTitle"
+  | "devices.logs.empty"
+  | "devices.logs.label"
+  | "devices.logs.level"
+  | "devices.logs.levels.all"
+  | "devices.logs.levels.debug"
+  | "devices.logs.levels.error"
+  | "devices.logs.levels.fatal"
+  | "devices.logs.levels.info"
+  | "devices.logs.levels.verbose"
+  | "devices.logs.levels.warn"
+  | "devices.logs.loading"
+  | "devices.logs.package"
+  | "devices.logs.packageInvalid"
+  | "devices.logs.packageMissing"
+  | "devices.logs.packagePlaceholder"
+  | "devices.logs.refresh"
+  | "devices.logs.show"
+  | "devices.logs.title"
+  | "devices.logs.truncated"
+  | "devices.logs.unsupported"
   | "devices.menu.delete"
   | "devices.menu.newDisplay"
   | "devices.menu.restart"
@@ -4995,6 +5027,9 @@ export interface MessageArgs {
   "devices.image.rolledBack": { from: string | number }
   "devices.image.updated": { from: string | number; to: string | number }
   "devices.launcher.label": { name: string | number }
+  "devices.logs.dialogTitle": { name: string | number }
+  "devices.logs.label": { name: string | number }
+  "devices.logs.truncated": { count: number }
   "devices.snapshot.default": { date: string | number }
   "devices.stage.label": { name: string | number }
   "devices.status.summary": { name: string | number; status: "asleep" | "online" | (string & {}) }

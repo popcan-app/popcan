@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { bytes, dayOf } from "./format"
+import { bytes, dayOf, preciseClock } from "./format"
 
 test("dayOf groups by local calendar day", () => {
   const now = new Date(2026, 11, 5, 14, 0).getTime()
@@ -23,4 +23,10 @@ test("setHourCycle switches clock formatting", async () => {
   expect(currentHourCycle()).toBe("h12")
   expect(clock(at)).toContain("03")
   setHourCycle("h23")
+})
+
+test("preciseClock shows seconds and milliseconds of local time", () => {
+  const at = new Date(2026, 11, 5, 15, 7, 9, 42).getTime()
+  expect(preciseClock(at)).toContain("07:09.042")
+  expect(preciseClock(Number.NaN)).toBe("—")
 })

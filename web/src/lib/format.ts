@@ -7,6 +7,13 @@ let hourCycle: HourCycle = "h23"
 function formatters(hc: HourCycle) {
   return {
     time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: hc }),
+    precise: new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      fractionalSecondDigits: 3,
+      hourCycle: hc,
+    }),
     date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
     dateTime: new Intl.DateTimeFormat(locale, {
       day: "numeric",
@@ -44,6 +51,10 @@ export function dayOf(unixSeconds: number, nowMs: number): Day {
 
 export function clock(unixSeconds: number): string {
   return fmt.time.format(new Date(unixSeconds * 1000))
+}
+
+export function preciseClock(ms: number): string {
+  return Number.isFinite(ms) ? fmt.precise.format(new Date(ms)) : "—"
 }
 
 export function shortDate(unixSeconds: number): string {

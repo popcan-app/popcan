@@ -1,6 +1,17 @@
 import { expect, test } from "bun:test"
-import type { Lease, Snapshot } from "../api/api.gen"
-import { cameraFileProblem, driverOf, forwardsKeys, storagePercent, streamFps } from "./devices-model"
+import type { DeviceLogEntry, Lease, Snapshot } from "../api/api.gen"
+import {
+  browserURL,
+  cameraFileProblem,
+  displayText,
+  driverOf,
+  forwardsKeys,
+  isLogLevel,
+  logLines,
+  logPackage,
+  storagePercent,
+  streamFps,
+} from "./devices-model"
 
 function lease(over: Partial<Lease>): Lease {
   return {
@@ -51,4 +62,81 @@ test("camera files must be small pictures", () => {
   expect(cameraFileProblem({ size: 10, type: "image/svg+xml" })).toBe("type")
   expect(cameraFileProblem({ size: 9 << 20, type: "image/jpeg" })).toBe("size")
   expect(cameraFileProblem({ size: 0, type: "image/jpeg" })).toBe("size")
+})
+
+function entry(over: Partial<DeviceLogEntry>): DeviceLogEntry {
+  return {
+    buffer: "main",
+    level: "I",
+    message: "opened",
+    pid: 4211,
+    tag: "notes",
+    tid: 4230,
+    time: 1765263600000,
+    uid: 10071,
+    ...over,
+  }
+}
+
+test("log entries become output lines with their level", () => {
+  const lines = logLines(
+    [
+      entry({}),
+      entry({ level: "V" }),
+      entry({ level: "W" }),
+      entry({ level: "E" }),
+      entry({ level: "F" }),
+      entry({ level: "?" }),
+    ],
+    (ms) => String(ms),
+  )
+  expect(lines.map((l) => l.level)).toEqual(["info", "info", "warn", "error", "error", "info"])
+  expect(lines[0]).toMatchObject({ time: "1765263600000", text: "I notes: opened" })
+  expect(new Set(lines.map((l) => l.id)).size).toBe(lines.length)
+  expect(logLines([], String)).toEqual([])
+})
+
+test("hostile log text loses controls and bidi overrides but keeps the rest", () => {
+  const [line] = logLines(
+    [entry({ tag: "\u202etag", message: "a\u0000b\u001b[31mc\u2066d\nnext\tcol <script>" })],
+    String,
+  )
+  expect(line?.text).toBe("I tag: ab[31mcd\nnext\tcol <script>")
+  expect(displayText("\u200f\u200eplain")).toBe("plain")
+  expect(displayText("emoji 🙂 и текст")).toBe("emoji 🙂 и текст")
+  expect(displayText("x".repeat(10_000))).toHaveLength(10_000)
+})
+
+test("log filters: levels and package names", () => {
+  expect(isLogLevel("W")).toBe(true)
+  expect(isLogLevel("X")).toBe(false)
+  expect(isLogLevel("")).toBe(false)
+  expect(logPackage("")).toBeUndefined()
+  expect(logPackage("  com.example.notes ")).toBe("com.example.notes")
+  expect(logPackage("com")).toBeNull()
+  expect(logPackage("1com.example")).toBeNull()
+  expect(logPackage("com..example")).toBeNull()
+  expect(logPackage("com.example.")).toBeNull()
+  expect(logPackage("com.exa mple")).toBeNull()
+  expect(logPackage(`a.${"b".repeat(300)}`)).toBeNull()
+})
+
+test("only http and https URLs open in a browser window", () => {
+  expect(browserURL(" https://example.com/a?b=1 ")).toBe("https://example.com/a?b=1")
+  expect(browserURL("HTTP://example.com/")).toBe("HTTP://example.com/")
+  for (const bad of [
+    "",
+    "javascript:alert(1)",
+    "file:///sdcard",
+    "about:blank",
+    "ftp://example.com/",
+    "https:example.com",
+    "https://user:pw@example.com/",
+    "https://example.com/a b",
+    "https://example.com/\u202e",
+    "https://example.com\\@evil.example/",
+    `https://example.com/${"a".repeat(2100)}`,
+  ]) {
+    expect(browserURL(bad)).toBeNull()
+  }
 })
