@@ -161,6 +161,19 @@ func TestUnavailableSidecarImageKeepsTheOldOne(t *testing.T) {
 	}
 }
 
+func TestUpdateSidecarNeverPullsUnderTheLock(t *testing.T) {
+	image := sidecarTag
+	f, p := outdated(t, true, func(c *Config) { c.SidecarImage = image })
+	image = "example.test/popcan:3"
+	f.locked(func() { f.requests = nil })
+	if changed, err := p.UpdateSidecar(t.Context(), "dold"); changed || !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(changed, err)
+	}
+	if slices.Contains(f.requests, "POST /images/create") {
+		t.Fatal("pulled while holding the device lock", f.requests)
+	}
+}
+
 func TestInterruptedReplacementIsFinishedByStart(t *testing.T) {
 	f, p := outdated(t, true, nil)
 	ctx, cancel := context.WithCancel(t.Context())

@@ -24,15 +24,23 @@ func (m *Manager) updateSidecar(ctx context.Context, id string, d devices.Device
 	if seen && (!c.due(now) || c.tries == 0 && now.Sub(c.last) < sidecarCheck) {
 		return
 	}
-	mu := m.op(id)
-	if !mu.TryLock() {
+	if _, busy := m.sidecars.LoadOrStore(id, struct{}{}); busy {
 		return
 	}
 	m.reviving.Go(func() {
-		defer mu.Unlock()
+		defer m.sidecars.Delete(id)
 		ctx, cancel := context.WithTimeout(ctx, reviveWait)
 		defer cancel()
-		changed, err := u.UpdateSidecar(ctx, id)
+		err := u.PullSidecar(ctx)
+		changed := false
+		if err == nil {
+			mu := m.op(id)
+			if !mu.TryLock() {
+				return
+			}
+			defer mu.Unlock()
+			changed, err = u.UpdateSidecar(ctx, id)
+		}
 		next := revival{last: now}
 		if err != nil {
 			next.tries = c.tries + 1

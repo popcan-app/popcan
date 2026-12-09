@@ -478,7 +478,7 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 	if err := p.ensureImage(ctx, e, c.Image); err != nil {
 		return devices.Device{}, err
 	}
-	image, err := p.wantedSidecar(ctx, c, e)
+	image, err := p.wantedSidecar(ctx, c, e, true)
 	if err != nil {
 		return devices.Device{}, err
 	}

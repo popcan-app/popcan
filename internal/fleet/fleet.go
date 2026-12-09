@@ -89,6 +89,7 @@ type Manager struct {
 	act      sync.Mutex
 	activity map[string]activity
 	updating sync.Map
+	sidecars sync.Map
 	ops      sync.Map
 	revived  map[string]revival
 	checked  map[string]revival

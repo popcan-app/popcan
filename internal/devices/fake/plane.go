@@ -36,5 +36,10 @@ func (p *plane) PutBlocklist(ref netplan.BlocklistRef, _ []byte) error {
 func (p *plane) State() netplan.State {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return netplan.State{Generation: p.cur.Generation, Listeners: p.cur.Listeners, Blocklists: append([]netplan.BlocklistRef{}, p.lists...)}
+	st := netplan.State{Generation: p.cur.Generation, Listeners: p.cur.Listeners, Blocklists: append([]netplan.BlocklistRef{}, p.lists...)}
+	if st.Generation > 0 {
+		st.Egress, st.Guard = p.cur.Egress.Addr, slices.Clone(p.cur.Guard)
+		st.Policy, st.UIDs = p.cur.Prints()
+	}
+	return st
 }

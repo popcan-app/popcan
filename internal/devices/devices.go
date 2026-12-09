@@ -97,6 +97,7 @@ type ImageUpdater interface {
 }
 
 type SidecarUpdater interface {
+	PullSidecar(ctx context.Context) error
 	UpdateSidecar(ctx context.Context, id string) (bool, error)
 }
 

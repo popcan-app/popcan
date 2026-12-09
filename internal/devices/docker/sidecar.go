@@ -19,8 +19,12 @@ func (i sidecarImage) runs(s containerInfo) bool {
 	return s.ImageID == i.id || s.Config.Labels[labelImage] == i.id
 }
 
-func (p *Provider) wantedSidecar(ctx context.Context, c Config, e *engine) (sidecarImage, error) {
+func (p *Provider) wantedSidecar(ctx context.Context, c Config, e *engine, pull bool) (sidecarImage, error) {
 	if c.SidecarImage != "" {
+		if !pull {
+			id, err := p.imageID(ctx, e, c.SidecarImage)
+			return sidecarImage{ref: c.SidecarImage, id: id}, err
+		}
 		if err := p.ensureImage(ctx, e, c.SidecarImage); err != nil {
 			return sidecarImage{}, err
 		}
@@ -40,13 +44,17 @@ func (p *Provider) wantedSidecar(ctx context.Context, c Config, e *engine) (side
 			image.ref = image.id
 		}
 	}
+	if !pull {
+		_, err := p.imageID(ctx, e, image.ref)
+		return image, err
+	}
 	return image, p.ensureImage(ctx, e, image.ref)
 }
 
 func (p *Provider) availableSidecar(ctx context.Context, c Config, e *engine, id string) (sidecarImage, error) {
 	pull, cancel := context.WithTimeout(ctx, sidecarPullWait)
 	defer cancel()
-	image, err := p.wantedSidecar(pull, c, e)
+	image, err := p.wantedSidecar(pull, c, e, true)
 	if err == nil {
 		return image, nil
 	}
@@ -64,7 +72,7 @@ func (p *Provider) ensureSidecar(ctx context.Context, c Config, e *engine, m met
 	}
 	pull, cancel := context.WithTimeout(ctx, sidecarPullWait)
 	defer cancel()
-	image, err := p.wantedSidecar(pull, c, e)
+	image, err := p.wantedSidecar(pull, c, e, true)
 	switch {
 	case err != nil && missing:
 		return err
@@ -93,6 +101,17 @@ func (p *Provider) replaceSidecar(ctx context.Context, c Config, e *engine, m me
 	return nil
 }
 
+func (p *Provider) PullSidecar(ctx context.Context) error {
+	c, e := p.config(ctx)
+	if c.SidecarImage == "" && c.Self == "" {
+		return nil
+	}
+	pull, cancel := context.WithTimeout(ctx, sidecarPullWait)
+	defer cancel()
+	_, err := p.wantedSidecar(pull, c, e, true)
+	return err
+}
+
 func (p *Provider) UpdateSidecar(ctx context.Context, id string) (bool, error) {
 	if !devices.ValidID(id) {
 		return false, devices.ErrNotFound
@@ -113,9 +132,7 @@ func (p *Provider) UpdateSidecar(ctx context.Context, id string) (bool, error) {
 	if !a.State.Running || !s.State.Running {
 		return false, nil
 	}
-	pull, cancel := context.WithTimeout(ctx, sidecarPullWait)
-	defer cancel()
-	image, err := p.wantedSidecar(pull, c, e)
+	image, err := p.wantedSidecar(ctx, c, e, false)
 	if err != nil || image.runs(s) {
 		return false, err
 	}

@@ -12,8 +12,18 @@ import (
 
 type sidecarProvider struct {
 	*fake.Provider
-	calls []string
-	err   error
+	calls   []string
+	err     error
+	pulling chan struct{}
+	release chan struct{}
+}
+
+func (p *sidecarProvider) PullSidecar(context.Context) error {
+	if p.release != nil {
+		p.pulling <- struct{}{}
+		<-p.release
+	}
+	return nil
 }
 
 func (p *sidecarProvider) UpdateSidecar(_ context.Context, id string) (bool, error) {
@@ -64,4 +74,43 @@ func TestRunningDevicesGetTheirSidecarChecked(t *testing.T) {
 	run(0)
 	unlock()
 	run(1)
+}
+
+func TestHangingSidecarPullDoesNotHoldTheDevice(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &testClock{t: time.Unix(1_700_000_000, 0)}
+	p := &sidecarProvider{Provider: fake.New(c.now), pulling: make(chan struct{}, 1), release: make(chan struct{})}
+	m := New(Options{Provider: p, Queries: st.Q, Now: c.now})
+	t.Cleanup(func() {
+		m.reviving.Wait()
+		_ = m.Close()
+		_ = p.Close()
+		_ = st.Close()
+	})
+	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.reconcile(ctx)
+	<-p.pulling
+	m.reconcile(ctx)
+	stopped := make(chan error, 1)
+	go func() { stopped <- m.Stop(ctx, d.ID) }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("stop waits for the sidecar image pull")
+	}
+	close(p.release)
+	m.reviving.Wait()
 }
