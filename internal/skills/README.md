@@ -12,7 +12,7 @@ On save the module is described in `scripthost` (host calls refused, clock froze
 
 Problems: `Problems`/`CheckProblems` turn a refusal into structured problems (`id`, `file`, `line`, `column`, `severity` `error|warning`, `message`). Every `.ts`, `.js` and `.json` file is compiled on its own (`scripthost.Lint`), so compile errors and esbuild warnings come with their file, 1-based line and 1-based UTF-16 column; a describe or validation failure (unknown need, bad meta, a throw at module load, a describe-time host call, a file-set limit) is one error at `index.ts` line 1 column 1. Problems are sorted errors first, then by file, line, column and message, numbered `p1…`, at most 100, messages at most 500 bytes with control characters replaced. A successful check still lists warnings (and errors of files the entry does not import, such as a broken test file). `meta` (`name`, `app`, `version`, `description`, `hosts`, `needs`) and the functions (`why`, `params`, `returns`, `needs`, `mutates`, `risk`, `timeoutMs`) are indexed in the database; `Sync` rebuilds the index from the repository at startup. `Seed` adds the invented example skills `greenleaf` and `weather` to an empty repository.
 
-Needs: `devices`, `devices.control`, `devices.shell`, `web`, `net`, `image`, `db`, `kv`, `artifacts`, `widgets`, `notify`, `sandbox`, `keyboard`, `camera`, `apps:<package>`; `NeedScope` maps each to the API token scope a caller must hold.
+Needs: `devices`, `devices.control`, `devices.shell`, `web`, `net`, `image`, `db`, `kv`, `artifacts`, `widgets`, `notify`, `sandbox`, `keyboard`, `camera`, `mail`, `mail.send`, `sms`, `sms.send`, `apps:<package>`; `NeedScope` maps each to the API token scope a caller must hold (`mail` to `mail.read`, `mail.send` to `mail.write`, `sms` to `numbers.read`, `sms.send` to `numbers.write`).
 
 ## Artifacts
 
@@ -32,9 +32,18 @@ Small files a skill keeps between runs so an agent can see what changed when the
 - Params are validated against the function's schema before a run; a skill changed between authorization and the run is refused.
 - `Review` compares the current tree with the last approved tree (the tree of the most recent approval): the commits since that tree (newest first, at most 200, with `authorKind` `person` for the owner and `agent` for everything else), every changed file with its `before` and `after` text (each capped at 256 KiB on a rune boundary, `truncated` set), the pending functions, and the needs (all functions) and hosts as `added`/`removed`/`unchanged` against everything the existing approvals granted. With no approval, `before` is empty and every need and host is added. `Reject` saves the last approved tree as a new commit (so its functions are approved again); with no approval it fails with `ErrNoApproval`.
 
+## Mail and SMS
+
+The host modules `mail` (`search({query?, folder?, limit?})`, `read(id)`, `send({to, subject, text, from?})`, `reply(id, {text})`) and `sms` (`list({number?, limit?})`, `send({from?, to, text})`) reach the `Mail` and `SMS` interfaces in `Deps`; the app adapts them to `internal/mail` and `internal/numbers`. Lists take at most 50 items (20 by default); snippets are at most 200 runes, a mail text 32 Ki runes, an SMS 1600; every string is cleaned with `textcap` and is untrusted display data. No HTML is ever returned.
+
+- Who asks: a run started by the owner (`Caller.Kind == "owner"`) acts as the owner; every other caller (tokens, MCP clients, the built-in agent, tasks, or a host call with no run context) acts as an agent under the same owner settings as the API: `mail.agentRead`, `mail.agentMailboxes`, `mail.agentSend` and `numbers.agentsReadSms`, `numbers.agentsSendSms`, the spending limit and the pending caps. The caller id is passed on so per-token caps and request ownership hold.
+- Sends answer `{status: "sent" | "pending_approval", id}`: `pending_approval` means the message waits in the owner's Inbox (`id` is the mail send request or the SMS approval). A policy that refuses is a capability error; a hidden message is "not found"; limits, invalid input and provider failures are script errors with fixed messages.
+- `mail.send`, `mail.reply` and `sms.send` mutate and are refused unless the calling function declares `mutates` and the risk tag `sends`.
+- `send` picks the mailbox whose address or send-as address equals `from`, else the first enabled mailbox that can send; `reply` answers from the message's mailbox to its Reply-To or sender. `sms.send` picks the line whose number equals `from`, else the sign-up line, else the first enabled line with SMS.
+
 ## Tests
 
-`Test` runs every `*.test.ts` against fakes: HTTP answers from `fixtures/http.json` (`"METHOD url": {status, body}`), the fake device `pixel-1` with the UI tree from `fixtures/ui.json`, in-memory `kv` and `widgets`, every capability granted and the clock frozen at 2026-01-15 09:00 UTC. Results are stored per tree hash.
+`Test` runs every `*.test.ts` against fakes: HTTP answers from `fixtures/http.json` (`"METHOD url": {status, body}`), the fake device `pixel-1` with the UI tree from `fixtures/ui.json`, in-memory `kv` and `widgets`, in-memory `mail` and `sms` that read `fixtures/mail.json` and `fixtures/sms.json` (lists of the shapes the modules return, ≤ 200 each), always answer `sent` and keep what was sent so `sms.list` sees it, every capability granted and the clock frozen at 2026-01-15 09:00 UTC. Results are stored per tree hash.
 
 ## Remote mirror (`Remote`)
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send"}
 
 func ValidNeed(n string) bool {
 	if pkg, ok := strings.CutPrefix(n, "apps:"); ok {
@@ -90,6 +91,8 @@ type Deps struct {
 	Data       *agentdata.Store
 	Widgets    *widgets.Service
 	Notify     func(ctx context.Context, owner, title, body string) error
+	Mail       Mail
+	SMS        SMS
 }
 
 type Service struct {
@@ -517,7 +520,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Step:    h.Step,
 		Log:     h.Log,
 	}
-	return s.host.Call(ctx, files, "index.ts", name, params, g.Function.Mutates, env)
+	return s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
 }
 
 func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
@@ -537,6 +540,7 @@ func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
 	for _, n := range names {
 		mods := testModules(files)
 		mods["artifacts"] = arts
+		maps.Copy(mods, testCommModules(files))
 		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: 30 * time.Second}}
 		res, err := s.host.Test(ctx, files, n, env)
 		for i := range res {

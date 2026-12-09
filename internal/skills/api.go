@@ -32,6 +32,14 @@ func NeedScope(need string) string {
 		return "sandbox.exec"
 	case need == "image":
 		return ""
+	case need == "mail":
+		return "mail.read"
+	case need == "mail.send":
+		return "mail.write"
+	case need == "sms":
+		return "numbers.read"
+	case need == "sms.send":
+		return "numbers.write"
 	}
 	return "never"
 }

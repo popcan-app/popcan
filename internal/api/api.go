@@ -49,6 +49,10 @@ func (r Request) RP() auth.RP {
 	return auth.RP{ID: strings.Trim(host, "[]"), Origin: r.Origin()}
 }
 
+func WithPrincipal(ctx context.Context, p auth.Principal) context.Context {
+	return context.WithValue(ctx, principalKey, p)
+}
+
 func PrincipalFrom(ctx context.Context) (auth.Principal, bool) {
 	p, ok := ctx.Value(principalKey).(auth.Principal)
 	return p, ok

@@ -97,7 +97,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	host := scripthost.New(scripthost.NewCompiler(256), scripthost.NewHeapGuard(1<<30, nil))
 	ag.Skills = skills.New(repo, q, host, skills.Deps{
-		Devices: ag.Devices, WebContent: ag.WebContent, Data: ag.Data, Widgets: ag.Widgets, Notify: post,
+		Devices: ag.Devices, WebContent: ag.WebContent, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 	}, now)
 	if err := ag.Skills.Seed(ctx); err != nil {

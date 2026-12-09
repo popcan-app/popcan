@@ -39,4 +39,6 @@ An API token is an agent; the owner's session is not. The `mail.agent*`, `mail.a
 - `mail.agentSend`: `never`, `ask` or `replies`. An agent never sends on its own (SEC-12): `mail-agent-send` stores the draft and puts an approval in the owner's Inbox naming the agent, the sending mailbox and every recipient; the mail is sent only if the owner allows it, and the request then reads `sent`, `denied` or `failed`. Under `replies` the request must name a message the agent may read in the same mailbox, and every To and Cc must be a party of that message (its sender, Reply-To, To or Cc); anything else is `403` before any approval is asked. At most 50 requests wait at once; a token sees only its own requests.
 - `mail.agentCodes`: whether agents may read `codes-list` (see `internal/codes`).
 
+`AccountsAs`, `MessagesAs` and `MessageAs` apply the view of the principal in the context (skills use them through `internal/app`); a context with no principal is treated as an agent.
+
 Logs carry mailbox ids, counts and error codes only (SEC-3).

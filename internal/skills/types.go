@@ -82,6 +82,17 @@ const Declarations = `declare module "popcan" {
     screenshot(name: string, device?: string, display?: number): Artifact
     list(): Artifact[]
   }
+  export interface SendResult { status: "sent" | "pending_approval"; id: string }
+  export const mail: {
+    search(opts?: { query?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; limit?: number }): { id: string; from: string; subject: string; date: number; snippet: string; unread: boolean }[]
+    read(id: string): { id: string; from: string; to: string[]; subject: string; date: number; text: string; unread: boolean }
+    send(msg: { to: string | string[]; subject: string; text: string; from?: string }): SendResult
+    reply(id: string, msg: { text: string }): SendResult
+  }
+  export const sms: {
+    list(opts?: { number?: string; limit?: number }): { id: string; line: string; from: string; to: string; direction: "in" | "out"; text: string; code?: string; date: number }[]
+    send(msg: { from?: string; to: string; text: string }): SendResult
+  }
 }
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void

@@ -517,6 +517,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
 	maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
+	maps.Copy(m, s.commModules(slug))
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
