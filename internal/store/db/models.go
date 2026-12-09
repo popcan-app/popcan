@@ -92,6 +92,17 @@ type Backup struct {
 	Parts      string
 	Devices    string
 	Error      string
+	Pinned     int64
+	Device     string
+	Label      string
+	KeyID      string
+}
+
+type BackupKey struct {
+	ID        int64
+	KeyID     string
+	PublicKey []byte
+	CreatedAt int64
 }
 
 type Blocklist struct {
@@ -103,20 +114,22 @@ type Blocklist struct {
 }
 
 type CalendarEvent struct {
-	ID        string
-	Calendar  string
-	Title     string
-	Location  string
-	Note      string
-	StartsAt  int64
-	EndsAt    int64
-	AllDay    int64
-	Rrule     string
-	Uid       string
-	Source    string
-	Device    string
-	CreatedAt int64
-	UpdatedAt int64
+	ID         string
+	Calendar   string
+	Title      string
+	Location   string
+	Note       string
+	StartsAt   int64
+	EndsAt     int64
+	AllDay     int64
+	Rrule      string
+	Uid        string
+	Source     string
+	Device     string
+	CreatedAt  int64
+	UpdatedAt  int64
+	DeviceName string
+	LocalID    string
 }
 
 type Code struct {

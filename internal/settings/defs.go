@@ -48,6 +48,7 @@ var Builtin = []Def{
 	{Key: "sandbox.image", Kind: String, Default: "", Group: "agent"},
 	{Key: "backups.schedule", Kind: String, Default: "0 18 * * *", Group: "backups"},
 	{Key: "backups.keep", Kind: Int, Default: "7", Min: 1, Max: 365, Group: "backups"},
+	{Key: "backups.beforeUpdates", Kind: Bool, Default: "false", Group: "backups", Owner: true},
 	{Key: "contacts.conflictRule", Kind: Enum, Default: "newest", Options: []string{"popcan", "device", "newest"}, Group: "contacts", Owner: true},
 	{Key: "contacts.access.token", Kind: Enum, Default: "all", Options: []string{"none", "some", "all"}, Group: "contacts", Owner: true},
 	{Key: "contacts.access.labels", Kind: String, Default: "", Group: "contacts", Owner: true},

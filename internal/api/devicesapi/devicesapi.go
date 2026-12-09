@@ -29,8 +29,11 @@ type Forwarding interface {
 	SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error
 }
 
+type BeforeUpdate func(ctx context.Context, device, what string) error
+
 type Handler struct {
 	m          *fleet.Manager
+	before     BeforeUpdate
 	fwd        Forwarding
 	health     time.Duration
 	log        *slog.Logger
@@ -50,6 +53,17 @@ type Options struct {
 	Policy        Policy
 	AppForwarding AppForwarding
 	Updates       Updates
+	BeforeUpdate  BeforeUpdate
+}
+
+func (h *Handler) beforeUpdate(ctx context.Context, device, what string) error {
+	if h.before == nil {
+		return nil
+	}
+	if err := h.before(ctx, device, what); err != nil {
+		return huma.Error409Conflict("the backup before the update failed")
+	}
+	return nil
 }
 
 func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
@@ -64,7 +78,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

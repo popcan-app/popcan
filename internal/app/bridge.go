@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/codes"
@@ -26,7 +27,7 @@ type bridge struct {
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, watched: map[string]bool{}, seen: map[string][32]byte{}}
 	a.Surfaces.Inbox.SetDevices(notifyActions{a.Fleet})
-	a.Surfaces.Backups.SetDevices(snapshots{a.Fleet})
+	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
 	_ = ctx
 }
@@ -149,7 +150,22 @@ func (n notifyActions) Act(ctx context.Context, deviceID, key, action string) er
 	})
 }
 
-type snapshots struct{ m *fleet.Manager }
+type snapshotFleet interface {
+	List(ctx context.Context) ([]fleet.Device, error)
+	Get(ctx context.Context, id string) (fleet.Device, error)
+	Stop(ctx context.Context, id string) error
+	Start(ctx context.Context, id string) error
+	CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error)
+	RestoreSnapshot(ctx context.Context, id, snap string) error
+	DeleteSnapshot(ctx context.Context, id, snap string) error
+}
+
+type snapshots struct {
+	m     snapshotFleet
+	ready time.Duration
+}
+
+const snapshotReadyWait = 3 * time.Minute
 
 func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, error) {
 	list, err := s.m.List(ctx)
@@ -165,15 +181,75 @@ func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.Back
 		if err != nil {
 			continue
 		}
-		out = append(out, backup.BackupDeviceSnapshot{Device: d.ID, Ref: snap.ID})
+		out = append(out, backup.BackupDeviceSnapshot{Device: d.ID, Name: d.Name, Ref: snap.ID})
 	}
 	return out, nil
+}
+
+func (s snapshots) stopped(ctx context.Context, id string, f func() error) error {
+	d, err := s.m.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	wasRunning := d.State == devices.Running || d.State == devices.Starting || d.Desired == "running"
+	if wasRunning {
+		if err := s.m.Stop(ctx, id); err != nil {
+			return err
+		}
+	}
+	err = f()
+	if wasRunning {
+		bg := context.WithoutCancel(ctx)
+		if serr := s.m.Start(bg, id); serr != nil {
+			return errors.Join(err, serr)
+		}
+		err = errors.Join(err, s.connected(ctx, id))
+	}
+	return err
+}
+
+func (s snapshots) connected(ctx context.Context, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, s.ready)
+	defer cancel()
+	t := time.NewTicker(500 * time.Millisecond)
+	defer t.Stop()
+	for {
+		if d, err := s.m.Get(ctx, id); err == nil && d.Connected && d.Ready && d.State == devices.Running {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fleet.ErrNotRunning
+		case <-t.C:
+		}
+	}
+}
+
+func (s snapshots) SnapshotDevice(ctx context.Context, device, backupID string) (backup.BackupDeviceSnapshot, error) {
+	var out backup.BackupDeviceSnapshot
+	err := s.stopped(ctx, device, func() error {
+		d, err := s.m.Get(ctx, device)
+		if err != nil {
+			return err
+		}
+		snap, err := s.m.CreateSnapshot(ctx, device, "backup-"+backupID)
+		if err != nil {
+			return err
+		}
+		out = backup.BackupDeviceSnapshot{Device: device, Name: d.Name, Ref: snap.ID}
+		return nil
+	})
+	if err != nil && out.Ref != "" {
+		_ = s.m.DeleteSnapshot(context.WithoutCancel(ctx), device, out.Ref)
+		return backup.BackupDeviceSnapshot{}, err
+	}
+	return out, err
 }
 
 func (s snapshots) Restore(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
 	var errs []error
 	for _, x := range snaps {
-		errs = append(errs, s.m.RestoreSnapshot(ctx, x.Device, x.Ref))
+		errs = append(errs, s.stopped(ctx, x.Device, func() error { return s.m.RestoreSnapshot(ctx, x.Device, x.Ref) }))
 	}
 	return errors.Join(errs...)
 }
@@ -184,4 +260,12 @@ func (s snapshots) Drop(ctx context.Context, snaps []backup.BackupDeviceSnapshot
 		errs = append(errs, s.m.DeleteSnapshot(ctx, x.Device, x.Ref))
 	}
 	return errors.Join(errs...)
+}
+
+func (a *App) backupBeforeUpdate(ctx context.Context, device, what string) error {
+	if a.Surfaces.Backups == nil || !a.Settings.Bool(ctx, "backups.beforeUpdates") {
+		return nil
+	}
+	_, err := a.Surfaces.Backups.CreateDevice(ctx, device, what)
+	return err
 }

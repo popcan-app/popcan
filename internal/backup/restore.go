@@ -3,46 +3,167 @@ package backup
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
 
 const pendingFile = "PENDING"
 
-func (s *Service) Restore(ctx context.Context, id string) (BackupRestore, error) {
+type RestoreRequest struct {
+	Device      string `json:"device,omitempty" maxLength:"64" doc:"Restore only this device's snapshot from the backup"`
+	RecoveryKey string `json:"recoveryKey,omitempty" maxLength:"256" doc:"Needed to restore an encrypted backup"`
+}
+
+type plan struct {
+	it     BackupItem
+	device string
+	snaps  []BackupDeviceSnapshot
+	priv   []byte
+}
+
+func (s *Service) plan(ctx context.Context, id string, req RestoreRequest) (plan, error) {
 	it, err := s.Get(ctx, id)
 	if err != nil {
-		return BackupRestore{}, err
+		return plan{}, err
 	}
 	if it.Status != "done" {
-		return BackupRestore{}, ErrNotDone
+		return plan{}, ErrNotDone
+	}
+	p := plan{it: it, device: req.Device}
+	if p.device == "" {
+		p.device = it.Device
+	}
+	if p.device != "" {
+		for _, sn := range it.Devices {
+			if sn.Device == p.device {
+				p.snaps = append(p.snaps, sn)
+			}
+		}
+		if len(p.snaps) == 0 {
+			return plan{}, ErrNotFound
+		}
+		return p, nil
+	}
+	if it.Encrypted {
+		priv, pub, err := ParseRecoveryKey(req.RecoveryKey)
+		if err != nil || pub.ID() != it.KeyID {
+			return plan{}, ErrKey
+		}
+		p.priv = priv
+	}
+	return p, nil
+}
+
+func (s *Service) Restore(ctx context.Context, id string, req RestoreRequest) (BackupRestore, error) {
+	p, err := s.plan(ctx, id, req)
+	if err != nil {
+		return BackupRestore{}, err
 	}
 	devs, err := s.begin()
 	if err != nil {
 		return BackupRestore{}, err
 	}
 	defer s.end()
-	f, err := os.Open(s.file(id))
+	return s.run(ctx, p, devs, nil)
+}
+
+func (s *Service) StartRestore(ctx context.Context, id string, req RestoreRequest) (BackupRestoreState, error) {
+	p, err := s.plan(ctx, id, req)
+	if err != nil {
+		return BackupRestoreState{}, err
+	}
+	devs, err := s.begin()
+	if err != nil {
+		return BackupRestoreState{}, err
+	}
+	state := BackupRestoreState{ID: id, Device: p.device}
+	if p.device == "" {
+		zero := 0
+		state.Progress = &zero
+	}
+	live := state
+	s.mu.Lock()
+	s.progress = &live
+	s.mu.Unlock()
+	report := func(n int64, total int64) {
+		pct := 0
+		if total > 0 {
+			pct = int(min(n*100/total, 99))
+		}
+		s.mu.Lock()
+		if s.progress != nil && s.progress.Progress != nil {
+			s.progress.Progress = &pct
+		}
+		s.mu.Unlock()
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.bg.Go(func() {
+		res, err := s.run(ctx, p, devs, report)
+		if err != nil {
+			res = BackupRestore{ID: id, Device: p.device, Error: restoreCode(err)}
+		}
+		res.Finished = s.now().Unix()
+		s.mu.Lock()
+		s.progress, s.last = nil, &res
+		s.running = false
+		s.mu.Unlock()
+	})
+	return state, nil
+}
+
+func restoreCode(err error) string {
+	switch {
+	case errors.Is(err, ErrKey):
+		return "key"
+	case errors.Is(err, ErrArchive), errors.Is(err, ErrTooLarge):
+		return "damaged"
+	}
+	return "failed"
+}
+
+func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, total int64)) (BackupRestore, error) {
+	if p.device != "" {
+		if devs == nil {
+			return BackupRestore{}, ErrInvalid
+		}
+		if err := devs.Restore(ctx, p.snaps); err != nil {
+			return BackupRestore{}, err
+		}
+		return BackupRestore{ID: p.it.ID, Device: p.device}, nil
+	}
+	f, err := os.Open(s.file(p.it.ID))
 	if err != nil {
 		return BackupRestore{}, ErrNotFound
 	}
 	defer f.Close()
+	var r io.Reader = f
+	if report != nil {
+		if st, err := f.Stat(); err == nil {
+			r = &counting{r: f, total: st.Size(), report: report}
+		}
+	}
+	if p.priv != nil {
+		if r, err = newOpener(r, p.priv); err != nil {
+			return BackupRestore{}, err
+		}
+	}
 	if err := os.RemoveAll(s.staging()); err != nil {
 		return BackupRestore{}, err
 	}
 	if err := os.MkdirAll(s.staging(), 0o700); err != nil {
 		return BackupRestore{}, err
 	}
-	m, err := Extract(f, s.staging(), s.lim)
+	m, err := Extract(r, s.staging(), s.lim)
 	if err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err
 	}
-	if m.ID != id {
+	if m.ID != p.it.ID {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, ErrArchive
 	}
-	res := BackupRestore{ID: id, NeedsRestart: true}
+	res := BackupRestore{ID: p.it.ID, NeedsRestart: true}
 	if len(m.Devices) > 0 {
 		if devs == nil {
 			res.DevicesSkipped = true
@@ -51,11 +172,25 @@ func (s *Service) Restore(ctx context.Context, id string) (BackupRestore, error)
 			return BackupRestore{}, err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(s.staging(), pendingFile), []byte(id), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.staging(), pendingFile), []byte(p.it.ID), 0o600); err != nil {
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, err
 	}
 	return res, nil
+}
+
+type counting struct {
+	r      io.Reader
+	n      int64
+	total  int64
+	report func(n, total int64)
+}
+
+func (c *counting) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	c.report(c.n, c.total)
+	return n, err
 }
 
 func (s *Service) CancelRestore() error {
@@ -64,6 +199,7 @@ func (s *Service) CancelRestore() error {
 	if s.running {
 		return ErrBusy
 	}
+	s.last = nil
 	return os.RemoveAll(s.staging())
 }
 
