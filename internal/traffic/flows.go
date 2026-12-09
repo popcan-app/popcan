@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +138,34 @@ func (r *Ring) List(f FlowFilter) []Flow {
 		}
 		x.ReqBody, x.RespBody = nil, nil
 		out = append(out, x)
+	}
+	return out
+}
+
+// Seq is the id of the newest flow, a mark later flows come after.
+func (r *Ring) Seq() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.seq
+}
+
+// OfWork returns a work's flows after a mark, oldest first, with their bodies.
+func (r *Ring) OfWork(work string, after uint64, limit int) []Flow {
+	if work == "" || limit <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	src := r.all()
+	var out []Flow
+	for i := len(src) - 1; i >= 0 && src[i].ID > after; i-- {
+		if src[i].Work == work {
+			out = append(out, src[i])
+		}
+	}
+	slices.Reverse(out)
+	if len(out) > limit {
+		out = out[len(out)-limit:]
 	}
 	return out
 }

@@ -68,7 +68,27 @@ func (s *session) init() error {
 		}
 		slices.Sort(fns)
 		for _, fn := range fns {
-			_ = m.Set(fn, s.bind(name+"."+fn, s.env.Modules[name][fn]))
+			if f := s.env.Modules[name][fn]; f.JS == "" {
+				_ = m.Set(fn, s.bind(name+"."+fn, f))
+			}
+		}
+		for _, fn := range fns {
+			f := s.env.Modules[name][fn]
+			if f.JS == "" {
+				continue
+			}
+			key, _ := json.Marshal(fn)
+			install, err := s.vm.RunString("(function (m) { m[" + string(key) + "] = (" + f.JS + ").bind(m); })")
+			if err != nil {
+				return s.mapErr(err)
+			}
+			call, ok := goja.AssertFunction(install)
+			if !ok {
+				return fmt.Errorf("%w: module %s", ErrPanic, name)
+			}
+			if _, err := call(goja.Undefined(), m); err != nil {
+				return s.mapErr(err)
+			}
 		}
 		_ = p.Set(name, m)
 	}

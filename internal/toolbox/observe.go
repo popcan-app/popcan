@@ -1,0 +1,89 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/digest"
+	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+// Traffic is the flow ring as agents see it: only flows tagged with their work, and
+// nothing when the owner turned agents' access to traffic off.
+type Traffic interface {
+	Visible(ctx context.Context) bool
+	OfWork(work string, after uint64, limit int) []traffic.Flow
+	Get(id uint64) (traffic.Flow, bool)
+}
+
+// Settler waits until a display is quiet after an action and says how long it took.
+type Settler interface {
+	Settle(ctx context.Context, device string, display int) time.Duration
+}
+
+func withObserve(schema json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(schema, &m) != nil {
+		return schema
+	}
+	props, _ := m["properties"].(map[string]any)
+	if props == nil {
+		props = map[string]any{}
+	}
+	props["observe"] = enum("Report after the action: brief (default), full or none", "brief", "full", "none")
+	m["properties"] = props
+	b, err := json.Marshal(m)
+	if err != nil {
+		return schema
+	}
+	return b
+}
+
+type observer struct {
+	d     Deps
+	works *work.Service
+}
+
+func (o *observer) report(ctx context.Context, args json.RawMessage) string {
+	w, ok := work.From(ctx)
+	if !ok {
+		return ""
+	}
+	var in struct {
+		Device  string `json:"device"`
+		Display *int   `json:"display"`
+		Observe string `json:"observe"`
+	}
+	_ = json.Unmarshal(args, &in)
+	cur := digest.Of(w)
+	mode := cur.Mode()
+	if m, ok := digest.ParseMode(in.Observe); ok {
+		mode = m
+	}
+	if mode == digest.None || in.Device == "" {
+		return ""
+	}
+	display := 0
+	if in.Display != nil {
+		display = *in.Display
+	} else if o.works != nil {
+		display, _ = o.works.DisplayOf(w, in.Device)
+	}
+	var settled time.Duration
+	if o.d.Settle != nil {
+		settled = o.d.Settle.Settle(ctx, in.Device, display)
+	}
+	rep := digest.Input{Settled: settled, Display: display, Work: w.ID, Text: o.d.screenText(ctx)}
+	if tree, err := o.d.Devices.UITree(ctx, in.Device, display); err == nil {
+		rep.Tree = &tree
+	}
+	if o.d.Traffic != nil {
+		rep.Traffic = o.d.Traffic.Visible(ctx)
+		if rep.Traffic {
+			rep.Flows = o.d.Traffic.OfWork(w.ID, cur.After(), digest.MaxFlows)
+		}
+	}
+	return cur.Report(rep, mode)
+}

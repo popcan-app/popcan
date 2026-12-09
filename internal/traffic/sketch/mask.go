@@ -1,0 +1,107 @@
+package sketch
+
+import (
+	"net/url"
+	"strings"
+	"unicode"
+)
+
+const Redacted = "‹redacted›"
+
+var secretWords = map[string]bool{
+	"pass": true, "password": true, "passwd": true, "pwd": true, "passcode": true, "token": true, "secret": true,
+	"otp": true, "totp": true, "auth": true, "authorization": true, "cookie": true, "session": true, "sessionid": true, "sid": true,
+	"apikey": true, "cvv": true, "cvc": true, "pin": true, "credential": true, "credentials": true, "jwt": true, "bearer": true,
+	"signature": true, "privatekey": true,
+}
+
+// SecretKey reports whether a field name holds a credential: one of its words (split at
+// separators and camel case) is a password, token, secret, OTP, session or key word.
+func SecretKey(key string) bool {
+	words := splitWords(key)
+	for i, w := range words {
+		if secretWords[w] {
+			return true
+		}
+		if i+1 < len(words) && secretWords[w+words[i+1]] {
+			return true
+		}
+	}
+	return false
+}
+
+func splitWords(key string) []string {
+	var out []string
+	var cur []rune
+	prevLower := false
+	flush := func() {
+		if len(cur) > 0 {
+			out = append(out, strings.ToLower(string(cur)))
+			cur = cur[:0]
+		}
+	}
+	for i, r := range key {
+		if i > 64 {
+			break
+		}
+		switch {
+		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
+			flush()
+			prevLower = false
+			continue
+		case unicode.IsUpper(r) && prevLower:
+			flush()
+		}
+		cur = append(cur, r)
+		prevLower = unicode.IsLower(r) || unicode.IsDigit(r)
+	}
+	flush()
+	return out
+}
+
+// SecretValue reports values that are credentials whatever their key: JWTs and bearer tokens.
+func SecretValue(s string) bool {
+	if strings.HasPrefix(strings.ToLower(s), "bearer ") {
+		return true
+	}
+	return isJWT(s)
+}
+
+func isJWT(s string) bool {
+	if !strings.HasPrefix(s, "eyJ") || len(s) < 30 || len(s) > 16<<10 {
+		return false
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts[:2] {
+		if p == "" || !allOf(p, func(r rune) bool { return isAlnum(r) || r == '-' || r == '_' || r == '=' }) {
+			return false
+		}
+	}
+	return true
+}
+
+// MaskURL replaces the values of credential query parameters.
+func MaskURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.RawQuery == "" {
+		return raw
+	}
+	q := u.Query()
+	changed := false
+	for k, vs := range q {
+		for i, v := range vs {
+			if SecretKey(k) || SecretValue(v) {
+				vs[i] = "redacted"
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return raw
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}

@@ -44,6 +44,8 @@ type Deps struct {
 	Signals *signals.Service
 	// CodeAccess is what the owner lets a caller read through codes_wait and codes_list.
 	CodeAccess func(ctx context.Context, c Caller) signals.Access
+	Traffic    Traffic
+	Settle     Settler
 
 	ScreenText func(ctx context.Context) bool
 }
@@ -78,6 +80,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)
+	if d.Traffic != nil {
+		tools = append(tools, trafficTools(d)...)
+	}
 	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)
 	if d.Fetch != nil {
@@ -150,6 +155,7 @@ func Default(d Deps) (*Box, error) {
 		return nil, err
 	}
 	b.works = d.Works
+	b.obs = &observer{d: d, works: d.Works}
 	return b, nil
 }
 
@@ -374,7 +380,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_tap", Leased: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display.",
+			Name: "device_tap", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display.",
 			Schema: obj(with(map[string]prop{"x": integer("", 0, 1<<15), "y": integer("", 0, 1<<15)}), "device", "x", "y"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -389,7 +395,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_swipe", Leased: true, Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another.",
+			Name: "device_swipe", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another.",
 			Schema: obj(with(map[string]prop{
 				"x1": integer("", 0, 1<<15), "y1": integer("", 0, 1<<15), "x2": integer("", 0, 1<<15), "y2": integer("", 0, 1<<15),
 				"durationMs": integer("", 0, 10000),
@@ -407,7 +413,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_key", Leased: true, Scope: "devices.control", Mutates: true, Description: "Press a key.",
+			Name: "device_key", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Press a key.",
 			Schema: obj(with(map[string]prop{"key": enum("Key", "back", "home", "recents", "enter", "delete", "tab", "escape", "up", "down", "left", "right", "volume_up", "volume_down", "power")}), "device", "key"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -421,7 +427,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_text", Leased: true, Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
+			Name: "device_text", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
 			Schema: obj(with(map[string]prop{"text": str("Text to type", 2000)}), "device", "text"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -435,7 +441,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_act", Leased: true, Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
+			Name: "device_act", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
 			Schema: obj(with(map[string]prop{
 				"selector": object("Element selector", map[string]prop{
 					"text": str("", 200), "resource": str("", 200), "desc": str("", 200), "class": str("", 200), "index": integer("", 0, 1000),
@@ -471,7 +477,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_launch_app", Leased: true, Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
+			Name: "device_launch_app", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
 			Schema: obj(with(map[string]prop{"package": str("Android package name", 200)}), "device", "package"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -488,7 +494,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_stop_app", Leased: true, Scope: "devices.control", Mutates: true, Description: "Stop an app by package name.",
+			Name: "device_stop_app", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Stop an app by package name.",
 			Schema: obj(map[string]prop{"device": device(), "package": str("Android package name", 200)}, "device", "package"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

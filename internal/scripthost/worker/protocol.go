@@ -35,6 +35,7 @@ const (
 type hostFunc struct {
 	Need    string `json:"need,omitempty"`
 	Mutates bool   `json:"mutates,omitempty"`
+	JS      string `json:"js,omitempty"`
 }
 
 type request struct {

@@ -79,6 +79,10 @@ type Func struct {
 	Need    string
 	Mutates bool
 	Call    func(ctx context.Context, args []any) (any, error)
+	// JS, when set, is a trusted JavaScript function expression run inside the script
+	// instead of a host call, with this bound to the module, so it can compose the
+	// module's host functions (and take callbacks, which cannot cross the boundary).
+	JS string
 }
 
 type Module map[string]Func

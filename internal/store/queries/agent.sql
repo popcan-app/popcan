@@ -40,6 +40,9 @@ SELECT COUNT(*) FROM agent_messages WHERE chat_id = ?;
 -- name: SetAgentChatPick :exec
 UPDATE agent_chats SET device = ?, connection = ?, updated_at = ? WHERE id = ?;
 
+-- name: SetAgentChatObserve :exec
+UPDATE agent_chats SET observe = ?, updated_at = ? WHERE id = ?;
+
 -- name: ListAgentConnections :many
 SELECT * FROM agent_connections ORDER BY created_at, rowid LIMIT 100;
 

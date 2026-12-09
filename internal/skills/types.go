@@ -104,6 +104,15 @@ const Declarations = `declare module "popcan" {
     wait(q?: CodeQuery, opts?: { timeoutMs?: number }): CodeSignal
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
+  export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; ms: number }
+  export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[] }
+  export const traffic: {
+    mark(): number
+    since(mark: number, filter?: FlowFilter): Flow[]
+    wait(filter: FlowFilter, opts?: { since?: number; timeoutMs?: number }): Flow
+    json<T = unknown>(flow: Flow | number, schema?: Schema, part?: "resp" | "req"): T
+    capture<R>(f: () => R, filter: FlowFilter, opts?: { timeoutMs?: number }): { result: R; flow: Flow }
+  }
 }
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void

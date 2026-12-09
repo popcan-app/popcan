@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/traffic"
+
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -110,8 +112,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body})
 		return err
 	}
+	var ring *traffic.Ring
+	if a.Network != nil {
+		ring = a.Network.Ring
+	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
+		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 	}, now)
 	if err := ag.Skills.Seed(ctx); err != nil {
@@ -189,9 +195,16 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if ag.SandboxBackend != nil {
 		sb = sandbox.New(ag.SandboxBackend, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "sandbox.enabled") }, now)
 	}
+	var agentNet toolbox.Traffic
+	if a.Network != nil {
+		agentNet = agentTraffic{Ring: a.Network.Ring, settings: a.Settings}
+	}
+	settle, _ := ag.Devices.(toolbox.Settler)
 	ag.Box, err = toolbox.Default(toolbox.Deps{
+		Traffic: agentNet, Settle: settle,
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
+		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)
 		},

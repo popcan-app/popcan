@@ -221,7 +221,7 @@ func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.E
 	for name, m := range env.Modules {
 		r.Modules[name] = make(map[string]hostFunc, len(m))
 		for fn, f := range m {
-			r.Modules[name][fn] = hostFunc{Need: f.Need, Mutates: f.Mutates}
+			r.Modules[name][fn] = hostFunc{Need: f.Need, Mutates: f.Mutates, JS: f.JS}
 		}
 	}
 	soft, cancelSoft := context.WithTimeout(ctx, lim.Timeout)

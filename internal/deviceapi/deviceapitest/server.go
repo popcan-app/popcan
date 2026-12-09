@@ -504,6 +504,15 @@ func (s *Server) builtin() {
 		}
 		return map[string]any{"windows": out, "truncated": false}, nil
 	}
+	s.handlers["ui.watch"] = func(c *Call) (any, error) {
+		var p struct {
+			On *bool `json:"on"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		return map[string]any{"watching": p.On == nil || *p.On}, nil
+	}
 	s.handlers["ui.find"] = func(c *Call) (any, error) {
 		var p struct {
 			deviceapi.Selector

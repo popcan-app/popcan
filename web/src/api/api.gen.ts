@@ -63,6 +63,8 @@ export type AgentChatCreateRequest = {
 export type AgentChatUpdateRequest = {
   connection: string
   device: string
+  /** Report after each device action; unchanged when empty */
+  observe?: "brief" | "full" | "none"
 }
 
 export type AgentConnectionCreateRequest = {
@@ -420,6 +422,8 @@ export type Chat = {
   error?: string
   id: string
   inputTokens: number
+  /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
+  observe: "brief" | "full" | "none"
   outputTokens: number
   source: "chat" | "task"
   status: "idle" | "running" | "failed"
@@ -3733,7 +3737,7 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
-/** Pick the device and the model connection of an idle chat */
+/** Pick the device, the model connection and the report level of an idle chat */
 export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }

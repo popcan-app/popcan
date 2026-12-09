@@ -22,6 +22,7 @@ type AgentChat struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	Connection   string
+	Observe      string
 }
 
 type AgentConnection struct {

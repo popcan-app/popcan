@@ -16,7 +16,7 @@ import (
 
 func NeedScope(need string) string {
 	switch {
-	case need == "devices" || need == "web" || strings.HasPrefix(need, "appdata:"):
+	case need == "devices" || need == "web" || need == "traffic" || strings.HasPrefix(need, "appdata:"):
 		return "devices.read"
 	case need == "devices.control" || need == "devices.shell" || need == "keyboard" || need == "camera" || strings.HasPrefix(need, "apps:"):
 		return "devices.control"

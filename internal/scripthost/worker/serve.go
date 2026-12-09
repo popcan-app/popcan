@@ -122,7 +122,7 @@ func (c *child) env(r *request) scripthost.Env {
 	for name, fns := range r.Modules {
 		m := scripthost.Module{}
 		for fn, f := range fns {
-			m[fn] = scripthost.Func{Need: f.Need, Mutates: f.Mutates, Call: c.hostCall(name, fn)}
+			m[fn] = scripthost.Func{Need: f.Need, Mutates: f.Mutates, Call: c.hostCall(name, fn), JS: f.JS}
 		}
 		env.Modules[name] = m
 	}

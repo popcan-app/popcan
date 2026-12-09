@@ -1,0 +1,9 @@
+{
+  "user": { "id": 7, "email": "ann@example.test", "phone": "+31612345612", "displayName": "Ann" },
+  "accessToken": "abc",
+  "refresh_token": "def",
+  "session": { "id": "s1" },
+  "jwt_hint": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.c2lnbmF0dXJlLXZhbHVl",
+  "otp": "482913",
+  "expiresIn": 3600
+}

@@ -111,7 +111,7 @@ func (q *Queries) FailRunningAgentChats(ctx context.Context) error {
 }
 
 const getAgentChat = `-- name: GetAgentChat :one
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection FROM agent_chats WHERE id = ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe FROM agent_chats WHERE id = ?
 `
 
 func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error) {
@@ -131,6 +131,7 @@ func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Connection,
+		&i.Observe,
 	)
 	return i, err
 }
@@ -239,7 +240,7 @@ func (q *Queries) InsertAgentMessage(ctx context.Context, arg InsertAgentMessage
 }
 
 const listAgentChats = `-- name: ListAgentChats :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat, error) {
@@ -265,6 +266,7 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Connection,
+			&i.Observe,
 		); err != nil {
 			return nil, err
 		}
@@ -369,6 +371,21 @@ UPDATE agent_connections SET is_default = 1 WHERE id = (SELECT c.id FROM agent_c
 
 func (q *Queries) PromoteOldestAgentConnection(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, promoteOldestAgentConnection)
+	return err
+}
+
+const setAgentChatObserve = `-- name: SetAgentChatObserve :exec
+UPDATE agent_chats SET observe = ?, updated_at = ? WHERE id = ?
+`
+
+type SetAgentChatObserveParams struct {
+	Observe   string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) SetAgentChatObserve(ctx context.Context, arg SetAgentChatObserveParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentChatObserve, arg.Observe, arg.UpdatedAt, arg.ID)
 	return err
 }
 

@@ -14,6 +14,8 @@
 
 ## The skill shape
 
+A host `Func` may instead carry `JS`, a trusted function expression bound to its module object, so a host function can take a callback that never crosses the worker boundary (`traffic.capture`); the needs of the functions it calls are still checked.
+
 `fn(spec, impl)` marks an export as a callable function; `spec` has `why`, `params`, `returns` (schemas built with `s.*`, which are plain JSON Schema), `needs`, `mutates`, `risk`, `timeoutMs`. `Describe` evaluates the module with every host call refused (`ErrDescribe`) and the clock frozen at the epoch, and returns `meta` plus the functions sorted by name with `needs` and `risk` sorted and deduplicated. `Call` runs one marked function with JSON params; unmarked exports and inherited names are `ErrNotFound`. `Test` runs every `test(name, f)` registered by a test file in order, at most 500, and reports each result; a timeout or internal failure stops the whole run.
 
 ## Guarantees and limits (`Limits`, defaults in `DefaultLimits`)

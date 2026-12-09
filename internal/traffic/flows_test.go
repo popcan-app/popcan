@@ -2,6 +2,7 @@ package traffic
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -38,5 +39,25 @@ func TestRingFiltersByExitAndRule(t *testing.T) {
 		if got := hosts(c.f); !slices.Equal(got, c.want) {
 			t.Errorf("%+v: %v, want %v", c.f, got, c.want)
 		}
+	}
+}
+
+func TestRingOfWork(t *testing.T) {
+	r := NewRing(4)
+	for i, w := range []string{"wk_a", "wk_b", "wk_a", "wk_a", "wk_a", "wk_b"} {
+		r.Add(Flow{Work: w, Host: strconv.Itoa(i), RespBody: []byte("x")})
+	}
+	if r.Seq() != 6 {
+		t.Fatalf("seq %d", r.Seq())
+	}
+	got := r.OfWork("wk_a", 3, 10)
+	if len(got) != 2 || got[0].ID != 4 || got[1].ID != 5 || string(got[0].RespBody) != "x" {
+		t.Fatalf("%+v", got)
+	}
+	if got := r.OfWork("wk_a", 0, 1); len(got) != 1 || got[0].ID != 5 {
+		t.Fatalf("limit keeps the newest: %+v", got)
+	}
+	if r.OfWork("", 0, 10) != nil {
+		t.Fatal("no work matched")
 	}
 }

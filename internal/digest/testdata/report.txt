@@ -1,0 +1,40 @@
+settled 640ms · display 3 · work wk_7
+ui com.greenleaf.example "Greenleaf" · 3 nodes
+  · text "Home"
+  · button "Promos" id=promos
+  · progress id=loading
+----
+settled 1000ms · display 3 · work wk_7
+ui com.greenleaf.example "Promos" +2 −2
+  + text "Promos" id=title
+  + button "Activate" id=activate
+  − button "Promos" id=promos
+  − progress id=loading
+net 7 calls (cursor f:13)
+  f7 GET api.greenleaf.example/v2/promos?page 200 85B
+    resp {items: [1×{id: "pr_1", title: "Coffee", until: iso-date "2026-12-31"}], next: null, total: 1} [shape 0855ae]
+  f8…f10 GET api.greenleaf.example/v2/promos/{id} ×3 200 13B
+    resp {id: "pr_1"} [shape 53c47a]
+  f13 POST api.greenleaf.example/v2/login 200 31B
+    resp {token: ‹redacted›, user: {id: 1}} [shape 0af1fa]
+  · +1 static: cdn.greenleaf.example
+  · +1 not decrypted: metrics.example
+----
+settled 400ms · display 3 · work wk_7
+ui com.greenleaf.example +2 −3
+  + text id=title
+  + button id=activate
+  − text "Home"
+  − text "Promos" id=title
+  − button "Activate" id=activate
+net hidden: the owner does not let agents see traffic
+----
+settled 0ms · display 3 · work wk_7
+ui com.greenleaf.example "Promos" +3 −2
+  + text "Home"
+  + text "Promos" id=title
+  + button "Activate" id=activate
+  − text id=title
+  − button id=activate
+net 1 calls (cursor f:20)
+  f20 GET api.greenleaf.example/v2/promos?page 200 34B {items: [], next: str, total: num}

@@ -30,6 +30,9 @@ func (a *App) wire(ctx context.Context) error {
 	if a.Signals != nil {
 		dev.typed = a.Signals.Typed
 	}
+	if a.Network != nil {
+		dev.ring = a.Network.Ring
+	}
 	a.Agents.Devices = dev
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
 		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})

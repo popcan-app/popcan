@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
 )
 
 type devicePath struct {
@@ -30,11 +31,12 @@ type FlowDetail struct {
 	Binary   bool   `json:"binary"`
 }
 
-func text(b []byte) (string, bool) {
+func text(p sketch.Part) (string, bool) {
+	b := p.Body
 	if len(b) == 0 {
-		return "", false
+		return "", p.Err != nil
 	}
-	if !utf8.Valid(b) {
+	if p.Err != nil || !utf8.Valid(b) {
 		return "", true
 	}
 	return string(b), false
@@ -138,8 +140,8 @@ func Register(s *api.Server, n *network.Service) {
 			}
 			d := FlowDetail{Flow: f}
 			var b1, b2 bool
-			d.ReqText, b1 = text(f.ReqBody)
-			d.RespText, b2 = text(f.RespBody)
+			d.ReqText, b1 = text(sketch.Decoded(f, false))
+			d.RespText, b2 = text(sketch.Decoded(f, true))
 			d.Binary = b1 || b2
 			return &struct{ Body FlowDetail }{Body: d}, nil
 		})

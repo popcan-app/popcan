@@ -94,7 +94,7 @@ func webTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "web_navigate", Leased: true, Scope: "devices.control", Mutates: true,
+			Name: "web_navigate", Leased: true, Digest: true, Scope: "devices.control", Mutates: true,
 			Description: "Load a URL in a page of the device's browser or a WebView and wait for it to load. Only http, https and about:blank.",
 			Schema:      obj(map[string]prop{"device": device(), "display": display(), "page": pageID(), "url": str("Absolute http or https URL, or about:blank", 2048)}, "device", "url"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {

@@ -2772,6 +2772,7 @@ const messages: Messages = {
   "skillsp.need.smsSend": "Send text messages",
   "skillsp.need.stashOtp": "Generate codes from the Stash entry {entry}",
   "skillsp.need.subdomains": "Connect to any subdomain of {host}",
+  "skillsp.need.traffic": "Read the network traffic of its runs",
   "skillsp.need.web": "Read pages in device browsers",
   "skillsp.need.widgets": "Show widgets on the Overview",
   "skillsp.new.message": "Create the skill",

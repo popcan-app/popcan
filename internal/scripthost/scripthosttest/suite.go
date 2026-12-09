@@ -25,6 +25,7 @@ func Run(t *testing.T, factory func(t *testing.T) scripthost.Engine) {
 		"Lint":                     testLint,
 		"LintCaps":                 testLintCaps,
 		"HostErrors":               testHostErrors,
+		"JSFunctions":              testJSFunctions,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, factory(t)) })
 	}
@@ -341,5 +342,24 @@ export const sink = fn({}, () => undefined)
 	}
 	if out, err := call("sink"); err != nil || out != "null" {
 		t.Errorf("undefined result %s %v", out, err)
+	}
+}
+
+func testJSFunctions(t *testing.T, h scripthost.Engine) {
+	n := 0
+	mods := map[string]scripthost.Module{"counter": {
+		"next":   {Need: "net", Call: func(context.Context, []any) (any, error) { n++; return n, nil }},
+		"around": {JS: `function (f, x) { var a = this.next(); var r = f(x); return { before: a, result: r, after: this.next() } }`},
+	}}
+	src := scripthost.Files{"index.ts": `import { fn, counter } from "popcan"
+export const run = fn({ why: "Wrap", needs: ["net"] }, () => (counter as any).around((v: number) => v * 2, 21))
+export const bare = fn({ why: "No grant" }, () => (counter as any).around((v: number) => v, 1))
+`}
+	out, err := h.Call(t.Context(), src, "index.ts", "run", nil, false, scripthost.Env{Modules: mods, Granted: []string{"net"}})
+	if err != nil || string(out) != `{"after":2,"before":1,"result":42}` && string(out) != `{"before":1,"result":42,"after":2}` {
+		t.Fatalf("%s %v", out, err)
+	}
+	if _, err := h.Call(t.Context(), src, "index.ts", "bare", nil, false, scripthost.Env{Modules: mods}); !errors.Is(err, scripthost.ErrCapability) {
+		t.Fatalf("a JS function skipped the host's grant check: %v", err)
 	}
 }

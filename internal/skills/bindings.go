@@ -579,8 +579,13 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
+	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark}); t != nil {
+		m["traffic"] = t
+	}
 	return m
 }
+
+func (s *Service) trafficMark() uint64 { return s.deps.Traffic.Seq() }
 
 func (s *Service) stubModules() map[string]scripthost.Module {
 	m := s.modules("describe", nil, nil)
@@ -629,6 +634,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 	return map[string]scripthost.Module{
 		"devices": deviceModule(devs, fake.WebContent{}, []string{"*"}),
 		"appdata": appDataModule(nil, []string{"*"}),
+		"traffic": testTrafficModule(files),
 		"http":    httpModule(fx),
 		"image":   imageModule(),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},

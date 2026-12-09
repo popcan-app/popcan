@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -93,6 +94,9 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, work.DefaultIdle)
 	if err != nil {
 		return ctx, func() {}
+	}
+	if m, ok := digest.ParseMode(c.Observe); ok {
+		digest.Of(w).SetMode(m)
 	}
 	return work.With(ctx, w), func() { a.Works.End(w) }
 }

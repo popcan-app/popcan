@@ -454,6 +454,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
   codes: "skillsp.need.codes",
+  traffic: "skillsp.need.traffic",
 }
 
 function needItem(need: string): PermissionItem {

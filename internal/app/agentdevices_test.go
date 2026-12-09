@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 func TestAgentDevicesConformance(t *testing.T) {
@@ -92,5 +94,43 @@ func TestAgentDevicesHonourAppPolicy(t *testing.T) {
 	}
 	if err := ad.Key(ctx, d.ID, 0, "back"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := fake.New(time.Now)
+	m := fleet.New(fleet.Options{Provider: p, Queries: st.Q, Now: time.Now})
+	t.Cleanup(func() { _ = m.Close(); _ = p.Close(); _ = st.Close() })
+	d, err := m.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	ring := traffic.NewRing(10)
+	ad := agentDevices{m: m, ring: ring, times: settleTimes{first: 80 * time.Millisecond, quiet: 60 * time.Millisecond, net: 50 * time.Millisecond, max: 2 * time.Second}}
+	if got := ad.Settle(ctx, d.ID, 0); got < 80*time.Millisecond || got > time.Second {
+		t.Fatalf("quiet display settled after %v", got)
+	}
+	dev := p.Device(d.ID)
+	go func() {
+		for range 5 {
+			time.Sleep(40 * time.Millisecond)
+			dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 0, "windowId": 1, "kind": "content"})
+			dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 3, "windowId": 2, "kind": "content"})
+		}
+		ring.Add(traffic.Flow{Device: d.ID})
+	}()
+	if got := ad.Settle(ctx, d.ID, 0); got < 240*time.Millisecond || got >= 2*time.Second {
+		t.Fatalf("busy display settled after %v", got)
+	}
+	if !slices.Contains(dev.Calls(), "ui.watch") {
+		t.Fatalf("ui.watch never called: %v", dev.Calls())
 	}
 }

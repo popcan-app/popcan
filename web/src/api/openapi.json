@@ -235,6 +235,15 @@
           "device": {
             "maxLength": 64,
             "type": "string"
+          },
+          "observe": {
+            "description": "Report after each device action; unchanged when empty",
+            "enum": [
+              "brief",
+              "full",
+              "none"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -1621,6 +1630,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "observe": {
+            "description": "What the agent is told after each device action: a brief report (the default), a full one or nothing",
+            "enum": [
+              "brief",
+              "full",
+              "none"
+            ],
+            "type": "string"
+          },
           "outputTokens": {
             "format": "int64",
             "type": "integer"
@@ -1655,6 +1673,7 @@
           "id",
           "title",
           "source",
+          "observe",
           "status",
           "inputTokens",
           "outputTokens",
@@ -15078,7 +15097,7 @@
             ]
           }
         ],
-        "summary": "Pick the device and the model connection of an idle chat",
+        "summary": "Pick the device, the model connection and the report level of an idle chat",
         "tags": [
           "Agent"
         ]

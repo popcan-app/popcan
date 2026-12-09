@@ -4,6 +4,7 @@ A work is one chat, run, task or MCP client together with what it holds: a lease
 
 Guarantees:
 
+- `Attached` keeps one value per work for other packages (the digest cursor), made on first use.
 - No work, no device call: `Use` without a work in the context is `ErrNoLease`.
 - `Acquire` takes a whole `Need` (device leases and server-level keys) at once. When what the work holds already covers it, nothing happens; otherwise the work gives up everything and queues for everything it held plus the new need. A work never adds to what it holds, so there is no wait-for cycle to look for and no grow. Inside one request the keys come first and devices follow in id order, so partial grants while the request is being filled cannot form a cycle either. Asking for another display of a device replaces the old one.
 - Waits are bounded by the caller: after `wait` the answer is `*Queued` (what it waits for, its position, who holds it and for how long, retry after 15 s) and the place in the queue is kept; a request the wait already covers picks it up, a larger one replaces it.

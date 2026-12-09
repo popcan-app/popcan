@@ -1,0 +1,16 @@
+== deep.json
+shape 9b068b
+full  {a: {b: {c: {d: {e: {f: {…}}}}}}, k01: 1, k02: 2, k03: 3, k04: 4, k05: 5, k06: 6, k07: 7, k08: 8, k09: 9, k10: 10, k11: 11, k12: 12, k13: 13, k14: 14, k15: 15, k16: 16, k17: 17, k18: 18, k19: 19, k20: 20, k21: 21, k22: 22, k23: 23, …+2 keys}
+brief {a: {b: {…}}, k01: num, k02: num, k03: num, k04: num, k05: num, k06: num, k07: num, k08: num, k09: num, k10: num, k11: num, k12: num, k…
+== login.json
+shape 94a8d3
+full  {accessToken: ‹redacted›, expiresIn: 3600, jwt_hint: ‹redacted›, otp: ‹redacted›, refresh_token: ‹redacted›, session: ‹redacted›, user: {displayName: "Ann", email: email "ann@example.test", id: 7, phone: "+31612345612"}}
+brief {accessToken: ‹redacted›, expiresIn: num, jwt_hint: ‹redacted›, otp: ‹redacted›, refresh_token: ‹redacted›, session: ‹r…
+== mixed.json
+shape b16d10
+full  [6×{three: 3}|[1×4]|"two"|1|true|null]
+brief [6×{three: num}|[1×num]|str|num|bool|null]
+== promos.json
+shape befdb2
+full  {items: [4×{id: "pr_19af", image?: url "https://cdn.greenleaf.example/p/19af.png"|null, price: {amount: 349, currency: "EUR"|"USD"}, tags: [1×"new"|"hot"], title: "−30% coffee", until: iso-date "2026-12-31T23:59:00Z"}], next: "c2", total: 124}
+brief {items: [4×{…}], next: str, total: num}

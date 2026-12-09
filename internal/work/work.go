@@ -192,6 +192,18 @@ type Work struct {
 	granted  time.Time
 	lastUsed time.Time
 	ended    bool
+	attached any
+}
+
+// Attached is the value kept with the work for its caller (what the caller was shown
+// last), made by mk the first time.
+func (w *Work) Attached(mk func() any) any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.attached == nil {
+		w.attached = mk()
+	}
+	return w.attached
 }
 
 func (w *Work) Holder() slots.Holder {

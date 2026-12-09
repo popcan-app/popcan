@@ -46,10 +46,16 @@ func TestConnectionsDefaultAndPick(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	c, _ := e.svc.Create(ctx, "picked", agent.SourceChat, "", "")
-	if _, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID); err != nil {
+	if got, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, "none"); err != nil || got.Observe != "none" {
+		t.Fatal(got, err)
+	}
+	if got, _ := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, ""); got.Observe != "none" {
+		t.Fatalf("empty observe changed the mode: %+v", got)
+	}
+	if _, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, "loud"); !errors.Is(err, agent.ErrInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Pick(ctx, c.ID, "", "conn_missing"); !errors.Is(err, agent.ErrConnNotFound) {
+	if _, err := e.svc.Pick(ctx, c.ID, "", "conn_missing", ""); !errors.Is(err, agent.ErrConnNotFound) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Send(ctx, c.ID, "go"); err != nil {

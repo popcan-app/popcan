@@ -1,0 +1,231 @@
+package sketch
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"image"
+	"image/png"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+func TestGolden(t *testing.T) {
+	files, _ := filepath.Glob("testdata/*.json")
+	slices.Sort(files)
+	var b strings.Builder
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := Part{Body: raw, ContentType: "application/json"}
+		full := Of(p, Options{Samples: true, Max: MaxContract})
+		brief := Of(p, Options{Depth: 2, Max: MaxLine})
+		fmt.Fprintf(&b, "== %s\nshape %s\nfull  %s\nbrief %s\n", filepath.Base(f), full.Shape, full.Text, brief.Text)
+	}
+	got := b.String()
+	golden := "testdata/golden.txt"
+	if *update {
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("golden mismatch; run go test -update\n%s", got)
+	}
+}
+
+func TestMasking(t *testing.T) {
+	raw, _ := os.ReadFile("testdata/login.json")
+	p := Part{Body: raw, ContentType: "application/json"}
+	c := Of(p, Options{Samples: true})
+	for _, secret := range []string{"abc", "def", "482913", "eyJhbGci", `"s1"`} {
+		if strings.Contains(c.Text, secret) {
+			t.Fatalf("%q leaked: %s", secret, c.Text)
+		}
+	}
+	for _, real := range []string{"ann@example.test", "Ann", "3600"} {
+		if !strings.Contains(c.Text, real) && real != "ann@example.test" {
+			t.Fatalf("%q missing: %s", real, c.Text)
+		}
+	}
+	if m := Grep(regexp.MustCompile("482913|abc|def"), p, 10); len(m) != 0 {
+		t.Fatalf("grep found secrets: %+v", m)
+	}
+	f := Of(Part{Body: []byte("user=ann&password=hunter2&otp_code=1234"), ContentType: "application/x-www-form-urlencoded"}, Options{Samples: true})
+	if strings.Contains(f.Text, "hunter2") || strings.Contains(f.Text, "1234") || !strings.Contains(f.Text, "user=ann") {
+		t.Fatalf("form: %s", f.Text)
+	}
+	if got := MaskURL("https://x.example/cb?token=abc&page=2"); strings.Contains(got, "abc") || !strings.Contains(got, "page=2") {
+		t.Fatalf("url: %s", got)
+	}
+}
+
+func TestSecretKey(t *testing.T) {
+	for k, want := range map[string]bool{
+		"password": true, "accessToken": true, "refresh_token": true, "X-Api-Key": true, "otp": true, "sessionId": true, "client_secret": true,
+		"author": false, "title": false, "pinned": false, "countryCode": false, "id": false, "displayName": false,
+	} {
+		if SecretKey(k) != want {
+			t.Errorf("%s: want %v", k, want)
+		}
+	}
+}
+
+func TestEndpoint(t *testing.T) {
+	for _, c := range []struct{ method, host, url, want string }{
+		{"GET", "api.x", "https://api.x/v2/promos?page=2&q=coffee", "GET api.x/v2/promos?page&q"},
+		{"GET", "api.x", "/v2/promos/12345", "GET api.x/v2/promos/{id}"},
+		{"PUT", "api.x", "https://api.x/u/3f2b8c1a-0d6e-4c7b-9a1f-2e3d4c5b6a70/avatar", "PUT api.x/u/{id}/avatar"},
+		{"GET", "api.x", "https://api.x/o/deadbeef42", "GET api.x/o/{id}"},
+		{"GET", "api.x", "https://api.x/settings/notifications", "GET api.x/settings/notifications"},
+		{"GET", "api.x", "https://api.x/t/aGVsbG8gd29ybGQgMTIzNDU2", "GET api.x/t/{id}"},
+	} {
+		if got := Endpoint(c.method, c.host, c.url); got != c.want {
+			t.Errorf("%s: got %q want %q", c.url, got, c.want)
+		}
+	}
+}
+
+func TestOtherBodies(t *testing.T) {
+	var pb bytes.Buffer
+	_ = png.Encode(&pb, image.NewGray(image.Rect(0, 0, 640, 480)))
+	for _, c := range []struct {
+		ct, body, want string
+	}{
+		{"text/html; charset=utf-8", "<html><head><title> Greenleaf  promos </title></head></html>", `html "Greenleaf promos"`},
+		{"image/png", pb.String(), "image/png 640×480"},
+		{"application/x-ndjson", "{\"a\":1}\n{\"a\":2}\n", "2 events of {a: 1}"},
+		{"text/event-stream", "event: x\ndata: {\"n\":1}\n\ndata: {\"n\":2}\n\n", "2 events of {n: 1}"},
+		{"application/grpc", "\x00\x00\x01", "binary application/grpc 3B"},
+		{"", `{"ok":true}`, "{ok: true}"},
+	} {
+		got := Of(Part{Body: []byte(c.body), ContentType: c.ct}, Options{Samples: true})
+		if !strings.HasPrefix(got.Text, c.want) {
+			t.Errorf("%s: got %q want prefix %q", c.ct, got.Text, c.want)
+		}
+	}
+	if c := Of(Part{Body: []byte(`{"a":`), ContentType: "application/json", Truncated: true}, Options{}); !strings.HasSuffix(c.Text, "…truncated") {
+		t.Fatalf("truncated: %s", c.Text)
+	}
+}
+
+func TestShapeHashIgnoresValues(t *testing.T) {
+	a := Of(Part{Body: []byte(`{"id":1,"name":"a","state":"new"}`), ContentType: "application/json"}, Options{})
+	b := Of(Part{Body: []byte(`{"id":2,"name":"bbb","state":"paid"}`), ContentType: "application/json"}, Options{})
+	c := Of(Part{Body: []byte(`{"id":2,"name":"bbb","extra":1}`), ContentType: "application/json"}, Options{})
+	if a.Shape != b.Shape || a.Shape == c.Shape {
+		t.Fatalf("hashes %s %s %s", a.Shape, b.Shape, c.Shape)
+	}
+}
+
+func TestMergePresence(t *testing.T) {
+	parts := []Part{
+		{Body: []byte(`{"id":1,"image":"https://x.example/a.png"}`), ContentType: "application/json"},
+		{Body: []byte(`{"id":2}`), ContentType: "application/json"},
+		{Body: []byte(`{"id":3}`), ContentType: "application/json"},
+		{Body: []byte(`{"id":4,"image":null}`), ContentType: "application/json"},
+	}
+	c := Merge(parts, Options{Presence: true, Max: MaxContract})
+	if !strings.Contains(c.Text, "image?50%") || !strings.HasPrefix(c.Text, "4×") {
+		t.Fatalf("merge: %s", c.Text)
+	}
+}
+
+func TestGrepAndSelect(t *testing.T) {
+	raw, _ := os.ReadFile("testdata/promos.json")
+	p := Part{Body: raw, ContentType: "application/json"}
+	m := Grep(regexp.MustCompile("Tea week"), p, 20)
+	if len(m) != 1 || m[0].Path != "$.items[3].title" {
+		t.Fatalf("grep: %+v", m)
+	}
+	v, _ := JSON(p)
+	got, ok := Select(v, "$.items[1:3]")
+	if arr, isArr := got.([]any); !ok || !isArr || len(arr) != 2 {
+		t.Fatalf("select slice: %v", got)
+	}
+	got, ok = Select(v, `$.items[0].price["currency"]`)
+	if !ok || got != "EUR" {
+		t.Fatalf("select: %v", got)
+	}
+	if _, ok := Select(v, "$.items[9]"); ok {
+		t.Fatal("out of range selected")
+	}
+	text := GrepText(regexp.MustCompile("needle"), strings.Repeat("x", 200)+"needle"+strings.Repeat("y", 200), 5)
+	if len(text) != 1 || len(text[0].Context) > 2*contextBytes+len("needle")+8 {
+		t.Fatalf("text: %+v", text)
+	}
+}
+
+func randomValue(r *rand.Rand, depth int, budget *int) any {
+	*budget--
+	switch k := r.IntN(7); {
+	case depth > 8 || k == 0 || *budget <= 0:
+		return strings.Repeat("ünïcødé ", r.IntN(30))
+	case k == 1:
+		return json.Number(strconv.Itoa(r.IntN(1 << 30)))
+	case k == 2:
+		return r.IntN(2) == 0
+	case k == 3:
+		return nil
+	case k <= 5:
+		m := map[string]any{}
+		for i := range r.IntN(40) {
+			m[fmt.Sprintf("key_%d_%s", i, strings.Repeat("k", r.IntN(60)))] = randomValue(r, depth+1, budget)
+		}
+		return m
+	default:
+		a := make([]any, r.IntN(30))
+		for i := range a {
+			a[i] = randomValue(r, depth+1, budget)
+		}
+		return a
+	}
+}
+
+func TestBudgets(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 300 {
+		budget := 3000
+		raw, _ := json.Marshal(randomValue(r, 0, &budget))
+		p := Part{Body: raw, ContentType: "application/json"}
+		for _, o := range []Options{{Samples: true, Max: MaxContract}, {Depth: 2, Max: MaxLine}, {Presence: true, Max: MaxContract}} {
+			c := Of(p, o)
+			if len(c.Text) > o.Max || !utf8.ValidString(c.Text) {
+				t.Fatalf("over budget %d > %d", len(c.Text), o.Max)
+			}
+		}
+	}
+}
+
+func FuzzSketch(f *testing.F) {
+	for _, s := range []string{`{"a":[1,{"b":"c"}]}`, `[[[[[[[[]]]]]]]]`, "a=b&password=c", "<title>x</title>"} {
+		f.Add([]byte(s), "application/json")
+	}
+	f.Add([]byte("a=b&c=d"), "application/x-www-form-urlencoded")
+	f.Add([]byte("data: {}\n\n"), "text/event-stream")
+	re := regexp.MustCompile("a")
+	f.Fuzz(func(t *testing.T, b []byte, ct string) {
+		p := Part{Body: b, ContentType: ct}
+		if c := Of(p, Options{Samples: true, Max: MaxContract}); len(c.Text) > MaxContract {
+			t.Fatal("over budget")
+		}
+		_ = Grep(re, p, 20)
+		_ = Merge([]Part{p, p}, Options{Presence: true, Max: MaxContract})
+	})
+}

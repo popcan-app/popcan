@@ -4,7 +4,7 @@ Server-side core of the device network proxy: the per-device CA and leaf cache, 
 ClientHello reader, decrypt policies (`never`, `task`, `always`) with task windows tied
 to slot leases, pinning evidence from client TLS alerts, and the flow ring the Internet
 page reads. A flow carries the work that held its app (`Flow.Work`, set by the server at ingest, never taken from
-the sidecar); `FlowFilter.Work` lists one work's flows. It has no I/O of its own; the sidecar listener and the API use it.
+the sidecar); `FlowFilter.Work` lists one work's flows; `Ring.OfWork` returns a work's flows after a sequence number (`Ring.Seq`), oldest first, with bodies. It has no I/O of its own; the sidecar listener and the API use it.
 
 `Ring.List` returns the newest flows first (at most 500, 200 by default) without bodies, filtered by device, package,
 a host substring, `Exit` (an exit id or `block` matches exactly; `direct` also matches flows that carry no exit) and
@@ -21,3 +21,7 @@ upstreams (`golang.org/x/net/dns/dnsmessage`): at most 512 bytes over UDP and 64
 `IN` question with a hostname-shaped name, no records in a query besides one OPT, at most 64 answers, an answer only for
 the question and ID that was asked. `HTTPHost` reads the `Host` of a plain HTTP request head (at most 16 KiB).
 `FuzzDNSWire` covers all three.
+
+`decode` turns a captured body into what the app saw: `gzip` (multistream), `deflate` (zlib or raw), `br` and `zstd`, at most two layers, output capped at 4 MiB (more is returned cut and marked truncated), zstd windows and memory at 8 MiB; other encodings are `ErrUnsupported`. It has a fuzz target.
+
+`sketch` describes bodies for agents within a budget: `Endpoint` (method, host, path with id-like segments as `{id}`, sorted query keys), `Of` (a contract of JSON, NDJSON or SSE events, forms, HTML titles, image sizes, text or binary; depth 6, 24 keys an object, samples of 40 runes, enums up to 5 values), `Merge` (presence per key across flows), `Grep` and `Select` (JSON paths). Credential keys and values (`SecretKey`, `SecretValue`, `MaskURL`) are always shown as `‹redacted›`. Every output is bounded (`MaxContract`, `Max`) and the package has fuzz targets.

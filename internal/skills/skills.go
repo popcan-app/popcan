@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/traffic"
+
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
@@ -35,7 +37,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -106,6 +108,7 @@ type Deps struct {
 	Mail       Mail
 	SMS        SMS
 	Codes      Codes
+	Traffic    *traffic.Ring
 }
 
 type Service struct {

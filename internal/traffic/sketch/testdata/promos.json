@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "pr_19af",
+      "title": "−30% coffee",
+      "image": "https://cdn.greenleaf.example/p/19af.png",
+      "until": "2026-12-31T23:59:00Z",
+      "price": { "amount": 349, "currency": "EUR" },
+      "tags": ["new"]
+    },
+    {
+      "id": "pr_19b0",
+      "title": "Free croissant",
+      "image": null,
+      "until": "2026-12-24",
+      "price": { "amount": 0, "currency": "USD" },
+      "tags": ["hot", "new"]
+    },
+    {
+      "id": "pr_19b1",
+      "title": "Two for one",
+      "until": "2026-12-20",
+      "price": { "amount": 499, "currency": "EUR" },
+      "tags": []
+    },
+    {
+      "id": "pr_19b2",
+      "title": "Tea week",
+      "image": "https://cdn.greenleaf.example/p/19b2.png",
+      "until": "2026-12-18",
+      "price": { "amount": 199, "currency": "USD" },
+      "tags": ["hot"]
+    }
+  ],
+  "next": "c2",
+  "total": 124
+}

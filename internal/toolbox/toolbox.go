@@ -77,11 +77,15 @@ type Tool struct {
 	Group  string
 	Schema json.RawMessage
 	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
+
+	// Digest tools act on a device and append a report of what changed to their result.
+	Digest bool
 }
 
 type Box struct {
 	tools []Tool
 	works *work.Service
+	obs   *observer
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -93,6 +97,9 @@ func New(tools ...Tool) (*Box, error) {
 		}
 		if t.Leased {
 			sorted[i].Schema = withWork(t.Schema)
+		}
+		if t.Digest {
+			sorted[i].Schema = withObserve(sorted[i].Schema)
 		}
 		if _, err := scripthost.ParseSchema(sorted[i].Schema); err != nil {
 			return nil, fmt.Errorf("toolbox: schema of %s: %w", t.Name, err)
@@ -178,6 +185,11 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if err != nil {
 		return Result{}, err
 	}
+	if t.Digest && b.obs != nil {
+		if r := b.obs.report(ctx, args); r != "" {
+			res.Text += "\n\n" + r
+		}
+	}
 	res.Text = capText(res.Text, MaxTextBytes)
 	if len(res.Images) > MaxImages {
 		res.Images = res.Images[:MaxImages]
@@ -203,7 +215,7 @@ func Message(err error) string {
 		}
 	}
 	for _, known := range []error{
-		ErrUnknownTool, ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
+		ErrUnknownTool, ErrDenied, ErrTrafficHidden, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		signals.ErrDenied, signals.ErrInvalid,
 	} {

@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -32,8 +33,16 @@ const (
 	deviceShell = "app.popcan.device"
 )
 
+type settleTimes struct {
+	first, quiet, net, max time.Duration
+}
+
+var defaultSettle = settleTimes{first: 700 * time.Millisecond, quiet: 400 * time.Millisecond, net: 500 * time.Millisecond, max: 3 * time.Second}
+
 type agentDevices struct {
 	m      *fleet.Manager
+	ring   *traffic.Ring
+	times  settleTimes
 	slots  *slots.Manager
 	works  *work.Service
 	policy appGate
@@ -325,4 +334,68 @@ func (d agentDevices) Apps(ctx context.Context, id string) ([]agenttools.App, er
 
 func (agentDevices) Shell(context.Context, string, agenttools.Command) (agenttools.CommandResult, error) {
 	return agenttools.CommandResult{}, agenttools.ErrUnsupported
+}
+
+// Settle waits until the display is quiet after an action: no ui.changed for it for
+// quiet (first longer, as the device sends a change 300 ms after it happens) and no
+// finished flow of the device for net, at most max.
+func (d agentDevices) Settle(ctx context.Context, id string, display int) time.Duration {
+	t := d.times
+	if t.max <= 0 {
+		t = defaultSettle
+	}
+	start := time.Now()
+	if d.m == nil {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.max)
+	defer cancel()
+	events, stop, err := d.m.Subscribe(ctx, id)
+	if err != nil {
+		return 0
+	}
+	defer stop()
+	_ = d.m.Do(ctx, id, func(c *deviceapi.Client) error { return c.UIWatch(ctx) })
+	var flows <-chan traffic.Flow
+	if d.ring != nil {
+		ch, unsub := d.ring.Subscribe()
+		defer unsub()
+		flows = ch
+	}
+	ui, net := time.NewTimer(t.first), time.NewTimer(t.net)
+	defer ui.Stop()
+	defer net.Stop()
+	uiDone, netDone := false, false
+	for !uiDone || !netDone {
+		select {
+		case <-ctx.Done():
+			return time.Since(start)
+		case ev, ok := <-events:
+			if !ok {
+				events = nil
+				continue
+			}
+			if ev.Name != deviceapi.EventUIChanged {
+				continue
+			}
+			if u, err := deviceapi.DecodeUIChanged(ev.Data); err == nil && u.Display == display {
+				ui.Reset(t.quiet)
+				uiDone = false
+			}
+		case f, ok := <-flows:
+			if !ok {
+				flows = nil
+				continue
+			}
+			if f.Device == id {
+				net.Reset(t.net)
+				netDone = false
+			}
+		case <-ui.C:
+			uiDone = true
+		case <-net.C:
+			netDone = true
+		}
+	}
+	return time.Since(start)
 }

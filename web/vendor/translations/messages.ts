@@ -2787,6 +2787,7 @@ export type MessageKey =
   | "skillsp.need.smsSend"
   | "skillsp.need.stashOtp"
   | "skillsp.need.subdomains"
+  | "skillsp.need.traffic"
   | "skillsp.need.web"
   | "skillsp.need.widgets"
   | "skillsp.new.message"

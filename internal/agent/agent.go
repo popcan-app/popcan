@@ -110,6 +110,7 @@ type Chat struct {
 	TaskID       string `json:"taskId,omitempty"`
 	Device       string `json:"device,omitempty"`
 	Connection   string `json:"connection,omitempty"`
+	Observe      string `json:"observe" enum:"brief,full,none" doc:"What the agent is told after each device action: a brief report (the default), a full one or nothing"`
 	Status       string `json:"status" enum:"idle,running,failed"`
 	Error        string `json:"error,omitempty"`
 	InputTokens  int64  `json:"inputTokens"`
@@ -173,7 +174,7 @@ func (s *Service) Caller(st Settings) toolbox.Caller {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Device: r.Device, Connection: r.Connection, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Device: r.Device, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
@@ -282,7 +283,13 @@ func (s *Service) Ready(ctx context.Context, connection string) (Settings, Targe
 	return st, t, err
 }
 
-func (s *Service) Pick(ctx context.Context, id, device, connection string) (Chat, error) {
+// Observe modes of a chat's reports after device actions.
+var Observe = []string{"brief", "full", "none"}
+
+func (s *Service) Pick(ctx context.Context, id, device, connection, observe string) (Chat, error) {
+	if observe != "" && !slices.Contains(Observe, observe) {
+		return Chat{}, ErrInvalid
+	}
 	if connection != "" {
 		if _, err := s.Connection(ctx, connection); err != nil {
 			return Chat{}, err
@@ -299,6 +306,11 @@ func (s *Service) Pick(ctx context.Context, id, device, connection string) (Chat
 	}
 	if err := s.d.Q.SetAgentChatPick(ctx, db.SetAgentChatPickParams{Device: textcap.Line(device, 64), Connection: connection, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {
 		return Chat{}, ErrStorage
+	}
+	if observe != "" {
+		if err := s.d.Q.SetAgentChatObserve(ctx, db.SetAgentChatObserveParams{Observe: observe, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {
+			return Chat{}, ErrStorage
+		}
 	}
 	return s.Get(ctx, id)
 }

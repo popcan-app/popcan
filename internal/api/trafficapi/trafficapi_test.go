@@ -1,7 +1,10 @@
 package trafficapi_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -66,6 +69,14 @@ func TestTrafficAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodGet, base+"/flows/2", ""); c != 404 {
 		t.Fatalf("foreign flow %d", c)
+	}
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(`{"promo":"coffee"}`))
+	_ = zw.Close()
+	zid := n.Ring.Add(traffic.Flow{Device: "d1", Host: "api.example.com", RespHead: map[string]string{"Content-Encoding": "gzip"}, RespBody: gz.Bytes()})
+	if _, b := e.Do(http.MethodGet, fmt.Sprintf("%s/flows/%d", base, zid), ""); !strings.Contains(b, `coffee`) || !strings.Contains(b, `"binary":false`) {
+		t.Fatal(b)
 	}
 	if c, _ := e.Do(http.MethodDelete, base+"/flows", ""); c != 204 {
 		t.Fatal("clear")
