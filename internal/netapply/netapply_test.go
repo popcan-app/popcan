@@ -103,6 +103,8 @@ func (s *fakeSidecar) PutNet(_ context.Context, c netplan.Sidecar) (netplan.Appl
 		return netplan.Applied{}, netplan.ErrStale
 	}
 	s.state.Generation = c.Generation
+	s.state.Egress, s.state.Guard = c.Egress.Addr, slices.Clone(c.Guard)
+	s.state.Policy, s.state.UIDs = c.Prints()
 	s.puts = append(s.puts, c)
 	if s.put != nil {
 		select {

@@ -80,6 +80,8 @@ type state struct {
 	pins    map[[2]string]bool
 	exitDNS map[string][]netip.Addr
 	system  []netip.Addr
+	policy  string
+	uids    string
 }
 
 const (
@@ -204,6 +206,7 @@ func (p *Plane) build(s *netplan.Sidecar) (*state, error) {
 		exitDNS: map[string][]netip.Addr{}, system: readResolvConf(p.o.ResolvConf),
 	}
 	st.egress, _ = netip.ParseAddrPort(s.Egress.Addr)
+	st.policy, st.uids = s.Prints()
 	for _, ref := range s.DNS.Blocklists {
 		if b := p.lists[ref.ID]; b != nil && b.SHA256 == ref.SHA256 {
 			st.lists = append(st.lists, b)
@@ -259,6 +262,7 @@ func (p *Plane) State() netplan.State {
 	s := netplan.State{Blocklists: []netplan.BlocklistRef{}}
 	if cur := p.cur.Load(); cur != nil {
 		s.Generation, s.Listeners = cur.cfg.Generation, cur.cfg.Listeners
+		s.Egress, s.Guard, s.Policy, s.UIDs = cur.cfg.Egress.Addr, slices.Clone(cur.cfg.Guard), cur.policy, cur.uids
 	}
 	for _, id := range netplan.Blocklists {
 		if b := p.lists[id]; b != nil {

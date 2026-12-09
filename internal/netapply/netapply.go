@@ -101,6 +101,8 @@ type device struct {
 	uidSeq    uint64
 	subnets   []netip.Prefix
 	available deviceapi.NetAvailable
+	guarded   bool
+	stop      context.CancelFunc
 	force     uint64
 	fp        string
 	caSHA     string
@@ -117,6 +119,7 @@ type device struct {
 type Applier struct {
 	o      Options
 	sem    chan struct{}
+	lists  chan struct{}
 	signal chan struct{}
 
 	kmu     sync.Mutex
@@ -138,7 +141,7 @@ func New(o Options) *Applier {
 	if o.APIPort == 0 {
 		o.APIPort = DefaultAPIPort
 	}
-	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
+	a := &Applier{o: o, sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
 	o.Network.Watch(a.Kick)
 	return a
 }
@@ -212,7 +215,7 @@ func (a *Applier) fleetDevice(ctx context.Context, id string) (fleet.Device, boo
 func toUIDs(in []deviceapi.NetUID) []netplan.UID {
 	out := make([]netplan.UID, 0, len(in))
 	for _, u := range in {
-		out = append(out, netplan.UID{UID: u.UID, Packages: slices.Clone(u.Packages), Shared: u.SharedUserID != "" || len(u.Packages) > 1})
+		out = append(out, netplan.UID{UID: u.UID, Packages: slices.Clone(u.Packages)})
 	}
 	return out
 }
@@ -248,7 +251,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 		return err
 	}
 	d.dmu.Lock()
-	d.uids, d.available, d.subnets = toUIDs(uids), av, subnets
+	d.uids, d.available, d.subnets, d.guarded = toUIDs(uids), av, subnets, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
 	return nil
@@ -280,39 +283,47 @@ func egressTo(addr netip.Addr, token string) netplan.Egress {
 	return netplan.Egress{Addr: netip.AddrPortFrom(addr, netplan.PortEgress).String(), Token: token}
 }
 
-func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token string, features []string, dry bool) (netplan.Input, error) {
+func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token string, features []string, dry bool) (netplan.Input, error, error) {
 	n, id := a.o.Network, in.Device
+	var soft error
+	if !dry {
+		in.Egress = netplan.Egress{Token: token}
+		if a.o.Egress == nil {
+			soft = ErrNoEgress
+		} else if ea, err := a.o.Egress(ctx); err == nil && ea.IsValid() {
+			in.Egress = egressTo(ea, token)
+		} else {
+			soft = ErrNoEgress
+		}
+	} else if a.o.Egress != nil {
+		if ea, err := a.o.Egress(ctx); err == nil && ea.IsValid() {
+			in.Egress = egressTo(ea, token)
+		}
+	}
 	var err error
 	if in.DNS, err = n.DNS(ctx); err != nil {
-		return in, err
+		return in, soft, err
 	}
 	if in.DNSAll, err = n.DNSAll(ctx); err != nil {
-		return in, err
+		return in, soft, err
 	}
 	if in.Safety, err = n.Safety(ctx); err != nil {
-		return in, err
+		return in, soft, err
 	}
 	in.Policies = n.Pol.List(id)
 	in.Windows = n.Pol.Windows(id)
 	in.Pins = n.Pins.List(id)
 	if slices.ContainsFunc(in.Policies, func(p traffic.AppPolicy) bool { return p.Consent && p.Mode != traffic.Never }) || len(in.Windows) > 0 {
 		if in.CertPEM, in.KeyPEM, err = n.CAPEM(ctx, id); err != nil {
-			return in, err
+			if dry {
+				return in, nil, err
+			}
+			in.Policies, in.Windows, soft = nil, nil, cmp.Or(soft, err)
 		}
 	}
-	addr := placeholderEgress
-	if a.o.Egress != nil {
-		if ea, err := a.o.Egress(ctx); err == nil && ea.IsValid() {
-			addr = ea
-		} else if !dry {
-			return in, ErrNoEgress
-		}
-	} else if !dry {
-		return in, ErrNoEgress
-	}
-	in.Egress = egressTo(addr, token)
+	var server []netip.Prefix
 	if a.o.Guard != nil {
-		in.Guard = a.o.Guard(ctx)
+		server = a.o.Guard(ctx)
 	}
 	if a.o.Location != nil {
 		if l := a.o.Location(ctx); l != "" {
@@ -321,19 +332,20 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 	}
 	if a.o.Blocklists != nil {
 		if in.Blocklists, err = n.BlocklistHashes(ctx); err != nil {
-			return in, err
+			return in, soft, err
 		}
 	}
 	d.dmu.Lock()
-	in.Guard = append(in.Guard, d.subnets...)
+	in.Guard = append(slices.Clone(server), d.subnets...)
+	complete := d.guarded || !has(features, "isolation")
 	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS}
 	d.dmu.Unlock()
 	if !dry {
-		if g := guardSet(in.Guard); len(g) == 0 || len(g) > netplan.MaxGuard {
-			return in, ErrNoGuard
+		if g := guardSet(in.Guard); len(g) == 0 || len(g) > netplan.MaxGuard || !complete {
+			soft = cmp.Or(soft, ErrNoGuard)
 		}
 	}
-	return in, nil
+	return in, soft, nil
 }
 
 func guardSet(in []netip.Prefix) []netip.Prefix {
@@ -436,127 +448,6 @@ func ErrorCode(err error) string {
 	return "internal"
 }
 
-func (a *Applier) Apply(ctx context.Context, id string) error {
-	d := a.dev(id)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	select {
-	case a.sem <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	defer func() { <-a.sem }()
-	fd, ok := a.fleetDevice(ctx, id)
-	if !ok {
-		return ErrNotConnected
-	}
-	features := fd.Features
-	if !fd.Connected {
-		d.dmu.Lock()
-		features = d.early
-		d.dmu.Unlock()
-		if features == nil {
-			return ErrNotConnected
-		}
-	}
-	err := a.apply(ctx, id, features, d)
-	d.dmu.Lock()
-	if err != nil {
-		d.failures++
-		d.retryAt = a.o.Now().Add(min(RetryMax, time.Second<<min(d.failures, 5)))
-	} else {
-		d.failures, d.retryAt = 0, time.Time{}
-	}
-	d.dmu.Unlock()
-	if err != nil {
-		a.o.Log.Warn("network plan not applied", "device", id, "code", ErrorCode(err))
-	}
-	return err
-}
-
-func (a *Applier) apply(ctx context.Context, id string, features []string, d *device) error {
-	n := a.o.Network
-	rec, err := n.NetRecord(ctx, id)
-	if err != nil {
-		return err
-	}
-	fail := func(err error) error {
-		_ = n.SetApplyResult(ctx, id, rec.Applied, ErrorCode(err), rec.Warnings)
-		return err
-	}
-	if !has(features, "net") {
-		return fail(&stepError{code: "unsupported"})
-	}
-	d.dmu.Lock()
-	loaded, force := d.loaded, d.force
-	d.dmu.Unlock()
-	var loadErr error
-	if !loaded {
-		loadErr = step("net.uids", a.load(ctx, id, features, d))
-	}
-	base, err := a.policy(ctx, id, d)
-	if err != nil {
-		return fail(cmp.Or(loadErr, err))
-	}
-	plan, err := a.full(ctx, base, d, rec.Token, features)
-	if err = cmp.Or(loadErr, err); err != nil {
-		if p, perr := compile(base); perr == nil && len(base.UIDs) > 0 {
-			_ = a.tighten(ctx, id, p)
-		}
-		return fail(err)
-	}
-	fp := fingerprint(plan)
-	d.dmu.Lock()
-	same := fp == d.fp && rec.Error == "" && len(d.down) == 0
-	av := d.available
-	d.dmu.Unlock()
-	if same {
-		return nil
-	}
-	held := a.tighten(ctx, id, plan)
-	lists, err := a.push(ctx, id, &plan, rec.Generation+1)
-	if err != nil {
-		return fail(err)
-	}
-	if held == nil {
-		held = a.callDevice(ctx, id, features, d, plan)
-	}
-	if err := held; err != nil {
-		d.dmu.Lock()
-		d.loaded = false
-		d.dmu.Unlock()
-		return fail(err)
-	}
-	warn := warnings(features, av, plan)
-	if lists != listsPushed {
-		warn = append(warn, WarnBlocklist)
-	}
-	down := d.listenerDown()
-	if down == nil && lists == listsRefused {
-		down = &stepError{code: "blocklist"}
-	}
-	if err := n.SetApplyResult(ctx, id, plan.Sidecar.Generation, ErrorCode(down), warn); err != nil {
-		return err
-	}
-	if down != nil {
-		return down
-	}
-	d.dmu.Lock()
-	if d.force == force && lists == listsPushed {
-		d.fp = fp
-	}
-	d.dmu.Unlock()
-	return nil
-}
-
-func (a *Applier) full(ctx context.Context, base netplan.Input, d *device, token string, features []string) (netplan.Plan, error) {
-	in, err := a.input(ctx, base, d, token, features, false)
-	if err != nil {
-		return netplan.Plan{}, err
-	}
-	return compile(in)
-}
-
 func (d *device) listenerDown() error {
 	d.dmu.Lock()
 	defer d.dmu.Unlock()
@@ -586,81 +477,6 @@ func (d *device) listener(part string, up bool) bool {
 	}
 	d.down[part] = true
 	return true
-}
-
-type listsResult int
-
-const (
-	listsPushed listsResult = iota
-	listsMissing
-	listsRefused
-)
-
-func (a *Applier) push(ctx context.Context, id string, plan *netplan.Plan, gen uint64) (listsResult, error) {
-	c, err := a.sidecar(ctx, id)
-	if err != nil {
-		return listsPushed, ErrNoSidecar
-	}
-	st, err := c.NetState(ctx)
-	if err != nil {
-		return listsPushed, step("sidecar-state", err)
-	}
-	if st.Generation >= gen {
-		gen = st.Generation + 1
-	}
-	result := listsPushed
-	refs := []netplan.BlocklistRef{}
-	keepOld := func(id string) {
-		if i := slices.IndexFunc(st.Blocklists, func(r netplan.BlocklistRef) bool { return r.ID == id }); i >= 0 {
-			refs = append(refs, st.Blocklists[i])
-		}
-	}
-	for _, ref := range plan.Sidecar.DNS.Blocklists {
-		if slices.Contains(st.Blocklists, ref) {
-			refs = append(refs, ref)
-			continue
-		}
-		var body io.ReadCloser
-		if a.o.Blocklists != nil {
-			body, err = a.o.Blocklists.Open(ctx, ref)
-		}
-		if a.o.Blocklists == nil || err != nil {
-			result = max(result, listsMissing)
-			keepOld(ref.ID)
-			continue
-		}
-		err = c.PutBlocklist(ctx, ref, body)
-		_ = body.Close()
-		if err != nil {
-			result = listsRefused
-			keepOld(ref.ID)
-			continue
-		}
-		refs = append(refs, ref)
-	}
-	plan.Sidecar.DNS.Blocklists = refs
-	for range 2 {
-		if err := a.o.Network.SetGeneration(ctx, id, gen); err != nil {
-			return result, err
-		}
-		plan.Sidecar.Generation = gen
-		_, err = c.PutNet(ctx, plan.Sidecar)
-		if !errors.Is(err, netplan.ErrStale) {
-			break
-		}
-		if st, serr := c.NetState(ctx); serr == nil {
-			gen = max(gen, st.Generation) + 1
-		} else {
-			gen++
-		}
-	}
-	if errors.Is(err, netplan.ErrStale) {
-		return result, &stepError{code: "sidecar-stale"}
-	}
-	if err != nil {
-		return result, &stepError{code: "sidecar"}
-	}
-	return result, nil
 }
 
 func (a *Applier) callDevice(ctx context.Context, id string, features []string, d *device, plan netplan.Plan) error {
@@ -757,7 +573,7 @@ func (a *Applier) plan(ctx context.Context, id string) (netplan.Plan, error) {
 	d := a.peek(id)
 	in, err := a.policy(ctx, id, d)
 	if err == nil {
-		in, err = a.input(ctx, in, d, dryToken, features, true)
+		in, _, err = a.input(ctx, in, d, dryToken, features, true)
 	}
 	if err != nil {
 		return netplan.Plan{}, err

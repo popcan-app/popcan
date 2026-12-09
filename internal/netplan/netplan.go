@@ -2,8 +2,10 @@ package netplan
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -92,7 +94,6 @@ type Egress struct {
 type UID struct {
 	UID      int      `json:"uid"`
 	Packages []string `json:"packages"`
-	Shared   bool     `json:"-"`
 }
 
 type AppExit struct {
@@ -182,6 +183,26 @@ func (s *Sidecar) Guarded(a netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+func (s *Sidecar) Prints() (policy, uids string) {
+	return digest(struct {
+		Device     string
+		KillSwitch bool
+		Rules      routing.Rules
+		Apps       []AppExit
+		Exits      []string
+	}{s.Device, s.KillSwitch, s.Rules, s.Apps, s.Exits}), digest(s.UIDs)
+}
+
+func digest[T any](v T) string {
+	b, _ := json.Marshal(v)
+	var again T
+	if json.Unmarshal(b, &again) == nil {
+		b, _ = json.Marshal(again)
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }
 
 func IsolationPorts(apiPort int) []int {

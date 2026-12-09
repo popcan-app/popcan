@@ -17,6 +17,9 @@ func (a *Applier) schedule(ctx context.Context, id string) {
 	d.dmu.Lock()
 	if d.running {
 		d.dirty = true
+		if d.stop != nil {
+			d.stop()
+		}
 		d.dmu.Unlock()
 		return
 	}
@@ -268,7 +271,7 @@ func (a *Applier) retry(ctx context.Context) {
 	for _, id := range a.connectedIDs() {
 		d := a.dev(id)
 		d.dmu.Lock()
-		due := d.failures > 0 && !d.retryAt.After(now)
+		due := d.failures > 0 && !d.retryAt.After(now) && !d.running
 		d.dmu.Unlock()
 		if due {
 			a.schedule(ctx, id)

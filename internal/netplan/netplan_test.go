@@ -524,10 +524,10 @@ func TestCompileGuardsAppsNotInstalledYet(t *testing.T) {
 	}
 }
 
-func TestCompileSteersSharedUIDsWhileAPackageIsMissing(t *testing.T) {
+func TestCompileKeepsSharedUIDsDirectWhileAPackageIsMissing(t *testing.T) {
 	in := input()
 	in.Rules, in.AppExits = routing.Rules{Default: routing.ExitDirect}, map[string]string{"com.example.late": routing.ExitBlock}
-	in.UIDs = []UID{{UID: 10110, Packages: []string{"com.example.a"}, Shared: true}, {UID: 10111, Packages: []string{"com.example.alone"}}}
+	in.UIDs = []UID{{UID: 10110, Packages: []string{"com.example.a", "com.example.b"}}, {UID: 10111, Packages: []string{"com.example.alone"}}}
 	routes := func() (string, string, string) {
 		p, err := Compile(in)
 		if err != nil {
@@ -535,7 +535,7 @@ func TestCompileSteersSharedUIDsWhileAPackageIsMissing(t *testing.T) {
 		}
 		return p.Default, *choice(p, "com.example.a").Route, *choice(p, "com.example.alone").Route
 	}
-	if d, shared, alone := routes(); d != RouteID || shared != RouteID || alone != routing.ExitDirect {
+	if d, shared, alone := routes(); d != RouteID || shared != routing.ExitDirect || alone != routing.ExitDirect {
 		t.Fatal(d, shared, alone)
 	}
 	in.AppExits = nil
@@ -545,8 +545,37 @@ func TestCompileSteersSharedUIDsWhileAPackageIsMissing(t *testing.T) {
 		t.Fatal("another device's rule steers this one", d, shared, alone)
 	}
 	rule.Conditions[1].Value = in.Device
-	if d, shared, _ := routes(); d != RouteID || shared != RouteID {
+	if d, shared, _ := routes(); d != RouteID || shared != routing.ExitDirect {
 		t.Fatal(d, shared)
+	}
+}
+
+func TestPrintsSurviveTheWireAndFollowThePolicy(t *testing.T) {
+	p, err := Compile(input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Encode(p.Sidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, uids := p.Sidecar.Prints()
+	if bp, bu := back.Prints(); bp != policy || bu != uids {
+		t.Fatal("prints change on the wire")
+	}
+	moved := p.Sidecar
+	moved.Generation, moved.Guard, moved.Egress.Addr = 9, nil, "198.51.100.99:7320"
+	if mp, mu := moved.Prints(); mp != policy || mu != uids {
+		t.Fatal("prints follow more than the policy")
+	}
+	moved.KillSwitch = !moved.KillSwitch
+	moved.UIDs = moved.UIDs[:0]
+	if mp, mu := moved.Prints(); mp == policy || mu == uids {
+		t.Fatal("prints miss a policy change")
 	}
 }
 

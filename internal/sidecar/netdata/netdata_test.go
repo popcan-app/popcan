@@ -417,6 +417,28 @@ func TestHostileUpstream(t *testing.T) {
 	_ = st
 }
 
+func TestStateNamesWhatTheConfigHolds(t *testing.T) {
+	cfg := testConfig()
+	cfg.Listeners = freePorts(t)
+	w := startWorld(t, Options{})
+	b, err := netplan.Encode(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := netplan.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.p.Apply(sent); err != nil {
+		t.Fatal(err)
+	}
+	st := w.p.State()
+	policy, uids := cfg.Prints()
+	if st.Egress != cfg.Egress.Addr || !slices.Equal(st.Guard, cfg.Guard) || st.Policy != policy || st.UIDs != uids {
+		t.Fatal(st)
+	}
+}
+
 func TestApplyStaleAndInvalid(t *testing.T) {
 	w := newWorld(t, netplan.Sidecar{})
 	if st := w.p.State(); st.Generation != 0 {

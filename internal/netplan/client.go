@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -14,6 +15,10 @@ type State struct {
 	Generation uint64         `json:"generation"`
 	Listeners  Listeners      `json:"listeners"`
 	Blocklists []BlocklistRef `json:"blocklists"`
+	Egress     string         `json:"egress,omitempty"`
+	Guard      []netip.Prefix `json:"guard,omitempty"`
+	Policy     string         `json:"policy,omitempty"`
+	UIDs       string         `json:"uids,omitempty"`
 }
 
 const (

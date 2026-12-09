@@ -112,8 +112,7 @@ func Compile(in Input) (Plan, error) {
 		MitmWindows: windows,
 		Sidecar:     s,
 	}
-	waiting := len(pending(&s)) > 0
-	if ix.MayLeaveDirect(nil) || waiting {
+	if ix.MayLeaveDirect(nil) || len(pending(&s)) > 0 {
 		p.Default = RouteID
 	}
 	mapped := s.packages()
@@ -127,13 +126,9 @@ func Compile(in Input) (Plan, error) {
 	for _, a := range s.Mitm.Apps {
 		modes[a.Package] = a.Mode
 	}
-	shared := map[int]bool{}
-	for _, u := range in.UIDs {
-		shared[u.UID] = u.Shared
-	}
 	for _, u := range s.UIDs {
 		route := routing.ExitDirect
-		if ix.MayLeaveDirect(u.Packages) || (waiting && shared[u.UID]) {
+		if ix.MayLeaveDirect(u.Packages) {
 			route = RouteID
 		}
 		mode := traffic.Never

@@ -51,7 +51,7 @@ func TestFreshInstallIsNeverDirect(t *testing.T) {
 	e.choose(t, "com.example.tv", e.exit(t))
 	e.choose(t, "com.example.chat", routing.ExitBlock)
 	e.apply(t)
-	if r := e.net().Routes(); r[10050] != netplan.RouteID || r[10100] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
+	if r := e.net().Routes(); r[10050] != deviceapitest.RouteDirect || r[10100] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
 		t.Fatal("routes while protected packages are not installed", r)
 	}
 	tv := deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}}
@@ -68,6 +68,34 @@ func TestFreshInstallIsNeverDirect(t *testing.T) {
 	neverDirect(t, e.net(), 0, 10200, 10201)
 	if r := e.net().Routes(); r[10200] != netplan.RouteID || r[10201] != netplan.RouteID || r[10050] != deviceapitest.RouteDirect || e.net().Default() != deviceapitest.RouteDirect {
 		t.Fatal(r, e.net().Default())
+	}
+}
+
+func TestMissingPackageLeavesUnrelatedSharedUIDsAlone(t *testing.T) {
+	gms := deviceapi.NetUID{UID: 10110, Packages: []string{"com.example.services"}, SharedUserID: "com.example.uid.shared"}
+	cases := map[string]func(*testing.T, *env){
+		"uninstalled": func(t *testing.T, e *env) {
+			e.choose(t, "com.example.tv", e.exit(t))
+			e.apply(t)
+			e.net().Remove(tvApp.UID)
+			e.a.UIDs("d1", []byte(`{"added":[],"removed":[10100]}`))
+		},
+		"never installed": func(t *testing.T, e *env) {
+			rules := routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{{ID: "late", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}}}}}
+			if _, err := e.n.SetRules(context.Background(), rules, 0); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, f := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, gms, notesApp}, kernel)
+			f(t, e)
+			e.apply(t)
+			if r := e.net().Routes(); r[gms.UID] != deviceapitest.RouteDirect || r[notesApp.UID] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
+				t.Fatal("an unrelated shared uid lost its UDP", r, e.net().Default())
+			}
+		})
 	}
 }
 

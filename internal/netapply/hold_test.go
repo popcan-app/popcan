@@ -80,21 +80,26 @@ func TestOldDirectChoiceStaysWhileNothingProtectsTheApp(t *testing.T) {
 	}
 }
 
-func TestPendingPackageMayJoinASharedUID(t *testing.T) {
+func TestPackageJoiningASharedUIDIsRoutedOnItsEvent(t *testing.T) {
 	shared := deviceapi.NetUID{UID: 10110, Packages: []string{"com.example.a"}, SharedUserID: "com.example.shared"}
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{shared, notesApp}, kernel)
 	e.choose(t, "com.example.b", routing.ExitBlock)
 	e.apply(t)
+	if r := e.net().Routes(); r[shared.UID] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
+		t.Fatal(r)
+	}
 	joined := shared
 	joined.Packages = []string{"com.example.a", "com.example.b"}
-	from := len(e.net().Steps())
 	e.net().Install(joined)
+	e.a.UIDs("d1", []byte(`{"added":[{"uid":10110,"packages":["com.example.a","com.example.b"]}],"removed":[]}`))
+	from := len(e.net().Steps())
+	e.apply(t)
 	neverDirect(t, e.net(), from, shared.UID)
-	if _, steered, err := e.a.Steered(context.Background(), "d1", "com.example.a"); err != nil || !steered {
-		t.Fatal("panel calls a routed app direct", steered, err)
-	}
-	if r := e.net().Routes(); r[notesApp.UID] != deviceapitest.RouteDirect {
+	if r := e.net().Routes(); r[shared.UID] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect {
 		t.Fatal(r)
+	}
+	if got := e.decides(t, shared.UID); got != routing.ExitBlock {
+		t.Fatal(got)
 	}
 }
 

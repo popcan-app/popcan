@@ -56,9 +56,9 @@ Guarantees:
   package with a non-direct own exit or a non-direct `app` rule has no uid yet: the device gives a fresh install the
   default until the next compile, and every installed app already has its own choice, so this costs installed apps
   nothing. A rule for another device makes nothing wait.
-- A missing package may join a shared uid that is already installed. While one is missing, every `UID.Shared` uid is
-  routed, so it has no UDP but DNS until the package is installed or its policy is removed. Its TCP follows the packages
-  the sidecar knows until the next config: the server cannot know which shared uid a package will join.
+- A missing package never routes installed shared uids: an uninstalled app with a saved exit, or a rule naming an app the
+  device never had, leaves unrelated shared-uid apps their UDP. A package that joins a shared uid follows that uid's choice
+  until its `net.uids` event recompiles; only the device can close that gap (DECISIONS 53).
 - The CA certificate and key are in the config only while some app has decryption consent or an open window; windows
   are clamped to 30 minutes (the device's cap).
 - The compiled config always passes `Validate`; an input that cannot (bad device id, location, egress address or token,
@@ -118,9 +118,14 @@ destination, or the exit DNS server), so the server never resolves a name. The s
 
 `Client` is what the server's apply loop needs from a sidecar: `PutNet` (answers `Applied{Generation}` or `ErrStale`
 for a generation older than the applied one), `PutBlocklist` (by `BlocklistRef`, the body checked against its SHA-256),
-`NetState` (`State{Generation, Listeners, Blocklists}`; generation 0 after a restart, when the sidecar holds no config
-and every steered lookup and connection fails closed until the next push) and `NetEvents` (calls `fn` for each decoded
+`NetState` (`State{Generation, Listeners, Blocklists, Egress, Guard, Policy, UIDs}`; generation 0 after a restart, when
+the sidecar holds no config and every steered lookup and connection fails closed until the next push; `Egress` and
+`Guard` are those of the config it holds, `Policy` and `UIDs` the digests from `Sidecar.Prints`) and `NetEvents` (calls `fn` for each decoded
 `traffic.Event` until the context ends or the stream breaks).
+
+`Sidecar.Prints()` gives two SHA-256 digests: of the policy (device, kill switch, rules, app exits, exits) and of the uid
+map. They survive `Encode` and `Decode` unchanged and ignore the generation, listeners, egress, guard, DNS and decryption,
+so the server can tell whether a sidecar already holds the rules it wants.
 
 `Sidecar.ExitsWithoutDNS()` lists the enabled exits this device can use for which no DNS server is reachable.
 
