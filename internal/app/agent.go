@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
+	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -153,6 +154,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 				name = t.Name
 			}
 			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + " failed. Open Tasks to see its steps."})
+			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 		}
 	})
 

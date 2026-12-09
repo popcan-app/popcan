@@ -119,6 +119,7 @@ type Service struct {
 	progress *BackupRestoreState
 	last     *BackupRestore
 	bg       sync.WaitGroup
+	finished func(ctx context.Context, id string)
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir, version string, now func() time.Time) *Service {
@@ -134,6 +135,8 @@ func (s *Service) SetDevices(d Devices) {
 }
 
 func (s *Service) OnFailure(f func(ctx context.Context, id, code string)) { s.failures = f }
+
+func (s *Service) OnFinished(f func(ctx context.Context, id string)) { s.finished = f }
 
 func (s *Service) dir() string           { return filepath.Join(s.data, "backups") }
 func (s *Service) file(id string) string { return filepath.Join(s.dir(), id+".tar.gz") }
@@ -194,6 +197,9 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	devJSON, _ := json.Marshal(m.Devices)
 	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: size, Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
 		return BackupItem{}, err
+	}
+	if s.finished != nil {
+		s.finished(context.WithoutCancel(ctx), id)
 	}
 	return s.Get(ctx, id)
 }

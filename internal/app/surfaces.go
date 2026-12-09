@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
+	"github.com/popcan-app/popcan/internal/webhooks"
 )
 
 type Surfaces struct {
@@ -41,6 +42,7 @@ type Surfaces struct {
 	Mail     *mail.Service
 	Numbers  *numbers.Service
 	Codes    *codes.Service
+	Webhooks *webhooks.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -60,6 +62,10 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}, now)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 
+	a.Surfaces.Webhooks = webhooks.New(a.Store.Q, stash.New(a.Surfaces.Stash), webhooks.NewHTTP(webhooks.AllowedAddr), now)
+	webhooks.Register(a.API, a.Surfaces.Webhooks)
+	a.background(ctx, func(ctx context.Context) { a.Surfaces.Webhooks.Run(ctx, webhookEvery) })
+
 	a.Surfaces.Wallet = wallet.New(a.Store, now)
 	a.Surfaces.Wallet.SetSecrets(stash.New(a.Surfaces.Stash))
 	wallet.Register(a.API, a.Surfaces.Wallet, wallet.Auth{SignIns: a.Auth, Now: now, Window: func(ctx context.Context) time.Duration {
@@ -73,6 +79,10 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}
 	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {
 		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: "Backup " + id + " failed (" + code + "). Open Backups to try again."})
+		a.emit(ctx, webhooks.EventBackupFailed, map[string]string{"backup": id, "code": code})
+	})
+	a.Surfaces.Backups.OnFinished(func(ctx context.Context, id string) {
+		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
 	})
 	backupCfg := backup.Settings{
 		Schedule: func(ctx context.Context) string { return a.Settings.Get(ctx, "backups.schedule") },

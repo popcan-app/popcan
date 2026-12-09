@@ -792,6 +792,28 @@ type WalletTx struct {
 	Amount string
 }
 
+type Webhook struct {
+	ID        string
+	Name      string
+	Host      string
+	Events    string
+	Enabled   int64
+	SecretID  string
+	CreatedAt int64
+}
+
+type WebhookDelivery struct {
+	ID        string
+	WebhookID string
+	Event     string
+	Body      string
+	Status    string
+	Attempts  int64
+	NextAt    int64
+	Error     string
+	CreatedAt int64
+}
+
 type Widget struct {
 	ID        string
 	Owner     string

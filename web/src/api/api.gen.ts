@@ -585,6 +585,12 @@ export type CreatedTokenOut = {
   token: string
 }
 
+export type CreatedWebhook = {
+  /** Signing key, returned once */
+  key: string
+  webhook: Webhook
+}
+
 export type DNSBlocks = {
   ads: boolean
   adult: boolean
@@ -3095,6 +3101,32 @@ export type WalletTx = {
   what: string
 }
 
+export type Webhook = {
+  enabled: boolean
+  events: string[]
+  /** Deliveries given up in the last 7 days */
+  failures: number
+  /** Host of the address; the address itself is never returned */
+  host: string
+  id: string
+  lastOk?: number
+  name: string
+  pending: number
+}
+
+export type WebhookInput = {
+  enabled: boolean
+  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  name: string
+  /** http or https address; empty on an update keeps the current one */
+  url?: string
+}
+
+export type WebhookTest = {
+  error?: string
+  ok: boolean
+}
+
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   blocks: Block[]
@@ -4841,6 +4873,31 @@ export function walletTxList(params: { id: string; limit?: number }, options?: R
 /** Change an item */
 export function walletUpdate(params: { id: string }, body: WalletInput, options?: RequestOptions): Promise<WalletItem> {
   return request<WalletItem>("PUT", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Add a webhook; the signing key is returned once (owner only) */
+export function webhooksCreate(body: WebhookInput, options?: RequestOptions): Promise<CreatedWebhook> {
+  return request<CreatedWebhook>("POST", `/api/v1/webhooks`, undefined, body, options)
+}
+
+/** Delete a webhook and what it still had to send (owner only) */
+export function webhooksDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Outgoing webhooks without their addresses (owner only) */
+export function webhooksList(options?: RequestOptions): Promise<Webhook[]> {
+  return request<Webhook[]>("GET", `/api/v1/webhooks`, undefined, undefined, options)
+}
+
+/** Send a test event now (owner only) */
+export function webhooksTest(params: { id: string }, options?: RequestOptions): Promise<WebhookTest> {
+  return request<WebhookTest>("POST", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Change a webhook (owner only) */
+export function webhooksUpdate(params: { id: string }, body: WebhookInput, options?: RequestOptions): Promise<Webhook> {
+  return request<Webhook>("PUT", `/api/v1/webhooks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Remove a widget */
