@@ -48,6 +48,16 @@ popcan-link is linked statically with musl libc (https://musl.libc.org),
 Copyright 2005-2020 Rich Felker, et al., under the MIT licence; the text is in
 LICENSES/MIT-musl.txt and in the image under /usr/share/doc/popcan/LICENSES.
 
+The image also ships OpenVPN (https://openvpn.net, GPL-2.0 with the OpenSSL
+linking exception) as /usr/local/sbin/openvpn, a separate program Popcan runs
+for OpenVPN exits and never links. It is linked statically with LZO
+(GPL-2.0), the LZ4 library (BSD-2-Clause), libcap-ng (LGPL-2.1), OpenSSL
+(Apache-2.0, text in LICENSES/Apache-2.0.txt) and musl libc (MIT). Their
+licence texts are in the image under /usr/share/doc/popcan/licenses/openvpn,
+and the exact source archives it was built from, with
+images/popcan/Dockerfile as the build script, under
+/usr/share/doc/popcan/sources.
+
 Go modules (go.mod) and npm packages (bun.lock) are dependencies, not part of
 this repository; each carries its own licence. The web panel built from it
 bundles some of them, among them the Inter, Unbounded, Geist and Geist Mono

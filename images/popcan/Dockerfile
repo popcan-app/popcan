@@ -2,6 +2,7 @@
 ARG BUN_IMAGE=docker.io/oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
 ARG GO_IMAGE=docker.io/library/golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
 ARG RUST_IMAGE=docker.io/library/rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
 FROM --platform=$BUILDPLATFORM ${BUN_IMAGE} AS web
@@ -37,10 +38,48 @@ RUN cargo fetch --locked && cargo build --release --locked \
       done; \
     done < THIRD-PARTY
 
+FROM ${ALPINE_IMAGE} AS openvpn
+ARG OPENVPN_VERSION=2.7.10
+ARG OPENVPN_SHA256=0584613ade97a5ab67bf3e7b99feaaf6a70d50f8a2600a66cc32ed2458d64d63
+ARG LZO_VERSION=2.10
+ARG LZO_SHA256=c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072
+ARG LZ4_VERSION=1.10.0
+ARG LZ4_SHA256=537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
+ARG CAPNG_VERSION=0.8.5
+ARG CAPNG_SHA256=3ba5294d1cbdfa98afaacfbc00b6af9ed2b83e8a21817185dfd844cc8c7ac6ff
+WORKDIR /src
+RUN apk add --no-cache build-base linux-headers pkgconf openssl-dev openssl-libs-static
+RUN wget -q https://github.com/OpenVPN/openvpn/releases/download/v${OPENVPN_VERSION}/openvpn-${OPENVPN_VERSION}.tar.gz \
+      https://www.oberhumer.com/opensource/lzo/download/lzo-${LZO_VERSION}.tar.gz \
+      https://github.com/lz4/lz4/releases/download/v${LZ4_VERSION}/lz4-${LZ4_VERSION}.tar.gz \
+      https://people.redhat.com/sgrubb/libcap-ng/libcap-ng-${CAPNG_VERSION}.tar.gz \
+ && printf '%s  %s\n' "${OPENVPN_SHA256}" openvpn-${OPENVPN_VERSION}.tar.gz "${LZO_SHA256}" lzo-${LZO_VERSION}.tar.gz \
+      "${LZ4_SHA256}" lz4-${LZ4_VERSION}.tar.gz "${CAPNG_SHA256}" libcap-ng-${CAPNG_VERSION}.tar.gz | sha256sum -c \
+ && for f in *.tar.gz; do tar xzf "$f"; done
+RUN cd lzo-${LZO_VERSION} && ./configure --prefix=/opt/deps --enable-static --disable-shared && make -j"$(nproc)" && make install
+RUN cd lz4-${LZ4_VERSION} && make -C lib -j"$(nproc)" liblz4.a && make -C lib install PREFIX=/opt/deps BUILD_SHARED=no
+RUN cd libcap-ng-${CAPNG_VERSION} && ./configure --prefix=/opt/deps --enable-static --disable-shared --without-python3 \
+ && make -j"$(nproc)" && make install
+RUN cd openvpn-${OPENVPN_VERSION} \
+ && PKG_CONFIG="pkgconf --static" PKG_CONFIG_PATH=/opt/deps/lib/pkgconfig ./configure --disable-dco --disable-plugins --disable-unit-tests \
+      LZO_CFLAGS=-I/opt/deps/include LZO_LIBS="-L/opt/deps/lib -llzo2" LZ4_CFLAGS=-I/opt/deps/include LZ4_LIBS="-L/opt/deps/lib -llz4" \
+ && make -j"$(nproc)" LDFLAGS=-all-static && install -D -m 0755 src/openvpn/openvpn /out/openvpn && strip /out/openvpn \
+ && { /out/openvpn --version 2>&1 || true; } | grep -q "^OpenVPN ${OPENVPN_VERSION} " \
+ && ! readelf -l /out/openvpn | grep -q INTERP
+RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/COPYING \
+ && install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYRIGHT.GPL /out/licenses/openvpn/COPYRIGHT.GPL \
+ && install -D -m 0644 lzo-${LZO_VERSION}/COPYING /out/licenses/lzo/COPYING \
+ && install -D -m 0644 lz4-${LZ4_VERSION}/lib/LICENSE /out/licenses/lz4/LICENSE \
+ && install -D -m 0644 libcap-ng-${CAPNG_VERSION}/COPYING.LIB /out/licenses/libcap-ng/COPYING.LIB \
+ && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
+
 FROM ${RUNTIME_IMAGE}
 COPY --from=go /out/popcan /usr/local/bin/popcan
 COPY --from=link /out/popcan-link /usr/local/bin/popcan-link
 COPY --from=link /out/licenses /usr/share/doc/popcan/licenses/popcan-link
+COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
+COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn
+COPY --from=openvpn /out/sources /usr/share/doc/popcan/sources
 COPY LICENSE NOTICE crates/popcan-link/THIRD-PARTY /usr/share/doc/popcan/
 COPY LICENSES /usr/share/doc/popcan/LICENSES
 ENV POPCAN_DATA=/data
