@@ -49,6 +49,8 @@ func applyErr(err error) error {
 	switch {
 	case errors.Is(err, netapply.ErrNoPool), errors.Is(err, exits.ErrDown):
 		return huma.Error503ServiceUnavailable("exit-unavailable")
+	case errors.Is(err, exits.ErrNoProbe):
+		return huma.Error409Conflict("no-probe-target")
 	case errors.Is(err, exits.ErrUnknown):
 		return huma.Error404NotFound("no such connection")
 	case errors.Is(err, netplan.ErrConfig):

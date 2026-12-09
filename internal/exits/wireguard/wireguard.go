@@ -32,7 +32,7 @@ const (
 var (
 	ErrNetwork = errors.New("wireguard: only tcp to an IP literal")
 	ErrNoRoute = errors.New("wireguard: target outside the exit's allowed IPs")
-	ErrNoProbe = errors.New("wireguard: no probe target inside the tunnel")
+	ErrNoProbe = exits.ErrNoProbe
 )
 
 type Options struct {

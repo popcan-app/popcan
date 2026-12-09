@@ -42,6 +42,7 @@ func (noFleet) Subscribe(context.Context, string) (<-chan deviceapi.Event, func(
 type testPool struct {
 	mu     sync.Mutex
 	health []exits.Health
+	probe  error
 }
 
 func (*testPool) Apply(context.Context, []exits.Spec) error { return nil }
@@ -56,7 +57,10 @@ func (p *testPool) Health() []exits.Health {
 	return slices.Clone(p.health)
 }
 
-func (*testPool) Probe(_ context.Context, id string) (time.Duration, error) {
+func (p *testPool) Probe(_ context.Context, id string) (time.Duration, error) {
+	if p.probe != nil {
+		return 0, p.probe
+	}
 	if !exits.ValidID(id) || id == "nope" {
 		return 0, exits.ErrUnknown
 	}
@@ -285,6 +289,15 @@ func TestExits(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/network/exits", `{"name":"x","config":"junk"}`); c != 422 {
 		t.Fatal("junk config")
+	}
+}
+
+func TestProbeWithoutATarget(t *testing.T) {
+	e, _ := setup(t, true)
+	_, ex := importExit(t, e, "Home", key)
+	thePool[t].probe = exits.ErrNoProbe
+	if c, b := e.Do(http.MethodPost, "/api/v1/network/exits/"+ex.ID+"/probe", ""); c != 409 || !strings.Contains(b, "no-probe-target") {
+		t.Fatal(c, b)
 	}
 }
 
