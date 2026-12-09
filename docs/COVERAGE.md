@@ -385,9 +385,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /internet | net-dns-get, net-resolvers, net-dns-stats, net-dns-log, devices-list | done |
 | story: CustomResolver | /internet | net-dns-get, net-dns-put | done |
-| story: Vpn | /internet | net-exits, net-safety-get, net-rules-get, net-apply-status | done |
-| story: Routing | /internet | net-rules-get, net-exits, net-traffic-today, net-rules-test | done |
-| story: RoutingInvalid | /internet | net-rules-get | done |
+| story: Vpn | /internet | net-exits, net-safety-get, net-rules-get, net-apply-status | partial |
+| story: Routing | /internet | net-rules-get, net-exits, net-traffic-today, net-rules-test | partial |
+| story: RoutingInvalid | /internet | net-rules-get | partial |
 | control: Button.onClick | /internet | net-dns-put | done |
 | control: Button.onClick: Allow | /internet | net-dns-allow | done |
 | control: Button.onClick: Edit | /internet | net-dns-get, net-dns-put | done |

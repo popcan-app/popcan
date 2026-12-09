@@ -6,7 +6,7 @@ export const MAX_CUSTOM = 4
 export const MAX_ALLOW = 500
 export const MAX_DOMAINS = 500
 
-export function dnsInput(s: DNSSettings): DNSInput {
+export function dnsInput(s: DNSSettings): Required<DNSInput> {
   return {
     all: s.all,
     allow: [...s.allow],
@@ -16,6 +16,7 @@ export function dnsInput(s: DNSSettings): DNSInput {
     fallback: s.fallback,
     protocol: s.protocol,
     resolver: s.resolver,
+    version: s.version,
   }
 }
 

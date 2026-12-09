@@ -1,4 +1,12 @@
-import type { AppExit, ApplyStatus, ExitRoute, ExitView, TrafficToday } from "../../api/api.gen"
+import type {
+  AppExit,
+  ApplyStatus,
+  ExitRoute,
+  ExitView,
+  SafetyInput,
+  SafetyView,
+  TrafficToday,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
 
@@ -183,17 +191,27 @@ export function reconnectValue(label: string, list: readonly number[] = RECONNEC
   return list.find((s) => reconnectLabel(s) === label)
 }
 
+export function safetyInput({ killSwitch, reconnect, version, vpnDns }: SafetyView): Required<SafetyInput> {
+  return { killSwitch, reconnect, version, vpnDns }
+}
+
 export function connectedCount(exits: readonly Pick<ExitView, "state" | "enabled" | "error">[]): number {
   return exits.filter((e) => cardStatus(e) === "online").length
 }
 
-export type Warning = "no-dns-steering" | "routed-lookups-direct" | "udp-blocked-for-routed" | "blocklist-unavailable"
+export type Warning =
+  | "no-dns-steering"
+  | "routed-lookups-direct"
+  | "udp-blocked-for-routed"
+  | "blocklist-unavailable"
+  | "exit-no-dns"
 
 const warningKeys: Record<Warning, string> = {
   "no-dns-steering": "internetp.warn.noDnsSteering",
   "routed-lookups-direct": "internetp.warn.routedLookupsDirect",
   "udp-blocked-for-routed": "internetp.warn.udpBlockedForRouted",
   "blocklist-unavailable": "internetp.warn.blocklistUnavailable",
+  "exit-no-dns": "internetp.warn.exitNoDns",
 }
 
 export function warningText(code: string): string {
@@ -211,6 +229,10 @@ const errorKeys: Record<string, string> = {
   "sidecar-state": "internetp.applyError.sidecar",
   "sidecar-stale": "internetp.applyError.sidecar",
   internal: "internetp.applyError.internal",
+  "listener:tcp": "internetp.applyError.listenerTcp",
+  "listener:dns": "internetp.applyError.listenerDns",
+  "listener:dns-route": "internetp.applyError.listenerDnsRoute",
+  "listener:mitm": "internetp.applyError.listenerMitm",
 }
 
 export function applyErrorText(code: string): string {

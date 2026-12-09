@@ -199,13 +199,25 @@ describe("safety and apply status", () => {
   })
 
   test("every documented warning and error code has its own text", () => {
-    for (const w of ["no-dns-steering", "routed-lookups-direct", "udp-blocked-for-routed", "blocklist-unavailable"]) {
+    for (const w of [
+      "no-dns-steering",
+      "routed-lookups-direct",
+      "udp-blocked-for-routed",
+      "blocklist-unavailable",
+      "exit-no-dns",
+    ]) {
       expect(warningText(w)).not.toContain("internetp.")
       expect(warningText(w)).not.toContain(w)
     }
     expect(warningText("new-thing")).toBe("Network warning: new-thing")
     for (const c of ["sidecar", "egress", "guard", "compile", "blocklist", "unsupported"]) {
       expect(applyErrorText(c)).not.toContain("internetp.")
+    }
+    const listeners = ["listener:tcp", "listener:dns", "listener:dns-route", "listener:mitm"].map(applyErrorText)
+    expect(new Set(listeners).size).toBe(4)
+    for (const text of listeners) {
+      expect(text).not.toContain("internetp.")
+      expect(text).not.toContain("listener:")
     }
     expect(applyErrorText("net.apps.set:busy")).toBe("The device refused a network change (net.apps.set:busy).")
     expect(applyErrorText("")).toBe("")
