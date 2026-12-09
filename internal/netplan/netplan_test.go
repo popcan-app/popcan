@@ -524,6 +524,32 @@ func TestCompileGuardsAppsNotInstalledYet(t *testing.T) {
 	}
 }
 
+func TestCompileSteersSharedUIDsWhileAPackageIsMissing(t *testing.T) {
+	in := input()
+	in.Rules, in.AppExits = routing.Rules{Default: routing.ExitDirect}, map[string]string{"com.example.late": routing.ExitBlock}
+	in.UIDs = []UID{{UID: 10110, Packages: []string{"com.example.a"}, Shared: true}, {UID: 10111, Packages: []string{"com.example.alone"}}}
+	routes := func() (string, string, string) {
+		p, err := Compile(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Default, *choice(p, "com.example.a").Route, *choice(p, "com.example.alone").Route
+	}
+	if d, shared, alone := routes(); d != RouteID || shared != RouteID || alone != routing.ExitDirect {
+		t.Fatal(d, shared, alone)
+	}
+	in.AppExits = nil
+	rule := routing.Rule{ID: "late", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}, {Kind: "device", Value: "other"}}}
+	in.Rules.Rules = []routing.Rule{rule}
+	if d, shared, alone := routes(); d != routing.ExitDirect || shared != routing.ExitDirect || alone != routing.ExitDirect {
+		t.Fatal("another device's rule steers this one", d, shared, alone)
+	}
+	rule.Conditions[1].Value = in.Device
+	if d, shared, _ := routes(); d != RouteID || shared != RouteID {
+		t.Fatal(d, shared)
+	}
+}
+
 func TestDecideUsesServerZone(t *testing.T) {
 	in := input()
 	in.AppExits = map[string]string{}

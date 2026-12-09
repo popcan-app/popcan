@@ -36,18 +36,24 @@ type NetApp struct {
 	DNS        bool     `json:"dns"`
 }
 
+type NetDefault struct {
+	Route string `json:"route"`
+	Mitm  bool   `json:"mitm"`
+}
+
 type NetState struct {
-	Routes []Route  `json:"routes"`
-	Mitm   *Mitm    `json:"mitm"`
-	DNS    *NetDNS  `json:"dns"`
-	Apps   []NetApp `json:"apps"`
+	Routes  []Route    `json:"routes"`
+	Mitm    *Mitm      `json:"mitm"`
+	Default NetDefault `json:"default"`
+	DNS     *NetDNS    `json:"dns"`
+	Apps    []NetApp   `json:"apps"`
 }
 
 type NetAppChoice struct {
 	Package string  `json:"package"`
 	UID     int     `json:"uid,omitempty"`
 	Route   *string `json:"route,omitempty"`
-	Mitm    *bool   `json:"mitm"`
+	Mitm    *bool   `json:"mitm,omitempty"`
 	Decrypt *string `json:"decrypt,omitempty"`
 	DNS     *bool   `json:"dns,omitempty"`
 }
@@ -68,8 +74,9 @@ type CACert struct {
 const MaxNetApps = 500
 
 var (
-	packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
-	routeID     = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+	packageName  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+	sharedUserID = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
+	routeID      = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 )
 
 func ValidPackage(p string) bool { return len(p) <= 255 && packageName.MatchString(p) }
@@ -104,6 +111,12 @@ func (c *Client) NetAppsSet(ctx context.Context, apps []NetAppChoice) (NetState,
 	}
 	var out NetState
 	err := c.Call(ctx, "net.apps.set", map[string]any{"apps": apps}, &out)
+	return out, err
+}
+
+func (c *Client) NetAppsClear(ctx context.Context) (NetState, error) {
+	var out NetState
+	err := c.Call(ctx, "net.apps.clear", nil, &out)
 	return out, err
 }
 

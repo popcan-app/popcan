@@ -92,6 +92,7 @@ type Egress struct {
 type UID struct {
 	UID      int      `json:"uid"`
 	Packages []string `json:"packages"`
+	Shared   bool     `json:"-"`
 }
 
 type AppExit struct {

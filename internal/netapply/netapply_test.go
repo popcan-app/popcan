@@ -253,7 +253,7 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := mutating(e.srv().Calls())
-	want := []string{"net.isolation.set", "net.routes.set", "net.apps.set", "net.default.set", "net.dns.set"}
+	want := []string{"net.routes.set", "net.apps.set", "net.isolation.set", "net.routes.set", "net.apps.set", "net.default.set", "net.dns.set"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("calls %v", got)
 	}
@@ -403,7 +403,7 @@ func TestRestartedSidecarGetsFullPush(t *testing.T) {
 	}
 }
 
-func TestFailedPushRecordsErrorAndSkipsDevice(t *testing.T) {
+func TestFailedPushRecordsErrorAndLeavesAnUnprotectedDeviceAlone(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
 	e.sc.fail = true
@@ -411,7 +411,7 @@ func TestFailedPushRecordsErrorAndSkipsDevice(t *testing.T) {
 		t.Fatal("no error")
 	}
 	if slices.Contains(e.srv().Calls(), "net.routes.set") {
-		t.Fatal("device steered to a sidecar without config")
+		t.Fatal("device without protected apps steered")
 	}
 	st, _ := e.a.Status(ctx, "d1")
 	if st.Error != "sidecar" || st.Applied != 0 {

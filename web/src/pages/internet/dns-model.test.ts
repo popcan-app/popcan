@@ -37,7 +37,7 @@ const settings: DNSSettings = {
   lists: [{ id: "ads", enabled: true, domains: 10, updatedAt: "2026-12-05T04:00:00Z" }],
   protocol: "doh",
   resolver: "adguard",
-  version: 0,
+  version: 7,
 }
 
 describe("settings", () => {
@@ -45,6 +45,7 @@ describe("settings", () => {
     const body = dnsInput(settings)
     expect(body).not.toHaveProperty("lists")
     expect(body.resolver).toBe("adguard")
+    expect(body.version).toBe(7)
     body.allow.push("x.example")
     body.devices.d2 = "google"
     expect(settings.allow).toEqual(["example.com"])

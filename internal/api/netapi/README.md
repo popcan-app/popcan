@@ -8,7 +8,8 @@ HTTP operations behind the Internet page's DNS, VPN and Routing views and the Ap
   `422` with `errors[{location, message}]` for invalid fields), WireGuard import (`409 duplicate-key`), update with a
   replacement config, removal, the config without keys, and where traffic went today.
 - `RegisterApply(s, network, applier)`: the route test on the device's plan compiled now (`netplan.Index.Decide`), the
-  exits with the pool's health and the rules and apps that use them, latency probes (`503` without a pool), the apply
+  exits with the pool's health and the rules and apps that use them, latency probes (`503 exit-unavailable` without a pool or while the exit is down,
+  `409 no-probe-target` when nothing inside the tunnel can be probed), the apply
   status with its warnings, and the per-app exit with `effective` and `steered` (routed apps have no UDP but DNS).
 
 Private keys never appear in an answer.
@@ -27,7 +28,7 @@ Private keys never appear in an answer.
 | `net-exits` (changed)                        | `GET /exits`                                      | each exit adds `state`, `handshakeAt`, `rx`, `tx`, `latencyMs`, `error` from `exits.Pool.Health` and `routes` (apps and devices whose rules or choices use it)                                                     |
 | `net-exit-update` (changed)                  | `PATCH /exits/{id}`                               | adds `config` (a replacement WireGuard text)                                                                                                                                                                       |
 | `net-exit-import` (changed)                  | `POST /exits`                                     | refuses a private key another exit already uses (409 `duplicate-key`)                                                                                                                                              |
-| `net-exit-probe`                             | `POST /exits/{id}/probe`                          | `{latencyMs}`                                                                                                                                                                                                      |
+| `net-exit-probe`                             | `POST /exits/{id}/probe`                          | `{latencyMs}`; 409 `no-probe-target` when the config names nothing to connect to                                                                                                                                   |
 | `net-traffic-today`                          | `GET /traffic/today?device=`                      | `{items[{exit, bytes, connections}], total, measuredDirectOnlyForRouted: true}`; exits from egress, `direct` from routed apps' flows, `block` as connections; `device` optional (all devices)                      |
 | `net-app-exit-get`, `net-app-exit-put`       | `GET`/`PUT /devices/{device}/apps/{package}/exit` | `{exit, effective, steered}`; `exit` is `default`, `direct`, `block` or an exit id, `default` clears the choice; `steered` says the app is routed (and so has no UDP)                                              |
 | `net-apply-status`                           | `GET /devices/{device}/status`                    | `{generation, applied, error, features, warnings[]}`; warnings `no-dns-steering`, `routed-lookups-direct` (no `available.dns`), `udp-blocked-for-routed` (some app is routed)                                      |

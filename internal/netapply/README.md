@@ -18,16 +18,18 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
    routed app can never reach other devices or the management network through the sidecar;
 4. compiles; when the compiled plan (generation aside) equals the last one applied without error it returns without a
    single sidecar or device call (idempotent);
-5. reads `NetState` from the sidecar, pushes every block list the config names and the sidecar lacks (by SHA-256, from
-   `Options.Blocklists`; a saved list that cannot be opened is left out of the config with the warning
-   `blocklist-unavailable`, and the plan is not remembered so the next change applies again), then `PutNet` with the next generation (past the sidecar's own; one retry after `ErrStale`);
-6. calls the device in this order: `net.isolation.set` (feature `isolation`), `ca.add` (feature `caCerts`, only when
+5. tightens the device before anything that can fail or take long (Protection first below);
+6. reads `NetState` from the sidecar, pushes every block list the config names and the sidecar lacks (by SHA-256, from
+   `Options.Blocklists`; for a saved list that cannot be opened or uploaded the config keeps the version the sidecar still
+   has, or none, with the warning `blocklist-unavailable`, and the plan is not remembered so the next change applies
+   again; a failed upload is also the error `blocklist`, recorded after the rest was applied, and is retried), then `PutNet` with the next generation (past the sidecar's own; one retry after `ErrStale`);
+7. calls the device in this order: `net.isolation.set` (feature `isolation`), `ca.add` (feature `caCerts`, only when
    the CA is needed and `ca.list` lacks its SHA-256), `net.routes.set`, the default and the apps (below), `net.dns.set` (only when the plan carries it, which needs `dnsSteering` and `available.dns`),
    `net.mitm.window` (feature `mitmWindows` only). `net.default.set` comes before `net.apps.set` when the default is
    `popcan` and after every `net.apps.set` when it is `direct`; the choices go in chunks of 500 (the device's limit), the
    steered ones first. So no app that may leave non-direct is direct after any single call, also when a later call fails.
    A failed device call makes the next apply load `net.uids` again;
-7. records the applied generation, an error code without content (`sidecar`, `egress`, `guard`, `compile`, `blocklist`,
+8. records the applied generation, an error code without content (`sidecar`, `egress`, `guard`, `compile`, `blocklist`,
    `unsupported`, `<method>:<device code>`, `listener:<part>`) and the warnings (`no-dns-steering`, `routed-lookups-direct`,
    `udp-blocked-for-routed`, `blocklist-unavailable`, `exit-no-dns`) in `device_net`.
 
@@ -44,15 +46,33 @@ the exit names no DNS server, and the owner's upstreams hold no `plain` or `dot`
 Every sidecar call has a deadline (15 s, a block list 60 s; only the event stream has none) and so have the device calls
 of one apply (60 s). Sidecars are polled side by side, so one that hangs never holds up another device.
 
-A failed push never reaches the device calls, so no app is steered to a sidecar without a config. Without an egress
-address (`Options.Egress`) or a sidecar client (`Options.Sidecar`) nothing is pushed and the error is recorded.
+## Protection first
+
+Before the push, `tighten` reads `net.state` and sends only what makes the device stricter: the route, a `popcan` default
+and the `popcan` choice of every app the plan routes that is not there yet. It also runs when the plan cannot be built
+(no egress address, no guard, no CA, `net.isolation.state` failing), from the rules, the per-app exits and the uids alone.
+Everything that loosens (a `direct` choice for a routed app, a `direct` default, removed decryption) waits for the push,
+`net.isolation.set` and the CA to succeed. So a newly protected app stops being direct whether or not the sidecar answers:
+without a config the sidecar refuses its connections, and with the old one its TCP follows the old rules while its UDP is
+rejected. A retry sends nothing the device already has, and a device without a protected app gets no call. When the
+default turns to `popcan`, apps that were direct by the default get their own `direct` choice, so they keep working.
+
+The device keeps the choice of an uninstalled package and gives it back after a reinstall, before the default. A leftover
+`direct` choice of a package the plan protects (or of a shared uid, whose packages are unknown) is dropped with
+`net.apps.clear`, the only call that reaches uninstalled packages. The default is `popcan` before the clear and every
+installed app gets its route and decryption back after it, so no protected app is direct in between; unprotected apps are
+routed for that moment.
+
+## Scheduling
 
 Applies of one device are serialized and coalesced (a change during an apply runs one more apply afterwards); at most
 four devices apply at once. Failures are retried with backoff, at most every 30 s, and on the next change.
 
 ## Run
 
-`Run(ctx)` scans the fleet every 10 s, subscribes to each connected device with `net` (a new connection forgets the
+`Run(ctx)` scans the fleet every 5 s. A device that runs but is not connected yet is asked for `hello` every second and
+applied as soon as it answers, without waiting for the fleet's own connection, whose retries back off to 30 s. Until that
+answer a new device's apps are direct: nothing of the server's can reach it earlier. `Run` subscribes to each connected device with `net` (a new connection forgets the
 cached uids, CA and plan, so the next apply is full), applies on `network` changes (`Watch`), on `net.uids` events, on
 `net.changed` when `available` changed, on `device.ready`, `fleet.reconnected` and `net.helper` `connected:true` (treated as a reconnect)
 and on reconnects the scan sees, polls `NetState` every 30 s and each time a `NetEvents` stream is (re)opened

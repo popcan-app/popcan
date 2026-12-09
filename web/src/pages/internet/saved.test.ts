@@ -1,4 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import type { DNSInput, DNSSettings, SafetyInput, SafetyView } from "../../api/api.gen"
+import { ApiError } from "../../api/request"
+import { dnsInput } from "./dns-model"
+import { isStale } from "./errors"
+import { safetyInput } from "./exits-model"
 import { createSaved, MAX_QUEUED } from "./saved"
 
 interface Settings {
@@ -149,5 +154,84 @@ describe("polling", () => {
     off()
     await saved.save({ apply: () => 2, send: () => Promise.resolve(2) })
     expect(n).toBe(1)
+  })
+})
+
+function versioned<V extends { version: number }, I extends { version?: number }>(
+  start: V,
+  input: (value: V) => I,
+  merge: (value: V, body: I) => V,
+) {
+  const state = { value: start }
+  const put = (body: I): Promise<V> => {
+    if (body.version !== undefined && body.version !== state.value.version) {
+      return Promise.reject(new ApiError(409, "stale"))
+    }
+    state.value = { ...merge(state.value, body), version: state.value.version + 1 }
+    return Promise.resolve(state.value)
+  }
+  const tab = async () => {
+    const saved = createSaved<V>(() => Promise.resolve(state.value))
+    await saved.load()
+    const save = (patch: Partial<V>) =>
+      saved.save({ apply: (cur) => ({ ...cur, ...patch }), send: (next) => put(input(next)) })
+    return { saved, save }
+  }
+  return { state, tab }
+}
+
+const failure = (e: unknown) => e
+
+describe("two windows", () => {
+  test("a stale window cannot turn the kill switch back off", async () => {
+    const s = versioned<SafetyView, SafetyInput>(
+      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true },
+      safetyInput,
+      (value, body) => ({ ...value, ...body, version: value.version }),
+    )
+    const [a, b] = [await s.tab(), await s.tab()]
+    await a.save({ killSwitch: true })
+    expect(isStale(await b.save({ reconnect: 30 }).catch(failure))).toBe(true)
+    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 10, version: 1, vpnDns: true })
+    expect(b.saved.get()).toEqual({ value: s.state.value, saving: false })
+    await b.save({ reconnect: 30 })
+    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 30, version: 2, vpnDns: true })
+  })
+
+  test("quick changes in one window are never stale to each other", async () => {
+    const s = versioned<SafetyView, SafetyInput>(
+      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true },
+      safetyInput,
+      (value, body) => ({ ...value, ...body, version: value.version }),
+    )
+    const a = await s.tab()
+    await Promise.all([a.save({ killSwitch: true }), a.save({ reconnect: 30 }), a.save({ vpnDns: false })])
+    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 30, version: 3, vpnDns: false })
+  })
+
+  test("a stale window cannot bring old DNS settings back", async () => {
+    const start: DNSSettings = {
+      all: false,
+      allow: [],
+      blocks: { ads: false, adult: false, malware: false },
+      custom: [],
+      devices: {},
+      fallback: false,
+      lists: [],
+      protocol: "doh",
+      resolver: "quad9",
+      version: 4,
+    }
+    const s = versioned<DNSSettings, DNSInput>(start, dnsInput, (value, body) => ({
+      ...value,
+      ...body,
+      version: value.version,
+    }))
+    const [a, b] = [await s.tab(), await s.tab()]
+    await a.save({ blocks: { ads: true, adult: true, malware: true } })
+    expect(isStale(await b.save({ fallback: true }).catch(failure))).toBe(true)
+    expect(b.saved.get().value).toEqual(s.state.value)
+    await b.save({ fallback: true })
+    expect(s.state.value).toMatchObject({ blocks: { ads: true, adult: true, malware: true }, fallback: true })
   })
 })

@@ -24,7 +24,7 @@ import { useDirectory } from "./internet/directory"
 import { addAllow, dnsInput, listsPending, resolverInUse } from "./internet/dns-model"
 import { DnsView } from "./internet/dns-view"
 import { errText } from "./internet/errors"
-import { connectedCount, exitChoices } from "./internet/exits-model"
+import { connectedCount, exitChoices, safetyInput } from "./internet/exits-model"
 import { ErrorNote, Failed, kitExits } from "./internet/parts"
 import { deepLink, referencedExits, viewOf, viewPath, type View } from "./internet/route-model"
 import { RouteView } from "./internet/route-view"
@@ -86,7 +86,7 @@ export default function Page({ match }: RouteProps) {
     safetyQ
       .save({
         apply: (cur) => ({ ...cur, ...patch }),
-        send: ({ killSwitch, vpnDns, reconnect }) => netSafetyPut({ killSwitch, vpnDns, reconnect }),
+        send: (next) => netSafetyPut(safetyInput(next)),
       })
       .catch((e: unknown) => setError(errText(e)))
   }

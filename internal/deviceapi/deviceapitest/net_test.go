@@ -55,8 +55,48 @@ func TestNetRulesOfTheDevice(t *testing.T) {
 	if s := n.Steps(); s[len(s)-1].Method != "net.apps.set" || s[len(s)-2].Method != "install" {
 		t.Fatal(s)
 	}
+	call("", "net.apps.set", `{"apps":[{"uid":10300,"route":"direct"}]}`)
+	n.Remove(10300)
+	st, err := c.NetState(ctx)
+	if err != nil || st.Default.Route != "popcan" {
+		t.Fatal(st, err)
+	}
+	left := false
+	for _, a := range st.Apps {
+		left = left || (a.Package == "com.example.notes" && a.UID == 0 && a.Route == "direct")
+	}
+	if !left {
+		t.Fatal("the choice of an uninstalled app is not listed", st.Apps)
+	}
+	call("not_found", "net.apps.set", `{"apps":[{"package":"com.example.notes","route":"popcan"}]}`)
+	if st, err = c.NetAppsClear(ctx); err != nil || len(st.Apps) != 0 || st.Default.Route != "popcan" {
+		t.Fatal(st, err)
+	}
+	n.Install(deviceapi.NetUID{UID: 10301, Packages: []string{"com.example.notes"}})
+	if r := n.Routes(); r[10050] != "popcan" || r[10301] != "popcan" {
+		t.Fatal("cleared apps do not follow the default", r)
+	}
 	n.SetAvailable(deviceapi.NetAvailable{})
 	call("unsupported", "net.default.set", `{"route":"popcan"}`)
+}
+
+func TestUninstallFromASharedUIDKeepsTheOthers(t *testing.T) {
+	ds := deviceapitest.Default()
+	ds.Packages = append(ds.Packages, deviceapi.Package{Package: "com.example.b"})
+	srv := deviceapitest.New(ds)
+	n := deviceapitest.ServeNet(srv, []deviceapi.NetUID{{UID: 10110, Packages: []string{"com.example.a", "com.example.b"}, SharedUserID: "com.example.shared"}}, deviceapi.NetAvailable{Redirect: true})
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Call(t.Context(), "packages.uninstall", rawJSON(`{"package":"com.example.b"}`), nil); err != nil {
+		t.Fatal(err)
+	}
+	uids, err := c.NetUIDs(t.Context())
+	if err != nil || len(uids) != 1 || len(uids[0].Packages) != 1 || uids[0].Packages[0] != "com.example.a" || len(n.Routes()) != 1 {
+		t.Fatal(uids, err)
+	}
 }
 
 type rawJSON string

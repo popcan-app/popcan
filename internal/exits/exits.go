@@ -17,6 +17,7 @@ var (
 	ErrDown    = errors.New("exits: exit is down")
 	ErrSpec    = errors.New("exits: invalid exit")
 	ErrClosed  = errors.New("exits: pool closed")
+	ErrNoProbe = errors.New("exits: nothing to probe through the exit")
 )
 
 const ReasonDenied = "exit-denied"

@@ -13,6 +13,10 @@
   "applyError.unsupported": "This device's image does not support routing.",
   "applyError.device": "The device refused a network change ({code}).",
   "applyError.internal": "The network change could not be applied to this device.",
+  "applyError.listenerTcp": "The device's network helper can't take connections, so apps that can use a VPN have no internet. Popcan keeps trying.",
+  "applyError.listenerDns": "The device's network helper can't answer lookups, so apps that go direct can't find addresses. Popcan keeps trying.",
+  "applyError.listenerDnsRoute": "The device's network helper can't answer lookups of apps that can use a VPN, so they can't find addresses. Popcan keeps trying.",
+  "applyError.listenerMitm": "The device's network helper can't decrypt traffic, so web connections of the apps you chose to decrypt fail. Popcan keeps trying.",
   "dns.all.label": "Filter system lookups too",
   "dns.all.description": "Android's own lookups also go through blocking and the resolver above",
   "dns.allow.field": "Domains",
@@ -119,5 +123,6 @@
   "warn.routedLookupsDirect": "Lookups of apps that use a VPN leave directly on this device, because its image is too old.",
   "warn.udpBlockedForRouted": "Some apps on this device can use a VPN, so they have no UDP other than DNS.",
   "warn.blocklistUnavailable": "A block list could not be read, so this device runs without it until the next update.",
+  "warn.exitNoDns": "A VPN this device can use has no DNS server it can reach, so apps that go through it can't find addresses. Turn on \"Use the VPN's DNS\" if the VPN's config names a DNS server, or ask the resolver over Plain or TLS.",
   "warn.unknown": "Network warning: {code}"
 }

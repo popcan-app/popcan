@@ -13,7 +13,7 @@ a connection that should leave through an exit to the server's egress listener, 
   here is what it acts on.
 - `Health` lists every applied exit in id order: state (`off`, `connecting`, `up`, `down`), last handshake, bytes
   received and sent since start, the last measured latency and an error code without content.
-- `Probe` measures latency through the exit and stores it in `Health`.
+- `Probe` measures latency through the exit and stores it in `Health`; `ErrNoProbe` when there is nothing to connect to.
 - `Reconnect` is the owner's "Reconnect after" setting: how long a down exit waits before it is brought up again; zero
   means never on its own.
 
