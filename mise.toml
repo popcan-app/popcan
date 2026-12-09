@@ -2,5 +2,6 @@
 go = "1.27.2"
 golangci-lint = "2.14.0"
 bun = "1.4.3"
+rust = { version = "1.100.1", components = "rustfmt,clippy" }
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.8.0"
 "go:github.com/sqlc-dev/sqlc/cmd/sqlc" = "1.30.0"
