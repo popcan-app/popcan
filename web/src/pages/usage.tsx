@@ -2,6 +2,7 @@ import {
   Button,
   DataTable,
   Empty,
+  IconTile,
   Input,
   KeyValueGrid,
   LoadError,
@@ -24,6 +25,7 @@ import {
   WidgetProgress,
   WidgetStat,
   type DataTableColumn,
+  type IconTileTone,
   type SpendTone,
 } from "@popcan/ui"
 import {
@@ -110,13 +112,13 @@ function SpendChart({ report, models, metric }: { report: UsageReport; models: M
   )
 }
 
-const kindIcons: Record<UsageRow["kind"], { icon: ReactNode; className: string }> = {
-  model: { icon: <Zap />, className: "bg-agent-soft text-agent" },
-  task: { icon: <ListChecks />, className: "bg-ok-soft text-ok" },
-  chat: { icon: <Bot />, className: "bg-agent-soft text-agent" },
-  skill: { icon: <Code />, className: "bg-muted text-muted-foreground" },
-  client: { icon: <Plug />, className: "bg-primary-soft text-primary" },
-  device: { icon: <Smartphone />, className: "bg-muted text-muted-foreground" },
+const kindIcons: Record<UsageRow["kind"], { icon: ReactNode; tone: IconTileTone }> = {
+  model: { icon: <Zap />, tone: "agent" },
+  task: { icon: <ListChecks />, tone: "ok" },
+  chat: { icon: <Bot />, tone: "agent" },
+  skill: { icon: <Code />, tone: "neutral" },
+  client: { icon: <Plug />, tone: "primary" },
+  device: { icon: <Smartphone />, tone: "neutral" },
 }
 
 function nameOf(r: UsageRow): string {
@@ -131,12 +133,7 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
     mono: group === "skills",
     cell: (r) => (
       <span className="flex min-w-0 items-center gap-2.5">
-        <span
-          aria-hidden
-          className={`squircle grid size-7.5 shrink-0 place-items-center rounded-lg [&_svg]:size-3.5 ${kindIcons[r.kind].className}`}
-        >
-          {kindIcons[r.kind].icon}
-        </span>
+        <IconTile icon={kindIcons[r.kind].icon} tone={kindIcons[r.kind].tone} className="shrink-0" />
         <span className="truncate font-medium" dir="auto" title={nameOf(r)}>
           {nameOf(r)}
         </span>

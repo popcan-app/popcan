@@ -11,6 +11,7 @@ import {
   Empty,
   Field,
   IconButton,
+  IconTile,
   Input,
   SegmentedControl,
   SegmentedControlItem,
@@ -438,16 +439,10 @@ function CallsTab() {
 
 type Level = ReadLevel | AppMode
 
-const iconChip = (tone: string, icon: ReactNode) => (
-  <span aria-hidden className={`squircle grid size-7.5 place-items-center rounded-lg [&_svg]:size-3.5 ${tone}`}>
-    {icon}
-  </span>
-)
-
 const clientIcons: Record<ClientKind, ReactNode> = {
-  agent: iconChip("bg-agent-soft text-agent", <Bot />),
-  token: iconChip("bg-primary-soft text-primary", <Plug />),
-  task: iconChip("bg-muted text-muted-foreground", <Code />),
+  agent: <IconTile icon={<Bot />} tone="agent" />,
+  token: <IconTile icon={<Plug />} tone="primary" />,
+  task: <IconTile icon={<Code />} />,
 }
 
 function levelOptions() {

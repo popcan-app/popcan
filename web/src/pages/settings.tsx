@@ -4,8 +4,10 @@ import {
   Dialog,
   DialogContent,
   Field,
+  IconTile,
   InlineConfirm,
   Input,
+  Panel,
   SegmentedControl,
   SegmentedControlItem,
   SettingsGroup,
@@ -463,17 +465,12 @@ function About() {
   const a = about.data
   return (
     <>
-      <div className="grid min-w-0 justify-items-center gap-0.5 rounded-lg border border-border bg-surface p-5.5 text-center">
-        <span
-          aria-hidden
-          className="mb-1.5 grid size-11 place-items-center rounded-xl bg-brand text-brand-foreground [&_svg]:size-5"
-        >
-          <Box />
-        </span>
+      <Panel padding="lg" className="justify-items-center gap-0.5 p-5.5 text-center">
+        <IconTile icon={<Box />} tone="brand" variant="solid" size="xl" className="mb-1.5" />
         <b className="text-base font-semibold">popcan</b>
         <span className="text-sm text-muted-foreground tabular-nums">{a?.version ?? "—"}</span>
         <span className="text-sm text-muted-foreground">{t("settings.about.tagline")}</span>
-      </div>
+      </Panel>
       <SettingsGroup title={t("settings.about.details.title")}>
         <SettingsRow label={t("settings.panel.about.runtime")}>
           <Mono>{a ? `${a.go} · ${a.os}/${a.arch}` : ""}</Mono>

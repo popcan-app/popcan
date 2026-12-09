@@ -1,6 +1,7 @@
 import {
   AppIcon,
   Button,
+  cellCopyText,
   CopyButton,
   DatabaseStack,
   DatabaseStackGrid,
@@ -13,6 +14,8 @@ import {
   KeyValueList,
   KeyValueRow,
   LoadError,
+  makeTimeFormatter,
+  Panel,
   SchemaCards,
   SegmentedControl,
   SegmentedControlItem,
@@ -21,8 +24,6 @@ import {
   TableChips,
   Tag,
   ValueViewer,
-  cellCopyText,
-  makeTimeFormatter,
   type CellValue,
   type DataColumn,
   type GridCell,
@@ -299,7 +300,7 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
         }
       />
       {result && (
-        <div className="squircle min-h-60 min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+        <Panel padding="none" className="min-h-60 overflow-hidden">
           <DataGrid
             {...kitProps.dataGrid}
             label={t("data.result.label")}
@@ -310,7 +311,7 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
             values="stored"
             empty={t("appsdata.noRows")}
           />
-        </div>
+        </Panel>
       )}
     </div>
   )
