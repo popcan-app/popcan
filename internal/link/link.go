@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
+	"github.com/popcan-app/contracts/relay"
 	"github.com/popcan-app/contracts/sign"
 
 	"github.com/popcan-app/popcan/internal/link/assets"
@@ -48,13 +49,17 @@ type Switches struct {
 	News         bool
 	Achievements bool
 	Hosting      bool
+	Relay        bool
 	Portal       string
 }
 
 func (s Switches) news() bool         { return s.Enabled && s.News }
 func (s Switches) achievements() bool { return s.Enabled && s.Achievements }
 func (s Switches) hosting() bool      { return s.Enabled && s.Hosting }
-func (s Switches) any() bool          { return s.news() || s.achievements() || s.hosting() }
+func (s Switches) relay() bool        { return s.Enabled && s.Relay }
+func (s Switches) any() bool {
+	return s.news() || s.achievements() || s.hosting() || s.relay()
+}
 
 type Fetcher interface {
 	Bundle(ctx context.Context, portal string, since int64) ([]byte, error)
@@ -64,6 +69,7 @@ type Fetcher interface {
 	Export(ctx context.Context, portal string, signer sign.Signer, body []byte) error
 	ExportRead(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
 	Merge(ctx context.Context, portal string, from, into sign.Signer, body []byte) error
+	RelayTicket(ctx context.Context, portal string, key ed25519.PrivateKey) (relay.TicketResponse, error)
 }
 
 type Identity interface {
@@ -94,6 +100,7 @@ type Service struct {
 	notBefore time.Time
 
 	fetches fetches
+	kick    chan struct{}
 }
 
 func New(opt Options) *Service {
@@ -109,7 +116,7 @@ func New(opt Options) *Service {
 	if opt.Rand == nil {
 		opt.Rand = rand.Reader
 	}
-	return &Service{opt: opt}
+	return &Service{opt: opt, kick: make(chan struct{}, 1)}
 }
 
 func (s *Service) pinned() bool { return len(s.opt.Root) == ed25519.PublicKeySize }

@@ -45,8 +45,17 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			t.Stop()
 			return
+		case <-s.kick:
+			t.Stop()
 		case <-t.C:
 		}
+	}
+}
+
+func (s *Service) Kick() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
 	}
 }
 
