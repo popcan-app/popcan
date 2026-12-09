@@ -34,6 +34,10 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("task not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrCron):
 		return huma.Error422UnprocessableEntity("the task is not valid")
+	case errors.Is(err, ErrDenied):
+		return huma.Error403Forbidden("token lacks a scope this task needs")
+	case errors.Is(err, ErrNoToken):
+		return huma.Error409Conflict("the token that made this task is gone; save the task to make it yours")
 	case errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict("too many tasks")
 	case errors.Is(err, ErrUnavailable):
@@ -86,7 +90,8 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-create", Method: http.MethodPost, Path: "/api/v1/tasks", Summary: "Create a task", Tags: tags}, "tasks.write"),
 		func(ctx context.Context, in *struct{ Body Input }) (*taskOut, error) {
-			t, err := svc.Create(ctx, in.Body)
+			p, _ := api.PrincipalFrom(ctx)
+			t, err := svc.Create(ctx, p, in.Body)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -98,7 +103,8 @@ func Register(s *api.Server, svc *Service) {
 			Body Input
 		},
 		) (*taskOut, error) {
-			t, err := svc.Update(ctx, in.ID, in.Body)
+			p, _ := api.PrincipalFrom(ctx)
+			t, err := svc.Update(ctx, p, in.ID, in.Body)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -112,7 +118,8 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*taskOut, error) {
-			t, err := svc.SetEnabled(ctx, in.ID, in.Body.Enabled)
+			p, _ := api.PrincipalFrom(ctx)
+			t, err := svc.SetEnabled(ctx, p, in.ID, in.Body.Enabled)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -130,7 +137,8 @@ func Register(s *api.Server, svc *Service) {
 			ID string `path:"id" maxLength:"40"`
 		},
 		) (*taskOut, error) {
-			t, err := svc.RunNow(ctx, in.ID)
+			p, _ := api.PrincipalFrom(ctx)
+			t, err := svc.RunNow(ctx, p, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

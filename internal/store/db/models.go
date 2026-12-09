@@ -494,6 +494,7 @@ type Run struct {
 	QueuedAt   int64
 	StartedAt  int64
 	FinishedAt int64
+	CallerID   string
 }
 
 type Server struct {
@@ -551,6 +552,7 @@ type SkillArtifact struct {
 	RunID       string
 	SavedAt     int64
 	Seq         int64
+	CallerID    string
 }
 
 type SkillFunction struct {
@@ -627,6 +629,7 @@ type Task struct {
 	LastRunID  string
 	CreatedAt  int64
 	UpdatedAt  int64
+	TokenID    string
 }
 
 type TelAccount struct {

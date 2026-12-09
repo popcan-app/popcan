@@ -10517,6 +10517,13 @@
             "type": "integer"
           },
           "params": {},
+          "source": {
+            "description": "Set when a widget named the function: the run then has the rights of an agent, not of the owner",
+            "enum": [
+              "widget"
+            ],
+            "type": "string"
+          },
           "waitMs": {
             "description": "Wait up to this long for the run to finish",
             "format": "int64",
@@ -11444,6 +11451,10 @@
             "type": "string"
           },
           "ref": {
+            "type": "string"
+          },
+          "tokenId": {
+            "description": "The API token that last saved the task and whose scopes limit it; empty for the owner's tasks",
             "type": "string"
           },
           "updatedAt": {
@@ -26395,7 +26406,7 @@
             ]
           }
         ],
-        "summary": "Recent runs of skill functions, newest first",
+        "summary": "Recent runs of skill functions, newest first; a token sees only runs it started",
         "tags": [
           "Runs"
         ]
@@ -28405,7 +28416,7 @@
             ]
           }
         ],
-        "summary": "Artifacts a skill kept between runs",
+        "summary": "Artifacts a skill kept between runs; a token sees only those its own runs saved",
         "tags": [
           "Skills"
         ]
@@ -30958,7 +30969,7 @@
             ]
           }
         ],
-        "summary": "Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here",
+        "summary": "Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here",
         "tags": [
           "Wallet"
         ]

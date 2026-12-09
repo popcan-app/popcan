@@ -129,3 +129,27 @@ func FuzzNormalizeRecoveryCode(f *testing.F) {
 		}
 	})
 }
+
+func TestTokenPrincipal(t *testing.T) {
+	ctx := context.Background()
+	s, now := ownerSvc(t)
+	id, _, _, err := s.CreateOwnerToken(ctx, "cli", []string{"mail.read"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.TokenPrincipal(ctx, id)
+	if err != nil || p.Kind != "token" || p.TokenID != id || !p.Can("mail.read") || p.Can("mail.write") {
+		t.Fatalf("%v %+v", err, p)
+	}
+	*now = now.Add(2 * time.Hour)
+	if _, err := s.TokenPrincipal(ctx, id); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("expired token: %v", err)
+	}
+	id, _, _, _ = s.CreateOwnerToken(ctx, "other", []string{"mail.read"}, 0)
+	_ = s.RevokeAPIToken(ctx, id)
+	for _, id := range []string{id, "", "tok_none"} {
+		if p, err := s.TokenPrincipal(ctx, id); !errors.Is(err, ErrUnauthorized) {
+			t.Fatalf("%q: %v %+v", id, err, p)
+		}
+	}
+}

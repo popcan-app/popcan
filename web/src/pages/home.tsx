@@ -701,7 +701,7 @@ export default function Page() {
     const r = refOf(ref)
     if (!r) return
     try {
-      await runsStart({ slug: r.slug, fn: r.fn }, {})
+      await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget" })
       setNotice({ ok: true, text: t("home.run.started", { name: label }) })
     } catch {
       setNotice({ ok: false, text: t("home.run.failed", { name: label }) })

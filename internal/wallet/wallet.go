@@ -21,6 +21,7 @@ import (
 )
 
 var (
+	ErrNotApproved = errors.New("wallet: the skill function is not approved")
 	ErrNotFound    = errors.New("wallet: not found")
 	ErrInvalid     = errors.New("wallet: invalid")
 	ErrFull        = errors.New("wallet: too many items")
@@ -784,6 +785,9 @@ func (s *Service) RunAction(ctx context.Context, id, action string) error {
 		s.mu.Lock()
 		delete(s.started, key)
 		s.mu.Unlock()
+		if errors.Is(err, ErrNotApproved) {
+			return ErrNotApproved
+		}
 		return ErrUnavailable
 	}
 	return nil

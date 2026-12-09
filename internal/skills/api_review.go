@@ -17,9 +17,10 @@ type artifactIn struct {
 }
 
 func registerReview(s *api.Server, svc *Service, op func(id, method, path, summary, scope string) huma.Operation) {
-	api.Register(s, op("skills-artifacts", http.MethodGet, "/api/v1/skills/{slug}/artifacts", "Artifacts a skill kept between runs", "skills.read"),
+	api.Register(s, op("skills-artifacts", http.MethodGet, "/api/v1/skills/{slug}/artifacts", "Artifacts a skill kept between runs; a token sees only those its own runs saved", "skills.read"),
 		func(ctx context.Context, in *slugIn) (*struct{ Body []SkillArtifact }, error) {
-			l, err := svc.ListArtifacts(ctx, in.Slug)
+			p, _ := api.PrincipalFrom(ctx)
+			l, err := svc.ListArtifactsAs(ctx, p, in.Slug)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
@@ -30,7 +31,8 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 		"application/json": {}, "text/plain": {}, "image/png": {},
 	}}}
 	api.Register(s, get, func(ctx context.Context, in *artifactIn) (*huma.StreamResponse, error) {
-		a, content, err := svc.GetArtifact(ctx, in.Slug, in.ID)
+		p, _ := api.PrincipalFrom(ctx)
+		a, content, err := svc.GetArtifactAs(ctx, p, in.Slug, in.ID)
 		if err != nil {
 			return nil, ErrToHTTP(err)
 		}

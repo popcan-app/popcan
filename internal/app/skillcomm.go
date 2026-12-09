@@ -111,17 +111,11 @@ func (s skillMail) Read(ctx context.Context, c skills.CommCaller, id string) (sk
 }
 
 func (s skillMail) account(ctx context.Context, from string) (string, error) {
-	l, err := s.m.AccountsAs(ctx)
-	if errors.Is(err, mail.ErrForbidden) {
-		l, err = s.m.Accounts(ctx)
-	}
+	accounts, err := s.m.SendersAs(ctx)
 	if err != nil {
 		return "", mailErr(err)
 	}
-	for _, acc := range l.Items {
-		if !acc.Enabled || !acc.CanSend {
-			continue
-		}
+	for _, acc := range accounts {
 		if from == "" || strings.EqualFold(acc.Address, from) || slices.ContainsFunc(acc.SendAs, func(x string) bool { return strings.EqualFold(x, from) }) {
 			return acc.ID, nil
 		}

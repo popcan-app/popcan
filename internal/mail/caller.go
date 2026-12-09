@@ -19,6 +19,30 @@ func (s *Service) AccountsAs(ctx context.Context) (MailAccountList, error) {
 	return s.AccountsFor(ctx, s.viewFor(ctx))
 }
 
+func (s *Service) SendersAs(ctx context.Context) ([]MailAccount, error) {
+	ctx = callerCtx(ctx)
+	v := s.viewFor(ctx)
+	if v.agent && s.agentSend(ctx) == SendNever {
+		return nil, ErrForbidden
+	}
+	rows, err := s.st.Q.MailAccountList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []MailAccount{}
+	for _, r := range rows {
+		a := s.toAccount(r, nil)
+		if !a.Enabled || !a.CanSend || !v.sees(a.ID) {
+			continue
+		}
+		if v.agent {
+			a.Hook = nil
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
 func (s *Service) MessagesAs(ctx context.Context, f MailFilter) (MailMessageList, error) {
 	ctx = callerCtx(ctx)
 	f.view = s.viewFor(ctx)

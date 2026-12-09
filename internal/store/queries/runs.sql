@@ -1,6 +1,6 @@
 -- name: InsertRun :exec
-INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET status = excluded.status, steps = excluded.steps, logs = excluded.logs, result = excluded.result,
   error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at;
 
@@ -9,6 +9,7 @@ SELECT * FROM runs WHERE id = ?;
 
 -- name: ListRuns :many
 SELECT * FROM runs WHERE (CAST(sqlc.arg(skill) AS TEXT) = '' OR skill = sqlc.arg(skill)) AND (CAST(sqlc.arg(task_id) AS TEXT) = '' OR task_id = sqlc.arg(task_id))
+AND (CAST(sqlc.arg(caller_id) AS TEXT) = '' OR caller_id = sqlc.arg(caller_id))
 ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: PruneRuns :exec

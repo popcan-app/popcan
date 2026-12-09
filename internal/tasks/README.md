@@ -11,11 +11,21 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - Times are evaluated in the location passed to `New` and later to `SetLocation` (wiring passes the `server.timeZone` setting, the host's zone when unset); `SetLocation` recomputes the next time of every enabled scheduled task. Stored times are Unix seconds.
 - `Tick` runs each due, enabled cron task once and moves `next_at` to the next time after now: missed runs during downtime are not replayed, and turning a task on never back-fills.
 - A task never overlaps itself: if a run with its id is queued or running, the new run is recorded as `skipped`. A full run queue also records `skipped`.
-- Script tasks run as caller `{kind: task, id}`, so `skills.Authorize` lets them run only approved functions whose approval still matches the skill's tree hash; the owner editing a task never bypasses review. Agent tasks fail with `ErrUnavailable` until `SetAgent` is called.
+- Script tasks run as a caller of kind `task`, never as the owner, so `skills.Authorize` lets them run only approved functions whose approval still matches the skill's tree hash; the owner editing a task never bypasses review. Agent tasks fail with `ErrUnavailable` until `SetAgent` is called.
 - `Report` (wired to `runs.OnFinish`) updates the last status only for the task's latest run; a finish that arrives before the launch recorded its run id is held in a bounded map (256).
 - At most 500 tasks; names are one cleaned line of 120 runes, prompts 4000 runes, params 16 KiB of valid JSON.
 - `Contribute` adds the next five enabled scheduled tasks to the shell's Scheduled activity.
 
+## Who a task belongs to
+
+`Create` and `Update` take the caller's principal and record it: an API token's id in `token_id`, nothing for the owner. Rows made before this column count as the owner's.
+
+- A token may create, change, turn on or run a script task only when `skills.Authorize` would let it run the function itself: approved, with every need's scope (`ErrDenied` or the skills error, 403 or 409). An agent task needs `agent.chat` instead, because the built-in agent runs with its own scopes. Turning a task off and deleting it need only `tasks.write`.
+- Saving a task makes it the saver's. A token that edits the owner's task binds it to that token; the owner saving a token's task (after seeing all of it) makes it the owner's. Turning a task on or running it does not change whose it is.
+- A token's task never has more than that token's scopes at the time of each run, whatever started it (cron, event, `tasks-run`): the token is looked up (`Access.Tokens`) when the task is triggered and again for every need when the queued run starts. A revoked or expired token (`ErrNoToken`) or a lost scope starts no run and records `failed`. A token that runs another's task needs the scopes of both.
+- Runs of a token's task, and runs a token starts, carry that token's id as the caller, so the per-token mail and SMS caps hold and that token sees the run. Other runs of tasks carry the task id and only the owner sees them.
+- Without `Access` every token is refused; the owner's tasks do not need it.
+
 ## API
 
-`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`.
+`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`, which shows a token only its own runs. A task carries `tokenId` when a token made it.

@@ -10,11 +10,11 @@ import (
 func TestSetLocationReschedules(t *testing.T) {
 	svc, _, _ := setup(t)
 	ctx := t.Context()
-	on, err := svc.Create(ctx, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
+	on, err := svc.Create(ctx, owner, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	off, _ := svc.Create(ctx, tasks.Input{Name: "Off", Kind: "script", Enabled: false, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
+	off, _ := svc.Create(ctx, owner, tasks.Input{Name: "Off", Kind: "script", Enabled: false, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	if err := svc.SetLocation(ctx, tokyo); err != nil {
 		t.Fatal(err)

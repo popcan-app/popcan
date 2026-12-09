@@ -2638,6 +2638,8 @@ export type StartBody = {
   device?: string
   display?: number
   params?: unknown
+  /** Set when a widget named the function: the run then has the rights of an agent, not of the owner */
+  source?: "widget"
   /** Wait up to this long for the run to finish */
   waitMs?: number
 }
@@ -2867,6 +2869,8 @@ export type Task = {
   params?: unknown
   prompt?: string
   ref?: string
+  /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
+  tokenId?: string
   updatedAt: number
 }
 
@@ -4421,7 +4425,7 @@ export function runsGet(params: { id: string }, options?: RequestOptions): Promi
   return request<SkillRun>("GET", `/api/v1/runs/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Recent runs of skill functions, newest first */
+/** Recent runs of skill functions, newest first; a token sees only runs it started */
 export function runsList(params: { skill?: string; task?: string; limit?: number } = {}, options?: RequestOptions): Promise<SkillRun[]> {
   return request<SkillRun[]>("GET", `/api/v1/runs`, { "skill": params.skill, "task": params.task, "limit": params.limit }, undefined, options)
 }
@@ -4516,7 +4520,7 @@ export function skillsArtifactGet(params: { slug: string; id: string }, options?
   return request<void>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/artifacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Artifacts a skill kept between runs */
+/** Artifacts a skill kept between runs; a token sees only those its own runs saved */
 export function skillsArtifacts(params: { slug: string }, options?: RequestOptions): Promise<SkillArtifact[]> {
   return request<SkillArtifact[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/artifacts`, undefined, undefined, options)
 }
@@ -4836,7 +4840,7 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }
 
-/** Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */
+/** Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */
 export function walletAct(params: { id: string }, body: WalletActInput, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, body, options)
 }

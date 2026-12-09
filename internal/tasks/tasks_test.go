@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -46,6 +47,8 @@ type fakeAgent struct{ n int }
 
 func (a *fakeAgent) RunTask(context.Context, tasks.Task) (string, error) { a.n++; return "chat_1", nil }
 
+var owner = auth.Principal{Kind: "owner"}
+
 type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time { return c.t }
@@ -59,7 +62,7 @@ func setup(t *testing.T) (*tasks.Service, *fakeRuns, *clock) {
 	t.Cleanup(func() { _ = st.Close() })
 	fr := &fakeRuns{}
 	c := &clock{t: time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)}
-	return tasks.New(st.Q, fr, c.now, time.UTC), fr, c
+	return tasks.New(st.Q, fr, tasks.Access{}, c.now, time.UTC), fr, c
 }
 
 func TestValidate(t *testing.T) {
@@ -93,7 +96,7 @@ func TestValidate(t *testing.T) {
 func TestScheduler(t *testing.T) {
 	svc, fr, c := setup(t)
 	ctx := t.Context()
-	task, err := svc.Create(ctx, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
+	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +130,7 @@ func TestScheduler(t *testing.T) {
 		t.Fatal(got.LastStatus)
 	}
 
-	off, _ := svc.SetEnabled(ctx, task.ID, false)
+	off, _ := svc.SetEnabled(ctx, owner, task.ID, false)
 	if off.Enabled || off.NextAt != 0 {
 		t.Fatalf("%+v", off)
 	}
@@ -135,7 +138,7 @@ func TestScheduler(t *testing.T) {
 	if n := svc.Tick(ctx); n != 0 {
 		t.Fatal("disabled task ran")
 	}
-	on, _ := svc.SetEnabled(ctx, task.ID, true)
+	on, _ := svc.SetEnabled(ctx, owner, task.ID, true)
 	if on.NextAt <= c.t.Unix() {
 		t.Fatal("missed runs replayed", on.NextAt)
 	}
@@ -144,7 +147,7 @@ func TestScheduler(t *testing.T) {
 func TestOverlapQueueAndEvents(t *testing.T) {
 	svc, fr, _ := setup(t)
 	ctx := t.Context()
-	task, _ := svc.Create(ctx, tasks.Input{Name: "Smoke", Kind: "script", Enabled: true, Ref: "shop#smoke", Event: "apk-installed"})
+	task, _ := svc.Create(ctx, owner, tasks.Input{Name: "Smoke", Kind: "script", Enabled: true, Ref: "shop#smoke", Event: "apk-installed"})
 	if n := svc.Fire(ctx, "apk-installed"); n != 1 {
 		t.Fatal(n)
 	}
@@ -160,7 +163,7 @@ func TestOverlapQueueAndEvents(t *testing.T) {
 		t.Fatal(got.LastStatus)
 	}
 	fr.running, fr.full = nil, true
-	if _, err := svc.RunNow(ctx, task.ID); !errors.Is(err, runs.ErrQueueFull) {
+	if _, err := svc.RunNow(ctx, owner, task.ID); !errors.Is(err, runs.ErrQueueFull) {
 		t.Fatal(err)
 	}
 }
@@ -168,13 +171,13 @@ func TestOverlapQueueAndEvents(t *testing.T) {
 func TestAgentTasks(t *testing.T) {
 	svc, _, _ := setup(t)
 	ctx := t.Context()
-	task, _ := svc.Create(ctx, tasks.Input{Name: "Digest", Kind: "agent", Enabled: true, Prompt: "Summarise notes", Cron: "0 9 * * mon"})
-	if _, err := svc.RunNow(ctx, task.ID); !errors.Is(err, tasks.ErrUnavailable) {
+	task, _ := svc.Create(ctx, owner, tasks.Input{Name: "Digest", Kind: "agent", Enabled: true, Prompt: "Summarise notes", Cron: "0 9 * * mon"})
+	if _, err := svc.RunNow(ctx, owner, task.ID); !errors.Is(err, tasks.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	a := &fakeAgent{}
 	svc.SetAgent(a)
-	got, err := svc.RunNow(ctx, task.ID)
+	got, err := svc.RunNow(ctx, owner, task.ID)
 	if err != nil || a.n != 1 || got.LastRunID != "chat_1" {
 		t.Fatal(err, a.n, got)
 	}
@@ -189,11 +192,11 @@ func TestLimit(t *testing.T) {
 	svc, _, _ := setup(t)
 	ctx := t.Context()
 	for i := range tasks.MaxTasks {
-		if _, err := svc.Create(ctx, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); err != nil {
+		if _, err := svc.Create(ctx, owner, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	if _, err := svc.Create(ctx, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); !errors.Is(err, tasks.ErrTooMany) {
+	if _, err := svc.Create(ctx, owner, tasks.Input{Name: "t", Kind: "script", Ref: "a#b", Cron: "@daily"}); !errors.Is(err, tasks.ErrTooMany) {
 		t.Fatal(err)
 	}
 }
@@ -205,7 +208,7 @@ func TestUnapprovedFunctionNeverRunsOnSchedule(t *testing.T) {
 	rs := runs.New(e.Store.Q, sk, c.now, runs.Config{})
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })
-	svc := tasks.New(e.Store.Q, rs, c.now, time.UTC)
+	svc := tasks.New(e.Store.Q, rs, tasks.Access{Skills: sk, Tokens: e.Auth}, c.now, time.UTC)
 	rs.OnFinish(func(r runs.SkillRun) { svc.Report(context.WithoutCancel(t.Context()), r.TaskID, r.ID, r.Status) })
 	tasks.Register(e.API, svc)
 	e.Start()

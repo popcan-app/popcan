@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -46,6 +47,7 @@ type SkillArtifact struct {
 	RunID       string `json:"runId"`
 	Description string `json:"description"`
 	Seq         int64  `json:"-"`
+	CallerID    string `json:"-"`
 }
 
 type ArtifactStore interface {
@@ -271,7 +273,7 @@ func (s *sqlArtifacts) list(ctx context.Context, slug string) ([]SkillArtifact, 
 	for _, r := range rows {
 		out = append(out, SkillArtifact{
 			ID: r.Name, Name: r.Name + artifactExt(r.Kind), Kind: r.Kind, SizeBytes: r.SizeBytes,
-			SavedAt: r.SavedAt, RunID: r.RunID, Description: r.Description, Seq: r.Seq,
+			SavedAt: r.SavedAt, RunID: r.RunID, Description: r.Description, Seq: r.Seq, CallerID: r.CallerID,
 		})
 	}
 	return out, nil
@@ -291,7 +293,7 @@ func (s *sqlArtifacts) Get(ctx context.Context, slug, id string) (SkillArtifact,
 	}
 	return SkillArtifact{
 		ID: r.Name, Name: r.Name + artifactExt(r.Kind), Kind: r.Kind, SizeBytes: r.SizeBytes,
-		SavedAt: r.SavedAt, RunID: r.RunID, Description: r.Description, Seq: r.Seq,
+		SavedAt: r.SavedAt, RunID: r.RunID, Description: r.Description, Seq: r.Seq, CallerID: r.CallerID,
 	}, r.Content, nil
 }
 
@@ -314,7 +316,7 @@ func (s *sqlArtifacts) Put(ctx context.Context, slug string, a SkillArtifact, co
 	a.Seq = nextSeq(existing)
 	err = s.q.PutSkillArtifact(ctx, db.PutSkillArtifactParams{
 		Slug: slug, Name: a.ID, Kind: a.Kind, Content: content, SizeBytes: a.SizeBytes,
-		Description: a.Description, RunID: a.RunID, SavedAt: a.SavedAt, Seq: a.Seq,
+		Description: a.Description, RunID: a.RunID, SavedAt: a.SavedAt, Seq: a.Seq, CallerID: a.CallerID,
 	})
 	if err != nil {
 		return SkillArtifact{}, ErrStorage
@@ -354,6 +356,23 @@ func (s *Service) GetArtifact(ctx context.Context, slug, id string) (SkillArtifa
 	return s.arts.Get(ctx, slug, id)
 }
 
+func (a SkillArtifact) visibleTo(p auth.Principal) bool {
+	return p.Kind == "owner" || p.TokenID != "" && a.CallerID == p.TokenID
+}
+
+func (s *Service) ListArtifactsAs(ctx context.Context, p auth.Principal, slug string) ([]SkillArtifact, error) {
+	l, err := s.ListArtifacts(ctx, slug)
+	return slices.DeleteFunc(l, func(a SkillArtifact) bool { return !a.visibleTo(p) }), err
+}
+
+func (s *Service) GetArtifactAs(ctx context.Context, p auth.Principal, slug, id string) (SkillArtifact, []byte, error) {
+	a, content, err := s.GetArtifact(ctx, slug, id)
+	if err == nil && !a.visibleTo(p) {
+		return SkillArtifact{}, nil, ErrNotFound
+	}
+	return a, content, err
+}
+
 func (s *Service) DeleteArtifact(ctx context.Context, slug, id string) error {
 	if !ValidSlug(slug) || !ValidArtifactID(id) {
 		return ErrNotFound
@@ -377,7 +396,7 @@ func (r artifactRun) put(ctx context.Context, name, kind string, content []byte)
 	if err != nil {
 		return nil, errArgs
 	}
-	a, err := r.store.Put(ctx, r.slug, SkillArtifact{ID: id, Kind: kind, RunID: r.runID, SavedAt: r.now().Unix()}, content)
+	a, err := r.store.Put(ctx, r.slug, SkillArtifact{ID: id, Kind: kind, RunID: r.runID, SavedAt: r.now().Unix(), CallerID: runFrom(ctx).caller.ID}, content)
 	if errors.Is(err, ErrArtifactTooLarge) {
 		return nil, fmt.Errorf("%w: artifact size", scripthost.ErrTooLarge)
 	}

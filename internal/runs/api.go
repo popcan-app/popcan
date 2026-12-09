@@ -31,9 +31,13 @@ func ShellRun(r SkillRun, position int) shell.Run {
 	return out
 }
 
-func (s *Service) Contribute(_ context.Context, st *shell.Status) {
+func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
+	p, _ := api.PrincipalFrom(ctx)
 	running, queued := s.Active()
 	for _, r := range running {
+		if !r.visibleTo(p) {
+			r.Steps = nil
+		}
 		st.Activity.Live = append(st.Activity.Live, ShellRun(r, 0))
 	}
 	for i, r := range queued {
@@ -52,23 +56,27 @@ func errHTTP(err error) error {
 	return skills.ErrToHTTP(err)
 }
 
+const sourceWidget = "widget"
+
 type StartBody struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Device  string          `json:"device,omitempty" maxLength:"64"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
 	WaitMs  int             `json:"waitMs,omitempty" minimum:"0" maximum:"60000" doc:"Wait up to this long for the run to finish"`
+	Source  string          `json:"source,omitempty" enum:"widget" doc:"Set when a widget named the function: the run then has the rights of an agent, not of the owner"`
 }
 
 func Register(s *api.Server, svc *Service, sk *skills.Service) {
 	tags := []string{"Runs"}
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-list", Method: http.MethodGet, Path: "/api/v1/runs", Summary: "Recent runs of skill functions, newest first", Tags: tags}, "skills.read"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-list", Method: http.MethodGet, Path: "/api/v1/runs", Summary: "Recent runs of skill functions, newest first; a token sees only runs it started", Tags: tags}, "skills.read"),
 		func(ctx context.Context, in *struct {
 			Skill string `query:"skill" maxLength:"40"`
 			Task  string `query:"task" maxLength:"40"`
 			Limit int    `query:"limit" minimum:"0" maximum:"500"`
 		},
 		) (*struct{ Body []SkillRun }, error) {
-			l, err := svc.List(ctx, in.Skill, in.Task, in.Limit)
+			p, _ := api.PrincipalFrom(ctx)
+			l, err := svc.ListAs(ctx, p, in.Skill, in.Task, in.Limit)
 			return &struct{ Body []SkillRun }{Body: l}, errHTTP(err)
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-get", Method: http.MethodGet, Path: "/api/v1/runs/{id}", Summary: "One run with its steps and log", Tags: tags}, "skills.read"),
@@ -76,7 +84,8 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 			ID string `path:"id" maxLength:"40"`
 		},
 		) (*struct{ Body SkillRun }, error) {
-			r, err := svc.Get(ctx, in.ID)
+			p, _ := api.PrincipalFrom(ctx)
+			r, err := svc.GetAs(ctx, p, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -87,7 +96,8 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 			ID string `path:"id" maxLength:"40"`
 		},
 		) (*struct{ Body SkillRun }, error) {
-			r, err := svc.Cancel(ctx, in.ID)
+			p, _ := api.PrincipalFrom(ctx)
+			r, err := svc.CancelAs(ctx, p, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -101,14 +111,16 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 		},
 		) (*struct{ Body SkillRun }, error) {
 			p, _ := api.PrincipalFrom(ctx)
-			caller := skills.CallerFor(p)
+			caller, label := skills.CallerFor(p), "You"
+			switch {
+			case p.Kind != "owner":
+				label = "API token " + p.TokenID
+			case in.Body.Source == sourceWidget:
+				caller, label = skills.Caller{Kind: sourceWidget, ID: sourceWidget}, "Widget"
+			}
 			ref := in.Slug + "#" + in.Fn
 			if _, err := sk.Authorize(ctx, caller, in.Slug, in.Fn); err != nil {
 				return nil, errHTTP(err)
-			}
-			label := "You"
-			if p.Kind != "owner" {
-				label = "API token " + p.TokenID
 			}
 			r, err := svc.Submit(ctx, Request{Ref: ref, Params: in.Body.Params, Caller: caller, CallerLabel: label, Device: in.Body.Device, Display: in.Body.Display})
 			if err != nil {

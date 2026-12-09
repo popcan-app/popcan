@@ -147,7 +147,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	a.Shell.Add(ag.Runs)
 
-	ag.Tasks = tasks.New(q, ag.Runs, now, time.Local)
+	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth}, now, time.Local)
 	tasks.Register(a.API, ag.Tasks)
 	a.Shell.Add(ag.Tasks)
 	ag.Runs.OnFinish(func(r runs.SkillRun) {

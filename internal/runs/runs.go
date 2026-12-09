@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -50,6 +51,7 @@ type SkillRun struct {
 	Function   string            `json:"function"`
 	Caller     string            `json:"caller"`
 	CallerKind string            `json:"callerKind"`
+	CallerID   string            `json:"-"`
 	TaskID     string            `json:"taskId,omitempty"`
 	Device     string            `json:"device,omitempty"`
 	Display    int               `json:"display"`
@@ -175,7 +177,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	}
 	rctx, cancel := context.WithCancel(s.base)
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
-		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind,
+		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
 		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(),
 	}}
@@ -273,7 +275,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
 		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
-		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID,
 	})
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
@@ -338,7 +340,7 @@ func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 
 func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
-		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
+		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
 		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		Steps: []RunStep{}, Logs: []scripthost.Line{},
 	}
@@ -350,11 +352,44 @@ func fromRow(r db.Run) SkillRun {
 	return out
 }
 
+func (r SkillRun) visibleTo(p auth.Principal) bool {
+	return p.Kind == "owner" || p.TokenID != "" && r.CallerID == p.TokenID
+}
+
+func (s *Service) GetAs(ctx context.Context, p auth.Principal, id string) (SkillRun, error) {
+	r, err := s.Get(ctx, id)
+	if err == nil && !r.visibleTo(p) {
+		return SkillRun{}, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *Service) CancelAs(ctx context.Context, p auth.Principal, id string) (SkillRun, error) {
+	if _, err := s.GetAs(ctx, p, id); err != nil {
+		return SkillRun{}, err
+	}
+	return s.Cancel(ctx, id)
+}
+
+func (s *Service) ListAs(ctx context.Context, p auth.Principal, skill, task string, limit int) ([]SkillRun, error) {
+	if p.Kind == "owner" {
+		return s.List(ctx, skill, task, limit)
+	}
+	if p.TokenID == "" {
+		return []SkillRun{}, nil
+	}
+	return s.list(ctx, p.TokenID, skill, task, limit)
+}
+
 func (s *Service) List(ctx context.Context, skill, task string, limit int) ([]SkillRun, error) {
+	return s.list(ctx, "", skill, task, limit)
+}
+
+func (s *Service) list(ctx context.Context, caller, skill, task string, limit int) ([]SkillRun, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	rows, err := s.q.ListRuns(ctx, db.ListRunsParams{Skill: skill, TaskID: task, Lim: int64(limit)})
+	rows, err := s.q.ListRuns(ctx, db.ListRunsParams{Skill: skill, TaskID: task, CallerID: caller, Lim: int64(limit)})
 	if err != nil {
 		return nil, ErrStorage
 	}

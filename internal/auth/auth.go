@@ -275,15 +275,31 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{Kind: "owner"}, nil
 	case strings.HasPrefix(token, APIPrefix):
 		t, err := s.q.GetAPITokenByHash(ctx, HashToken(token))
-		if err != nil || (t.ExpiresAt.Valid && t.ExpiresAt.Int64 <= s.now().Unix()) {
+		if err != nil || s.expired(t) {
 			return Principal{}, ErrUnauthorized
 		}
 		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
-		var scopes []string
-		_ = json.Unmarshal([]byte(t.Scopes), &scopes)
-		return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes}, nil
+		return tokenPrincipal(t), nil
 	}
 	return Principal{}, ErrUnauthorized
+}
+
+func (s *Service) expired(t db.ApiToken) bool {
+	return t.ExpiresAt.Valid && t.ExpiresAt.Int64 <= s.now().Unix()
+}
+
+func tokenPrincipal(t db.ApiToken) Principal {
+	var scopes []string
+	_ = json.Unmarshal([]byte(t.Scopes), &scopes)
+	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes}
+}
+
+func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
+	t, err := s.q.GetAPIToken(ctx, id)
+	if err != nil || s.expired(t) {
+		return Principal{}, ErrUnauthorized
+	}
+	return tokenPrincipal(t), nil
 }
 
 func (s *Service) CreateAPIToken(ctx context.Context, name string, scopes []string) (id, token string, err error) {

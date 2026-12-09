@@ -183,6 +183,26 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const getAPIToken = `-- name: GetAPIToken :one
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at FROM api_tokens WHERE id = ? AND revoked_at IS NULL
+`
+
+func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) {
+	row := q.db.QueryRowContext(ctx, getAPIToken, id)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TokenHash,
+		&i.Scopes,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
 SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
 `

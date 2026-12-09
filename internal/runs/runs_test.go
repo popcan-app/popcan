@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -98,10 +100,57 @@ func TestRuns(t *testing.T) {
 	}
 }
 
+func hasSteps(t *testing.T, svc *runs.Service, id string) bool {
+	t.Helper()
+	r, err := svc.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(r.Steps) > 0
+}
+
+func TestRunsOfOthersAreNotFound(t *testing.T) {
+	svc, _ := newService(t, runs.Config{})
+	ctx := t.Context()
+	var ids []string
+	for _, c := range []skills.Caller{{Kind: "owner"}, {Kind: "token", ID: "tok_1"}, {Kind: "agent", ID: "builtin"}} {
+		r, err := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Caller: c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.ID)
+	}
+	for _, c := range []struct {
+		p    auth.Principal
+		want []bool
+	}{
+		{auth.Principal{Kind: "owner"}, []bool{true, true, true}},
+		{auth.Principal{Kind: "token", TokenID: "tok_1"}, []bool{false, true, false}},
+		{auth.Principal{Kind: "token", TokenID: "tok_2"}, []bool{false, false, false}},
+		{auth.Principal{Kind: "token"}, []bool{false, false, false}},
+		{auth.Principal{}, []bool{false, false, false}},
+	} {
+		n := 0
+		for i, id := range ids {
+			_, err := svc.GetAs(ctx, c.p, id)
+			_, cerr := svc.CancelAs(ctx, c.p, id)
+			if (err == nil) != c.want[i] || (cerr == nil) != c.want[i] || !c.want[i] && (!errors.Is(err, runs.ErrNotFound) || !errors.Is(cerr, runs.ErrNotFound)) {
+				t.Errorf("%+v run %d: %v %v", c.p, i, err, cerr)
+			}
+			if c.want[i] {
+				n++
+			}
+		}
+		if l, err := svc.ListAs(ctx, c.p, "demo", "", 10); err != nil || len(l) != n {
+			t.Errorf("%+v lists %d runs: %v", c.p, len(l), err)
+		}
+	}
+}
+
 func TestQueueAndCancel(t *testing.T) {
 	svc, f := newService(t, runs.Config{Workers: 1, Queue: 2})
 	ctx := t.Context()
-	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", CallerLabel: "Built-in agent", Device: "pixel-1"})
+	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "token", ID: "tok_1"}, CallerLabel: "Built-in agent", Device: "pixel-1"})
 	for {
 		r, _ := svc.Get(ctx, first.ID)
 		if r.Status == runs.StatusRunning {
@@ -119,6 +168,19 @@ func TestQueueAndCancel(t *testing.T) {
 	}
 	st := shell.Status{Counts: map[string]int{}}
 	svc.Contribute(ctx, &st)
+	for !hasSteps(t, svc, first.ID) {
+		time.Sleep(time.Millisecond)
+	}
+	for _, c := range []struct {
+		p    auth.Principal
+		want int
+	}{{auth.Principal{Kind: "owner"}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_1"}, 1}, {auth.Principal{Kind: "token", TokenID: "tok_2"}, 0}, {auth.Principal{Kind: "token"}, 0}, {auth.Principal{}, 0}} {
+		seen := shell.Status{}
+		svc.Contribute(api.WithPrincipal(ctx, c.p), &seen)
+		if n := len(seen.Activity.Live[0].Steps); n != c.want {
+			t.Errorf("%+v sees %d steps", c.p, n)
+		}
+	}
 	if len(st.Activity.Live) != 1 || len(st.Activity.Queued) != 2 || st.Activity.Live[0].Agent != "Built-in agent" || st.Activity.Queued[0].Position != "#1" {
 		t.Fatalf("%+v", st.Activity)
 	}

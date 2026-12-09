@@ -197,6 +197,7 @@ function Detail({
         },
         (e: unknown) => {
           if (needsReauth(e)) setReauth(() => () => void act(target, action).catch(() => undefined))
+          else if (e instanceof ApiError && e.status === 403) setError(t("wallet.action.unapproved"))
           else setError(errorText(e, t("wallet.action.unavailable")))
           throw e
         },

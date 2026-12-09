@@ -37,7 +37,7 @@ func TestWalletRunner(t *testing.T) {
 	}
 	var p map[string]string
 	_ = json.Unmarshal(rs.reqs[0].Params, &p)
-	if sk.seen[0] != "owner:parkly#stop" || rs.reqs[0].Caller.Kind != "owner" || p["item"] != "wal_1" || p["action"] != "stop" {
+	if sk.seen[0] != "wallet:parkly#stop" || rs.reqs[0].Caller.Kind != "wallet" || rs.reqs[0].Caller.ID != "wal_1" || p["item"] != "wal_1" || p["action"] != "stop" {
 		t.Fatalf("%v %+v %v", sk.seen, rs.reqs[0], p)
 	}
 	if err := w.Run(t.Context(), wallet.ActRequest{Ref: "not a ref", Item: "wal_1"}); err == nil || len(rs.reqs) != 1 {
@@ -46,6 +46,10 @@ func TestWalletRunner(t *testing.T) {
 	sk.err = skills.ErrNotFound
 	if err := w.Run(t.Context(), wallet.ActRequest{Ref: "parkly#gone", Item: "wal_1"}); err == nil || len(rs.reqs) != 1 {
 		t.Fatal("unauthorized function submitted")
+	}
+	sk.err = skills.ErrNotApproved
+	if err := w.Run(t.Context(), wallet.ActRequest{Ref: "parkly#stop", Item: "wal_1"}); !errors.Is(err, wallet.ErrNotApproved) || len(rs.reqs) != 1 {
+		t.Fatal("unapproved function submitted", err)
 	}
 }
 

@@ -25,6 +25,8 @@ func apiErr(err error) error {
 		return huma.Error503ServiceUnavailable("not connected yet")
 	case errors.Is(err, ErrBusy):
 		return huma.Error409Conflict("this action was just started")
+	case errors.Is(err, ErrNotApproved):
+		return huma.Error403Forbidden("approve the current version of this skill function first")
 	case errors.Is(err, ErrOwnerOnly):
 		return huma.Error403Forbidden("only the owner can change or delete a sealed code")
 	}
@@ -167,7 +169,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.AddTx(ctx, in.ID, in.Body))
 		})
-	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run one of the item's actions (a skill function, owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here", "wallet.write"),
+	api.Register(s, op("wallet-act", http.MethodPost, "/api/v1/wallet/items/{id}/act", "Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here", "wallet.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body *WalletActInput

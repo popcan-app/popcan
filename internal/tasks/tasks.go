@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -57,6 +58,7 @@ type Task struct {
 	LastAt     int64           `json:"lastAt,omitempty"`
 	LastStatus string          `json:"lastStatus,omitempty"`
 	LastRunID  string          `json:"lastRunId,omitempty"`
+	TokenID    string          `json:"tokenId,omitempty" doc:"The API token that last saved the task and whose scopes limit it; empty for the owner's tasks"`
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 }
@@ -84,23 +86,24 @@ type Agent interface {
 }
 
 type Service struct {
-	q     *db.Queries
-	runs  Runs
-	now   func() time.Time
-	locMu sync.RWMutex
-	loc   *time.Location
-	mu    sync.Mutex
-	agent Agent
-	early map[string]string
-	stop  context.CancelFunc
-	wg    sync.WaitGroup
+	q      *db.Queries
+	runs   Runs
+	access Access
+	now    func() time.Time
+	locMu  sync.RWMutex
+	loc    *time.Location
+	mu     sync.Mutex
+	agent  Agent
+	early  map[string]string
+	stop   context.CancelFunc
+	wg     sync.WaitGroup
 }
 
-func New(q *db.Queries, r Runs, now func() time.Time, loc *time.Location) *Service {
+func New(q *db.Queries, r Runs, a Access, now func() time.Time, loc *time.Location) *Service {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &Service{q: q, runs: r, now: now, loc: loc, early: map[string]string{}}
+	return &Service{q: q, runs: r, access: a, now: now, loc: loc, early: map[string]string{}}
 }
 
 func (s *Service) location() *time.Location {
@@ -201,8 +204,12 @@ func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
 	return t.Unix()
 }
 
-func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
+func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task, error) {
 	in, err := s.Validate(in)
+	if err != nil {
+		return Task{}, err
+	}
+	token, err := s.allowed(ctx, by, in)
 	if err != nil {
 		return Task{}, err
 	}
@@ -218,7 +225,7 @@ func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 	err = s.q.InsertTask(ctx, db.InsertTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(),
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: token,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -226,8 +233,12 @@ func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 	return s.Get(ctx, id)
 }
 
-func (s *Service) Update(ctx context.Context, id string, in Input) (Task, error) {
+func (s *Service) Update(ctx context.Context, by auth.Principal, id string, in Input) (Task, error) {
 	in, err := s.Validate(in)
+	if err != nil {
+		return Task{}, err
+	}
+	token, err := s.allowed(ctx, by, in)
 	if err != nil {
 		return Task{}, err
 	}
@@ -235,7 +246,7 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (Task, error)
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(),
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: token,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -246,10 +257,19 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (Task, error)
 	return s.Get(ctx, id)
 }
 
-func (s *Service) SetEnabled(ctx context.Context, id string, on bool) (Task, error) {
+func (s *Service) SetEnabled(ctx context.Context, by auth.Principal, id string, on bool) (Task, error) {
+	token, err := tokenOf(by)
+	if err != nil {
+		return Task{}, err
+	}
 	t, err := s.Get(ctx, id)
 	if err != nil {
 		return Task{}, err
+	}
+	if on && token != "" {
+		if _, err := s.caller(ctx, t, token); err != nil {
+			return Task{}, err
+		}
 	}
 	now := s.now()
 	if _, err := s.q.SetTaskEnabled(ctx, db.SetTaskEnabledParams{ID: id, Enabled: b2i(on), NextAt: s.nextAt(on, t.Cron, now), UpdatedAt: now.Unix()}); err != nil {
@@ -292,12 +312,20 @@ func (s *Service) List(ctx context.Context) ([]Task, error) {
 	return out, nil
 }
 
-func (s *Service) RunNow(ctx context.Context, id string) (Task, error) {
+func (s *Service) RunNow(ctx context.Context, by auth.Principal, id string) (Task, error) {
+	token, err := tokenOf(by)
+	if err != nil {
+		return Task{}, err
+	}
 	t, err := s.Get(ctx, id)
 	if err != nil {
 		return Task{}, err
 	}
-	if err := s.launch(ctx, t); err != nil {
+	caller, err := s.caller(ctx, t, token)
+	if err != nil {
+		return Task{}, err
+	}
+	if err := s.launch(ctx, t, caller); err != nil {
 		return Task{}, err
 	}
 	return s.Get(ctx, id)
@@ -316,7 +344,16 @@ func (s *Service) busy(id string) bool {
 	return false
 }
 
-func (s *Service) launch(ctx context.Context, t Task) error {
+func (s *Service) trigger(ctx context.Context, t Task) error {
+	caller, err := s.caller(ctx, t, "")
+	if err != nil {
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: runs.StatusFailed, LastRunID: t.LastRunID})
+		return err
+	}
+	return s.launch(ctx, t, caller)
+}
+
+func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {
 	now := s.now().Unix()
 	if s.busy(t.ID) {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
@@ -328,7 +365,7 @@ func (s *Service) launch(ctx context.Context, t Task) error {
 	case KindScript:
 		var r runs.SkillRun
 		r, err = s.runs.Submit(ctx, runs.Request{
-			Ref: t.Ref, Params: t.Params, Caller: skills.Caller{Kind: "task", ID: t.ID}, CallerLabel: t.Name,
+			Ref: t.Ref, Params: t.Params, Caller: caller, CallerLabel: t.Name,
 			TaskID: t.ID, Device: t.Device, Display: t.Display,
 		})
 		runID = r.ID
@@ -385,7 +422,7 @@ func (s *Service) Tick(ctx context.Context) int {
 	for _, r := range due {
 		t := fromRow(r)
 		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, now)})
-		if s.launch(ctx, t) == nil {
+		if s.trigger(ctx, t) == nil {
 			n++
 		}
 	}
@@ -402,7 +439,7 @@ func (s *Service) Fire(ctx context.Context, event string) int {
 	}
 	n := 0
 	for _, r := range rows {
-		if s.launch(ctx, fromRow(r)) == nil {
+		if s.trigger(ctx, fromRow(r)) == nil {
 			n++
 		}
 	}
@@ -449,7 +486,7 @@ func (s *Service) Upcoming(ctx context.Context, limit int) []Task {
 func fromRow(r db.Task) Task {
 	t := Task{
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
-		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID,
+		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.Params != "" {

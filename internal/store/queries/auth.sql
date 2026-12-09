@@ -58,6 +58,9 @@ INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at) VA
 -- name: GetAPITokenByHash :one
 SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL;
 
+-- name: GetAPIToken :one
+SELECT * FROM api_tokens WHERE id = ? AND revoked_at IS NULL;
+
 -- name: ListAPITokens :many
 SELECT * FROM api_tokens ORDER BY created_at DESC, id;
 

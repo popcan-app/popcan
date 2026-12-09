@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -28,15 +29,18 @@ func (w walletRunner) Run(ctx context.Context, req wallet.ActRequest) error {
 	if err != nil {
 		return err
 	}
-	owner := skills.Caller{Kind: "owner"}
-	if _, err := w.sk.Authorize(ctx, owner, slug, fn); err != nil {
+	caller := skills.Caller{Kind: "wallet", ID: req.Item}
+	if _, err := w.sk.Authorize(ctx, caller, slug, fn); err != nil {
+		if errors.Is(err, skills.ErrNotApproved) {
+			return wallet.ErrNotApproved
+		}
 		return err
 	}
 	params, err := json.Marshal(map[string]string{"item": req.Item, "action": req.Action})
 	if err != nil {
 		return err
 	}
-	_, err = w.runs.Submit(ctx, runs.Request{Ref: req.Ref, Params: params, Caller: owner, CallerLabel: "Wallet"})
+	_, err = w.runs.Submit(ctx, runs.Request{Ref: req.Ref, Params: params, Caller: caller, CallerLabel: "Wallet"})
 	return err
 }
 

@@ -48,7 +48,7 @@ func (q *Queries) ForgetSkillArtifacts(ctx context.Context) (int64, error) {
 }
 
 const getSkillArtifact = `-- name: GetSkillArtifact :one
-SELECT slug, name, kind, content, size_bytes, description, run_id, saved_at, seq FROM skill_artifacts WHERE slug = ? AND name = ?
+SELECT slug, name, kind, content, size_bytes, description, run_id, saved_at, seq, caller_id FROM skill_artifacts WHERE slug = ? AND name = ?
 `
 
 type GetSkillArtifactParams struct {
@@ -69,12 +69,13 @@ func (q *Queries) GetSkillArtifact(ctx context.Context, arg GetSkillArtifactPara
 		&i.RunID,
 		&i.SavedAt,
 		&i.Seq,
+		&i.CallerID,
 	)
 	return i, err
 }
 
 const listSkillArtifacts = `-- name: ListSkillArtifacts :many
-SELECT slug, name, kind, size_bytes, description, run_id, saved_at, seq FROM skill_artifacts WHERE slug = ? ORDER BY name
+SELECT slug, name, kind, size_bytes, description, run_id, saved_at, seq, caller_id FROM skill_artifacts WHERE slug = ? ORDER BY name
 `
 
 type ListSkillArtifactsRow struct {
@@ -86,6 +87,7 @@ type ListSkillArtifactsRow struct {
 	RunID       string
 	SavedAt     int64
 	Seq         int64
+	CallerID    string
 }
 
 func (q *Queries) ListSkillArtifacts(ctx context.Context, slug string) ([]ListSkillArtifactsRow, error) {
@@ -106,6 +108,7 @@ func (q *Queries) ListSkillArtifacts(ctx context.Context, slug string) ([]ListSk
 			&i.RunID,
 			&i.SavedAt,
 			&i.Seq,
+			&i.CallerID,
 		); err != nil {
 			return nil, err
 		}
@@ -121,9 +124,9 @@ func (q *Queries) ListSkillArtifacts(ctx context.Context, slug string) ([]ListSk
 }
 
 const putSkillArtifact = `-- name: PutSkillArtifact :exec
-INSERT INTO skill_artifacts (slug, name, kind, content, size_bytes, description, run_id, saved_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO skill_artifacts (slug, name, kind, content, size_bytes, description, run_id, saved_at, seq, caller_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(slug, name) DO UPDATE SET kind = excluded.kind, content = excluded.content, size_bytes = excluded.size_bytes,
-  description = excluded.description, run_id = excluded.run_id, saved_at = excluded.saved_at, seq = excluded.seq
+  description = excluded.description, run_id = excluded.run_id, saved_at = excluded.saved_at, seq = excluded.seq, caller_id = excluded.caller_id
 `
 
 type PutSkillArtifactParams struct {
@@ -136,6 +139,7 @@ type PutSkillArtifactParams struct {
 	RunID       string
 	SavedAt     int64
 	Seq         int64
+	CallerID    string
 }
 
 func (q *Queries) PutSkillArtifact(ctx context.Context, arg PutSkillArtifactParams) error {
@@ -149,6 +153,7 @@ func (q *Queries) PutSkillArtifact(ctx context.Context, arg PutSkillArtifactPara
 		arg.RunID,
 		arg.SavedAt,
 		arg.Seq,
+		arg.CallerID,
 	)
 	return err
 }
