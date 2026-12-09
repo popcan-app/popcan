@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,14 +33,27 @@ type world struct {
 	names map[string]netip.Addr
 	roots *x509.CertPool
 
+	chunk, stall int
+	cutPhases    bool
+	phases       atomic.Int32
+	read         atomic.Int64
+	arrived      chan struct{}
+	arrivedOnce  sync.Once
+	upReached    chan struct{}
+	fired        chan struct{}
+	received     atomic.Int64
+
 	mu    sync.Mutex
 	dials []string
 }
 
-func newWorld(t *testing.T, h http.Handler) *world {
+func newWorld(t *testing.T, chunk, stall int) *world {
 	t.Helper()
-	w := &world{names: map[string]netip.Addr{"speed.example.com": testHost}}
-	w.srv = httptest.NewUnstartedServer(h)
+	w := &world{
+		names: map[string]netip.Addr{"speed.example.com": testHost}, chunk: chunk, stall: stall,
+		arrived: make(chan struct{}), upReached: make(chan struct{}, 1), fired: make(chan struct{}),
+	}
+	w.srv = httptest.NewUnstartedServer(http.HandlerFunc(w.serve))
 	w.srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	w.srv.StartTLS()
 	t.Cleanup(w.srv.Close)
@@ -52,6 +66,90 @@ func newWorld(t *testing.T, h http.Handler) *world {
 	t.Cleanup(func() { _ = w.dns.Close() })
 	go w.serveDNS()
 	return w
+}
+
+func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
+	buf := make([]byte, w.chunk)
+	switch r.URL.Path {
+	case "/down":
+		for i := 0; ; i++ {
+			if w.stall > 0 && i == w.stall {
+				<-r.Context().Done()
+				return
+			}
+			if _, err := rw.Write(buf); err != nil {
+				return
+			}
+			if f, ok := rw.(http.Flusher); ok {
+				f.Flush()
+			}
+		}
+	case "/up":
+		signalled := false
+		for {
+			n, err := r.Body.Read(buf)
+			w.received.Add(int64(n))
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					return
+				}
+				break
+			}
+			if w.stall > 0 && !signalled && w.received.Load() >= int64(w.stall*w.chunk) {
+				signalled = true
+				w.upReached <- struct{}{}
+				select {
+				case <-w.fired:
+				case <-r.Context().Done():
+					return
+				}
+			}
+		}
+		rw.WriteHeader(http.StatusOK)
+	case "/moved":
+		http.Redirect(rw, r, "/down", http.StatusFound)
+	default:
+		http.NotFound(rw, r)
+	}
+}
+
+func (w *world) after(phase time.Duration) func(time.Duration, func()) func() bool {
+	return func(d time.Duration, f func()) func() bool {
+		stopped := make(chan struct{})
+		var once sync.Once
+		stop := func() bool { once.Do(func() { close(stopped) }); return true }
+		if !w.cutPhases || d != phase {
+			return stop
+		}
+		wait, upload := w.arrived, w.phases.Add(1) == 2
+		if upload {
+			wait = w.upReached
+		}
+		go func() {
+			select {
+			case <-wait:
+				f()
+				if upload {
+					close(w.fired)
+				}
+			case <-stopped:
+			}
+		}()
+		return stop
+	}
+}
+
+type countConn struct {
+	net.Conn
+	w *world
+}
+
+func (c countConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if c.w.stall > 0 && c.w.read.Add(int64(n)) >= int64(c.w.stall*c.w.chunk) {
+		c.w.arrivedOnce.Do(func() { close(c.w.arrived) })
+	}
+	return n, err
 }
 
 func (w *world) serveDNS() {
@@ -123,7 +221,11 @@ func (w *world) dial(down bool) Dialer {
 			return nil, errors.New("unreachable")
 		}
 		var d net.Dialer
-		return d.DialContext(ctx, "tcp", to)
+		c, err := d.DialContext(ctx, "tcp", to)
+		if err != nil || ap.Port() != 443 {
+			return c, err
+		}
+		return countConn{c, w}, nil
 	}
 }
 
@@ -135,54 +237,12 @@ func (w *world) opts(down bool) Options {
 		Upload:    "https://speed.example.com/up",
 		Roots:     w.roots,
 		PhaseTime: PhaseTime,
-	}
-}
-
-func stream(chunk int, pause time.Duration) http.HandlerFunc {
-	return func(rw http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/down":
-			buf := make([]byte, chunk)
-			for {
-				if _, err := rw.Write(buf); err != nil {
-					return
-				}
-				if f, ok := rw.(http.Flusher); ok {
-					f.Flush()
-				}
-				if pause > 0 {
-					select {
-					case <-time.After(pause):
-					case <-r.Context().Done():
-						return
-					}
-				}
-			}
-		case "/up":
-			buf := make([]byte, chunk)
-			for {
-				if _, err := r.Body.Read(buf); err != nil {
-					break
-				}
-				if pause > 0 {
-					select {
-					case <-time.After(pause):
-					case <-r.Context().Done():
-						return
-					}
-				}
-			}
-			rw.WriteHeader(http.StatusOK)
-		case "/moved":
-			http.Redirect(rw, r, "/down", http.StatusFound)
-		default:
-			http.NotFound(rw, r)
-		}
+		AfterFunc: w.after(PhaseTime),
 	}
 }
 
 func TestMeasuresThroughTheExitOnly(t *testing.T) {
-	w := newWorld(t, stream(32<<10, 0))
+	w := newWorld(t, 32<<10, 0)
 	o := w.opts(false)
 	o.DownloadBytes, o.UploadBytes = 512<<10, 256<<10
 	res, err := Run(context.Background(), o)
@@ -207,34 +267,41 @@ func TestMeasuresThroughTheExitOnly(t *testing.T) {
 	}
 }
 
-func TestBoundedByTime(t *testing.T) {
-	w := newWorld(t, stream(4<<10, 20*time.Millisecond))
+func TestPhasesAreCut(t *testing.T) {
+	w := newWorld(t, 4<<10, 16)
+	w.cutPhases = true
 	o := w.opts(false)
-	o.PhaseTime = 300 * time.Millisecond
-	begin := time.Now()
+	o.PhaseTime = 3 * time.Second
+	o.AfterFunc = w.after(o.PhaseTime)
 	res, err := Run(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(begin); took > 30*time.Second {
-		t.Fatalf("took %v", took)
+	if res.DownloadBytes <= 0 || res.DownloadBytes > 64<<10 || res.DownloadBps <= 0 {
+		t.Fatalf("download %+v", res)
 	}
-	if res.DownloadBytes <= 0 || res.DownloadBytes >= MaxDownload || res.UploadBytes <= 0 || res.UploadBytes >= MaxUpload {
-		t.Fatalf("%+v", res)
+	if res.UploadBytes <= 0 || res.UploadBytes >= MaxUpload || res.UploadBps <= 0 {
+		t.Fatalf("upload %+v", res)
+	}
+	if got := w.received.Load(); res.UploadBytes != got {
+		t.Fatalf("reported %d bytes sent, the server received %d", res.UploadBytes, got)
 	}
 }
 
 func TestCancel(t *testing.T) {
-	w := newWorld(t, stream(4<<10, 20*time.Millisecond))
+	w := newWorld(t, 4<<10, 16)
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(200*time.Millisecond, cancel)
+	go func() {
+		<-w.arrived
+		cancel()
+	}()
 	if _, err := Run(ctx, w.opts(false)); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
 func TestWithoutUpload(t *testing.T) {
-	w := newWorld(t, stream(32<<10, 0))
+	w := newWorld(t, 32<<10, 0)
 	o := w.opts(false)
 	o.Upload, o.DownloadBytes = "", 1<<20
 	res, err := Run(context.Background(), o)
@@ -244,7 +311,7 @@ func TestWithoutUpload(t *testing.T) {
 }
 
 func TestFailures(t *testing.T) {
-	w := newWorld(t, stream(32<<10, 0))
+	w := newWorld(t, 32<<10, 0)
 	cases := map[string]struct {
 		edit func(*Options)
 		want error
@@ -285,7 +352,7 @@ func TestCheckURL(t *testing.T) {
 }
 
 func TestResolverAnswersAreChecked(t *testing.T) {
-	w := newWorld(t, stream(32<<10, 0))
+	w := newWorld(t, 32<<10, 0)
 	w.names["loop.example.com"] = netip.MustParseAddr("127.0.0.1")
 	o := w.opts(false)
 	o.Download = "https://loop.example.com/down"

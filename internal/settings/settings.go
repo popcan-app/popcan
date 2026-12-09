@@ -30,15 +30,16 @@ const (
 )
 
 type Def struct {
-	Key     string   `json:"key"`
-	Kind    Kind     `json:"kind"`
-	Default string   `json:"default"`
-	Group   string   `json:"group"`
-	Options []string `json:"options,omitempty"`
-	Min     int      `json:"min,omitempty"`
-	Max     int      `json:"max,omitempty"`
-	Secret  bool     `json:"secret,omitempty"`
-	Owner   bool     `json:"owner,omitempty"`
+	Key     string             `json:"key"`
+	Kind    Kind               `json:"kind"`
+	Default string             `json:"default"`
+	Group   string             `json:"group"`
+	Options []string           `json:"options,omitempty"`
+	Min     int                `json:"min,omitempty"`
+	Max     int                `json:"max,omitempty"`
+	Secret  bool               `json:"secret,omitempty"`
+	Owner   bool               `json:"owner,omitempty"`
+	Check   func(string) error `json:"-"`
 }
 
 func (d Def) Validate(v string) error {
@@ -58,6 +59,9 @@ func (d Def) Validate(v string) error {
 		}
 	case String:
 		if len(v) > 4096 || strings.ContainsRune(v, 0) {
+			return ErrInvalid
+		}
+		if d.Check != nil && d.Check(v) != nil {
 			return ErrInvalid
 		}
 	case Zone:

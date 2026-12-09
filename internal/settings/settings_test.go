@@ -36,6 +36,10 @@ func TestSettings(t *testing.T) {
 		{"server.timeZone", "../../etc/passwd"},
 		{"server.timeZone", "/etc/localtime"},
 		{"security.sessionDays", "365"},
+		{"network.speedTestDownload", ""},
+		{"network.speedTestDownload", "ftp://speed.example.com/x"},
+		{"network.speedTestUpload", "https://user:pw@speed.example.com/up"},
+		{"network.speedTestUpload", "speed.example.com/up"},
 	}
 	for _, tt := range tests {
 		if err := s.Set(ctx, tt.key, tt.val); !errors.Is(err, ErrInvalid) {
@@ -47,6 +51,11 @@ func TestSettings(t *testing.T) {
 	}
 	if err := s.Reset(ctx, "server.timeZone"); err != nil || s.Location(ctx) != time.Local || seen != "server.timeZone=" {
 		t.Fatalf("zone reset: %v %q", err, seen)
+	}
+	for k, v := range map[string]string{"network.speedTestUpload": "", "network.speedTestDownload": "http://192.0.2.10:8080/down"} {
+		if err := s.Set(ctx, k, v); err != nil || s.Get(ctx, k) != v {
+			t.Fatalf("%s: %v", k, err)
+		}
 	}
 	if err := s.Set(ctx, "nope", "1"); !errors.Is(err, ErrUnknown) {
 		t.Fatal(err)
@@ -114,5 +123,13 @@ func TestFailedReadIsNotRemembered(t *testing.T) {
 	_ = s.Get(gone, "link.enabled")
 	if s.Bool(ctx, "link.enabled") {
 		t.Fatal("a cancelled read switched the link back on")
+	}
+}
+
+func TestDefaultsAreValid(t *testing.T) {
+	for _, d := range Builtin {
+		if err := d.Validate(d.Default); err != nil {
+			t.Errorf("%s: default %q refused", d.Key, d.Default)
+		}
 	}
 }

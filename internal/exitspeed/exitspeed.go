@@ -51,6 +51,7 @@ type Options struct {
 	PhaseTime     time.Duration
 	Roots         *x509.CertPool
 	Now           func() time.Time
+	AfterFunc     func(d time.Duration, f func()) (stop func() bool)
 }
 
 type Throughput struct {
@@ -89,6 +90,9 @@ func Run(ctx context.Context, o Options) (Throughput, error) {
 	}
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.AfterFunc == nil {
+		o.AfterFunc = func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
 	}
 	if o.PhaseTime <= 0 || o.PhaseTime > PhaseTime {
 		o.PhaseTime = PhaseTime
@@ -172,8 +176,8 @@ func (o Options) download(ctx context.Context, c *http.Client, u *url.URL) (int6
 		return 0, 0, ErrFailed
 	}
 	start := o.Now()
-	stop := time.AfterFunc(o.PhaseTime, cancel)
-	defer stop.Stop()
+	stop := o.AfterFunc(o.PhaseTime, cancel)
+	defer stop()
 	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, o.DownloadBytes))
 	ms := since(o.Now, start)
 	switch {
@@ -187,6 +191,7 @@ func (o Options) download(ctx context.Context, c *http.Client, u *url.URL) (int6
 
 type zeros struct {
 	left  int64
+	stop  atomic.Bool
 	read  atomic.Int64
 	first atomic.Int64
 	now   func() time.Time
@@ -194,7 +199,7 @@ type zeros struct {
 
 func (z *zeros) Read(p []byte) (int, error) {
 	z.first.CompareAndSwap(0, z.now().UnixNano())
-	if z.left <= 0 {
+	if z.left <= 0 || z.stop.Load() {
 		return 0, io.EOF
 	}
 	n := int(min(int64(len(p)), z.left))
@@ -212,18 +217,16 @@ func (o Options) upload(ctx context.Context, c *http.Client, u *url.URL) (int64,
 	if err != nil {
 		return 0, 0, ErrTarget
 	}
-	req.ContentLength = o.UploadBytes
+	req.ContentLength = -1
 	req.Header.Set("Content-Type", "application/octet-stream")
-	stop := time.AfterFunc(2*o.PhaseTime, cancel)
-	defer stop.Stop()
-	var cut atomic.Bool
-	watch := time.AfterFunc(o.PhaseTime, func() {
+	stop := o.AfterFunc(2*o.PhaseTime, cancel)
+	defer stop()
+	watch := o.AfterFunc(o.PhaseTime, func() {
 		if body.read.Load() > 0 {
-			cut.Store(true)
-			cancel()
+			body.stop.Store(true)
 		}
 	})
-	defer watch.Stop()
+	defer watch()
 	resp, err := c.Do(req)
 	end := o.Now()
 	sent, first := body.read.Load(), body.first.Load()
@@ -234,7 +237,6 @@ func (o Options) upload(ctx context.Context, c *http.Client, u *url.URL) (int64,
 	switch {
 	case ctx.Err() != nil:
 		return 0, 0, context.Cause(ctx)
-	case err != nil && cut.Load() && sent > 0:
 	case err != nil:
 		return 0, 0, failure(ctx, err)
 	case resp.StatusCode < 200 || resp.StatusCode > 299 || sent == 0:
