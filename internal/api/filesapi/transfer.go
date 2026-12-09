@@ -269,10 +269,10 @@ func (h *Handler) copyTree(ctx context.Context, from volume, src string, info de
 	return walk(ctx, from, src, func(name string, e deviceapi.FileEntry) error {
 		s, err1 := deviceapi.JoinPath(src, name)
 		d, err2 := deviceapi.JoinPath(dst, name)
-		if err1 != nil || err2 != nil {
-			return nil
+		if err1 == nil && err2 == nil {
+			return h.copyTree(ctx, from, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, to, d, b)
 		}
-		return h.copyTree(ctx, from, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, to, d, b)
+		return nil
 	})
 }
 

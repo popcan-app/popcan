@@ -126,7 +126,7 @@ func TestHostilePaths(t *testing.T) {
 	if err := os.Symlink(filepath.Dir(dir), filepath.Join(dir, "up")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bad‮name.txt"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad\u202ename.txt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/../secret.txt", "../secret.txt", "/a/../../secret.txt", "/Android/data/x", "/a\\b", "/a\x00b", "", "/" + strings.Repeat("a", 300)} {
@@ -209,7 +209,7 @@ func TestWriteLimits(t *testing.T) {
 }
 
 func FuzzPaths(f *testing.F) {
-	for _, seed := range []string{"/a.txt", "/../x", "/a/../../b", "/Android/data", "/‮", "//", "/a/./b"} {
+	for _, seed := range []string{"/a.txt", "/../x", "/a/../../b", "/Android/data", "/\u202e", "//", "/a/./b"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, p string) {

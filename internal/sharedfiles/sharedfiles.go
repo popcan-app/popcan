@@ -399,16 +399,13 @@ func (s *Store) Usage(ctx context.Context) (used, total int64, err error) {
 	}
 	n := 0
 	err = fs.WalkDir(r.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
 		if n++; n > MaxUsageEntries {
 			return fs.SkipAll
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if d.Type().IsRegular() {
+		if err == nil && d.Type().IsRegular() {
 			if fi, err := d.Info(); err == nil {
 				used += fi.Size()
 			}

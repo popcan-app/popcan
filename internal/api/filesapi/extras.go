@@ -271,10 +271,9 @@ func (h *Handler) zipTree(ctx context.Context, zw *zip.Writer, v volume, fi devi
 	b.depth++
 	defer func() { b.depth-- }()
 	return walk(ctx, v, fi.Path, func(child string, e deviceapi.FileEntry) error {
-		p, err := deviceapi.JoinPath(fi.Path, child)
-		if err != nil {
-			return nil
+		if p, err := deviceapi.JoinPath(fi.Path, child); err == nil {
+			return h.zipTree(ctx, zw, v, deviceapi.FileInfo{Path: p, Type: e.Type, Size: e.Size, Mtime: e.Mtime}, name+"/"+child, b)
 		}
-		return h.zipTree(ctx, zw, v, deviceapi.FileInfo{Path: p, Type: e.Type, Size: e.Size, Mtime: e.Mtime}, name+"/"+child, b)
+		return nil
 	})
 }
