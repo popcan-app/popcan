@@ -1,10 +1,69 @@
-import type { RunStep, Schedule, TaskStatus } from "@popcan/ui"
-import type { Chat, SkillRun } from "../api/api.gen"
+import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
+import type { Chat, SkillRun, UsageReport } from "../api/api.gen"
+import { has, locale, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
   if (!/^\d{1,2}$/.test(s)) return undefined
   const n = Number(s)
   return n >= lo && n <= hi ? n : undefined
+}
+
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6] as const
+
+function weekdays(dow: string): number[] | undefined {
+  if (dow === "*") return [...ALL_DAYS]
+  const days = dow.split(",").map((d) => num(d, 0, 7))
+  if (days.some((d) => d === undefined)) return undefined
+  return [...new Set(days.map((d) => (d === 7 ? 0 : (d ?? 0))))].toSorted((a, b) => a - b)
+}
+
+function hourSteps(h: string): { first: number; last: number; step: number } | undefined {
+  let m = /^(\d{1,2})-(\d{1,2})(?:\/(\d{1,2}))?$/.exec(h)
+  if (m) {
+    const first = num(m[1] ?? "", 0, 23)
+    const end = num(m[2] ?? "", 0, 23)
+    const step = m[3] === undefined ? 1 : num(m[3], 1, 23)
+    if (first === undefined || end === undefined || step === undefined || end <= first) return undefined
+    return { first, last: first + Math.floor((end - first) / step) * step, step }
+  }
+  m = /^(\d{1,2})\/(\d{1,2})$/.exec(h)
+  if (m) {
+    const first = num(m[1] ?? "", 0, 23)
+    const step = num(m[2] ?? "", 1, 23)
+    if (first === undefined || step === undefined || first + step > 23) return undefined
+    return { first, last: first + Math.floor((23 - first) / step) * step, step }
+  }
+  if (!/^\d{1,2}(,\d{1,2}){1,23}$/.test(h)) return undefined
+  const hours = h.split(",").map((x) => num(x, 0, 23))
+  if (hours.some((x) => x === undefined)) return undefined
+  const list = hours as number[]
+  const first = list[0] ?? 0
+  const step = (list[1] ?? 0) - first
+  if (step < 1 || !list.every((x, i) => x === first + i * step)) return undefined
+  return { first, last: list.at(-1) ?? first, step }
+}
+
+function windowed(m: string, h: string, dow: string): Schedule | undefined {
+  const hours = hourSteps(h)
+  const days = weekdays(dow)
+  if (!hours || !days || days.length === 0) return undefined
+  const minute = num(m, 0, 59)
+  if (minute !== undefined) {
+    return {
+      kind: "interval",
+      every: hours.step,
+      unit: "hours",
+      window: { from: hours.first * 60 + minute, to: hours.last * 60 + minute, days },
+    }
+  }
+  const every = m.startsWith("*/") ? num(m.slice(2), 1, 59) : undefined
+  if (every === undefined || 60 % every !== 0 || hours.step !== 1) return undefined
+  return {
+    kind: "interval",
+    every,
+    unit: "minutes",
+    window: { from: hours.first * 60, to: hours.last * 60 + 60 - every, days },
+  }
 }
 
 export function fromCron(expr: string): Schedule {
@@ -26,13 +85,58 @@ export function fromCron(expr: string): Schedule {
   }
   const minute = num(m, 0, 59)
   const hour = num(h, 0, 23)
-  if (minute === undefined || hour === undefined) return fallback
+  if (minute === undefined || hour === undefined) return windowed(m, h, dow) ?? fallback
   const at = hour * 60 + minute
   if (dow === "*") return { kind: "daily", at }
-  const days = dow.split(",").map((d) => num(d, 0, 7))
-  if (days.some((d) => d === undefined)) return fallback
-  const clean = [...new Set(days.map((d) => (d === 7 ? 0 : (d ?? 0))))].toSorted((a, b) => a - b)
-  return { kind: "weekly", days: clean, at }
+  const days = weekdays(dow)
+  if (!days) return fallback
+  return { kind: "weekly", days, at }
+}
+
+const weekdayNames = (() => {
+  const f = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
+  return ALL_DAYS.map((d) => f.format(new Date(Date.UTC(1970, 0, 4 + d))))
+})()
+
+function dayList(days: readonly number[]): string {
+  return days.map((d) => weekdayNames[d] ?? "").join(", ")
+}
+
+export function describeSchedule(s: Schedule): string {
+  switch (s.kind) {
+    case "daily":
+      return t("tasks.schedule.daily", { time: formatTimeInput(s.at) })
+    case "weekly":
+      if (s.days.length === 7) return t("tasks.schedule.daily", { time: formatTimeInput(s.at) })
+      return t("tasks.schedule.weekly", { days: dayList(s.days), time: formatTimeInput(s.at) })
+    case "interval": {
+      const every = t(`tasks.schedule.${s.unit}`, { count: s.every })
+      if (!s.window) return every
+      const range = { every, from: formatTimeInput(s.window.from), to: formatTimeInput(s.window.to) }
+      if (s.window.days.length === 7) return t("tasks.schedule.window", range)
+      return t("tasks.schedule.windowDays", { ...range, days: dayList(s.window.days) })
+    }
+    case "event":
+      return has(`tasks.event.${s.event}`) ? t(`tasks.event.${s.event}`) : s.event
+    case "cron":
+      return s.expression
+  }
+  return ""
+}
+
+export function zoneLabel(zone: { name: string; offsetMinutes: number } | undefined): string | undefined {
+  if (!zone) return undefined
+  const off = Math.trunc(zone.offsetMinutes)
+  const abs = Math.abs(off)
+  const hm = abs % 60 === 0 ? String(abs / 60) : `${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`
+  const utc = off === 0 ? "UTC" : `UTC${off < 0 ? "−" : "+"}${hm}`
+  const name = zone.name.trim()
+  return name && name !== "UTC" && name !== "Local" ? `${name} · ${utc}` : utc
+}
+
+export function scheduleOf(task: { cron?: string; event?: string }): Schedule {
+  if (task.event) return { kind: "event", event: task.event }
+  return task.cron ? fromCron(task.cron) : { kind: "daily", at: 9 * 60 }
 }
 
 const statuses = new Set<string>(["queued", "running", "waiting", "done", "failed", "cancelled", "skipped"])
@@ -99,4 +203,32 @@ export function parseParams(text: string): { ok: true; value: unknown } | { ok: 
   } catch {
     return { ok: false }
   }
+}
+
+export interface TaskBudget {
+  taskCost: number
+  taskTokens: number
+  tokensToday: number
+  dailyBudget: number
+}
+
+export function budgetOf(
+  report: Pick<UsageReport, "rows" | "tokensToday" | "dailyBudget"> | undefined,
+  taskId: string,
+) {
+  if (!report) return undefined
+  let taskCost = 0
+  let taskTokens = 0
+  for (const r of report.rows) {
+    if (r.kind !== "task" || r.subject !== taskId) continue
+    taskCost += Math.max(0, r.cost)
+    taskTokens += Math.max(0, r.input) + Math.max(0, r.output)
+  }
+  const out: TaskBudget = {
+    taskCost,
+    taskTokens,
+    tokensToday: Math.max(0, report.tokensToday),
+    dailyBudget: Math.max(0, report.dailyBudget),
+  }
+  return out
 }

@@ -159,8 +159,8 @@ func TestNotificationsMuteAndCaps(t *testing.T) {
 		t.Fatalf("act: %v %v", err, fd.Actions)
 	}
 	it, _ = s.Get(ctx, id)
-	if it.NeedsYou || len(it.Thread) != 1 {
-		t.Fatalf("after reply: %+v", it)
+	if it.NeedsYou || it.Unread || len(it.Thread) != 2 || !it.Thread[1].Out {
+		t.Fatalf("after reply: needs %v, %d messages", it.NeedsYou, len(it.Thread))
 	}
 	c.add(time.Second)
 	if err := s.Mute(ctx, id); err != nil {
@@ -354,4 +354,114 @@ func TestDeviceForwarding(t *testing.T) {
 	if _, err := s.Notify(ctx, Notification{DeviceID: "dother", App: "x", Title: "Other"}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestNotificationUpdatesInPlace(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	base := Notification{DeviceID: "d1", Device: "Phone", App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira", Body: "Dinner tonight?", Reply: true}
+	id, err := s.Notify(ctx, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, _ := s.Get(ctx, id)
+	if len(it.Thread) != 1 || it.Thread[0].Out || it.Thread[0].Text != "Dinner tonight?" || it.Thread[0].Sender != "Mira" {
+		t.Fatalf("first message: %+v", it.Thread)
+	}
+	s.SetDevices(&FakeDevices{})
+	if err := s.Reply(ctx, id, "Yes, 19:00"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.MarkRead(ctx, id)
+	cases := []struct {
+		name     string
+		n        Notification
+		sameID   bool
+		thread   int
+		needsYou bool
+		unread   bool
+	}{
+		{"echo of the reply keeps it answered", withThread(base, msg(false, "Mira", "Dinner tonight?"), msg(true, "", "Yes, 19:00")), true, 2, false, false},
+		{"a new incoming message reopens it", withThread(base, msg(false, "Mira", "Dinner tonight?"), msg(true, "", "Yes, 19:00"), msg(false, "Mira", "Great!")), true, 3, true, true},
+		{"no device thread appends the body", withBody(base, "See you"), true, 4, true, true},
+		{"the same body again adds nothing and keeps it read", withBody(base, "See you"), true, 4, true, false},
+		{"another device is its own item", Notification{DeviceID: "d2", App: "net.example.chat", Key: "k1", Title: "Mira", Body: "Hi", Reply: true}, false, 1, true, true},
+	}
+	for _, tc := range cases {
+		c.add(time.Second)
+		_ = s.MarkRead(ctx, id)
+		got, err := s.Notify(ctx, tc.n)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if (got == id) != tc.sameID {
+			t.Fatalf("%s: id %s vs %s", tc.name, got, id)
+		}
+		it, _ := s.Get(ctx, got)
+		if len(it.Thread) != tc.thread || it.NeedsYou != tc.needsYou || it.Unread != tc.unread {
+			t.Fatalf("%s: thread %d needs %v unread %v", tc.name, len(it.Thread), it.NeedsYou, it.Unread)
+		}
+	}
+	plain := Notification{DeviceID: "d1", App: "net.example.parcel", Key: "p1", Title: "Parcel", Body: "Out for delivery"}
+	pid, _ := s.Notify(ctx, plain)
+	for _, step := range []struct {
+		body   string
+		unread bool
+	}{{"Out for delivery", false}, {"Delivered", true}} {
+		_ = s.MarkRead(ctx, pid)
+		if got, _ := s.Notify(ctx, withBody(plain, step.body)); got != pid {
+			t.Fatal("plain notification not updated in place")
+		}
+		if it, _ := s.Get(ctx, pid); it.Unread != step.unread || it.Body != step.body {
+			t.Fatalf("plain update %q: unread %v", step.body, it.Unread)
+		}
+	}
+	if err := s.MarkDone(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Notify(ctx, withBody(base, "Later")); got == id || got == "" {
+		t.Fatal("a notification after done must open a new item")
+	}
+}
+
+func TestNotificationThreadAttacks(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	flood := make([]InboxMessage, 0, 5001)
+	for i := range 5000 {
+		flood = append(flood, InboxMessage{Sender: strings.Repeat("s", 1000) + "\u202e", Text: strings.Repeat("t", 5000) + string(rune('a'+i%26))})
+	}
+	flood = append(flood, InboxMessage{Sender: "x", Text: "\x00\x07"})
+	key := strings.Repeat("k", 5000)
+	n := Notification{DeviceID: "d1", App: "net.example.chat", Key: key, Title: "T", Reply: true, Thread: flood}
+	id, err := s.Notify(ctx, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, _ := s.Get(ctx, id)
+	if len(it.Thread) == 0 || len(it.Thread) > maxThread {
+		t.Fatalf("thread not capped: %d", len(it.Thread))
+	}
+	for _, m := range it.Thread {
+		if m.Text == "" || len([]rune(m.Text)) > maxThreadText || len([]rune(m.Sender)) > maxTitle || strings.ContainsAny(m.Text+m.Sender, "\x00\x07\u202e") {
+			t.Fatalf("message not cleaned: %d %d", len(m.Text), len(m.Sender))
+		}
+	}
+	if again, err := s.Notify(ctx, n); err != nil || again != id {
+		t.Fatalf("an oversized key must still match its item: %v", err)
+	}
+}
+
+func msg(out bool, sender, text string) InboxMessage {
+	return InboxMessage{Out: out, Sender: sender, Text: text}
+}
+
+func withThread(n Notification, m ...InboxMessage) Notification {
+	n.Thread = m
+	return n
+}
+
+func withBody(n Notification, body string) Notification {
+	n.Body = body
+	return n
 }

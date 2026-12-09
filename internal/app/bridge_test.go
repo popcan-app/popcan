@@ -35,7 +35,18 @@ func TestBridgePostsNotificationsOnce(t *testing.T) {
 	}
 	n.Text = "Are you there?"
 	b.post(ctx, d, n)
+	items, _, _ = a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50)
+	if len(items) != 1 || items[0].Body != "Are you there?" || len(items[0].Thread) != 2 {
+		t.Fatalf("updated notification not merged: %+v", items)
+	}
+	n.Messages = []deviceapi.NotificationMessage{{Sender: "Ann", Text: "Hi"}, {Text: "Hello"}, {Sender: "Ann", Text: "Are you there?"}}
+	b.post(ctx, d, n)
+	items, _, _ = a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50)
+	if len(items) != 1 || len(items[0].Thread) != 3 || !items[0].Thread[1].Out || items[0].Thread[2].Sender != "Ann" {
+		t.Fatalf("messages not carried into the thread: %+v", items)
+	}
+	b.post(ctx, fleet.Device{ID: "d2", Name: "Tablet"}, n)
 	if items, _, _ = a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50); len(items) != 2 {
-		t.Fatalf("updated notification not posted: %d", len(items))
+		t.Fatalf("the same key on another device must be its own item: %d", len(items))
 	}
 }

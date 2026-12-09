@@ -37,6 +37,7 @@ import { navigate } from "../lib/router"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { InboxSettings } from "./inbox-settings"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
 
@@ -245,6 +246,7 @@ export function Notify({ s }: { s: Settings }) {
           />
         </SettingsRow>
       </SettingsGroup>
+      <InboxSettings />
     </>
   )
 }

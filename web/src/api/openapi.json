@@ -3225,6 +3225,9 @@
           "color": {
             "type": "string"
           },
+          "conversationTitle": {
+            "type": "string"
+          },
           "hasContentIntent": {
             "type": "boolean"
           },
@@ -3234,6 +3237,12 @@
           },
           "key": {
             "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceNotificationMessage"
+            },
+            "type": "array"
           },
           "ongoing": {
             "type": "boolean"
@@ -3302,6 +3311,22 @@
         "required": [
           "key"
         ],
+        "type": "object"
+      },
+      "DeviceNotificationMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "sender": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "DevicePackage": {
@@ -12349,6 +12374,23 @@
           "package",
           "lease",
           "until"
+        ],
+        "type": "object"
+      },
+      "Zone": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "offsetMinutes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "offsetMinutes"
         ],
         "type": "object"
       }
@@ -29491,6 +29533,47 @@
           }
         ],
         "summary": "Check a cron expression and list its next times",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks-zone": {
+      "get": {
+        "operationId": "tasks-zone",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zone"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tasks.read"
+            ]
+          }
+        ],
+        "summary": "The time zone schedules run in and its current offset",
         "tags": [
           "Tasks"
         ]

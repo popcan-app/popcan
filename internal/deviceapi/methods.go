@@ -378,11 +378,20 @@ func capSlice[T any](s []T, n int) []T {
 	return s
 }
 
+const (
+	MaxNotificationMessages = 50
+	MaxNotificationActions  = 8
+)
+
 func DecodeNotification(data []byte) (Notification, error) {
 	var n Notification
 	if len(data) > DefaultMaxLine || json.Unmarshal(data, &n) != nil || n.Key == "" {
 		return Notification{}, ErrProtocol
 	}
+	if len(n.Messages) > MaxNotificationMessages {
+		n.Messages = n.Messages[len(n.Messages)-MaxNotificationMessages:]
+	}
+	n.Actions = capSlice(n.Actions, MaxNotificationActions)
 	return n, nil
 }
 

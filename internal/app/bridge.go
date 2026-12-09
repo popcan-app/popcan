@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"sync"
 
@@ -52,8 +51,8 @@ func (b *bridge) ensure(ctx context.Context, d fleet.Device) {
 			if ev.Name != "notification.posted" {
 				continue
 			}
-			var n deviceapi.Notification
-			if json.Unmarshal(ev.Data, &n) != nil || n.Ongoing || n.Key == "" {
+			n, err := deviceapi.DecodeNotification(ev.Data)
+			if err != nil || n.Ongoing {
 				continue
 			}
 			b.post(ctx, d, n)
@@ -72,7 +71,13 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 	if body == "" {
 		body = n.Text
 	}
-	sum := sha256.Sum256([]byte(n.Title + "\x00" + body))
+	h := sha256.New()
+	h.Write([]byte(n.Title + "\x00" + body))
+	for _, m := range n.Messages {
+		h.Write([]byte("\x00" + m.Sender + "\x00" + m.Text))
+	}
+	var sum [32]byte
+	h.Sum(sum[:0])
 	k := d.ID + "\x00" + n.Key
 	b.mu.Lock()
 	if b.seen[k] == sum {
@@ -88,6 +93,9 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 		return
 	}
 	in := inbox.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
+	for _, m := range n.Messages {
+		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: m.Sender, Text: m.Text})
+	}
 	for _, a := range n.Actions {
 		if len(a.Inputs) > 0 {
 			in.Reply = true
