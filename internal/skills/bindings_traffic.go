@@ -244,7 +244,7 @@ func argAt(a []any, i int) any {
 	return nil
 }
 
-func testTrafficModule(files scripthost.Files) scripthost.Module {
+func testRing(files scripthost.Files) *traffic.Ring {
 	raw, ok := files["fixtures/traffic.json"]
 	if !ok {
 		return nil
@@ -272,5 +272,11 @@ func testTrafficModule(files scripthost.Files) scripthost.Module {
 			RespHead: map[string]string{"content-type": "application/json"}, RespBody: r.Body, RespSize: int64(len(r.Body)),
 		})
 	}
-	return trafficModule(trafficSource{ring: ring, work: func(context.Context) (string, error) { return "test", nil }, mark: func() uint64 { return 0 }})
+	return ring
+}
+
+func testWork(context.Context) (string, error) { return "test", nil }
+
+func testTrafficModule(files scripthost.Files) scripthost.Module {
+	return trafficModule(trafficSource{ring: testRing(files), work: testWork, mark: func() uint64 { return 0 }})
 }

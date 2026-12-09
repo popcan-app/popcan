@@ -116,12 +116,7 @@ type session struct {
 }
 
 func (s *session) hostCall(ctx context.Context, m fromWorker) fromParent {
-	fail := func(err error) fromParent {
-		s.errs = append(s.errs, err)
-		w := encodeError(err)
-		w.Host, w.Compile = len(s.errs), nil
-		return fromParent{Err: w}
-	}
+	fail := s.failed
 	f, ok := s.env.Modules[m.Module][m.Fn]
 	if !ok {
 		return fail(fmt.Errorf("%w: host function", scripthost.ErrNotFound))
@@ -146,10 +141,47 @@ func (s *session) hostCall(ctx context.Context, m fromWorker) fromParent {
 	return fromParent{Value: b}
 }
 
+func (s *session) failed(err error) fromParent {
+	s.errs = append(s.errs, err)
+	w := encodeError(err)
+	w.Host, w.Compile = len(s.errs), nil
+	return fromParent{Err: w}
+}
+
+func (s *session) run(ctx context.Context, m fromWorker) fromParent {
+	r := s.env.Run
+	switch {
+	case r == nil:
+		return s.failed(fmt.Errorf("%w: no run", scripthost.ErrScript))
+	case m.Kind == kindCheck && r.Checkpoint != nil && m.Checkpoint != nil:
+		v, err := r.Checkpoint(ctx, *m.Checkpoint)
+		if ce, ok := errors.AsType[*scripthost.CheckpointError](err); ok && ce.File == "" {
+			ce.File, ce.Line = m.Checkpoint.File, m.Checkpoint.Line
+		}
+		if err != nil {
+			return s.failed(err)
+		}
+		return fromParent{Value: v}
+	case m.Kind == kindBegin && r.Begin != nil:
+		v, skip, err := r.Begin(ctx, m.Label)
+		if err != nil {
+			return s.failed(err)
+		}
+		return fromParent{Value: v, Skip: skip}
+	}
+	return fromParent{}
+}
+
 func (s *session) answer(ctx context.Context, m fromWorker) (fromParent, bool) {
 	switch m.Kind {
 	case kindHost:
 		return s.hostCall(ctx, m), true
+	case kindCheck, kindBegin:
+		return s.run(ctx, m), true
+	case kindEnd:
+		if s.env.Run != nil && s.env.Run.End != nil {
+			s.env.Run.End(ctx, m.Label, m.Value, m.Failed)
+		}
 	case kindNow:
 		if s.env.Now != nil {
 			return fromParent{Nanos: s.env.Now().UnixNano()}, true
@@ -198,7 +230,7 @@ func (s *session) talk(ctx context.Context, p *process, r *request) (fromWorker,
 		if !wanted {
 			continue
 		}
-		if m.Kind == kindHost && ctx.Err() != nil {
+		if (m.Kind == kindHost || m.Kind == kindCheck || m.Kind == kindBegin) && ctx.Err() != nil {
 			return fromWorker{}, scripthost.ErrTimeout
 		}
 		if err := writeFrame(p.in, reply); err != nil {
@@ -217,7 +249,7 @@ func (s *session) resolve(w *wireError) error {
 func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.Env, r request) (out fromWorker, err error) {
 	lim := env.Limits.WithDefaults()
 	r.Files, r.Limits, r.Granted, r.Modules = encodeFiles(files), lim, env.Granted, map[string]map[string]hostFunc{}
-	r.Now, r.Rand, r.Log, r.Step = env.Now != nil, env.Rand != nil, env.Log != nil, env.Step != nil
+	r.Now, r.Rand, r.Log, r.Step, r.Run = env.Now != nil, env.Rand != nil, env.Log != nil, env.Step != nil, env.Run != nil
 	for name, m := range env.Modules {
 		r.Modules[name] = make(map[string]hostFunc, len(m))
 		for fn, f := range m {
@@ -268,7 +300,7 @@ func (h *Host) Describe(ctx context.Context, files scripthost.Files, entry strin
 		return scripthost.Description{}, err
 	}
 	defer release()
-	env.Now, env.Rand, env.Log, env.Step = nil, nil, nil, nil
+	env.Now, env.Rand, env.Log, env.Step, env.Run = nil, nil, nil, nil, nil
 	out, err := h.run(ctx, files, env, request{Op: opDescribe, Entry: entry})
 	if err != nil {
 		return scripthost.Description{}, err

@@ -1,0 +1,528 @@
+package skills
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/digest"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/trace"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+var ErrResumeEffect = errors.New("skills: resuming would run a step that paid, sent or deleted again")
+
+const (
+	TraceStep     = "step"
+	TraceCheck    = "checkpoint"
+	TraceFailure  = "failure"
+	TraceEffect   = "effect"
+	maxMarks      = 20
+	maxBundleLogs = 50
+	maxBundleTree = 400
+	maxBundleFlow = 30
+	maxTraceRead  = 20000
+)
+
+type Traces interface {
+	Add(ctx context.Context, work, kind string, data any, blob []byte) error
+	Records(ctx context.Context, work string, after int64, limit int) ([]trace.TraceRecord, error)
+	Blob(ctx context.Context, work string, id int64) ([]byte, error)
+}
+
+type Mark struct {
+	Name string `json:"name"`
+	OK   bool   `json:"ok"`
+	Soft bool   `json:"soft,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	Ms   int64  `json:"ms"`
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
+}
+
+type Failure struct {
+	Run        string          `json:"run"`
+	Ref        string          `json:"ref"`
+	TreeHash   string          `json:"treeHash"`
+	Checkpoint string          `json:"checkpoint,omitempty"`
+	Kind       string          `json:"kind" doc:"A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error"`
+	File       string          `json:"file,omitempty"`
+	Line       int             `json:"line,omitempty"`
+	Expected   json.RawMessage `json:"expected,omitempty"`
+	Observed   json.RawMessage `json:"observed,omitempty"`
+	Hint       string          `json:"hint,omitempty"`
+	Ms         int64           `json:"ms,omitempty"`
+	Message    string          `json:"message,omitempty"`
+	Step       int             `json:"step,omitempty"`
+	StepName   string          `json:"stepName,omitempty"`
+	Near       []NearMatch     `json:"nearMatches,omitempty"`
+	Drift      []Drift         `json:"contractDrift,omitempty"`
+}
+
+func (f Failure) Signature() string {
+	what := f.Checkpoint
+	if what == "" {
+		what = f.Kind
+	}
+	return f.Ref + "\x00" + what + "\x00" + f.Kind
+}
+
+type Bundle struct {
+	Failure
+	Screen []string `json:"screen,omitempty"`
+	App    string   `json:"app,omitempty"`
+	Flows  []string `json:"flows,omitempty"`
+	Marks  []Mark   `json:"marks,omitempty"`
+	Logs   []string `json:"logs,omitempty"`
+	Params []string `json:"params,omitempty"`
+}
+
+type RecordedStep struct {
+	Step   int             `json:"step"`
+	Name   string          `json:"name"`
+	OK     bool            `json:"ok"`
+	Effect bool            `json:"effect,omitempty"`
+	Kept   bool            `json:"kept,omitempty"`
+	Result json.RawMessage `json:"-"`
+}
+
+type Resume struct {
+	From  int
+	Steps []RecordedStep
+}
+
+func (r *Resume) at(i int) (RecordedStep, bool) {
+	for _, s := range r.Steps {
+		if s.Step == i {
+			return s, true
+		}
+	}
+	return RecordedStep{}, false
+}
+
+func (r *Resume) effectFrom(i int) bool {
+	return slices.ContainsFunc(r.Steps, func(s RecordedStep) bool { return s.Step >= i && s.Effect })
+}
+
+type stepRecord struct {
+	Run     string `json:"run"`
+	Step    int    `json:"step"`
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Effect  bool   `json:"effect,omitempty"`
+	Skipped bool   `json:"skipped,omitempty"`
+}
+
+type runState struct {
+	s       *Service
+	check   checker
+	traces  Traces
+	work    string
+	run     string
+	ref     string
+	tree    string
+	risky   bool
+	resume  *Resume
+	hooks   Hooks
+	params  json.RawMessage
+	screen  bool
+	replay  bool
+	mu      sync.Mutex
+	index   int
+	current int
+	name    string
+	inStep  bool
+	effect  bool
+	outside bool
+	mark    uint64
+	passed  uint64
+	marks   []Mark
+	logs    []string
+	fail    *checkFail
+	failed  *scripthost.Checkpoint
+	broke   int
+	brokeAs string
+}
+
+func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
+	st := &runState{
+		s: s, traces: s.deps.Traces, run: h.RunID, ref: ref, tree: g.Skill.TreeHash, resume: h.Resume, hooks: h, params: params, replay: h.Resume != nil,
+		risky: slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }),
+		check: checker{
+			devices: s.deps.Devices, web: s.deps.WebContent, appdata: s.deps.AppData, codes: s.deps.Codes, granted: g.Needs, slug: g.Skill.Slug,
+			device: h.Device, display: h.Display,
+			flows: trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark},
+		},
+	}
+	if w, ok := work.From(ctx); ok {
+		st.work = w.ID
+	}
+	if s.deps.ScreenText != nil {
+		st.screen = s.deps.ScreenText(ctx)
+	}
+	return st
+}
+
+func (st *runState) seq() uint64 {
+	if st.check.flows.ring == nil {
+		return 0
+	}
+	return st.check.flows.ring.Seq()
+}
+
+func (st *runState) record(ctx context.Context, kind string, data any, blob []byte) {
+	if st.traces == nil || st.work == "" {
+		return
+	}
+	_ = st.traces.Add(context.WithoutCancel(ctx), st.work, kind, data, blob)
+}
+
+func (st *runState) wrap(mods map[string]scripthost.Module) {
+	if !st.risky {
+		return
+	}
+	for _, m := range mods {
+		for name, f := range m {
+			if !f.Mutates || f.Call == nil {
+				continue
+			}
+			call := f.Call
+			f.Call = func(ctx context.Context, a []any) (any, error) {
+				st.mu.Lock()
+				if st.inStep {
+					st.effect = true
+				} else {
+					st.outside = true
+				}
+				st.mu.Unlock()
+				return call(ctx, a)
+			}
+			m[name] = f
+		}
+	}
+}
+
+func (st *runState) log(next func(scripthost.Line)) func(scripthost.Line) {
+	return func(l scripthost.Line) {
+		st.mu.Lock()
+		if len(st.logs) >= maxBundleLogs {
+			st.logs = st.logs[1:]
+		}
+		st.logs = append(st.logs, l.Level+": "+textcap.Line(l.Text, 300))
+		st.mu.Unlock()
+		if next != nil {
+			next(l)
+		}
+	}
+}
+
+func (st *runState) env() *scripthost.Run {
+	return &scripthost.Run{Checkpoint: st.checkpoint, Begin: st.begin, End: st.end}
+}
+
+func (st *runState) begin(ctx context.Context, name string) (json.RawMessage, bool, error) {
+	st.mu.Lock()
+	st.index++
+	i := st.index
+	st.current, st.name, st.inStep, st.effect = i, name, true, false
+	st.mark = st.seq()
+	replay := st.replay
+	st.mu.Unlock()
+	if !replay {
+		return nil, false, nil
+	}
+	rec, ok := st.resume.at(i)
+	if ok && rec.Name == name && i < st.resume.From && (rec.Effect || rec.OK && rec.Kept) {
+		res := rec.Result
+		if !rec.OK || !rec.Kept {
+			res = nil
+		}
+		st.mu.Lock()
+		st.inStep = false
+		st.mu.Unlock()
+		st.record(ctx, TraceStep, stepRecord{Run: st.run, Step: i, Name: name, OK: rec.OK, Effect: rec.Effect, Skipped: true}, res)
+		return res, true, nil
+	}
+	st.mu.Lock()
+	st.replay = false
+	st.mu.Unlock()
+	if st.resume.effectFrom(i) {
+		return nil, false, ErrResumeEffect
+	}
+	return nil, false, nil
+}
+
+func (st *runState) end(ctx context.Context, name string, result json.RawMessage, failed bool) {
+	st.mu.Lock()
+	i, effect := st.current, st.effect
+	st.inStep, st.effect = false, false
+	if failed && st.broke == 0 {
+		st.broke, st.brokeAs = i, name
+	}
+	st.mu.Unlock()
+	if failed {
+		result = nil
+	}
+	st.record(ctx, TraceStep, stepRecord{Run: st.run, Step: i, Name: name, OK: !failed, Effect: effect}, result)
+}
+
+func (st *runState) checkpoint(ctx context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
+	st.mu.Lock()
+	since := st.mark
+	st.mu.Unlock()
+	res, fail, took, err := st.check.evaluate(ctx, cp, since)
+	if err != nil {
+		return nil, err
+	}
+	var o checkOpts
+	_ = json.Unmarshal(cp.Opts, &o)
+	m := Mark{Name: cp.Name, OK: fail == nil, Soft: cp.Soft, Ms: took.Milliseconds(), File: cp.File, Line: cp.Line}
+	if fail != nil {
+		m.Kind = fail.kind
+	}
+	st.mu.Lock()
+	if len(st.marks) >= maxMarks {
+		st.marks = st.marks[1:]
+	}
+	st.marks = append(st.marks, m)
+	if fail == nil {
+		st.passed = st.seq()
+	} else if !cp.Soft {
+		st.fail, st.failed = fail, &cp
+	}
+	st.mu.Unlock()
+	st.record(ctx, TraceCheck, struct {
+		Run string `json:"run"`
+		Mark
+	}{st.run, m}, nil)
+	timeout := checkDefault
+	if o.TimeoutMs > 0 {
+		timeout = min(time.Duration(o.TimeoutMs)*time.Millisecond, checkMax)
+	}
+	if fail == nil && took > timeout*8/10 && st.hooks.Log != nil {
+		st.hooks.Log(scripthost.Line{Level: "warn", Text: fmt.Sprintf("checkpoint %s passed late: %d ms of %d ms", cp.Name, took.Milliseconds(), timeout.Milliseconds())})
+	}
+	if fail == nil {
+		b, err := json.Marshal(res)
+		if err != nil {
+			return nil, errArgs
+		}
+		return b, nil
+	}
+	if cp.Soft {
+		return json.RawMessage("null"), nil
+	}
+	return nil, &scripthost.CheckpointError{
+		Name: cp.Name, Kind: fail.kind, Expected: capJSON(fail.expected), Observed: capJSON(fail.observed), Hint: textcap.Line(o.Hint, 300),
+		Ms: took.Milliseconds(), File: cp.File, Line: cp.Line,
+	}
+}
+
+func checkReturns(schema, out json.RawMessage) error {
+	if len(schema) == 0 || string(schema) == "null" || string(schema) == "{}" {
+		return nil
+	}
+	if err := scripthost.Validate(schema, out, scripthost.DefaultLimits().MaxValueBytes); err != nil {
+		return &scripthost.CheckpointError{Name: "returns", Kind: scripthost.FailReturn, Expected: capJSON(schema), Observed: capJSON(err.Error()), File: "index.ts"}
+	}
+	return nil
+}
+
+func (st *runState) finish(ctx context.Context, err error) {
+	st.mu.Lock()
+	outside := st.outside
+	st.mu.Unlock()
+	if outside {
+		st.record(ctx, TraceEffect, map[string]string{"run": st.run}, nil)
+	}
+	if err == nil {
+		return
+	}
+	b := st.bundle(ctx, err)
+	if blob, merr := json.Marshal(b); merr == nil {
+		st.record(ctx, TraceFailure, b.Failure, blob)
+	}
+	if st.hooks.Failed != nil {
+		st.hooks.Failed(b.Failure)
+	}
+}
+
+func (st *runState) bundle(ctx context.Context, err error) Bundle {
+	st.mu.Lock()
+	fail, failed := st.fail, st.failed
+	b := Bundle{
+		Run: st.run, Ref: st.ref, TreeHash: st.tree, Kind: "error", Message: textcap.Line(err.Error(), 500),
+		Marks: slices.Clone(st.marks), Logs: slices.Clone(st.logs),
+	}
+	if st.inStep {
+		b.Step, b.StepName = st.current, textcap.Line(st.name, 200)
+	} else if st.broke > 0 {
+		b.Step, b.StepName = st.broke, textcap.Line(st.brokeAs, 200)
+	}
+	passed := st.passed
+	st.mu.Unlock()
+	if ce, ok := errors.AsType[*scripthost.CheckpointError](err); ok {
+		b.Checkpoint, b.Kind, b.File, b.Line, b.Expected, b.Observed, b.Hint, b.Ms = textcap.Line(ce.Name, scripthost.MaxCheckName), ce.Kind, ce.File, ce.Line, ce.Expected, ce.Observed, ce.Hint, ce.Ms
+		b.Message = ""
+	}
+	if fail != nil && failed != nil && failed.Name == b.Checkpoint {
+		b.Drift = fail.drift
+		if fail.kind == scripthost.FailUI && fail.tree != nil {
+			var o checkOpts
+			if json.Unmarshal(failed.Opts, &o) == nil && o.UI != nil && !o.UI.Gone {
+				b.Near = nearMatches(*fail.tree, *o.UI, 5)
+			}
+		}
+	}
+	dev, disp := st.check.device, st.check.display
+	if dev != "" && has(st.check.granted, "devices") && st.check.devices != nil {
+		if root, err := st.check.devices.UITree(ctx, dev, disp); err == nil {
+			lines := digest.Screen(root, st.screen)
+			if len(lines) > maxBundleTree {
+				lines = lines[:maxBundleTree]
+			}
+			b.Screen, b.App = lines, topPackage(root)
+		}
+	}
+	if ring := st.check.flows.ring; ring != nil && st.work != "" && has(st.check.granted, "traffic") {
+		for _, f := range ring.OfWork(st.work, passed, maxBundleFlow) {
+			b.Flows = append(b.Flows, fmt.Sprintf("%s %d", sketch.Endpoint(f.Method, f.Host, f.URL), f.Status))
+		}
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(st.params, &params) == nil {
+		b.Params = slices.Sorted(maps.Keys(params))
+	}
+	return b
+}
+
+func traceRun(data json.RawMessage) string {
+	var r struct {
+		Run string `json:"run"`
+	}
+	_ = json.Unmarshal(data, &r)
+	return r.Run
+}
+
+func (s *Service) records(ctx context.Context, wk string, f func(trace.TraceRecord) bool) error {
+	if s.deps.Traces == nil || !trace.ValidWork(wk) {
+		return ErrNotFound
+	}
+	after, seen := int64(0), 0
+	for seen < maxTraceRead {
+		recs, err := s.deps.Traces.Records(ctx, wk, after, 500)
+		if err != nil {
+			return ErrStorage
+		}
+		for _, r := range recs {
+			if !f(r) {
+				return nil
+			}
+			after = r.ID
+		}
+		seen += len(recs)
+		if len(recs) < 500 {
+			return nil
+		}
+	}
+	return nil
+}
+
+func (s *Service) RunSteps(ctx context.Context, wk, run string) (steps []RecordedStep, outside bool, err error) {
+	byStep := map[int]RecordedStep{}
+	blobs := map[int]int64{}
+	err = s.records(ctx, wk, func(r trace.TraceRecord) bool {
+		if r.Kind != TraceStep && r.Kind != TraceEffect || traceRun(r.Data) != run {
+			return true
+		}
+		if r.Kind == TraceEffect {
+			outside = true
+			return true
+		}
+		var sr stepRecord
+		if json.Unmarshal(r.Data, &sr) != nil || sr.Step <= 0 {
+			return true
+		}
+		byStep[sr.Step] = RecordedStep{Step: sr.Step, Name: sr.Name, OK: sr.OK, Effect: sr.Effect}
+		if sr.OK && r.Blob {
+			blobs[sr.Step] = r.ID
+		} else {
+			delete(blobs, sr.Step)
+		}
+		return true
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	for _, i := range slices.Sorted(maps.Keys(byStep)) {
+		rs := byStep[i]
+		if id, ok := blobs[i]; ok {
+			if b, err := s.deps.Traces.Blob(ctx, wk, id); err == nil && json.Valid(b) {
+				rs.Result, rs.Kept = b, true
+			}
+		}
+		steps = append(steps, rs)
+	}
+	return steps, outside, nil
+}
+
+func (s *Service) RunBundle(ctx context.Context, wk, run string) (json.RawMessage, error) {
+	var id int64
+	err := s.records(ctx, wk, func(r trace.TraceRecord) bool {
+		if r.Kind == TraceFailure && r.Blob && traceRun(r.Data) == run {
+			id = r.ID
+		}
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if id == 0 {
+		return nil, ErrNotFound
+	}
+	b, err := s.deps.Traces.Blob(ctx, wk, id)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	return b, nil
+}
+
+func ResumeFrom(steps []RecordedStep, from int) (int, error) {
+	if from <= 0 {
+		from = 1
+		for _, st := range steps {
+			if st.Step != from {
+				break
+			}
+			if st.OK || st.Effect {
+				from++
+				continue
+			}
+			break
+		}
+	}
+	for _, st := range steps {
+		if st.Step >= from && st.Effect {
+			return 0, ErrResumeEffect
+		}
+	}
+	return from, nil
+}
+
+func StepByName(steps []RecordedStep, name string) int {
+	for _, st := range steps {
+		if strings.EqualFold(st.Name, name) {
+			return st.Step
+		}
+	}
+	return 0
+}

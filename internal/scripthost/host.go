@@ -100,6 +100,7 @@ type Env struct {
 	Limits  Limits
 	Log     func(Line)
 	Step    func(label string)
+	Run     *Run
 }
 
 func (e Env) granted(need string) bool {
@@ -195,7 +196,7 @@ type TestOutcome struct {
 
 func (h *Host) Describe(ctx context.Context, files Files, entry string, env Env) (Description, error) {
 	var out Description
-	env.Now, env.Rand, env.Granted, env.Log, env.Step = frozen, zeroRand, nil, nil, nil
+	env.Now, env.Rand, env.Granted, env.Log, env.Step, env.Run = frozen, zeroRand, nil, nil, nil, nil
 	err := h.session(ctx, files, env, func(s *session) error {
 		s.describe = true
 		exp, err := s.require(entry, "")

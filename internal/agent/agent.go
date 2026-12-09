@@ -51,6 +51,8 @@ const (
 	StatusFailed  = "failed"
 	SourceChat    = "chat"
 	SourceTask    = "task"
+	SourceRepair  = "repair"
+	RepairTokens  = 400_000
 	CallerID      = "builtin"
 	CallerLabel   = "Built-in agent"
 )
@@ -108,7 +110,7 @@ type Deps struct {
 type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
-	Source       string `json:"source" enum:"chat,task"`
+	Source       string `json:"source" enum:"chat,task,repair"`
 	TaskID       string `json:"taskId,omitempty"`
 	Device       string `json:"device,omitempty"`
 	Connection   string `json:"connection,omitempty"`
@@ -485,12 +487,13 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		source, sourceID = usage.KindTask, l.chat.TaskID
 	}
 	system := SystemPrompt(st.Rules, l.chat.Device)
+	spent := l.chat.InputTokens + l.chat.OutputTokens
 	for step := 0; ; step++ {
-		skill := SkillMode(history)
+		skill := l.chat.Source == SourceRepair || SkillMode(history)
 		if step >= MaxSteps && !skill || step >= MaxSkillSteps {
 			return ErrSteps
 		}
-		if s.overBudget(ctx, st) {
+		if s.overBudget(ctx, st) || l.chat.Source == SourceRepair && spent >= RepairTokens {
 			return ErrBudget
 		}
 		defs := s.toolDefs(caller, skill)
@@ -499,6 +502,7 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 			return err
 		}
 		bg := context.WithoutCancel(ctx)
+		spent += resp.Usage.Input + resp.Usage.CacheWrite + resp.Usage.CacheRead + resp.Usage.Output
 		if s.d.Usage != nil {
 			_ = s.d.Usage.RecordTokens(bg, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Source: source, SourceID: sourceID, Label: l.chat.Title, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
 		}

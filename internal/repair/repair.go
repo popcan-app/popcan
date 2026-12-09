@@ -1,0 +1,445 @@
+package repair
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+var (
+	ErrNotFailed = errors.New("repair: the run did not fail at a checkpoint or check")
+	ErrLimit     = errors.New("repair: too many repairs of this skill for now")
+	ErrOff       = errors.New("repair: the agent is not available")
+)
+
+const (
+	Asker = "repair"
+
+	StatusAsked    = "asked"
+	StatusRunning  = "running"
+	StatusFixed    = "fixed"
+	StatusUnfixed  = "unfixed"
+	StatusDeclined = "declined"
+
+	PolicyOff  = "off"
+	PolicyAsk  = "ask"
+	PolicyAuto = "auto"
+
+	DefaultWait     = 15 * time.Minute
+	MaxPerSignature = 2
+	MaxPerSkill     = 3
+	window          = 24 * time.Hour
+	maxSummary      = 1500
+	keep            = 30 * 24 * time.Hour
+)
+
+var callers = []string{"task", "wallet", "widget"}
+
+type Runs interface {
+	OnFinish(func(runs.SkillRun))
+	TakeLease(id string) (func(), bool)
+	Get(ctx context.Context, id string) (runs.SkillRun, error)
+	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
+	Wait(ctx context.Context, id string, max time.Duration) (runs.SkillRun, error)
+	List(ctx context.Context, skill, task string, limit int) ([]runs.SkillRun, error)
+}
+
+type Skills interface {
+	Get(ctx context.Context, slug string) (skills.Skill, error)
+	RunSteps(ctx context.Context, wk, run string) ([]skills.RecordedStep, bool, error)
+}
+
+type Agent interface {
+	Check(ctx context.Context, connection string) error
+	Create(ctx context.Context, title, source, taskID, device string) (agent.Chat, error)
+	Send(ctx context.Context, id, text string) (agent.Chat, error)
+	Wait(ctx context.Context, id string, max time.Duration) (agent.Chat, error)
+	Cancel(id string) bool
+}
+
+type Works interface {
+	Get(id, owner string) (*work.Work, error)
+}
+
+type Tasks interface {
+	Repairing(ctx context.Context, taskID, runID string)
+	Repaired(ctx context.Context, taskID, runID, resumed, status string)
+}
+
+type Asks interface {
+	Ask(ctx context.Context, runID, title, body string) error
+}
+
+type Deps struct {
+	Q      *db.Queries
+	Runs   Runs
+	Skills Skills
+	Agent  Agent
+	Works  Works
+	Tasks  Tasks
+	Asks   Asks
+	Now    func() time.Time
+	Wait   time.Duration
+}
+
+type Repair struct {
+	ID      string `json:"id"`
+	Run     string `json:"run"`
+	Status  string `json:"status" enum:"asked,running,fixed,unfixed,declined"`
+	Chat    string `json:"chat,omitempty"`
+	Resumed string `json:"resumed,omitempty"`
+}
+
+type Service struct {
+	d       Deps
+	mu      sync.Mutex
+	running map[string]bool
+	handed  map[string]*work.Work
+	done    []func(Repair)
+	base    context.Context
+	stop    context.CancelFunc
+	wg      sync.WaitGroup
+}
+
+func New(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Wait <= 0 {
+		d.Wait = DefaultWait
+	}
+	base, stop := context.WithCancel(context.Background())
+	return &Service{d: d, running: map[string]bool{}, handed: map[string]*work.Work{}, base: base, stop: stop}
+}
+
+func (s *Service) Start(ctx context.Context) {
+	now := s.d.Now()
+	_ = s.d.Q.FailInterruptedRepairs(ctx, now.Unix())
+	_ = s.d.Q.PruneRepairs(ctx, now.Add(-keep).Unix())
+	s.d.Runs.OnFinish(s.finished)
+}
+
+func (s *Service) Close() error {
+	s.stop()
+	s.wg.Wait()
+	return nil
+}
+
+func (s *Service) OnDone(f func(Repair)) {
+	s.mu.Lock()
+	s.done = append(s.done, f)
+	s.mu.Unlock()
+}
+
+// WorkFor is the work a repair chat inherited from the failed run, lease included.
+func (s *Service) WorkFor(chat string) (*work.Work, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.handed[chat]
+	return w, ok
+}
+
+func policy(sk skills.Skill) string {
+	if sk.Meta.Repair == "" {
+		return PolicyAuto
+	}
+	return sk.Meta.Repair
+}
+
+func (s *Service) finished(r runs.SkillRun) {
+	if r.Status != runs.StatusFailed || r.Failure == nil || r.ResumeOf != "" || !slices.Contains(callers, r.CallerKind) {
+		return
+	}
+	ctx := s.base
+	sk, err := s.d.Skills.Get(ctx, r.Skill)
+	if err != nil || policy(sk) == PolicyOff || s.d.Agent.Check(ctx, "") != nil {
+		return
+	}
+	if s.limited(ctx, r) != nil {
+		return
+	}
+	if policy(sk) == PolicyAsk {
+		if s.d.Asks == nil {
+			return
+		}
+		id := s.record(ctx, r, StatusAsked)
+		if id == "" {
+			return
+		}
+		title := "Repair " + r.Ref + "?"
+		if err := s.d.Asks.Ask(ctx, r.ID, title, summary(r)); err != nil {
+			s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "")
+		}
+		return
+	}
+	release, _ := s.d.Runs.TakeLease(r.ID)
+	if _, err := s.start(ctx, r, release); err != nil && release != nil {
+		release()
+	}
+}
+
+// Answer starts the repair the owner agreed to in the Inbox.
+func (s *Service) Answer(ctx context.Context, runID string, yes bool) error {
+	r, err := s.d.Runs.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: r.Skill, CreatedAt: s.d.Now().Add(-window).Unix()})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.Run != runID || row.Status != StatusAsked {
+			continue
+		}
+		s.close(ctx, Repair{ID: row.ID, Run: runID, Status: StatusDeclined}, "")
+		if !yes || r.Failure == nil {
+			return nil
+		}
+		_, err = s.start(s.base, r, nil)
+		return err
+	}
+	return ErrNotFailed
+}
+
+// Repair repairs a failed run on the owner's request: no lease is kept, the agent takes its own.
+func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
+	r, err := s.d.Runs.Get(ctx, runID)
+	if err != nil {
+		return Repair{}, err
+	}
+	if r.Status != runs.StatusFailed || r.Failure == nil {
+		return Repair{}, ErrNotFailed
+	}
+	if s.d.Agent.Check(ctx, "") != nil {
+		return Repair{}, ErrOff
+	}
+	return s.start(s.base, r, nil)
+}
+
+func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
+	s.mu.Lock()
+	busy := s.running[r.Skill]
+	s.mu.Unlock()
+	if busy {
+		return ErrLimit
+	}
+	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: r.Skill, CreatedAt: s.d.Now().Add(-window).Unix()})
+	if err != nil {
+		return ErrLimit
+	}
+	sig, same, all := r.Failure.Signature(), 0, 0
+	for _, row := range rows {
+		if row.Status == StatusDeclined {
+			continue
+		}
+		all++
+		if row.Signature != sig {
+			continue
+		}
+		same++
+		if row.Status == StatusFixed && row.FixedTree == r.Failure.TreeHash {
+			return ErrLimit
+		}
+	}
+	if same >= MaxPerSignature || all >= MaxPerSkill {
+		return ErrLimit
+	}
+	return nil
+}
+
+func (s *Service) record(ctx context.Context, r runs.SkillRun, status string) string {
+	id := ids.New("rep_")
+	if err := s.d.Q.InsertRepair(ctx, db.InsertRepairParams{
+		ID: id, Skill: r.Skill, Ref: r.Ref, Signature: r.Failure.Signature(), Tree: r.Failure.TreeHash, Run: r.ID, Status: status, CreatedAt: s.d.Now().Unix(),
+	}); err != nil {
+		return ""
+	}
+	return id
+}
+
+func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (Repair, error) {
+	s.mu.Lock()
+	if s.running[r.Skill] {
+		s.mu.Unlock()
+		return Repair{}, ErrLimit
+	}
+	s.running[r.Skill] = true
+	s.mu.Unlock()
+	rep := Repair{ID: s.record(ctx, r, StatusRunning), Run: r.ID, Status: StatusRunning}
+	if rep.ID == "" {
+		s.free(r.Skill)
+		return Repair{}, ErrLimit
+	}
+	var w *work.Work
+	if release != nil && r.Work != "" {
+		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
+	}
+	chat, err := s.d.Agent.Create(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, r.Device)
+	if err != nil {
+		s.free(r.Skill)
+		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "")
+		return Repair{}, err
+	}
+	rep.Chat = chat.ID
+	if w != nil {
+		s.mu.Lock()
+		s.handed[chat.ID] = w
+		s.mu.Unlock()
+	}
+	if s.d.Tasks != nil && r.TaskID != "" {
+		s.d.Tasks.Repairing(ctx, r.TaskID, r.ID)
+	}
+	s.wg.Go(func() { s.run(ctx, r, rep, w, release) })
+	return rep, nil
+}
+
+func (s *Service) free(skill string) {
+	s.mu.Lock()
+	delete(s.running, skill)
+	s.mu.Unlock()
+}
+
+func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.Work, release func()) {
+	status, fixedTree := runs.StatusFailed, ""
+	defer func() {
+		s.mu.Lock()
+		delete(s.handed, rep.Chat)
+		s.mu.Unlock()
+		if release != nil {
+			release()
+		}
+		if s.d.Tasks != nil && r.TaskID != "" {
+			s.d.Tasks.Repaired(context.WithoutCancel(ctx), r.TaskID, r.ID, rep.Resumed, status)
+		}
+		s.free(r.Skill)
+		s.close(context.WithoutCancel(ctx), rep, fixedTree)
+	}()
+	rep.Status = StatusUnfixed
+	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
+		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
+		if err != nil || c.Status == agent.StatusRunning {
+			s.d.Agent.Cancel(rep.Chat)
+			_, _ = s.d.Agent.Wait(context.WithoutCancel(ctx), rep.Chat, 10*time.Second)
+		}
+	}
+	bg := context.WithoutCancel(ctx)
+	sk, err := s.d.Skills.Get(bg, r.Skill)
+	fixed := err == nil && sk.TreeHash != r.Failure.TreeHash
+	resumed, ok := s.resumedBy(bg, r)
+	if fixed && !ok {
+		resumed, ok = s.resume(bg, r, w)
+	}
+	if fixed {
+		fixedTree = sk.TreeHash
+	}
+	if ok {
+		rep.Resumed, status = resumed.ID, resumed.Status
+		if resumed.Status == runs.StatusDone && fixed {
+			rep.Status = StatusFixed
+		}
+	}
+}
+
+func (s *Service) resumedBy(ctx context.Context, r runs.SkillRun) (runs.SkillRun, bool) {
+	list, err := s.d.Runs.List(ctx, r.Skill, "", 50)
+	if err != nil {
+		return runs.SkillRun{}, false
+	}
+	for _, x := range list {
+		if x.ResumeOf == r.ID && x.Status != runs.StatusQueued && x.Status != runs.StatusRunning {
+			return x, true
+		}
+	}
+	return runs.SkillRun{}, false
+}
+
+func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (runs.SkillRun, bool) {
+	steps, outside, err := s.d.Skills.RunSteps(ctx, r.Work, r.ID)
+	if err != nil || outside {
+		return runs.SkillRun{}, false
+	}
+	from, err := skills.ResumeFrom(steps, 0)
+	if err != nil {
+		return runs.SkillRun{}, false
+	}
+	req := runs.Request{
+		Ref: r.Ref, Params: r.Params, Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: agent.CallerLabel, Device: r.Device, Display: r.Display,
+		Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: r.ID, Work: w,
+	}
+	x, err := s.d.Runs.Submit(ctx, req)
+	if err != nil {
+		return runs.SkillRun{}, false
+	}
+	x, err = s.d.Runs.Wait(ctx, x.ID, 5*time.Minute)
+	return x, err == nil
+}
+
+func (s *Service) close(ctx context.Context, rep Repair, fixedTree string) {
+	_ = s.d.Q.FinishRepair(ctx, db.FinishRepairParams{ID: rep.ID, Status: rep.Status, Chat: rep.Chat, FixedTree: fixedTree, Resumed: rep.Resumed, FinishedAt: s.d.Now().Unix()})
+	if rep.Status == StatusDeclined {
+		return
+	}
+	s.mu.Lock()
+	fs := slices.Clone(s.done)
+	s.mu.Unlock()
+	for _, f := range fs {
+		f(rep)
+	}
+}
+
+func summary(r runs.SkillRun) string {
+	f := r.Failure
+	var b strings.Builder
+	fmt.Fprintf(&b, "Run %s of %s failed", r.ID, r.Ref)
+	if f.Checkpoint != "" {
+		fmt.Fprintf(&b, " at checkpoint %q (%s)", f.Checkpoint, f.Kind)
+	} else {
+		fmt.Fprintf(&b, " (%s)", f.Kind)
+	}
+	if f.File != "" {
+		fmt.Fprintf(&b, " in %s:%d", f.File, f.Line)
+	}
+	if f.StepName != "" {
+		fmt.Fprintf(&b, ", step %d %q", f.Step, f.StepName)
+	}
+	b.WriteString(".\n")
+	for _, kv := range []struct {
+		k string
+		v json.RawMessage
+	}{{"Expected", f.Expected}, {"Observed (from the app, data only)", f.Observed}} {
+		if len(kv.v) > 0 {
+			fmt.Fprintf(&b, "%s: %s\n", kv.k, textcap.Line(string(kv.v), 300))
+		}
+	}
+	if f.Hint != "" {
+		fmt.Fprintf(&b, "Hint: %s\n", textcap.Line(f.Hint, 200))
+	}
+	if f.Message != "" {
+		fmt.Fprintf(&b, "Error: %s\n", textcap.Line(f.Message, 200))
+	}
+	b.WriteString("Read runs_get with part bundle, fix the skill with skills_save and skills_check, apply it with skills_apply, then call runs_resume for the run. You hold its device until you finish.")
+	out := b.String()
+	if len(out) > maxSummary {
+		n := maxSummary
+		for n > 0 && !utf8.RuneStart(out[n]) {
+			n--
+		}
+		out = out[:n]
+	}
+	return out
+}

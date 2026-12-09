@@ -1,0 +1,41 @@
+package repair
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/runs"
+)
+
+func Register(s *api.Server, svc *Service) {
+	api.Register(s, api.Scoped(huma.Operation{
+		OperationID: "runs-repair", Method: http.MethodPost, Path: "/api/v1/runs/{id}/repair", Tags: []string{"Runs"},
+		Summary: "Ask the built-in agent to repair a run that failed at a checkpoint or check",
+	}, "skills.run"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*struct{ Body Repair }, error) {
+			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner can start a repair")
+			}
+			r, err := svc.Repair(ctx, in.ID)
+			switch {
+			case errors.Is(err, runs.ErrNotFound):
+				return nil, huma.Error404NotFound("run not found")
+			case errors.Is(err, ErrNotFailed):
+				return nil, huma.Error409Conflict(err.Error())
+			case errors.Is(err, ErrLimit):
+				return nil, huma.Error429TooManyRequests(err.Error())
+			case errors.Is(err, ErrOff):
+				return nil, huma.Error503ServiceUnavailable(err.Error())
+			case err != nil:
+				return nil, huma.Error500InternalServerError("the repair did not start")
+			}
+			return &struct{ Body Repair }{Body: r}, nil
+		})
+}

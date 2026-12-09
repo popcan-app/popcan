@@ -240,9 +240,15 @@ func (d Definition) Validate() error {
 }
 
 type Service struct {
-	q   *db.Queries
-	now func() time.Time
+	q      *db.Queries
+	now    func() time.Time
+	health Health
 }
+
+// Health tells which refs failed on their last run.
+type Health func(ctx context.Context, refs []string) map[string]bool
+
+func (s *Service) SetHealth(h Health) { s.health = h }
 
 func New(q *db.Queries, now func() time.Time) *Service { return &Service{q: q, now: now} }
 

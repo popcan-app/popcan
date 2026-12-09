@@ -1,8 +1,8 @@
 -- name: InsertRun :exec
-INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET status = excluded.status, steps = excluded.steps, logs = excluded.logs, result = excluded.result,
-  error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at, work_id = excluded.work_id;
+  error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at, work_id = excluded.work_id, failure = excluded.failure;
 
 -- name: GetRun :one
 SELECT * FROM runs WHERE id = ?;
@@ -17,3 +17,7 @@ DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DE
 
 -- name: FailInterruptedRuns :exec
 UPDATE runs SET status = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE status IN ('queued', 'running');
+
+-- name: LastRunsByRef :many
+SELECT ref, status, finished_at, error FROM runs AS r WHERE r.ref IN (sqlc.slice(refs)) AND r.finished_at > 0
+AND r.finished_at = (SELECT MAX(o.finished_at) FROM runs AS o WHERE o.ref = r.ref AND o.finished_at > 0);

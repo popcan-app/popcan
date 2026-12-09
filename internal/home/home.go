@@ -52,11 +52,12 @@ func ValidRef(ref string) bool {
 func ValidRun(id string) bool { return runRe.MatchString(id) }
 
 type HomeWidgetShortcut struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Icon   string `json:"icon"`
-	Accent string `json:"accent,omitempty" enum:"primary,brand,agent,ok,warn,danger,neutral"`
-	Run    string `json:"run"`
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Icon    string `json:"icon"`
+	Accent  string `json:"accent,omitempty" enum:"primary,brand,agent,ok,warn,danger,neutral"`
+	Run     string `json:"run"`
+	Failing bool   `json:"failing,omitempty" doc:"The last run of the function failed"`
 }
 
 type HomeWidgetShot struct {
@@ -75,22 +76,23 @@ type HomeWidgetItem struct {
 }
 
 type HomeWidgetBody struct {
-	Kind      string               `json:"kind" enum:"stat,list,text,progress,chart,shortcuts,gallery,cta"`
-	Value     string               `json:"value,omitempty"`
-	Unit      string               `json:"unit,omitempty"`
-	Delta     string               `json:"delta,omitempty"`
-	Caption   string               `json:"caption,omitempty"`
-	Text      string               `json:"text,omitempty"`
-	Items     []HomeWidgetItem     `json:"items,omitempty"`
-	Current   float64              `json:"current,omitempty"`
-	Max       float64              `json:"max,omitempty"`
-	Values    []float64            `json:"values,omitempty"`
-	Link      string               `json:"link,omitempty"`
-	Args      map[string]string    `json:"args,omitempty"`
-	Shortcuts []HomeWidgetShortcut `json:"shortcuts,omitempty"`
-	Shots     []HomeWidgetShot     `json:"shots,omitempty"`
-	Action    string               `json:"action,omitempty"`
-	Run       string               `json:"run,omitempty"`
+	Kind       string               `json:"kind" enum:"stat,list,text,progress,chart,shortcuts,gallery,cta"`
+	Value      string               `json:"value,omitempty"`
+	Unit       string               `json:"unit,omitempty"`
+	Delta      string               `json:"delta,omitempty"`
+	Caption    string               `json:"caption,omitempty"`
+	Text       string               `json:"text,omitempty"`
+	Items      []HomeWidgetItem     `json:"items,omitempty"`
+	Current    float64              `json:"current,omitempty"`
+	Max        float64              `json:"max,omitempty"`
+	Values     []float64            `json:"values,omitempty"`
+	Link       string               `json:"link,omitempty"`
+	Args       map[string]string    `json:"args,omitempty"`
+	Shortcuts  []HomeWidgetShortcut `json:"shortcuts,omitempty"`
+	Shots      []HomeWidgetShot     `json:"shots,omitempty"`
+	Action     string               `json:"action,omitempty"`
+	Run        string               `json:"run,omitempty"`
+	RunFailing bool                 `json:"runFailing,omitempty" doc:"The last run of the action's function failed"`
 }
 
 type HomeWidget struct {
@@ -257,7 +259,7 @@ func cleanShortcuts(in []HomeWidgetShortcut) []HomeWidgetShortcut {
 			continue
 		}
 		seen[id] = true
-		out = append(out, HomeWidgetShortcut{ID: id, Label: label, Icon: oneOf(sc.Icon, icons, "zap"), Accent: oneOf(sc.Accent, Accents, ""), Run: sc.Run})
+		out = append(out, HomeWidgetShortcut{ID: id, Label: label, Icon: oneOf(sc.Icon, icons, "zap"), Accent: oneOf(sc.Accent, Accents, ""), Run: sc.Run, Failing: sc.Failing})
 	}
 	return out
 }

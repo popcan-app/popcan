@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 var (
@@ -64,7 +66,13 @@ func viewOf(r runs.SkillRun) runView {
 
 func ownRun(ctx context.Context, d Deps, c Caller, id string) (runs.SkillRun, error) {
 	r, err := d.Runs.Get(ctx, id)
-	if err != nil || c.Kind != "owner" && (r.CallerKind != c.Kind || r.CallerID != c.ID) {
+	if err != nil {
+		return runs.SkillRun{}, skills.ErrNotFound
+	}
+	if w, ok := work.From(ctx); ok && r.Work != "" && w.ID == r.Work {
+		return r, nil
+	}
+	if c.Kind != "owner" && (r.CallerKind != c.Kind || r.CallerID != c.ID) {
 		return runs.SkillRun{}, skills.ErrNotFound
 	}
 	return r, nil
@@ -155,11 +163,12 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "runs_resume", Scope: "skills.run", Mutates: true,
-			Description: "Run a function of one of your failed runs again with the same parameters, device and display, on the current approved version. A function that pays, sends or deletes is never re-run this way.",
-			Schema:      obj(map[string]prop{"run": str("Run id", 64)}, "run"),
+			Description: "Resume one of your failed runs on the current approved version, with the same parameters, device and display. Steps that finished return their recorded results without running again; by default it starts at the first step that did not finish, or at step from. A step that paid, sent or deleted is never run again.",
+			Schema:      obj(map[string]prop{"run": str("Run id", 64), "from": integer("Step number to start at (1 is the first step)", 1, runs.MaxSteps)}, "run"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
-					Run string `json:"run"`
+					Run  string `json:"run"`
+					From int    `json:"from"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -176,10 +185,32 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				if slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }) {
+				risky := slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" })
+				var steps []skills.RecordedStep
+				outside := false
+				if old.Work != "" {
+					steps, outside, err = d.Skills.RunSteps(ctx, old.Work, old.ID)
+					if err != nil && risky {
+						return Result{}, ErrResume
+					}
+				} else if risky {
 					return Result{}, ErrResume
 				}
-				r, err := d.Runs.Submit(ctx, runs.Request{Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Device: old.Device, Display: old.Display})
+				if outside {
+					return Result{}, fmt.Errorf("%w: it paid, sent or deleted outside a step", ErrResume)
+				}
+				from, err := skills.ResumeFrom(steps, in.From)
+				if err != nil {
+					return Result{}, fmt.Errorf("%w: a step at or after %d paid, sent or deleted", ErrResume, max(in.From, 1))
+				}
+				req := runs.Request{
+					Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Device: old.Device, Display: old.Display,
+					Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: old.ID,
+				}
+				if w, ok := work.From(ctx); ok && w.ID == old.Work {
+					req.Work = w
+				}
+				r, err := d.Runs.Submit(ctx, req)
 				if err != nil {
 					return Result{}, err
 				}
@@ -187,10 +218,13 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				v := viewOf(r)
 				return jsonText(struct {
 					runView
-					ResumedFrom string `json:"resumedFrom"`
-				}{viewOf(r), old.ID})
+					ResumedFrom string          `json:"resumedFrom"`
+					FromStep    int             `json:"fromStep"`
+					Failure     *skills.Failure `json:"failure,omitempty"`
+				}{v, old.ID, from, r.Failure})
 			},
 		},
 		{
@@ -349,11 +383,12 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "runs_get", Scope: "skills.run", Group: GroupSkill,
-			Description: "One of your runs: status, steps, logs, result and error.",
-			Schema:      obj(map[string]prop{"run": str("Run id", 64)}, "run"),
+			Description: "One of your runs: status, steps, logs, result, error and failure. With part bundle, what was on the screen and in the traffic when it broke, near matches for a missing element and how a response changed.",
+			Schema:      obj(map[string]prop{"run": str("Run id", 64), "part": enum("What to read", "run", "bundle")}, "run"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
-					Run string `json:"run"`
+					Run  string `json:"run"`
+					Part string `json:"part"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -361,6 +396,13 @@ func authoringTools(d Deps) []Tool {
 				r, err := ownRun(ctx, d, c, in.Run)
 				if err != nil {
 					return Result{}, err
+				}
+				if in.Part == "bundle" {
+					b, err := d.Skills.RunBundle(ctx, r.Work, r.ID)
+					if err != nil {
+						return Result{}, err
+					}
+					return Result{Text: cut(string(b), maxAuthorText)}, nil
 				}
 				res, err := jsonText(r)
 				res.Text = cut(res.Text, maxAuthorText)

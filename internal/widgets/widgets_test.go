@@ -1,6 +1,7 @@
 package widgets_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -161,4 +162,23 @@ func FuzzParseBlocks(f *testing.F) {
 			t.Fatal("too many blocks accepted")
 		}
 	})
+}
+
+func TestHomeMarksFailing(t *testing.T) {
+	e := apitest.New(t)
+	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(100, 0) })
+	ctx := t.Context()
+	def := widgets.Definition{Title: "Promos", Blocks: []widgets.Block{{Kind: "shortcuts", Shortcuts: []widgets.Shortcut{{ID: "a", Label: "Claim", Run: "promo#claim"}, {ID: "b", Label: "List", Run: "promo#list"}}}}}
+	if _, err := svc.Define(ctx, "skill:promo", "promos", def); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetHealth(func(_ context.Context, refs []string) map[string]bool { return map[string]bool{"promo#claim": true} })
+	ws, err := svc.Home().Widgets(ctx)
+	if err != nil || len(ws) != 1 {
+		t.Fatal(err, ws)
+	}
+	sc := ws[0].Body.Shortcuts
+	if len(sc) != 2 || !sc[0].Failing || sc[1].Failing {
+		t.Fatalf("%+v", sc)
+	}
 }

@@ -425,7 +425,7 @@ export type Chat = {
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
   observe: "brief" | "full" | "none"
   outputTokens: number
-  source: "chat" | "task"
+  source: "chat" | "task" | "repair"
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
@@ -1307,6 +1307,12 @@ export type DraftRef = {
   treeHash: string
 }
 
+export type Drift = {
+  added?: string[]
+  endpoint: string
+  removed?: string[]
+}
+
 export type Emoji = {
   char: string
   name: string
@@ -1357,6 +1363,26 @@ export type ExitView = {
   status: string
   tx: number
   username?: string
+}
+
+export type Failure = {
+  checkpoint?: string
+  contractDrift?: Drift[]
+  expected?: unknown
+  file?: string
+  hint?: string
+  /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error */
+  kind: string
+  line?: number
+  message?: string
+  ms?: number
+  nearMatches?: NearMatch[]
+  observed?: unknown
+  ref: string
+  run: string
+  step?: number
+  stepName?: string
+  treeHash: string
 }
 
 export type File = {
@@ -1627,6 +1653,8 @@ export type HomeWidgetBody = {
   link?: string
   max?: number
   run?: string
+  /** The last run of the action's function failed */
+  runFailing?: boolean
   shortcuts?: HomeWidgetShortcut[]
   shots?: HomeWidgetShot[]
   text?: string
@@ -1645,6 +1673,8 @@ export type HomeWidgetItem = {
 
 export type HomeWidgetShortcut = {
   accent?: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
+  /** The last run of the function failed */
+  failing?: boolean
   icon: string
   id: string
   label: string
@@ -2265,6 +2295,8 @@ export type Meta = {
   hosts: string[]
   name: string
   needs: string[]
+  /** What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing */
+  repair?: "" | "off" | "ask" | "auto"
   version?: string
 }
 
@@ -2301,6 +2333,16 @@ export type NamedWaiter = {
   position: number
   reason: string
   since: string
+}
+
+export type NearMatch = {
+  bounds: number[]
+  class?: string
+  desc?: string
+  package?: string
+  resource?: string
+  score: number
+  text?: string
 }
 
 export type NetAppExitPutRequest = {
@@ -2607,6 +2649,14 @@ export type RemoteStatus = {
   configured: boolean
   lastError: string
   lastPushedAt: number
+}
+
+export type Repair = {
+  chat?: string
+  id: string
+  resumed?: string
+  run: string
+  status: "asked" | "running" | "fixed" | "unfixed" | "declined"
 }
 
 export type Request = {
@@ -2988,6 +3038,8 @@ export type SkillRun = {
   device?: string
   display: number
   error?: string
+  /** Which checkpoint or check broke, where and what was expected */
+  failure?: Failure
   finishedAt?: number
   function: string
   id: string
@@ -2995,6 +3047,8 @@ export type SkillRun = {
   queuedAt: number
   ref: string
   result?: unknown
+  /** The failed run this one resumed */
+  resumeOf?: string
   skill: string
   startedAt?: number
   status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout"
@@ -3636,6 +3690,8 @@ export type WalletItem = {
   data: WalletData
   deadline?: number
   device?: string
+  /** Actions whose last run failed */
+  failingActions?: string[]
   hasAction: boolean
   hasSecret: boolean
   id: string
@@ -5169,6 +5225,11 @@ export function runsGet(params: { id: string }, options?: RequestOptions): Promi
 /** Recent runs of skill functions, newest first; a token sees only runs it started */
 export function runsList(params: { skill?: string; task?: string; limit?: number } = {}, options?: RequestOptions): Promise<SkillRun[]> {
   return request<SkillRun[]>("GET", `/api/v1/runs`, { "skill": params.skill, "task": params.task, "limit": params.limit }, undefined, options)
+}
+
+/** Ask the built-in agent to repair a run that failed at a checkpoint or check */
+export function runsRepair(params: { id: string }, options?: RequestOptions): Promise<Repair> {
+  return request<Repair>("POST", `/api/v1/runs/${encodeURIComponent(String(params.id))}/repair`, undefined, undefined, options)
 }
 
 /** SkillRun a skill function */

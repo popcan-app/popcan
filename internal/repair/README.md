@@ -1,0 +1,8 @@
+# repair
+
+When a run started by a task, a widget or a Wallet action fails at a checkpoint or a check (it has a `failure`), the built-in agent repairs the skill and resumes the run (DECISIONS 88). It is wired to `runs.OnFinish`.
+
+- **When.** Not for owner runs, resumed runs, or runs that failed without a failure record. Only while the agent has consent and a connection (`Agent.Check`). The skill's `meta.repair` decides: `auto` (the default), `ask` (an Inbox question with Repair or Leave it; `Answer` starts it, without a held lease) or `off`. The owner starts one for any failed run with `runs-repair`.
+- **Limits.** One repair at a time per skill; at most two per failure signature (`skills.Failure.Signature`: ref, checkpoint, kind) and three per skill in 24 hours; none when an earlier fix's tree fails the same way. Rows live in `repairs` for 30 days. Repairs left running by a restart are marked failed at `Start`.
+- **Auto.** The repair takes the run's lease (`runs.TakeLease`) instead of letting it go, pauses the task (`tasks.Repairing`), opens a chat with source `repair` and hands it the run's work (`WorkFor`, which the app's chat work asks first), so the agent can look at and act on the device and resume inside the same lease. It sends a summary of at most 1.5 KB and waits up to 15 minutes, then stops the chat. A fix is a new main tree. If the agent did not resume and the fix is on main, the repair resumes the run itself as the agent (`skills.ResumeFrom`). The status is `fixed` when the skill changed and the resumed run passed, else `unfixed`. Then the lease is released, the task records the resumed run (`tasks.Repaired`) and `OnDone` callbacks run.
+- HTTP: `runs-repair` (owner only).

@@ -16,7 +16,7 @@ Why a process: 512 KiB of `(`, `[`, `!`, `a=`, `a.a.a`, `a()()()` or `a:a:a:` ov
 
 ## Wire format
 
-Frames of a big-endian 32-bit length and a JSON document, at most `MaxFrame` (32 MiB). Both ends are the same binary, so there is no version. The parent sends a request; the worker sends `log` and `step` (no answer), `host`, `now` and `rand` (one answer each) and ends with `done`. `Lint` sends one request per file to the same worker.
+Frames of a big-endian 32-bit length and a JSON document, at most `MaxFrame` (32 MiB). Both ends are the same binary, so there is no version. The parent sends a request; the worker sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`. A `CheckpointError` crosses as its own field of the error, so it keeps its type and location. `Lint` sends one request per file to the same worker.
 
 ## Costs
 

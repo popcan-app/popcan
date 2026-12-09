@@ -78,7 +78,7 @@ func (c *child) read(in io.Reader, requests chan<- *request) error {
 
 func (c *child) work(ctx context.Context, requests <-chan *request) error {
 	for r := range requests {
-		err := writeFrame(c.out, c.run(ctx, r))
+		err := writeFrame(c.out, c.exec(ctx, r))
 		if errors.Is(err, scripthost.ErrTooLarge) {
 			err = writeFrame(c.out, fromWorker{Kind: kindDone, Err: encodeError(fmt.Errorf("%w: result", scripthost.ErrTooLarge))})
 		}
@@ -144,10 +144,41 @@ func (c *child) env(r *request) scripthost.Env {
 	if r.Step {
 		env.Step = func(label string) { _ = writeFrame(c.out, fromWorker{Kind: kindStep, Label: label}) }
 	}
+	if r.Run {
+		env.Run = c.run()
+	}
 	return env
 }
 
-func (c *child) run(ctx context.Context, r *request) fromWorker {
+func (c *child) run() *scripthost.Run {
+	return &scripthost.Run{
+		Checkpoint: func(_ context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
+			r, err := c.ask(fromWorker{Kind: kindCheck, Checkpoint: &cp})
+			if err != nil {
+				return nil, err
+			}
+			if r.Err != nil {
+				return nil, decodeError(r.Err)
+			}
+			return r.Value, nil
+		},
+		Begin: func(_ context.Context, name string) (json.RawMessage, bool, error) {
+			r, err := c.ask(fromWorker{Kind: kindBegin, Label: name})
+			if err != nil {
+				return nil, false, err
+			}
+			if r.Err != nil {
+				return nil, false, decodeError(r.Err)
+			}
+			return r.Value, r.Skip, nil
+		},
+		End: func(_ context.Context, name string, result json.RawMessage, failed bool) {
+			_ = writeFrame(c.out, fromWorker{Kind: kindEnd, Label: name, Value: result, Failed: failed})
+		},
+	}
+}
+
+func (c *child) exec(ctx context.Context, r *request) fromWorker {
 	files := make(scripthost.Files, len(r.Files))
 	for name, b := range r.Files {
 		files[name] = string(b)

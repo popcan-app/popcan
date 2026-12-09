@@ -27,4 +27,4 @@ The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`
 
 ## API
 
-`agent.read`: `agent-status`, `agent-chats`, `agent-chat-get`, `agent-connections`. Owner session only: `agent-connection-create`, `agent-connection-delete`, `agent-connection-default`, `agent-connection-test`. `agent.chat`: `agent-chat-create`, `agent-chat-send`, `agent-chat-cancel`, `agent-chat-update`, `agent-chat-delete`. Tasks of kind `agent` run through `RunTask`, which creates a chat with source `task`.
+`agent.read`: `agent-status`, `agent-chats`, `agent-chat-get`, `agent-connections`. Owner session only: `agent-connection-create`, `agent-connection-delete`, `agent-connection-default`, `agent-connection-test`. `agent.chat`: `agent-chat-create`, `agent-chat-send`, `agent-chat-cancel`, `agent-chat-update`, `agent-chat-delete`. Tasks of kind `agent` run through `RunTask`, which creates a chat with source `task`. `internal/repair` creates chats with source `repair`: they list the `skill` group from the first step, may take 120 steps, and stop at `RepairTokens` (400k).

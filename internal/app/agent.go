@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/worker"
@@ -42,6 +43,7 @@ type Agents struct {
 	Tasks   *tasks.Service
 	Usage   *usage.Service
 	Agent   *agent.Service
+	Repairs *repair.Service
 	Widgets *widgets.Service
 	Data    *agentdata.Store
 	Box     *toolbox.Box
@@ -119,6 +121,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
 		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		Traces:     a.Traces,
+		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 	}, now)
 	if err := ag.Skills.Seed(ctx); err != nil {
 		a.Log.Warn("skills seed failed")
@@ -161,8 +165,17 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
+	failing := func(ctx context.Context, refs []string) map[string]bool {
+		out := map[string]bool{}
+		for ref, h := range ag.Runs.Health(ctx, refs) {
+			out[ref] = h.Status != runs.StatusDone && h.Status != runs.StatusCancelled
+		}
+		return out
+	}
+	ag.Widgets.SetHealth(failing)
 	if a.Surfaces.Wallet != nil {
 		a.Surfaces.Wallet.SetRunner(walletRunner{sk: ag.Skills, runs: ag.Runs})
+		a.Surfaces.Wallet.SetHealth(failing)
 	}
 	a.Shell.Add(ag.Runs)
 
@@ -264,6 +277,20 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
 	})
 
+	rd := repair.Deps{Q: q, Runs: ag.Runs, Skills: ag.Skills, Agent: ag.Agent, Works: a.Works, Tasks: ag.Tasks, Now: now}
+	if a.Surfaces.Inbox != nil {
+		rd.Asks = repairAsk{a.Surfaces.Inbox}
+	}
+	ag.Repairs = repair.New(rd)
+	if a.Surfaces.Inbox != nil {
+		a.Surfaces.Inbox.OnResolved(repair.Asker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
+			return ag.Repairs.Answer(ctx, r.Ref, r.Answer == repairYes)
+		}))
+	}
+	ag.Repairs.Start(ctx)
+	a.closers = append(a.closers, ag.Repairs.Close)
+	repair.Register(a.API, ag.Repairs)
+
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
@@ -278,4 +305,16 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (bool, er
 		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL,
 	})
 	return t.Decision == inbox.AllowAlways, err
+}
+
+const repairYes = "Repair"
+
+type repairAsk struct{ in *inbox.Service }
+
+func (r repairAsk) Ask(ctx context.Context, runID, title, body string) error {
+	_, err := r.in.Ask(ctx, inbox.QuestionRequest{
+		Asker: repair.Asker, Ref: runID, Sender: agent.CallerLabel, SenderKey: "agent:" + agent.CallerID,
+		Title: title, Body: body, Options: []string{repairYes, "Leave it"}, TTL: 24 * time.Hour,
+	})
+	return err
 }

@@ -36,8 +36,9 @@ const (
 	MaxScheduled = 5
 	maxEarly     = 256
 
-	StatusStarted = "running"
-	StatusSkipped = "skipped"
+	StatusStarted   = "running"
+	StatusSkipped   = "skipped"
+	StatusRepairing = "awaiting-repair"
 )
 
 var Events = []string{"server-started", "device-started", "apk-installed"}
@@ -368,6 +369,9 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 
 func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {
 	now := s.now().Unix()
+	if t.LastStatus == StatusRepairing {
+		return nil
+	}
 	if s.busy(t.ID) {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
 		return nil
@@ -513,4 +517,22 @@ func b2i(b bool) int64 {
 		return 1
 	}
 	return 0
+}
+
+// Repairing pauses a task while the agent repairs its failed run; launches are skipped until Repaired.
+func (s *Service) Repairing(ctx context.Context, taskID, runID string) {
+	if t, err := s.Get(ctx, taskID); err == nil && t.LastRunID == runID {
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: StatusRepairing, LastRunID: runID})
+	}
+}
+
+func (s *Service) Repaired(ctx context.Context, taskID, runID, resumed, status string) {
+	t, err := s.Get(ctx, taskID)
+	if err != nil || t.LastRunID != runID || t.LastStatus != StatusRepairing {
+		return
+	}
+	if resumed == "" {
+		resumed = runID
+	}
+	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: status, LastRunID: resumed})
 }

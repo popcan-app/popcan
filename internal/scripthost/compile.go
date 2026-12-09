@@ -73,14 +73,23 @@ func loaderFor(name string) api.Loader {
 	return api.LoaderTS
 }
 
+func sourcemapFor(name string) api.SourceMap {
+	if loaderFor(name) == api.LoaderJSON {
+		return api.SourceMapNone
+	}
+	return api.SourceMapInline
+}
+
 func transform(name, src string) (string, []Problem, error) {
 	res := api.Transform(src, api.TransformOptions{
-		Loader:     loaderFor(name),
-		Format:     api.FormatCommonJS,
-		Target:     api.ES2017,
-		Sourcefile: name,
-		LogLevel:   api.LogLevelSilent,
-		Platform:   api.PlatformNeutral,
+		Loader:         loaderFor(name),
+		Format:         api.FormatCommonJS,
+		Target:         api.ES2017,
+		Sourcefile:     name,
+		LogLevel:       api.LogLevelSilent,
+		Platform:       api.PlatformNeutral,
+		Sourcemap:      sourcemapFor(name),
+		SourcesContent: api.SourcesContentExclude,
 	})
 	warnings := toProblems(name, SeverityWarning, res.Warnings)
 	if len(res.Errors) > 0 {

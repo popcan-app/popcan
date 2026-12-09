@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +296,19 @@ func FuzzNormalize(f *testing.F) {
 			t.Fatal("actions not JSON")
 		}
 	})
+}
+
+func TestFailingActions(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	park, _ := s.Create(ctx, WalletInput{Kind: KindPass, Title: "Parking", Actions: map[string]string{"stop": "parkly#stop", "extend": "parkly#extend"}}, agent)
+	s.SetHealth(func(_ context.Context, refs []string) map[string]bool { return map[string]bool{"parkly#stop": true} })
+	got, _ := s.Get(ctx, park.ID)
+	if !slices.Equal(got.Failing, []string{"stop"}) {
+		t.Fatalf("%+v", got.Failing)
+	}
+	list, _ := s.List(ctx, KindPass, "", "", 10)
+	if len(list.Items) != 1 || !slices.Equal(list.Items[0].Failing, []string{"stop"}) {
+		t.Fatalf("%+v", list.Items)
+	}
 }

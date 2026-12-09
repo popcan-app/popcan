@@ -546,6 +546,21 @@ type RecoveryCode struct {
 	CreatedAt int64
 }
 
+type Repair struct {
+	ID         string
+	Skill      string
+	Ref        string
+	Signature  string
+	Tree       string
+	Run        string
+	Status     string
+	Chat       string
+	FixedTree  string
+	Resumed    string
+	CreatedAt  int64
+	FinishedAt int64
+}
+
 type RuleDaily struct {
 	Day  string
 	Rule string
@@ -573,6 +588,8 @@ type Run struct {
 	CallerID   string
 	WorkID     string
 	Params     string
+	Failure    string
+	ResumeOf   string
 }
 
 type Server struct {

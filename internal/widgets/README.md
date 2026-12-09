@@ -8,3 +8,5 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 - The layout (size, tone, position, hidden) belongs to the panel owner: code never changes it, redefining a widget keeps it.
 - HTTP: `widgets-list` (`widgets.read`), `widgets-layout` and `widgets-delete` (`widgets.write`).
 - Overview: `Service.Home()` is a `home.WidgetSource` named `agents`; each visible widget shows there with its first block, cleaned again by `internal/home`; a skill's widget carries its slug so the Overview can open the skill. Order, size, tone and hiding on the Overview follow the home layout.
+
+With `SetHealth`, Home marks shortcuts (`failing`) and actions (`runFailing`) whose function's last run failed.

@@ -85,5 +85,28 @@ const preludeJS = `(function () {
       },
     };
   }
-  return { fn: fn, s: s, test: test, expect: expect, describe: describe, invoke: invoke, testNames: testNames, runTest: runTest };
+  function makeStep(label, begin, end) {
+    var depth = 0;
+    return function step(name, f) {
+      name = String(name);
+      label(name);
+      if (typeof f !== "function") return undefined;
+      var top = depth === 0;
+      if (top) {
+        var plan = begin(name);
+        if (plan.skip) return plan.result;
+      }
+      depth++;
+      var r;
+      try { r = f(); } catch (e) { depth--; if (top) end(name, undefined, true); throw e; }
+      if (r && typeof r.then === "function") {
+        return r.then(function (v) { depth--; if (top) end(name, v, false); return v; },
+          function (e) { depth--; if (top) end(name, undefined, true); throw e; });
+      }
+      depth--;
+      if (top) end(name, r, false);
+      return r;
+    };
+  }
+  return { fn: fn, s: s, test: test, expect: expect, describe: describe, invoke: invoke, testNames: testNames, runTest: runTest, makeStep: makeStep };
 })()`

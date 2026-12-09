@@ -60,6 +60,7 @@ type Meta struct {
 	Description string   `json:"description,omitempty"`
 	Hosts       []string `json:"hosts"`
 	Needs       []string `json:"needs"`
+	Repair      string   `json:"repair,omitempty" enum:",off,ask,auto" doc:"What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing"`
 }
 
 type Function struct {
@@ -108,6 +109,8 @@ type Deps struct {
 	SMS        SMS
 	Codes      Codes
 	Traffic    *traffic.Ring
+	Traces     Traces
+	ScreenText func(ctx context.Context) bool
 }
 
 type Service struct {
@@ -150,6 +153,9 @@ func parseMeta(raw json.RawMessage) (Meta, error) {
 		if !ValidNeed(n) {
 			return Meta{}, fmt.Errorf("%w: meta.needs", ErrInvalid)
 		}
+	}
+	if !slices.Contains([]string{"", "off", "ask", "auto"}, m.Repair) {
+		return Meta{}, fmt.Errorf("%w: meta", ErrInvalid)
 	}
 	m.Hosts = sortedSet(m.Hosts)
 	m.Needs = sortedSet(m.Needs)
@@ -517,6 +523,8 @@ type Hooks struct {
 	RunID   string
 	Device  string
 	Display int
+	Resume  *Resume
+	Failed  func(Failure)
 }
 
 type Grant struct {
@@ -587,15 +595,25 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	}
 	mods := s.modules(slug, g.Needs, g.Hosts)
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
+	st := s.newRun(ctx, g, ref, h, params)
+	st.wrap(mods)
 	env := scripthost.Env{
 		Modules: mods,
 		Granted: g.Needs,
 		Now:     s.now,
 		Limits:  lim,
 		Step:    h.Step,
-		Log:     h.Log,
+		Log:     st.log(h.Log),
+		Run:     st.env(),
 	}
-	return s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
+	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
+	if err == nil {
+		err = checkReturns(g.Function.Returns, out)
+	}
+	if ctx.Err() == nil {
+		st.finish(ctx, err)
+	}
+	return out, err
 }
 
 const testTimeout = 30 * time.Second

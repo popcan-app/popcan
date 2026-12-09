@@ -25,12 +25,15 @@ const (
 	opLint     = "lint"
 	opChecks   = "checks"
 
-	kindHost = "host"
-	kindNow  = "now"
-	kindRand = "rand"
-	kindLog  = "log"
-	kindStep = "step"
-	kindDone = "done"
+	kindHost  = "host"
+	kindNow   = "now"
+	kindRand  = "rand"
+	kindLog   = "log"
+	kindStep  = "step"
+	kindDone  = "done"
+	kindCheck = "checkpoint"
+	kindBegin = "stepBegin"
+	kindEnd   = "stepEnd"
 )
 
 type hostFunc struct {
@@ -53,6 +56,7 @@ type request struct {
 	Rand    bool                           `json:"rand,omitempty"`
 	Log     bool                           `json:"log,omitempty"`
 	Step    bool                           `json:"step,omitempty"`
+	Run     bool                           `json:"run,omitempty"`
 }
 
 type fromParent struct {
@@ -60,6 +64,7 @@ type fromParent struct {
 	Value   json.RawMessage `json:"value,omitempty"`
 	Nanos   int64           `json:"nanos,omitempty"`
 	Number  float64         `json:"number,omitempty"`
+	Skip    bool            `json:"skip,omitempty"`
 	Err     *wireError      `json:"err,omitempty"`
 }
 
@@ -75,6 +80,8 @@ type fromWorker struct {
 	Outcomes    []scripthost.TestOutcome `json:"outcomes,omitempty"`
 	Problems    []scripthost.Problem     `json:"problems,omitempty"`
 	Checks      []scripthost.Check       `json:"checks,omitempty"`
+	Checkpoint  *scripthost.Checkpoint   `json:"checkpoint,omitempty"`
+	Failed      bool                     `json:"failed,omitempty"`
 	Err         *wireError               `json:"err,omitempty"`
 }
 
@@ -85,16 +92,17 @@ type compileError struct {
 }
 
 type wireError struct {
-	Text    string        `json:"text"`
-	Kinds   []int         `json:"kinds,omitempty"`
-	Host    int           `json:"host,omitempty"`
-	Compile *compileError `json:"compile,omitempty"`
+	Text    string                      `json:"text"`
+	Kinds   []int                       `json:"kinds,omitempty"`
+	Host    int                         `json:"host,omitempty"`
+	Compile *compileError               `json:"compile,omitempty"`
+	Check   *scripthost.CheckpointError `json:"check,omitempty"`
 }
 
 var kinds = []error{
 	scripthost.ErrCompile, scripthost.ErrTimeout, scripthost.ErrCapability, scripthost.ErrNotFound, scripthost.ErrScript,
 	scripthost.ErrTooLarge, scripthost.ErrPanic, scripthost.ErrPending, scripthost.ErrBadPath, scripthost.ErrDescribe,
-	scripthost.ErrMutates, scripthost.ErrInvalid,
+	scripthost.ErrMutates, scripthost.ErrInvalid, scripthost.ErrCheckpoint,
 }
 
 type relayed struct {
@@ -123,6 +131,10 @@ func encodeError(err error) *wireError {
 	if ce, ok := errors.AsType[*scripthost.CompileError](err); ok {
 		w.Compile = &compileError{File: ce.File, Messages: ce.Messages, Problems: ce.Problems}
 	}
+	if ce, ok := errors.AsType[*scripthost.CheckpointError](err); ok {
+		c := *ce
+		w.Check = &c
+	}
 	return w
 }
 
@@ -132,6 +144,9 @@ func decodeError(w *wireError) error {
 	}
 	if w.Compile != nil {
 		return &scripthost.CompileError{File: w.Compile.File, Messages: w.Compile.Messages, Problems: w.Compile.Problems}
+	}
+	if w.Check != nil && w.Host == 0 {
+		return w.Check
 	}
 	e := &relayed{text: w.Text, host: w.Host}
 	for i, k := range kinds {

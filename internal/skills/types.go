@@ -29,6 +29,24 @@ const Declarations = `declare module "popcan" {
   export function log(...values: unknown[]): void
   export function warn(...values: unknown[]): void
   export function step(label: string): void
+  export function step<R>(name: string, f: () => R): R
+  export interface UICondition { text?: string; desc?: string; id?: string; resource?: string; class?: string; package?: string; exact?: boolean; gone?: boolean }
+  export interface CheckOptions {
+    ui?: UICondition
+    app?: string
+    page?: { text: string; format?: "text" | "markdown" }
+    flow?: FlowFilter
+    shape?: Schema
+    sql?: { app: string; db: string; query: string; args?: (string | number | boolean | null)[] }
+    code?: CodeQuery
+    timeoutMs?: number
+    hint?: string
+    device?: string
+    display?: number
+  }
+  export interface CheckResult { node?: { text?: string; desc?: string; resource?: string; class?: string; package?: string; bounds: number[] }; flow?: Flow; body?: unknown; rows?: { columns: string[]; rows: unknown[][] }; code?: CodeSignal; page?: { url: string; title: string } }
+  export const checkpoint: ((name: string, opts: CheckOptions) => CheckResult) & { soft(name: string, opts: CheckOptions): CheckResult | null }
+  export function assert(name: string, cond: unknown, data?: unknown): void
   export interface Image { format: string; width: number; height: number; data: string }
   export interface Selector { text?: string; resource?: string; desc?: string; class?: string; index?: number }
   export interface Action { kind: "click" | "longClick" | "setText" | "scroll" | "focus"; text?: string; direction?: "up" | "down" | "left" | "right" }
@@ -114,6 +132,9 @@ const Declarations = `declare module "popcan" {
     capture<R>(f: () => R, filter: FlowFilter, opts?: { timeoutMs?: number }): { result: R; flow: Flow }
   }
 }
+declare const checkpoint: typeof import("popcan").checkpoint
+declare const assert: typeof import("popcan").assert
+declare const step: typeof import("popcan").step
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void
   export function expect(actual: unknown): {

@@ -13,3 +13,5 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 - Limits: 5000 items, `data` at most 16 KiB after cleaning (24 fields, 12 steps, 100 lines), 200 transactions per item (oldest pruned), 11 named actions. Text is cleaned of control characters and cut to its field cap; amounts are clamped to 0..1e12 and a gift card's left amount to its original.
 - Lists are per kind, newest first (created time, then id) with keyset cursors; transactions are newest first.
 - `FakeRunner` and `FakeLauncher` record calls for tests.
+
+- Health: with `SetHealth`, `Get` and `List` name the actions whose function's last run failed (`failingActions`).

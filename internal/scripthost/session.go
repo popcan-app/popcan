@@ -48,13 +48,9 @@ func (s *session) init() error {
 	}
 	_ = p.Set("log", s.logFn("info"))
 	_ = p.Set("warn", s.logFn("warn"))
-	_ = p.Set("step", func(c goja.FunctionCall) goja.Value {
-		label := truncate(c.Argument(0).String(), 200)
-		if s.env.Step != nil && !s.describe {
-			s.env.Step(label)
-		}
-		return goja.Undefined()
-	})
+	if err := s.initRun(p); err != nil {
+		return err
+	}
 	names := make([]string, 0, len(s.env.Modules))
 	for name := range s.env.Modules {
 		names = append(names, name)
@@ -94,6 +90,119 @@ func (s *session) init() error {
 	}
 	s.popcan = p
 	return nil
+}
+
+func (s *session) initRun(p *goja.Object) error {
+	label := func(c goja.FunctionCall) goja.Value {
+		if s.env.Step != nil && !s.describe {
+			s.env.Step(truncate(c.Argument(0).String(), 200))
+		}
+		return goja.Undefined()
+	}
+	begin := func(c goja.FunctionCall) goja.Value {
+		if s.describe {
+			s.throw(fmt.Errorf("%w: step", ErrDescribe))
+		}
+		plan := s.vm.NewObject()
+		_ = plan.Set("skip", false)
+		if s.env.Run == nil || s.env.Run.Begin == nil {
+			return plan
+		}
+		res, skip, err := s.env.Run.Begin(s.ctx, truncate(c.Argument(0).String(), 200))
+		if err != nil {
+			s.throw(err)
+		}
+		if skip {
+			_ = plan.Set("skip", true)
+			_ = plan.Set("result", s.fromJSON(nullIfEmpty(res)))
+		}
+		return plan
+	}
+	end := func(c goja.FunctionCall) goja.Value {
+		if s.env.Run == nil || s.env.Run.End == nil {
+			return goja.Undefined()
+		}
+		failed := c.Argument(2).ToBoolean()
+		res, err := s.toJSON(c.Argument(1))
+		if err != nil || failed {
+			res = nil
+		}
+		s.env.Run.End(s.ctx, truncate(c.Argument(0).String(), 200), res, failed)
+		return goja.Undefined()
+	}
+	mk, ok := goja.AssertFunction(s.prelude.Get("makeStep"))
+	if !ok {
+		return ErrPanic
+	}
+	step, err := mk(goja.Undefined(), s.vm.ToValue(label), s.vm.ToValue(begin), s.vm.ToValue(end))
+	if err != nil {
+		return s.mapErr(err)
+	}
+	cp := s.vm.ToValue(s.checkpoint(false)).ToObject(s.vm)
+	_ = cp.Set("soft", s.checkpoint(true))
+	for k, v := range map[string]any{"step": step, "checkpoint": cp, "assert": s.assert} {
+		_ = p.Set(k, v)
+		_ = s.vm.Set(k, v)
+	}
+	return nil
+}
+
+func nullIfEmpty(b []byte) []byte {
+	if len(b) == 0 {
+		return []byte("null")
+	}
+	return b
+}
+
+func (s *session) where() (string, int) {
+	for _, f := range s.vm.CaptureCallStack(0, nil) {
+		if _, ok := s.files[f.SrcName()]; ok {
+			return f.SrcName(), f.Position().Line
+		}
+	}
+	return "", 0
+}
+
+func (s *session) checkpoint(soft bool) func(goja.FunctionCall) goja.Value {
+	return func(c goja.FunctionCall) goja.Value {
+		if s.describe {
+			s.throw(fmt.Errorf("%w: checkpoint", ErrDescribe))
+		}
+		s.calls++
+		if s.calls > s.env.Limits.MaxHostCalls {
+			s.throw(fmt.Errorf("%w: host calls", ErrTooLarge))
+		}
+		if s.env.Run == nil || s.env.Run.Checkpoint == nil {
+			s.throw(fmt.Errorf("%w: checkpoints are not available here", ErrScript))
+		}
+		opts, err := s.toJSON(c.Argument(1))
+		if err != nil {
+			s.throw(err)
+		}
+		file, line := s.where()
+		cp := Checkpoint{Name: truncate(c.Argument(0).String(), MaxCheckName), Soft: soft, Opts: opts, File: file, Line: line}
+		res, err := s.env.Run.Checkpoint(s.ctx, cp)
+		if err != nil {
+			if ce, ok := errors.AsType[*CheckpointError](err); ok && ce.File == "" {
+				ce.File, ce.Line = file, line
+			}
+			s.throw(err)
+		}
+		return s.fromJSON(nullIfEmpty(res))
+	}
+}
+
+func (s *session) assert(c goja.FunctionCall) goja.Value {
+	if c.Argument(1).ToBoolean() {
+		return goja.Undefined()
+	}
+	data, err := s.toJSON(c.Argument(2))
+	if err != nil || len(data) > 4096 || string(data) == "null" {
+		data = nil
+	}
+	file, line := s.where()
+	s.throw(&CheckpointError{Name: truncate(c.Argument(0).String(), MaxCheckName), Kind: FailAssert, Observed: data, File: file, Line: line})
+	return goja.Undefined()
 }
 
 func (s *session) logFn(level string) func(goja.FunctionCall) goja.Value {

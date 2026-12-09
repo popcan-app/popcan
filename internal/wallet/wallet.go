@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -148,6 +149,7 @@ type WalletItem struct {
 	ActionRef  string            `json:"actionRef,omitempty"`
 	Actions    []string          `json:"actions"`
 	ActionRefs map[string]string `json:"actionRefs"`
+	Failing    []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
 	Package    string            `json:"package,omitempty"`
 	SourceRef  string            `json:"sourceRef,omitempty"`
 	HasSecret  bool              `json:"hasSecret"`
@@ -215,6 +217,39 @@ type Service struct {
 	launcher Launcher
 	secrets  secrets.Store
 	started  map[string]int64
+	health   func(ctx context.Context, refs []string) map[string]bool
+}
+
+func (s *Service) SetHealth(h func(ctx context.Context, refs []string) map[string]bool) {
+	s.mu.Lock()
+	s.health = h
+	s.mu.Unlock()
+}
+
+func (s *Service) markFailing(ctx context.Context, items []WalletItem) {
+	s.mu.RLock()
+	h := s.health
+	s.mu.RUnlock()
+	if h == nil {
+		return
+	}
+	var refs []string
+	for _, it := range items {
+		for _, ref := range it.ActionRefs {
+			refs = append(refs, ref)
+		}
+	}
+	if len(refs) == 0 {
+		return
+	}
+	failing := h(ctx, refs)
+	for i := range items {
+		for _, name := range slices.Sorted(maps.Keys(items[i].ActionRefs)) {
+			if failing[items[i].ActionRefs[name]] {
+				items[i].Failing = append(items[i].Failing, name)
+			}
+		}
+	}
 }
 
 func New(st *store.Store, now func() time.Time) *Service {
@@ -524,7 +559,9 @@ func (s *Service) Get(ctx context.Context, id string) (WalletItem, error) {
 	if err != nil {
 		return WalletItem{}, err
 	}
-	return toItem(r), nil
+	items := []WalletItem{toItem(r)}
+	s.markFailing(ctx, items)
+	return items[0], nil
 }
 
 func (s *Service) Update(ctx context.Context, id string, in WalletInput, by WalletActor) (WalletItem, error) {
@@ -666,6 +703,7 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 	for _, r := range rows {
 		res.Items = append(res.Items, toItem(r))
 	}
+	s.markFailing(ctx, res.Items)
 	return res, nil
 }
 

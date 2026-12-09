@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ func Run(t *testing.T, factory func(t *testing.T) scripthost.Engine) {
 		"HostErrors":               testHostErrors,
 		"JSFunctions":              testJSFunctions,
 		"Checks":                   testChecks,
+		"Run":                      testRun,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, factory(t)) })
 	}
@@ -378,6 +380,7 @@ export const go = fn({ why: "Go" }, (p: { n: number }) => {
   return 1
 })`,
 		"lib/nav.ts":      "export function open() { checkpoint(`dyn`, cfg) }\ndeclare const cfg: any",
+		"lib/imp.ts":      `import { checkpoint as cp, assert as ok } from "popcan"; export function x() { cp("imp", { app: "a" }); cp.soft("s", { app: "b" }); ok("a2", 1 > 0) }`,
 		"index.test.ts":   `test("t", () => { assert("ignored", true) })`,
 		"fixtures/a.json": `{"checkpoint": 1}`,
 	}
@@ -389,6 +392,9 @@ export const go = fn({ why: "Go" }, (p: { n: number }) => {
 		{File: "index.ts", Kind: scripthost.CheckHard, Name: "promos", Args: map[string]string{"ui": `{ text: "Promos" }`, "flow": `{ path: "/v2/promos", status: 200 }`, "timeoutMs": "8e3"}},
 		{File: "index.ts", Kind: scripthost.CheckSoft, Name: "banner", Args: map[string]string{"ui": `{ id: "b", gone: true }`}},
 		{File: "index.ts", Kind: scripthost.CheckAssert, Name: "sane", Args: map[string]string{"cond": "p.n > 0 && p.n < 10"}},
+		{File: "lib/imp.ts", Kind: scripthost.CheckHard, Name: "imp", Args: map[string]string{"app": `"a"`}},
+		{File: "lib/imp.ts", Kind: scripthost.CheckSoft, Name: "s", Args: map[string]string{"app": `"b"`}},
+		{File: "lib/imp.ts", Kind: scripthost.CheckAssert, Name: "a2", Args: map[string]string{"cond": "1 > 0"}},
 		{File: "lib/nav.ts", Kind: scripthost.CheckHard, Name: "`dyn`", Args: map[string]string{"*": "cfg"}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -396,5 +402,119 @@ export const go = fn({ why: "Go" }, (p: { n: number }) => {
 	}
 	if _, err := h.Checks(context.Background(), scripthost.Files{"index.ts": "export const x = ("}); err == nil {
 		t.Fatal("a file that does not compile has no checks")
+	}
+}
+
+const runSkill = `import { fn, step as stepOf, checkpoint as cp } from "popcan"
+export const flow = fn({ why: "Steps" }, (p: { skip?: boolean }) => {
+  const a = step("one", () => 1)
+  const b = step("two", () => {
+    cp("seen", { ui: { text: "Promos" } })
+    return a + 1
+  })
+  stepOf("label only")
+  return step("three", () => {
+    assert("positive", b > 5, { b })
+    return b
+  })
+})
+export const hard = fn({ why: "Fails" }, () => step("one", () => {
+  checkpoint.soft("maybe", { ui: { text: "x" } })
+  return checkpoint("gone", { flow: { path: "/x" } })
+}))
+export const later = fn({ why: "Async" }, async () => await step("wait", async () => 5))
+`
+
+type runLog struct {
+	begins []string
+	ends   []string
+	checks []scripthost.Checkpoint
+	skip   map[string]string
+	fail   error
+}
+
+func (l *runLog) run() *scripthost.Run {
+	return &scripthost.Run{
+		Checkpoint: func(_ context.Context, c scripthost.Checkpoint) (json.RawMessage, error) {
+			l.checks = append(l.checks, c)
+			if c.Name == "gone" {
+				return nil, l.fail
+			}
+			return json.RawMessage(`{"node":{"text":"Promos"}}`), nil
+		},
+		Begin: func(_ context.Context, name string) (json.RawMessage, bool, error) {
+			l.begins = append(l.begins, name)
+			if r, ok := l.skip[name]; ok {
+				return json.RawMessage(r), true, nil
+			}
+			return nil, false, nil
+		},
+		End: func(_ context.Context, name string, result json.RawMessage, failed bool) {
+			l.ends = append(l.ends, name+"="+string(result)+"/"+strconv.FormatBool(failed))
+		},
+	}
+}
+
+func lineOf(src, needle string) int {
+	before, _, _ := strings.Cut(src, needle)
+	return strings.Count(before, "\n") + 1
+}
+
+func testRun(t *testing.T, h scripthost.Engine) {
+	src := scripthost.Files{"index.ts": runSkill}
+	call := func(fn string, l *runLog) (string, error) {
+		var labels []string
+		env := scripthost.Env{Run: l.run(), Step: func(s string) { labels = append(labels, s) }}
+		out, err := h.Call(t.Context(), src, "index.ts", fn, nil, false, env)
+		if len(labels) == 0 && err == nil {
+			t.Errorf("%s: no step labels", fn)
+		}
+		return string(out), err
+	}
+
+	l := &runLog{}
+	_, err := call("flow", l)
+	ce, ok := errors.AsType[*scripthost.CheckpointError](err)
+	if !ok || !errors.Is(err, scripthost.ErrCheckpoint) || !errors.Is(err, scripthost.ErrScript) {
+		t.Fatalf("a failed assert: %v", err)
+	}
+	if ce.Kind != scripthost.FailAssert || ce.Name != "positive" || ce.File != "index.ts" || ce.Line != lineOf(runSkill, "assert(") || string(ce.Observed) != `{"b":2}` {
+		t.Fatalf("assert error %+v", ce)
+	}
+	if strings.Join(l.begins, ",") != "one,two,three" || strings.Join(l.ends, ",") != "one=1/false,two=2/false,three=/true" {
+		t.Fatalf("steps %v %v", l.begins, l.ends)
+	}
+	if len(l.checks) != 1 || l.checks[0].Name != "seen" || l.checks[0].File != "index.ts" || l.checks[0].Line != lineOf(runSkill, "cp(\"seen\"") || string(l.checks[0].Opts) != `{"ui":{"text":"Promos"}}` {
+		t.Fatalf("checkpoint %+v", l.checks)
+	}
+
+	l = &runLog{skip: map[string]string{"one": "41"}}
+	if _, err := call("flow", l); err != nil {
+		t.Fatalf("a replayed step: %v", err)
+	}
+	if strings.Join(l.ends, ",") != "two=42/false,three=42/false" {
+		t.Fatalf("a skipped step ran: %v", l.ends)
+	}
+
+	want := &scripthost.CheckpointError{Name: "gone", Kind: scripthost.FailFlow, Ms: 8000}
+	l = &runLog{fail: want}
+	_, err = call("hard", l)
+	if got, ok := errors.AsType[*scripthost.CheckpointError](err); !ok || got.Kind != scripthost.FailFlow || got.Line != lineOf(runSkill, "return checkpoint(") || got.File != "index.ts" {
+		t.Fatalf("a checkpoint error from the run: %v %+v", err, got)
+	}
+	if len(l.checks) != 2 || !l.checks[0].Soft || l.checks[1].Soft || strings.Join(l.ends, ",") != "one=/true" {
+		t.Fatalf("soft %+v ends %v", l.checks, l.ends)
+	}
+
+	l = &runLog{}
+	if out, err := call("later", l); err != nil || out != "5" || strings.Join(l.ends, ",") != "wait=5/false" {
+		t.Fatalf("an async step: %s %v %v", out, err, l.ends)
+	}
+
+	if _, err := h.Call(t.Context(), src, "index.ts", "hard", nil, false, scripthost.Env{}); !errors.Is(err, scripthost.ErrScript) {
+		t.Fatalf("a checkpoint without a run: %v", err)
+	}
+	if _, err := h.Describe(t.Context(), scripthost.Files{"index.ts": "checkpoint(\"x\", {})\nexport const meta = {}"}, "index.ts", scripthost.Env{Run: l.run()}); !errors.Is(err, scripthost.ErrDescribe) {
+		t.Fatalf("a checkpoint while describing: %v", err)
 	}
 }

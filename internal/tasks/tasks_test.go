@@ -129,6 +129,18 @@ func TestScheduler(t *testing.T) {
 	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != runs.StatusFailed {
 		t.Fatal(got.LastStatus)
 	}
+	svc.Repairing(ctx, task.ID, got.LastRunID)
+	c.t = c.t.Add(24 * time.Hour)
+	if n := svc.Tick(ctx); n != 1 || len(fr.got) != 1 {
+		t.Fatal("a task awaiting repair launched", n, len(fr.got))
+	}
+	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != tasks.StatusRepairing {
+		t.Fatal(got.LastStatus)
+	}
+	svc.Repaired(ctx, task.ID, got.LastRunID, "run_resumed", runs.StatusDone)
+	if got, _ := svc.Get(ctx, task.ID); got.LastStatus != runs.StatusDone || got.LastRunID != "run_resumed" {
+		t.Fatalf("%+v", got)
+	}
 
 	off, _ := svc.SetEnabled(ctx, owner, task.ID, false)
 	if off.Enabled || off.NextAt != 0 {

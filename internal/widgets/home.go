@@ -50,6 +50,32 @@ func (s *Service) Home() home.WidgetSource {
 				out = append(out, hw)
 			}
 		}
+		s.markFailing(ctx, out)
 		return out, nil
 	}}
+}
+
+func (s *Service) markFailing(ctx context.Context, ws []home.HomeWidget) {
+	if s.health == nil {
+		return
+	}
+	var refs []string
+	for _, w := range ws {
+		if w.Body.Run != "" {
+			refs = append(refs, w.Body.Run)
+		}
+		for _, sc := range w.Body.Shortcuts {
+			refs = append(refs, sc.Run)
+		}
+	}
+	failing := s.health(ctx, refs)
+	if len(failing) == 0 {
+		return
+	}
+	for i := range ws {
+		ws[i].Body.RunFailing = failing[ws[i].Body.Run]
+		for j := range ws[i].Body.Shortcuts {
+			ws[i].Body.Shortcuts[j].Failing = failing[ws[i].Body.Shortcuts[j].Run]
+		}
+	}
 }

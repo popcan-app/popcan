@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -616,11 +617,7 @@ func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, e
 	return r, nil
 }
 
-func testModules(files scripthost.Files) map[string]scripthost.Module {
-	fx := fixtureHTTP{responses: map[string]fetch.Response{}}
-	if raw, ok := files["fixtures/http.json"]; ok {
-		_ = json.Unmarshal([]byte(raw), &fx.responses)
-	}
+func testDevices(files scripthost.Files) *fake.Devices {
 	devs := fake.New()
 	if raw, ok := files["fixtures/ui.json"]; ok {
 		var tree agenttools.UINode
@@ -628,6 +625,24 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 			devs.SetTree("pixel-1", tree)
 		}
 	}
+	return devs
+}
+
+func testRun(files scripthost.Files) *scripthost.Run {
+	st := &runState{check: checker{
+		devices: testDevices(files), web: fake.WebContent{}, appdata: agenttools.AppDataOr(nil), codes: testCodes(files), granted: []string{"*"},
+		slug: "test", device: "pixel-1", tick: 10 * time.Millisecond,
+		flows: trafficSource{ring: testRing(files), work: testWork, mark: func() uint64 { return 0 }},
+	}}
+	return &scripthost.Run{Checkpoint: st.checkpoint}
+}
+
+func testModules(files scripthost.Files) map[string]scripthost.Module {
+	fx := fixtureHTTP{responses: map[string]fetch.Response{}}
+	if raw, ok := files["fixtures/http.json"]; ok {
+		_ = json.Unmarshal([]byte(raw), &fx.responses)
+	}
+	devs := testDevices(files)
 	var mu sync.Mutex
 	kv := map[string]json.RawMessage{}
 	ws := map[string]any{}

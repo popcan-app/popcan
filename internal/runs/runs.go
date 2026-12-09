@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 var (
@@ -33,13 +34,14 @@ const (
 	StatusCancelled = "cancelled"
 	StatusTimedOut  = "queued-timeout"
 
-	MaxSteps       = 200
-	MaxLogs        = 200
-	MaxResultBytes = 64 << 10
-	MaxParamsBytes = 64 << 10
-	DefaultWorkers = 4
-	DefaultQueue   = 64
-	DefaultKeep    = 2000
+	MaxSteps        = 200
+	MaxLogs         = 200
+	MaxResultBytes  = 64 << 10
+	MaxParamsBytes  = 64 << 10
+	DefaultWorkers  = 4
+	DefaultQueue    = 64
+	DefaultKeep     = 2000
+	maxFailureBytes = 16 << 10
 )
 
 type RunStep struct {
@@ -65,6 +67,8 @@ type SkillRun struct {
 	Result     json.RawMessage   `json:"result,omitempty"`
 	Params     json.RawMessage   `json:"-"`
 	Error      string            `json:"error,omitempty"`
+	Failure    *skills.Failure   `json:"failure,omitempty" doc:"Which checkpoint or check broke, where and what was expected"`
+	ResumeOf   string            `json:"resumeOf,omitempty" doc:"The failed run this one resumed"`
 	QueuedAt   int64             `json:"queuedAt"`
 	StartedAt  int64             `json:"startedAt,omitempty"`
 	FinishedAt int64             `json:"finishedAt,omitempty"`
@@ -78,6 +82,9 @@ type Request struct {
 	TaskID      string
 	Device      string
 	Display     int
+	Resume      *skills.Resume
+	ResumeOf    string
+	Work        *work.Work
 }
 
 type Caller interface {
@@ -117,18 +124,19 @@ func (l *live) snapshot() SkillRun {
 }
 
 type Service struct {
-	q        *db.Queries
-	skills   Caller
-	now      func() time.Time
-	cfg      Config
-	mu       sync.Mutex
-	live     map[string]*live
-	order    []string
-	queue    chan *live
-	finished []func(SkillRun)
-	base     context.Context
-	stop     context.CancelFunc
-	wg       sync.WaitGroup
+	q         *db.Queries
+	skills    Caller
+	now       func() time.Time
+	cfg       Config
+	mu        sync.Mutex
+	live      map[string]*live
+	order     []string
+	queue     chan *live
+	finished  []func(SkillRun)
+	finishing map[string]*live
+	base      context.Context
+	stop      context.CancelFunc
+	wg        sync.WaitGroup
 }
 
 func New(q *db.Queries, sk Caller, now func() time.Time, cfg Config) *Service {
@@ -141,7 +149,7 @@ func New(q *db.Queries, sk Caller, now func() time.Time, cfg Config) *Service {
 	if cfg.Keep <= 0 {
 		cfg.Keep = DefaultKeep
 	}
-	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, queue: make(chan *live, cfg.Queue+cfg.Workers)}
+	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, finishing: map[string]*live{}, queue: make(chan *live, cfg.Queue+cfg.Workers)}
 }
 
 func (s *Service) OnFinish(f func(SkillRun)) {
@@ -192,7 +200,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
 		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
-		QueuedAt: s.now().Unix(),
+		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf,
 	}}
 	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
 		l.run.Params = req.Params
@@ -249,11 +257,17 @@ func (s *Service) admit(l *live) {
 
 func (s *Service) execute(l *live) {
 	l.mu.Lock()
-	ctx, cancel, release := l.ctx, l.cancel, l.release
+	ctx, cancel := l.ctx, l.cancel
 	l.mu.Unlock()
-	if release != nil {
-		defer release()
-	}
+	defer func() {
+		l.mu.Lock()
+		release := l.release
+		l.release = nil
+		l.mu.Unlock()
+		if release != nil {
+			release()
+		}
+	}()
 	l.mu.Lock()
 	cancelled := l.run.Status == StatusCancelled
 	if !cancelled {
@@ -269,6 +283,12 @@ func (s *Service) execute(l *live) {
 			RunID:   l.run.ID,
 			Device:  l.req.Device,
 			Display: l.req.Display,
+			Resume:  l.req.Resume,
+			Failed: func(f skills.Failure) {
+				l.mu.Lock()
+				l.run.Failure = &f
+				l.mu.Unlock()
+			},
 			Step: func(label string) {
 				l.mu.Lock()
 				if len(l.run.Steps) < MaxSteps {
@@ -293,6 +313,9 @@ func (s *Service) execute(l *live) {
 		case err != nil:
 			l.run.Status = StatusFailed
 			l.run.Error = textcap.Clean(err.Error(), 2000)
+			if l.run.Failure != nil {
+				l.run.Failure.Run = l.run.ID
+			}
 		default:
 			l.run.Status = StatusDone
 			if len(res) > MaxResultBytes {
@@ -313,11 +336,15 @@ func (s *Service) finish(l *live) {
 	delete(s.live, final.ID)
 	s.order = slices.DeleteFunc(s.order, func(id string) bool { return id == final.ID })
 	hooks := slices.Clone(s.finished)
+	s.finishing[final.ID] = l
 	s.mu.Unlock()
 	close(l.done)
 	for _, f := range hooks {
 		f(final)
 	}
+	s.mu.Lock()
+	delete(s.finishing, final.ID)
+	s.mu.Unlock()
 }
 
 func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out json.RawMessage, err error) {
@@ -332,11 +359,17 @@ func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out js
 func (s *Service) persist(ctx context.Context, r SkillRun) {
 	steps, _ := json.Marshal(r.Steps)
 	logs, _ := json.Marshal(r.Logs)
+	failure := ""
+	if r.Failure != nil {
+		if b, err := json.Marshal(r.Failure); err == nil && len(b) <= maxFailureBytes {
+			failure = string(b)
+		}
+	}
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
 		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
-		Params: string(r.Params),
+		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf,
 	})
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
@@ -403,7 +436,13 @@ func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
 		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID,
+		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf,
+	}
+	if r.Failure != "" {
+		var f skills.Failure
+		if json.Unmarshal([]byte(r.Failure), &f) == nil {
+			out.Failure = &f
+		}
 	}
 	_ = json.Unmarshal([]byte(r.Steps), &out.Steps)
 	_ = json.Unmarshal([]byte(r.Logs), &out.Logs)
@@ -505,4 +544,45 @@ func (s *Service) Active() (running, queued []SkillRun) {
 	}
 	slices.SortStableFunc(running, func(a, b SkillRun) int { return strings.Compare(a.ID, b.ID) })
 	return running, queued
+}
+
+// TakeLease hands a finishing run's lease to the caller instead of releasing it.
+// It only works from an OnFinish callback; the caller must call the returned func.
+func (s *Service) TakeLease(id string) (func(), bool) {
+	s.mu.Lock()
+	l, ok := s.finishing[id]
+	s.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.release == nil {
+		return nil, false
+	}
+	r := l.release
+	l.release = nil
+	return r, true
+}
+
+type Health struct {
+	Status     string `json:"status" enum:"done,failed,cancelled,queued-timeout"`
+	FinishedAt int64  `json:"finishedAt"`
+	Error      string `json:"error,omitempty"`
+}
+
+// Health is the outcome of the last finished run of each ref.
+func (s *Service) Health(ctx context.Context, refs []string) map[string]Health {
+	out := map[string]Health{}
+	if len(refs) == 0 {
+		return out
+	}
+	rows, err := s.q.LastRunsByRef(ctx, refs)
+	if err != nil {
+		return out
+	}
+	for _, r := range rows {
+		out[r.Ref] = Health{Status: r.Status, FinishedAt: r.FinishedAt, Error: textcap.Line(r.Error, 200)}
+	}
+	return out
 }

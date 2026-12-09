@@ -9,7 +9,7 @@
 
 ## Modules
 
-- `import … from "popcan"` (and `"popcan/test"`) is the host module: `fn`, `s`, `log`, `warn`, `step`, `test`, `expect`, plus one object per host module the caller passes in `Env.Modules` (`http`, `image`, `devices`, `db`, `kv`, `widgets`, `notify`, …).
+- `import … from "popcan"` (and `"popcan/test"`) is the host module: `fn`, `s`, `log`, `warn`, `step`, `checkpoint`, `assert`, `test`, `expect`, plus one object per host module the caller passes in `Env.Modules` (`http`, `image`, `devices`, `db`, `kv`, `widgets`, `notify`, …).
 - Relative imports (`./lib/x`, `../x`) resolve inside the given file set: `x`, `x.ts`, `x.js`, `x/index.ts`, `x.json`. Bare imports other than `popcan` fail with `ErrNotFound`; absolute paths, `..` escapes, dot segments, backslashes and NUL fail with `ErrBadPath`. Import cycles follow CommonJS semantics.
 
 ## The skill shape
@@ -33,3 +33,7 @@ A host `Func` may instead carry `JS`, a trusted function expression bound to its
 `Checks(ctx, files)` lists the `checkpoint(…)`, `checkpoint.soft(…)` and `assert(…)` calls of every `.ts` and `.js` file but tests, from the AST of the esbuild output (goja's parser, walked by reflection, at most 500,000 nodes and 2,000 checks): file, kind, name (the first argument's string, else its source) and arguments as whitespace-collapsed source, per option key of a checkpoint (`*` for anything but an object literal) and `cond` for an assert. `internal/skills` compares them before an agent's change applies on its own. A file that does not compile is an error. The worker runs it in its own process like `Describe`.
 
 `Validate(schema, value, max)` checks a JSON value against the JSON Schema subset `s.*` produces (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, `minLength`, `maxLength`, `minimum`, `maximum`, `maxItems`), with depth and size caps; error messages never contain input keys or values.
+
+## Checkpoints and steps (`Env.Run`)
+
+`checkpoint(name, opts)`, `checkpoint.soft(name, opts)`, `assert(name, cond, data?)` and `step(name, fn)` are globals as well as exports. A checkpoint asks `Run.Checkpoint` with its name, options and the script's file and line (from goja's stack and esbuild's inline sourcemaps); the caller evaluates the conditions and returns the result or a `*CheckpointError` (kind, expected, observed, hint, ms, file, line). Without `Env.Run` a checkpoint is `ErrScript`; while describing it is `ErrDescribe`. A false `assert` throws a `CheckpointError` of kind `assert` without asking the caller. A top-level `step(name, fn)` asks `Run.Begin` first, which may return a recorded result to skip `fn`, and reports `Run.End` with the JSON result (none when it threw or it is larger than the value limit); a body that returns a promise ends when it settles. Nested steps and `step(label)` only label. `Checks` reads the checkpoints and asserts from the AST, including the `(0, x.checkpoint)(...)` form esbuild writes for imported names.

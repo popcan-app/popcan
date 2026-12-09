@@ -241,18 +241,22 @@ type appLeases struct {
 }
 
 func (a appLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
-	wk, err := a.w.Begin(work.KindRun, "owner", label, 0)
-	if err != nil {
-		return nil, "", nil, err
+	wk, release := req.Work, func() {}
+	if wk == nil {
+		var err error
+		if wk, err = a.w.Begin(work.KindRun, "owner", label, 0); err != nil {
+			return nil, "", nil, err
+		}
+		release = func() { a.w.End(wk) }
 	}
 	if err := a.w.Acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: []string{"p.shared"}}}}, a.wait); err != nil {
-		a.w.End(wk)
+		release()
 		if _, ok := errors.AsType[*work.Queued](err); ok {
 			return nil, "", nil, runs.ErrQueueWait
 		}
 		return nil, "", nil, err
 	}
-	return work.With(ctx, wk), wk.ID, func() { a.w.End(wk) }, nil
+	return work.With(ctx, wk), wk.ID, release, nil
 }
 
 type orderSkills struct {
@@ -326,5 +330,73 @@ func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
 				t.Fatalf("works left: %+v", ws.List())
 			}
 		})
+	}
+}
+
+type brokenSkills struct{}
+
+func (brokenSkills) Call(_ context.Context, _ skills.Caller, ref string, _ json.RawMessage, h skills.Hooks) (json.RawMessage, error) {
+	if strings.HasSuffix(ref, "#ok") {
+		return json.RawMessage(`1`), nil
+	}
+	h.Failed(skills.Failure{Ref: ref, Checkpoint: "promos", Kind: scripthost.FailUI})
+	return nil, &scripthost.CheckpointError{Name: "promos", Kind: scripthost.FailUI}
+}
+
+func TestFailureLeaseAndHealth(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent("d", []int{0})
+	ws := work.New(work.Options{Slots: m})
+	svc := runs.New(st.Q, brokenSkills{}, time.Now, runs.Config{Leases: appLeases{ws, time.Second}})
+	taken := make(chan func(), 1)
+	svc.OnFinish(func(r runs.SkillRun) {
+		if r.Status == runs.StatusFailed {
+			release, ok := svc.TakeLease(r.ID)
+			if !ok {
+				t.Error("no lease to take")
+			}
+			taken <- release
+		}
+	})
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	ctx := t.Context()
+	r, _ := svc.Submit(ctx, runs.Request{Ref: "demo#broken", Device: "d"})
+	r, _ = svc.Wait(ctx, r.ID, 5*time.Second)
+	if r.Status != runs.StatusFailed || r.Failure == nil || r.Failure.Run != r.ID || r.Failure.Checkpoint != "promos" {
+		t.Fatalf("%+v", r)
+	}
+	release := <-taken
+	if len(ws.List()) != 1 {
+		t.Fatalf("the taken lease was released: %+v", ws.List())
+	}
+	if _, ok := svc.TakeLease(r.ID); ok {
+		t.Fatal("a lease was taken after the run finished")
+	}
+	w, err := ws.Get(r.Work, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Device: "d", Work: w, ResumeOf: r.ID})
+	again, _ = svc.Wait(ctx, again.ID, 5*time.Second)
+	if again.Status != runs.StatusDone || again.Work != r.Work || again.ResumeOf != r.ID || len(ws.List()) != 1 {
+		t.Fatalf("resumed in the handed-over work: %+v %+v", again, ws.List())
+	}
+	release()
+	if len(ws.List()) != 0 {
+		t.Fatalf("works left: %+v", ws.List())
+	}
+	got, _ := svc.Get(ctx, r.ID)
+	if got.Failure == nil || got.Failure.Kind != scripthost.FailUI {
+		t.Fatalf("failure not stored: %+v", got)
+	}
+	h := svc.Health(ctx, []string{"demo#broken", "demo#ok", "demo#never"})
+	if h["demo#broken"].Status != runs.StatusFailed || h["demo#ok"].Status != runs.StatusDone || len(h) != 2 {
+		t.Fatalf("%+v", h)
 	}
 }

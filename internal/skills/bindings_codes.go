@@ -199,10 +199,14 @@ func (m *memCodes) TOTP(context.Context, CommCaller, string) (TOTPCode, error) {
 	return TOTPCode{Code: "123456", Period: 30}, nil
 }
 
-func testCodesModule(files scripthost.Files) scripthost.Module {
+func testCodes(files scripthost.Files) *memCodes {
 	m := &memCodes{}
 	if raw, ok := files["fixtures/codes.json"]; ok && json.Unmarshal([]byte(raw), &m.signals) == nil && len(m.signals) > 200 {
 		m.signals = m.signals[:200]
 	}
-	return codesModule(m, "test", []string{"*"})
+	return m
+}
+
+func testCodesModule(files scripthost.Files) scripthost.Module {
+	return codesModule(testCodes(files), "test", []string{"*"})
 }

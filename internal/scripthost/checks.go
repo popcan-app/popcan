@@ -118,17 +118,29 @@ func checksIn(name, js string) ([]Check, error) {
 
 func checkKind(callee ast.Expression) string {
 	switch c := callee.(type) {
-	case *ast.Identifier:
-		switch c.Name.String() {
-		case "checkpoint":
-			return CheckHard
-		case "assert":
-			return CheckAssert
+	case *ast.SequenceExpression:
+		if len(c.Sequence) > 0 {
+			return checkKind(c.Sequence[len(c.Sequence)-1])
 		}
+	case *ast.Identifier:
+		return checkName(c.Name.String())
 	case *ast.DotExpression:
-		if id, ok := c.Left.(*ast.Identifier); ok && id.Name.String() == "checkpoint" && c.Identifier.Name.String() == "soft" {
+		if c.Identifier.Name.String() == "soft" && checkKind(c.Left) == CheckHard {
 			return CheckSoft
 		}
+		if _, ok := c.Left.(*ast.Identifier); ok {
+			return checkName(c.Identifier.Name.String())
+		}
+	}
+	return ""
+}
+
+func checkName(n string) string {
+	switch n {
+	case "checkpoint":
+		return CheckHard
+	case "assert":
+		return CheckAssert
 	}
 	return ""
 }

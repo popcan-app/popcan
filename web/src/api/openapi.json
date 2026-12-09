@@ -1646,7 +1646,8 @@
           "source": {
             "enum": [
               "chat",
-              "task"
+              "task",
+              "repair"
             ],
             "type": "string"
           },
@@ -5139,6 +5140,30 @@
         ],
         "type": "object"
       },
+      "Drift": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "type": "object"
+      },
       "Emoji": {
         "additionalProperties": false,
         "properties": {
@@ -5414,6 +5439,72 @@
           "enabled",
           "status",
           "login"
+        ],
+        "type": "object"
+      },
+      "Failure": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint": {
+            "type": "string"
+          },
+          "contractDrift": {
+            "items": {
+              "$ref": "#/components/schemas/Drift"
+            },
+            "type": "array"
+          },
+          "expected": {},
+          "file": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error",
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nearMatches": {
+            "items": {
+              "$ref": "#/components/schemas/NearMatch"
+            },
+            "type": "array"
+          },
+          "observed": {},
+          "ref": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stepName": {
+            "type": "string"
+          },
+          "treeHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "ref",
+          "treeHash",
+          "kind"
         ],
         "type": "object"
       },
@@ -6466,6 +6557,10 @@
           "run": {
             "type": "string"
           },
+          "runFailing": {
+            "description": "The last run of the action's function failed",
+            "type": "boolean"
+          },
           "shortcuts": {
             "items": {
               "$ref": "#/components/schemas/HomeWidgetShortcut"
@@ -6546,6 +6641,10 @@
               "neutral"
             ],
             "type": "string"
+          },
+          "failing": {
+            "description": "The last run of the function failed",
+            "type": "boolean"
           },
           "icon": {
             "type": "string"
@@ -9071,6 +9170,16 @@
             },
             "type": "array"
           },
+          "repair": {
+            "description": "What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing",
+            "enum": [
+              "",
+              "off",
+              "ask",
+              "auto"
+            ],
+            "type": "string"
+          },
           "version": {
             "type": "string"
           }
@@ -9220,6 +9329,44 @@
           "since",
           "position",
           "reason"
+        ],
+        "type": "object"
+      },
+      "NearMatch": {
+        "additionalProperties": false,
+        "properties": {
+          "bounds": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "class": {
+            "type": "string"
+          },
+          "desc": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "score",
+          "bounds"
         ],
         "type": "object"
       },
@@ -10390,6 +10537,39 @@
           "ahead",
           "lastPushedAt",
           "lastError"
+        ],
+        "type": "object"
+      },
+      "Repair": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resumed": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "asked",
+              "running",
+              "fixed",
+              "unfixed",
+              "declined"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run",
+          "status"
         ],
         "type": "object"
       },
@@ -11878,6 +12058,10 @@
           "error": {
             "type": "string"
           },
+          "failure": {
+            "$ref": "#/components/schemas/Failure",
+            "description": "Which checkpoint or check broke, where and what was expected"
+          },
           "finishedAt": {
             "format": "int64",
             "type": "integer"
@@ -11902,6 +12086,10 @@
             "type": "string"
           },
           "result": {},
+          "resumeOf": {
+            "description": "The failed run this one resumed",
+            "type": "string"
+          },
           "skill": {
             "type": "string"
           },
@@ -14502,6 +14690,13 @@
           },
           "device": {
             "type": "string"
+          },
+          "failingActions": {
+            "description": "Actions whose last run failed",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "hasAction": {
             "type": "boolean"
@@ -30619,6 +30814,58 @@
           }
         ],
         "summary": "Cancel a queued or running run",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{id}/repair": {
+      "post": {
+        "operationId": "runs-repair",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repair"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.run"
+            ]
+          }
+        ],
+        "summary": "Ask the built-in agent to repair a run that failed at a checkpoint or check",
         "tags": [
           "Runs"
         ]

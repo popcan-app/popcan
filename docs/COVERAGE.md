@@ -616,6 +616,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
+| panel: Run failure, bundle and repair | /tasks | runs-get, runs-repair | planned |
 
 ## Pages/Usage
 
