@@ -112,15 +112,30 @@ func DecodeNetAvailable(b []byte) (NetAvailable, error) {
 	return w.Available, nil
 }
 
+type IsolationState struct {
+	Subnets []netip.Prefix
+	Extra   []netip.Prefix
+}
+
 func DecodeIsolationSubnets(b []byte) ([]netip.Prefix, error) {
+	st, err := DecodeIsolation(b)
+	return st.Subnets, err
+}
+
+func DecodeIsolation(b []byte) (IsolationState, error) {
 	var w struct {
-		Subnets []string `json:"subnets"`
+		Subnets      []string `json:"subnets"`
+		ExtraSubnets []string `json:"extraSubnets"`
 	}
 	if len(b) > DefaultMaxLine || json.Unmarshal(b, &w) != nil {
-		return nil, ErrProtocol
+		return IsolationState{}, ErrProtocol
 	}
+	return IsolationState{Subnets: prefixList(w.Subnets), Extra: prefixList(w.ExtraSubnets)}, nil
+}
+
+func prefixList(in []string) []netip.Prefix {
 	out := []netip.Prefix{}
-	for _, s := range w.Subnets {
+	for _, s := range in {
 		if len(out) >= MaxSubnets {
 			break
 		}
@@ -136,7 +151,7 @@ func DecodeIsolationSubnets(b []byte) ([]netip.Prefix, error) {
 	slices.SortFunc(out, func(a, b netip.Prefix) int {
 		return cmp.Or(a.Addr().Compare(b.Addr()), cmp.Compare(a.Bits(), b.Bits()))
 	})
-	return slices.Compact(out), nil
+	return slices.Compact(out)
 }
 
 func DecodeNetHelper(b []byte) (bool, error) {
@@ -150,11 +165,16 @@ func DecodeNetHelper(b []byte) (bool, error) {
 }
 
 func (c *Client) NetIsolationSubnets(ctx context.Context) ([]netip.Prefix, error) {
+	st, err := c.NetIsolation(ctx)
+	return st.Subnets, err
+}
+
+func (c *Client) NetIsolation(ctx context.Context) (IsolationState, error) {
 	var raw json.RawMessage
 	if err := c.Call(ctx, "net.isolation.state", nil, &raw); err != nil {
-		return nil, err
+		return IsolationState{}, err
 	}
-	return DecodeIsolationSubnets(raw)
+	return DecodeIsolation(raw)
 }
 
 func (c *Client) NetUIDs(ctx context.Context) ([]NetUID, error) {

@@ -144,6 +144,14 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 			out.Body.LatencyMs = d.Milliseconds()
 			return out, nil
 		})
+	api.Register(s, op("net-lan", http.MethodGet, "/lan", "The server's networks apps may not reach", "network.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body netapply.LAN }, error) {
+			v, err := a.LAN(ctx)
+			if err != nil {
+				return nil, applyErr(err)
+			}
+			return &struct{ Body netapply.LAN }{Body: v}, nil
+		})
 	api.Register(s, op("net-apply-status", http.MethodGet, "/devices/{device}/status", "Whether a device runs the current network plan", "network.read"),
 		func(ctx context.Context, in *struct {
 			Device string `path:"device" maxLength:"64"`

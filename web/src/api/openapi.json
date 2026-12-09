@@ -6665,6 +6665,44 @@
         ],
         "type": "object"
       },
+      "LAN": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "The subnets sent to devices with net.isolation.set and added to the sidecars' guard",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "container": {
+            "description": "Popcan runs in a container, so the host's own networks are not visible to detection",
+            "type": "boolean"
+          },
+          "detected": {
+            "description": "Private subnets of the server's own interfaces, container bridges and the devices' network left out",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "off",
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "detected",
+          "applied",
+          "container"
+        ],
+        "type": "object"
+      },
       "Layout": {
         "additionalProperties": false,
         "properties": {
@@ -10172,6 +10210,23 @@
           "killSwitch": {
             "type": "boolean"
           },
+          "lan": {
+            "description": "Which of the server's networks apps may not reach: auto (detected, the default when left out), off or custom",
+            "enum": [
+              "auto",
+              "off",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "lanSubnets": {
+            "description": "The subnets for lan custom",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
           "reconnect": {
             "format": "int64",
             "maximum": 300,
@@ -10200,6 +10255,23 @@
         "properties": {
           "killSwitch": {
             "type": "boolean"
+          },
+          "lan": {
+            "description": "Which of the server's networks apps may not reach: auto (detected, the default when left out), off or custom",
+            "enum": [
+              "auto",
+              "off",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "lanSubnets": {
+            "description": "The subnets for lan custom",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
           },
           "reconnect": {
             "format": "int64",
@@ -27279,6 +27351,47 @@
           }
         ],
         "summary": "Measure a VPN connection's latency",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/api/v1/network/lan": {
+      "get": {
+        "operationId": "net-lan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LAN"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "network.read"
+            ]
+          }
+        ],
+        "summary": "The server's networks apps may not reach",
         "tags": [
           "Network"
         ]

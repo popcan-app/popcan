@@ -44,6 +44,7 @@ const (
 	MaxPEM       = 16 << 10
 	MaxBlocklist = 32 << 20
 	MaxGuard     = 64
+	MaxLAN       = 32
 	MaxLocation  = 64
 	MaxWindow    = 30 * time.Minute
 

@@ -13,7 +13,9 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
    `net.isolation.state` once per connection (afterwards kept current from `net.uids` and `net.changed` events; a
    `net.uids` event that arrives while the snapshot is in flight makes the next apply load again);
 3. builds the sidecar's guard from those subnets (the devices bridge, the uplink and every management network the
-   container has, with their gateways) plus `Options.Guard` (the server's own subnet holding the egress address) and
+   container has, with their gateways, and the extra subnets it still refuses) plus `Options.Guard` (the server's own
+   subnet holding the egress address) and the LAN (`routing.Safety.LANPrefixes` over `Options.LAN`, the detected
+   subnets; DECISIONS 74) and
    refuses to push without any guard prefix or with more than `netplan.MaxGuard` (`ErrNoGuard`, code `guard`), so a
    routed app can never reach other devices or the management network through the sidecar;
 4. compiles; when the compiled plan (generation aside) equals the last one applied without error it returns without a
@@ -21,7 +23,9 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
 5. tightens the device before anything that can fail or take long (Protection first below);
 6. reads `NetState` from the sidecar and `PutNet`s the config with the next generation (past the sidecar's own; one
    retry after `ErrStale`), naming for each block list the version the sidecar already has, or none;
-7. calls the device in this order: `net.isolation.set` (feature `isolation`), `ca.add` (feature `caCerts`, only when
+7. calls the device in this order: `net.isolation.set` (feature `isolation`; with `isolationSubnets` also `subnets`,
+   the LAN, an empty list when it is off; a subnet the device held and no longer gets makes the next apply read
+   `net.isolation.state` again and push the smaller guard), `ca.add` (feature `caCerts`, only when
    the CA is needed and `ca.list` lacks its SHA-256), `net.routes.set`, the default and the apps (below), `net.dns.set` (only when the plan carries it, which needs `dnsSteering` and `available.dns`),
    `net.mitm.window` (feature `mitmWindows` only). `net.default.set` comes before `net.apps.set` when the default is
    `popcan` and after every `net.apps.set` when it is `direct`; the choices go in chunks of 500 (the device's limit), the
@@ -139,3 +143,11 @@ route test works before the device ever connected and agrees with the data plane
 
 Known limit: a degraded apply (no uid map, or a refused `PutNet`) sends the degraded or lockdown config even when the
 change only loosens an app, so routed apps that worked can be cut until the next full apply.
+
+## LAN
+
+`Applier.LAN` answers `net-lan`: the mode, the detected subnets, the applied ones and `Options.Container`. The detected
+list comes from `Options.LAN` on every apply, so a change of the owner's setting applies at once and a change of the
+host's interfaces at the next apply; `internal/app` also compares the detected list every minute and applies to every
+device when it changed. Devices without `isolationSubnets` still get the LAN in the sidecar guard, which covers routed
+apps only.

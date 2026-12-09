@@ -19,6 +19,7 @@ import {
   reconnectOptions,
   reconnectValue,
   routeLabels,
+  safetyInput,
   statusText,
   trafficShare,
   trafficTotal,
@@ -260,5 +261,27 @@ describe("importing", () => {
     expect(await readConfig(file(3, () => Promise.reject(new Error("NotReadableError")))).catch(message)).toBe(
       "The file can't be read",
     )
+  })
+})
+
+describe("safetyInput", () => {
+  test("always carries the LAN choice, so a save never resets it", () => {
+    expect(safetyInput({ killSwitch: true, vpnDns: true, reconnect: 10, version: 3 })).toEqual({
+      killSwitch: true,
+      vpnDns: true,
+      reconnect: 10,
+      version: 3,
+      lan: "auto",
+      lanSubnets: [],
+    })
+    const custom = {
+      killSwitch: false,
+      vpnDns: true,
+      reconnect: 30,
+      version: 4,
+      lan: "custom",
+      lanSubnets: ["10.0.0.0/8"],
+    }
+    expect(safetyInput({ ...custom, lan: "custom" })).toEqual({ ...custom, lan: "custom" })
   })
 })

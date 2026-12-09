@@ -76,6 +76,8 @@ type Options struct {
 	Pool       exits.Pool
 	Egress     func(ctx context.Context) (netip.Addr, error)
 	Guard      func(ctx context.Context) []netip.Prefix
+	LAN        func(ctx context.Context) []netip.Prefix
+	Container  bool
 	Location   func(ctx context.Context) string
 	Blocklists Blocklists
 	APIPort    int
@@ -100,6 +102,7 @@ type device struct {
 	uids      []netplan.UID
 	uidSeq    uint64
 	subnets   []netip.Prefix
+	extra     []netip.Prefix
 	available deviceapi.NetAvailable
 	guarded   bool
 	stop      context.CancelFunc
@@ -223,7 +226,7 @@ func toUIDs(in []deviceapi.NetUID) []netplan.UID {
 func (a *Applier) load(ctx context.Context, id string, features []string, d *device) error {
 	var uids []deviceapi.NetUID
 	var av deviceapi.NetAvailable
-	subnets := []netip.Prefix{}
+	var iso deviceapi.IsolationState
 	d.dmu.Lock()
 	seq := d.uidSeq
 	d.dmu.Unlock()
@@ -238,7 +241,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 			return err
 		}
 		if has(features, "isolation") {
-			subnets, err = c.NetIsolationSubnets(ctx)
+			iso, err = c.NetIsolation(ctx)
 		}
 		return err
 	})
@@ -251,7 +254,10 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 		return err
 	}
 	d.dmu.Lock()
-	d.uids, d.available, d.subnets, d.guarded = toUIDs(uids), av, subnets, true
+	if iso.Subnets == nil {
+		iso.Subnets = []netip.Prefix{}
+	}
+	d.uids, d.available, d.subnets, d.extra, d.guarded = toUIDs(uids), av, iso.Subnets, iso.Extra, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
 	return nil
@@ -321,10 +327,14 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 			in.Policies, in.Windows, soft = nil, nil, cmp.Or(soft, err)
 		}
 	}
-	var server []netip.Prefix
+	var server, detected []netip.Prefix
 	if a.o.Guard != nil {
 		server = a.o.Guard(ctx)
 	}
+	if a.o.LAN != nil {
+		detected = a.o.LAN(ctx)
+	}
+	in.LAN = in.Safety.LANPrefixes(detected)
 	if a.o.Location != nil {
 		if l := a.o.Location(ctx); l != "" {
 			in.Location = l
@@ -336,7 +346,7 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 		}
 	}
 	d.dmu.Lock()
-	in.Guard = append(slices.Clone(server), d.subnets...)
+	in.Guard = append(append(slices.Clone(server), d.subnets...), in.LAN...)
 	complete := d.guarded || !has(features, "isolation")
 	in.Features = netplan.Features{DNSSteering: has(features, "dnsSteering"), Windows: has(features, "mitmWindows"), KernelDNS: d.available.DNS, PendingChoices: has(features, "pendingChoices")}
 	d.dmu.Unlock()
@@ -384,9 +394,10 @@ func fingerprint(p netplan.Plan) string {
 		Stored    bool
 		DNS       *deviceapi.NetDNS
 		Isolation []int
+		LAN       []string
 		CA        []byte
 		Windows   []string
-	}{s, p.Routes, p.Mitm, p.Default, p.Apps, p.Pending, p.Stored, p.DNS, p.Isolation, p.CAPEM, windows})
+	}{s, p.Routes, p.Mitm, p.Default, p.Apps, p.Pending, p.Stored, p.DNS, p.Isolation, p.LAN, p.CAPEM, windows})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
@@ -450,6 +461,23 @@ func ErrorCode(err error) string {
 	return "internal"
 }
 
+func (d *device) extraSent(lan []string) bool {
+	d.dmu.Lock()
+	defer d.dmu.Unlock()
+	sent := make([]netip.Prefix, 0, len(lan))
+	for _, v := range lan {
+		if p, err := netip.ParsePrefix(v); err == nil {
+			sent = append(sent, p)
+		}
+	}
+	dropped := slices.ContainsFunc(d.extra, func(p netip.Prefix) bool { return !slices.Contains(sent, p) })
+	d.extra = sent
+	if dropped {
+		d.loaded = false
+	}
+	return dropped
+}
+
 func (d *device) listenerDown() error {
 	d.dmu.Lock()
 	defer d.dmu.Unlock()
@@ -486,8 +514,15 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 	defer cancel()
 	return a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
 		if has(features, "isolation") {
-			if _, err := c.IsolationSet(ctx, plan.Isolation, nil); err != nil {
+			var lan []string
+			if has(features, "isolationSubnets") {
+				lan = plan.LAN
+			}
+			if _, err := c.IsolationSet(ctx, plan.Isolation, lan); err != nil {
 				return step("net.isolation.set", err)
+			}
+			if lan != nil && d.extraSent(lan) {
+				defer a.Kick(id)
 			}
 		}
 		if len(plan.CAPEM) > 0 && has(features, "caCerts") {
@@ -636,6 +671,33 @@ func (a *Applier) Health() []exits.Health {
 		return []exits.Health{}
 	}
 	return a.o.Pool.Health()
+}
+
+type LAN struct {
+	Mode      string   `json:"mode" enum:"auto,off,custom"`
+	Detected  []string `json:"detected" doc:"Private subnets of the server's own interfaces, container bridges and the devices' network left out"`
+	Applied   []string `json:"applied" doc:"The subnets sent to devices with net.isolation.set and added to the sidecars' guard"`
+	Container bool     `json:"container" doc:"Popcan runs in a container, so the host's own networks are not visible to detection"`
+}
+
+func (a *Applier) LAN(ctx context.Context) (LAN, error) {
+	s, err := a.o.Network.Safety(ctx)
+	if err != nil {
+		return LAN{}, err
+	}
+	detected := []netip.Prefix{}
+	if a.o.LAN != nil {
+		detected = a.o.LAN(ctx)
+	}
+	return LAN{Mode: s.LANMode(), Detected: prefixStrings(detected), Applied: prefixStrings(s.LANPrefixes(detected)), Container: a.o.Container}, nil
+}
+
+func prefixStrings(in []netip.Prefix) []string {
+	out := make([]string, 0, len(in))
+	for _, p := range in {
+		out = append(out, p.String())
+	}
+	return out
 }
 
 func (a *Applier) Probe(ctx context.Context, exit string) (time.Duration, error) {

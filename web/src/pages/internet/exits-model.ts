@@ -191,8 +191,15 @@ export function reconnectValue(label: string, list: readonly number[] = RECONNEC
   return list.find((s) => reconnectLabel(s) === label)
 }
 
-export function safetyInput({ killSwitch, reconnect, version, vpnDns }: SafetyView): Required<SafetyInput> {
-  return { killSwitch, reconnect, version, vpnDns }
+export function safetyInput({
+  killSwitch,
+  reconnect,
+  version,
+  vpnDns,
+  lan,
+  lanSubnets,
+}: SafetyView): Required<SafetyInput> {
+  return { killSwitch, reconnect, version, vpnDns, lan: lan ?? "auto", lanSubnets: lanSubnets ?? [] }
 }
 
 export function connectedCount(exits: readonly Pick<ExitView, "state" | "enabled" | "error">[]): number {

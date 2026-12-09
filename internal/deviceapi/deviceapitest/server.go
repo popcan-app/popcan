@@ -14,6 +14,7 @@ import (
 	"io"
 	"maps"
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ type State struct {
 	SocketUID     *uint32
 	Ready         *bool
 	Isolated      []int
+	ExtraSubnets  []string
 	Net           deviceapi.NetState
 	NetUIDs       []deviceapi.NetUID
 	NetSystem     []string
@@ -759,15 +761,33 @@ func (s *Server) builtin() {
 	}
 	s.handlers["net.isolation.set"] = func(c *Call) (any, error) {
 		var p struct {
-			Ports []int `json:"ports"`
+			Ports   []int     `json:"ports"`
+			Subnets *[]string `json:"subnets"`
 		}
 		if err := decode(c, &p); err != nil || len(p.Ports) > 64 {
 			return nil, bad()
 		}
+		var extra []string
+		if p.Subnets != nil {
+			s.mu.Lock()
+			ok := slices.Contains(s.st.Features, "isolationSubnets")
+			s.mu.Unlock()
+			if len(*p.Subnets) > 32 || !ok {
+				return nil, bad()
+			}
+			for _, v := range *p.Subnets {
+				pf, err := netip.ParsePrefix(v)
+				if err != nil || pf.Addr().IsLoopback() || (pf.Addr().Is4() && pf.Bits() < 8) || (pf.Addr().Is6() && pf.Bits() < 16) {
+					return nil, bad()
+				}
+			}
+			extra = slices.Clone(*p.Subnets)
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.st.Isolated = slices.Clone(p.Ports)
-		return deviceapi.Isolation{Applied: true, Ports: append([]int{5555}, p.Ports...), ExtraPorts: p.Ports}, nil
+		s.st.ExtraSubnets = extra
+		return deviceapi.Isolation{Applied: true, Ports: append([]int{5555}, p.Ports...), ExtraPorts: p.Ports, ExtraSubnets: append([]string{}, extra...)}, nil
 	}
 	s.handlers["device.state"] = func(*Call) (any, error) {
 		s.mu.Lock()

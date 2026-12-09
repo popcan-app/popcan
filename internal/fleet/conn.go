@@ -168,7 +168,19 @@ func (c *conn) isolate(ctx context.Context, cl *deviceapi.Client) {
 	}
 	ictx, cancel := context.WithTimeout(ctx, dialWait)
 	defer cancel()
-	if _, err := cl.IsolationSet(ictx, netplan.IsolationPorts(port), nil); err != nil {
+	var keep []string
+	if cl.Hello().Has("isolationSubnets") {
+		st, err := cl.NetIsolation(ictx)
+		if err != nil {
+			c.log.Warn("device isolation unreadable", "device", c.id, "code", deviceapi.Code(err))
+			return
+		}
+		keep = make([]string, 0, len(st.Extra))
+		for _, p := range st.Extra {
+			keep = append(keep, p.String())
+		}
+	}
+	if _, err := cl.IsolationSet(ictx, netplan.IsolationPorts(port), keep); err != nil {
 		c.log.Warn("device isolation refused", "device", c.id, "code", deviceapi.Code(err))
 		return
 	}

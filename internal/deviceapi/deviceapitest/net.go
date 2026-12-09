@@ -315,7 +315,7 @@ func (s *Server) netHandlers() {
 	}
 	s.handlers["net.state"] = locked(func(*Call) (any, error) { return s.netView(), nil })
 	s.handlers["net.isolation.state"] = locked(func(*Call) (any, error) {
-		return map[string]any{"applied": true, "subnets": append([]string{}, s.st.NetSubnets...)}, nil
+		return map[string]any{"applied": true, "subnets": append(append([]string{}, s.st.NetSubnets...), s.st.ExtraSubnets...), "extraSubnets": append([]string{}, s.st.ExtraSubnets...)}, nil
 	})
 	s.handlers["net.routes.set"] = locked(s.netRoutesSet)
 	s.handlers["net.default.set"] = locked(s.netDefaultSet)

@@ -31,6 +31,7 @@ type Input struct {
 	Generation uint64
 	APIPort    int
 	Guard      []netip.Prefix
+	LAN        []netip.Prefix
 	Location   string
 	Now        time.Time
 	Features   Features
@@ -59,6 +60,7 @@ type Plan struct {
 	Stored      bool
 	DNS         *deviceapi.NetDNS
 	Isolation   []int
+	LAN         []string
 	CAPEM       []byte
 	MitmWindows []MitmWindow
 	Sidecar     Sidecar
@@ -82,7 +84,7 @@ func Compile(in Input) (Plan, error) {
 		UIDs:       sortedUIDs(in.UIDs),
 		Apps:       []AppExit{},
 		Exits:      []string{},
-		Guard:      compileGuard(in.Guard),
+		Guard:      compileGuard(append(slices.Clone(in.Guard), in.LAN...)),
 	}
 	if s.Rules.Rules == nil {
 		s.Rules.Rules = []routing.Rule{}
@@ -111,6 +113,7 @@ func Compile(in Input) (Plan, error) {
 		Default:     routing.ExitDirect,
 		Apps:        []deviceapi.NetAppChoice{},
 		Isolation:   IsolationPorts(in.APIPort),
+		LAN:         lanSubnets(in.LAN),
 		CAPEM:       s.Mitm.CertPEM,
 		MitmWindows: windows,
 		Sidecar:     s,
@@ -231,6 +234,17 @@ func pending(s *Sidecar) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+func lanSubnets(in []netip.Prefix) []string {
+	out := []string{}
+	for _, p := range compileGuard(in) {
+		if len(out) == MaxLAN {
+			break
+		}
+		out = append(out, p.String())
+	}
+	return out
 }
 
 func compileGuard(in []netip.Prefix) []netip.Prefix {

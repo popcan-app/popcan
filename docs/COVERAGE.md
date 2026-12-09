@@ -419,6 +419,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VpnConnectionCard.onEdit | /internet | net-exit-update | done |
 | control: VpnConnectionCard.onRemove | /internet | net-exit-remove | done |
 | control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import | partial |
+| panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
 
 ## Pages/News
 

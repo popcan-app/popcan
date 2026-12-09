@@ -182,6 +182,40 @@ func FuzzDecodeIsolationSubnets(f *testing.F) {
 	})
 }
 
+func TestDecodeIsolationExtra(t *testing.T) {
+	st, err := deviceapi.DecodeIsolation([]byte(`{"subnets":["172.30.0.0/16","192.168.1.0/24"],"extraSubnets":["192.168.1.7/24","x",7]}`))
+	if err == nil {
+		t.Fatal("mixed types accepted", st)
+	}
+	st, err = deviceapi.DecodeIsolation([]byte(`{"subnets":["172.30.0.0/16","192.168.1.0/24"],"extraSubnets":["192.168.1.7/24","x"]}`))
+	if err != nil || !slices.Equal(st.Extra, []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}) || len(st.Subnets) != 2 {
+		t.Fatal(st, err)
+	}
+	st, err = deviceapi.DecodeIsolation([]byte(`{"subnets":[]}`))
+	if err != nil || st.Extra == nil || len(st.Extra) != 0 {
+		t.Fatal(st, err)
+	}
+}
+
+func FuzzDecodeIsolation(f *testing.F) {
+	f.Add([]byte(`{"subnets":["172.30.0.0/16"],"extraSubnets":["192.168.1.0/24","fd00::/64"]}`))
+	f.Add([]byte(`{"extraSubnets":null}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		st, err := deviceapi.DecodeIsolation(b)
+		if err != nil {
+			return
+		}
+		if len(st.Subnets) > deviceapi.MaxSubnets || len(st.Extra) > deviceapi.MaxSubnets {
+			t.Fatal("too many")
+		}
+		for _, p := range append(st.Subnets, st.Extra...) {
+			if !p.IsValid() || p != p.Masked() {
+				t.Fatal(p)
+			}
+		}
+	})
+}
+
 func FuzzDecodeNetHelper(f *testing.F) {
 	f.Add([]byte(`{"connected":true}`))
 	f.Add([]byte(`{"connected":"yes"}`))

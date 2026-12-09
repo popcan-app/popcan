@@ -102,9 +102,11 @@ func (d *DNS) Check() error {
 }
 
 type Safety struct {
-	KillSwitch bool `json:"killSwitch"`
-	VPNDNS     bool `json:"vpnDns"`
-	Reconnect  int  `json:"reconnect" minimum:"0" maximum:"300"`
+	KillSwitch bool     `json:"killSwitch"`
+	VPNDNS     bool     `json:"vpnDns"`
+	Reconnect  int      `json:"reconnect" minimum:"0" maximum:"300"`
+	LAN        string   `json:"lan,omitempty" enum:"auto,off,custom" doc:"Which of the server's networks apps may not reach: auto (detected, the default when left out), off or custom"`
+	LANSubnets []string `json:"lanSubnets,omitempty" maxItems:"16" doc:"The subnets for lan custom"`
 }
 
 func DefaultSafety() Safety { return Safety{KillSwitch: true, VPNDNS: true, Reconnect: 10} }

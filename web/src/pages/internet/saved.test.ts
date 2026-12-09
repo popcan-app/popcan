@@ -185,28 +185,53 @@ const failure = (e: unknown) => e
 describe("two windows", () => {
   test("a stale window cannot turn the kill switch back off", async () => {
     const s = versioned<SafetyView, SafetyInput>(
-      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true },
+      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true, lan: "auto", lanSubnets: [] },
       safetyInput,
       (value, body) => ({ ...value, ...body, version: value.version }),
     )
     const [a, b] = [await s.tab(), await s.tab()]
     await a.save({ killSwitch: true })
     expect(isStale(await b.save({ reconnect: 30 }).catch(failure))).toBe(true)
-    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 10, version: 1, vpnDns: true })
+    expect(s.state.value).toEqual({
+      killSwitch: true,
+      reconnect: 10,
+      version: 1,
+      vpnDns: true,
+      lan: "auto",
+      lanSubnets: [],
+    })
     expect(b.saved.get()).toEqual({ value: s.state.value, saving: false })
     await b.save({ reconnect: 30 })
-    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 30, version: 2, vpnDns: true })
+    expect(s.state.value).toEqual({
+      killSwitch: true,
+      reconnect: 30,
+      version: 2,
+      vpnDns: true,
+      lan: "auto",
+      lanSubnets: [],
+    })
   })
 
   test("quick changes in one window are never stale to each other", async () => {
     const s = versioned<SafetyView, SafetyInput>(
-      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true },
+      { killSwitch: false, reconnect: 10, version: 0, vpnDns: true, lan: "auto", lanSubnets: [] },
       safetyInput,
       (value, body) => ({ ...value, ...body, version: value.version }),
     )
     const a = await s.tab()
-    await Promise.all([a.save({ killSwitch: true }), a.save({ reconnect: 30 }), a.save({ vpnDns: false })])
-    expect(s.state.value).toEqual({ killSwitch: true, reconnect: 30, version: 3, vpnDns: false })
+    await Promise.all([
+      a.save({ killSwitch: true }),
+      a.save({ reconnect: 30 }),
+      a.save({ vpnDns: false, lan: "auto", lanSubnets: [] }),
+    ])
+    expect(s.state.value).toEqual({
+      killSwitch: true,
+      reconnect: 30,
+      version: 3,
+      vpnDns: false,
+      lan: "auto",
+      lanSubnets: [],
+    })
   })
 
   test("a stale window cannot bring old DNS settings back", async () => {

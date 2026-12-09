@@ -1683,6 +1683,16 @@ export type JoinStartRequest = {
   token: string
 }
 
+export type LAN = {
+  /** The subnets sent to devices with net.isolation.set and added to the sidecars' guard */
+  applied: string[]
+  /** Popcan runs in a container, so the host's own networks are not visible to detection */
+  container: boolean
+  /** Private subnets of the server's own interfaces, container bridges and the devices' network left out */
+  detected: string[]
+  mode: "auto" | "off" | "custom"
+}
+
 export type Layout = {
   hidden: boolean
   position: number
@@ -2555,6 +2565,10 @@ export type RunStep = {
 
 export type SafetyInput = {
   killSwitch: boolean
+  /** Which of the server's networks apps may not reach: auto (detected, the default when left out), off or custom */
+  lan?: "auto" | "off" | "custom"
+  /** The subnets for lan custom */
+  lanSubnets?: string[]
   reconnect: number
   /** The version this change was made from; 409 stale when it moved. Left out, the change always wins */
   version?: number
@@ -2563,6 +2577,10 @@ export type SafetyInput = {
 
 export type SafetyView = {
   killSwitch: boolean
+  /** Which of the server's networks apps may not reach: auto (detected, the default when left out), off or custom */
+  lan?: "auto" | "off" | "custom"
+  /** The subnets for lan custom */
+  lanSubnets?: string[]
   reconnect: number
   version: number
   vpnDns: boolean
@@ -4590,6 +4608,11 @@ export function netExitUpdate(params: { id: string }, body: NetExitUpdateRequest
 /** VPN connections with their health */
 export function netExits(options?: RequestOptions): Promise<ExitView[]> {
   return request<ExitView[]>("GET", `/api/v1/network/exits`, undefined, undefined, options)
+}
+
+/** The server's networks apps may not reach */
+export function netLan(options?: RequestOptions): Promise<LAN> {
+  return request<LAN>("GET", `/api/v1/network/lan`, undefined, undefined, options)
 }
 
 /** DNS resolver presets */

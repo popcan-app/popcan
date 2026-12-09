@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -150,8 +151,12 @@ func (s *Service) Safety(ctx context.Context) (routing.Safety, error) {
 }
 
 func (s *Service) SetSafety(ctx context.Context, v routing.Safety, version *int64) (SafetyView, error) {
-	if !slices.Contains(ReconnectChoices, v.Reconnect) {
+	if !slices.Contains(ReconnectChoices, v.Reconnect) || v.CheckLAN() != nil {
 		return SafetyView{}, routing.ErrRule
+	}
+	v.LAN = v.LANMode()
+	if v.LAN == routing.LANCustom {
+		v.LANSubnets = prefixStrings(v.LANPrefixes(nil))
 	}
 	s.np.safetyMu.Lock()
 	defer s.np.safetyMu.Unlock()
@@ -392,4 +397,12 @@ func (s *Service) ExitConfig(ctx context.Context, id string) (string, error) {
 		b.WriteString("PresharedKey = (hidden)\n")
 	}
 	return b.String(), nil
+}
+
+func prefixStrings(in []netip.Prefix) []string {
+	out := make([]string, 0, len(in))
+	for _, p := range in {
+		out = append(out, p.String())
+	}
+	return out
 }

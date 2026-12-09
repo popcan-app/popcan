@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"os"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/netapi"
@@ -14,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
+	"github.com/popcan-app/popcan/internal/routing"
 )
 
 type savedLists struct{ dir blocklist.Dir }
@@ -42,26 +45,90 @@ func localGuard(addrs ifaceAddrs, egress func(context.Context) (netip.Addr, erro
 			return nil
 		}
 		out := []netip.Prefix{}
-		for _, a := range list {
-			n, ok := a.(*net.IPNet)
-			if !ok {
-				continue
+		for _, p := range ipNets(list) {
+			if !p.Addr().IsLoopback() && p.Contains(ea.Unmap()) {
+				out = append(out, p.Masked())
 			}
-			ip, ok := netip.AddrFromSlice(n.IP)
-			ones, bits := n.Mask.Size()
-			if !ok || bits == 0 {
-				continue
-			}
-			if ip.Is4In6() && bits == 128 {
-				ones -= 96
-			}
-			p, err := ip.Unmap().Prefix(ones)
-			if err != nil || ip.Unmap().IsLoopback() || !p.Contains(ea.Unmap()) {
-				continue
-			}
-			out = append(out, p)
 		}
 		return out
+	}
+}
+
+type hostIfaces func() ([]routing.Iface, error)
+
+func systemIfaces() ([]routing.Iface, error) {
+	list, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]routing.Iface, 0, len(list))
+	for _, in := range list {
+		addrs, err := in.Addrs()
+		if err != nil {
+			continue
+		}
+		out = append(out, routing.Iface{Name: in.Name, Up: in.Flags&net.FlagUp != 0, Loopback: in.Flags&net.FlagLoopback != 0, Prefixes: ipNets(addrs)})
+	}
+	return out, nil
+}
+
+func ipNets(addrs []net.Addr) []netip.Prefix {
+	out := []netip.Prefix{}
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip, ok := netip.AddrFromSlice(n.IP)
+		ones, bits := n.Mask.Size()
+		if !ok || bits == 0 {
+			continue
+		}
+		if ip.Is4In6() && bits == 128 {
+			ones -= 96
+		}
+		if p, err := ip.Unmap().Prefix(ones); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func hostLAN(ifaces hostIfaces, guard func(context.Context) []netip.Prefix) func(context.Context) []netip.Prefix {
+	return func(ctx context.Context) []netip.Prefix {
+		list, err := ifaces()
+		if err != nil {
+			return []netip.Prefix{}
+		}
+		return routing.DetectLAN(list, guard(ctx))
+	}
+}
+
+func inContainer(stat func(string) (os.FileInfo, error)) bool {
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := stat(f); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func watchLAN(lan func(context.Context) []netip.Prefix, kick func(string), every time.Duration) func(context.Context) {
+	return func(ctx context.Context) {
+		last := lan(ctx)
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if now := lan(ctx); !slices.Equal(now, last) {
+				last = now
+				kick("")
+			}
+		}
 	}
 }
 
@@ -78,7 +145,8 @@ func (a *App) wireNetApply(ctx context.Context) {
 		}
 		_ = n.RecordBlocklist(context.WithoutCancel(ctx), id, l.SHA256, int64(len(l.Domains)))
 	}})
-	ap := netapply.New(a.netApplyOptions(n, eg))
+	opts := a.netApplyOptions(n, eg)
+	ap := netapply.New(opts)
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == "server.timeZone" {
 			n.ZoneChanged()
@@ -87,9 +155,11 @@ func (a *App) wireNetApply(ctx context.Context) {
 	})
 	netapi.RegisterApply(a.API, n, ap)
 	a.background(ctx, ap.Run)
+	a.background(ctx, watchLAN(opts.LAN, ap.Kick, time.Minute))
 }
 
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
+	guard := localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr)
 	return netapply.Options{
 		Network:    n,
 		Fleet:      a.Fleet,
@@ -98,7 +168,9 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		Now:        time.Now,
 		Pool:       eg.Pool,
 		Egress:     eg.Addr.EgressAddr,
-		Guard:      localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr),
+		Guard:      guard,
+		LAN:        hostLAN(systemIfaces, guard),
+		Container:  inContainer(os.Stat),
 		Blocklists: savedLists{dir: eg.Blocklists},
 		Location: func(ctx context.Context) string {
 			if l := a.Settings.Location(ctx).String(); l != "Local" {
