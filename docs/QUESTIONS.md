@@ -29,7 +29,7 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 ## 9. Agent platform
 
 - **Type checking skills on save.** Skills are checked by describing them, not by the TypeScript compiler. Recommended: run `tsgo --noEmit` against `skills-types` in a background job after each save and show its errors as problems, without blocking the save.
-- **Draft branches and a remote mirror for skills.** Every save goes to one branch and makes the skill pending. Recommended: keep that until two people edit skills; add a push-only mirror to a remote the owner names when asked.
+- **Draft branches for skills.** Every save goes to one branch and makes the skill pending. Recommended: keep that until two people edit skills. (The remote mirror asked about here is answered: a push-only SSH mirror, DECISIONS 60.)
 - **Other model providers.** The setting offers `openai-compatible`, but only Anthropic is implemented. Recommended: add an OpenAI-compatible provider on the same `agent.Provider` interface when a local model is wanted, and keep consent required for any non-local base URL.
 - **Agent page strings.** `web/src/i18n/pending/{agentp,agentdata,skillsp,tasks,usage}.json` hold the new strings. Recommended: move them into translations, folding `agentp` into `agent` and `skillsp` into `skills`.
 - **Two widget layouts.** Agent widgets keep their own size, tone and order (`widgets-layout`), while the Overview orders them with the home layout. Recommended: drop `widgets-layout` once the Overview page edits agent widgets through `home-layout-put`.

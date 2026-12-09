@@ -544,16 +544,16 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /skills | skills-list, skills-files, runs-list | done |
-| story: Git | /skills | skills-history, skills-diff, skills-save, skills-revert | partial |
-| story: Artifacts |  |  | planned |
-| story: Problems |  |  | planned |
-| story: Review |  |  | planned |
-| control: ArtifactList.onOpen: Artifacts |  |  | planned |
+| story: Default | /skills | skills-list, skills-files, runs-list | partial |
+| story: Git | /skills | skills-history, skills-diff, skills-save, skills-revert, skills-status, skills-push | done |
+| story: Artifacts | /skills | skills-artifacts, skills-artifact-get, skills-artifact-delete | done |
+| story: Problems | /skills | skills-check, skills-save | partial |
+| story: Review | /skills | skills-review, skills-approve, skills-reject | done |
+| control: ArtifactList.onOpen: Artifacts | /skills | skills-artifact-get | done |
 | control: BottomPanel.onValueChange: Bottom panel | /skills | client | done |
 | control: Button.onClick | /skills | skills-approve, skills-revoke, skills-test, skills-check, runs-start | done |
-| control: CodeEditor.onChange |  |  | planned |
-| control: CodeEditor.onSave |  |  | planned |
+| control: CodeEditor.onChange | /skills | client | done |
+| control: CodeEditor.onSave | /skills | skills-files, skills-save | done |
 | control: CommitList.onSelect: History | /skills | skills-diff | done |
 | control: EditorTabs.onClose: Open files | /skills | client | done |
 | control: EditorTabs.onValueChange: Open files | /skills | client | done |
@@ -561,16 +561,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: FileTree.onSelect: Skill files | /skills | skills-files | done |
 | control: GitPanel.onCommit | /skills | skills-save | done |
 | control: GitPanel.onMessageChange | /skills | client | done |
-| control: GitPanel.onOpenChange |  |  | planned |
-| control: GitPanel.onPush |  |  | planned |
-| control: IconButton.onClick: New folder |  |  | planned |
+| control: GitPanel.onOpenChange | /skills | client | done |
+| control: GitPanel.onPush | /skills | skills-push | done |
+| control: IconButton.onClick: New folder | /skills | client | done |
 | control: IconButton.onClick: New skill | /skills | skills-save | done |
-| control: ProblemList.onSelect: Problems |  |  | planned |
+| control: ProblemList.onSelect: Problems | /skills | client | partial |
 | control: RunList.onOpen: Runs | /skills | runs-list | done |
 | control: SegmentedControl.onValueChange: Inspector | /skills | client | done |
 | control: SkillInspector.onSide | /skills | client | done |
-| control: SkillReview.onApprove: Skip promos that need a coupon code |  |  | planned |
-| control: SkillReview.onReject: Skip promos that need a coupon code |  |  | planned |
+| control: SkillReview.onApprove: Skip promos that need a coupon code | /skills | skills-approve | done |
+| control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
+| panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
+| panel: Delete a skill after a confirmation | /skills | skills-delete | done |
 
 ## Pages/Support Popcan
 
