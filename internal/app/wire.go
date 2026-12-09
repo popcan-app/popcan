@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/webcontent"
 )
 
@@ -31,6 +32,9 @@ func (a *App) wire(ctx context.Context) error {
 	}
 	a.Agents.WebContent = leasedWeb{inner: webcontent.New(a.Fleet), dev: dev}
 	a.Agents.Logs = leasedLogs{inner: agentLogs{m: a.Fleet}, dev: dev}
+	live := applive.New(liveData{dev: dev}, applive.Options{})
+	a.Agents.AppData = newAppData(live, true, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") })
+	a.Agents.SkillAppData = newAppData(live, false, nil)
 	if err := a.wireAgent(ctx); err != nil {
 		return err
 	}

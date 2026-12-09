@@ -150,3 +150,101 @@ func ExportAppData(ctx context.Context, conn io.ReadWriter, e AppDataExport) (io
 	}
 	return br, nil
 }
+
+const (
+	MaxQueryRows    = 5000
+	MaxQueryColumns = 100
+	MaxQueryBytes   = 1 << 20
+	MaxQuerySQL     = 64 << 10
+	MaxQueryCell    = 64 << 10
+	MaxQueryTimeout = 1000
+)
+
+type AppQuery struct {
+	Package   string `json:"package"`
+	DB        string `json:"db"`
+	SQL       string `json:"sql"`
+	MaxRows   int    `json:"maxRows"`
+	TimeoutMs int    `json:"timeoutMs"`
+}
+
+type AppQueryResult struct {
+	Columns   []string `json:"columns"`
+	Rows      [][]any  `json:"rows"`
+	Truncated bool     `json:"truncated"`
+	Immutable bool     `json:"immutable"`
+}
+
+func (q AppQuery) Validate() error {
+	if !ValidPackage(q.Package) || !ValidAppDataPath(q.DB) || q.SQL == "" || len(q.SQL) > MaxQuerySQL ||
+		strings.ContainsRune(q.SQL, 0) || q.MaxRows < 1 || q.MaxRows > MaxQueryRows || q.TimeoutMs < 1 || q.TimeoutMs > MaxQueryTimeout {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (c *Client) AppQuery(ctx context.Context, q AppQuery) (AppQueryResult, error) {
+	if err := q.Validate(); err != nil {
+		return AppQueryResult{}, err
+	}
+	p := map[string]any{"package": q.Package, "db": q.DB, "sql": q.SQL, "readOnly": true, "maxRows": q.MaxRows, "maxBytes": MaxQueryBytes, "timeoutMs": q.TimeoutMs}
+	var raw json.RawMessage
+	if err := c.Call(ctx, "appdata.query", p, &raw); err != nil {
+		return AppQueryResult{}, err
+	}
+	return DecodeAppQuery(raw, q.MaxRows)
+}
+
+// DecodeAppQuery keeps scalar cells only: numbers stay json.Number, strings are cut to
+// MaxQueryCell on a rune boundary, anything else becomes null.
+func DecodeAppQuery(data []byte, maxRows int) (AppQueryResult, error) {
+	var w struct {
+		Columns   []string            `json:"columns"`
+		Rows      [][]json.RawMessage `json:"rows"`
+		Truncated bool                `json:"truncated"`
+		Immutable bool                `json:"immutable"`
+	}
+	if len(data) > MaxQueryBytes*2 || json.Unmarshal(data, &w) != nil || len(w.Columns) > MaxQueryColumns {
+		return AppQueryResult{}, ErrProtocol
+	}
+	maxRows = min(max(maxRows, 0), MaxQueryRows)
+	out := AppQueryResult{Columns: make([]string, len(w.Columns)), Rows: make([][]any, 0, min(len(w.Rows), maxRows)), Truncated: w.Truncated, Immutable: w.Immutable}
+	for i, c := range w.Columns {
+		out.Columns[i] = cutString(c, 256)
+	}
+	for _, r := range w.Rows {
+		if len(out.Rows) >= maxRows {
+			out.Truncated = true
+			break
+		}
+		row := make([]any, len(w.Columns))
+		for i := range min(len(r), len(row)) {
+			row[i] = decodeCell(r[i])
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+func decodeCell(raw json.RawMessage) any {
+	d := json.NewDecoder(strings.NewReader(string(raw)))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil {
+		return nil
+	}
+	switch x := v.(type) {
+	case json.Number, bool:
+		return x
+	case string:
+		return cutString(x, MaxQueryCell)
+	}
+	return nil
+}
+
+func cutString(s string, n int) string {
+	if len(s) > n {
+		s = s[:n]
+	}
+	return strings.ToValidUTF8(s, "")
+}

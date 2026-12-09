@@ -500,6 +500,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
 | panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
 | panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |
 | panel: Join a main server with its token (not in the design) | /settings/:tab | join-start, join-attempt | done |

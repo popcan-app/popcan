@@ -3,6 +3,7 @@ package deviceapi_test
 import (
 	"archive/tar"
 	"bufio"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -133,5 +134,85 @@ func TestExportAppDataHostileDevice(t *testing.T) {
 		if _, err := deviceapi.ExportAppData(t.Context(), conn, deviceapi.AppDataExport{Package: "com.example.notes"}); !errors.Is(err, want) {
 			t.Errorf("%.40s: got %v want %v", reply, err, want)
 		}
+	}
+}
+
+func TestAppQuery(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	c := client(t, srv)
+	q := deviceapi.AppQuery{Package: "com.example.notes", DB: "data/databases/notes.db", MaxRows: 2, TimeoutMs: 1000}
+	for _, tc := range []struct {
+		name, sql string
+		rows      int
+		trunc     bool
+		code      string
+	}{
+		{"select", "select id, title from notes order by id", 2, true, ""},
+		{"empty", "select id from notes where id < 0", 0, false, ""},
+		{"insert refused", "insert into notes (title) values ('x')", 0, false, "rejected"},
+		{"delete refused", "delete from notes", 0, false, "rejected"},
+		{"attach refused", "attach database ':memory:' as x", 0, false, "rejected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q.SQL = tc.sql
+			res, err := c.AppQuery(t.Context(), q)
+			if tc.code != "" {
+				if deviceapi.Code(err) != tc.code {
+					t.Fatalf("%v", err)
+				}
+				return
+			}
+			if err != nil || len(res.Rows) != tc.rows || res.Truncated != tc.trunc {
+				t.Fatalf("%+v %v", res, err)
+			}
+		})
+	}
+	q.SQL = "select count(*) n from notes"
+	if res, err := c.AppQuery(t.Context(), q); err != nil || len(res.Rows) != 1 || res.Rows[0][0] != json.Number("3") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	srv.SetAppDataImmutable("com.example.notes", true)
+	if res, err := c.AppQuery(t.Context(), q); err != nil || !res.Immutable {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for _, bad := range []deviceapi.AppQuery{
+		{Package: "../x", DB: q.DB, SQL: "select 1", MaxRows: 1, TimeoutMs: 1},
+		{Package: q.Package, DB: "/etc/x", SQL: "select 1", MaxRows: 1, TimeoutMs: 1},
+		{Package: q.Package, DB: q.DB, SQL: "", MaxRows: 1, TimeoutMs: 1},
+		{Package: q.Package, DB: q.DB, SQL: "select 1", MaxRows: 5001, TimeoutMs: 1},
+		{Package: q.Package, DB: q.DB, SQL: "select 1", MaxRows: 1, TimeoutMs: 1001},
+	} {
+		if _, err := c.AppQuery(t.Context(), bad); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+func TestDecodeAppQuery(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   string
+		max  int
+		want string
+		err  bool
+	}{
+		{"scalars", `{"columns":["a","b","c","d"],"rows":[[1,"x",null,{"o":1}]]}`, 10, `[[1,"x",null,null]]`, false},
+		{"short and long rows", `{"columns":["a","b"],"rows":[[1],[1,2,3]]}`, 10, `[[1,null],[1,2]]`, false},
+		{"cap rows", `{"columns":["a"],"rows":[[1],[2],[3]]}`, 2, `[[1],[2]]`, false},
+		{"not json", `[`, 10, ``, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := deviceapi.DecodeAppQuery([]byte(tc.in), tc.max)
+			if tc.err {
+				if !errors.Is(err, deviceapi.ErrProtocol) {
+					t.Fatal(err)
+				}
+				return
+			}
+			b, _ := json.Marshal(res.Rows)
+			if err != nil || string(b) != tc.want {
+				t.Fatalf("%s %v", b, err)
+			}
+		})
 	}
 }

@@ -39,6 +39,7 @@ type Deps struct {
 	Notify  func(ctx context.Context, c Caller, title, body string) error
 	Wait    time.Duration
 	Works   *work.Service
+	AppData agenttools.AppData
 
 	ScreenText func(ctx context.Context) bool
 }
@@ -69,6 +70,7 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, leaseTools(&Box{works: d.Works})...)
 	}
 	tools = append(tools, webTools(d)...)
+	tools = append(tools, appDataTools(d)...)
 	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)
 	if d.Fetch != nil {

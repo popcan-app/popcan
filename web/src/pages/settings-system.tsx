@@ -410,6 +410,12 @@ export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
             ]}
           />
         </SettingsRow>
+        <SettingsRow
+          label={t("settings.privacy.agentData.label")}
+          description={t("settings.privacy.agentData.description")}
+        >
+          <Toggle s={s} k="privacy.agentData" label={t("settings.privacy.agentData.label")} />
+        </SettingsRow>
       </SettingsGroup>
       {open ? <AuditDialog open={open} onOpenChange={setOpen} /> : null}
     </>

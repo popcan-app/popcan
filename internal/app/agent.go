@@ -30,6 +30,8 @@ type Agents struct {
 	Devices        agenttools.Devices
 	WebContent     agenttools.WebContent
 	Logs           agenttools.Logs
+	AppData        agenttools.AppData
+	SkillAppData   agenttools.AppData
 	SandboxBackend sandbox.Backend
 
 	Skills  *skills.Service
@@ -105,7 +107,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Devices: ag.Devices, WebContent: ag.WebContent, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(),
+		Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 	}, now)
 	if err := ag.Skills.Seed(ctx); err != nil {
@@ -184,7 +186,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		sb = sandbox.New(ag.SandboxBackend, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "sandbox.enabled") }, now)
 	}
 	ag.Box, err = toolbox.Default(toolbox.Deps{
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)
 		},

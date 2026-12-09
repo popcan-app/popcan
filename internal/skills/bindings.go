@@ -99,6 +99,62 @@ func encodeImage(img agenttools.Image) map[string]any {
 	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}
 }
 
+func appDataModule(a agenttools.AppData, granted []string) scripthost.Module {
+	a = agenttools.AppDataOr(a)
+	allowed := func(pkg string) error {
+		if !agenttools.ValidPackage(pkg) {
+			return errArgs
+		}
+		if !slices.Contains(granted, "appdata:"+pkg) && !slices.Contains(granted, "*") {
+			return fmt.Errorf("%w: needs appdata:%s", scripthost.ErrCapability, pkg)
+		}
+		return nil
+	}
+	return scripthost.Module{
+		"query": {Call: func(ctx context.Context, args []any) (any, error) {
+			id, err := str(args, 0)
+			if err != nil {
+				return nil, err
+			}
+			pkg, _ := str(args, 1)
+			if err := allowed(pkg); err != nil {
+				return nil, err
+			}
+			db, err := str(args, 2)
+			if err != nil {
+				return nil, err
+			}
+			q, err := str(args, 3)
+			if err != nil {
+				return nil, err
+			}
+			var params []any
+			if len(args) > 4 && args[4] != nil {
+				if err := into(args, 4, &params); err != nil {
+					return nil, err
+				}
+			}
+			r, err := a.Query(ctx, id, pkg, db, q, params, 200)
+			if err != nil {
+				return nil, toolErr(err)
+			}
+			return map[string]any{"columns": r.Columns, "rows": r.Rows, "truncated": r.Truncated, "possiblyIncomplete": r.PossiblyIncomplete}, nil
+		}},
+		"summary": {Call: func(ctx context.Context, args []any) (any, error) {
+			id, err := str(args, 0)
+			if err != nil {
+				return nil, err
+			}
+			pkg, _ := str(args, 1)
+			if err := allowed(pkg); err != nil {
+				return nil, err
+			}
+			out, err := a.Summary(ctx, id, pkg)
+			return out, toolErr(err)
+		}},
+	}
+}
+
 func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string) scripthost.Module {
 	d = agenttools.DevicesOr(d)
 	wc = agenttools.WebContentOr(wc)
@@ -512,6 +568,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	}
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted),
+		"appdata": appDataModule(s.deps.AppData, granted),
 		"http":    httpModule(fetch.New(policy)),
 		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
@@ -570,6 +627,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 	ws := map[string]any{}
 	return map[string]scripthost.Module{
 		"devices": deviceModule(devs, fake.WebContent{}, []string{"*"}),
+		"appdata": appDataModule(nil, []string{"*"}),
 		"http":    httpModule(fx),
 		"image":   imageModule(),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},

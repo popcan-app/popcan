@@ -72,6 +72,8 @@ type Tool struct {
 	Mutates     bool
 	// Leased tools reach a device: they run inside a work and take an optional "work" id.
 	Leased bool
+	// Group is empty for the base set; other tools are listed only when their group is asked for.
+	Group  string
 	Schema json.RawMessage
 	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 }
@@ -118,10 +120,12 @@ func withWork(schema json.RawMessage) json.RawMessage {
 	return b
 }
 
-func (b *Box) List(c Caller) []Tool {
+const GroupSkill = "skill"
+
+func (b *Box) List(c Caller, groups ...string) []Tool {
 	out := make([]Tool, 0, len(b.tools))
 	for _, t := range b.tools {
-		if c.can(t.Scope) {
+		if c.can(t.Scope) && (t.Group == "" || slices.Contains(groups, t.Group)) {
 			out = append(out, t)
 		}
 	}

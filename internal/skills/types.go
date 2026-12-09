@@ -47,6 +47,10 @@ const Declarations = `declare module "popcan" {
     shell(device: string, command: string, args?: Record<string, string>): { exitCode: number; output: string; truncated: boolean }
     page(device: string, display?: number, format?: "markdown" | "html" | "links" | "images"): { url: string; title: string; markdown?: string; html?: string; links?: { href: string; text: string }[]; images?: { src: string; alt: string }[] }
   }
+  export const appdata: {
+    query(device: string, pkg: string, db: string, sql: string, args?: (string | number | boolean | null)[]): { columns: string[]; rows: unknown[][]; truncated: boolean; possiblyIncomplete: boolean }
+    summary(device: string, pkg: string): string
+  }
   export const http: {
     fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
   }

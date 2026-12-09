@@ -459,6 +459,7 @@ function needItem(need: string): PermissionItem {
   const id = `need:${need}`
   if (need === "apps:*") return { id, label: t("skillsp.need.anyApp"), risky: true }
   if (need.startsWith("apps:")) return { id, label: t("skillsp.need.app", { app: need.slice(5) }) }
+  if (need.startsWith("appdata:")) return { id, label: t("skillsp.need.appData", { app: need.slice(8) }), risky: true }
   const key = Object.hasOwn(needKeys, need) ? needKeys[need] : undefined
   return { id, label: key ? t(key) : need, risky: risky.has(need) }
 }

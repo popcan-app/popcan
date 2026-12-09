@@ -310,3 +310,27 @@ func FuzzExportAppData(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeAppQuery(f *testing.F) {
+	f.Add([]byte(`{"columns":["id","title"],"rows":[[1,"a"],[2,null]],"truncated":true,"immutable":true}`))
+	f.Add([]byte(`{"columns":["a"],"rows":[[[1,2],{"x":1},"` + strings.Repeat("é", 40000) + `"]]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		res, err := deviceapi.DecodeAppQuery(data, 5)
+		if err != nil {
+			return
+		}
+		if len(res.Rows) > 5 || len(res.Columns) > deviceapi.MaxQueryColumns {
+			t.Fatal("cap")
+		}
+		for _, r := range res.Rows {
+			if len(r) != len(res.Columns) {
+				t.Fatal("width")
+			}
+			for _, v := range r {
+				if s, ok := v.(string); ok && (len(s) > deviceapi.MaxQueryCell || !utf8.ValidString(s)) {
+					t.Fatal("cell")
+				}
+			}
+		}
+	})
+}

@@ -105,7 +105,7 @@ type runLeases struct {
 func callerKey(kind, id string) string { return kind + ":" + id }
 
 // Hold takes the run's lease before its worker starts: the skill's app and every app
-// its function needs (apps:<pkg>) on the run's display.
+// its function needs (apps:<pkg>, appdata:<pkg>) on the run's display.
 func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
 	kind := work.KindRun
 	if req.TaskID != "" {
@@ -146,7 +146,11 @@ func (r runLeases) apps(ctx context.Context, ref string) []string {
 			continue
 		}
 		for _, n := range f.Needs {
-			if pkg, ok := strings.CutPrefix(n, "apps:"); ok && agenttools.ValidPackage(pkg) && !slices.Contains(out, pkg) {
+			pkg, ok := strings.CutPrefix(n, "apps:")
+			if !ok {
+				pkg, ok = strings.CutPrefix(n, "appdata:")
+			}
+			if ok && agenttools.ValidPackage(pkg) && !slices.Contains(out, pkg) {
 				out = append(out, pkg)
 			}
 		}

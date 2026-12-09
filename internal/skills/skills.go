@@ -40,6 +40,9 @@ func ValidNeed(n string) bool {
 	if pkg, ok := strings.CutPrefix(n, "apps:"); ok {
 		return pkg == "*" || agenttools.ValidPackage(pkg)
 	}
+	if pkg, ok := strings.CutPrefix(n, "appdata:"); ok {
+		return agenttools.ValidPackage(pkg)
+	}
 	return slices.Contains(Needs, n)
 }
 
@@ -89,6 +92,7 @@ func (c Caller) owner() bool { return c.Kind == "owner" }
 type Deps struct {
 	Devices    agenttools.Devices
 	WebContent agenttools.WebContent
+	AppData    agenttools.AppData
 	HTTPPolicy func(ctx context.Context) fetch.Policy
 	Data       *agentdata.Store
 	Widgets    *widgets.Service

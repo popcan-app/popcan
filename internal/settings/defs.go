@@ -71,6 +71,7 @@ var Builtin = []Def{
 	{Key: "retention.runDays", Kind: Enum, Default: "90", Options: []string{"30", "90", "365"}, Group: "storage"},
 	{Key: "retention.diskPercent", Kind: Enum, Default: "85", Options: []string{"75", "85", "95"}, Group: "storage"},
 	{Key: "privacy.screenText", Kind: Enum, Default: "all", Options: []string{"all", "none"}, Group: "privacy", Owner: true},
+	{Key: "privacy.agentData", Kind: Bool, Default: "true", Group: "privacy", Owner: true},
 	{Key: "agent.cacheTtl", Kind: Enum, Default: "1h", Options: []string{"5m", "1h"}, Group: "agent"},
 	{Key: "usage.cacheWarnBelow", Kind: Enum, Default: "40", Options: []string{"30", "40", "50", "never"}, Group: "usage"},
 	{Key: "usage.monthlyBudgetUsd", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "usage"},

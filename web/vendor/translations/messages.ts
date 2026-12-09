@@ -2557,6 +2557,8 @@ export type MessageKey =
   | "settings.panel.webhooks.urlBad"
   | "settings.panel.webhooks.urlHint"
   | "settings.panel.webhooks.urlKeep"
+  | "settings.privacy.agentData.description"
+  | "settings.privacy.agentData.label"
   | "settings.privacy.audit.description"
   | "settings.privacy.audit.label"
   | "settings.privacy.audit.open"
@@ -2764,6 +2766,7 @@ export type MessageKey =
   | "skillsp.name"
   | "skillsp.need.anyApp"
   | "skillsp.need.app"
+  | "skillsp.need.appData"
   | "skillsp.need.artifacts"
   | "skillsp.need.camera"
   | "skillsp.need.db"
@@ -5424,6 +5427,7 @@ export interface MessageArgs {
   "skillsp.delete.title": { slug: string | number }
   "skillsp.folder.description": { skill: string | number }
   "skillsp.need.app": { app: string | number }
+  "skillsp.need.appData": { app: string | number }
   "skillsp.need.host": { host: string | number }
   "skillsp.need.subdomains": { host: string | number }
   "skillsp.newSinceApproval": { hosts: string | number; needs: string | number }
