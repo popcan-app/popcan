@@ -149,8 +149,8 @@ jobs:
 
   release:
     name: tag, sign and attest
-    if: github.event_name != 'pull_request'
-    needs: build
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') }}
+    needs: [build, e2e]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
