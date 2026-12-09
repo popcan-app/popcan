@@ -246,6 +246,7 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { _ = p.Delete(context.Background(), s.ID) })
 		if u, ok := p.(devices.ImageUpdater); ok {
 			if d.ImageID == "" {
 				t.Fatal("no image id")
