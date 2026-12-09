@@ -15,7 +15,6 @@ import (
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun/netstack"
 
 	"github.com/popcan-app/popcan/internal/exits"
 )
@@ -60,7 +59,7 @@ type tunnel struct {
 	mu       sync.Mutex
 	spec     exits.Spec
 	dev      *device.Device
-	tnet     *netstack.Net
+	tnet     *netTun
 	endpoint netip.AddrPort
 	started  time.Time
 	downAt   time.Time
@@ -173,12 +172,12 @@ func (p *Pool) connect(ctx context.Context, t *tunnel) {
 		t.fail(ctx, "resolve", false)
 		return
 	}
-	tunDev, tnet, err := netstack.CreateNetTUN(t.cfg.addrs, t.cfg.dns, t.cfg.mtu)
+	tnet, err := newTun(t.cfg.addrs, t.cfg.mtu)
 	if err != nil {
 		t.fail(ctx, "setup", true)
 		return
 	}
-	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+	dev := device.NewDevice(tnet, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
 	if err := dev.IpcSet(t.cfg.uapi(ep)); err != nil {
 		dev.Close()
 		t.fail(ctx, "setup", true)
@@ -401,7 +400,7 @@ func (p *Pool) lookup(exit string) (*tunnel, error) {
 	return t, nil
 }
 
-func (p *Pool) ready(exit string) (*tunnel, *netstack.Net, error) {
+func (p *Pool) ready(exit string) (*tunnel, *netTun, error) {
 	t, err := p.lookup(exit)
 	if err != nil {
 		return nil, nil, err
@@ -427,7 +426,7 @@ func (p *Pool) Dial(ctx context.Context, exit, network, addr string) (net.Conn, 
 	if !t.cfg.routes(ap.Addr()) {
 		return nil, ErrNoRoute
 	}
-	c, err := tnet.DialContextTCPAddrPort(ctx, ap)
+	c, err := tnet.dial(ctx, ap)
 	if err != nil {
 		return nil, errors.New("wireguard: dial failed")
 	}
@@ -448,7 +447,7 @@ func (p *Pool) Probe(ctx context.Context, exit string) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	begin := time.Now()
-	c, err := tnet.DialContextTCPAddrPort(ctx, target)
+	c, err := tnet.dial(ctx, target)
 	d := max(time.Since(begin), time.Microsecond)
 	if err == nil {
 		_ = c.Close()
