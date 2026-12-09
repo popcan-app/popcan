@@ -146,6 +146,36 @@ func TestApplyResetsOnlyConnectionsWhoseDecisionChanged(t *testing.T) {
 	}
 }
 
+func TestTimeRuleCutsOpenConnections(t *testing.T) {
+	for _, listener := range []string{"tcp", "mitm"} {
+		t.Run(listener, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Rules.Rules = append(cfg.Rules.Rules, routing.Rule{ID: "night", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{
+				{Kind: "app", Value: "com.example.free"}, {Kind: "time", Value: "22:00-06:00"},
+			}})
+			w := newWorld(t, cfg)
+			at := func(h, m int) {
+				w.mu.Lock()
+				w.clock = time.Date(2026, 12, 5, h, m, 0, 0, time.UTC)
+				w.mu.Unlock()
+				w.p.tick()
+			}
+			port := w.p.State().Listeners.TCP
+			if listener == "mitm" {
+				port = w.p.State().Listeners.Mitm
+			}
+			at(21, 58)
+			free, shop := w.open(port, uidFree), w.open(port, uidShop)
+			at(21, 59)
+			alive(t, "before the rule starts", free)
+			free = w.open(port, uidFree)
+			at(22, 0)
+			cut(t, "blocked from 22:00", free)
+			alive(t, "an app the rule does not name", shop)
+		})
+	}
+}
+
 func TestKillSwitchCutsFallenBackConnections(t *testing.T) {
 	cfg := testConfig()
 	cfg.KillSwitch = false

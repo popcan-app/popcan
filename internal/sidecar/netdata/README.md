@@ -55,7 +55,8 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   device may not use the exit, as while a new config is on its way), `token`, `dial-failed`, `busy`, `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
 - **Policy changes reach open connections.** After every `Apply` each open TCP and MITM connection is decided again
   (same uid, address and name, the current time) and reset when its path no longer stands: another exit, `block`, a
-  newly guarded address, or a direct fallback the kill switch now forbids. Connections whose path is the same are not
+  newly guarded address, or a direct fallback the kill switch now forbids. While an enabled rule has a `time` condition
+  the same check runs every 10 s, so a connection opened before the rule's window does not outlive its start. Connections whose path is the same are not
   touched. One still being dialled during an `Apply` is checked against the new config before any of the app's bytes
   are sent (reason `policy-changed`). A lookup already in flight finishes under the config it started with, and a
   decrypted connection keeps being decrypted until it closes. Connections an app opened before the device steered it

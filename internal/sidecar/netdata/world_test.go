@@ -91,6 +91,7 @@ type world struct {
 	reply   egressReply
 	answers map[string]netip.Addr
 	onDial  func()
+	clock   time.Time
 }
 
 func newWorld(t *testing.T, cfg netplan.Sidecar) *world {
@@ -111,7 +112,8 @@ func startWorld(t *testing.T, o Options) *world {
 		"bank.example": netip.MustParseAddr("198.51.100.20"), "free.example": netip.MustParseAddr("198.51.100.30"),
 		"tracker.ads.example": netip.MustParseAddr("198.51.100.40"),
 	}}
-	o.Now = func() time.Time { return noon }
+	w.clock = noon
+	o.Now = func() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.clock }
 	o.Emit, o.Owners, o.Dial = w.emit, w, w.dial
 	o.OrigDst = func(net.Conn) (netip.AddrPort, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.dst, nil }
 	o.Self = func(a netip.Addr) bool { return a == netip.MustParseAddr("172.17.0.2") }

@@ -3,6 +3,7 @@ package netdata
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -57,6 +58,20 @@ func (p *Plane) recheck() {
 			reset(lc.up)
 		}
 	}
+}
+
+func (p *Plane) recheckTimed() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if st := p.cur.Load(); st != nil && p.ctx.Err() == nil && timed(st.cfg.Rules) {
+		p.recheck()
+	}
+}
+
+func timed(r routing.Rules) bool {
+	return slices.ContainsFunc(r.Rules, func(r routing.Rule) bool {
+		return r.Enabled && slices.ContainsFunc(r.Conditions, func(c routing.Condition) bool { return c.Kind == "time" })
+	})
 }
 
 func (p *Plane) stands(st *state, lc *liveConn) bool {
