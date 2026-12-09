@@ -45,6 +45,7 @@ type conn struct {
 	side     chan struct{}
 	pinned   func(uid uint32)
 	isolated bool
+	seen     bool
 }
 
 func newConn(id, endpoint string, cl *sidecar.Client, lim PoolLimits, log *slog.Logger) *conn {
@@ -53,6 +54,8 @@ func newConn(id, endpoint string, cl *sidecar.Client, lim PoolLimits, log *slog.
 }
 
 const maxSideSockets = 6
+
+const EventReconnected = "fleet.reconnected"
 
 func (c *conn) start() {
 	c.wg.Go(c.events)
@@ -288,6 +291,10 @@ func (c *conn) events() {
 		}
 		c.isolate(c.ctx, cl)
 		c.setConnected(true, cl.Hello().Features, cl.Hello().IsReady())
+		if c.seen {
+			c.publish(deviceapi.Event{Name: EventReconnected})
+		}
+		c.seen = true
 		c.pump(cl)
 		_ = cl.Close()
 		c.setConnected(false, nil, false)

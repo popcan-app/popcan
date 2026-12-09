@@ -256,6 +256,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		ci.State.Status, ci.State.Running, ci.State.ExitCode = c.Status, c.Status == "running", c.Exit
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory
+		ci.HostConfig.PidsLimit = c.Config.HostConfig.PidsLimit
 		b, _ := json.Marshal(ci)
 		var m map[string]any
 		_ = json.Unmarshal(b, &m)
@@ -312,9 +313,8 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 	case "wait":
 		writeJSON(w, 200, map[string]int{"StatusCode": c.Exit})
 	case "update":
-		var b struct{ NanoCpus, Memory int64 }
-		_ = json.NewDecoder(r.Body).Decode(&b)
-		c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory = b.NanoCpus, b.Memory
+		hc := &c.Config.HostConfig
+		_ = json.NewDecoder(r.Body).Decode(&struct{ NanoCpus, Memory, MemorySwap, PidsLimit *int64 }{&hc.NanoCpus, &hc.Memory, &hc.MemorySwap, &hc.PidsLimit})
 		writeJSON(w, 200, map[string]any{})
 	case "archive":
 		if r.Method != http.MethodPut {

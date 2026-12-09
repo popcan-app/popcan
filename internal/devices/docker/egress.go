@@ -17,19 +17,36 @@ type networkInfo struct {
 	} `json:"IPAM"`
 }
 
+func (p *Provider) joinSelf(ctx context.Context, c Config, e *engine) error {
+	return e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, map[string]string{"Container": c.Self}, nil)
+}
+
+func (p *Provider) selfAddr(ctx context.Context, c Config, e *engine) (netip.Addr, error) {
+	ci, err := p.inspect(ctx, e, c.Self)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	a, err := netip.ParseAddr(ci.NetworkSettings.Networks[c.Network].IPAddress)
+	if err == nil && a.Unmap().IsGlobalUnicast() {
+		return a.Unmap(), nil
+	}
+	return netip.Addr{}, nil
+}
+
 func (p *Provider) EgressAddr(ctx context.Context) (netip.Addr, error) {
 	c, e := p.config(ctx)
 	if c.Self != "" {
-		var ci containerInfo
-		if err := e.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(c.Self)+"/json", nil, nil, &ci); err != nil {
-			return netip.Addr{}, mapErr(err)
+		a, err := p.selfAddr(ctx, c, e)
+		if err != nil || a.IsValid() {
+			return a, err
 		}
-		if n, ok := ci.NetworkSettings.Networks[c.Network]; ok {
-			if a, err := netip.ParseAddr(n.IPAddress); err == nil && a.Unmap().IsGlobalUnicast() {
-				return a.Unmap(), nil
-			}
+		if err := p.joinSelf(ctx, c, e); err != nil {
+			return netip.Addr{}, devices.ErrUnavailable
 		}
-		return netip.Addr{}, devices.ErrUnavailable
+		if a, err = p.selfAddr(ctx, c, e); err == nil && !a.IsValid() {
+			err = devices.ErrUnavailable
+		}
+		return a, err
 	}
 	var ni networkInfo
 	if err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, &ni); err != nil {

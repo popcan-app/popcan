@@ -55,3 +55,26 @@ func TestEgressAddr(t *testing.T) {
 		}
 	}
 }
+
+func TestEgressAddrJoinsTheNetworkOnce(t *testing.T) {
+	f, hs := startFake(t)
+	f.networks["popcan-devices"] = true
+	f.containers["upgraded"] = &fakeContainer{ID: "u", Name: "upgraded", Status: "running", IPs: map[string]string{"bridge": "172.17.0.2"}}
+	p := provider(hs.URL, func(c *Config) { c.Self = "upgraded" })
+	first, err := p.EgressAddr(t.Context())
+	if err != nil || !first.IsGlobalUnicast() {
+		t.Fatal("a recreated server never joins the management network", first, err)
+	}
+	if again, err := p.EgressAddr(t.Context()); err != nil || again != first {
+		t.Fatal(again, err)
+	}
+	joins := 0
+	for _, r := range f.requests {
+		if r == "POST /networks/popcan-devices/connect" {
+			joins++
+		}
+	}
+	if joins != 1 {
+		t.Fatal("joins", joins)
+	}
+}

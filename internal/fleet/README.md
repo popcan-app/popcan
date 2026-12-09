@@ -7,9 +7,11 @@ The device manager of `popcan server`. It keeps the `devices` table (migration `
 - A device row is written only after its spec passed `devices.Spec.Validate`; ids are `d` plus 10 random base32 letters and every device gets its own random sidecar token (`pcs_` prefix). The token is never logged or returned by the API.
 - At most 64 devices (`devices.ErrLimit`). Unknown or malformed ids return `devices.ErrNotFound` before the provider is asked.
 - `state` in the table is the desired state (`running` or `stopped`). `Run` starts devices whose desired state is `running` and that the provider reports stopped, then reconciles every 10 s and on every provider event.
+- A device that should run and that the provider reports `starting` (Android up, the sidecar dead) is started again from the reconcile, in the background, after 10 s, 20 s and so on up to every 5 min; a device that stayed up for 10 min starts over. `Start`, `Stop`, `Delete` and this restart of one device never overlap, and the desired state is read again inside, so a device being stopped is not started.
 - A row whose container is gone reports state `missing`; deleting it still works.
 - Per running device: one dedicated events connection, reconnected with exponential backoff from 0.5 s to 30 s, and a pool of request connections bounded by `PoolLimits.Open` (default 8) with up to `PoolLimits.Idle` (default 4) kept idle. `Acquire` waits for a free slot until its context ends and then returns `ErrBusy`. A connection that failed is closed instead of returned to the pool.
-- Events fan out to at most 32 subscribers per device, each with a buffer of `PoolLimits.EventsBuf` (default 64); a full subscriber loses events, it never blocks the others. `Subscribe` returns only once the events connection is up (up to 20 s).
+- Events fan out to at most 32 subscribers per device, each with a buffer of `PoolLimits.EventsBuf` (default 64); a full subscriber loses events, it never blocks the others. `Subscribe` returns only once the events connection is up (up to 20 s). After every reconnect of the events connection (not the first connect) subscribers get `fleet.reconnected` (`EventReconnected`), because events in between are lost.
+- `NetClient` is the sidecar's `netplan.Client` of a running device, pinned like every other call.
 - `Stop`, `Delete` and a vanished container close the device's connections and subscriber channels.
 - `Counts` (total from the table, running from the last provider listing) feeds the shell status.
 - The system app's uid is pinned on the first connection where `hello.uid` equals the uid the sidecar saw serving `@popcan.device` (column `peer_uid`, migration `00063_device_peer.sql`, written once and never replaced). From then on every sidecar request carries it, and a socket served by any other uid is refused (`sidecar.ErrPeer`, logged without content); the events connection keeps retrying with backoff. Devices on images without `hello.uid` stay unpinned.
@@ -20,4 +22,4 @@ The device manager of `popcan server`. It keeps the `devices` table (migration `
 
 ## Tests
 
-`go test ./internal/fleet/` runs against `devices/fake` and an in-memory store: lifecycle, invalid input, missing containers, snapshots, pool bounds and reuse, event fan-out with a slow subscriber, uploads and resuming desired state.
+`go test ./internal/fleet/` runs against `devices/fake` and an in-memory store: lifecycle, invalid input, missing containers, snapshots, pool bounds and reuse, event fan-out with a slow subscriber, uploads, resuming desired state, reviving a half-started device and the reconnect event.

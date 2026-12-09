@@ -203,8 +203,9 @@ type containerInfo struct {
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 	HostConfig struct {
-		NanoCpus int64 `json:"NanoCpus"`
-		Memory   int64 `json:"Memory"`
+		NanoCpus  int64 `json:"NanoCpus"`
+		Memory    int64 `json:"Memory"`
+		PidsLimit int64 `json:"PidsLimit"`
 	} `json:"HostConfig"`
 	NetworkSettings struct {
 		Networks map[string]struct {
