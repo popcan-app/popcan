@@ -1,6 +1,6 @@
 # popcan-link
 
-The iroh endpoint the Popcan server runs beside itself (DECISIONS 59, 66). The command line, the key and ticket files and the control socket are the contract in `contracts/docs/LINK.md` (v2); `src/proto.rs` is the wire format, `src/link.rs` the endpoint, `src/args.rs` the flags.
+The iroh endpoint the Popcan server runs beside itself (DECISIONS 59, 67). The command line, the key and ticket files and the control socket are the contract in `contracts/docs/LINK.md` (v2); `src/proto.rs` is the wire format, `src/link.rs` the endpoint, `src/args.rs` the flags.
 
 Guarantees:
 

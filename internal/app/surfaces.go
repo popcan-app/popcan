@@ -115,6 +115,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 				News:         a.Settings.Bool(ctx, "link.news"),
 				Achievements: a.Settings.Bool(ctx, "link.achievements"),
 				Hosting:      a.Settings.Bool(ctx, "link.hosting"),
+				Relay:        a.Settings.Bool(ctx, "link.relay"),
 				Portal:       a.Settings.Get(ctx, "link.portal"),
 			}
 		},
