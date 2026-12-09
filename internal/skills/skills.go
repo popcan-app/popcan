@@ -31,7 +31,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "widgets", "notify", "sandbox", "keyboard", "camera"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera"}
 
 func ValidNeed(n string) bool {
 	if pkg, ok := strings.CutPrefix(n, "apps:"); ok {
@@ -99,10 +99,11 @@ type Service struct {
 	deps   Deps
 	now    func() time.Time
 	limits scripthost.Limits
+	arts   ArtifactStore
 }
 
 func New(repo *Repo, q *db.Queries, host *scripthost.Host, deps Deps, now func() time.Time) *Service {
-	return &Service{repo: repo, q: q, host: host, deps: deps, now: now, limits: scripthost.DefaultLimits()}
+	return &Service{repo: repo, q: q, host: host, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q)}
 }
 
 func (s *Service) Repo() *Repo { return s.repo }
@@ -289,6 +290,9 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 	if err := s.q.DeleteSkillApprovals(ctx, slug); err != nil {
 		return ErrStorage
 	}
+	if err := s.arts.DeleteAll(ctx, slug); err != nil {
+		return err
+	}
 	if err := s.q.DeleteSkill(ctx, slug); err != nil {
 		return ErrStorage
 	}
@@ -430,8 +434,11 @@ func ParseRef(ref string) (slug, fn string, err error) {
 }
 
 type Hooks struct {
-	Step func(label string)
-	Log  func(scripthost.Line)
+	Step    func(label string)
+	Log     func(scripthost.Line)
+	RunID   string
+	Device  string
+	Display int
 }
 
 type Grant struct {
@@ -499,8 +506,10 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if g.Function.Timeout > 0 {
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
+	mods := s.modules(slug, g.Needs, g.Hosts)
+	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h)
 	env := scripthost.Env{
-		Modules: s.modules(slug, g.Needs, g.Hosts),
+		Modules: mods,
 		Granted: g.Needs,
 		Now:     s.now,
 		Limits:  lim,
@@ -523,8 +532,11 @@ func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
 		}
 	}
 	slices.Sort(names)
+	arts := testArtifacts(slug)
 	for _, n := range names {
-		env := scripthost.Env{Modules: testModules(files), Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: 30 * time.Second}}
+		mods := testModules(files)
+		mods["artifacts"] = arts
+		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: 30 * time.Second}}
 		res, err := s.host.Test(ctx, files, n, env)
 		for i := range res {
 			res[i].Name = n + " › " + res[i].Name

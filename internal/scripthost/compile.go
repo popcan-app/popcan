@@ -20,9 +20,10 @@ type Compiler struct {
 }
 
 type compiled struct {
-	key string
-	js  string
-	err error
+	key      string
+	js       string
+	err      error
+	warnings []Problem
 }
 
 func NewCompiler(capacity int) *Compiler {
@@ -33,6 +34,11 @@ func NewCompiler(capacity int) *Compiler {
 }
 
 func (c *Compiler) Compile(name, src string) (string, error) {
+	js, _, err := c.compile(name, src)
+	return js, err
+}
+
+func (c *Compiler) compile(name, src string) (string, []Problem, error) {
 	sum := sha256.Sum256([]byte(name + "\x00" + src))
 	key := hex.EncodeToString(sum[:])
 	c.mu.Lock()
@@ -40,21 +46,21 @@ func (c *Compiler) Compile(name, src string) (string, error) {
 		c.order.MoveToFront(e)
 		it := e.Value.(compiled)
 		c.mu.Unlock()
-		return it.js, it.err
+		return it.js, it.warnings, it.err
 	}
 	c.mu.Unlock()
-	js, err := transform(name, src)
+	js, warnings, err := transform(name, src)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.items[key]; !ok {
-		c.items[key] = c.order.PushFront(compiled{key: key, js: js, err: err})
+		c.items[key] = c.order.PushFront(compiled{key: key, js: js, err: err, warnings: warnings})
 		for c.order.Len() > c.cap {
 			last := c.order.Back()
 			c.order.Remove(last)
 			delete(c.items, last.Value.(compiled).key)
 		}
 	}
-	return js, err
+	return js, warnings, err
 }
 
 func loaderFor(name string) api.Loader {
@@ -67,7 +73,7 @@ func loaderFor(name string) api.Loader {
 	return api.LoaderTS
 }
 
-func transform(name, src string) (string, error) {
+func transform(name, src string) (string, []Problem, error) {
 	res := api.Transform(src, api.TransformOptions{
 		Loader:     loaderFor(name),
 		Format:     api.FormatCommonJS,
@@ -76,23 +82,22 @@ func transform(name, src string) (string, error) {
 		LogLevel:   api.LogLevelSilent,
 		Platform:   api.PlatformNeutral,
 	})
+	warnings := toProblems(name, SeverityWarning, res.Warnings)
 	if len(res.Errors) > 0 {
-		msgs := make([]string, 0, min(len(res.Errors), 5))
-		for _, e := range res.Errors[:min(len(res.Errors), 5)] {
-			loc := ""
-			if e.Location != nil {
-				loc = fmt.Sprintf("%s:%d:%d: ", e.Location.File, e.Location.Line, e.Location.Column)
-			}
-			msgs = append(msgs, loc+e.Text)
+		problems := toProblems(name, SeverityError, res.Errors)
+		msgs := make([]string, 0, min(len(problems), 5))
+		for _, p := range problems[:min(len(problems), 5)] {
+			msgs = append(msgs, fmt.Sprintf("%s:%d:%d: %s", p.File, p.Line, p.Column, p.Message))
 		}
-		return "", &CompileError{File: name, Messages: msgs}
+		return "", warnings, &CompileError{File: name, Messages: msgs, Problems: problems}
 	}
-	return string(res.Code), nil
+	return string(res.Code), warnings, nil
 }
 
 type CompileError struct {
 	File     string
 	Messages []string
+	Problems []Problem
 }
 
 func (e *CompileError) Error() string {

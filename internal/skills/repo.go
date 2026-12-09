@@ -255,8 +255,12 @@ func (r *Repo) filesAt(c *object.Commit, slug string) (scripthost.Files, error) 
 	if err != nil {
 		return nil, ErrNotFound
 	}
+	return filesOfTree(st)
+}
+
+func filesOfTree(st *object.Tree) (scripthost.Files, error) {
 	out := scripthost.Files{}
-	err = st.Files().ForEach(func(f *object.File) error {
+	err := st.Files().ForEach(func(f *object.File) error {
 		if len(out) >= MaxSkillFiles*2 || f.Size > MaxFileBytes {
 			return ErrInvalid
 		}

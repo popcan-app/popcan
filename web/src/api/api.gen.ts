@@ -343,6 +343,7 @@ export type ChatView = {
 export type CheckOut = {
   functions: FnSpec[]
   meta: Meta
+  problems: CodeProblem[]
 }
 
 export type CleanupRunRequest = {
@@ -380,6 +381,15 @@ export type Code = {
 
 export type CodeList = {
   items: Code[]
+}
+
+export type CodeProblem = {
+  column: number
+  file: string
+  id: string
+  line: number
+  message: string
+  severity: "error" | "warning"
 }
 
 export type Column = {
@@ -2256,6 +2266,28 @@ export type Result = {
   truncated: boolean
 }
 
+export type ReviewCommit = {
+  at: number
+  author: string
+  authorKind: "agent" | "person"
+  hash: string
+  message: string
+}
+
+export type ReviewFile = {
+  after: string
+  before: string
+  path: string
+  status: "added" | "modified" | "deleted"
+  truncated: boolean
+}
+
+export type ReviewSet = {
+  added: string[]
+  removed: string[]
+  unchanged: string[]
+}
+
 export type Rule = {
   conditions: Condition[]
   enabled: boolean
@@ -2400,6 +2432,28 @@ export type Skill = {
   tests?: TestRun
   treeHash: string
   updatedAt: number
+}
+
+export type SkillArtifact = {
+  description: string
+  id: string
+  kind: "json" | "text" | "png"
+  name: string
+  runId: string
+  savedAt: number
+  sizeBytes: number
+}
+
+export type SkillReview = {
+  approvedAt?: number
+  approvedTree: string
+  commits: ReviewCommit[]
+  files: ReviewFile[]
+  hosts: ReviewSet
+  needs: ReviewSet
+  pendingFunctions: string[]
+  slug: string
+  treeHash: string
 }
 
 export type SkillRun = {
@@ -4385,6 +4439,21 @@ export function skillsApprove(params: { slug: string }, body: FnBody, options?: 
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve`, undefined, body, options)
 }
 
+/** Delete one artifact (owner only) */
+export function skillsArtifactDelete(params: { slug: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/artifacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The content of one artifact (JSON, text or PNG) */
+export function skillsArtifactGet(params: { slug: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/artifacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Artifacts a skill kept between runs */
+export function skillsArtifacts(params: { slug: string }, options?: RequestOptions): Promise<SkillArtifact[]> {
+  return request<SkillArtifact[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/artifacts`, undefined, undefined, options)
+}
+
 /** Compile and describe files without saving */
 export function skillsCheck(params: { slug: string }, body: SkillsCheckRequest, options?: RequestOptions): Promise<CheckOut> {
   return request<CheckOut>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/check`, undefined, body, options)
@@ -4420,9 +4489,19 @@ export function skillsList(options?: RequestOptions): Promise<Skill[]> {
   return request<Skill[]>("GET", `/api/v1/skills`, undefined, undefined, options)
 }
 
+/** Return a skill to its last approved version as a new commit (owner only) */
+export function skillsReject(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, undefined, options)
+}
+
 /** Restore a skill as it was at a commit (a new commit) */
 export function skillsRevert(params: { slug: string }, body: SkillsRevertRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/revert`, undefined, body, options)
+}
+
+/** What changed since the last approved version */
+export function skillsReview(params: { slug: string }, options?: RequestOptions): Promise<SkillReview> {
+  return request<SkillReview>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/review`, undefined, undefined, options)
 }
 
 /** Withdraw the approval of a function (owner only) */

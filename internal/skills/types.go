@@ -73,6 +73,15 @@ const Declarations = `declare module "popcan" {
     list(): unknown[]
   }
   export const notify: { send(title: string, body?: string): void }
+  export interface Artifact { id: string; name: string; kind: "json" | "text" | "png"; sizeBytes: number; savedAt: number; runId: string; description: string }
+  export const artifacts: {
+    save(name: string, value: unknown): Artifact
+    json<T = unknown>(name: string, fallback?: T): T
+    text(name: string, text: string): Artifact
+    text(name: string): string | null
+    screenshot(name: string, device?: string, display?: number): Artifact
+    list(): Artifact[]
+  }
 }
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void

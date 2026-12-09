@@ -1317,11 +1317,18 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CodeProblem"
+            },
+            "type": "array"
           }
         },
         "required": [
           "meta",
-          "functions"
+          "functions",
+          "problems"
         ],
         "type": "object"
       },
@@ -1470,6 +1477,44 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CodeProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "line",
+          "column",
+          "severity",
+          "message"
         ],
         "type": "object"
       },
@@ -9042,6 +9087,101 @@
         ],
         "type": "object"
       },
+      "ReviewCommit": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "authorKind": {
+            "enum": [
+              "agent",
+              "person"
+            ],
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorKind",
+          "hash",
+          "message",
+          "author",
+          "at"
+        ],
+        "type": "object"
+      },
+      "ReviewFile": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "before",
+          "after",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "ReviewSet": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unchanged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "unchanged"
+        ],
+        "type": "object"
+      },
       "Rule": {
         "additionalProperties": false,
         "properties": {
@@ -9608,6 +9748,102 @@
           "meta",
           "functions",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SkillArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "json",
+              "text",
+              "png"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "savedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "sizeBytes",
+          "savedAt",
+          "runId",
+          "description"
+        ],
+        "type": "object"
+      },
+      "SkillReview": {
+        "additionalProperties": false,
+        "properties": {
+          "approvedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "approvedTree": {
+            "type": "string"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCommit"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFile"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "$ref": "#/components/schemas/ReviewSet"
+          },
+          "needs": {
+            "$ref": "#/components/schemas/ReviewSet"
+          },
+          "pendingFunctions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "treeHash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "treeHash",
+          "approvedTree",
+          "pendingFunctions",
+          "commits",
+          "files",
+          "needs",
+          "hosts"
         ],
         "type": "object"
       },
@@ -27629,6 +27865,172 @@
         ]
       }
     },
+    "/api/v1/skills/{slug}/artifacts": {
+      "get": {
+        "operationId": "skills-artifacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillArtifact"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Artifacts a skill kept between runs",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/artifacts/{id}": {
+      "delete": {
+        "operationId": "skills-artifact-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Delete one artifact (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "get": {
+        "operationId": "skills-artifact-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "image/png": {},
+              "text/plain": {}
+            },
+            "description": "The artifact"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "The content of one artifact (JSON, text or PNG)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
     "/api/v1/skills/{slug}/check": {
       "post": {
         "operationId": "skills-check",
@@ -27953,6 +28355,58 @@
         ]
       }
     },
+    "/api/v1/skills/{slug}/reject": {
+      "post": {
+        "operationId": "skills-reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Return a skill to its last approved version as a new commit (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
     "/api/v1/skills/{slug}/revert": {
       "post": {
         "operationId": "skills-revert",
@@ -28010,6 +28464,58 @@
           }
         ],
         "summary": "Restore a skill as it was at a commit (a new commit)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/review": {
+      "get": {
+        "operationId": "skills-review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "What changed since the last approved version",
         "tags": [
           "Skills"
         ]

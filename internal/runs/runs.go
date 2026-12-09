@@ -208,6 +208,9 @@ func (s *Service) execute(l *live) {
 	if !cancelled {
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
+			RunID:   l.run.ID,
+			Device:  l.req.Device,
+			Display: l.req.Display,
 			Step: func(label string) {
 				l.mu.Lock()
 				if len(l.run.Steps) < MaxSteps {

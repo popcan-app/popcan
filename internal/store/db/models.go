@@ -541,6 +541,18 @@ type SkillApproval struct {
 	ApprovedAt int64
 }
 
+type SkillArtifact struct {
+	Slug        string
+	Name        string
+	Kind        string
+	Content     []byte
+	SizeBytes   int64
+	Description string
+	RunID       string
+	SavedAt     int64
+	Seq         int64
+}
+
 type SkillFunction struct {
 	Slug string
 	Name string

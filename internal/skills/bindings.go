@@ -524,7 +524,9 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 }
 
 func (s *Service) stubModules() map[string]scripthost.Module {
-	return s.modules("describe", nil, nil)
+	m := s.modules("describe", nil, nil)
+	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{})
+	return m
 }
 
 type fixtureHTTP struct {

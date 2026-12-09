@@ -22,7 +22,7 @@ func NeedScope(need string) string {
 		return "devices.control"
 	case need == "net":
 		return "net.fetch"
-	case need == "db" || need == "kv":
+	case need == "db" || need == "kv" || need == "artifacts":
 		return "data.write"
 	case need == "widgets":
 		return "widgets.write"
@@ -107,6 +107,7 @@ func fromFiles(in scripthost.Files) []File {
 type CheckOut struct {
 	Meta      Meta                `json:"meta"`
 	Functions []scripthost.FnSpec `json:"functions"`
+	Problems  []CodeProblem       `json:"problems"`
 }
 
 func Register(s *api.Server, svc *Service) {
@@ -147,14 +148,15 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*struct{ Body CheckOut }, error) {
-			meta, fns, err := svc.Check(ctx, toFiles(in.Body.Files))
+			files := toFiles(in.Body.Files)
+			meta, fns, problems, err := svc.CheckProblems(ctx, files)
 			if err != nil {
-				return nil, ErrToHTTP(err)
+				return nil, svc.problemsErr(files, err)
 			}
 			if fns == nil {
 				fns = []scripthost.FnSpec{}
 			}
-			return &struct{ Body CheckOut }{Body: CheckOut{Meta: meta, Functions: fns}}, nil
+			return &struct{ Body CheckOut }{Body: CheckOut{Meta: meta, Functions: fns, Problems: problems}}, nil
 		})
 	api.Register(s, op("skills-save", http.MethodPut, "/api/v1/skills/{slug}", "Save a skill as a new commit; changed functions need review again", "skills.write"),
 		func(ctx context.Context, in *struct {
@@ -169,9 +171,10 @@ func Register(s *api.Server, svc *Service) {
 			if p, ok := api.PrincipalFrom(ctx); ok && p.Kind != "owner" {
 				author = "Token " + p.TokenID
 			}
-			sk, err := svc.Save(ctx, in.Slug, toFiles(in.Body.Files), in.Body.Message, author)
+			files := toFiles(in.Body.Files)
+			sk, err := svc.Save(ctx, in.Slug, files, in.Body.Message, author)
 			if err != nil {
-				return nil, ErrToHTTP(err)
+				return nil, svc.problemsErr(files, err)
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
@@ -266,4 +269,5 @@ func Register(s *api.Server, svc *Service) {
 		func(_ context.Context, _ *struct{}) (*struct{ Body string }, error) {
 			return &struct{ Body string }{Body: Declarations}, nil
 		})
+	registerReview(s, svc, op)
 }
