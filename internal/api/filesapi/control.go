@@ -17,10 +17,12 @@ type Entry struct {
 }
 
 type Listing struct {
-	Path    string  `json:"path"`
-	Entries []Entry `json:"entries"`
-	Total   int     `json:"total" doc:"Entries in the folder, including ones not on this page"`
-	Skipped int     `json:"skipped" doc:"Entries left out because their names are unsafe or the folder is restricted"`
+	Path     string  `json:"path"`
+	Entries  []Entry `json:"entries"`
+	Total    int     `json:"total" doc:"Entries in the folder, including ones not on this page"`
+	Skipped  int     `json:"skipped" doc:"Entries left out because their names are unsafe or the folder is restricted"`
+	Cached   bool    `json:"cached,omitempty" doc:"The device is not running; this is the last listing the server saw"`
+	CachedAt int64   `json:"cachedAt,omitempty" doc:"When the cached listing was taken, milliseconds since the epoch"`
 }
 
 type Info struct {
@@ -48,7 +50,26 @@ func entries(l deviceapi.FileList) []Entry {
 	return out
 }
 
+type Usage struct {
+	Known bool  `json:"known" doc:"False when the volume cannot tell its usage"`
+	Used  int64 `json:"used"`
+	Total int64 `json:"total" doc:"0 when unknown"`
+}
+
 func (h *Handler) registerControl(s *api.Server) {
+	api.Register(s, op("files-usage", http.MethodGet, "/api/v1/devices/{id}/files/usage", "How much of the volume's storage is used", ScopeRead),
+		func(ctx context.Context, in *devicesapi.DeviceID) (*struct{ Body Usage }, error) {
+			v, err := h.vol(in.ID)
+			if err != nil {
+				return nil, Err(err)
+			}
+			u, err := v.usage(ctx)
+			if err != nil {
+				return nil, Err(err)
+			}
+			return &struct{ Body Usage }{Body: u}, nil
+		})
+
 	api.Register(s, op("files-list", http.MethodGet, "/api/v1/devices/{id}/files", "List a folder of the device's shared storage", ScopeRead),
 		func(ctx context.Context, in *struct {
 			devicesapi.DeviceID
@@ -61,15 +82,23 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			var l deviceapi.FileList
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				l, err = c.Files(ctx, dir, in.Offset, in.Limit)
-				return err
-			}); err != nil {
+			v, err := h.vol(in.ID)
+			if err != nil {
 				return nil, Err(err)
 			}
-			return &struct{ Body Listing }{Body: Listing{Path: l.Path, Entries: entries(l), Total: l.Total, Skipped: l.Skipped}}, nil
+			key := listingKey{in.ID, dir, in.Offset, in.Limit}
+			l, err := v.list(ctx, dir, in.Offset, in.Limit)
+			if err != nil {
+				if c, ok := h.cache.get(key, err); ok {
+					return &struct{ Body Listing }{Body: c}, nil
+				}
+				return nil, Err(err)
+			}
+			out := Listing{Path: l.Path, Entries: entries(l), Total: l.Total, Skipped: l.Skipped}
+			if in.ID != SharedID {
+				h.cache.put(key, out)
+			}
+			return &struct{ Body Listing }{Body: out}, nil
 		})
 
 	api.Register(s, op("files-stat", http.MethodGet, "/api/v1/devices/{id}/files/stat", "Describe one file or folder", ScopeRead),
@@ -78,12 +107,12 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			var fi deviceapi.FileInfo
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				fi, err = c.StatFile(ctx, p)
-				return err
-			}); err != nil {
+			v, err := h.vol(in.ID)
+			if err != nil {
+				return nil, Err(err)
+			}
+			fi, err := v.stat(ctx, p)
+			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Info }{Body: Info(fi)}, nil
@@ -114,12 +143,11 @@ func (h *Handler) registerControl(s *api.Server) {
 				}
 			}{}
 			out.Body.Path = p
-			err = h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out.Body.Created, err = c.Mkdir(ctx, p)
-				return err
-			})
+			v, err := h.vol(in.ID)
 			if err != nil {
+				return nil, Err(err)
+			}
+			if out.Body.Created, err = v.mkdir(ctx, p); err != nil {
 				return nil, Err(err)
 			}
 			return out, nil
@@ -146,7 +174,11 @@ func (h *Handler) registerControl(s *api.Server) {
 			if to == from {
 				return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
 			}
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.MoveFile(ctx, from, to, false) }); err != nil {
+			v, err := h.vol(in.ID)
+			if err != nil {
+				return nil, Err(err)
+			}
+			if err := v.move(ctx, from, to, false); err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
@@ -170,9 +202,11 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				return c.MoveFile(ctx, from, to, in.Body.Overwrite)
-			}); err != nil {
+			v, err := h.vol(in.ID)
+			if err != nil {
+				return nil, Err(err)
+			}
+			if err := v.move(ctx, from, to, in.Body.Overwrite); err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
@@ -201,13 +235,15 @@ func (h *Handler) registerControl(s *api.Server) {
 				}
 			}{}
 			out.Body.Path = p
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				n, err := c.DeleteFile(ctx, p, in.Recursive)
-				out.Body.Deleted = n > 0
-				return err
-			}); err != nil {
+			v, err := h.vol(in.ID)
+			if err != nil {
 				return nil, Err(err)
 			}
+			n, err := v.remove(ctx, p, in.Recursive)
+			if err != nil {
+				return nil, Err(err)
+			}
+			out.Body.Deleted = n > 0
 			return out, nil
 		})
 }

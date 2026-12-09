@@ -1,14 +1,22 @@
 import { expect, test } from "bun:test"
 import {
+  archiveUrl,
+  bulkDownload,
   conflicts,
   decodeText,
   filesHref,
   imageType,
+  installTarget,
   joinPath,
+  mergeFolders,
   nameOf,
   parentOf,
   previewKind,
   segments,
+  SHARED_ID,
+  THUMB_MAX_ENTRIES,
+  thumbnailable,
+  thumbnailUrl,
   toEntry,
   topFolder,
   where,
@@ -80,4 +88,53 @@ test("URLs carry hostile paths as query values", () => {
 test("conflicts and text decoding", () => {
   expect(conflicts(["a", "b", "c"], ["b", "c", "d"])).toBe(2)
   expect(decodeText(new Uint8Array([0x3c, 0x62, 0x3e, 0xff]).buffer)).toBe("<b>�")
+})
+
+test("thumbnail and archive URLs keep hostile paths in the query", () => {
+  expect(thumbnailUrl("ab1", "/a&b=c/../x.png", 128)).toBe(
+    "/api/v1/devices/ab1/files/thumbnail?path=%2Fa%26b%3Dc%2F..%2Fx.png&side=128",
+  )
+  expect(archiveUrl(SHARED_ID, ["/a,b", "/c d"], "Photos")).toBe(
+    "/api/v1/devices/shared/files/archive?path=%2Fa%2Cb&path=%2Fc+d&name=Photos",
+  )
+  expect(archiveUrl("ab1", ["/x"], "n".repeat(500))).toContain(`name=${"n".repeat(200)}`)
+})
+
+test("only small raster pictures get thumbnails, capped", () => {
+  const many = Array.from({ length: THUMB_MAX_ENTRIES + 10 }, (_, i) => e(`p${i}.jpg`))
+  expect(thumbnailable([e("a.png"), e("b.txt"), e("big.jpg", 64 * 1024 * 1024), e("zero.png", 0)])).toEqual(["a.png"])
+  expect(thumbnailable(many)).toHaveLength(THUMB_MAX_ENTRIES)
+  expect(thumbnailable([])).toEqual([])
+})
+
+test("bulk download zips folders and several files", () => {
+  const folder = { id: "/F", name: "F", kind: "folder" as const }
+  expect(bulkDownload(["a.png"], [e("a.png"), e("b.png")])).toEqual({ kind: "files", ids: ["a.png"] })
+  expect(bulkDownload(["a.png", "b.png"], [e("a.png"), e("b.png")])).toEqual({ kind: "archive", ids: ["a.png", "b.png"] })
+  expect(bulkDownload(["/F"], [folder])).toEqual({ kind: "archive", ids: ["/F"] })
+  expect(bulkDownload(["gone"], [e("a.png")])).toEqual({ kind: "archive", ids: [] })
+})
+
+test("deeper destinations join the top folders once, sorted", () => {
+  const top = [
+    { id: "/DCIM", name: "DCIM" },
+    { id: "/Download", name: "Download" },
+  ]
+  expect(mergeFolders(top, ["/DCIM/Camera", "/DCIM", "/", "/DCIM/Camera"]).map((f) => f.name)).toEqual([
+    "DCIM",
+    "DCIM/Camera",
+    "Download",
+  ])
+  expect(mergeFolders([], [])).toEqual([])
+})
+
+test("APKs install on their device or the first running one", () => {
+  const live = [
+    { id: "da", name: "A" },
+    { id: "db", name: "B" },
+  ]
+  expect(installTarget("db", live)?.id).toBe("db")
+  expect(installTarget(SHARED_ID, live)?.id).toBe("da")
+  expect(installTarget("dz", live)).toBeUndefined()
+  expect(installTarget(SHARED_ID, [])).toBeUndefined()
 })

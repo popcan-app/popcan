@@ -4720,9 +4720,59 @@
         ],
         "type": "object"
       },
+      "FilesInstallRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "maxLength": 4096,
+            "minLength": 2,
+            "type": "string"
+          },
+          "toDevice": {
+            "description": "Device to upload the APK to; empty means the device the file is on",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "FilesInstallUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upload": {
+            "description": "Upload id to pass to devices-packages-install",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "upload",
+          "size"
+        ],
+        "type": "object"
+      },
       "FilesListing": {
         "additionalProperties": false,
         "properties": {
+          "cached": {
+            "description": "The device is not running; this is the last listing the server saw",
+            "type": "boolean"
+          },
+          "cachedAt": {
+            "description": "When the cached listing was taken, milliseconds since the epoch",
+            "format": "int64",
+            "type": "integer"
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/FilesEntry"
@@ -4899,6 +4949,30 @@
           "path",
           "size",
           "sha256"
+        ],
+        "type": "object"
+      },
+      "FilesUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "known": {
+            "description": "False when the volume cannot tell its usage",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "0 when unknown",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known",
+          "used",
+          "total"
         ],
         "type": "object"
       },
@@ -18150,6 +18224,81 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/archive": {
+      "get": {
+        "operationId": "files-archive",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "description": "File name of the archive, without .zip",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "description": "File name of the archive, without .zip",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "ZIP bytes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "Download files and folders as one ZIP archive",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/content": {
       "get": {
         "operationId": "files-download",
@@ -18351,6 +18500,70 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/install": {
+      "post": {
+        "operationId": "files-install",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesInstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesInstallUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.write"
+            ]
+          }
+        ],
+        "summary": "Upload an APK from this volume to a device for devices-packages-install",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/move": {
       "post": {
         "operationId": "files-move",
@@ -18546,6 +18759,100 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/files/thumbnail": {
+      "get": {
+        "operationId": "files-thumbnail",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Path relative to the shared storage root, starting with /",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Path relative to the shared storage root, starting with /",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Longest side in pixels",
+            "explode": false,
+            "in": "query",
+            "name": "side",
+            "schema": {
+              "default": 256,
+              "description": "Longest side in pixels",
+              "format": "int64",
+              "maximum": 512,
+              "minimum": 32,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "JPEG bytes",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "A small JPEG of a picture, made on the server",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files/transfer": {
       "post": {
         "operationId": "files-transfer",
@@ -18605,6 +18912,60 @@
           }
         ],
         "summary": "Copy or move files and folders to a folder on this or another device",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/files/usage": {
+      "get": {
+        "operationId": "files-usage",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "How much of the volume's storage is used",
         "tags": [
           "Files"
         ]

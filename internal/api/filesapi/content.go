@@ -70,24 +70,22 @@ func (h *Handler) registerContent(s *api.Server) {
 		if err != nil {
 			return nil, Err(err)
 		}
+		v, err := h.vol(in.ID)
+		if err != nil {
+			return nil, Err(err)
+		}
 		if !h.acquire() {
 			return nil, huma.Error503ServiceUnavailable("too many transfers")
 		}
-		conn, err := h.open(ctx, in.ID)
+		info, body, err := v.read(ctx, p, in.Size)
 		if err != nil {
-			h.release()
-			return nil, Err(err)
-		}
-		info, body, err := deviceapi.ReadFile(ctx, conn, deviceapi.FileRead{Path: p, Size: in.Size})
-		if err != nil {
-			_ = conn.Close()
 			h.release()
 			return nil, Err(err)
 		}
 		_, name := deviceapi.SplitPath(p)
 		return &huma.StreamResponse{Body: func(hc huma.Context) {
 			defer h.release()
-			defer conn.Close()
+			defer body.Close()
 			hc.SetHeader("Content-Type", "application/octet-stream")
 			hc.SetHeader("Content-Length", strconv.FormatInt(info.Size, 10))
 			hc.SetHeader("Content-Disposition", Attachment(name))
@@ -149,29 +147,25 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.release()
 	ctx := r.Context()
-	if err := h.do(ctx, id, func(ctx context.Context, c *deviceapi.Client) error {
-		fi, err := c.StatFile(ctx, p)
-		switch {
-		case err == nil && fi.Type == deviceapi.FileTypeDir:
-			return huma.Error409Conflict("a folder is at this path")
-		case err == nil && !overwrite:
-			return huma.Error409Conflict("a file is at this path")
-		case err != nil && deviceapi.Code(err) != "not_found":
-			return err
-		}
-		return nil
-	}); err != nil {
-		writeErr(w, err)
-		return
-	}
-	conn, err := h.f.Socket(ctx, id, socketName)
+	v, err := h.vol(id)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	defer conn.Close()
+	fi, err := v.stat(ctx, p)
+	switch {
+	case err == nil && fi.Type == deviceapi.FileTypeDir:
+		writeErr(w, huma.Error409Conflict("a folder is at this path"))
+		return
+	case err == nil && !overwrite:
+		writeErr(w, huma.Error409Conflict("a file is at this path"))
+		return
+	case err != nil && deviceapi.Code(err) != "not_found":
+		writeErr(w, err)
+		return
+	}
 	body := http.MaxBytesReader(w, r.Body, r.ContentLength)
-	res, err := deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: r.ContentLength}, body)
+	res, err := v.write(ctx, p, r.ContentLength, body)
 	if err != nil {
 		writeErr(w, err)
 		return

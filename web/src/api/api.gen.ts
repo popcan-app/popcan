@@ -1186,7 +1186,24 @@ export type FilesInfo = {
   type: "file" | "dir" | "link" | "other"
 }
 
+export type FilesInstallRequest = {
+  path: string
+  /** Device to upload the APK to; empty means the device the file is on */
+  toDevice?: string
+}
+
+export type FilesInstallUpload = {
+  device: string
+  size: number
+  /** Upload id to pass to devices-packages-install */
+  upload: string
+}
+
 export type FilesListing = {
+  /** The device is not running; this is the last listing the server saw */
+  cached?: boolean
+  /** When the cached listing was taken, milliseconds since the epoch */
+  cachedAt?: number
   entries: FilesEntry[]
   path: string
   /** Entries left out because their names are unsafe or the folder is restricted */
@@ -1231,6 +1248,14 @@ export type FilesUploaded = {
   path: string
   sha256: string
   size: number
+}
+
+export type FilesUsage = {
+  /** False when the volume cannot tell its usage */
+  known: boolean
+  /** 0 when unknown */
+  total: number
+  used: number
 }
 
 export type Flow = {
@@ -3680,6 +3705,11 @@ export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest
   return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Download files and folders as one ZIP archive */
+export function filesArchive(params: { id: string; path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
+}
+
 /** Delete a file, an empty folder, or a tree with recursive */
 export function filesDelete(params: { id: string; path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
   return request<FilesDeleteResponse>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
@@ -3688,6 +3718,11 @@ export function filesDelete(params: { id: string; path: string; recursive?: bool
 /** Download a file as an attachment */
 export function filesDownload(params: { id: string; path: string; size?: number }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "size": params.size }, undefined, options)
+}
+
+/** Upload an APK from this volume to a device for devices-packages-install */
+export function filesInstall(params: { id: string }, body: FilesInstallRequest, options?: RequestOptions): Promise<FilesInstallUpload> {
+  return request<FilesInstallUpload>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/install`, undefined, body, options)
 }
 
 /** List a folder of the device's shared storage */
@@ -3715,6 +3750,11 @@ export function filesStat(params: { id: string; path: string }, options?: Reques
   return request<FilesInfo>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/stat`, { "path": params.path }, undefined, options)
 }
 
+/** A small JPEG of a picture, made on the server */
+export function filesThumbnail(params: { id: string; path: string; side?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/thumbnail`, { "path": params.path, "side": params.side }, undefined, options)
+}
+
 /** Copy or move files and folders to a folder on this or another device */
 export function filesTransfer(params: { id: string }, body: FilesTransferRequest, options?: RequestOptions): Promise<FilesTransferResult> {
   return request<FilesTransferResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/transfer`, undefined, body, options)
@@ -3723,6 +3763,11 @@ export function filesTransfer(params: { id: string }, body: FilesTransferRequest
 /** Upload a file; the body is the raw bytes and Content-Length is required */
 export function filesUpload(params: { id: string; path: string; overwrite?: boolean }, options?: RequestOptions): Promise<FilesUploaded> {
   return request<FilesUploaded>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "overwrite": params.overwrite }, undefined, options)
+}
+
+/** How much of the volume's storage is used */
+export function filesUsage(params: { id: string }, options?: RequestOptions): Promise<FilesUsage> {
+  return request<FilesUsage>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/usage`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */

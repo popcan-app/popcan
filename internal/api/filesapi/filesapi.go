@@ -3,6 +3,7 @@ package filesapi
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +28,7 @@ const (
 type Fleet interface {
 	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
 	Socket(ctx context.Context, id, name string) (net.Conn, error)
+	Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
 }
 
 type Options struct {
@@ -36,13 +38,19 @@ type Options struct {
 	MaxCopyDepth  int
 	MaxCopyBytes  int64
 	MaxBatchPaths int
+	MaxCached     int
+	MaxThumbs     int
+	Shared        Shared
+	Now           func() time.Time
 	Log           *slog.Logger
 }
 
 type Handler struct {
-	f     Fleet
-	o     Options
-	slots chan struct{}
+	f      Fleet
+	o      Options
+	slots  chan struct{}
+	thumbs chan struct{}
+	cache  *listingCache
 }
 
 func Register(s *api.Server, f Fleet, o Options) *Handler {
@@ -64,14 +72,24 @@ func Register(s *api.Server, f Fleet, o Options) *Handler {
 	if o.MaxBatchPaths <= 0 {
 		o.MaxBatchPaths = 100
 	}
+	if o.MaxCached <= 0 {
+		o.MaxCached = 256
+	}
+	if o.MaxThumbs <= 0 {
+		o.MaxThumbs = 2
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Files")
-	h := &Handler{f: f, o: o, slots: make(chan struct{}, o.MaxTransfers)}
+	h := &Handler{f: f, o: o, slots: make(chan struct{}, o.MaxTransfers), thumbs: make(chan struct{}, o.MaxThumbs), cache: newListingCache(o.MaxCached, o.Now)}
 	h.registerControl(s)
 	h.registerTransfer(s)
 	h.registerContent(s)
+	h.registerExtras(s)
 	return h
 }
 

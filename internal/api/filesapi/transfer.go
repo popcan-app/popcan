@@ -79,12 +79,11 @@ func failCode(err error) string {
 }
 
 func (h *Handler) stat(ctx context.Context, dev, p string) (deviceapi.FileInfo, bool, error) {
-	var fi deviceapi.FileInfo
-	err := h.do(ctx, dev, func(ctx context.Context, c *deviceapi.Client) error {
-		var err error
-		fi, err = c.StatFile(ctx, p)
-		return err
-	})
+	v, err := h.vol(dev)
+	if err != nil {
+		return deviceapi.FileInfo{}, false, err
+	}
+	fi, err := v.stat(ctx, p)
 	if deviceapi.Code(err) == "not_found" {
 		return fi, false, nil
 	}
@@ -199,26 +198,28 @@ func (h *Handler) transferOne(ctx context.Context, mode, policy, from, src, to, 
 			}
 		}
 	}
+	fromVol, err := h.vol(from)
+	if err != nil {
+		return "", false, err
+	}
+	toVol, err := h.vol(to)
+	if err != nil {
+		return "", false, err
+	}
 	if replace {
-		if err := h.do(ctx, to, func(ctx context.Context, c *deviceapi.Client) error {
-			_, err := c.DeleteFile(ctx, dst, true)
-			return err
-		}); err != nil {
+		if _, err := toVol.remove(ctx, dst, true); err != nil {
 			return "", false, err
 		}
 	}
 	if same && mode == "move" {
-		return dst, false, h.do(ctx, from, func(ctx context.Context, c *deviceapi.Client) error { return c.MoveFile(ctx, src, dst, false) })
+		return dst, false, fromVol.move(ctx, src, dst, false)
 	}
 	b.depth = 0
-	if err := h.copyTree(ctx, from, src, srcInfo, to, dst, b); err != nil {
+	if err := h.copyTree(ctx, fromVol, src, srcInfo, toVol, dst, b); err != nil {
 		return "", false, err
 	}
 	if mode == "move" {
-		if err := h.do(ctx, from, func(ctx context.Context, c *deviceapi.Client) error {
-			_, err := c.DeleteFile(ctx, src, true)
-			return err
-		}); err != nil {
+		if _, err := fromVol.remove(ctx, src, true); err != nil {
 			return "", false, err
 		}
 	}
@@ -242,14 +243,14 @@ func (h *Handler) freeName(ctx context.Context, dev, folder, name string, dir bo
 	return "", errNoNames
 }
 
-func (h *Handler) copyTree(ctx context.Context, from, src string, info deviceapi.FileInfo, to, dst string, b *budget) error {
+func (h *Handler) copyTree(ctx context.Context, from volume, src string, info deviceapi.FileInfo, to volume, dst string, b *budget) error {
 	b.items++
 	if b.items > b.maxItems {
 		return errLimit
 	}
 	switch info.Type {
 	case deviceapi.FileTypeFile:
-		return h.copyFile(ctx, from, src, to, dst, b)
+		return copyFile(ctx, from, src, to, dst, b)
 	case deviceapi.FileTypeDir:
 	default:
 		return nil
@@ -257,30 +258,29 @@ func (h *Handler) copyTree(ctx context.Context, from, src string, info deviceapi
 	if b.depth >= h.o.MaxCopyDepth {
 		return errLimit
 	}
-	if err := h.do(ctx, to, func(ctx context.Context, c *deviceapi.Client) error {
-		_, err := c.Mkdir(ctx, dst)
-		return err
-	}); err != nil {
+	if _, err := to.mkdir(ctx, dst); err != nil {
 		return err
 	}
 	b.depth++
 	defer func() { b.depth-- }()
+	return walk(ctx, from, src, func(name string, e deviceapi.FileEntry) error {
+		s, err1 := deviceapi.JoinPath(src, name)
+		d, err2 := deviceapi.JoinPath(dst, name)
+		if err1 != nil || err2 != nil {
+			return nil
+		}
+		return h.copyTree(ctx, from, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, to, d, b)
+	})
+}
+
+func walk(ctx context.Context, v volume, dir string, f func(name string, e deviceapi.FileEntry) error) error {
 	for offset := 0; ; {
-		var page deviceapi.FileList
-		if err := h.do(ctx, from, func(ctx context.Context, c *deviceapi.Client) error {
-			var err error
-			page, err = c.Files(ctx, src, offset, 500)
-			return err
-		}); err != nil {
+		page, err := v.list(ctx, dir, offset, 500)
+		if err != nil {
 			return err
 		}
 		for _, e := range page.Entries {
-			s, err1 := deviceapi.JoinPath(src, e.Name)
-			d, err2 := deviceapi.JoinPath(dst, e.Name)
-			if err1 != nil || err2 != nil {
-				continue
-			}
-			if err := h.copyTree(ctx, from, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, to, d, b); err != nil {
+			if err := f(e.Name, e); err != nil {
 				return err
 			}
 		}
@@ -292,25 +292,16 @@ func (h *Handler) copyTree(ctx context.Context, from, src string, info deviceapi
 	}
 }
 
-func (h *Handler) copyFile(ctx context.Context, from, src, to, dst string, b *budget) error {
-	rc, err := h.open(ctx, from)
+func copyFile(ctx context.Context, from volume, src string, to volume, dst string, b *budget) error {
+	info, body, err := from.read(ctx, src, 0)
 	if err != nil {
 		return err
 	}
-	defer rc.Close()
-	info, body, err := deviceapi.ReadFile(ctx, rc, deviceapi.FileRead{Path: src})
-	if err != nil {
-		return err
-	}
+	defer body.Close()
 	if b.bytes+info.Size > b.maxBytes {
 		return errLimit
 	}
-	wc, err := h.f.Socket(ctx, to, socketName)
-	if err != nil {
-		return err
-	}
-	defer wc.Close()
-	if _, err := deviceapi.WriteFile(ctx, wc, deviceapi.FileWrite{Path: dst, Size: info.Size}, body); err != nil {
+	if _, err := to.write(ctx, dst, info.Size, body); err != nil {
 		return err
 	}
 	b.bytes += info.Size
