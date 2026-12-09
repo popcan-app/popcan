@@ -467,7 +467,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Rotate now | /settings/:tab | servers-rotate-key, servers-list | done |
 | control: Button.onClick: Show | /settings/:tab | system-licences | done |
 | control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
-| control: Button.onClick: Show public key | /settings/:tab | servers-list | done |
+| control: Button.onClick: Show public key | /skills | skills-remote | partial |
 | control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
 | control: DropdownMenuItem.onSelect | /settings/:tab | servers-remove, servers-list, servers-devices | done |
 | control: InlineConfirm.onConfirm: Forget | /settings/:tab | agent-forget | done |

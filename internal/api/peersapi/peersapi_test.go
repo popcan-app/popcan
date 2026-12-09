@@ -3,7 +3,9 @@ package peersapi_test
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -65,8 +67,50 @@ func TestSelfShowsThePublicKey(t *testing.T) {
 	if self.Short != id.Short(self.ID) || len(self.Short) >= len(self.ID) {
 		t.Fatalf("short %q", self.Short)
 	}
-	if strings.Contains(b, base64.StdEncoding.EncodeToString(p.EndpointKey())) {
-		t.Fatal("the private key left the server")
+	if f := leakedKey(b, p.EndpointKey()); f != "" {
+		t.Fatalf("the private key left the server as %q", f)
+	}
+}
+
+func leakedKey(body string, key ed25519.PrivateKey) string {
+	body = strings.ToLower(body)
+	for _, secret := range [][]byte{key, key.Seed()} {
+		forms := []string{
+			string(secret),
+			hex.EncodeToString(secret),
+			base64.StdEncoding.EncodeToString(secret),
+			base64.RawStdEncoding.EncodeToString(secret),
+			base64.URLEncoding.EncodeToString(secret),
+			base64.RawURLEncoding.EncodeToString(secret),
+		}
+		for _, f := range forms {
+			if strings.Contains(body, strings.ToLower(f)) {
+				return f
+			}
+		}
+	}
+	return ""
+}
+
+func TestLeakedKeyCatchesTheSeed(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := key.Seed()
+	for _, leak := range []string{
+		hex.EncodeToString(seed),
+		strings.ToUpper(hex.EncodeToString(seed)),
+		base64.RawURLEncoding.EncodeToString(seed),
+		base64.StdEncoding.EncodeToString(key),
+		`{"x":"` + base64.RawStdEncoding.EncodeToString(seed) + `"}`,
+	} {
+		if leakedKey(leak, key) == "" {
+			t.Fatalf("leak %q not caught", leak)
+		}
+	}
+	if f := leakedKey(base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), key); f != "" {
+		t.Fatalf("the public key flagged as %q", f)
 	}
 }
 
