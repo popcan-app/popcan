@@ -1295,11 +1295,6 @@ export type FlowDetail = {
   url?: string
 }
 
-export type FnBody = {
-  /** Empty approves every function */
-  function?: string
-}
-
 export type FnSpec = {
   mutates: boolean
   name: string
@@ -2503,8 +2498,20 @@ export type SkillRun = {
   taskId?: string
 }
 
+export type SkillsApproveRequest = {
+  /** Empty approves every function */
+  function?: string
+  /** Tree hash of the version the owner saw */
+  treeHash: string
+}
+
 export type SkillsCheckRequest = {
   files: File[]
+}
+
+export type SkillsRejectRequest = {
+  /** Tree hash of the version the owner saw */
+  treeHash: string
 }
 
 export type SkillsRemotePutRequest = {
@@ -2516,6 +2523,10 @@ export type SkillsRemotePutRequest = {
 
 export type SkillsRevertRequest = {
   rev: string
+}
+
+export type SkillsRevokeRequest = {
+  function?: string
 }
 
 export type SkillsSaveRequest = {
@@ -4468,8 +4479,8 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
-/** Approve the current version of a function (owner only) */
-export function skillsApprove(params: { slug: string }, body: FnBody, options?: RequestOptions): Promise<Skill> {
+/** Approve the version of a function the owner saw; 409 when the skill changed since (owner only) */
+export function skillsApprove(params: { slug: string }, body: SkillsApproveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/approve`, undefined, body, options)
 }
 
@@ -4528,9 +4539,9 @@ export function skillsPush(options?: RequestOptions): Promise<RemoteState> {
   return request<RemoteState>("POST", `/api/v1/skills-remote/push`, undefined, undefined, options)
 }
 
-/** Return a skill to its last approved version as a new commit (owner only) */
-export function skillsReject(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
-  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, undefined, options)
+/** Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only) */
+export function skillsReject(params: { slug: string }, body: SkillsRejectRequest, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/reject`, undefined, body, options)
 }
 
 /** The git mirror of the skills repository (owner only) */
@@ -4569,7 +4580,7 @@ export function skillsReview(params: { slug: string }, options?: RequestOptions)
 }
 
 /** Withdraw the approval of a function (owner only) */
-export function skillsRevoke(params: { slug: string }, body: FnBody, options?: RequestOptions): Promise<Skill> {
+export function skillsRevoke(params: { slug: string }, body: SkillsRevokeRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/revoke`, undefined, body, options)
 }
 

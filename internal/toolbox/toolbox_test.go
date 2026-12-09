@@ -163,7 +163,8 @@ func TestSkills(t *testing.T) {
 	ctx := t.Context()
 	src := `import { fn, s } from "popcan"
 export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a }: { a: number }) => a + 1)`
-	if _, err := e.sk.Save(ctx, "demo", scripthost.Files{"index.ts": src}, "x", "Owner"); err != nil {
+	sk, err := e.sk.Save(ctx, "demo", scripthost.Files{"index.ts": src}, "x", "Owner")
+	if err != nil {
 		t.Fatal(err)
 	}
 	token := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "Client", Can: scopes("skills.read", "skills.run")}
@@ -178,7 +179,7 @@ export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a 
 	if err != nil || !strings.Contains(res.Text, `"result":2`) {
 		t.Fatal(err, res.Text)
 	}
-	if _, err := e.sk.Approve(ctx, "demo", ""); err != nil {
+	if _, err := e.sk.Approve(ctx, "demo", "", sk.TreeHash); err != nil {
 		t.Fatal(err)
 	}
 	res, err = e.box.Call(ctx, token, "skills_call", json.RawMessage(`{"ref":"demo#add","params":{"a":2}}`))

@@ -60,12 +60,18 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 			}
 			return &struct{ Body SkillReview }{Body: rv}, nil
 		})
-	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to its last approved version as a new commit (owner only)", "skills.write"),
-		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
+	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"40"`
+			Body struct {
+				TreeHash string `json:"treeHash" minLength:"40" maxLength:"40" doc:"Tree hash of the version the owner saw"`
+			}
+		},
+		) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			sk, err := svc.Reject(ctx, in.Slug, "Owner")
+			sk, err := svc.Reject(ctx, in.Slug, in.Body.TreeHash, "Owner")
 			if errors.Is(err, ErrNoApproval) {
 				return nil, huma.Error409Conflict("the skill has no approved version to return to")
 			}

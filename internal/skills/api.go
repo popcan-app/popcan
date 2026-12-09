@@ -67,6 +67,8 @@ func ErrToHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, scripthost.ErrNotFound) && !errors.Is(err, scripthost.ErrScript):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrChanged):
+		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
 	case errors.Is(err, ErrNotApproved):
 		return huma.Error409Conflict("the owner has not approved this version of the function")
 	case errors.Is(err, ErrDenied):
@@ -235,19 +237,19 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
-	type fnBody struct {
-		Function string `json:"function,omitempty" maxLength:"64" doc:"Empty approves every function"`
-	}
-	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the current version of a function (owner only)", "skills.write"),
+	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the version of a function the owner saw; 409 when the skill changed since (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
-			Body fnBody
+			Body struct {
+				Function string `json:"function,omitempty" maxLength:"64" doc:"Empty approves every function"`
+				TreeHash string `json:"treeHash" minLength:"40" maxLength:"40" doc:"Tree hash of the version the owner saw"`
+			}
 		},
 		) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			sk, err := svc.Approve(ctx, in.Slug, in.Body.Function)
+			sk, err := svc.Approve(ctx, in.Slug, in.Body.Function, in.Body.TreeHash)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
@@ -256,7 +258,9 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, op("skills-revoke", http.MethodPost, "/api/v1/skills/{slug}/revoke", "Withdraw the approval of a function (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"40"`
-			Body fnBody
+			Body struct {
+				Function string `json:"function,omitempty" maxLength:"64"`
+			}
 		},
 		) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
@@ -25,6 +26,7 @@ var (
 	ErrStorage     = errors.New("skills: storage failure")
 	ErrNotApproved = errors.New("skills: function not approved by the owner")
 	ErrDenied      = errors.New("skills: caller may not use this function")
+	ErrChanged     = errors.New("skills: the skill changed since it was shown")
 )
 
 const (
@@ -96,6 +98,7 @@ type Deps struct {
 }
 
 type Service struct {
+	mu     sync.RWMutex
 	repo   *Repo
 	q      *db.Queries
 	host   *scripthost.Host
@@ -218,6 +221,12 @@ func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files,
 	if err != nil {
 		return Skill{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.store(ctx, slug, files, meta, fns, msg, author)
+}
+
+func (s *Service) store(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec, msg, author string) (Skill, error) {
 	commit, err := s.repo.Save(slug, files, msg, author)
 	if err != nil {
 		return Skill{}, err
@@ -250,6 +259,8 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 }
 
 func (s *Service) Sync(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	slugs, err := s.repo.Slugs()
 	if err != nil {
 		return err
@@ -288,6 +299,8 @@ func (s *Service) Sync(ctx context.Context) error {
 }
 
 func (s *Service) Delete(ctx context.Context, slug, author string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if _, err := s.repo.Delete(slug, author); err != nil {
 		return err
 	}
@@ -396,8 +409,25 @@ func (s *Service) List(ctx context.Context) ([]Skill, error) {
 	return out, nil
 }
 
-func (s *Service) Approve(ctx context.Context, slug, name string) (Skill, error) {
+func (s *Service) shown(ctx context.Context, slug, treeHash string) (Skill, error) {
 	sk, err := s.Get(ctx, slug)
+	if err != nil {
+		return Skill{}, err
+	}
+	_, tree, err := s.repo.Files(slug, "")
+	if err != nil {
+		return Skill{}, err
+	}
+	if sk.TreeHash != treeHash || tree != treeHash {
+		return Skill{}, ErrChanged
+	}
+	return sk, nil
+}
+
+func (s *Service) Approve(ctx context.Context, slug, name, treeHash string) (Skill, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sk, err := s.shown(ctx, slug, treeHash)
 	if err != nil {
 		return Skill{}, err
 	}
@@ -423,6 +453,8 @@ func (s *Service) Approve(ctx context.Context, slug, name string) (Skill, error)
 }
 
 func (s *Service) Revoke(ctx context.Context, slug, name string) (Skill, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.q.DeleteSkillApproval(ctx, db.DeleteSkillApprovalParams{Slug: slug, Name: name}); err != nil {
 		return Skill{}, ErrStorage
 	}

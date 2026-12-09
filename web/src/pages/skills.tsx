@@ -109,7 +109,10 @@ function FunctionRows({ skill, onChange }: { skill: Skill; onChange: () => void 
                 {t("skillsp.revoke")}
               </Button>
             ) : (
-              <Button size="sm" onClick={() => act(skillsApprove({ slug: skill.slug }, { function: f.name }))}>
+              <Button
+                size="sm"
+                onClick={() => act(skillsApprove({ slug: skill.slug }, { function: f.name, treeHash: skill.treeHash }))}
+              >
                 <ShieldCheck aria-hidden />
                 {t("skillsp.approve")}
               </Button>
@@ -118,7 +121,7 @@ function FunctionRows({ skill, onChange }: { skill: Skill; onChange: () => void 
         </div>
       ))}
       {skill.functions.some((f) => f.status === "pending") && skill.functions.length > 1 && (
-        <Button onClick={() => act(skillsApprove({ slug: skill.slug }, {}))}>
+        <Button onClick={() => act(skillsApprove({ slug: skill.slug }, { treeHash: skill.treeHash }))}>
           <CircleCheck aria-hidden />
           {t("skillsp.approveAll")}
         </Button>

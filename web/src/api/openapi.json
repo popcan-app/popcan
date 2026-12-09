@@ -5157,17 +5157,6 @@
         ],
         "type": "object"
       },
-      "FnBody": {
-        "additionalProperties": false,
-        "properties": {
-          "function": {
-            "description": "Empty approves every function",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "FnSpec": {
         "additionalProperties": false,
         "properties": {
@@ -10021,6 +10010,26 @@
         ],
         "type": "object"
       },
+      "Skills-approveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "description": "Empty approves every function",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "treeHash": {
+            "description": "Tree hash of the version the owner saw",
+            "maxLength": 40,
+            "minLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "treeHash"
+        ],
+        "type": "object"
+      },
       "Skills-checkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10034,6 +10043,21 @@
         },
         "required": [
           "files"
+        ],
+        "type": "object"
+      },
+      "Skills-rejectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "treeHash": {
+            "description": "Tree hash of the version the owner saw",
+            "maxLength": 40,
+            "minLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "treeHash"
         ],
         "type": "object"
       },
@@ -10068,6 +10092,16 @@
         "required": [
           "rev"
         ],
+        "type": "object"
+      },
+      "Skills-revokeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Skills-saveRequest": {
@@ -28216,7 +28250,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FnBody"
+                "$ref": "#/components/schemas/Skills-approveRequest"
               }
             }
           },
@@ -28254,7 +28288,7 @@
             ]
           }
         ],
-        "summary": "Approve the current version of a function (owner only)",
+        "summary": "Approve the version of a function the owner saw; 409 when the skill changed since (owner only)",
         "tags": [
           "Skills"
         ]
@@ -28764,6 +28798,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skills-rejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -28796,7 +28840,7 @@
             ]
           }
         ],
-        "summary": "Return a skill to its last approved version as a new commit (owner only)",
+        "summary": "Return a skill to its last approved version as a new commit; 409 when it changed since the owner saw it (owner only)",
         "tags": [
           "Skills"
         ]
@@ -28934,7 +28978,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FnBody"
+                "$ref": "#/components/schemas/Skills-revokeRequest"
               }
             }
           },

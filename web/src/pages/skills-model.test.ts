@@ -92,6 +92,6 @@ test("problems from check errors and failed tests", () => {
 })
 
 test("commits", () => {
-  const c = commitsOf([{ hash: "abc", message: "m", author: "Owner", at: 5 }], (at) => `t${at}`)
+  const c = commitsOf([{ hash: "abc", message: "m", author: "Owner", at: 5, pushed: true }], (at) => `t${at}`)
   expect(c[0]).toMatchObject({ authorKind: "person", timeText: "t5" })
 })

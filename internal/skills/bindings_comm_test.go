@@ -282,7 +282,11 @@ func TestCommEndToEnd(t *testing.T) {
 	if _, err := call(agent, "text"); !errors.Is(err, ErrNotApproved) {
 		t.Fatal(err)
 	}
-	if _, err := svc.Approve(ctx, "texter", ""); err != nil {
+	sk, err := svc.Get(ctx, "texter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Approve(ctx, "texter", "", sk.TreeHash); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := call(agent, "text"); err != nil || out != `{"status":"pending_approval","id":"ap_1"}` || len(f.texts) != 1 {

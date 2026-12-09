@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -29,10 +30,10 @@ func TestReview(t *testing.T) {
 	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.PendingFunctions) != 6 {
 		t.Fatalf("%+v", rv)
 	}
-	if _, err := e.svc.Reject(ctx, "demo", "Owner"); !errors.Is(err, skills.ErrNoApproval) {
+	if _, err := e.svc.Reject(ctx, "demo", rv.TreeHash, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
 		t.Fatalf("rejected without an approved version: %v", err)
 	}
-	approved, err := e.svc.Approve(ctx, "demo", "")
+	approved, err := e.svc.Approve(ctx, "demo", "", rv.TreeHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestReview(t *testing.T) {
 		t.Fatalf("hosts %+v", rv.Hosts)
 	}
 
-	sk, err := e.svc.Reject(ctx, "demo", "Owner")
+	sk, err := e.svc.Reject(ctx, "demo", rv.TreeHash, "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,5 +139,95 @@ func TestProblems(t *testing.T) {
 				t.Fatalf("got %+v, want %+v", ps, c.want)
 			}
 		})
+	}
+}
+
+func TestReviewBindsToTheShownTree(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	save := func(src, author string) skills.Skill {
+		t.Helper()
+		sk, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": src}, "x", author)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sk
+	}
+	const head = `import { fn } from "popcan"` + "\n"
+	first := save(head+`export const a = fn({ why: "a" }, () => 1)`, "Owner")
+	second := save(head+`export const a = fn({ why: "a" }, () => 2)`, "Token tok_1")
+	for _, name := range []string{"", "a"} {
+		for _, hash := range []string{first.TreeHash, "", strings.Repeat("0", 40)} {
+			if _, err := e.svc.Approve(ctx, "demo", name, hash); !errors.Is(err, skills.ErrChanged) {
+				t.Fatalf("approved a version the owner did not see: %v", err)
+			}
+		}
+	}
+	if sk, _ := e.svc.Get(ctx, "demo"); sk.Functions[0].Status != skills.StatusPending || sk.Functions[0].ApprovedAt != 0 {
+		t.Fatalf("a refused approval was recorded: %+v", sk.Functions[0])
+	}
+	if _, err := e.svc.Approve(ctx, "demo", "", second.TreeHash); err != nil {
+		t.Fatal(err)
+	}
+	third := save(head+`export const a = fn({ why: "a" }, () => 3)`, "Token tok_1")
+	fourth := save(head+`export const a = fn({ why: "a" }, () => 4)`, "Token tok_1")
+	if _, err := e.svc.Reject(ctx, "demo", third.TreeHash, "Owner"); !errors.Is(err, skills.ErrChanged) {
+		t.Fatalf("rejected a version the owner did not see: %v", err)
+	}
+	if sk, _ := e.svc.Get(ctx, "demo"); sk.TreeHash != fourth.TreeHash {
+		t.Fatal("a refused reject changed the skill")
+	}
+	if _, err := e.svc.Approve(ctx, "nope", "", first.TreeHash); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestApproveRacesSaves(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	safe := scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ why: "safe" }, () => 1)`}
+	risky := scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ why: "risky", needs: ["kv"] }, () => 2)`}
+	shown, err := e.svc.Save(ctx, "demo", safe, "x", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for _, files := range []scripthost.Files{safe, risky} {
+		wg.Go(func() {
+			for range 20 {
+				if _, err := e.svc.Save(ctx, "demo", files, "x", "Token tok_1"); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 60 {
+			sk, err := e.svc.Approve(ctx, "demo", "", shown.TreeHash)
+			if errors.Is(err, skills.ErrChanged) {
+				continue
+			}
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if sk.TreeHash != shown.TreeHash || len(sk.Functions) != 1 || sk.Functions[0].Why != "safe" || len(sk.Functions[0].ApprovedNeeds) != 0 {
+				t.Errorf("approved something else: %+v", sk)
+			}
+		}
+	})
+	wg.Wait()
+	rv, err := e.svc.Review(ctx, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (rv.TreeHash == shown.TreeHash) != (len(rv.Needs.Added) == 0) {
+		t.Fatalf("functions of one version indexed under another: %+v", rv)
+	}
+	if _, err := e.svc.Save(ctx, "demo", risky, "x", "Token tok_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Call(ctx, agent, "demo#a", nil, skills.Hooks{}); !errors.Is(err, skills.ErrNotApproved) {
+		t.Fatalf("unseen code ran: %v", err)
 	}
 }

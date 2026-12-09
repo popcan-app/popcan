@@ -122,6 +122,8 @@ func (s *Service) approvedTree(ctx context.Context, slug string) (tree string, a
 }
 
 func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	sk, err := s.Get(ctx, slug)
 	if err != nil {
 		return SkillReview{}, err
@@ -140,7 +142,7 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	}
 	rv.Needs = compareSets(approvedNeeds, needs)
 	rv.Hosts = compareSets(approvedHosts, sk.Meta.Hosts)
-	after, _, err := s.repo.Files(slug, "")
+	after, err := s.repo.TreeFiles(sk.TreeHash)
 	if err != nil {
 		return SkillReview{}, err
 	}
@@ -161,7 +163,7 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	return rv, nil
 }
 
-func (s *Service) Reject(ctx context.Context, slug, author string) (Skill, error) {
+func (s *Service) Reject(ctx context.Context, slug, treeHash, author string) (Skill, error) {
 	if _, err := s.Get(ctx, slug); err != nil {
 		return Skill{}, err
 	}
@@ -176,5 +178,17 @@ func (s *Service) Reject(ctx context.Context, slug, author string) (Skill, error
 	if err != nil {
 		return Skill{}, ErrNoApproval
 	}
-	return s.Save(ctx, slug, files, "Reject changes since the approved version "+tree[:7], author)
+	meta, fns, err := s.Check(ctx, files)
+	if err != nil {
+		return Skill{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.shown(ctx, slug, treeHash); err != nil {
+		return Skill{}, err
+	}
+	if now, _, _, _, err := s.approvedTree(ctx, slug); err != nil || now != tree {
+		return Skill{}, ErrChanged
+	}
+	return s.store(ctx, slug, files, meta, fns, "Reject changes since the approved version "+tree[:7], author)
 }

@@ -49,7 +49,14 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	if c, b := e.Do(http.MethodPut, "/api/v1/skills/demo", saveBody(map[string]string{"index.ts": artifactSkill})); c != 200 {
 		t.Fatal(c, b)
 	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", ""); c != 409 {
+	shown := func() string {
+		sk, err := svc.Get(t.Context(), "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"treeHash":"` + sk.TreeHash + `"}`
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", shown()); c != 409 {
 		t.Fatalf("rejected without an approved version: %d %s", c, b)
 	}
 	if _, err := svc.Call(t.Context(), skills.Caller{Kind: "owner"}, "demo#keep", nil, skills.Hooks{RunID: "run_1"}); err != nil {
@@ -99,7 +106,7 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/skills/demo/artifacts/state", ""); c != 403 {
 		t.Fatalf("a token deleted an artifact: %d", c)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", ""); c != 403 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", shown()); c != 403 {
 		t.Fatalf("a token rejected a change: %d", c)
 	}
 	_, reader, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})
@@ -114,13 +121,22 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	}
 
 	e.Token = ownerTok
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", `{}`); c != 200 {
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/approve", shown()); c != 200 {
 		t.Fatal(c, b)
 	}
+	stale := shown()
 	if c, b := e.Do(http.MethodPut, "/api/v1/skills/demo", saveBody(map[string]string{"index.ts": artifactSkill + "export const z = 1\n"})); c != 200 {
 		t.Fatal(c, b)
 	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", ""); c != 200 || !strings.Contains(b, `"approved"`) || strings.Contains(b, `"pending"`) {
+	for _, op := range []string{"approve", "reject"} {
+		if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/"+op, stale); c != 409 || !strings.Contains(b, "changed since") {
+			t.Fatalf("%s of a version the owner did not see: %d %s", op, c, b)
+		}
+		if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/"+op, ""); c == 200 {
+			t.Fatalf("%s without a version: %d %s", op, c, b)
+		}
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/demo/reject", shown()); c != 200 || !strings.Contains(b, `"approved"`) || strings.Contains(b, `"pending"`) {
 		t.Fatal(c, b)
 	}
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/skills/demo/artifacts/state", ""); c != 204 && c != 200 {
