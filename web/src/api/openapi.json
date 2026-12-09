@@ -22682,6 +22682,28 @@
             }
           },
           {
+            "description": "Only connections that took this exit: an exit id, direct (also flows with no exit) or block",
+            "explode": false,
+            "in": "query",
+            "name": "exit",
+            "schema": {
+              "description": "Only connections that took this exit: an exit id, direct (also flows with no exit) or block",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only connections a routing rule with this id decided",
+            "explode": false,
+            "in": "query",
+            "name": "rule",
+            "schema": {
+              "description": "Only connections a routing rule with this id decided",
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "after",

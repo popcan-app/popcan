@@ -5148,8 +5148,8 @@ export function trafficFlow(params: { id: string; flow: number }, options?: Requ
 }
 
 /** Recent connections of a device */
-export function trafficFlows(params: { id: string; package?: string; host?: string; after?: number; limit?: number }, options?: RequestOptions): Promise<Flow[]> {
-  return request<Flow[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, { "package": params.package, "host": params.host, "after": params.after, "limit": params.limit }, undefined, options)
+export function trafficFlows(params: { id: string; package?: string; host?: string; exit?: string; rule?: string; after?: number; limit?: number }, options?: RequestOptions): Promise<Flow[]> {
+  return request<Flow[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, { "package": params.package, "host": params.host, "exit": params.exit, "rule": params.rule, "after": params.after, "limit": params.limit }, undefined, options)
 }
 
 /** Forget a device's captured connections */

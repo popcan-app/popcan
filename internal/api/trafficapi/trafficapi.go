@@ -116,11 +116,13 @@ func Register(s *api.Server, n *network.Service) {
 			ID      string `path:"id" maxLength:"64"`
 			Package string `query:"package" maxLength:"255"`
 			Host    string `query:"host" maxLength:"253"`
+			Exit    string `query:"exit" maxLength:"64" doc:"Only connections that took this exit: an exit id, direct (also flows with no exit) or block"`
+			Rule    string `query:"rule" maxLength:"32" doc:"Only connections a routing rule with this id decided"`
 			After   uint64 `query:"after"`
 			Limit   int    `query:"limit" minimum:"0" maximum:"500"`
 		},
 		) (*struct{ Body []traffic.Flow }, error) {
-			return &struct{ Body []traffic.Flow }{Body: n.Ring.List(traffic.FlowFilter{Device: in.ID, Package: in.Package, Host: in.Host, After: in.After, Limit: in.Limit})}, nil
+			return &struct{ Body []traffic.Flow }{Body: n.Ring.List(traffic.FlowFilter{Device: in.ID, Package: in.Package, Host: in.Host, Exit: in.Exit, Rule: in.Rule, After: in.After, Limit: in.Limit})}, nil
 		})
 	api.Register(s, op("traffic-flow", http.MethodGet, "/flows/{flow}", "One connection with its captured bodies", "traffic.read"),
 		func(_ context.Context, in *struct {

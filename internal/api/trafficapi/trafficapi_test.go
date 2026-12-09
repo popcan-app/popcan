@@ -51,6 +51,16 @@ func TestTrafficAPI(t *testing.T) {
 	if _, b := e.Do(http.MethodGet, base+"/flows", ""); !strings.Contains(b, "api.example.com") || strings.Contains(b, "other.example.com") {
 		t.Fatal(b)
 	}
+	n.Ring.Add(traffic.Flow{Device: "d1", Host: "vpn.example.com", Exit: "home", Rule: "r1"})
+	if _, b := e.Do(http.MethodGet, base+"/flows?exit=home&rule=r1", ""); !strings.Contains(b, "vpn.example.com") || strings.Contains(b, "api.example.com") {
+		t.Fatal(b)
+	}
+	if _, b := e.Do(http.MethodGet, base+"/flows?exit=direct", ""); !strings.Contains(b, "api.example.com") || strings.Contains(b, "vpn.example.com") {
+		t.Fatal(b)
+	}
+	if c, _ := e.Do(http.MethodGet, base+"/flows?rule="+strings.Repeat("r", 33), ""); c != 422 {
+		t.Fatalf("long rule %d", c)
+	}
 	if _, b := e.Do(http.MethodGet, base+"/flows/1", ""); !strings.Contains(b, `\"ok\"`) || id != 1 {
 		t.Fatal(b)
 	}

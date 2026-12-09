@@ -41,6 +41,8 @@ type FlowFilter struct {
 	Device  string
 	Package string
 	Host    string
+	Exit    string
+	Rule    string
 	After   uint64
 	Limit   int
 }
@@ -128,13 +130,23 @@ func (r *Ring) List(f FlowFilter) []Flow {
 	out := []Flow{}
 	for i := len(src) - 1; i >= 0 && len(out) < f.Limit; i-- {
 		x := src[i]
-		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) {
+		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) || !f.exitMatches(x) || (f.Rule != "" && x.Rule != f.Rule) {
 			continue
 		}
 		x.ReqBody, x.RespBody = nil, nil
 		out = append(out, x)
 	}
 	return out
+}
+
+func (f FlowFilter) exitMatches(x Flow) bool {
+	switch f.Exit {
+	case "":
+		return true
+	case "direct":
+		return x.Exit == "" || x.Exit == "direct"
+	}
+	return x.Exit == f.Exit
 }
 
 func (r *Ring) Get(id uint64) (Flow, bool) {
