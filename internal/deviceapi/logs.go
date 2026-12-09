@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	FeatureLogs     = "logs"
 	MaxLogEntries   = 5000
 	DefaultLogLimit = 500
 	maxLogTags      = 32

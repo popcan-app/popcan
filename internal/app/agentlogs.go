@@ -26,7 +26,7 @@ func (l agentLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) (
 	}
 	out := agenttools.LogResult{Entries: []agenttools.LogEntry{}}
 	err := mapDeviceErr(l.m.Do(ctx, id, func(c *deviceapi.Client) error {
-		if !c.Hello().Has("logs") {
+		if !c.Hello().Has(deviceapi.FeatureLogs) {
 			return agenttools.ErrUnsupported
 		}
 		res, err := c.LogsRead(ctx, dq)

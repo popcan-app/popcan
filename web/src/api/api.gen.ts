@@ -837,6 +837,15 @@ export type DeviceBatteryState = {
   plugged?: string
 }
 
+export type DeviceBrowserOpened = {
+  /** Whether the display had no Chromium window and got a new one */
+  created: boolean
+  display: number
+  taskId: number
+  /** Whether Popcan reopens this window at the same URL when it goes by itself */
+  watched: boolean
+}
+
 export type DeviceCamera = {
   camera: string
   fps?: number
@@ -895,6 +904,22 @@ export type DeviceLocation = {
   latitude: number
   longitude: number
   speed?: number
+}
+
+export type DeviceLogEntry = {
+  buffer: string
+  level: string
+  message: string
+  pid: number
+  tag: string
+  tid: number
+  time: number
+  uid: number
+}
+
+export type DeviceLogs = {
+  entries: DeviceLogEntry[]
+  truncated: boolean
 }
 
 export type DeviceNode = {
@@ -1099,6 +1124,13 @@ export type DevicesAppsLaunchResponse = {
 
 export type DevicesAppsPermissionsSetRequest = {
   level: "allow" | "use" | "ask" | "deny"
+}
+
+export type DevicesBrowserOpenRequest = {
+  /** Open another window even if the display has one */
+  newWindow?: boolean
+  /** An http or https URL */
+  url: string
 }
 
 export type DevicesCameraSetRequest = {
@@ -3870,6 +3902,16 @@ export function devicesAppsUpdate(params: { id: string; package: string }, optio
   return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/update`, undefined, undefined, options)
 }
 
+/** Close the display's Chromium window */
+export function devicesBrowserClose(params: { id: string; display: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, undefined, options)
+}
+
+/** Open a URL in the display's Chromium window */
+export function devicesBrowserOpen(params: { id: string; display: number }, body: DevicesBrowserOpenRequest, options?: RequestOptions): Promise<DeviceBrowserOpened> {
+  return request<DeviceBrowserOpened>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, body, options)
+}
+
 /** What each camera shows */
 export function devicesCameraGet(params: { id: string }, options?: RequestOptions): Promise<DeviceCamera[]> {
   return request<DeviceCamera[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/camera`, undefined, undefined, options)
@@ -3943,6 +3985,11 @@ export function devicesInputText(params: { id: string }, body: DevicesInputTextR
 /** List devices */
 export function devicesList(options?: RequestOptions): Promise<Device[]> {
   return request<Device[]>("GET", `/api/v1/devices`, undefined, undefined, options)
+}
+
+/** Read the newest entries of the device's Android log */
+export function devicesLogs(params: { id: string; package?: string; level?: "V" | "D" | "I" | "W" | "E" | "F"; tags?: string[]; buffers?: ("main" | "radio" | "system" | "crash" | "kernel")[]; since?: number; max?: number }, options?: RequestOptions): Promise<DeviceLogs> {
+  return request<DeviceLogs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/logs`, { "package": params.package, "level": params.level, "tags": params.tags, "buffers": params.buffers, "since": params.since, "max": params.max }, undefined, options)
 }
 
 /** Run a notification action */

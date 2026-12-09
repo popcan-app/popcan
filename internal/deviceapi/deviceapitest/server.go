@@ -55,6 +55,8 @@ type State struct {
 	Storage       *deviceapi.Storage
 	Permissions   map[string]deviceapi.AppPermissions
 	Access        map[string]deviceapi.AppAccess
+	Logs          []deviceapi.LogEntry
+	Browsers      map[int]BrowserTab
 }
 
 type PeerPipe struct {
@@ -80,18 +82,19 @@ func (c *Call) After(f func()) { c.after = append(c.after, f) }
 type Handler func(c *Call) (any, error)
 
 type Server struct {
-	mu       sync.Mutex
-	st       State
-	handlers map[string]Handler
-	sockets  map[string]func(net.Conn)
-	conns    map[*conn]struct{}
-	calls    []string
-	uploads  map[string]deviceapi.UploadEntry
-	frame    int
-	next     int
-	files    *storage
-	apps     *appData
-	book     *contactBook
+	mu          sync.Mutex
+	st          State
+	handlers    map[string]Handler
+	sockets     map[string]func(net.Conn)
+	conns       map[*conn]struct{}
+	calls       []string
+	uploads     map[string]deviceapi.UploadEntry
+	frame       int
+	next        int
+	browserTask int
+	files       *storage
+	apps        *appData
+	book        *contactBook
 
 	netSteps  []NetStep
 	afterUIDs func()
@@ -124,6 +127,8 @@ func New(st State) *Server {
 	s.appDataHandlers()
 	s.contactHandlers()
 	s.netHandlers()
+	s.logHandlers()
+	s.browserHandlers()
 	return s
 }
 
@@ -381,7 +386,7 @@ func decode(c *Call, v any) error {
 
 func (s *Server) builtin() {
 	ok := func(*Call) (any, error) { return nil, nil }
-	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key", "ime.commit", "recents.show", "device.batteryReset", "location.clear", "camera.clear", "browser.close"} {
+	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key", "ime.commit", "recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
 		s.handlers[m] = ok
 	}
 	s.handlers["ping"] = func(*Call) (any, error) { return map[string]int{"version": deviceapi.Version}, nil }
@@ -886,18 +891,6 @@ func (s *Server) builtin() {
 		return map[string]any{"cameras": []deviceapi.Camera{{Camera: "back", Source: "none"}, {Camera: "front", Source: "none"}}}, nil
 	}
 	s.handlers["camera.image"] = func(*Call) (any, error) { return map[string]int{"width": 1, "height": 1}, nil }
-	s.handlers["browser.open"] = func(c *Call) (any, error) {
-		var p struct {
-			Display int `json:"display"`
-		}
-		if err := decode(c, &p); err != nil {
-			return nil, err
-		}
-		return deviceapi.BrowserWindow{Display: p.Display, TaskID: 99, Created: true}, nil
-	}
-	s.handlers["browser.list"] = func(*Call) (any, error) {
-		return map[string]any{"windows": []deviceapi.BrowserWindow{}}, nil
-	}
 }
 
 func (s *Server) find(sel deviceapi.Selector, limit int) []deviceapi.Node {

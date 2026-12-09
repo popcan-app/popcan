@@ -3309,6 +3309,34 @@
         ],
         "type": "object"
       },
+      "DeviceBrowserOpened": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "description": "Whether the display had no Chromium window and got a new one",
+            "type": "boolean"
+          },
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taskId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "watched": {
+            "description": "Whether Popcan reopens this window at the same URL when it goes by itself",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "display",
+          "taskId",
+          "created",
+          "watched"
+        ],
+        "type": "object"
+      },
       "DeviceCamera": {
         "additionalProperties": false,
         "properties": {
@@ -3518,6 +3546,69 @@
         "required": [
           "latitude",
           "longitude"
+        ],
+        "type": "object"
+      },
+      "DeviceLogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "buffer": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "tid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uid": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time",
+          "pid",
+          "tid",
+          "uid",
+          "level",
+          "tag",
+          "message",
+          "buffer"
+        ],
+        "type": "object"
+      },
+      "DeviceLogs": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceLogEntry"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "truncated"
         ],
         "type": "object"
       },
@@ -4310,6 +4401,25 @@
         },
         "required": [
           "level"
+        ],
+        "type": "object"
+      },
+      "Devices-browser-openRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "newWindow": {
+            "description": "Open another window even if the display has one",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "An http or https URL",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -19415,6 +19525,137 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/displays/{display}/browser": {
+      "delete": {
+        "operationId": "devices-browser-close",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Close the display's Chromium window",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "post": {
+        "operationId": "devices-browser-open",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-browser-openRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceBrowserOpened"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Open a URL in the display's Chromium window",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/displays/{display}/key": {
       "post": {
         "operationId": "devices-input-key",
@@ -20740,6 +20981,151 @@
           }
         ],
         "summary": "Snapshot the device, pull the configured image, recreate it on the same data and roll back if it does not come up",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/logs": {
+      "get": {
+        "operationId": "devices-logs",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the processes of this app",
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "schema": {
+              "description": "Only the processes of this app",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The lowest level kept",
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "description": "The lowest level kept",
+              "enum": [
+                "V",
+                "D",
+                "I",
+                "W",
+                "E",
+                "F"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these exact tags",
+            "explode": true,
+            "in": "query",
+            "name": "tags",
+            "schema": {
+              "description": "Only these exact tags",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Log buffers; main, system and crash when empty",
+            "explode": true,
+            "in": "query",
+            "name": "buffers",
+            "schema": {
+              "description": "Log buffers; main, system and crash when empty",
+              "items": {
+                "enum": [
+                  "main",
+                  "radio",
+                  "system",
+                  "crash",
+                  "kernel"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only entries written at or after this time, ms since the epoch",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Only entries written at or after this time, ms since the epoch",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The newest entries kept",
+            "explode": false,
+            "in": "query",
+            "name": "max",
+            "schema": {
+              "default": 500,
+              "description": "The newest entries kept",
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceLogs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Read the newest entries of the device's Android log",
         "tags": [
           "Devices"
         ]

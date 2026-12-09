@@ -19,6 +19,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/apppolicy"
+	"github.com/popcan-app/popcan/internal/browsers"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -55,6 +56,14 @@ func newEnvWith(t *testing.T, o Options) *env {
 	}
 	if o.Updates == nil {
 		o.Updates = &fakeUpdates{}
+	}
+	switch o.Browsers.(type) {
+	case nil:
+		w := browsers.New(browsers.Options{Fleet: m})
+		t.Cleanup(func() { _ = w.Close() })
+		o.Browsers = w
+	case unwiredBrowsers:
+		o.Browsers = nil
 	}
 	h := Register(e.API, m, o)
 	e.Start()

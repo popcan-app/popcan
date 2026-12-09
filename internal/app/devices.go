@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/appupdates"
+	"github.com/popcan-app/popcan/internal/browsers"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
@@ -55,7 +56,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.Apps = apppolicy.New(a.Store.Q, now)
 	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
 	appupdates.Register(a.API, updates)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate}
+	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
+	a.closers = append(a.closers, windows.Close)
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox
