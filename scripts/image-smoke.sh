@@ -45,7 +45,7 @@ jq -e '.hasOwner == true' "$work/session.json" >/dev/null || fail "the owner did
 
 docker cp "$name:/usr/share/doc/popcan" "$work/doc"
 doc="$work/doc"
-for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web THIRD-PARTY-popcan-link licenses/go/LICENSE licenses/web.md licenses/openvpn/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt; do
+for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web THIRD-PARTY-popcan-link licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt; do
 	[ -s "$doc/$f" ] || fail "missing $f"
 done
 ls "$doc"/sources/openvpn-*.tar.gz >/dev/null 2>&1 || fail "no OpenVPN source archive"
