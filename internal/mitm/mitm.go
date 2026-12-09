@@ -282,16 +282,59 @@ func headers(h http.Header) map[string]string {
 	return out
 }
 
+const maxHeader = 64 << 10
+
+var errHeader = errors.New("mitm: header too large")
+
+type headReader struct {
+	r    io.Reader
+	head bool
+	left int
+}
+
+func (h *headReader) begin(buffered int) { h.head, h.left = true, maxHeader-buffered }
+
+func (h *headReader) end() bool {
+	h.head = false
+	return h.left > 0
+}
+
+func (h *headReader) Read(b []byte) (int, error) {
+	if !h.head {
+		return h.r.Read(b)
+	}
+	if h.left <= 0 {
+		return 0, errHeader
+	}
+	n, err := h.r.Read(b[:min(len(b), h.left)])
+	h.left -= n
+	return n, err
+}
+
+func (h *headReader) fail(code string) string {
+	if h.end() {
+		return code
+	}
+	return "header-size"
+}
+
 func (p *Proxy) http(client, up net.Conn, base traffic.Flow) {
-	cr, ur := bufio.NewReader(client), bufio.NewReader(up)
+	ch, uh := &headReader{r: client}, &headReader{r: up}
+	cr, ur := bufio.NewReader(ch), bufio.NewReader(uh)
 	for {
 		f := base
 		f.Start = time.Now()
 		_ = client.SetReadDeadline(time.Now().Add(2 * time.Minute))
+		ch.begin(cr.Buffered())
 		req, err := http.ReadRequest(cr)
 		if err != nil {
+			if f.Error = ch.fail(""); f.Error != "" {
+				_, _ = io.WriteString(client, "HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+				p.finish(&f)
+			}
 			return
 		}
+		ch.end()
 		_ = client.SetReadDeadline(time.Time{})
 		var reqBody capture
 		if req.Body != nil {
@@ -307,12 +350,14 @@ func (p *Proxy) http(client, up net.Conn, base traffic.Flow) {
 			p.finish(&f)
 			return
 		}
+		uh.begin(ur.Buffered())
 		resp, err := http.ReadResponse(ur, req)
 		if err != nil {
-			f.Error = "upstream-read"
+			f.Error = uh.fail("upstream-read")
 			p.finish(&f)
 			return
 		}
+		uh.end()
 		var respBody capture
 		resp.Body = struct {
 			io.Reader
