@@ -22,6 +22,7 @@ import internetp from "./pending/internetp.json"
 import linkid from "./pending/linkid.json"
 import mailp from "./pending/mailp.json"
 import newsp from "./pending/newsp.json"
+import nodes from "./pending/nodes.json"
 import numbersp from "./pending/numbersp.json"
 import settings from "./pending/settings.json"
 import skillsp from "./pending/skillsp.json"
@@ -58,6 +59,7 @@ const pending: Record<string, Messages> = {
   linkid,
   mailp,
   newsp,
+  nodes,
   numbersp,
   settings,
   skillsp,

@@ -63,6 +63,7 @@ test("audit actors", () => {
   expect(actorOf("owner", []).kind).toBe("owner")
   expect(actorOf("token:a", [tok("a", [])])).toEqual({ kind: "token", name: "n-a" })
   expect(actorOf("token:gone", [])).toEqual({ kind: "token", name: "gone" })
+  expect(actorOf("server:pop1abcdefghijklmnop", [])).toEqual({ kind: "server", name: "pop1abcdefgh" })
   expect(actorOf("", []).kind).toBe("other")
 })
 

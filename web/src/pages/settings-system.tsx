@@ -2,10 +2,6 @@ import {
   Button,
   Dialog,
   DialogContent,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Field,
   Panel,
   SettingsGroup,
@@ -17,18 +13,9 @@ import {
   Textarea,
   type CleanupStatus,
 } from "@popcan/ui"
-import { ChevronRight, Download, Eye, Globe, HardDrive, History, Shield, Trash2 } from "lucide-react"
+import { ChevronRight, Download, Eye, Globe, History, Shield } from "lucide-react"
 import { useState } from "react"
-import {
-  auditList,
-  cleanupPlan,
-  cleanupRun,
-  serversList,
-  serversRemove,
-  storageUsage,
-  tokensList,
-  type AuditEntry,
-} from "../api/api.gen"
+import { auditList, cleanupPlan, cleanupRun, storageUsage, tokensList, type AuditEntry } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
@@ -43,80 +30,6 @@ import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
 
 const days = (list: readonly number[]) => list.map((d) => [String(d), t("settings.option.days", { count: d })] as const)
-
-export function Nodes() {
-  const servers = useQuery("settings-servers", () => serversList())
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
-  const list = servers.data?.servers ?? []
-  return (
-    <>
-      <SettingsGroup title={t("settings.nodes.connected.title")}>
-        <SettingsRow
-          icon={<HardDrive />}
-          iconTone="primary"
-          label={t("settings.panel.nodes.thisServer")}
-          description={<Mono>{servers.data?.id ?? ""}</Mono>}
-        >
-          <Tag size="sm">{t("settings.nodes.primary")}</Tag>
-        </SettingsRow>
-        {list.map((sv) => (
-          <SettingsRow
-            key={sv.id}
-            icon={<HardDrive />}
-            iconTone="primary"
-            label={<bdi className="truncate">{sv.name}</bdi>}
-            description={
-              <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                <Tag size="sm">{sv.role === "main" ? t("settings.nodes.primary") : t("settings.nodes.node")}</Tag>
-                <Mono>{sv.short}</Mono>
-              </span>
-            }
-          >
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="flat" aria-label={t("settings.nodes.manageAria", { name: sv.name })}>
-                  {t("common.action.manage")}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem tone="danger" onSelect={() => setRemoving({ id: sv.id, name: sv.name })}>
-                  <Trash2 aria-hidden />
-                  {t("common.action.remove")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SettingsRow>
-        ))}
-        {servers.data && list.length === 0 ? <SettingsRow label={t("settings.panel.nodes.none")} /> : null}
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.nodes.trust.title")}>
-        <SettingsRow label={t("settings.nodes.signing.label")} description={t("settings.nodes.signing.description")}>
-          <Tag tone="ok">{t("settings.nodes.signing.on")}</Tag>
-        </SettingsRow>
-      </SettingsGroup>
-      <Dialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)}>
-        <DialogContent {...kitProps.dialogContent} title={t("common.action.remove")}>
-          <p className="text-sm text-muted-foreground">
-            {t("settings.panel.nodes.removeQuestion", { name: removing?.name ?? "" })}
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setRemoving(null)}>{t("common.action.cancel")}</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                const r = removing
-                setRemoving(null)
-                if (r) void serversRemove({ id: r.id }).then(servers.reload)
-              }}
-            >
-              {t("common.action.remove")}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
-  )
-}
 
 function EgressDialog({ s, open, onOpenChange }: { s: Settings; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [allow, setAllow] = useState(() => parseHosts(s.get("agent.httpAllow")).hosts.join("\n"))
@@ -409,7 +322,14 @@ function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
               <li key={e.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2 text-sm">
                 <span className="text-xs text-muted-foreground tabular-nums">{dateTime(e.at)}</span>
                 <span className="min-w-0 truncate">
-                  <bdi>{who.kind === "owner" ? t("settings.panel.audit.you") : who.name}</bdi> · <Mono>{e.action}</Mono>
+                  <bdi>
+                    {who.kind === "owner"
+                      ? t("settings.panel.audit.you")
+                      : who.kind === "server"
+                        ? t("nodes.audit.server", { name: who.name })
+                        : who.name}
+                  </bdi>{" "}
+                  · <Mono>{e.action}</Mono>
                   {e.target ? (
                     <>
                       {" "}

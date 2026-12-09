@@ -59,12 +59,13 @@ export function expiryDays(maxDays: number): number[] {
 export function actorOf(
   actor: string,
   tokens: readonly AdminToken[],
-): { kind: "owner" | "token" | "other"; name: string } {
+): { kind: "owner" | "token" | "server" | "other"; name: string } {
   if (actor === "owner") return { kind: "owner", name: "" }
   if (actor.startsWith("token:")) {
     const id = actor.slice("token:".length)
     return { kind: "token", name: tokens.find((x) => x.id === id)?.name ?? id }
   }
+  if (actor.startsWith("server:")) return { kind: "server", name: actor.slice("server:".length, "server:".length + 12) }
   return { kind: "other", name: actor }
 }
 

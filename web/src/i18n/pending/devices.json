@@ -58,5 +58,10 @@
   "storage.used": "{size} used",
   "sound.unsupported": "This device can't play sound to the panel yet.",
   "sound.browser": "This browser can't decode the device's sound.",
-  "sound.failed": "The sound stream stopped."
+  "sound.failed": "The sound stream stopped.",
+  "details.server": "Server",
+  "tabs.remote": "{name} · {server}",
+  "away.title": "This device is not reachable",
+  "away.description": "It runs on another server that is offline, was removed, or needs the relay, which is off.",
+  "away.back": "Show all devices"
 }

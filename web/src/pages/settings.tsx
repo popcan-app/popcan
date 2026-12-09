@@ -55,7 +55,8 @@ import { Access, Security } from "./settings-account"
 import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
-import { Network, Nodes, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
+import { Nodes } from "./settings-nodes"
+import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 
 type CategoryId =
   | "general"
@@ -541,7 +542,7 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
     case "access":
       return <Access s={s} now={now} />
     case "nodes":
-      return <Nodes />
+      return <Nodes s={s} guarded={guarded} />
     case "network":
       return <Network s={s} />
     case "notify":

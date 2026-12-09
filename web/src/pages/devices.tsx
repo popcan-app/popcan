@@ -64,6 +64,7 @@ import {
   devicesState,
   devicesStop,
   devicesStorage,
+  serversDevices,
   slotsAction,
   slotsGet,
   type Device,
@@ -100,6 +101,7 @@ import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { allDevices, isRemote, pickDevice } from "./nodes-model"
 import { kitProps } from "../i18n/kit.gen"
 
 const ROTATIONS = ["0", "1", "2", "3"] as const
@@ -388,6 +390,7 @@ function CameraInput({
 
 function Inspector({
   device,
+  server,
   running,
   display,
   displays,
@@ -399,6 +402,7 @@ function Inspector({
   onChanged,
 }: {
   device: Device
+  server: string | undefined
   running: boolean
   display: number
   displays: readonly DeviceDisplay[]
@@ -409,7 +413,10 @@ function Inspector({
   onDisplayChange: (id: number) => void
   onChanged: () => void
 }) {
-  const snapshots = useQuery(`device-snapshots:${device.id}`, () => devicesSnapshotsList({ id: device.id }))
+  const remote = isRemote(device.id)
+  const snapshots = useQuery(`device-snapshots:${device.id}`, () =>
+    remote ? Promise.resolve([]) : devicesSnapshotsList({ id: device.id }),
+  )
   const apps = useQuery(`device-apps:${device.id}:${running}`, () =>
     running ? devicesAppsList({ id: device.id }) : Promise.resolve([]),
   )
@@ -480,7 +487,8 @@ function Inspector({
   const details = (
     <>
       <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
-      <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
+      {server ? <KeyValueRow label={t("devices.details.server")} value={<bdi>{server}</bdi>} /> : null}
+      {remote ? null : <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />}
       <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
       <KeyValueRow
         label={t("devices.details.resources")}
@@ -495,9 +503,11 @@ function Inspector({
       />
       <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
-          {t("devices.image.update")}
-        </Button>
+        {remote ? null : (
+          <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
+            {t("devices.image.update")}
+          </Button>
+        )}
         {note ? (
           <p className="min-w-0 text-muted-foreground" role="status">
             {note}
@@ -538,9 +548,11 @@ function Inspector({
           />
         </InspectorBox>
       </InspectorGroup>
-      <InspectorGroup>
-        <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
-      </InspectorGroup>
+      {remote ? null : (
+        <InspectorGroup>
+          <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
+        </InspectorGroup>
+      )}
       <InspectorGroup title={t("devices.storage.title")}>
         <InspectorBox>
           {st && st.dataTotal && percent !== undefined ? (
@@ -589,7 +601,9 @@ function Inspector({
             loading={apps.loading && !apps.data}
             onOpen={(a) => act(devicesAppsLaunch({ id: device.id, package: a.id }, { display }), () => undefined)}
             onStop={(a) => act(devicesAppsStop({ id: device.id, package: a.id }), () => undefined)}
-            onUninstall={(a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)}
+            onUninstall={
+              remote ? undefined : (a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)
+            }
           />
         </InspectorGroup>
       ) : null}
@@ -635,48 +649,54 @@ function Inspector({
           </InspectorBox>
         </InspectorGroup>
       ) : null}
-      <InspectorGroup title={t("devices.snapshot.title")}>
-        <InspectorBox>
-          {running ? <p className="text-muted-foreground">{t("devices.snapshot.needsStop")}</p> : null}
-          {(snapshots.data ?? []).length === 0 ? (
-            <p className="text-muted-foreground">{t("devices.snapshot.empty")}</p>
-          ) : (
-            (snapshots.data ?? []).map((s) => (
-              <div key={s.id} className="flex min-w-0 items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate" dir="auto">
-                    {s.name}
-                  </p>
-                  <p className="text-muted-foreground tabular-nums">{dateTime(Date.parse(s.created) / 1000)}</p>
+      {remote ? null : (
+        <InspectorGroup title={t("devices.snapshot.title")}>
+          <InspectorBox>
+            {running ? <p className="text-muted-foreground">{t("devices.snapshot.needsStop")}</p> : null}
+            {(snapshots.data ?? []).length === 0 ? (
+              <p className="text-muted-foreground">{t("devices.snapshot.empty")}</p>
+            ) : (
+              (snapshots.data ?? []).map((s) => (
+                <div key={s.id} className="flex min-w-0 items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate" dir="auto">
+                      {s.name}
+                    </p>
+                    <p className="text-muted-foreground tabular-nums">{dateTime(Date.parse(s.created) / 1000)}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      disabled={running}
+                      onClick={() =>
+                        act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
+                          snapshots.reload()
+                          onChanged()
+                        })
+                      }
+                    >
+                      {t("devices.snapshot.restore")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
+                    >
+                      {t("devices.snapshot.delete")}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    size="sm"
-                    variant="flat"
-                    disabled={running}
-                    onClick={() =>
-                      act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
-                        snapshots.reload()
-                        onChanged()
-                      })
-                    }
-                  >
-                    {t("devices.snapshot.restore")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="flat"
-                    onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
-                  >
-                    {t("devices.snapshot.delete")}
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-          {error ? <p className="text-danger">{error}</p> : null}
-        </InspectorBox>
-      </InspectorGroup>
+              ))
+            )}
+          </InspectorBox>
+        </InspectorGroup>
+      )}
+      {error ? (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      ) : null}
     </DeviceInspector>
   )
 }
@@ -688,8 +708,15 @@ export default function DevicesPage({ match }: RouteProps) {
   const [chosenDisplay, setChosenDisplay] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const devices = list.data ?? []
-  const device = devices.find((d) => d.id === match.params["id"]) ?? devices[0]
+  const others = useQuery("servers-devices", () => serversDevices(), 5_000)
+  const devices = allDevices(list.data ?? [], others.data ?? [])
+  const picked = pickDevice(devices, match.params["id"])
+  const device = picked?.device
+  const remote = device ? isRemote(device.id) : false
+  const reload = () => {
+    list.reload()
+    others.reload()
+  }
   const running = device?.state === "running"
   const live = device?.state === "running" && device.connected
   const displays = useQuery(`device-displays:${device?.id ?? ""}:${live}`, () =>
@@ -754,7 +781,7 @@ export default function DevicesPage({ match }: RouteProps) {
   const act = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
-    p.then(() => list.reload())
+    p.then(reload)
       .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false))
   }
@@ -836,6 +863,22 @@ export default function DevicesPage({ match }: RouteProps) {
   )
 
   if (!device) {
+    const away = isRemote(match.params["id"] ?? "")
+    if (away) {
+      return (
+        <PageShell section="devices" title={t("shell.section.devices")} actions={newButton}>
+          {others.loading || others.data?.some((s) => s.state === "connecting") ? null : (
+            <Empty
+              icon={<Smartphone />}
+              title={t("devices.away.title")}
+              description={t("devices.away.description")}
+              action={<Button onClick={() => navigate("/devices")}>{t("devices.away.back")}</Button>}
+            />
+          )}
+          {dialogs}
+        </PageShell>
+      )
+    }
     return (
       <PageShell section="devices" title={t("shell.section.devices")} actions={newButton}>
         {list.loading ? null : (
@@ -866,9 +909,9 @@ export default function DevicesPage({ match }: RouteProps) {
           navigate(`/devices/${v}`)
         }}
       >
-        {devices.map((d) => (
+        {devices.map(({ device: d, server }) => (
           <SegmentedControlItem key={d.id} value={d.id}>
-            <bdi>{d.name}</bdi>
+            <bdi>{server ? t("devices.tabs.remote", { name: d.name, server }) : d.name}</bdi>
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
@@ -880,9 +923,11 @@ export default function DevicesPage({ match }: RouteProps) {
       <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy || device.state === "missing"}>
         <Power aria-hidden />
       </IconButton>
-      <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
-        <Camera aria-hidden />
-      </IconButton>
+      {remote ? null : (
+        <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
+          <Camera aria-hidden />
+        </IconButton>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton label={t("common.action.more")}>
@@ -907,10 +952,12 @@ export default function DevicesPage({ match }: RouteProps) {
             <Power aria-hidden />
             {t("devices.menu.restart")}
           </DropdownMenuItem>
-          <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
-            <Trash2 aria-hidden />
-            {t("devices.menu.delete")}
-          </DropdownMenuItem>
+          {remote ? null : (
+            <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
+              <Trash2 aria-hidden />
+              {t("devices.menu.delete")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -987,6 +1034,7 @@ export default function DevicesPage({ match }: RouteProps) {
         <Inspector
           key={device.id}
           device={device}
+          server={picked?.server}
           running={running && device.connected}
           display={display}
           displays={displays.data ?? []}
@@ -995,7 +1043,7 @@ export default function DevicesPage({ match }: RouteProps) {
           onPrefs={setPrefs}
           onControl={setControl}
           onDisplayChange={setChosenDisplay}
-          onChanged={list.reload}
+          onChanged={reload}
         />
       }
       inspectorLabel={t("devices.details.label")}
