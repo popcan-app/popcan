@@ -90,32 +90,37 @@ type world struct {
 	connect []connectReq
 	reply   egressReply
 	answers map[string]netip.Addr
+	onDial  func()
 }
 
 func newWorld(t *testing.T, cfg netplan.Sidecar) *world {
 	t.Helper()
-	w := &world{t: t, known: true, reply: egressReply{status: http.StatusOK}, answers: map[string]netip.Addr{
-		"bank.example": netip.MustParseAddr("198.51.100.20"), "free.example": netip.MustParseAddr("198.51.100.30"),
-		"tracker.ads.example": netip.MustParseAddr("198.51.100.40"),
-	}}
-	w.p = New(Options{
-		Now:      func() time.Time { return noon },
-		Emit:     w.emit,
-		Loopback: []netip.Addr{netip.MustParseAddr("127.0.0.1")},
-		Owners:   w,
-		OrigDst:  func(net.Conn) (netip.AddrPort, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.dst, nil },
-		Dial:     w.dial,
-		Self:     func(a netip.Addr) bool { return a == netip.MustParseAddr("172.17.0.2") },
-		Sniff:    50 * time.Millisecond,
-		Timeout:  2 * time.Second,
-	})
-	t.Cleanup(func() { _ = w.p.Close() })
+	w := startWorld(t, Options{})
 	if cfg.Generation > 0 {
 		cfg.Listeners = freePorts(t)
 		if _, err := w.p.Apply(cfg); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return w
+}
+
+func startWorld(t *testing.T, o Options) *world {
+	t.Helper()
+	w := &world{t: t, known: true, reply: egressReply{status: http.StatusOK}, answers: map[string]netip.Addr{
+		"bank.example": netip.MustParseAddr("198.51.100.20"), "free.example": netip.MustParseAddr("198.51.100.30"),
+		"tracker.ads.example": netip.MustParseAddr("198.51.100.40"),
+	}}
+	o.Now = func() time.Time { return noon }
+	o.Emit, o.Owners, o.Dial = w.emit, w, w.dial
+	o.OrigDst = func(net.Conn) (netip.AddrPort, error) { w.mu.Lock(); defer w.mu.Unlock(); return w.dst, nil }
+	o.Self = func(a netip.Addr) bool { return a == netip.MustParseAddr("172.17.0.2") }
+	o.Sniff, o.Timeout = 50*time.Millisecond, 2*time.Second
+	if o.Loopback == nil {
+		o.Loopback = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
+	}
+	w.p = New(o)
+	t.Cleanup(func() { _ = w.p.Close() })
 	return w
 }
 
@@ -211,8 +216,12 @@ func (w *world) dnsEvents() []traffic.DNSQuery {
 func (w *world) dial(_ context.Context, network, addr string) (net.Conn, error) {
 	w.mu.Lock()
 	w.dials = append(w.dials, network+" "+addr)
-	reply := w.reply
+	reply, hook := w.reply, w.onDial
+	w.onDial = nil
 	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	a, b := net.Pipe()
 	switch {
 	case network == "tcp" && addr == egressAddr:

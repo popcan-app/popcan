@@ -3,19 +3,20 @@
 The sidecar's data plane (DECISIONS 53, the data plane in [internal/netplan](../../netplan/README.md)): the listeners a device
 steers its apps to, deciding each connection and lookup with `netplan.Index` from the config the server pushes.
 
-`New(Options)` builds a `Plane` that holds no config and listens on nothing. `Apply(netplan.Sidecar)` validates the
-config, swaps it in whole and, on the first config or when the listener ports change, (re)starts the listeners
-(closing every connection of the old ones first, and never waiting for them while holding the plane's lock); a part
-whose bind failed is retried on every later `Apply` and every 10 s; `Close` closes every open connection and returns;
+`New(Options)` builds a `Plane` that holds no config. With `Options.Listen` it binds those ports at once, so no app can
+take them before the first config; until one arrives every TCP and MITM connection is reset and every lookup answered
+REFUSED. `Apply(netplan.Sidecar)` validates the config, swaps it in whole and, when its listener ports differ from the
+bound ones, restarts the listeners on the config's ports (closing every connection of the old ones first, and never
+waiting for them while holding the plane's lock). A socket whose bind failed is retried on every later `Apply` and
+every 10 s without releasing the ones already bound; `Close` closes every open connection and returns;
 `PutBlocklist` stores a pushed list after checking its SHA-256 and its normalized form (`blocklist.Decode`); a name matches a list when it or any parent domain is on it; `State` is what `GET /v1/net/state` answers. Everything
-is in memory: after a restart the plane holds no config, listens on nothing and the device's covered lookups and steered
-connections fail closed until the server pushes again.
+is in memory: after a restart the plane holds no config and the device's covered lookups and steered connections fail closed until the server pushes again.
 
 ## Listeners
 
 Separate sockets on `127.0.0.1` and `[::1]` (`tcp4`/`udp4` and `tcp6`/`udp6`, so the IPv6 socket is `IPV6_V6ONLY` and
-`SO_ORIGINAL_DST` keeps working); a missing `[::1]` is tolerated, a failed IPv4 bind (UDP or TCP of a DNS part) is
-reported as an unhealthy part.
+`SO_ORIGINAL_DST` keeps working); a missing `[::1]` is tolerated (and bound once it
+appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as an unhealthy part.
 
 - **tcp** (`Listeners.TCP`, 7310): routed apps' TCP. Original destination (`SO_ORIGINAL_DST` / `IP6T_SO_ORIGINAL_DST`),
   owner uid, a sniff of at most 16 KiB for at most 256 ms (TLS SNI through `traffic.ParseClientHello`, HTTP `Host`
@@ -50,16 +51,26 @@ reported as an unhealthy part.
   overflow uid 65534 and failures are misses and decide as uid -1, which `Decide` blocks while any app-specific
   policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
 - **Kill switch.** Egress refusals map through `Index.AfterRefusal`: only `exit-unknown`, `exit-down` and a missing exit
-  go direct, and only with the kill switch off. An unreachable egress listener, `token`, `dial-failed`, `busy`,
-  `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
+  go direct, and only with the kill switch off. An unreachable egress listener, `exit-denied` (this
+  device may not use the exit, as while a new config is on its way), `token`, `dial-failed`, `busy`, `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
+- **Policy changes reach open connections.** After every `Apply` each open TCP and MITM connection is decided again
+  (same uid, address and name, the current time) and reset when its path no longer stands: another exit, `block`, a
+  newly guarded address, or a direct fallback the kill switch now forbids. Connections whose path is the same are not
+  touched. One still being dialled during an `Apply` is checked against the new config before any of the app's bytes
+  are sent (reason `policy-changed`). A lookup already in flight finishes under the config it started with, and a
+  decrypted connection keeps being decrypted until it closes. Connections an app opened before the device steered it
+  never pass through the sidecar: they keep their direct path until they close or the device ends them.
 - **Egress.** One `CONNECT ip:port` per connection to `Egress.Addr`, always an IP literal, with
   `Proxy-Authorization: Bearer` and `Popcan-Exit`; the reply head is capped at 8 KiB and 10 s.
 - **No UDP besides DNS** reaches the plane: the device rejects routed apps' other UDP.
 - **Events.** A `flow` per connection (exit taken, rule, reason, sizes), a `dns` per answered query (uid -1 when the
   owner is unknown), `alert` for client TLS alerts, `miss` counts (owner, uid, host) flushed every 10 s (at most 1024
   keys), and `health` for `config` (with `blocklist-missing` while a named list has not been pushed), `tcp`, `dns`,
-  `dns-route`, `mitm` and `egress` on every change.
-- **Limits.** 4096 concurrent connections across listeners, 256 UDP queries in flight (more are dropped), UDP queries
+  `dns-route`, `mitm` and `egress` on every change. Every `Apply` also reports the four listeners, just before
+  `config` and with the new generation, so the server learns of a port it could not bind whenever it connects.
+- **Limits.** 768 concurrent connections across listeners, at most 256 of one uid (an unknown owner counts as one uid;
+  over it the connection is reset and reported as a `busy` flow), 48 decrypted at once (more are spliced, reason
+  `busy`), 16 KiB pooled buffers for copying, 16 owner lookups at once (each may hold a thread), 256 UDP queries in flight (more are dropped), UDP queries
   of at most 512 bytes and TCP ones of at most 64 KiB, 64 queries per DNS-over-TCP connection with a 10 s idle limit,
   splices closed after 5 minutes idle, block lists of at most 32 MiB and 500000 domains.
 

@@ -70,13 +70,27 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 	peer := addrPort(c.RemoteAddr())
 	uid, found := p.o.Owners.TCP(peer, dst)
 	uid = p.owner(uid, found, dst.String())
+	if !p.uids.take(uid, p.o.MaxPerUID) {
+		p.refuseBusy(c, st, uid, dst, p.now())
+		return
+	}
+	defer p.uids.release(uid)
 	pkgs, _ := st.ix.Packages(uid)
 	head, host := p.sniff(c)
 	if host == "" {
 		host, _ = p.names.get(nameKey{uid, dst.Addr().Unmap()}, p.now())
 	}
+	raw := c
 	c = &bufConn{Conn: c, r: io.MultiReader(bytes.NewReader(head), c)}
 	mc := &mitmConn{host: host}
+	var lc *liveConn
+	decrypting := false
+	defer func() {
+		p.live.remove(lc)
+		if decrypting {
+			<-p.decrypts
+		}
+	}()
 	px := &mitm.Proxy{
 		Device:  st.cfg.Device,
 		OrigDst: func(net.Conn) (string, error) { return dst.String(), nil },
@@ -89,7 +103,13 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 				mc.host = mc2.Host
 				mc.mu.Unlock()
 			}
-			return p.decrypt(st, pkgs, mc2.Host)
+			d := p.decrypt(st, pkgs, mc2.Host)
+			if d.Decrypt {
+				if decrypting = p.acquire(p.decrypts); !decrypting {
+					return traffic.Decision{Reason: netplan.ReasonBusy}
+				}
+			}
+			return d
 		},
 		CA:    st.ca,
 		Roots: p.o.Roots,
@@ -97,7 +117,14 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 			mc.mu.Lock()
 			host := mc.host
 			mc.mu.Unlock()
-			r, up := p.connect(ctx, st, netplan.Conn{UID: uid, Addr: dst.Addr().Unmap(), Host: host, Time: p.now()}, dst)
+			nc := netplan.Conn{UID: uid, Addr: dst.Addr().Unmap(), Host: host, Time: p.now()}
+			r, up := p.connect(ctx, st, nc, dst)
+			if up != nil {
+				lc = &liveConn{conn: nc, r: r, client: raw, up: up}
+				if !p.track(lc) {
+					r.exit, r.why, up = routing.ExitBlock, ReasonChanged, nil
+				}
+			}
 			mc.mu.Lock()
 			mc.r, mc.set = r, true
 			mc.mu.Unlock()

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/sidecar/netdata"
 )
 
@@ -25,12 +26,13 @@ var ErrToken = errors.New("sidecar: token file missing or too short")
 type Config struct {
 	Listen    string
 	TokenFile string
+	Net       netplan.Listeners
 }
 
 func ParseFlags(args []string, stderr io.Writer) (Config, error) {
 	fs := flag.NewFlagSet("sidecar", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	cfg := Config{}
+	cfg := Config{Net: netplan.Listeners{TCP: netplan.PortTCP, DNS: netplan.PortDNS, RouteDNS: netplan.PortRouteDNS, Mitm: netplan.PortMitm}}
 	fs.StringVar(&cfg.Listen, "listen", DefaultListen, "address to serve the sidecar API on")
 	fs.StringVar(&cfg.TokenFile, "token-file", DefaultTokenFile, "file holding the bearer token")
 	if err := fs.Parse(args); err != nil {
@@ -61,8 +63,9 @@ func Run(ctx context.Context, cfg Config, d Dialer, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	limitRuntime()
 	s := &Server{Token: tok, Dialer: d, Log: log}
-	plane := netdata.New(netdata.Options{Emit: s.Emit, Log: log})
+	plane := netdata.New(netdata.Options{Emit: s.Emit, Log: log, Listen: cfg.Net})
 	defer plane.Close()
 	s.Net = plane
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}

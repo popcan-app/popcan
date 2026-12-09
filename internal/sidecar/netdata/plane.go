@@ -37,6 +37,9 @@ type Options struct {
 	Roots      *x509.CertPool
 	Sniff      time.Duration
 	Timeout    time.Duration
+	Listen     netplan.Listeners
+	MaxConns   int
+	MaxPerUID  int
 }
 
 type Plane struct {
@@ -58,6 +61,9 @@ type Plane struct {
 	selfSet  map[netip.Addr]bool
 	egressUp atomic.Int32
 	conns    chan struct{}
+	decrypts chan struct{}
+	uids     uidSlots
+	live     liveSet
 	queries  chan struct{}
 }
 
@@ -77,7 +83,9 @@ type state struct {
 }
 
 const (
-	maxConns   = 4096
+	maxConns   = 768
+	maxPerUID  = 256
+	maxDecrypt = 48
 	maxQueries = 256
 	nameCache  = 65536
 )
@@ -117,13 +125,23 @@ func New(o Options) *Plane {
 	if o.Timeout <= 0 {
 		o.Timeout = 5 * time.Second
 	}
+	if o.MaxConns <= 0 {
+		o.MaxConns = maxConns
+	}
+	if o.MaxPerUID <= 0 {
+		o.MaxPerUID = maxPerUID
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Plane{
 		o: o, ctx: ctx, stop: cancel, lists: map[string]*Blocklist{},
 		names: newLRU[nameKey, string](nameCache), pinning: traffic.NewPinning(o.Now),
-		health: map[string]string{}, conns: make(chan struct{}, maxConns), queries: make(chan struct{}, maxQueries),
+		health: map[string]string{}, conns: make(chan struct{}, o.MaxConns), queries: make(chan struct{}, maxQueries),
+		decrypts: make(chan struct{}, maxDecrypt), uids: uidSlots{n: map[int]int{}}, live: liveSet{m: map[*liveConn]struct{}{}},
 	}
 	p.misses.init()
+	if o.Listen != (netplan.Listeners{}) {
+		p.running = p.listen(o.Listen)
+	}
 	go p.flushLoop()
 	return p
 }
@@ -163,6 +181,10 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 		p.running = p.listen(s.Listeners)
 	} else {
 		p.retry(p.running)
+	}
+	p.recheck()
+	for _, name := range listenParts {
+		p.emitPart(name)
 	}
 	p.emitHealth("config", true, missingErr(st.missing), s.Generation)
 	return netplan.Applied{Generation: s.Generation}, nil
