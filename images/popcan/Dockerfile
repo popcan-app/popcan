@@ -100,7 +100,7 @@ RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/
  && install -D -m 0644 lzo-${LZO_VERSION}/COPYING /out/licenses/lzo/COPYING \
  && install -D -m 0644 lz4-${LZ4_VERSION}/lib/LICENSE /out/licenses/lz4/LICENSE \
  && install -D -m 0644 libcap-ng-${CAPNG_VERSION}/COPYING.LIB /out/licenses/libcap-ng/COPYING.LIB \
- && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
+ && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz lz4-${LZ4_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
 
 FROM ${RUNTIME_IMAGE}
 LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \

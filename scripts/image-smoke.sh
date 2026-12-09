@@ -48,7 +48,9 @@ doc="$work/doc"
 for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web THIRD-PARTY-popcan-link licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt; do
 	[ -s "$doc/$f" ] || fail "missing $f"
 done
-ls "$doc"/sources/openvpn-*.tar.gz >/dev/null 2>&1 || fail "no OpenVPN source archive"
+for a in openvpn lzo lz4 libcap-ng; do
+	ls "$doc"/sources/"$a"-*.tar.gz >/dev/null 2>&1 || fail "no $a source archive"
+done
 go_dirs=0
 while read -r mod ver _; do
 	if [ -d "$doc/licenses/go/$mod@$ver" ]; then
