@@ -29,6 +29,10 @@ Keeps the traffic state of every device: its CA (created on first use, stored in
   needs a login drops the Stash entry after the row is written); `RemoveExit` drops it too. `ExitSpecs` reads the
   password from Stash on every call (reader "Internet: VPN"); when that fails the exit gets no login and its pool
   reports `login`. `ExitConfig` shows the profile without the key, the TLS keys and the password.
+- `SetExitValidator` (the composition root passes the exit pool): `ImportOpenVPN` and a profile change refuse a profile
+  the pool would refuse (`routing.ErrOpenVPN`, e.g. one that grows past the profile or block cap once certificates are
+  re-wrapped), and `ExitSpecs` leaves out any enabled row the pool refuses on its own, so one bad row never keeps the
+  other exits from being applied. Without a validator nothing extra is checked.
 - Per-app exits (`app_exits`): `default` clears the choice; `direct`, `block` or an existing exit id; at most 1024 per
   device.
 - Egress tokens (`device_net`, plain text so they can be pushed again after a sidecar restart): 32 random bytes,

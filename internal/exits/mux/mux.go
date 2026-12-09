@@ -34,23 +34,36 @@ func New(kinds map[string]exits.Pool) *Pool {
 	return p
 }
 
-func (p *Pool) Apply(ctx context.Context, specs []exits.Spec) error {
+func (p *Pool) Validate(specs []exits.Spec) error {
+	_, err := p.group(specs)
+	return err
+}
+
+func (p *Pool) group(specs []exits.Spec) (map[string][]exits.Spec, error) {
 	if err := exits.Check(specs); err != nil {
-		return err
+		return nil, err
 	}
 	groups := map[string][]exits.Spec{}
 	for _, s := range specs {
 		if _, ok := p.kinds[s.Kind]; !ok {
-			return exits.ErrSpec
+			return nil, exits.ErrSpec
 		}
 		groups[s.Kind] = append(groups[s.Kind], s)
 	}
 	for _, k := range p.order {
 		if v, ok := p.kinds[k].(Validator); ok {
 			if err := v.Validate(groups[k]); err != nil {
-				return err
+				return nil, err
 			}
 		}
+	}
+	return groups, nil
+}
+
+func (p *Pool) Apply(ctx context.Context, specs []exits.Spec) error {
+	groups, err := p.group(specs)
+	if err != nil {
+		return err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

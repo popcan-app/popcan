@@ -7,17 +7,25 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/exits/fake"
+	"github.com/popcan-app/popcan/internal/exits/mux"
+	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func testCA(t *testing.T) (string, string) {
@@ -143,5 +151,76 @@ func TestOpenVPNExits(t *testing.T) {
 	}
 	if _, err := sec.Value(ctx, sec.deleted[1], "t"); !errors.Is(err, secrets.ErrNotFound) {
 		t.Fatalf("secret still there: %v", err)
+	}
+}
+
+func bulkyCA(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1200; n < 2000; n += 5 {
+		tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca.example.com"}, NotBefore: time.Unix(0, 0), NotAfter: time.Unix(4e9, 0)}
+		for i := range n {
+			tpl.DNSNames = append(tpl.DNSNames, "h"+strconv.Itoa(i)+".example.com")
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := base64.StdEncoding.EncodeToString(der)
+		if len(line) > 32300 && len(line) < 32650 {
+			return "-----BEGIN CERTIFICATE-----\n" + line + "\n-----END CERTIFICATE-----\n"
+		}
+	}
+	t.Fatal("no certificate of the wanted size")
+	return ""
+}
+
+func TestOpenVPNPoolRefusalKeepsOtherExits(t *testing.T) {
+	s, _ := newService(t)
+	ctx := context.Background()
+	s.SetSecrets(memory.New())
+	ov := openvpn.New(openvpn.Options{})
+	t.Cleanup(func() { _ = ov.Close() })
+	s.SetExitValidator(mux.New(map[string]exits.Pool{exits.KindOpenVPN: ov, exits.KindWireGuard: fake.New()}))
+
+	bulky := "remote vpn.example.com\nauth-user-pass\n<ca>\n" + bulkyCA(t) + "</ca>\n"
+	o, err := routing.ParseOpenVPN(bulky)
+	if err != nil {
+		t.Fatalf("the parser must accept the profile: %v", err)
+	}
+	if _, err := s.ImportOpenVPN(ctx, "Bulky", bulky, "user@example.com", "pw"); !errors.Is(err, routing.ErrOpenVPN) {
+		t.Fatalf("import of a profile the pool refuses: %v", err)
+	}
+	ca, _ := testCA(t)
+	good := "remote vpn.example.com\nauth-user-pass\n<ca>\n" + ca + "</ca>\n"
+	e, err := s.ImportOpenVPN(ctx, "Good", good, "user@example.com", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Config: &bulky}); !errors.Is(err, routing.ErrOpenVPN) {
+		t.Fatalf("change to a profile the pool refuses: %v", err)
+	}
+	w, err := s.ImportWireGuard(ctx, "Home", wg(testKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, _ := json.Marshal(openvpnConfig{OpenVPN: o})
+	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams{ID: "ov-000000000000", Name: "Saved earlier", Kind: exits.KindOpenVPN, Config: string(b), Enabled: 1, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	specs, err := s.ExitSpecs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, sp := range specs {
+		ids = append(ids, sp.ID)
+	}
+	if len(ids) != 2 || !slices.Contains(ids, e.ID) || !slices.Contains(ids, w.ID) {
+		t.Fatalf("specs %v", ids)
 	}
 }

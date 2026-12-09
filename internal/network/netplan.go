@@ -257,6 +257,9 @@ func (s *Service) ExitSpecs(ctx context.Context) ([]exits.Spec, error) {
 			sp = exits.Spec{ID: r.ID, Kind: r.Kind, WireGuard: w}
 		}
 		sp.Reconnect = time.Duration(safety.Reconnect) * time.Second
+		if !s.validExit(sp) {
+			continue
+		}
 		out = append(out, sp)
 	}
 	slices.SortFunc(out, func(a, b exits.Spec) int { return cmp.Compare(a.ID, b.ID) })

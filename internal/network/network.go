@@ -29,6 +29,7 @@ type Service struct {
 	watchers []func(device string)
 	np       *plane
 	sec      secrets.Store
+	check    ExitValidator
 }
 
 func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {

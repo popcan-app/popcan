@@ -42,6 +42,23 @@ func (s *Service) SetSecrets(sec secrets.Store) {
 	s.sec = sec
 }
 
+type ExitValidator interface {
+	Validate(specs []exits.Spec) error
+}
+
+func (s *Service) SetExitValidator(v ExitValidator) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.check = v
+}
+
+func (s *Service) validExit(sp exits.Spec) bool {
+	s.mu.Lock()
+	v := s.check
+	s.mu.Unlock()
+	return v == nil || v.Validate([]exits.Spec{sp}) == nil
+}
+
 func (s *Service) secrets() secrets.Store {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -98,6 +115,12 @@ func (s *Service) ImportOpenVPN(ctx context.Context, name, profile, user, pass s
 	if err != nil {
 		return Exit{}, err
 	}
+	var rb [6]byte
+	_, _ = rand.Read(rb[:])
+	id := "ov-" + hex.EncodeToString(rb[:])
+	if !s.validExit(exits.Spec{ID: id, Kind: exits.KindOpenVPN, OpenVPN: o}) {
+		return Exit{}, routing.ErrOpenVPN
+	}
 	c := openvpnConfig{OpenVPN: o}
 	if o.AuthUserPass {
 		u, p, ok := loginFrom(o, &user, &pass)
@@ -110,9 +133,7 @@ func (s *Service) ImportOpenVPN(ctx context.Context, name, profile, user, pass s
 		c.Username = u
 	}
 	b, _ := json.Marshal(c)
-	var rb [6]byte
-	_, _ = rand.Read(rb[:])
-	row := db.VpnExit{ID: "ov-" + hex.EncodeToString(rb[:]), Name: name, Kind: exits.KindOpenVPN, Config: string(b), Enabled: 1, CreatedAt: s.now().Unix()}
+	row := db.VpnExit{ID: id, Name: name, Kind: exits.KindOpenVPN, Config: string(b), Enabled: 1, CreatedAt: s.now().Unix()}
 	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(row)); err != nil {
 		s.dropLogin(ctx, c.Secret)
 		return Exit{}, err
@@ -127,6 +148,9 @@ func (s *Service) changeOpenVPN(ctx context.Context, r *db.VpnExit, ch ExitChang
 		o, err := routing.ParseOpenVPN(*ch.Config)
 		if err != nil {
 			return nil, err
+		}
+		if !s.validExit(exits.Spec{ID: r.ID, Kind: exits.KindOpenVPN, OpenVPN: o}) {
+			return nil, routing.ErrOpenVPN
 		}
 		c.OpenVPN = o
 	}

@@ -96,6 +96,12 @@ func TestRoutesByKind(t *testing.T) {
 		if err := p.Apply(t.Context(), bad); !errors.Is(err, exits.ErrSpec) {
 			t.Fatalf("%s: %v", name, err)
 		}
+		if err := p.Validate(bad); !errors.Is(err, exits.ErrSpec) {
+			t.Fatalf("validate %s: %v", name, err)
+		}
+	}
+	if err := p.Validate(set); err != nil {
+		t.Fatal(err)
 	}
 	if wg.Applies() != 1 || ov.Applies() != 1 {
 		t.Fatal("a refused set reached a pool")

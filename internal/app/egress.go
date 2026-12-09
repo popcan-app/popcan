@@ -71,6 +71,7 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 	}
 	a.background(ctx, func(ctx context.Context) { srv.Run(ctx, bind, egressRebind) })
 	if a.Network != nil {
+		a.Network.SetExitValidator(pool)
 		recheck := make(chan struct{}, 1)
 		a.Network.Watch(func(string) {
 			select {
