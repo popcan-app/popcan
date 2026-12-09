@@ -51,8 +51,8 @@ func TestFreshInstallIsNeverDirect(t *testing.T) {
 	e.choose(t, "com.example.tv", e.exit(t))
 	e.choose(t, "com.example.chat", routing.ExitBlock)
 	e.apply(t)
-	if r := e.net().Routes(); r[10050] != deviceapitest.RouteDirect || r[10100] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
-		t.Fatal("unprotected apps lost their direct route", r)
+	if r := e.net().Routes(); r[10050] != netplan.RouteID || r[10100] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
+		t.Fatal("routes while protected packages are not installed", r)
 	}
 	tv := deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}}
 	chat := deviceapi.NetUID{UID: 10201, Packages: []string{"com.example.chat"}}
@@ -66,7 +66,7 @@ func TestFreshInstallIsNeverDirect(t *testing.T) {
 	neverDirect(t, e.net(), 0, 10200, 10201)
 	e.apply(t)
 	neverDirect(t, e.net(), 0, 10200, 10201)
-	if r := e.net().Routes(); r[10200] != netplan.RouteID || r[10201] != netplan.RouteID || e.net().Default() != deviceapitest.RouteDirect {
+	if r := e.net().Routes(); r[10200] != netplan.RouteID || r[10201] != netplan.RouteID || r[10050] != deviceapitest.RouteDirect || e.net().Default() != deviceapitest.RouteDirect {
 		t.Fatal(r, e.net().Default())
 	}
 }

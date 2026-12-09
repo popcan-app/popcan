@@ -49,7 +49,7 @@ func cleanUIDs(in []NetUID) []NetUID {
 			continue
 		}
 		c := NetUID{UID: u.UID, Packages: []string{}}
-		if len(u.SharedUserID) <= 255 && packageName.MatchString(u.SharedUserID) {
+		if len(u.SharedUserID) <= 255 && sharedUserID.MatchString(u.SharedUserID) {
 			c.SharedUserID = u.SharedUserID
 		}
 		for _, p := range u.Packages {

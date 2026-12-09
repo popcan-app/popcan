@@ -623,9 +623,7 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		s.st.Apps = slices.DeleteFunc(s.st.Apps, func(x deviceapi.App) bool { return x.Package == p.Package })
-		if uid, ok := s.st.netPackage(p.Package); ok {
-			c.After(func() { s.netRemove(uid) })
-		}
+		c.After(func() { s.netUninstall(p.Package) })
 		return map[string]any{"package": p.Package, "keptData": p.KeepData}, nil
 	}
 	s.handlers["notifications.list"] = func(c *Call) (any, error) {

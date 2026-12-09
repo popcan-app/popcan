@@ -33,10 +33,7 @@ type NetChoice struct {
 	DNS     *bool
 }
 
-type NetDefault struct {
-	Route string `json:"route"`
-	Mitm  bool   `json:"mitm"`
-}
+type NetDefault = deviceapi.NetDefault
 
 type NetStep struct {
 	Method string
@@ -48,7 +45,6 @@ type Net struct{ s *Server }
 type netState struct {
 	deviceapi.NetState
 	Available deviceapi.NetAvailable `json:"available"`
-	Default   NetDefault             `json:"default"`
 }
 
 func ServeNet(s *Server, uids []deviceapi.NetUID, available deviceapi.NetAvailable) *Net {
@@ -149,7 +145,8 @@ func (s *Server) netView() netState {
 	if st.Net.Routes == nil {
 		st.Net.Routes = []deviceapi.Route{}
 	}
-	return netState{NetState: st.Net, Available: st.NetAvailable, Default: st.netDefault()}
+	st.Net.Default = st.netDefault()
+	return netState{NetState: st.Net, Available: st.NetAvailable}
 }
 
 func (s *Server) netStep(method string) {
@@ -194,6 +191,10 @@ func (s *Server) netHandlers() {
 	s.handlers["net.routes.set"] = locked(s.netRoutesSet)
 	s.handlers["net.default.set"] = locked(s.netDefaultSet)
 	s.handlers["net.apps.set"] = locked(s.netAppsSet)
+	s.handlers["net.apps.clear"] = locked(func(c *Call) (any, error) {
+		s.st.NetChoices = nil
+		return s.netCommit(c)
+	})
 	s.handlers["net.dns.set"] = locked(s.netDNSSet)
 	s.handlers["net.mitm.window"] = locked(s.netWindow)
 }
@@ -417,6 +418,22 @@ func (s *Server) netRemove(uid int) {
 	s.netStep("remove")
 	s.mu.Unlock()
 	s.Emit(deviceapi.EventNetUIDs, deviceapi.NetUIDsEvent{Added: []deviceapi.NetUID{}, Removed: []int{uid}})
+}
+
+func (s *Server) netUninstall(pkg string) {
+	s.mu.Lock()
+	uid, _ := s.st.netPackage(pkg)
+	u, ok := s.st.netUID(uid)
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	u.Packages = slices.DeleteFunc(slices.Clone(u.Packages), func(p string) bool { return p == pkg })
+	if len(u.Packages) == 0 {
+		s.netRemove(uid)
+		return
+	}
+	s.netInstall(u)
 }
 
 func (n *Net) Default() string {

@@ -55,7 +55,10 @@ Guarantees:
 - Fresh installs are steered. The default route is `popcan` when an app with no own choice could leave, or when any
   package with a non-direct own exit or a non-direct `app` rule has no uid yet: the device gives a fresh install the
   default until the next compile, and every installed app already has its own choice, so this costs installed apps
-  nothing.
+  nothing. A rule for another device makes nothing wait.
+- A missing package may join a shared uid that is already installed. While one is missing, every `UID.Shared` uid is
+  routed, so it has no UDP but DNS until the package is installed or its policy is removed. Its TCP follows the packages
+  the sidecar knows until the next config: the server cannot know which shared uid a package will join.
 - The CA certificate and key are in the config only while some app has decryption consent or an open window; windows
   are clamped to 30 minutes (the device's cap).
 - The compiled config always passes `Validate`; an input that cannot (bad device id, location, egress address or token,

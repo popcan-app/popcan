@@ -2,10 +2,12 @@ package netapply
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -109,13 +111,13 @@ func (a *Applier) scan(ctx context.Context) {
 		return
 	}
 	for _, fd := range list {
-		if !fd.Connected || !has(fd.Features, "net") {
+		if (fd.Connected && !has(fd.Features, "net")) || (!fd.Connected && fd.State != devices.Running) {
 			continue
 		}
 		d := a.dev(fd.ID)
 		d.dmu.Lock()
 		was := d.connected
-		d.connected = true
+		d.connected = fd.Connected
 		d.dmu.Unlock()
 		a.mu.Lock()
 		_, ok := a.watched[fd.ID]
@@ -127,8 +129,8 @@ func (a *Applier) scan(ctx context.Context) {
 		}
 		a.mu.Unlock()
 		if !ok {
-			go a.watch(wctx, fd.ID)
-		} else if !was {
+			go a.watch(wctx, fd.ID, fd.Connected)
+		} else if fd.Connected && !was {
 			a.Connected(fd.ID)
 		}
 	}
@@ -151,13 +153,63 @@ func (a *Applier) unwatch(id string) {
 	a.mu.Unlock()
 }
 
-func (a *Applier) watch(ctx context.Context, id string) {
+func (a *Applier) hello(ctx context.Context, id string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, HelloWait)
+	defer cancel()
+	var features []string
+	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+		features = slices.Clone(c.Hello().Features)
+		return nil
+	})
+	return features, err
+}
+
+func (d *device) setEarly(features []string) {
+	d.dmu.Lock()
+	d.early = features
+	d.dmu.Unlock()
+}
+
+func (a *Applier) answered(ctx context.Context, id string) bool {
+	for {
+		features, err := a.hello(ctx, id)
+		if err == nil {
+			if !has(features, "net") {
+				return false
+			}
+			a.dev(id).setEarly(features)
+			return true
+		}
+		if errors.Is(err, fleet.ErrNotRunning) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(AnswerEvery):
+		}
+	}
+}
+
+func (a *Applier) watch(ctx context.Context, id string, connected bool) {
 	defer a.unwatch(id)
+	d := a.dev(id)
+	defer d.setEarly(nil)
+	if !connected {
+		if !a.answered(ctx, id) {
+			return
+		}
+		a.Connected(id)
+		a.schedule(ctx, id)
+	}
 	ch, cancel, err := a.o.Fleet.Subscribe(ctx, id)
 	if err != nil {
 		return
 	}
 	defer cancel()
+	d.dmu.Lock()
+	d.connected, d.early = true, nil
+	d.dmu.Unlock()
 	a.Connected(id)
 	a.schedule(ctx, id)
 	go a.events(ctx, id)
