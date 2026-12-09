@@ -40,6 +40,10 @@ func NeedScope(need string) string {
 		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"
+	case need == "codes":
+		return "codes.read"
+	case strings.HasPrefix(need, "stash.otp:"):
+		return "stash.read"
 	}
 	return "never"
 }

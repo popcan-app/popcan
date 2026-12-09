@@ -31,6 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -58,6 +59,7 @@ type App struct {
 	Slots    *slots.Manager
 	Works    *work.Service
 	Traces   *trace.Store
+	Signals  *signals.Service
 	Apps     *apppolicy.Service
 
 	Audit        *audit.Log

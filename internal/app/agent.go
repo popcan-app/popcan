@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -66,6 +67,9 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	if s.Bool(ctx, "sandbox.enabled") {
 		scopes = append(scopes, "sandbox.exec")
 	}
+	if s.Get(ctx, mail.KeyAgentCodes) == "true" {
+		scopes = append(scopes, "codes.read")
+	}
 	return agent.Settings{
 		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
@@ -107,7 +111,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(),
+		Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 	}, now)
 	if err := ag.Skills.Seed(ctx); err != nil {
@@ -187,6 +191,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	ag.Box, err = toolbox.Default(toolbox.Deps{
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)
 		},

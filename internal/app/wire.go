@@ -23,9 +23,13 @@ func (a *App) wire(ctx context.Context) error {
 		return err
 	}
 	a.wireWork(ctx)
+	a.startSignals(ctx)
 	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
+	if a.Signals != nil {
+		dev.typed = a.Signals.Typed
+	}
 	a.Agents.Devices = dev
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
 		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})

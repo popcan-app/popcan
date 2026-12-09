@@ -120,6 +120,68 @@ func HTMLImages(src string) []string {
 	return out
 }
 
+const (
+	MaxLinks      = 40
+	maxAnchorText = 200
+)
+
+type Link struct {
+	URL  string
+	Text string
+}
+
+func HTMLLinks(src string) []Link {
+	if len(src) > maxPartRead {
+		src = src[:maxPartRead]
+	}
+	z := html.NewTokenizer(strings.NewReader(src))
+	var out []Link
+	var cur *Link
+	var text strings.Builder
+	end := func() {
+		if cur != nil {
+			cur.Text = textcap.Line(text.String(), maxAnchorText)
+			if !slices.ContainsFunc(out, func(l Link) bool { return l.URL == cur.URL }) {
+				out = append(out, *cur)
+			}
+		}
+		cur = nil
+		text.Reset()
+	}
+	for len(out) < MaxLinks {
+		switch z.Next() {
+		case html.ErrorToken:
+			end()
+			return out
+		case html.StartTagToken:
+			name, more := z.TagName()
+			if string(name) != "a" {
+				continue
+			}
+			end()
+			for more {
+				var k, v []byte
+				k, v, more = z.TagAttr()
+				if string(k) == "href" {
+					if u := ImageURL(string(v)); u != "" {
+						cur = &Link{URL: u}
+					}
+				}
+			}
+		case html.EndTagToken:
+			if name, _ := z.TagName(); string(name) == "a" {
+				end()
+			}
+		case html.TextToken:
+			if cur != nil && text.Len() < maxAnchorText*4 {
+				text.Write(z.Text())
+				text.WriteByte(' ')
+			}
+		}
+	}
+	return out
+}
+
 func ImageURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > maxImageURL || !textcap.Valid(raw, maxImageURL) {

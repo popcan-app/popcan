@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/signals"
 )
 
 var errNoAction = errors.New("app: the notification has no such action")
@@ -107,6 +108,9 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 	_, _ = b.a.Surfaces.Inbox.Notify(ctx, in)
 	if b.a.Surfaces.Codes != nil {
 		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
+	}
+	if b.a.Signals != nil {
+		b.a.Signals.FromNotification(ctx, signals.Notification{Device: d.ID, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
 }
 

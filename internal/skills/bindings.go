@@ -575,6 +575,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	}
 	maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
 	maps.Copy(m, s.commModules(slug))
+	m["codes"] = codesModule(s.deps.Codes, slug, granted)
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}

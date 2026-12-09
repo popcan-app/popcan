@@ -48,6 +48,7 @@ type Message struct {
 	Text        string
 	HTML        bool
 	Images      []string
+	Links       []Link
 	Attachments int
 }
 
@@ -109,6 +110,7 @@ func Parse(raw []byte) (Message, error) {
 	m.HTML = html != ""
 	if m.HTML {
 		m.Images = HTMLImages(html)
+		m.Links = HTMLLinks(html)
 	}
 	switch {
 	case strings.TrimSpace(plain) != "":

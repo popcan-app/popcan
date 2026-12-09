@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/mailalias"
 )
@@ -107,6 +108,11 @@ func (s *Service) agentSend(ctx context.Context) string {
 
 func (s *Service) AgentsMayUseCodes(ctx context.Context) bool {
 	return s.cfg.Get(ctx, KeyAgentCodes) == "true"
+}
+
+// AgentMailboxes are the mailboxes agents may read codes from; empty means all.
+func (s *Service) AgentMailboxes(ctx context.Context) []string {
+	return s.viewFor(api.WithPrincipal(ctx, auth.Principal{Kind: "token"})).allowed
 }
 
 func (s *Service) CodeAccess(ctx context.Context) codes.Access {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -685,8 +686,13 @@ func TestPushSyncsOnNewMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make(chan int, 16)
-	e.svc.OnNew(func(_ context.Context, n int) { got <- n })
+	got := make(chan NewMail, 16)
+	e.svc.OnNew(func(_ context.Context, m NewMail) {
+		select {
+		case got <- m:
+		default:
+		}
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -706,8 +712,8 @@ func TestPushSyncsOnNewMail(t *testing.T) {
 	n := 0
 	for {
 		select {
-		case <-got:
-			if a, _ := e.svc.Account(context.Background(), acc.ID); a.Unread == 0 {
+		case m := <-got:
+			if a, _ := e.svc.Account(context.Background(), acc.ID); a.Unread == 0 || m.Account != acc.ID || m.ID == "" {
 				t.Fatal("notified without mail")
 			}
 			e.cfg.set(KeyCheckEvery, "5")
@@ -735,4 +741,27 @@ func hookOf(raw []byte) mailparse.Hook {
 
 func hookJSON(body string) mailparse.Hook {
 	return mailparse.Hook{ContentType: "application/json", Body: []byte(body)}
+}
+
+func TestOnNewCarriesTheMessage(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAgentMailboxes: "a1, a2"})
+	inbox := hookAccount(t, e, "inbox@example.com")
+	var got []NewMail
+	e.svc.OnNew(func(_ context.Context, m NewMail) { got = append(got, m) })
+	html := "From: Greenleaf <no-reply@greenleaf.example>\r\nTo: Inbox <INBOX@example.com>\r\nSubject: Your code\r\nMessage-Id: <c1@greenleaf.example>\r\nContent-Type: text/html\r\n\r\n<p>Your code is 482913</p><a href=\"https://greenleaf.example/verify?t=1\">Confirm</a>\r\n"
+	if !receive(t, e, inbox, []byte(html)) {
+		t.Fatal("not stored")
+	}
+	receive(t, e, inbox, []byte(html))
+	if len(got) != 1 {
+		t.Fatalf("events %d", len(got))
+	}
+	m := got[0]
+	if m.ID == "" || m.Account != inbox.ID || m.From != "no-reply@greenleaf.example" || m.Code != "482913" || !slices.Equal(m.To, []string{"inbox@example.com"}) ||
+		len(m.Links) != 1 || m.Links[0].Text != "Confirm" {
+		t.Fatalf("event %+v", m)
+	}
+	if b := e.svc.AgentMailboxes(context.Background()); !slices.Equal(b, []string{"a1", "a2"}) {
+		t.Fatal(b)
+	}
 }

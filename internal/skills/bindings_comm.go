@@ -498,7 +498,8 @@ func testCommModules(files scripthost.Files) map[string]scripthost.Module {
 		sm.msgs = sm.msgs[:200]
 	}
 	return map[string]scripthost.Module{
-		"mail": mailModule(m, "test", false),
-		"sms":  smsModule(sm, "test", false),
+		"mail":  mailModule(m, "test", false),
+		"sms":   smsModule(sm, "test", false),
+		"codes": testCodesModule(files),
 	}
 }

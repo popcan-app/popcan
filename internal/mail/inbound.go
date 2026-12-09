@@ -64,7 +64,6 @@ func (s *Service) Deliver(ctx context.Context, from string, rcpts []string, raw 
 	}
 	if id != "" {
 		s.prune(ctx)
-		s.notify(ctx, 1)
 		s.log.Info("mail received", "account", acc.ID, "source", "smtp")
 	}
 	return nil

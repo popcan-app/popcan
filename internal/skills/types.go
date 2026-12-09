@@ -97,6 +97,13 @@ const Declarations = `declare module "popcan" {
     list(opts?: { number?: string; limit?: number }): { id: string; line: string; from: string; to: string; direction: "in" | "out"; text: string; code?: string; date: number }[]
     send(msg: { from?: string; to: string; text: string }): SendResult
   }
+  export interface CodeQuery { kind?: "otp" | "link"; channel?: "mail" | "sms" | "notification"; from?: string; app?: string }
+  export interface CodeSignal { id: string; kind: "otp" | "link"; channel: "mail" | "sms" | "notification"; at: number; from: string; to: string; app?: string; code?: string; link?: { url: string; host: string; kind: "confirm" | "magic" | "reset" | "other" }; excerpt: string; lure: boolean }
+  export const codes: {
+    expect(q?: CodeQuery & { withinMs?: number }): CodeQuery
+    wait(q?: CodeQuery, opts?: { timeoutMs?: number }): CodeSignal
+    totp(entry: string): { code: string; issuedAt: number; period: number }
+  }
 }
 declare module "popcan/test" {
   export function test(name: string, f: () => unknown): void

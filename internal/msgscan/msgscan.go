@@ -52,7 +52,53 @@ func Code(text string) string {
 		}
 		return code
 	}
+	return alnumCode(text)
+}
+
+// alnumCode finds a 6 to 8 character code of capital letters and digits, with at least one
+// of each, within a few words after a code word.
+func alnumCode(text string) string {
+	if len(text) > maxScan {
+		text = text[:maxScan]
+	}
+	for i := 0; i < len(text); {
+		if !isAlnum(text[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && isAlnum(text[j]) {
+			j++
+		}
+		tok := text[i:j]
+		glued := i > 0 && strings.IndexByte("-_/.@", text[i-1]) >= 0 || j < len(text) && (text[j] == '@' || text[j] == '.' && j+1 < len(text) && isAlnum(text[j+1]))
+		if !glued && len(tok) >= 6 && len(tok) <= 8 && capsAndDigits(tok) && containsAny(strings.ToLower(text[max(0, i-alnumWindow):i]), codeWords) {
+			return tok
+		}
+		i = j
+	}
 	return ""
+}
+
+const alnumWindow = 24
+
+func isAlnum(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
+}
+
+func capsAndDigits(tok string) bool {
+	digits, letters := 0, 0
+	for i := 0; i < len(tok); i++ {
+		switch b := tok[i]; {
+		case b >= '0' && b <= '9':
+			digits++
+		case b >= 'A' && b <= 'Z':
+			letters++
+		default:
+			return false
+		}
+	}
+	return digits > 0 && letters > 0
 }
 
 func digitRun(rs []rune, i int) (string, int) {

@@ -71,7 +71,6 @@ func (s *Service) Receive(ctx context.Context, hookID string, h mailparse.Hook) 
 	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
 	if n > 0 {
 		s.prune(ctx)
-		s.notify(ctx, n)
 		s.log.Info("mail received", "account", r.ID, "source", r.HookProvider, "count", n)
 	}
 	return n > 0, nil

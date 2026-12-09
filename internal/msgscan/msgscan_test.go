@@ -18,6 +18,13 @@ func TestCode(t *testing.T) {
 		{"Your order 123456789012 is confirmed", ""},
 		{"Login code 1234abc", ""},
 		{"code 12.50 total", ""},
+		{"Your Greenleaf sign-in code: A7K9QX", "A7K9QX"},
+		{"Verification code\n\n  4KP2ZR7  \n\nIt expires soon.", "4KP2ZR7"},
+		{"Use code ABCDEFG to save 10%", ""},
+		{"Your code is ab12cd", ""},
+		{"Your code was sent to user@EXAMPLE1.test", ""},
+		{"Order XK2291PQ shipped", ""},
+		{"Your login code is in the app. Ticket ref Q7Z8X9Y1 was opened earlier this week by the help desk", ""},
 		{"", ""},
 	}
 	for _, c := range cases {
@@ -44,6 +51,69 @@ func TestLure(t *testing.T) {
 			t.Errorf("Lure(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
+}
+
+func TestLinks(t *testing.T) {
+	cases := []struct {
+		name    string
+		text    string
+		anchors []Anchor
+		url     string
+		kind    string
+	}{
+		{"confirm path", "Confirm your address: https://greenleaf.example/verify?t=abc123.", nil, "https://greenleaf.example/verify?t=abc123", LinkConfirm},
+		{"magic sign-in", "", []Anchor{{URL: "https://app.example.com/auth/magic?token=zz", Text: "Sign in"}}, "https://app.example.com/auth/magic?token=zz", LinkMagic},
+		{"button text on a tracked link", "", []Anchor{{URL: "https://click.example.net/ls/q1w2e3", Text: "Confirm email"}}, "https://click.example.net/ls/q1w2e3", LinkConfirm},
+		{"reset", "Reset it here https://shop.example.org/password/reset/9f8e7d", nil, "https://shop.example.org/password/reset/9f8e7d", LinkReset},
+		{"unsubscribe is cut", "", []Anchor{{URL: "https://news.example.com/unsubscribe?code=1", Text: "Unsubscribe"}}, "", ""},
+		{"confirm unsubscribe is cut", "", []Anchor{{URL: "https://news.example.com/confirm?list=1", Text: "Confirm unsubscribe"}}, "", ""},
+		{"privacy page", "Read https://greenleaf.example/privacy for more", nil, "", ""},
+		{"image is cut", "", []Anchor{{URL: "https://cdn.example.com/verify.png", Text: "verify"}}, "", ""},
+		{"plain link", "See https://greenleaf.example/menu today", nil, "", ""},
+		{"credentials in url", "", []Anchor{{URL: "https://user:pw@greenleaf.example/verify", Text: "Verify"}}, "", ""},
+		{"javascript scheme", "", []Anchor{{URL: "javascript:alert(1)", Text: "Confirm"}}, "", ""},
+		{"best of two", "Unsubscribe: https://greenleaf.example/unsubscribe", []Anchor{{URL: "https://greenleaf.example/activate/abc", Text: "Activate"}}, "https://greenleaf.example/activate/abc", LinkConfirm},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l, ok := BestLink(c.text, c.anchors)
+			if ok != (c.url != "") || l.URL != c.url || ok && l.Kind != c.kind {
+				t.Fatalf("got %+v %v, want %q %q (all %+v)", l, ok, c.url, c.kind, Links(c.text, c.anchors))
+			}
+		})
+	}
+}
+
+func TestMaskURL(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://greenleaf.example/verify?t=abc123&u=7", "https://greenleaf.example/verify?t=…&u=…"},
+		{"https://greenleaf.example/reset/0123456789abcdef0123", "https://greenleaf.example/reset/…"},
+		{"https://greenleaf.example/a/b", "https://greenleaf.example/a/b"},
+		{"not a url", ""},
+	}
+	for _, c := range cases {
+		if got := MaskURL(c.in); got != c.want {
+			t.Errorf("MaskURL(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func FuzzLinks(f *testing.F) {
+	for _, s := range []string{"https://a.example/verify?x=1", "http://\xff/confirm", "https://[::1]:80/login", "https://a.example/%zz"} {
+		f.Add(s, "Confirm")
+	}
+	f.Fuzz(func(t *testing.T, text, label string) {
+		ls := Links(text, []Anchor{{URL: text, Text: label}})
+		if len(ls) > MaxLinks {
+			t.Fatal(len(ls))
+		}
+		for _, l := range ls {
+			if l.Score < 0 || l.Score > 1 || len(l.URL) > 2*maxURL {
+				t.Fatalf("%+v", l)
+			}
+			_ = MaskURL(l.URL)
+		}
+	})
 }
 
 func FuzzCode(f *testing.F) {

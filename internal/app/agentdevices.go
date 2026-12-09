@@ -38,7 +38,15 @@ type agentDevices struct {
 	works  *work.Service
 	policy appGate
 	record func(work, kind string, data any)
+	typed  func(ctx context.Context, text string)
 	wait   time.Duration
+}
+
+func (d agentDevices) noteTyped(ctx context.Context, text string, err error) error {
+	if err == nil && d.typed != nil {
+		d.typed(ctx, text)
+	}
+	return err
 }
 
 // top checks that no blocked app is on top (of display, or of every display when all is
@@ -216,7 +224,7 @@ func (d agentDevices) Key(ctx context.Context, id string, display int, key strin
 }
 
 func (d agentDevices) Text(ctx context.Context, id string, display int, text string) error {
-	return d.guarded(ctx, id, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, text) })
+	return d.noteTyped(ctx, text, d.guarded(ctx, id, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, text) }))
 }
 
 func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
@@ -269,10 +277,14 @@ func (d agentDevices) Act(ctx context.Context, id string, display int, sel agent
 	} else {
 		return agenttools.ErrInvalid
 	}
-	return d.guarded(ctx, id, display, "act", true, nil, func(c *deviceapi.Client) error {
+	err := d.guarded(ctx, id, display, "act", true, nil, func(c *deviceapi.Client) error {
 		_, err := c.Act(ctx, req)
 		return err
 	})
+	if act.Kind != "setText" {
+		return err
+	}
+	return d.noteTyped(ctx, act.Text, err)
 }
 
 func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg string) error {

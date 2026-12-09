@@ -21,7 +21,7 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 - Lists and `stash-get` never carry values; secret persona fields are blanked.
 - `stash-reveal` and `stash-otp` need the owner's own session, signed in within `stash.revealMinutes` (default 10); otherwise 428 (sign in again) or 403 for API tokens. Each reveal is recorded in the history.
 - API tokens with `stash.write` may create and change entries (an agent saving a login after a sign-up); only the owner imports.
-- `Resolve(ctx, slug, actor)` is the in-process way for skills and agents to read a value (OTP entries yield the current code); every read is recorded. Who may read (`meta.readers`) is stored for the agent platform to enforce.
+- `Resolve(ctx, slug, actor)` is the in-process way for skills and agents to read a value (OTP entries yield the current code); every read is recorded. Who may read (`meta.readers`) is stored for the agent platform to enforce. `OTPBySlug(ctx, slug, actor)` returns only the current code of an `otp` entry (any other kind is `ErrInvalid`), recorded as a read; skills reach it through `codes.totp` with the approved need `stash.otp:<slug>`.
 
 ## Duplicate
 

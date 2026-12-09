@@ -2769,6 +2769,7 @@ export type MessageKey =
   | "skillsp.need.appData"
   | "skillsp.need.artifacts"
   | "skillsp.need.camera"
+  | "skillsp.need.codes"
   | "skillsp.need.db"
   | "skillsp.need.devices"
   | "skillsp.need.devicesControl"
@@ -2784,6 +2785,7 @@ export type MessageKey =
   | "skillsp.need.sandbox"
   | "skillsp.need.sms"
   | "skillsp.need.smsSend"
+  | "skillsp.need.stashOtp"
   | "skillsp.need.subdomains"
   | "skillsp.need.web"
   | "skillsp.need.widgets"
@@ -5429,6 +5431,7 @@ export interface MessageArgs {
   "skillsp.need.app": { app: string | number }
   "skillsp.need.appData": { app: string | number }
   "skillsp.need.host": { host: string | number }
+  "skillsp.need.stashOtp": { entry: string | number }
   "skillsp.need.subdomains": { host: string | number }
   "skillsp.newSinceApproval": { hosts: string | number; needs: string | number }
   "skillsp.remote.pushed": { time: string | number }

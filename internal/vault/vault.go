@@ -724,6 +724,26 @@ func (s *Service) OTP(ctx context.Context, id string) (StashOTP, error) {
 	return StashOTP{Code: code, IssuedAt: issued.Unix(), Period: totp.Period}, nil
 }
 
+// OTPBySlug is the current code of an OTP entry, recorded in its history as read by by.
+func (s *Service) OTPBySlug(ctx context.Context, slug string, by StashActor) (StashOTP, error) {
+	r, err := s.st.Q.StashBySlug(ctx, slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StashOTP{}, ErrNotFound
+	}
+	if err != nil {
+		return StashOTP{}, err
+	}
+	if r.Kind != string(KindOTP) {
+		return StashOTP{}, ErrInvalid
+	}
+	out, err := s.OTP(ctx, r.ID)
+	if err != nil {
+		return StashOTP{}, err
+	}
+	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
+	return out, nil
+}
+
 func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (string, error) {
 	r, err := s.st.Q.StashBySlug(ctx, slug)
 	if errors.Is(err, sql.ErrNoRows) {

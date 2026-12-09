@@ -9,6 +9,8 @@ import (
 	"mime/multipart"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -235,6 +237,54 @@ func TestImages(t *testing.T) {
 	if len(m.Images) != 1 || len(m.DeliveredTo) != 1 {
 		t.Fatalf("parsed %+v", m)
 	}
+}
+
+func TestLinks(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []Link
+	}{
+		{"anchor with text", `<p>Hi</p><a href="https://greenleaf.example/verify?t=1">Confirm <b>email</b></a>`, []Link{{URL: "https://greenleaf.example/verify?t=1", Text: "Confirm email"}}},
+		{"unsafe schemes skipped", `<a href="javascript:alert(1)">x</a><a href="mailto:a@example.com">m</a><a href="https://u:p@example.com/">c</a>`, nil},
+		{"duplicates once", `<a href="https://a.example/x">one</a><a href="https://a.example/x">two</a>`, []Link{{URL: "https://a.example/x", Text: "one"}}},
+		{"unclosed anchor", `<a href="https://a.example/y">open`, []Link{{URL: "https://a.example/y", Text: "open"}}},
+		{"nested anchors", `<a href="https://a.example/1">a<a href="https://a.example/2">b</a>`, []Link{{URL: "https://a.example/1", Text: "a"}, {URL: "https://a.example/2", Text: "b"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := HTMLLinks(c.src); !slices.Equal(got, c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+	var many strings.Builder
+	for i := range 100 {
+		many.WriteString(`<a href="https://a.example/` + strconv.Itoa(i) + `">x</a>`)
+	}
+	if len(HTMLLinks(many.String())) != MaxLinks {
+		t.Fatal("link cap")
+	}
+	m, _ := Parse([]byte("From: a@example.com\r\nContent-Type: text/html\r\n\r\n<a href=\"https://a.example/verify\">Verify</a>"))
+	if len(m.Links) != 1 || m.Links[0].Text != "Verify" {
+		t.Fatalf("parsed %+v", m.Links)
+	}
+}
+
+func FuzzLinks(f *testing.F) {
+	f.Add(`<a href="https://a.example/verify">Verify</a>`)
+	f.Add(`<a href=x><a href="http://[::1]:80/">`)
+	f.Fuzz(func(t *testing.T, s string) {
+		got := HTMLLinks(s)
+		if len(got) > MaxLinks {
+			t.Fatal("over cap")
+		}
+		for _, l := range got {
+			if !strings.HasPrefix(l.URL, "http://") && !strings.HasPrefix(l.URL, "https://") || len(l.Text) > maxAnchorText*4 {
+				t.Fatalf("link %+v", l)
+			}
+		}
+	})
 }
 
 func FuzzParse(f *testing.F) {

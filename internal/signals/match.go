@@ -1,0 +1,238 @@
+package signals
+
+import (
+	"cmp"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	Likely      = 0.7
+	Maybe       = 0.4
+	Exact       = 1.0
+	recentFor   = 3 * time.Minute
+	weightApp   = 0.5
+	weightHost  = 0.4
+	weightTyped = 0.4
+	weightAsked = 0.3
+	weightSoon  = 0.2
+)
+
+var authPaths = []string{"/otp", "/verify", "/2fa", "/login", "/signin", "/sign-in", "/auth"}
+
+// rec is what routing knows about a signal.
+type rec struct {
+	kind      string
+	channel   string
+	at        time.Time
+	sender    string
+	mailbox   string
+	line      string
+	number    string
+	app       string
+	device    string
+	hasCode   bool
+	hasLink   bool
+	addresses []string
+	hosts     []string
+}
+
+type expect struct {
+	q     Query
+	at    time.Time
+	until time.Time
+}
+
+type typed struct {
+	value string
+	at    time.Time
+}
+
+type candidate struct {
+	work    string
+	access  Access
+	apps    []string
+	expects []expect
+	typed   []typed
+	flows   []Flow
+}
+
+// keys are the server-level resources a signal was sent to, most specific first.
+func (r rec) keys() []string {
+	var out []string
+	switch r.channel {
+	case ChannelSMS:
+		if r.number != "" {
+			out = append(out, "line:"+r.number)
+		}
+		if r.line != "" {
+			out = append(out, "line:"+r.line)
+		}
+	case ChannelMail:
+		for _, a := range r.addresses {
+			out = append(out, "alias:"+a)
+		}
+		if r.mailbox != "" {
+			out = append(out, "account:"+r.mailbox)
+		}
+	}
+	return out
+}
+
+func appKey(device, pkg string) string { return device + "/" + pkg }
+
+// eligible: a candidate the owner's settings already let read this channel. Scoring only
+// chooses among these and never widens access.
+func eligible(c candidate, r rec) bool {
+	switch r.channel {
+	case ChannelMail:
+		return c.access.Mail && (len(c.access.Mailboxes) == 0 || slices.Contains(c.access.Mailboxes, r.mailbox))
+	case ChannelSMS:
+		return c.access.SMS
+	case ChannelNotification:
+		return c.access.Notifications || slices.Contains(c.apps, appKey(r.device, r.app))
+	}
+	return false
+}
+
+func (q Query) matches(r rec) bool {
+	switch q.Kind {
+	case KindOTP:
+		if !r.hasCode {
+			return false
+		}
+	case KindLink:
+		if !r.hasLink {
+			return false
+		}
+	}
+	return (q.Channel == "" || q.Channel == r.channel) && (q.App == "" || q.App == r.app) &&
+		(q.From == "" || strings.Contains(strings.ToLower(r.sender), strings.ToLower(q.From)))
+}
+
+func score(r rec, c candidate) (float64, []string) {
+	s := 0.0
+	var why []string
+	if r.channel == ChannelNotification && slices.Contains(c.apps, appKey(r.device, r.app)) {
+		s += weightApp
+		why = append(why, "notification from "+r.app+" leased by it")
+	}
+	if h, ok := sharedHost(r.hosts, c.flows); ok {
+		s += weightHost
+		why = append(why, "sender ~ "+h+" in its flows")
+	}
+	if slices.ContainsFunc(r.addresses, func(a string) bool {
+		return slices.ContainsFunc(c.typed, func(t typed) bool { return sameAddress(a, t.value) })
+	}) {
+		s += weightTyped
+		why = append(why, "recipient typed by it")
+	}
+	if slices.ContainsFunc(c.expects, func(e expect) bool {
+		return !r.at.Before(e.at.Add(-recentFor)) && !r.at.After(e.until) && e.q.matches(r)
+	}) {
+		s += weightAsked
+		why = append(why, "it waits for this")
+	}
+	if w, ok := soonAfter(r.at, c); ok {
+		s += weightSoon
+		why = append(why, w)
+	}
+	return math.Round(min(s, 1)*100) / 100, why
+}
+
+func soonAfter(at time.Time, c candidate) (string, bool) {
+	in := func(t time.Time) bool { return !t.After(at) && at.Sub(t) <= recentFor }
+	for _, f := range c.flows {
+		if f.Method == http.MethodPost && in(f.At) && slices.ContainsFunc(authPaths, func(p string) bool { return strings.Contains(strings.ToLower(f.Path), p) }) {
+			return strconv.Itoa(int(at.Sub(f.At).Seconds())) + " s after POST " + f.Path, true
+		}
+	}
+	for _, t := range c.typed {
+		if in(t.at) {
+			return strconv.Itoa(int(at.Sub(t.at).Seconds())) + " s after it typed an address", true
+		}
+	}
+	return "", false
+}
+
+func sharedHost(hosts []string, flows []Flow) (string, bool) {
+	for _, h := range hosts {
+		for _, f := range flows {
+			if sameSite(h, f.Host) {
+				return h, true
+			}
+		}
+	}
+	return "", false
+}
+
+func site(h string) string {
+	h = strings.TrimSuffix(strings.ToLower(h), ".")
+	parts := strings.Split(h, ".")
+	if len(parts) > 2 {
+		parts = parts[len(parts)-2:]
+	}
+	return strings.Join(parts, ".")
+}
+
+func sameSite(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return site(a) == site(b)
+}
+
+func digits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func sameAddress(a, b string) bool {
+	if strings.Contains(a, "@") || strings.Contains(b, "@") {
+		return strings.EqualFold(a, b)
+	}
+	da, db := digits(a), digits(b)
+	if len(da) < 7 || len(db) < 7 {
+		return false
+	}
+	return strings.HasSuffix(da, db) || strings.HasSuffix(db, da)
+}
+
+type routed struct {
+	work  string
+	score float64
+	why   []string
+}
+
+// route picks the work a signal belongs to: the holder of the line, alias or mailbox it was
+// sent to, else the single best eligible candidate scoring at least Maybe. A tie goes to
+// nobody.
+func route(r rec, holders map[string]string, cands []candidate) routed {
+	for _, k := range r.keys() {
+		if w := holders[k]; w != "" {
+			return routed{work: w, score: Exact, why: []string{"recipient " + k + " held by " + w}}
+		}
+	}
+	var scored []routed
+	for _, c := range cands {
+		if !eligible(c, r) {
+			continue
+		}
+		s, why := score(r, c)
+		scored = append(scored, routed{work: c.work, score: s, why: why})
+	}
+	slices.SortFunc(scored, func(a, b routed) int { return cmp.Or(cmp.Compare(b.score, a.score), strings.Compare(a.work, b.work)) })
+	if len(scored) == 0 || scored[0].score < Maybe || len(scored) > 1 && scored[1].score == scored[0].score {
+		return routed{}
+	}
+	return scored[0]
+}

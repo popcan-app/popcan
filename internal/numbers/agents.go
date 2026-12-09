@@ -73,6 +73,10 @@ func (s *Service) readPolicy(ctx context.Context, v Viewer) string {
 	return ReadNothing
 }
 
+func (s *Service) AgentsMayReadCodes(ctx context.Context) bool {
+	return s.readPolicy(ctx, Viewer{}) != ReadNothing
+}
+
 func (s *Service) isReply(ctx context.Context, line, peer string) bool {
 	t, err := s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: line, Peer: peer})
 	if err != nil {

@@ -29,12 +29,14 @@ import (
 const numbersPollEvery = 2 * time.Minute
 
 func (a *App) wireComms(ctx context.Context) {
+	a.wireSignals(ctx)
 	sec := stash.New(a.Surfaces.Stash)
 	fetcher := imap.New(imap.Options{})
 	a.Surfaces.Mail = mail.New(mail.Options{
 		Store: a.Store, Secrets: sec, Fetcher: fetcher, Lister: fetcher, Watcher: fetcher, Sender: smtp.New(smtp.Options{}),
 		Images: newMailImages(), Config: a.Settings, Approve: a.approveMail, Now: time.Now, Log: a.Log,
 	})
+	a.Surfaces.Mail.OnNew(a.signalMail)
 	mail.Register(a.API, a.Surfaces.Mail)
 	a.Surfaces.Inbox.OnResolved(mail.ApprovalAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
 		return a.Surfaces.Mail.Resolved(ctx, r.Ref, r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways)
@@ -52,6 +54,7 @@ func (a *App) wireComms(ctx context.Context) {
 		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
 		Providers: []telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)},
 	})
+	a.Surfaces.Numbers.OnNew(a.signalSMS)
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })

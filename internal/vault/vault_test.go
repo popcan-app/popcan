@@ -110,6 +110,16 @@ func TestKindsRefsAndOTP(t *testing.T) {
 	if r, _ := s.Resolve(ctx, got["otp seed"].Slug, StashActor{Kind: "agent"}); r != "081804" {
 		t.Fatalf("otp resolve %q", r)
 	}
+	for _, c := range []struct {
+		slug string
+		code string
+		err  error
+	}{{got["otp seed"].Slug, "081804", nil}, {e.Slug, "", ErrInvalid}, {"missing", "", ErrNotFound}} {
+		o, err := s.OTPBySlug(ctx, c.slug, StashActor{Kind: "skill", Name: "demo"})
+		if o.Code != c.code || !errors.Is(err, c.err) {
+			t.Fatalf("otp by slug %s: %+v %v", c.slug, o, err)
+		}
+	}
 	if _, err := s.Create(ctx, StashInput{Kind: KindKey, Name: "dup", Slug: e.Slug}, you); !errors.Is(err, ErrSlugTaken) {
 		t.Fatal("duplicate slug")
 	}

@@ -243,7 +243,7 @@ type Service struct {
 	dropOrder []string
 	pushMu    sync.Mutex
 	pushers   map[string]pusher
-	onNew     func(ctx context.Context, n int)
+	onNew     func(ctx context.Context, m NewMail)
 }
 
 type staticConfig map[string]string
@@ -269,7 +269,7 @@ func New(o Options) *Service {
 	}
 }
 
-func (s *Service) OnNew(f func(ctx context.Context, n int)) { s.onNew = f }
+func (s *Service) OnNew(f func(ctx context.Context, m NewMail)) { s.onNew = f }
 
 type imapJSON struct {
 	Host     string `json:"host"`
@@ -733,12 +733,13 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 		}
 	}
 	id := ids.New(messagePrefix)
+	code, lure := msgscan.Code(scan), msgscan.Lure(scan)
 	n, err := s.st.Q.MailMessageInsert(ctx, db.MailMessageInsertParams{
 		ID: id, AccountID: accountID, Folder: folder, MessageID: p.MessageID, InReplyTo: p.InReplyTo,
 		Refs: jsonOf(nonNil(p.References)), FromName: p.From.Name, FromAddr: p.From.Addr, ReplyTo: replyTo,
 		ToAddrs: jsonOf(addrList(p.To)), CcAddrs: jsonOf(addrList(p.Cc)), Subject: p.Subject,
 		Preview: textcap.Line(p.Text, previewRunes), Body: p.Text, Html: b2i(p.HTML), Attachments: int64(p.Attachments),
-		Code: msgscan.Code(scan), Lure: b2i(msgscan.Lure(scan)), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
+		Code: code, Lure: b2i(lure), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
 		Unread: b2i(!d.seen), Source: d.source, Raw: keep, At: at.Unix(), CreatedAt: now.Unix(),
 		AliasID: r.alias, Leak: b2i(r.leak), Receipt: b2i(Receipt(scan)), Images: jsonOf(nonNil(p.Images)),
 	})
@@ -746,7 +747,39 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 		return "", err
 	}
 	r.apply(ctx)
+	if d.source != "sent" && folder != FolderSent && s.onNew != nil {
+		s.onNew(ctx, NewMail{
+			ID: id, Account: accountID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p, d.rcpts),
+			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links,
+		})
+	}
 	return id, nil
+}
+
+// NewMail is a message just stored, for signals: who sent it, to which addresses, the code
+// and the links found in it.
+type NewMail struct {
+	ID       string
+	Account  string
+	From     string
+	FromName string
+	To       []string
+	Subject  string
+	Text     string
+	Code     string
+	Lure     bool
+	Links    []mailparse.Link
+}
+
+func recipients(p mailparse.Message, rcpts []string) []string {
+	out := slices.Clone(rcpts)
+	for _, list := range [][]mailparse.Address{p.DeliveredTo, p.To, p.Cc} {
+		for _, a := range list {
+			out = append(out, strings.ToLower(a.Addr))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func nonNil(s []string) []string {
@@ -824,16 +857,12 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 		n, err := s.syncFolder(ctx, r, srv, f)
 		added += n
 		if err != nil {
-			if added > 0 {
-				s.notify(ctx, added)
-			}
 			return fail(classify(err))
 		}
 	}
 	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
 	if added > 0 {
 		s.prune(ctx)
-		s.notify(ctx, added)
 	}
 	s.log.Info("mail synced", "account", r.ID, "added", added, "folders", len(folders))
 	return added, nil
@@ -864,13 +893,11 @@ func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.
 	return added, nil
 }
 
-func (s *Service) notify(ctx context.Context, n int) {
-	if s.onNew != nil {
-		s.onNew(ctx, n)
-	}
-}
+func (s *Service) SyncDue(ctx context.Context, every time.Duration) { s.SyncMailboxes(ctx, nil, every) }
 
-func (s *Service) SyncDue(ctx context.Context, every time.Duration) {
+// SyncMailboxes syncs the enabled IMAP mailboxes among ids (every one when ids is empty)
+// last synced at least every ago.
+func (s *Service) SyncMailboxes(ctx context.Context, ids []string, every time.Duration) {
 	rows, err := s.st.Q.MailAccountList(ctx)
 	if err != nil {
 		return
@@ -879,6 +906,9 @@ func (s *Service) SyncDue(ctx context.Context, every time.Duration) {
 	for _, r := range rows {
 		if ctx.Err() != nil {
 			return
+		}
+		if len(ids) > 0 && !slices.Contains(ids, r.ID) {
+			continue
 		}
 		if r.Kind != KindIMAP || r.Enabled != 1 || now.Sub(time.Unix(r.SyncedAt, 0)) < every {
 			continue

@@ -622,3 +622,16 @@ func TestSignupLineAndHookOrigin(t *testing.T) {
 		t.Fatal("signup line")
 	}
 }
+
+func TestAgentsMayReadCodes(t *testing.T) {
+	e := setup(t)
+	if !e.svc.AgentsMayReadCodes(context.Background()) {
+		t.Fatal("default")
+	}
+	for v, want := range map[string]bool{ReadCodes: true, ReadEverything: true, ReadNothing: false, "bogus": false} {
+		e.set.set(KeyReadSMS, v)
+		if got := e.svc.AgentsMayReadCodes(context.Background()); got != want {
+			t.Errorf("%q: %v", v, got)
+		}
+	}
+}

@@ -1,0 +1,35 @@
+# signals
+
+One-time codes and sign-in links routed to the work (`internal/work`) that waits for them. Mail (`mail.OnNew`), SMS (`numbers.OnNew`) and device notifications (the bridge) feed `FromMail`, `FromSMS` and `FromNotification`; agents read them through `codes_wait` and `codes_list` (`internal/toolbox`) and skills through the `codes` module.
+
+## What becomes a signal
+
+- A message with a code (`msgscan.Code`, digits or a 6–8 character code of capitals and digits) is a signal of kind `otp`; one without a code but with a sign-in link scoring at least 0.6 (`msgscan.BestLink`: confirm, magic sign-in, reset; unsubscribe, privacy and image links never qualify) is a signal of kind `link`. Anything else is not stored.
+- A message that looks like phishing (`msgscan.Lure`) never carries a link; its code is kept with `lure: true`.
+- Stored in the `signals` table, once per source message (`channel` + message id, or device, notification key and a hash of its text). Kept 24 hours, at most 5000 (when full, those older than 10 minutes are pruned first and new ones are dropped while it stays full). Agents and scripts see a signal only for 10 minutes (`Visible`), with `expiresIn`.
+- The excerpt is the subject and text folded to one line of at most 160 characters with the code replaced by `<code N>` and every URL by `<link>`. It is untrusted text (SEC-2).
+
+## Routing
+
+1. **Exact.** A signal sent to a server-level key a work holds goes to that work: `line:<number>` or `line:<line id>` for SMS, `alias:<address>` and then `account:<mailbox id>` for mail. Two works cannot hold one key, so this is unambiguous.
+2. **Scoring** among candidates: live works that told their access by calling `Wait`, `List` or `Expect`, and only those the owner's settings already let read that channel (mail: the mailbox is in the caller's list; SMS: allowed; notifications: the caller may read notifications or its work leases that app on that device). Scoring never widens access (SEC-12).
+
+| Feature                                                                                                                                                | Weight |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| A notification from an app the work leases on that device                                                                                              | 0.5    |
+| The sender's domain or the link's host shares a site (last two labels) with a host in the work's flows                                                 | 0.4    |
+| The recipient (line number or mail address) is a phone number or address the work typed on a device (`Typed`)                                          | 0.4    |
+| The work waits for it (`Wait` or `Expect` matching kind, channel, app and sender, from 3 minutes before until the wait ends)                           | 0.3    |
+| It arrived within 3 minutes after the work's `POST` to an `/otp`, `/verify`, `/2fa`, `/login`, `/signin` or `/auth` path, or after it typed an address | 0.2    |
+
+The sum is capped at 1 and rounded to two decimals. The best candidate gets the signal when it scores at least 0.4 and no other candidate has the same score; a tie goes to nobody, and below 0.4 the signal stays only in the owner's Inbox and code lists. A signal routed to nobody is routed again whenever a work waits or lists, with what works hold and wait for then; one already routed stays with its work.
+
+## Claims
+
+- `Wait(work, access, query, timeout)` returns the newest visible signal routed to that work, matching the query and allowed by the caller's access, and marks it claimed by the work in the same statement (`consumed_by` set only when empty). A signal is claimed once: its value reaches one work and never another. It waits up to `timeout` (at most 3 minutes), woken by every new signal; `ErrTimeout` when nothing came.
+- While a wait accepts mail and the caller may read mail, `Options.Poll` is called with the caller's mailboxes at once and every 10 seconds until the wait ends (the server syncs those IMAP mailboxes; mailboxes with push, aliases on the SMTP receiver and SMS need no poll).
+- `List(work, access)` shows the visible signals routed to the work, newest first, at most 50, with their match (`work`, `score`, `why`). Only a claimed signal carries the code and the full link; others show `codeLength` and the link with query values and long path segments masked. With a score from 0.4 to 0.7 the work learns that something came, not the value, until it asks for it with `Wait`.
+- Links are never opened or fetched here.
+- A caller with no access at all gets `ErrDenied`; a malformed query or work id `ErrInvalid`.
+
+Trace records (`Options.Record`, kind `signal`) say when a signal is routed (`matched`, with the score, the reasons and `<code N>`, never the code) and when it is claimed. Logs carry signal ids, the channel and whether it was routed (SEC-3). `Sweep` prunes old signals and forgets ended works.

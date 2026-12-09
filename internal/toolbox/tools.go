@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
@@ -40,6 +41,9 @@ type Deps struct {
 	Wait    time.Duration
 	Works   *work.Service
 	AppData agenttools.AppData
+	Signals *signals.Service
+	// CodeAccess is what the owner lets a caller read through codes_wait and codes_list.
+	CodeAccess func(ctx context.Context, c Caller) signals.Access
 
 	ScreenText func(ctx context.Context) bool
 }
@@ -68,6 +72,9 @@ func Default(d Deps) (*Box, error) {
 	tools = append(tools, deviceTools(d)...)
 	if d.Works != nil {
 		tools = append(tools, leaseTools(&Box{works: d.Works})...)
+	}
+	if d.Signals != nil {
+		tools = append(tools, codeTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)

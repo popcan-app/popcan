@@ -601,6 +601,33 @@ type SetupToken struct {
 	ExpiresAt int64
 }
 
+type Signal struct {
+	ID         string
+	Kind       string
+	Channel    string
+	Ref        string
+	At         int64
+	Sender     string
+	Recipient  string
+	Mailbox    string
+	Line       string
+	App        string
+	Device     string
+	Code       string
+	LinkUrl    string
+	LinkHost   string
+	LinkKind   string
+	Excerpt    string
+	Lure       int64
+	Addresses  string
+	Hosts      string
+	Work       string
+	Score      float64
+	Why        string
+	ConsumedBy string
+	ConsumedAt int64
+}
+
 type Skill struct {
 	Slug       string
 	TreeHash   string

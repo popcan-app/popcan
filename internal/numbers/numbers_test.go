@@ -173,7 +173,7 @@ type testEnv struct {
 	fake  *providerFake
 	set   *settingsFake
 	inbox *inbox.Service
-	news  []string
+	news  []NewSMS
 }
 
 func setup(t *testing.T) *testEnv {
@@ -190,7 +190,7 @@ func setup(t *testing.T) *testEnv {
 	})
 	ib.OnResolved(Asker, inbox.CallbackFunc(svc.Resolved))
 	e := &testEnv{a: a, svc: svc, sec: sec, fake: fake, set: set, inbox: ib}
-	svc.OnNew(func(_ context.Context, line string, codes int) { e.news = append(e.news, line) })
+	svc.OnNew(func(_ context.Context, m NewSMS) { e.news = append(e.news, m) })
 	Register(a.API, svc, func(context.Context) string { return "https://popcan.example.com" })
 	a.Start()
 	a.Owner()
@@ -275,7 +275,7 @@ func TestZadarmaEndToEnd(t *testing.T) {
 	_, body = e.a.Do(http.MethodGet, "/api/v1/numbers/threads", "")
 	var tl SmsThreadList
 	_ = json.Unmarshal([]byte(body), &tl)
-	if len(tl.Items) != 1 || tl.Items[0].Peer != "+79001234567" || tl.Items[0].Unread != 1 || !tl.Items[0].HasCode || len(e.news) != 1 {
+	if len(tl.Items) != 1 || tl.Items[0].Peer != "+79001234567" || tl.Items[0].Unread != 1 || !tl.Items[0].HasCode || len(e.news) != 1 || e.news[0].ID == "" || e.news[0].Code == "" || e.news[0].From != "+79001234567" || e.news[0].Number == "" {
 		t.Fatalf("threads %s, news %v", body, e.news)
 	}
 	th := tl.Items[0]

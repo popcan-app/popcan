@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/work"
@@ -204,6 +205,7 @@ func Message(err error) string {
 	for _, known := range []error{
 		ErrUnknownTool, ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
+		signals.ErrDenied, signals.ErrInvalid,
 	} {
 		if errors.Is(err, known) {
 			return err.Error()

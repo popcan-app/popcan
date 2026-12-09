@@ -453,6 +453,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   "mail.send": "skillsp.need.mailSend",
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
+  codes: "skillsp.need.codes",
 }
 
 function needItem(need: string): PermissionItem {
@@ -460,6 +461,8 @@ function needItem(need: string): PermissionItem {
   if (need === "apps:*") return { id, label: t("skillsp.need.anyApp"), risky: true }
   if (need.startsWith("apps:")) return { id, label: t("skillsp.need.app", { app: need.slice(5) }) }
   if (need.startsWith("appdata:")) return { id, label: t("skillsp.need.appData", { app: need.slice(8) }), risky: true }
+  if (need.startsWith("stash.otp:"))
+    return { id, label: t("skillsp.need.stashOtp", { entry: need.slice(10) }), risky: true }
   const key = Object.hasOwn(needKeys, need) ? needKeys[need] : undefined
   return { id, label: key ? t(key) : need, risky: risky.has(need) }
 }

@@ -212,7 +212,7 @@ type Service struct {
 	drafter   Drafter
 	now       func() time.Time
 	log       *slog.Logger
-	onNew     func(ctx context.Context, line string, codes int)
+	onNew     func(ctx context.Context, m NewSMS)
 	sendMu    sync.Mutex
 }
 
@@ -230,7 +230,18 @@ func New(o Options) *Service {
 	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
-func (s *Service) OnNew(f func(ctx context.Context, line string, codes int)) { s.onNew = f }
+// NewSMS is an inbound text just stored, for signals.
+type NewSMS struct {
+	ID     string
+	Line   string
+	Number string
+	From   string
+	Text   string
+	Code   string
+	Lure   bool
+}
+
+func (s *Service) OnNew(f func(ctx context.Context, m NewSMS)) { s.onNew = f }
 
 func b2i(b bool) int64 {
 	if b {
@@ -597,6 +608,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 	dir := string(m.Direction)
 	unread := b2i(m.Direction == telephony.In && !blocked)
 	added := false
+	msgID := ids.New("ts_")
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		tid, err := q.TelThreadUpsert(ctx, db.TelThreadUpsertParams{
 			ID: ids.New("tt_"), LineID: line.ID, Peer: peer, LastText: textcap.Line(text, 200), LastDir: dir, LastAt: at.Unix(),
@@ -606,7 +618,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 			return err
 		}
 		n, err := q.TelMessageInsert(ctx, db.TelMessageInsertParams{
-			ID: ids.New("ts_"), ThreadID: tid, Direction: dir, Text: text, Code: code, Lure: b2i(lure),
+			ID: msgID, ThreadID: tid, Direction: dir, Text: text, Code: code, Lure: b2i(lure),
 			RemoteID: textcap.Line(m.RemoteID, 64), Source: source, At: at.Unix(), CreatedAt: s.now().Unix(),
 			Blocked: b2i(blocked), Status: status,
 		})
@@ -630,11 +642,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 		return true, nil
 	}
 	if m.Direction == telephony.In && s.onNew != nil {
-		codes := 0
-		if code != "" {
-			codes = 1
-		}
-		s.onNew(ctx, line.ID, codes)
+		s.onNew(ctx, NewSMS{ID: msgID, Line: line.ID, Number: line.Number, From: peer, Text: text, Code: code, Lure: lure})
 	}
 	return true, nil
 }

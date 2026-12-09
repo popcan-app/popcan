@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,7 +35,9 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes"}
+
+var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 func ValidNeed(n string) bool {
 	if pkg, ok := strings.CutPrefix(n, "apps:"); ok {
@@ -42,6 +45,9 @@ func ValidNeed(n string) bool {
 	}
 	if pkg, ok := strings.CutPrefix(n, "appdata:"); ok {
 		return agenttools.ValidPackage(pkg)
+	}
+	if slug, ok := strings.CutPrefix(n, "stash.otp:"); ok {
+		return stashSlug.MatchString(slug)
 	}
 	return slices.Contains(Needs, n)
 }
@@ -99,6 +105,7 @@ type Deps struct {
 	Notify     func(ctx context.Context, owner, title, body string) error
 	Mail       Mail
 	SMS        SMS
+	Codes      Codes
 }
 
 type Service struct {
