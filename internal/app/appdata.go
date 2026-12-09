@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/appdataapi"
 	"github.com/popcan-app/popcan/internal/appdata"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -27,5 +28,10 @@ func (a *App) wireAppData() {
 			_ = q.AddAudit(context.WithoutCancel(ctx), db.AddAuditParams{At: time.Now().Unix(), Actor: actor, Action: action, Target: target, Detail: detail})
 		},
 	})
+	forgetCopiesOnDelete(a.Fleet, st)
 	appdataapi.Register(a.API, a.Fleet, st, appdataapi.Options{Log: a.Log})
+}
+
+func forgetCopiesOnDelete(m *fleet.Manager, st *appdata.Store) {
+	m.OnDelete(func(_ context.Context, id string) { _ = st.Forget(id) })
 }

@@ -430,3 +430,24 @@ func TestSideSocketsAreBounded(t *testing.T) {
 		_ = c.Close()
 	}
 }
+
+func TestOnDeleteRunsAfterASuccessfulDelete(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	var got []string
+	e.m.OnDelete(func(_ context.Context, id string) { got = append(got, id) })
+	e.m.OnDelete(func(_ context.Context, id string) { got = append(got, "second:"+id) })
+	d := e.create(t)
+	if err := e.m.Delete(ctx, "dnosuch"); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("hooks ran for a failed delete: %v", got)
+	}
+	if err := e.m.Delete(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{d.ID, "second:" + d.ID}) {
+		t.Fatalf("hooks %v", got)
+	}
+}

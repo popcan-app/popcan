@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"slices"
 	"math"
 	"net"
 	"strings"
@@ -94,6 +95,9 @@ type Manager struct {
 	revived  map[string]revival
 	checked  map[string]revival
 	reviving sync.WaitGroup
+
+	hookMu   sync.Mutex
+	onDelete []func(ctx context.Context, id string)
 }
 
 func New(o Options) *Manager {
@@ -369,7 +373,22 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	delete(m.revived, id)
 	delete(m.checked, id)
 	m.mu.Unlock()
-	return m.q.DeleteDevice(ctx, id)
+	if err := m.q.DeleteDevice(ctx, id); err != nil {
+		return err
+	}
+	m.hookMu.Lock()
+	hooks := slices.Clone(m.onDelete)
+	m.hookMu.Unlock()
+	for _, f := range hooks {
+		f(context.WithoutCancel(ctx), id)
+	}
+	return nil
+}
+
+func (m *Manager) OnDelete(f func(ctx context.Context, id string)) {
+	m.hookMu.Lock()
+	m.onDelete = append(m.onDelete, f)
+	m.hookMu.Unlock()
 }
 
 func (m *Manager) Snapshots(ctx context.Context, id string) ([]devices.Snapshot, error) {
