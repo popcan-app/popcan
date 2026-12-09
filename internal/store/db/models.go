@@ -211,6 +211,26 @@ type ContactSyncDevice struct {
 	Error    string
 }
 
+type DdnsEvent struct {
+	ID          int64
+	LastError   string
+	ErrorAt     int64
+	CertError   string
+	CertTriedAt int64
+}
+
+type DdnsName struct {
+	Name      string
+	DnsKey    string
+	Generated int64
+	Seq       int64
+	SentMode  string
+	SentAt    int64
+	Revision  int64
+	Status    string
+	UpdatedAt int64
+}
+
 type Device struct {
 	ID           string
 	Name         string

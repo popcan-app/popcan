@@ -6,6 +6,8 @@ On the first start with no owner, `EnsureSetupLink` writes a one-time setup link
 
 popcan.app: the link service gets the pinned root key (`link.RootKey()`) and a `link.Keeper` over the Stash as its identity. Its refresh loop starts in `Serve`, not in `Build`, so `popcan openapi`, `setup-link`, `recover-link` and tests that build the app never contact popcan.app.
 
+DDNS: `wireDDNS` builds `internal/ddns` from the `link.ddns*` settings and kicks it when one changes; its loop starts in `Serve` too, and `Handler` answers the probe path.
+
 Devices: `wireDevices` reads `devices.provider` once at start (`docker` by default, `fake` for development) and builds the Docker provider from the settings `docker.socket`, `devices.image`, `devices.sidecarImage` (empty means the server's own image) and `devices.network`. When the server runs in a container (`/.dockerenv` exists) its hostname is passed as `Self`, so the provider can join it to the device network and reuse its image for sidecars. The fleet's `Run` starts in the background and stops on `Close`; the shell gets `devices`, `running` and `counts["devices"]`.
 
 Agents: `wire` hands the fleet to the agent platform as `agenttools.Devices` (`agentDevices`), `agenttools.WebContent` (`webcontent.Service`) and `agenttools.Logs` (`agentLogs`: `logs.read` on devices with the `logs` feature, at most 1000 entries, package names checked, tags and messages cleaned to single lines with `textcap`); `wireAgent` builds skills, runs, tasks, usage, the toolbox, MCP and the built-in agent on them. The sandbox stays unwired.

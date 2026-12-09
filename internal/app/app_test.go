@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -75,5 +77,31 @@ func TestSetupFlowOverHTTP(t *testing.T) {
 	res, _ = c.Get(srv.URL + "/devices")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("spa: %d", res.StatusCode)
+	}
+}
+
+func TestDDNSIsOffByDefault(t *testing.T) {
+	dir := t.TempDir()
+	a, err := Build(t.Context(), config.Config{DataDir: dir, Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if st := a.DDNS.Status(t.Context()); st.On || st.Listening {
+		t.Fatalf("status: %+v", st)
+	}
+	rec := httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/popcan/dns?nonce=x", nil))
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("probe path while off: %d", rec.Code)
+	}
+	if err := a.Settings.Set(t.Context(), "link.ddns", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.DDNS.Status(t.Context()); !st.On || st.Identity {
+		t.Fatalf("switched on: %+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ddns")); err == nil {
+		t.Fatal("keys made before anything was asked for")
 	}
 }

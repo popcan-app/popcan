@@ -102,11 +102,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	keeper := link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now)
 	a.Surfaces.Link = link.New(link.Options{
 		Q:        a.Store.Q,
 		Root:     link.RootKey(),
 		Fetch:    portal.New(now),
-		Identity: link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now),
+		Identity: keeper,
 		Assets:   linkAssets,
 		Switches: func(ctx context.Context) link.Switches {
 			return link.Switches{
@@ -121,6 +122,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Log: a.Log,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: backupCfg.Window})
+	a.wireDDNS(keeper, backupCfg.Window)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Counts["news"] = a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread
 	}))
@@ -128,6 +130,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
+			return err
+		}
+		if err := a.DDNS.Forget(ctx); err != nil {
 			return err
 		}
 		if err := keyring.Forget(); err != nil {

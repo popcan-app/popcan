@@ -305,3 +305,15 @@ The single provider, model, key and address settings became a list of connection
 ## 65. Webhook addresses are sealed, deliveries are stored, and LAN addresses are allowed (2026-12-09)
 
 A webhook address often contains the token that authorises it, so the address and the signing key live in one private Stash entry and the panel shows only the host. Webhooks are owner-session only, reads included: an API token must not learn or redirect where the server posts. Deliveries are rows, not goroutines, so a restart loses nothing and the page can count the failures of the last week. Addresses on the owner's network and plain http are allowed because the usual receivers of a home server (a chat bridge, home automation) are there; loopback and link-local addresses are refused after name resolution so a webhook cannot reach the server itself or a cloud metadata service. The body carries ids and the owner's task name only, and HMAC binds the key, event id, time and body (SEC-7).
+
+## 66. The DDNS client: one switch, addresses only after the certificate, keys on disk (2026-12-09)
+
+`internal/ddns` is the client of `contracts/dns` (portal PLAN §17). Decisions:
+
+- One owner switch, `link.ddns`, under `link.enabled`, off by default, shown as "Relay with DDNS" in Settings and on News. The other settings (`link.ddnsMode`, `link.ddnsName`, `link.ddnsListen`, `link.ddnsAddresses`, `link.ddnsAcme`) are owner-only too, since they decide whether the panel faces the internet. `link.relay` stays for the relay client and has no switch of its own.
+- The mode defaults to `ddns`, because the switch promises an address to open; `cert` is one choice away. Addresses are declared only when a valid certificate exists and the HTTPS listener is open: a probe before that would be a wrong answer and a strike against the name.
+- The server listens on its own HTTPS address (`:443`), because probes use no other port. An empty setting leaves TLS to a reverse proxy, and the probe path is then answered on the normal listener.
+- `seq` starts from the Unix time, not from 1, so a server restored from a backup or from its 12 words goes on without asking for the last number.
+- Switching `link.ddns` off sends one signed withdrawal while the link is on. Switching the whole link off sends nothing, and the addresses lapse on popcan.app's side within 20 minutes; "off means nothing leaves the server" wins over a faster withdrawal.
+- Certificates come through `golang.org/x/crypto/acme` (already a dependency), DNS-01 only, as the zone's CAA demands. The wait between the record and the challenge is a fixed 45 seconds: every edge gets the record within seconds, and asking public resolvers would tell third parties about the name. Switching on accepts the authority's terms, which the panel says. Keys are files under `$POPCAN_DATA/ddns` with mode `0600` and are left out of backups, because a new certificate costs one order.
+- A read that failed is no longer kept by `internal/settings`: a cancelled request could store a default, and with it switch the link back on until a restart.

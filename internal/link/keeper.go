@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/contracts/dns"
 	"github.com/popcan-app/contracts/id"
 	"github.com/popcan-app/contracts/sign"
 
@@ -62,6 +64,8 @@ type Keeper struct {
 
 	mu     sync.Mutex
 	cached *id.Identity
+	dnsFor string
+	dnsKey ed25519.PrivateKey
 }
 
 func NewKeeper(q *db.Queries, sec secrets.Store, r io.Reader, now func() time.Time) *Keeper {
@@ -90,6 +94,28 @@ func (k *Keeper) Signer(ctx context.Context) (sign.Signer, error) {
 	}
 	k.cached = ident
 	return ident, nil
+}
+
+func (k *Keeper) DNSKey(ctx context.Context) (ed25519.PrivateKey, error) {
+	s, err := k.Signer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ident, ok := s.(*id.Identity)
+	if !ok {
+		return nil, ErrNoIdentity
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.dnsFor == ident.ID() && k.dnsKey != nil {
+		return k.dnsKey, nil
+	}
+	key, err := dns.DeriveKey(ident.Mnemonic())
+	if err != nil {
+		return nil, ErrNoIdentity
+	}
+	k.dnsFor, k.dnsKey = ident.ID(), key
+	return key, nil
 }
 
 func (k *Keeper) open(ctx context.Context, row db.LinkIdentity) (*id.Identity, error) {

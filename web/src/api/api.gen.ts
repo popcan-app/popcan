@@ -610,6 +610,32 @@ export type CreatedWebhook = {
   webhook: Webhook
 }
 
+export type DDNSAddress = {
+  address: string
+  reason?: "unreachable" | "misconfigured" | "wrong-answer" | "lease-expired" | "replaced" | "budget" | "hold" | "takedown" | "mode"
+  state: "pending" | "published" | "withdrawn"
+}
+
+export type DDNSStatus = {
+  addresses: DDNSAddress[]
+  certError?: "directory" | "dns" | "storage" | "unreachable" | "refused"
+  certNotAfter?: number
+  certTriedAt?: number
+  host?: string
+  identity: boolean
+  lastError?: "busy" | "frozen" | "refused" | "replay" | "address" | "document" | "unreachable" | "failed"
+  lastErrorTime?: number
+  listenFailed: boolean
+  listening: boolean
+  mode: "off" | "cert" | "ddns"
+  name?: string
+  names: string[]
+  on: boolean
+  sentAt?: number
+  state?: "active" | "pending" | "held" | "parked"
+  waiting?: string
+}
+
 export type DNSBlocks = {
   ads: boolean
   adult: boolean
@@ -1639,6 +1665,11 @@ export type Lease = {
 export type Line = {
   level: string
   text: string
+}
+
+export type LinkDdnsNameRequest = {
+  name: string
+  voucher: string
 }
 
 export type LinkIdMergeRequest = {
@@ -4066,6 +4097,21 @@ export function linkAchievements(params: { locale?: string } = {}, options?: Req
 /** An image the signed bundle references (news image, achievement preview, provider logo) */
 export function linkAsset(params: { sha256: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/link/assets/${encodeURIComponent(String(params.sha256))}`, undefined, undefined, options)
+}
+
+/** Ask popcan.app for a chosen name with a voucher */
+export function linkDdnsName(body: LinkDdnsNameRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/ddns/name`, undefined, body, options)
+}
+
+/** Check the name, its addresses and its certificate again now */
+export function linkDdnsRefresh(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/ddns/refresh`, undefined, undefined, options)
+}
+
+/** This server's name under cans.page, its addresses and certificate */
+export function linkDdnsStatus(options?: RequestOptions): Promise<DDNSStatus> {
+  return request<DDNSStatus>("GET", `/api/v1/link/ddns`, undefined, undefined, options)
 }
 
 /** Hosting providers and plans from popcan.app */
