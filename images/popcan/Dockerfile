@@ -122,7 +122,7 @@ COPY LICENSES /usr/share/doc/popcan/LICENSES
 COPY --from=go --chown=65532:65532 /out/data /data
 ENV POPCAN_DATA=/data
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 5060/udp 5060/tcp 40000-40199/udp
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/popcan"]
 CMD ["server"]

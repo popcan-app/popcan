@@ -7,6 +7,7 @@ import { match, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
 import { ROUTES } from "./routes"
 import { Commands } from "./shell/commands"
+import { PhoneProvider } from "./shell/phone"
 import { StatusProvider } from "./shell/status"
 
 function Loading() {
@@ -44,8 +45,10 @@ export function App() {
   if (!s.data.signedIn) return <SignIn hasOwner={s.data.hasOwner} passkeys={s.data.passkeys} onDone={s.reload} />
   return (
     <StatusProvider>
-      <Router />
-      <Commands />
+      <PhoneProvider>
+        <Router />
+        <Commands />
+      </PhoneProvider>
     </StatusProvider>
   )
 }

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import {
-  callDirection,
   canSms,
   centsFromInput,
   centsToInput,
@@ -10,6 +9,7 @@ import {
   emptyConnect,
   fieldsOf,
   formatMoney,
+  isProviderAccount,
   hookBase,
   hookURL,
   labelProblem,
@@ -106,13 +106,6 @@ describe("lines and threads", () => {
     expect(validPeer("+1".padEnd(20, "1"))).toBe(false)
     expect(validPeer("Greenleaf")).toBe(false)
     expect(validPeer("900")).toBe(true)
-  })
-  test("call directions", () => {
-    expect(callDirection({ direction: "out", status: "completed", blocked: false })).toBe("outgoing")
-    expect(callDirection({ direction: "in", status: "missed", blocked: false })).toBe("missed")
-    expect(callDirection({ direction: "in", status: "answered", blocked: false })).toBe("incoming")
-    expect(callDirection({ direction: "in", status: "completed", blocked: true })).toBe("blocked")
-    expect(callDirection({ direction: "out", status: "completed", blocked: true })).toBe("outgoing")
   })
   test("hook url", () => {
     expect(hookURL("https://popcan.example.com/", "/hooks/x")).toBe("https://popcan.example.com/hooks/x")
@@ -227,5 +220,24 @@ describe("release, settings and names", () => {
     expect(hookBase("https://popcan.example.com", "http://localhost:8080")).toBe("https://popcan.example.com")
     expect(hookBase("", "http://localhost:8080")).toBe("http://localhost:8080")
     expect(hookBase(undefined, "http://localhost:8080")).toBe("http://localhost:8080")
+  })
+})
+
+describe("sip accounts", () => {
+  test("are not provider accounts", () => {
+    const base = {
+      id: "ta_1",
+      name: "x",
+      calls: false,
+      checkedAt: 0,
+      created: 0,
+      hasSecret: true,
+      hookPath: "/hooks/x",
+      polls: false,
+      releases: false,
+      signsUrl: false,
+    }
+    expect(isProviderAccount({ ...base, provider: "sip" })).toBe(false)
+    expect(isProviderAccount({ ...base, provider: "twilio" })).toBe(true)
   })
 })

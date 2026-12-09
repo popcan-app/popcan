@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/calls"
+
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -42,6 +44,7 @@ type Surfaces struct {
 	Home     *home.Service
 	Mail     *mail.Service
 	Numbers  *numbers.Service
+	Calls    *calls.Service
 	Codes    *codes.Service
 	Webhooks *webhooks.Service
 }

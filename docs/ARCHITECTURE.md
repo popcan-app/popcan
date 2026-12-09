@@ -18,6 +18,7 @@ browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock �
 - **Other servers** (`internal/peers`, `internal/mesh`): `peers` runs the join protocol over iroh or direct TLS and keeps the roster. `mesh` carries a closed set of the device API over `popcan/mesh/1`: the main server's panel and API address a device of a joined server as `<device>.<server>`, and the joined server answers only its approved main server.
 - **Provider** (`internal/devices` contract; `devices/docker` over the Docker Engine API on the unix socket, `devices/fake` for tests and `popcan dev`).
 - **Slots** (`internal/slots`): displays, leases, priorities and preemption (PLAN §6).
+- **Calls** (`internal/calls` on the `internal/voice` contract): Popcan is a SIP back-to-back agent (DECISIONS 81). `internal/voice/sipua` registers SIP accounts at providers and runs the endpoint for the owner's SIP phones; `internal/softphone` is the panel's WebRTC leg; `internal/calls` routes, bridges G.711 audio, records and takes voicemail.
 - **Agent platform**: `internal/mcp`, `internal/skills` (TypeScript modules transpiled by esbuild, run in goja through `internal/scripthost`), agent tools.
 
 ## Trust boundaries
@@ -27,3 +28,4 @@ browser ── /api/v1 (huma, OpenAPI) ── popcan server ── docker.sock �
 - The sidecar admits only its own device's token (constant-time compare); the token lives in a per-device volume, never in the container's environment or labels, and is never logged.
 - The display streams (`video`: the device's H.264 from `@popcan.screen`, decoded in the panel with WebCodecs; `stream`: polled JPEG screenshots, the fallback), the camera feed (JPEG frames from the browser's camera to `@popcan.camera.feed`, rate-limited), the sound (`audio`: the device's Opus packets from `@popcan.audio`, 48 kHz stereo, each with an 8-byte big-endian timestamp; a slow listener loses packets instead of growing a queue) and the package upload are raw handlers: a bearer token, or the session cookie with a same-origin `Origin` (and `X-Popcan: 1` for writes); both need `devices.write`.
 - Model and script output never grants anything (SEC-12).
+- Calls are accepted only on the unguessable contact of our own registrations or from SIP phone logins that passed digest authentication; caller ids decide nothing but refusals. `/api/v1/calls/live` and call audio are for the owner's session only.

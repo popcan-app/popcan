@@ -148,6 +148,32 @@ type CalendarEvent struct {
 	LocalID    string
 }
 
+type CallRoute struct {
+	LineID     string
+	Forwarding int64
+	ForwardTo  string
+	Voicemail  int64
+	UpdatedAt  int64
+}
+
+type CallTrunk struct {
+	AccountID string
+	LineID    sql.NullString
+	Host      string
+	Port      int64
+	Transport string
+	Domain    string
+	Username  string
+	AuthUser  string
+	CreatedAt int64
+}
+
+type CallUser struct {
+	Name      string
+	SecretID  string
+	CreatedAt int64
+}
+
 type Code struct {
 	ID        string
 	Code      string
@@ -706,14 +732,22 @@ type TelBlocked struct {
 }
 
 type TelCall struct {
-	ID        string
-	LineID    string
-	Peer      string
-	Direction string
-	Status    string
-	Duration  int64
-	RemoteID  string
-	At        int64
+	ID            string
+	LineID        string
+	Peer          string
+	Direction     string
+	Status        string
+	Duration      int64
+	RemoteID      string
+	At            int64
+	Source        string
+	HandledBy     string
+	BlockedReason string
+	Media         string
+	MediaSeconds  int64
+	MediaBytes    int64
+	Peaks         string
+	Heard         int64
 }
 
 type TelLine struct {

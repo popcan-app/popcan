@@ -72,7 +72,7 @@ type NumbersAccountInput struct {
 
 type NumbersAccount struct {
 	ID        string `json:"id"`
-	Provider  string `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo"`
+	Provider  string `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,sip"`
 	Name      string `json:"name"`
 	Account   string `json:"account,omitempty"`
 	HasSecret bool   `json:"hasSecret"`
@@ -90,7 +90,7 @@ type NumbersAccount struct {
 type NumbersLine struct {
 	ID       string   `json:"id"`
 	Account  string   `json:"account"`
-	Provider string   `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo"`
+	Provider string   `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,sip"`
 	Number   string   `json:"number"`
 	Label    string   `json:"label"`
 	Accent   string   `json:"accent" enum:"primary,ok,warn,danger,agent,brand"`
@@ -486,11 +486,15 @@ func (s *Service) Refresh(ctx context.Context, id string) (NumbersAccount, error
 	if err != nil {
 		return NumbersAccount{}, err
 	}
+	p := s.providers[r.Provider]
+	if p == nil {
+		return s.Account(ctx, id)
+	}
 	now := s.now().Unix()
 	cred, err := s.creds(ctx, r)
 	var nums []telephony.Number
 	if err == nil {
-		nums, err = s.providers[r.Provider].Numbers(ctx, cred)
+		nums, err = p.Numbers(ctx, cred)
 	}
 	if err != nil {
 		_ = s.st.Q.TelAccountSetError(ctx, db.TelAccountSetErrorParams{Error: errCode(err), CheckedAt: now, ID: id})
@@ -720,6 +724,9 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	}
 	peer = telephony.Normalize(peer)
 	if !ok || peer == "" {
+		return false
+	}
+	if n, err := s.st.Q.CallLineHasTrunk(ctx, sql.NullString{String: line.ID, Valid: true}); err != nil || n > 0 {
 		return false
 	}
 	at := c.At

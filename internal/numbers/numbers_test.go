@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha1"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
 	"github.com/popcan-app/popcan/internal/telephony/zadarma"
@@ -416,5 +418,33 @@ func TestValidation(t *testing.T) {
 	}
 	if got := PublicURL(httptest.NewRequest(http.MethodPost, "http://h.example/x?y=1", nil), ""); got != "http://h.example/x?y=1" {
 		t.Fatal(got)
+	}
+}
+
+func TestSIPAccountsAreLeftToCalls(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	q := e.a.Store.Q
+	if err := q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: "ta_sip", Provider: "sip", Name: "Home SIP", HookID: "hook-sip", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.TelLineUpsert(ctx, db.TelLineUpsertParams{ID: "tl_sip", AccountID: "ta_sip", Number: "+15550101", Label: "Home", Accent: "ok", Caps: `["voice"]`, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.CallTrunkInsert(ctx, db.CallTrunkInsertParams{AccountID: "ta_sip", LineID: sql.NullString{String: "tl_sip", Valid: true}, Host: "sip.example.com", Username: "alex", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Refresh(ctx, "ta_sip"); err != nil {
+		t.Fatal(err)
+	}
+	o, err := e.svc.Overview(ctx)
+	if err != nil || len(o.Accounts) != 1 || o.Accounts[0].Provider != "sip" {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if e.svc.recordCall(ctx, "ta_sip", telephony.Call{From: "+15550142", To: "+15550101", Direction: telephony.In, Status: telephony.CallCompleted, RemoteID: "r1"}) {
+		t.Fatal("provider call history duplicated a call the SIP line handles")
+	}
+	if _, err := e.svc.Send(ctx, ownerView, SmsSendInput{Line: "tl_sip", To: "+15550142", Text: "hi"}); !errors.Is(err, ErrNoSMS) {
+		t.Fatalf("send from a voice-only line: %v", err)
 	}
 }

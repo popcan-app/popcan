@@ -141,15 +141,15 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Default | /contacts | contacts-list, contacts-get | done |
 | story: Duplicate | /contacts | contacts-duplicates, contacts-merge | done |
 | story: AgentAnswers | /contacts |  | todo-external |
-| story: Calls | /contacts |  | todo-external |
+| story: Calls | /contacts | calls-list, calls-overview, settings-put | partial |
 | story: Access | /contacts | contacts-devices, contacts-device-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
 | control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | partial |
 | control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
 | control: Button.onClick: Merge | /contacts | contacts-merge | done |
 | control: Button.onClick: Open audit log | /contacts | contacts-audit | done |
-| control: CallList.onSelect: Calls | /contacts |  | todo-external |
+| control: CallList.onSelect: Calls | /contacts | contacts-list, contacts-get, contacts-create | done |
 | control: ContactCard.onAddToDevice | /contacts | contacts-push | done |
-| control: ContactCard.onCall | /contacts |  | todo-external |
+| control: ContactCard.onCall | /contacts | calls-overview, settings-list | done |
 | control: ContactCard.onCopyValue | /contacts | client | done |
 | control: ContactCard.onEdit | /contacts | contacts-update | done |
 | control: ContactCard.onEmail | /contacts | client | done |
@@ -159,12 +159,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Input.onChange: Search contacts | /contacts | contacts-list | done |
 | control: SegmentedControl.onValueChange: Contacts view | /contacts | client | done |
 | control: SegmentedControl.onValueChange: Device | /contacts | contacts-apps | done |
-| control: SegmentedControl.onValueChange: Filter calls | /contacts |  | todo-external |
-| control: SettingsSelect.onValueChange: Agents may place calls | /contacts |  | todo-external |
+| control: SegmentedControl.onValueChange: Filter calls | /contacts | calls-list | done |
+| control: SettingsSelect.onValueChange: Agents may place calls | /contacts | settings-put | partial |
 | control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
 | control: Switch.onCheckedChange | /contacts | contacts-device-set | done |
-| control: Switch.onCheckedChange: Block likely spam | /contacts |  | todo-external |
-| control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts |  | todo-external |
+| control: Switch.onCheckedChange: Block likely spam | /contacts | settings-put | done |
+| control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts | settings-put | partial |
 
 ## Pages/Apps data
 
@@ -520,38 +520,38 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Default | /numbers | numbers-overview, numbers-threads-list, numbers-threads-get | done |
 | story: Conversation | /numbers | numbers-threads-get, numbers-send | done |
 | story: Phishing | /numbers | numbers-threads-get, numbers-block, settings-put | done |
-| story: Calls | /numbers | numbers-calls, settings-put | done |
-| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, settings-put | done |
-| control: Button.onClick | /numbers | numbers-accounts-create | done |
+| story: Calls | /numbers | calls-list, calls-heard, calls-overview, settings-put | partial |
+| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, calls-overview, calls-routes-set, calls-trunks-create, calls-users-create, settings-put | done |
+| control: Button.onClick | /numbers | numbers-accounts-create, calls-trunks-create, calls-users-create, calls-users-delete | done |
 | control: Button.onClick: Block number | /numbers | numbers-block | done |
-| control: CallList.onCallBack: Recent calls | /numbers |  | todo-external |
+| control: CallList.onCallBack: Recent calls | /numbers | calls-overview | done |
 | control: CodeCard.onCopy | /numbers | client | done |
 | control: DropdownMenuItem.onSelect: Add to contacts | /numbers | contacts-create, numbers-threads-list | done |
 | control: DropdownMenuItem.onSelect: Block number | /numbers | numbers-block | done |
 | control: DropdownMenuItem.onSelect: Mark as unread | /numbers | numbers-threads-update | done |
 | control: DropdownMenuItem.onSelect: Show usage | /numbers | numbers-usage | done |
-| control: IconButton.onClick | /numbers |  | todo-external |
+| control: IconButton.onClick | /numbers | calls-overview | done |
 | control: LineCard.onEnabledChange | /numbers | numbers-lines-update | done |
 | control: LineCard.onRelease | /numbers | numbers-lines-release | done |
-| control: LineCard.onRouting | /numbers |  | todo-external |
-| control: LineSettings.onChange: US number settings | /numbers | numbers-lines-update | done |
+| control: LineCard.onRouting | /numbers | calls-routes-set | done |
+| control: LineSettings.onChange: US number settings | /numbers | numbers-lines-update, calls-routes-set | done |
 | control: ReplyComposer.onAssist: Message | /numbers | numbers-draft | done |
 | control: ReplyComposer.onSend: Message | /numbers | numbers-send | done |
 | control: ReplyComposer.onValueChange: Message | /numbers | client | done |
 | control: SegmentedControl.onValueChange: Line | /numbers | numbers-threads-list | done |
 | control: SegmentedControl.onValueChange: Numbers view | /numbers | client | done |
-| control: SettingsSelect.onValueChange: Agents may answer | /numbers |  | todo-external |
-| control: SettingsSelect.onValueChange: Agents may call | /numbers |  | todo-external |
+| control: SettingsSelect.onValueChange: Agents may answer | /numbers | settings-put | partial |
+| control: SettingsSelect.onValueChange: Agents may call | /numbers | settings-put | partial |
 | control: SettingsSelect.onValueChange: Agents may read SMS | /numbers | settings-put, numbers-threads-list, numbers-threads-get | done |
 | control: SettingsSelect.onValueChange: Agents may send SMS | /numbers | settings-put, numbers-send | done |
 | control: SettingsSelect.onValueChange: Sign-up number | /numbers | settings-put, numbers-overview | done |
 | control: SmsThreadList.onSelect: Conversations | /numbers | numbers-threads-get, numbers-threads-update | done |
-| control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Agent answers unknown numbers | /numbers | settings-put | partial |
 | control: Switch.onCheckedChange: Block likely spam | /numbers | settings-put | done |
-| control: Switch.onCheckedChange: Record calls | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: SIP encryption | /numbers |  | todo-external |
-| control: Switch.onCheckedChange: Voicemail | /numbers |  | todo-external |
-| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers |  | todo-external |
+| control: Switch.onCheckedChange: Record calls | /numbers | settings-put | done |
+| control: Switch.onCheckedChange: SIP encryption | /numbers | settings-put | done |
+| control: Switch.onCheckedChange: Voicemail | /numbers | settings-put | done |
+| control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers | calls-heard | done |
 
 ## Pages/Skills
 

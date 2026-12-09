@@ -352,6 +352,62 @@ export type CalendarSyncResult = {
   updated: number
 }
 
+export type CallMedia = {
+  heard: boolean
+  kind: "recording" | "voicemail"
+  peaks: number[]
+  seconds: number
+}
+
+export type CallPage = {
+  items: CallRecord[]
+  next?: string
+}
+
+export type CallRecord = {
+  at: number
+  blocked: boolean
+  blockedReason?: "blocked" | "spam"
+  direction: "in" | "out"
+  duration: number
+  handledBy?: "panel" | "user" | "number" | "voicemail" | "agent"
+  id: string
+  line: string
+  media?: CallMedia
+  name?: string
+  peer: string
+  source: "provider" | "popcan"
+  status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
+}
+
+export type CallRoute = {
+  forwardTo: string
+  forwarding: boolean
+  line: string
+  voice: boolean
+  voicemail: boolean
+}
+
+export type CallRouteInput = {
+  forwardTo: string
+  forwarding: boolean
+  voicemail: boolean
+}
+
+export type CallsUsersCreateRequest = {
+  name: string
+}
+
+export type CallsOverview = {
+  endpoint: SipEndpoint
+  live: LiveCall[]
+  missed: number
+  routes: CallRoute[]
+  trunks: SipTrunk[]
+  unheard: number
+  users: SipUser[]
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
@@ -1917,6 +1973,19 @@ export type LinkSupportRegion = {
   region: string
 }
 
+export type LiveCall = {
+  answered?: number
+  by?: string
+  direction: "in" | "out"
+  id: string
+  line: string
+  mine: boolean
+  name?: string
+  peer: string
+  started: number
+  status: "ringing" | "connecting" | "active" | "held" | "ended"
+}
+
 export type MailAccountsFoldersUpdateRequest = {
   folders: string[]
 }
@@ -2218,6 +2287,13 @@ export type NetRulesTestRequest = {
   time?: string
 }
 
+export type NewSipUser = {
+  contacts: SipContact[]
+  created: number
+  name: string
+  password: string
+}
+
 export type NumbersBlockRequest = {
   blocked: boolean
   number: string
@@ -2250,7 +2326,7 @@ export type NumbersAccount = {
   id: string
   name: string
   polls: boolean
-  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "sip"
   publicKey?: string
   releases: boolean
   signsUrl: boolean
@@ -2297,7 +2373,7 @@ export type NumbersLine = {
   label: string
   number: string
   polledAt: number
-  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "sip"
   sms: boolean
 }
 
@@ -2737,6 +2813,56 @@ export type Shot = {
 
 export type SignInRequest = {
   password: string
+}
+
+export type SipContact = {
+  agent?: string
+  expires: number
+  secure: boolean
+  transport: "udp" | "tcp" | "tls"
+}
+
+export type SipEndpoint = {
+  codecs: string[]
+  listen: string
+  listening: boolean
+  secure: boolean
+}
+
+export type SipTrunk = {
+  authUser?: string
+  created: number
+  domain?: string
+  error?: "auth" | "connect" | "provider"
+  hasPassword: boolean
+  host: string
+  id: string
+  line?: string
+  name: string
+  port: number
+  registeredAt?: number
+  state: "off" | "registering" | "registered" | "failed"
+  transport: "udp" | "tcp" | "tls"
+  username: string
+}
+
+export type SipTrunkInput = {
+  authUser?: string
+  domain?: string
+  host: string
+  line?: string
+  name: string
+  number?: string
+  password?: string
+  port?: number
+  transport?: "udp" | "tcp" | "tls"
+  username: string
+}
+
+export type SipUser = {
+  contacts: SipContact[]
+  created: number
+  name: string
 }
 
 export type Skill = {
@@ -3791,6 +3917,56 @@ export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResu
 /** Change an event kept by Popcan or imported */
 export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Delete a call and its audio */
+export function callsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calls/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Mark a voicemail or recording as heard */
+export function callsHeard(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/heard`, undefined, undefined, options)
+}
+
+/** Call history, newest first */
+export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string } = {}, options?: RequestOptions): Promise<CallPage> {
+  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer }, undefined, options)
+}
+
+/** SIP accounts, SIP phones, routing per line, calls in progress and counts */
+export function callsOverview(options?: RequestOptions): Promise<CallsOverview> {
+  return request<CallsOverview>("GET", `/api/v1/calls/overview`, undefined, undefined, options)
+}
+
+/** Set where calls to a line ring and whether voicemail answers */
+export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
+  return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Add a SIP account, as a new line or as the voice of an existing line */
+export function callsTrunksCreate(body: SipTrunkInput, options?: RequestOptions): Promise<SipTrunk> {
+  return request<SipTrunk>("POST", `/api/v1/calls/trunks`, undefined, body, options)
+}
+
+/** Remove a SIP account and the line it created */
+export function callsTrunksDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Change a SIP account; an empty password keeps the stored one */
+export function callsTrunksUpdate(params: { id: string }, body: SipTrunkInput, options?: RequestOptions): Promise<SipTrunk> {
+  return request<SipTrunk>("PUT", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Add a SIP phone login to the built-in endpoint; the password is shown once */
+export function callsUsersCreate(body: CallsUsersCreateRequest, options?: RequestOptions): Promise<NewSipUser> {
+  return request<NewSipUser>("POST", `/api/v1/calls/users`, undefined, body, options)
+}
+
+/** Remove a SIP phone login */
+export function callsUsersDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/calls/users/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** What a clean-up would remove now under the retention settings */

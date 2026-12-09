@@ -3,17 +3,17 @@ import type { ContactDeviceApps, ContactSyncDevice } from "../api/api.gen"
 import {
   appRows,
   auditAction,
-  callsBlocked,
+  contactForPeer,
   cardDevices,
   clientSettable,
   conflictRule,
   deviceName,
   duplicatesOf,
-  filterCalls,
   joinLabels,
   notReady,
   parseLabels,
   phoneLabelKey,
+  primaryPeer,
   readLevel,
   rowId,
   splitRowId,
@@ -158,12 +158,21 @@ describe("audit", () => {
 })
 
 describe("calls", () => {
-  const calls = [{ direction: "missed" }, { direction: "incoming", note: "screened" }, { direction: "blocked" }]
-  test("filters", () => {
-    expect(filterCalls(calls, "all")).toHaveLength(3)
-    expect(filterCalls(calls, "agent")).toHaveLength(1)
-    expect(filterCalls(calls, "missed")).toHaveLength(1)
-    expect(filterCalls([], "blocked")).toEqual([])
+  const people = [
+    { id: "a", phones: [{ value: "+1 (555) 010-1" }] },
+    { id: "b", phones: [{ value: "" }, { value: "+1 555 0100" }] },
+  ]
+  test("a call finds the contact by any of its phones", () => {
+    expect(contactForPeer(people, "+15550100")).toBe("b")
+    expect(contactForPeer(people, "+15550101")).toBe("a")
+    expect(contactForPeer(people, "+15550199")).toBeUndefined()
+    expect(contactForPeer(people, "anonymous")).toBeUndefined()
+    expect(contactForPeer([], "")).toBeUndefined()
+  })
+  test("the primary peer is the first phone with digits", () => {
+    expect(primaryPeer([{ value: "" }, { value: "+1 555 0100" }])).toBe("+15550100")
+    expect(primaryPeer([{ value: "ext" }])).toBeUndefined()
+    expect(primaryPeer([])).toBeUndefined()
   })
 })
 
@@ -184,13 +193,5 @@ describe("clientSettable", () => {
     expect(clientSettable("agent")).toBe(false)
     expect(clientSettable("task")).toBe(false)
     expect(clientSettable("stranger")).toBe(false)
-  })
-})
-
-describe("callsBlocked", () => {
-  test("a reason is needed only when the kit gives none", () => {
-    expect(callsBlocked([{ value: "+1 555 0100" }])).toBe(true)
-    expect(callsBlocked([{ value: "" }])).toBe(false)
-    expect(callsBlocked([])).toBe(false)
   })
 })

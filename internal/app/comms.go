@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
 	"github.com/popcan-app/popcan/internal/telephony/vonage"
 	"github.com/popcan-app/popcan/internal/telephony/zadarma"
+	"github.com/popcan-app/popcan/internal/voice/sipua"
 )
 
 const numbersPollEvery = 2 * time.Minute
@@ -55,6 +56,7 @@ func (a *App) wireComms(ctx context.Context) {
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["sip"] = a.Surfaces.Numbers.Unread(ctx) }))
+	a.wireCalls(ctx, sipua.New(sipua.Options{Log: a.Log}))
 }
 
 const mailApprovalTTL = 24 * time.Hour

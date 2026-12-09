@@ -7,9 +7,9 @@ import type {
   ContactVisibilityInput,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
+import { normalizePeer } from "./sip-model"
 
 export type Tab = "people" | "calls" | "access"
-export type CallFilter = "all" | "missed" | "agent" | "blocked"
 export type ReadLevel = "none" | "some" | "all"
 export type AppMode = ContactAppAccess["mode"]
 export type ConflictRule = "popcan" | "device" | "newest"
@@ -51,8 +51,18 @@ export function phoneLabelKey(label: string): MessageKey | undefined {
   return Object.hasOwn(phoneLabels, label) ? phoneLabels[label] : undefined
 }
 
-export function callsBlocked(phones: readonly { value: string }[]): boolean {
-  return Boolean(phones[0]?.value)
+export function contactForPeer(items: readonly Pick<ContactItem, "id" | "phones">[], peer: string): string | undefined {
+  const want = normalizePeer(peer)
+  if (!want) return undefined
+  return items.find((c) => c.phones.some((p) => normalizePeer(p.value) === want))?.id
+}
+
+export function primaryPeer(phones: readonly { value: string }[]): string | undefined {
+  for (const p of phones) {
+    const n = normalizePeer(p.value)
+    if (n) return n
+  }
+  return undefined
 }
 export const labelsSetting = "contacts.access.labels"
 export const conflictSetting = "contacts.conflictRule"
@@ -195,12 +205,6 @@ export function auditAction(e: { action: string; target: string }): AuditAction 
     return { kind: "merge", keep, drop }
   }
   return { kind: "other" }
-}
-
-export function filterCalls<T extends { direction: string; note?: string }>(calls: readonly T[], f: CallFilter): T[] {
-  if (f === "all") return [...calls]
-  if (f === "agent") return calls.filter((c) => Boolean(c.note))
-  return calls.filter((c) => c.direction === f)
 }
 
 export function syncedDevices(devices: readonly ContactSyncDevice[]): number {

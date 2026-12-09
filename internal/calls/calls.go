@@ -1,0 +1,726 @@
+package calls
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/voice"
+)
+
+var (
+	ErrInvalid  = errors.New("calls: invalid input")
+	ErrNotFound = errors.New("calls: not found")
+	ErrFull     = errors.New("calls: limit reached")
+	ErrNoVoice  = errors.New("calls: this line has no SIP account")
+	ErrPaused   = errors.New("calls: this line is paused")
+	ErrBusy     = errors.New("calls: the call is already taken")
+	ErrDial     = errors.New("calls: the call did not connect")
+)
+
+const (
+	Provider       = "sip"
+	KeyVoicemail   = "calls.voicemail"
+	KeyRecord      = "calls.record"
+	KeyEncryption  = "calls.encryption"
+	KeyRingSeconds = "calls.ringSeconds"
+	KeyAgentsAns   = "calls.agentsAnswer"
+	KeyAgentsCall  = "calls.agentsCall"
+	KeyOutgoing    = "calls.outgoingLine"
+	KeySIPListen   = "calls.sipListen"
+	KeyRTPPorts    = "calls.rtpPorts"
+	KeyPublic      = "calls.publicAddress"
+	KeyKeepDays    = "calls.keepDays"
+	KeyStorageMiB  = "calls.storageMiB"
+	KeyBlockSpam   = "numbers.blockSpam"
+
+	MaxVoicemail = 3 * time.Minute
+	MaxRecording = 2 * time.Hour
+	maxPanels    = 8
+)
+
+var Codecs = []string{string(voice.PCMU), string(voice.PCMA), "telephone-event"}
+
+type Settings interface {
+	Get(ctx context.Context, key string) string
+}
+
+type Softphone interface {
+	Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (string, voice.Leg, error)
+}
+
+type Notice struct {
+	Kind string
+	Call string
+	Line string
+}
+
+type Options struct {
+	Store     *store.Store
+	Secrets   secrets.Store
+	Phone     voice.Phone
+	Softphone Softphone
+	Settings  Settings
+	Names     func(ctx context.Context) map[string]string
+	Notify    func(ctx context.Context, n Notice)
+	Dir       string
+	Now       func() time.Time
+	Log       *slog.Logger
+}
+
+type Service struct {
+	st       *store.Store
+	secrets  secrets.Store
+	phone    voice.Phone
+	soft     Softphone
+	settings Settings
+	names    func(ctx context.Context) map[string]string
+	notify   func(ctx context.Context, n Notice)
+	dir      string
+	now      func() time.Time
+	log      *slog.Logger
+
+	ringFor time.Duration
+
+	cfgMu   sync.Mutex
+	lastCfg string
+
+	mu     sync.Mutex
+	live   map[string]*liveCall
+	panels map[*Panel]struct{}
+}
+
+func New(o Options) *Service {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = store.NopLogger()
+	}
+	if o.Names == nil {
+		o.Names = func(context.Context) map[string]string { return map[string]string{} }
+	}
+	if o.Notify == nil {
+		o.Notify = func(context.Context, Notice) {}
+	}
+	return &Service{
+		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
+		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{},
+	}
+}
+
+func (s *Service) setting(ctx context.Context, key string) string {
+	if s.settings == nil {
+		return ""
+	}
+	return s.settings.Get(ctx, key)
+}
+
+func (s *Service) on(ctx context.Context, key string) bool { return s.setting(ctx, key) == "true" }
+
+type SipTrunkInput struct {
+	Name      string `json:"name" maxLength:"100"`
+	Host      string `json:"host" maxLength:"253"`
+	Port      int    `json:"port,omitempty" minimum:"0" maximum:"65535"`
+	Transport string `json:"transport,omitempty" enum:"udp,tcp,tls"`
+	Domain    string `json:"domain,omitempty" maxLength:"253"`
+	Username  string `json:"username" maxLength:"128"`
+	AuthUser  string `json:"authUser,omitempty" maxLength:"128"`
+	Password  string `json:"password,omitempty" maxLength:"256"`
+	Number    string `json:"number,omitempty" maxLength:"64"`
+	Line      string `json:"line,omitempty" maxLength:"40"`
+}
+
+type SipTrunk struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Host         string `json:"host"`
+	Port         int    `json:"port"`
+	Transport    string `json:"transport" enum:"udp,tcp,tls"`
+	Domain       string `json:"domain,omitempty"`
+	Username     string `json:"username"`
+	AuthUser     string `json:"authUser,omitempty"`
+	HasPassword  bool   `json:"hasPassword"`
+	Line         string `json:"line,omitempty"`
+	State        string `json:"state" enum:"off,registering,registered,failed"`
+	Error        string `json:"error,omitempty" enum:"auth,connect,provider"`
+	RegisteredAt int64  `json:"registeredAt,omitempty"`
+	Created      int64  `json:"created"`
+}
+
+func cleanTrunk(in SipTrunkInput) (SipTrunkInput, error) {
+	in.Name = textcap.Line(in.Name, 100)
+	in.Host = strings.ToLower(strings.TrimSpace(in.Host))
+	in.Domain = strings.ToLower(strings.TrimSpace(in.Domain))
+	in.Username = strings.TrimSpace(in.Username)
+	in.AuthUser = strings.TrimSpace(in.AuthUser)
+	if in.Transport == "" {
+		in.Transport = string(voice.UDP)
+	}
+	a := voice.Account{ID: "check", Host: in.Host, Port: in.Port, Transport: voice.Transport(in.Transport), Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, Password: in.Password}
+	if in.Name == "" || a.Validate() != nil {
+		return in, ErrInvalid
+	}
+	return in, nil
+}
+
+func randomToken(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func (s *Service) toTrunk(r db.CallTrunk, a db.TelAccount, regs map[string]voice.Registration) SipTrunk {
+	t := SipTrunk{
+		ID: r.AccountID, Name: a.Name, Host: r.Host, Port: int(r.Port), Transport: r.Transport, Domain: r.Domain, Username: r.Username,
+		AuthUser: r.AuthUser, HasPassword: a.SecretID != "", Line: r.LineID.String, State: string(voice.RegOff), Created: r.CreatedAt,
+	}
+	if reg, ok := regs[r.AccountID]; ok {
+		t.State = string(reg.State)
+		if slices.Contains([]string{"auth", "connect", "provider"}, reg.Error) {
+			t.Error = reg.Error
+		}
+		if reg.State == voice.RegRegistered && !reg.At.IsZero() {
+			t.RegisteredAt = reg.At.Unix()
+		}
+	}
+	return t
+}
+
+func (s *Service) registrations() map[string]voice.Registration {
+	out := map[string]voice.Registration{}
+	if s.phone == nil {
+		return out
+	}
+	for _, r := range s.phone.Registrations() {
+		out[r.Account] = r
+	}
+	return out
+}
+
+func (s *Service) Trunks(ctx context.Context) ([]SipTrunk, error) {
+	rows, err := s.st.Q.CallTrunkList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	regs := s.registrations()
+	out := make([]SipTrunk, 0, len(rows))
+	for _, r := range rows {
+		a, err := s.st.Q.TelAccountGet(ctx, r.AccountID)
+		if err != nil {
+			continue
+		}
+		out = append(out, s.toTrunk(r, a, regs))
+	}
+	return out, nil
+}
+
+func (s *Service) SipTrunk(ctx context.Context, id string) (SipTrunk, error) {
+	r, err := s.st.Q.CallTrunkGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SipTrunk{}, ErrNotFound
+	}
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	a, err := s.st.Q.TelAccountGet(ctx, id)
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	return s.toTrunk(r, a, s.registrations()), nil
+}
+
+func lineNumber(in SipTrunkInput) string {
+	if n := telephony.Normalize(in.Number); strings.HasPrefix(n, "+") {
+		return n
+	}
+	host := in.Domain
+	if host == "" {
+		host = in.Host
+	}
+	return in.Username + "@" + host
+}
+
+func (s *Service) CreateTrunk(ctx context.Context, in SipTrunkInput) (SipTrunk, error) {
+	in, err := cleanTrunk(in)
+	if err != nil || in.Password == "" {
+		return SipTrunk{}, ErrInvalid
+	}
+	if n, _ := s.st.Q.CallTrunkCount(ctx); n >= voice.MaxTrunks {
+		return SipTrunk{}, ErrFull
+	}
+	if in.Line != "" {
+		l, err := s.st.Q.TelLineGet(ctx, in.Line)
+		if err != nil {
+			return SipTrunk{}, ErrNotFound
+		}
+		if n, _ := s.st.Q.CallLineHasTrunk(ctx, sql.NullString{String: l.ID, Valid: true}); n > 0 {
+			return SipTrunk{}, ErrInvalid
+		}
+	} else if n, _ := s.st.Q.TelLineCount(ctx); n >= 200 {
+		return SipTrunk{}, ErrFull
+	}
+	secID, err := s.secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindPassword, Name: "Calls · " + in.Name, Username: in.Username, Value: in.Password, Note: "Used by Popcan calls (SIP)"})
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	id := ids.New("ta_")
+	now := s.now().Unix()
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		if err := q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: id, Provider: Provider, Name: in.Name, Account: in.Username, SecretID: secID, HookID: randomToken(32), CreatedAt: now}); err != nil {
+			return err
+		}
+		line := in.Line
+		if line == "" {
+			line = ids.New("tl_")
+			caps, _ := json.Marshal([]string{string(telephony.CapVoice)})
+			if err := q.TelLineUpsert(ctx, db.TelLineUpsertParams{ID: line, AccountID: id, Number: lineNumber(in), Label: in.Name, Accent: "ok", Caps: string(caps), CreatedAt: now}); err != nil {
+				return err
+			}
+			if _, err := q.TelLineSetSMS(ctx, db.TelLineSetSMSParams{Sms: 0, ID: line}); err != nil {
+				return err
+			}
+		}
+		return q.CallTrunkInsert(ctx, db.CallTrunkInsertParams{
+			AccountID: id, LineID: sql.NullString{String: line, Valid: true}, Host: in.Host, Port: int64(in.Port), Transport: in.Transport,
+			Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, CreatedAt: now,
+		})
+	})
+	if err != nil {
+		_ = s.secrets.Delete(ctx, secID)
+		return SipTrunk{}, err
+	}
+	s.log.Info("sip account added", "account", id)
+	s.Apply(ctx)
+	return s.SipTrunk(ctx, id)
+}
+
+func (s *Service) UpdateTrunk(ctx context.Context, id string, in SipTrunkInput) (SipTrunk, error) {
+	r, err := s.st.Q.CallTrunkGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SipTrunk{}, ErrNotFound
+	}
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	a, err := s.st.Q.TelAccountGet(ctx, id)
+	if err != nil {
+		return SipTrunk{}, err
+	}
+	if in, err = cleanTrunk(in); err != nil {
+		return SipTrunk{}, err
+	}
+	if in.Password != "" {
+		if _, err := s.secrets.Put(ctx, a.SecretID, secrets.Secret{Kind: secrets.KindPassword, Name: "Calls · " + in.Name, Username: in.Username, Value: in.Password, Note: "Used by Popcan calls (SIP)"}); err != nil {
+			return SipTrunk{}, err
+		}
+	}
+	if err := s.st.Q.TelAccountUpdate(ctx, db.TelAccountUpdateParams{Name: in.Name, Account: in.Username, SecretID: a.SecretID, PublicKey: a.PublicKey, ID: id}); err != nil {
+		return SipTrunk{}, err
+	}
+	if _, err := s.st.Q.CallTrunkUpdate(ctx, db.CallTrunkUpdateParams{Host: in.Host, Port: int64(in.Port), Transport: in.Transport, Domain: in.Domain, Username: in.Username, AuthUser: in.AuthUser, AccountID: r.AccountID}); err != nil {
+		return SipTrunk{}, err
+	}
+	s.Apply(ctx)
+	return s.SipTrunk(ctx, id)
+}
+
+func (s *Service) DeleteTrunk(ctx context.Context, id string) error {
+	if _, err := s.st.Q.CallTrunkGet(ctx, id); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	a, err := s.st.Q.TelAccountGet(ctx, id)
+	if err != nil {
+		return err
+	}
+	if _, err := s.st.Q.TelAccountDelete(ctx, id); err != nil {
+		return err
+	}
+	if a.SecretID != "" {
+		_ = s.secrets.Delete(ctx, a.SecretID)
+	}
+	s.log.Info("sip account removed", "account", id)
+	s.Apply(ctx)
+	return nil
+}
+
+type SipUser struct {
+	Name     string       `json:"name"`
+	Contacts []SipContact `json:"contacts"`
+	Created  int64        `json:"created"`
+}
+
+type SipContact struct {
+	Agent     string `json:"agent,omitempty"`
+	Transport string `json:"transport" enum:"udp,tcp,tls"`
+	Secure    bool   `json:"secure"`
+	Expires   int64  `json:"expires"`
+}
+
+type NewSipUser struct {
+	SipUser
+	Password string `json:"password"`
+}
+
+func (s *Service) contacts() map[string][]SipContact {
+	out := map[string][]SipContact{}
+	if s.phone == nil {
+		return out
+	}
+	for _, c := range s.phone.Contacts() {
+		out[c.User] = append(out[c.User], SipContact{Agent: textcap.Line(c.Agent, 80), Transport: string(c.Transport), Secure: c.Secure, Expires: c.Expires.Unix()})
+	}
+	return out
+}
+
+func (s *Service) Users(ctx context.Context) ([]SipUser, error) {
+	rows, err := s.st.Q.CallUserList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cs := s.contacts()
+	out := make([]SipUser, 0, len(rows))
+	for _, r := range rows {
+		c := cs[r.Name]
+		if c == nil {
+			c = []SipContact{}
+		}
+		out = append(out, SipUser{Name: r.Name, Contacts: c, Created: r.CreatedAt})
+	}
+	return out, nil
+}
+
+func (s *Service) CreateUser(ctx context.Context, name string) (NewSipUser, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if !voice.ValidToken(name, 32) || strings.ContainsAny(name, "%'()*!~+") {
+		return NewSipUser{}, ErrInvalid
+	}
+	if n, _ := s.st.Q.CallUserCount(ctx); n >= voice.MaxUsers {
+		return NewSipUser{}, ErrFull
+	}
+	if _, err := s.st.Q.CallUserGet(ctx, name); err == nil {
+		return NewSipUser{}, ErrInvalid
+	}
+	pw := randomToken(18)
+	secID, err := s.secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindPassword, Name: "SIP phone · " + name, Username: name, Value: pw, Note: "Signs a SIP phone in to Popcan's built-in endpoint"})
+	if err != nil {
+		return NewSipUser{}, err
+	}
+	now := s.now().Unix()
+	if err := s.st.Q.CallUserInsert(ctx, db.CallUserInsertParams{Name: name, SecretID: secID, CreatedAt: now}); err != nil {
+		_ = s.secrets.Delete(ctx, secID)
+		return NewSipUser{}, err
+	}
+	s.log.Info("sip phone user added")
+	s.Apply(ctx)
+	return NewSipUser{SipUser{Name: name, Contacts: []SipContact{}, Created: now}, pw}, nil
+}
+
+func (s *Service) DeleteUser(ctx context.Context, name string) error {
+	r, err := s.st.Q.CallUserGet(ctx, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.st.Q.CallUserDelete(ctx, name); err != nil {
+		return err
+	}
+	_ = s.secrets.Delete(ctx, r.SecretID)
+	s.Apply(ctx)
+	return nil
+}
+
+type CallRoute struct {
+	Line       string `json:"line"`
+	Forwarding bool   `json:"forwarding"`
+	ForwardTo  string `json:"forwardTo"`
+	Voicemail  bool   `json:"voicemail"`
+	Voice      bool   `json:"voice"`
+}
+
+type CallRouteInput struct {
+	Forwarding bool   `json:"forwarding"`
+	ForwardTo  string `json:"forwardTo" maxLength:"80"`
+	Voicemail  bool   `json:"voicemail"`
+}
+
+func defaultRoute(line string) CallRoute {
+	return CallRoute{Line: line, ForwardTo: "panel", Voicemail: true}
+}
+
+func (s *Service) route(ctx context.Context, line string) CallRoute {
+	r, err := s.st.Q.CallRouteGet(ctx, line)
+	if err != nil {
+		return defaultRoute(line)
+	}
+	return CallRoute{Line: line, Forwarding: r.Forwarding == 1, ForwardTo: r.ForwardTo, Voicemail: r.Voicemail == 1}
+}
+
+func (s *Service) Routes(ctx context.Context) ([]CallRoute, error) {
+	lines, err := s.st.Q.TelLineList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trunks, err := s.st.Q.CallTrunkList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	voiced := map[string]bool{}
+	for _, t := range trunks {
+		if t.LineID.Valid {
+			voiced[t.LineID.String] = true
+		}
+	}
+	out := make([]CallRoute, 0, len(lines))
+	for _, l := range lines {
+		r := s.route(ctx, l.ID)
+		r.Voice = voiced[l.ID]
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func (s *Service) validTarget(ctx context.Context, t string) (string, bool) {
+	kind, arg, _ := strings.Cut(strings.TrimSpace(t), ":")
+	switch kind {
+	case "panel", "agent":
+		return kind, arg == ""
+	case "user":
+		_, err := s.st.Q.CallUserGet(ctx, arg)
+		return "user:" + arg, err == nil
+	case "number":
+		n := telephony.Normalize(arg)
+		return "number:" + n, strings.HasPrefix(n, "+")
+	}
+	return "", false
+}
+
+func (s *Service) SetRoute(ctx context.Context, line string, in CallRouteInput) (CallRoute, error) {
+	if _, err := s.st.Q.TelLineGet(ctx, line); errors.Is(err, sql.ErrNoRows) {
+		return CallRoute{}, ErrNotFound
+	} else if err != nil {
+		return CallRoute{}, err
+	}
+	target := "panel"
+	if in.ForwardTo != "" {
+		t, ok := s.validTarget(ctx, in.ForwardTo)
+		if !ok {
+			return CallRoute{}, ErrInvalid
+		}
+		target = t
+	}
+	if err := s.st.Q.CallRouteUpsert(ctx, db.CallRouteUpsertParams{LineID: line, Forwarding: b2i(in.Forwarding), ForwardTo: target, Voicemail: b2i(in.Voicemail), UpdatedAt: s.now().Unix()}); err != nil {
+		return CallRoute{}, err
+	}
+	r := s.route(ctx, line)
+	n, _ := s.st.Q.CallLineHasTrunk(ctx, sql.NullString{String: line, Valid: true})
+	r.Voice = n > 0
+	return r, nil
+}
+
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func parsePorts(s string) (int, int, bool) {
+	a, b, ok := strings.Cut(strings.TrimSpace(s), "-")
+	lo, err1 := strconv.Atoi(strings.TrimSpace(a))
+	hi, err2 := strconv.Atoi(strings.TrimSpace(b))
+	if !ok || err1 != nil || err2 != nil || lo < 1024 || hi > 65535 || hi-lo < 3 {
+		return 0, 0, false
+	}
+	return lo, hi, true
+}
+
+func (s *Service) Config(ctx context.Context) (voice.Config, error) {
+	var c voice.Config
+	secure := s.on(ctx, KeyEncryption)
+	trunks, err := s.st.Q.CallTrunkList(ctx)
+	if err != nil {
+		return c, err
+	}
+	for _, t := range trunks {
+		a, err := s.st.Q.TelAccountGet(ctx, t.AccountID)
+		if err != nil {
+			continue
+		}
+		sec, err := s.secrets.Value(ctx, a.SecretID, "calls")
+		if err != nil {
+			continue
+		}
+		acc := voice.Account{
+			ID: t.AccountID, Host: t.Host, Port: int(t.Port), Transport: voice.Transport(t.Transport), Domain: t.Domain,
+			Username: t.Username, AuthUser: t.AuthUser, Password: sec,
+		}
+		if secure {
+			if acc.Transport != voice.TLS {
+				acc.Port = 0
+			}
+			acc.Transport, acc.Secure = voice.TLS, true
+		}
+		if acc.Validate() == nil {
+			c.Trunks = append(c.Trunks, acc)
+		}
+	}
+	users, err := s.st.Q.CallUserList(ctx)
+	if err != nil {
+		return c, err
+	}
+	for _, u := range users {
+		sec, err := s.secrets.Value(ctx, u.SecretID, "calls")
+		if err != nil {
+			continue
+		}
+		c.Endpoint.Users = append(c.Endpoint.Users, voice.User{Name: u.Name, Password: sec})
+	}
+	if len(c.Endpoint.Users) > 0 {
+		c.Endpoint.Listen = s.setting(ctx, KeySIPListen)
+	}
+	c.Endpoint.Secure = secure
+	c.Endpoint.Realm = "popcan"
+	c.Media, _ = s.media(ctx)
+	return c, c.Validate()
+}
+
+func (s *Service) media(ctx context.Context) (sip, web voice.Media) {
+	if lo, hi, ok := parsePorts(s.setting(ctx, KeyRTPPorts)); ok && hi-lo >= 7 {
+		mid := lo + (hi-lo+1)/2
+		sip.PortMin, sip.PortMax = lo, mid-1
+		web.PortMin, web.PortMax = mid, hi
+	}
+	if ip, err := netip.ParseAddr(strings.TrimSpace(s.setting(ctx, KeyPublic))); err == nil {
+		sip.PublicIP, web.PublicIP = ip, ip
+	}
+	return sip, web
+}
+
+func (s *Service) WebRTCMedia(ctx context.Context) voice.Media {
+	_, web := s.media(ctx)
+	return web
+}
+
+func (s *Service) Apply(ctx context.Context) {
+	if s.phone == nil {
+		return
+	}
+	c, err := s.Config(ctx)
+	if err != nil {
+		s.log.Warn("calls config refused")
+		return
+	}
+	key, _ := json.Marshal(c)
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	if string(key) == s.lastCfg {
+		return
+	}
+	if err := s.phone.Configure(ctx, c); err != nil {
+		s.log.Warn("sip configuration failed")
+		return
+	}
+	s.lastCfg = string(key)
+	s.log.Info("sip configured", "trunks", len(c.Trunks), "users", len(c.Endpoint.Users))
+}
+
+type SipEndpoint struct {
+	Listen    string   `json:"listen"`
+	Listening bool     `json:"listening"`
+	Secure    bool     `json:"secure"`
+	Codecs    []string `json:"codecs"`
+}
+
+type CallsOverview struct {
+	Trunks      []SipTrunk  `json:"trunks"`
+	Users       []SipUser   `json:"users"`
+	Routes      []CallRoute `json:"routes"`
+	SipEndpoint SipEndpoint `json:"endpoint"`
+	Live        []LiveCall  `json:"live"`
+	Missed      int         `json:"missed"`
+	Unheard     int         `json:"unheard"`
+}
+
+func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
+	var out CallsOverview
+	var err error
+	if out.Trunks, err = s.Trunks(ctx); err != nil {
+		return out, err
+	}
+	if out.Users, err = s.Users(ctx); err != nil {
+		return out, err
+	}
+	if out.Routes, err = s.Routes(ctx); err != nil {
+		return out, err
+	}
+	listen := s.setting(ctx, KeySIPListen)
+	out.SipEndpoint = SipEndpoint{Listen: listen, Listening: listen != "" && len(out.Users) > 0, Secure: s.on(ctx, KeyEncryption), Codecs: Codecs}
+	out.Live = s.Live(nil)
+	day := s.now().Add(-24 * time.Hour).Unix()
+	if n, err := s.st.Q.CallLogMissedSince(ctx, day); err == nil {
+		out.Missed = int(n)
+	}
+	if n, err := s.st.Q.CallLogUnheard(ctx); err == nil {
+		out.Unheard = int(n)
+	}
+	return out, nil
+}
+
+func (s *Service) Run(ctx context.Context, every time.Duration) {
+	s.Apply(ctx)
+	s.Prune(ctx)
+	if s.phone != nil {
+		go s.serve(ctx)
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	n := 0
+	for {
+		select {
+		case <-ctx.Done():
+			s.hangupAll()
+			return
+		case <-t.C:
+			s.Apply(ctx)
+			if n++; n%120 == 0 {
+				s.Prune(ctx)
+			}
+		}
+	}
+}
+
+func (s *Service) serve(ctx context.Context) {
+	in := s.phone.Incoming()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case o, ok := <-in:
+			if !ok {
+				return
+			}
+			go s.handleOffer(ctx, o)
+		}
+	}
+}

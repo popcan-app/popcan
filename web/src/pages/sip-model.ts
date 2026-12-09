@@ -1,16 +1,21 @@
 import type {
   NumbersAccount,
   NumbersAccountInput,
-  NumbersCall,
   NumbersLine,
   NumbersMoney,
   NumbersUsage,
   SmsThread,
 } from "../api/api.gen"
 
-export type Provider = NumbersAccount["provider"]
+export type Provider = Exclude<NumbersAccount["provider"], "sip">
 
 export const providers: readonly Provider[] = ["twilio", "telnyx", "vonage", "plivo", "zadarma"]
+
+export type ProviderAccount = NumbersAccount & { provider: Provider }
+
+export function isProviderAccount(a: NumbersAccount): a is ProviderAccount {
+  return a.provider !== "sip"
+}
 
 export interface ProviderFields {
   account: boolean
@@ -82,15 +87,6 @@ export function normalizePeer(s: string): string {
 export function validPeer(s: string): boolean {
   const n = normalizePeer(s).replace("+", "")
   return n.length >= 3 && n.length <= 15
-}
-
-export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
-
-export function callDirection(c: Pick<NumbersCall, "direction" | "status" | "blocked">): CallDirection {
-  if (c.blocked && c.direction === "in") return "blocked"
-  if (c.direction === "out") return "outgoing"
-  if (c.status === "missed" || c.status === "busy" || c.status === "failed") return "missed"
-  return "incoming"
 }
 
 export function hookURL(origin: string, path: string): string {

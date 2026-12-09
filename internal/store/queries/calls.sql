@@ -1,0 +1,90 @@
+-- name: CallTrunkInsert :exec
+INSERT INTO call_trunks (account_id, line_id, host, port, transport, domain, username, auth_user, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: CallTrunkUpdate :execrows
+UPDATE call_trunks SET host = ?, port = ?, transport = ?, domain = ?, username = ?, auth_user = ? WHERE account_id = ?;
+
+-- name: CallTrunkGet :one
+SELECT * FROM call_trunks WHERE account_id = ?;
+
+-- name: CallTrunkList :many
+SELECT * FROM call_trunks ORDER BY created_at, account_id LIMIT 32;
+
+-- name: CallTrunkCount :one
+SELECT COUNT(*) FROM call_trunks;
+
+-- name: CallTrunkByLine :one
+SELECT * FROM call_trunks WHERE line_id = ?;
+
+-- name: CallRouteGet :one
+SELECT * FROM call_routes WHERE line_id = ?;
+
+-- name: CallRouteList :many
+SELECT * FROM call_routes ORDER BY line_id LIMIT 200;
+
+-- name: CallRouteUpsert :exec
+INSERT INTO call_routes (line_id, forwarding, forward_to, voicemail, updated_at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (line_id) DO UPDATE SET forwarding = excluded.forwarding, forward_to = excluded.forward_to, voicemail = excluded.voicemail, updated_at = excluded.updated_at;
+
+-- name: CallUserInsert :exec
+INSERT INTO call_users (name, secret_id, created_at) VALUES (?, ?, ?);
+
+-- name: CallUserGet :one
+SELECT * FROM call_users WHERE name = ?;
+
+-- name: CallUserList :many
+SELECT * FROM call_users ORDER BY name LIMIT 32;
+
+-- name: CallUserCount :one
+SELECT COUNT(*) FROM call_users;
+
+-- name: CallUserDelete :execrows
+DELETE FROM call_users WHERE name = ?;
+
+-- name: CallLogInsert :exec
+INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason)
+VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?);
+
+-- name: CallLogFinish :exec
+UPDATE tel_calls SET status = ?, duration = ?, handled_by = ? WHERE id = ?;
+
+-- name: CallLogSetMedia :exec
+UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?;
+
+-- name: CallLogGet :one
+SELECT * FROM tel_calls WHERE id = ?;
+
+-- name: CallLogPage :many
+SELECT * FROM tel_calls
+WHERE (CAST(sqlc.arg(before_at) AS INTEGER) = 0 OR at < sqlc.arg(before_at) OR (at = sqlc.arg(before_at) AND id < CAST(sqlc.arg(before_id) AS TEXT)))
+  AND (CAST(sqlc.arg(peer) AS TEXT) = '' OR peer = sqlc.arg(peer))
+  AND (CAST(sqlc.arg(filter) AS TEXT) = ''
+    OR (sqlc.arg(filter) = 'missed' AND direction = 'in' AND status IN ('missed', 'busy', 'failed', 'voicemail'))
+    OR (sqlc.arg(filter) = 'blocked' AND blocked_reason != '')
+    OR (sqlc.arg(filter) = 'agent' AND handled_by = 'agent')
+    OR (sqlc.arg(filter) = 'voicemail' AND media = 'voicemail'))
+ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
+
+-- name: CallLogMissedSince :one
+SELECT COUNT(*) FROM tel_calls WHERE direction = 'in' AND status IN ('missed', 'voicemail') AND at >= ?;
+
+-- name: CallLogSetHeard :execrows
+UPDATE tel_calls SET heard = 1 WHERE id = ? AND media != '';
+
+-- name: CallLogUnheard :one
+SELECT COUNT(*) FROM tel_calls WHERE media = 'voicemail' AND heard = 0;
+
+-- name: CallLogDropMedia :exec
+UPDATE tel_calls SET media = '', media_seconds = 0, media_bytes = 0, peaks = '' WHERE id = ?;
+
+-- name: CallLogMediaOldest :many
+SELECT id, media_bytes, at FROM tel_calls WHERE media != '' ORDER BY at, id LIMIT 200;
+
+-- name: CallLogMediaBytes :one
+SELECT CAST(COALESCE(SUM(media_bytes), 0) AS INTEGER) FROM tel_calls WHERE media != '';
+
+-- name: CallLogDelete :execrows
+DELETE FROM tel_calls WHERE id = ?;
+
+-- name: CallLineHasTrunk :one
+SELECT COUNT(*) FROM call_trunks WHERE line_id = ?;

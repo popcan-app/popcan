@@ -1,7 +1,6 @@
 import {
   Button,
   Callout,
-  CallList,
   CodeCard,
   CopyField,
   Dialog,
@@ -34,7 +33,6 @@ import {
   Switch,
   Tag,
   Textarea,
-  type CallEntry,
   type LineSettingsValue,
   type SmsThreadSummary,
   type ThreadMessage,
@@ -42,6 +40,13 @@ import {
 import { Ban, Cloud, KeyRound, MessageSquare, Phone, Plug, Plus, TriangleExclamationPoint } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
+  callsRoutesSet,
+  callsTrunksCreate,
+  callsTrunksDelete,
+  callsTrunksUpdate,
+  callsUsersCreate,
+  callsUsersDelete,
+  callsOverview,
   contactsCreate,
   settingsList,
   settingsPut,
@@ -50,7 +55,6 @@ import {
   numbersAccountsRefresh,
   numbersAccountsUpdate,
   numbersBlock,
-  numbersCalls,
   numbersDraft,
   numbersLinesRelease,
   numbersLinesUpdate,
@@ -60,11 +64,14 @@ import {
   numbersThreadsList,
   numbersThreadsUpdate,
   numbersUsage,
+  type CallsOverview,
+  type NewSipUser,
   type NumbersAccount,
   type NumbersLine,
   type NumbersOverview,
   type NumbersUsage,
   type Setting,
+  type SipTrunk,
   type SmsThread,
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
@@ -73,8 +80,32 @@ import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { usePhone } from "../shell/phone"
+import { CallHistory } from "./call-history"
 import {
-  callDirection,
+  addressProblem,
+  answerFromSwitch,
+  answerOn,
+  callable,
+  emptyTrunk,
+  forwardOptions,
+  listenProblem,
+  newLine,
+  portsProblem,
+  registered,
+  routeSummary,
+  transports,
+  trunkForm,
+  trunkInput,
+  trunkProblem,
+  userProblem,
+  voiceLines,
+  type AnswerPolicy,
+  type ForwardOption,
+  type PlacePolicy,
+  type TrunkForm,
+} from "./calls-model"
+import {
   canSms,
   centsFromInput,
   messagesFromInput,
@@ -85,6 +116,7 @@ import {
   emptyConnect,
   fieldsOf,
   formatMoney,
+  isProviderAccount,
   hookBase,
   hookURL,
   labelProblem,
@@ -100,6 +132,7 @@ import {
   validPeer,
   type ConnectForm,
   type Provider,
+  type ProviderAccount,
   type ReadPolicy,
   type SendPolicy,
 } from "./sip-model"
@@ -111,7 +144,22 @@ const smsIcon = <MessageSquare />
 const phoneIcon = <Phone />
 const cloudIcon = <Cloud />
 const plugIcon = <Plug />
-const voiceReason = () => t("numbersp.voice.reason")
+const keyIcon = <KeyRound />
+const noVoiceReason = () => t("callsp.noVoice")
+const laterReason = () => t("callsp.agents.later")
+const emptyCalls: CallsOverview = {
+  trunks: [],
+  users: [],
+  routes: [],
+  endpoint: { codecs: [], listen: "", listening: false, secure: false },
+  live: [],
+  missed: 0,
+  unheard: 0,
+}
+
+function providerName(p: NumbersAccount["provider"]): string {
+  return p === "sip" ? t("inbox.calls.services.sip.name") : t(`numbersp.provider.${p}`)
+}
 
 function useSettings() {
   const q = useQuery("numbers:settings", () => settingsList())
@@ -153,6 +201,7 @@ function ThreadView({
   now,
   blocked,
   paused,
+  voice,
   onChanged,
 }: {
   id: string
@@ -160,8 +209,10 @@ function ThreadView({
   now: number
   blocked: boolean
   paused: boolean
+  voice: readonly string[]
   onChanged: () => void
 }) {
+  const { dial } = usePhone()
   const q = useQuery(`sms:${id}`, () => numbersThreadsGet({ id }))
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
@@ -204,6 +255,7 @@ function ThreadView({
   const line = lines.find((l) => l.id === th.line)
   const sms = line ? canSms(line) && !paused : false
   const name = displayName(th)
+  const canCall = voice.includes(th.line) && callable(th.peer)
   const run = (p: Promise<unknown>) => {
     setError(undefined)
     p.then(() => {
@@ -251,7 +303,12 @@ function ThreadView({
           )}
         </div>
         {lineTag(line)}
-        <IconButton label={t("inbox.calls.thread.call", { name })} title={voiceReason()} disabled>
+        <IconButton
+          label={t("inbox.calls.thread.call", { name })}
+          title={canCall ? undefined : noVoiceReason()}
+          disabled={!canCall}
+          onClick={() => void dial(th.line, th.peer)}
+        >
           <Phone aria-hidden />
         </IconButton>
         <MoreMenu label={t("common.action.more")}>
@@ -389,7 +446,15 @@ function NewMessage({
   )
 }
 
-function MessagesTab({ overview, onChanged }: { overview: NumbersOverview; onChanged: () => void }) {
+function MessagesTab({
+  overview,
+  voice,
+  onChanged,
+}: {
+  overview: NumbersOverview
+  voice: readonly string[]
+  onChanged: () => void
+}) {
   const now = useNow(60_000)
   const [filter, setFilter] = useState("all")
   const [selected, setSelected] = useState<string>()
@@ -467,6 +532,7 @@ function MessagesTab({ overview, onChanged }: { overview: NumbersOverview; onCha
             now={now}
             blocked={current.blocked || overview.blocked.includes(current.peer)}
             paused={overview.paused}
+            voice={voice}
             onChanged={refresh}
           />
         ) : (
@@ -492,60 +558,75 @@ function MessagesTab({ overview, onChanged }: { overview: NumbersOverview; onCha
   )
 }
 
-function CallsTab({ lines }: { lines: readonly NumbersLine[] }) {
-  const now = useNow(60_000)
-  const q = useQuery("numbers:calls", () => numbersCalls({ limit: 100 }), 60_000)
+function CallsTab({
+  lines,
+  calls,
+  onChanged,
+}: {
+  lines: readonly NumbersLine[]
+  calls: CallsOverview
+  onChanged: () => void
+}) {
   const settings = useSettings()
   const [error, setError] = useState<string>()
-  const calls: CallEntry[] = (q.data?.items ?? []).map((c) => ({
-    id: c.id,
-    name: c.name ?? c.peer,
-    number: c.peer,
-    direction: callDirection(c),
-    time: when(c.at, now),
-    dateTime: new Date(c.at * 1000).toISOString(),
-    durationSeconds: c.duration,
-    line: lineTag(lines.find((l) => l.id === c.line)),
-  }))
-  const spam = settings.value("numbers.blockSpam") === "true"
+  const voice = voiceLines(calls.routes)
+  const put = (key: string, v: string) => {
+    setError(undefined)
+    settings.put(key, v).catch((e: unknown) => setError(errText(e)))
+  }
+  const on = (key: string) => settings.value(key) === "true"
   return (
     <div className="grid max-w-220 min-w-0 content-start gap-5 px-5.5 pt-4 pb-8">
       <div className="grid min-w-0 gap-1.5">
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
-          <CallList
-            {...kitProps.callList}
+          <CallHistory
             label={t("inbox.calls.history.label")}
-            calls={calls}
+            lines={lines}
+            voice={voice}
+            outgoing={settings.value("calls.outgoingLine")}
+            callBack
             showAvatars={false}
             noteVariant="line"
-            state={q.loading && !q.data ? "loading" : q.error && !q.data ? "error" : undefined}
-            error={q.error ? errText(q.error) : undefined}
-            onRetry={q.reload}
             emptyTitle={t("numbersp.calls.empty.title")}
             emptyDescription={t("numbersp.calls.empty.description")}
+            onChanged={onChanged}
           />
         </div>
-        <p className="ps-1 text-xs text-muted-foreground">{t("numbersp.calls.history.description")}</p>
+        <p className="ps-1 text-xs text-muted-foreground">
+          {voice.length > 0 ? t("numbersp.calls.history.description") : noVoiceReason()}
+        </p>
       </div>
       {error && <Callout tone="danger" icon={warnIcon} title={error} />}
       <SettingsGroup title={t("inbox.calls.settings.title")}>
-        <SettingsRow label={t("inbox.calls.settings.answer.label")} description={voiceReason()}>
-          <Switch aria-label={t("inbox.calls.settings.answer.label")} checked={false} disabled />
+        <SettingsRow label={t("inbox.calls.settings.answer.label")} description={laterReason()}>
+          <Switch
+            aria-label={t("inbox.calls.settings.answer.label")}
+            checked={answerOn(settings.value("calls.agentsAnswer") ?? "")}
+            onCheckedChange={(v) => put("calls.agentsAnswer", answerFromSwitch(v))}
+          />
         </SettingsRow>
-        <SettingsRow label={t("inbox.calls.settings.voicemail.label")} description={voiceReason()}>
-          <Switch aria-label={t("inbox.calls.settings.voicemail.label")} checked={false} disabled />
+        <SettingsRow label={t("inbox.calls.settings.voicemail.label")} description={t("callsp.voicemail.description")}>
+          <Switch
+            aria-label={t("inbox.calls.settings.voicemail.label")}
+            checked={on("calls.voicemail")}
+            onCheckedChange={(v) => put("calls.voicemail", String(v))}
+          />
         </SettingsRow>
-        <SettingsRow label={t("inbox.calls.settings.record.label")} description={voiceReason()}>
-          <Switch aria-label={t("inbox.calls.settings.record.label")} checked={false} disabled />
+        <SettingsRow
+          label={t("inbox.calls.settings.record.label")}
+          description={t("inbox.calls.settings.record.description")}
+        >
+          <Switch
+            aria-label={t("inbox.calls.settings.record.label")}
+            checked={on("calls.record")}
+            onCheckedChange={(v) => put("calls.record", String(v))}
+          />
         </SettingsRow>
         <SettingsRow label={t("inbox.calls.settings.spam")} description={t("numbersp.spam.description")}>
           <Switch
             aria-label={t("inbox.calls.settings.spam")}
-            checked={spam}
-            onCheckedChange={(v) => {
-              setError(undefined)
-              settings.put("numbers.blockSpam", String(v)).catch((e: unknown) => setError(errText(e)))
-            }}
+            checked={on("numbers.blockSpam")}
+            onCheckedChange={(v) => put("numbers.blockSpam", String(v))}
           />
         </SettingsRow>
       </SettingsGroup>
@@ -559,7 +640,7 @@ function AccountEditor({
   onClose,
   onSaved,
 }: {
-  account: NumbersAccount | null
+  account: ProviderAccount | null
   provider: Provider
   onClose: () => void
   onSaved: () => void
@@ -599,7 +680,7 @@ function AccountEditor({
       .catch((e: unknown) => setError(errText(e)))
       .finally(() => setBusy(false))
   }
-  const providerName = t(`numbersp.provider.${f.provider}`)
+  const serviceName = t(`numbersp.provider.${f.provider}`)
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -607,7 +688,7 @@ function AccountEditor({
         title={
           account
             ? t("numbersp.account.edit.title", { name: account.name })
-            : t("numbersp.account.connect.title", { provider: providerName })
+            : t("numbersp.account.connect.title", { provider: serviceName })
         }
       >
         <form
@@ -705,7 +786,7 @@ function ReleaseDialog({
   const [typed, setTyped] = useState("")
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const provider = t(`numbersp.provider.${line.provider}`)
+  const provider = providerName(line.provider)
   const matches = releaseMatches(typed, line.number)
   const submit = () => {
     if (!matches) {
@@ -812,19 +893,50 @@ function UsageDialog({
   )
 }
 
-function LineSettingsPanel({ lines, onChanged }: { lines: readonly NumbersLine[]; onChanged: () => void }) {
-  const [picked, setPicked] = useState(lines[0]?.id ?? "")
+function forwardLabels() {
+  return {
+    panel: t("callsp.forward.panel"),
+    agent: t("callsp.forward.agent"),
+    number: (number: string) => t("callsp.forward.number", { number }),
+  }
+}
+
+interface RouteDraft {
+  id: string
+  forwarding: boolean
+  forwardTo: string
+  voicemail: boolean
+}
+
+const routingId = "numbers-line-routing"
+
+function LineSettingsPanel({
+  lines,
+  picked,
+  onPick,
+  calls,
+  onChanged,
+}: {
+  lines: readonly NumbersLine[]
+  picked: string
+  onPick: (id: string) => void
+  calls: CallsOverview
+  onChanged: () => void
+}) {
   const [label, setLabel] = useState<{ id: string; value: string }>()
+  const [route, setRoute] = useState<RouteDraft>()
   const [error, setError] = useState<string>()
   const line = lines.find((l) => l.id === picked) ?? lines[0]
   if (!line) return null
+  const stored = calls.routes.find((r) => r.line === line.id)
+  const draftRoute = route?.id === line.id ? route : undefined
   const draftLabel = label?.id === line.id ? label.value : line.label
   const problem = labelProblem(draftLabel)
   const value: LineSettingsValue = {
     label: draftLabel,
-    forwarding: false,
-    forwardTo: "",
-    voicemail: false,
+    forwarding: draftRoute?.forwarding ?? stored?.forwarding ?? false,
+    forwardTo: draftRoute?.forwardTo ?? stored?.forwardTo ?? "panel",
+    voicemail: draftRoute?.voicemail ?? stored?.voicemail ?? true,
     sms: line.sms,
   }
   const save = (patch: { label?: string; sms?: boolean }) => {
@@ -844,14 +956,34 @@ function LineSettingsPanel({ lines, onChanged }: { lines: readonly NumbersLine[]
       })
       .catch((e: unknown) => setError(errText(e)))
   }
+  const saveRoute = (next: RouteDraft) => {
+    setError(undefined)
+    setRoute(next)
+    callsRoutesSet(
+      { id: next.id },
+      { forwarding: next.forwarding, forwardTo: next.forwardTo || "panel", voicemail: next.voicemail },
+    )
+      .then(onChanged)
+      .catch((e: unknown) => {
+        setRoute(undefined)
+        setError(errText(e))
+      })
+  }
   const onChange = (v: LineSettingsValue) => {
     if (v.label !== draftLabel) setLabel({ id: line.id, value: v.label })
     if (v.sms !== line.sms) save({ sms: v.sms })
+    if (v.forwarding !== value.forwarding || v.forwardTo !== value.forwardTo || v.voicemail !== value.voicemail)
+      saveRoute({ id: line.id, forwarding: v.forwarding, forwardTo: v.forwardTo, voicemail: v.voicemail })
   }
   return (
     <LineSettings
       {...kitProps.lineSettings}
-      labels={{ ...kitProps.lineSettings.labels, noVoice: voiceReason() }}
+      id={routingId}
+      labels={{
+        ...kitProps.lineSettings.labels,
+        noVoice: t("callsp.line.noVoice"),
+        voicemailDescription: t("callsp.voicemail.description"),
+      }}
       title={t("inbox.calls.lineSettings.title", { label: line.label || line.number })}
       action={
         lines.length > 1 && (
@@ -860,7 +992,7 @@ function LineSettingsPanel({ lines, onChanged }: { lines: readonly NumbersLine[]
             value={line.id}
             options={lines.map((l) => ({ value: l.id, label: `${l.label || l.number} · ${l.number}` }))}
             onValueChange={(id) => {
-              setPicked(id)
+              onPick(id)
               setError(undefined)
             }}
           />
@@ -869,8 +1001,8 @@ function LineSettingsPanel({ lines, onChanged }: { lines: readonly NumbersLine[]
       number={line.number}
       value={value}
       onChange={onChange}
-      forwardOptions={noOptions}
-      voiceAvailable={false}
+      forwardOptions={forwardOptions(calls.users, value.forwardTo, forwardLabels())}
+      voiceAvailable={stored?.voice ?? false}
       smsAvailable={line.caps.includes("sms")}
       labelMaxLength={60}
       labelError={problem ? t(`inbox.calls.lineSettings.${problem}`) : undefined}
@@ -891,7 +1023,6 @@ function LineSettingsPanel({ lines, onChanged }: { lines: readonly NumbersLine[]
   )
 }
 
-const noOptions: readonly string[] = []
 const noLine = "none"
 
 function AgentsGroup({ overview }: { overview: NumbersOverview }) {
@@ -907,6 +1038,8 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
     "codes",
   )
   const send = policyValue<SendPolicy>(settings.value("numbers.agentsSendSms"), ["never", "ask", "replies"], "ask")
+  const answer = policyValue<AnswerPolicy>(settings.value("calls.agentsAnswer"), ["never", "unknown", "all"], "never")
+  const place = policyValue<PlacePolicy>(settings.value("calls.agentsCall"), ["never", "ask", "contacts"], "never")
   return (
     <SettingsGroup title={t("inbox.calls.agents.title")}>
       {error && <Callout tone="danger" icon={warnIcon} title={error} />}
@@ -934,27 +1067,28 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
           onValueChange={(v) => put("numbers.agentsSendSms", v)}
         />
       </SettingsRow>
-      <SettingsRow label={t("inbox.calls.agents.answer.label")} description={voiceReason()}>
+      <SettingsRow label={t("inbox.calls.agents.answer.label")} description={laterReason()}>
         <SettingsSelect
           label={t("inbox.calls.agents.answer.aria")}
-          value="never"
-          disabled
+          value={answer}
           options={[
             { value: "never", label: t("inbox.calls.agents.answer.never") },
             { value: "unknown", label: t("inbox.calls.agents.answer.unknown") },
             { value: "all", label: t("inbox.calls.agents.answer.all") },
           ]}
+          onValueChange={(v) => put("calls.agentsAnswer", v)}
         />
       </SettingsRow>
-      <SettingsRow label={t("inbox.calls.agents.place.label")} description={voiceReason()}>
+      <SettingsRow label={t("inbox.calls.agents.place.label")} description={laterReason()}>
         <SettingsSelect
           label={t("inbox.calls.agents.place.aria")}
-          value="never"
-          disabled
+          value={place}
           options={[
             { value: "never", label: t("inbox.calls.agents.place.never") },
             { value: "ask", label: t("inbox.calls.agents.place.ask") },
+            ...(place === "contacts" ? [{ value: "contacts", label: t("inbox.contacts.screening.place.saved") }] : []),
           ]}
+          onValueChange={(v) => put("calls.agentsCall", v)}
         />
       </SettingsRow>
       <SettingsRow
@@ -1077,20 +1211,492 @@ function SpendingGroup({
   )
 }
 
+function TrunkEditor({
+  trunk,
+  lines,
+  voice,
+  onClose,
+  onSaved,
+}: {
+  trunk: SipTrunk | null
+  lines: readonly NumbersLine[]
+  voice: readonly string[]
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [f, setF] = useState<TrunkForm>(() =>
+    trunk ? trunkForm(trunk) : emptyTrunk(t("inbox.calls.services.sip.name")),
+  )
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const editing = trunk !== null
+  const attachable = lines.filter((l) => l.provider !== "sip" && !voice.includes(l.id))
+  const set = (k: keyof TrunkForm) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const submit = () => {
+    const problem = trunkProblem(f, editing)
+    if (problem) {
+      setError(t(`callsp.trunk.problem.${problem}`))
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    const body = trunkInput(f, editing)
+    ;(trunk ? callsTrunksUpdate({ id: trunk.id }, body) : callsTrunksCreate(body))
+      .then(() => {
+        onSaved()
+        onClose()
+      })
+      .catch((e: unknown) => setError(errText(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={trunk ? t("numbersp.account.edit.title", { name: trunk.name }) : t("callsp.trunk.title")}
+      >
+        <form
+          className="grid gap-3"
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <Field label={t("numbersp.account.field.name")}>
+            <Input maxLength={100} dir="auto" value={f.name} onChange={set("name")} />
+          </Field>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem_7rem] gap-2">
+            <Field label={t("callsp.trunk.field.host")}>
+              <Input maxLength={253} dir="ltr" className="font-mono" value={f.host} onChange={set("host")} />
+            </Field>
+            <Field label={t("callsp.trunk.field.port")}>
+              <Input
+                inputMode="numeric"
+                maxLength={5}
+                dir="ltr"
+                className="tabular-nums"
+                placeholder={t("callsp.trunk.field.portAuto")}
+                value={f.port}
+                onChange={set("port")}
+              />
+            </Field>
+            <Field label={t("callsp.trunk.field.transport")}>
+              <Select
+                value={f.transport}
+                onValueChange={(v) => setF((x) => ({ ...x, transport: v as TrunkForm["transport"] }))}
+              >
+                <SelectTrigger aria-label={t("callsp.trunk.field.transport")} />
+                <SelectContent>
+                  {transports.map((tr) => (
+                    <SelectItem key={tr} value={tr}>
+                      {tr.toUpperCase()}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <Field label={t("callsp.trunk.field.domain")} description={t("callsp.trunk.field.domainHint")}>
+            <Input maxLength={253} dir="ltr" className="font-mono" value={f.domain} onChange={set("domain")} />
+          </Field>
+          <Field label={t("callsp.trunk.field.username")}>
+            <Input maxLength={128} dir="ltr" className="font-mono" value={f.username} onChange={set("username")} />
+          </Field>
+          <Field label={t("callsp.trunk.field.authUser")} description={t("callsp.trunk.field.authUserHint")}>
+            <Input maxLength={128} dir="ltr" className="font-mono" value={f.authUser} onChange={set("authUser")} />
+          </Field>
+          <Field
+            label={t("callsp.trunk.field.password")}
+            description={trunk?.hasPassword ? t("numbersp.account.field.secret.keep") : undefined}
+          >
+            <Input
+              type="password"
+              maxLength={256}
+              autoComplete="new-password"
+              value={f.password}
+              onChange={set("password")}
+            />
+          </Field>
+          {!editing && (
+            <Field label={t("callsp.trunk.field.line")} description={t("callsp.trunk.field.lineHint")}>
+              <Select value={f.line} onValueChange={(line) => setF((x) => ({ ...x, line }))}>
+                <SelectTrigger aria-label={t("callsp.trunk.field.line")} />
+                <SelectContent>
+                  <SelectItem value={newLine}>{t("callsp.trunk.field.lineNew")}</SelectItem>
+                  {attachable.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.label || l.number} · {l.number}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {!editing && f.line === newLine && (
+            <Field label={t("callsp.trunk.field.number")} description={t("callsp.trunk.field.numberHint")}>
+              <Input
+                type="tel"
+                maxLength={32}
+                dir="ltr"
+                className="font-mono tabular-nums"
+                value={f.number}
+                onChange={set("number")}
+              />
+            </Field>
+          )}
+          {error && <Callout tone="danger" icon={warnIcon} title={error} />}
+          <div className="flex justify-end gap-2">
+            <Button type="button" onClick={onClose}>
+              {t("common.action.cancel")}
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {t("common.action.save")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function trunkState(tr: SipTrunk | undefined): { text: string; tone: "ok" | "warn" | "danger" | undefined } {
+  if (!tr) return { text: t("callsp.trunk.state.off"), tone: undefined }
+  switch (tr.state) {
+    case "registered":
+      return { text: t("callsp.trunk.state.registered"), tone: "ok" }
+    case "registering":
+      return { text: t("callsp.trunk.state.registering"), tone: "warn" }
+    case "failed":
+      if (tr.error === "auth") return { text: t("callsp.trunk.error.auth"), tone: "danger" }
+      if (tr.error === "connect") return { text: t("callsp.trunk.error.connect"), tone: "danger" }
+      return { text: t("callsp.trunk.error.provider"), tone: "danger" }
+  }
+  return { text: t("callsp.trunk.state.off"), tone: undefined }
+}
+
+function SipAccountCard({
+  account,
+  trunk,
+  now,
+  onEdit,
+  onRemove,
+}: {
+  account: NumbersAccount
+  trunk: SipTrunk | undefined
+  now: number
+  onEdit: () => void
+  onRemove: () => void
+}) {
+  const st = trunkState(trunk)
+  return (
+    <div className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <IconTile icon={plugIcon} tone={st.tone === "danger" ? "warn" : "ok"} />
+        <span className="grid min-w-0 flex-1 leading-snug">
+          <span dir="auto" className="min-w-0 truncate text-sm font-medium">
+            {account.name}
+          </span>
+          <span className="min-w-0 truncate text-label text-muted-foreground">
+            {providerName("sip")}
+            {trunk ? ` · ${trunk.username}@${trunk.domain || trunk.host}` : ""}
+            {trunk?.registeredAt ? ` · ${t("callsp.trunk.since", { when: when(trunk.registeredAt, now) })}` : ""}
+          </span>
+        </span>
+        <Tag tone={st.tone}>
+          <StatusDot status={st.tone === "ok" ? "ok" : st.tone === "danger" ? "error" : "off"} label={null} />
+          {st.text}
+        </Tag>
+        <MoreMenu label={t("common.action.more")}>
+          <DropdownMenuItem disabled={!trunk} onSelect={onEdit}>
+            {t("numbersp.account.menu.edit")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem tone="danger" onSelect={onRemove}>
+            {t("numbersp.account.remove.action")}
+          </DropdownMenuItem>
+        </MoreMenu>
+      </div>
+    </div>
+  )
+}
+
+const autoLine = "auto"
+
+function SipServerGroup({
+  calls,
+  lines,
+  onChanged,
+}: {
+  calls: CallsOverview
+  lines: readonly NumbersLine[]
+  onChanged: () => void
+}) {
+  const settings = useSettings()
+  const [error, setError] = useState<string>()
+  const [net, setNet] = useState<{ listen: string; rtp: string; address: string }>()
+  const put = (key: string, v: string) => {
+    setError(undefined)
+    return settings.put(key, v).catch((e: unknown) => setError(errText(e)))
+  }
+  const ep = calls.endpoint
+  const phones = registered(calls.users)
+  const voice = voiceLines(calls.routes)
+  const outgoing = settings.value("calls.outgoingLine") ?? ""
+  const stored = {
+    listen: settings.value("calls.sipListen") ?? "",
+    rtp: settings.value("calls.rtpPorts") ?? "",
+    address: settings.value("calls.publicAddress") ?? "",
+  }
+  const draft = net ?? stored
+  const bad = listenProblem(draft.listen) || portsProblem(draft.rtp) || addressProblem(draft.address)
+  const dirty =
+    net !== undefined && (net.listen !== stored.listen || net.rtp !== stored.rtp || net.address !== stored.address)
+  const saveNet = () => {
+    if (bad) {
+      setError(t("callsp.sip.network.invalid"))
+      return
+    }
+    setError(undefined)
+    Promise.all([
+      settings.put("calls.sipListen", draft.listen.trim()),
+      settings.put("calls.rtpPorts", draft.rtp.trim()),
+      settings.put("calls.publicAddress", draft.address.trim()),
+    ])
+      .then(() => {
+        setNet(undefined)
+        onChanged()
+      })
+      .catch((e: unknown) => setError(errText(e)))
+  }
+  const edit = (k: "listen" | "rtp" | "address") => (e: { target: { value: string } }) =>
+    setNet({ ...draft, [k]: e.target.value })
+  return (
+    <SettingsGroup title={t("inbox.calls.sip.title")}>
+      {error && <Callout tone="danger" icon={warnIcon} title={error} />}
+      <SettingsRow
+        label={t("inbox.calls.sip.endpoint.label")}
+        description={
+          ep.listening
+            ? `${t("inbox.calls.sip.endpoint.description")} · ${ep.listen}`
+            : ep.listen
+              ? t("callsp.sip.noUsers")
+              : t("callsp.sip.noListen")
+        }
+      >
+        {ep.listening ? (
+          <Tag tone="ok">
+            <StatusDot status="ok" label={null} />
+            {t("inbox.calls.sip.running")}
+          </Tag>
+        ) : (
+          <Tag>
+            <StatusDot status="off" label={null} />
+            {t("callsp.sip.off")}
+          </Tag>
+        )}
+      </SettingsRow>
+      <SettingsRow label={t("inbox.calls.sip.registered")}>
+        <span dir="auto" className="min-w-0 truncate text-sm text-muted-foreground" title={phones.join(", ")}>
+          {phones.length > 0 ? phones.join(", ") : t("callsp.sip.nobody")}
+        </span>
+      </SettingsRow>
+      <SettingsRow label={t("inbox.calls.sip.codecs")}>
+        <code dir="ltr" className="min-w-0 truncate font-mono text-xs">
+          {ep.codecs.join(", ")}
+        </code>
+      </SettingsRow>
+      <SettingsRow
+        label={t("inbox.calls.sip.encryption.label")}
+        description={t("inbox.calls.sip.encryption.description")}
+      >
+        <Switch
+          aria-label={t("inbox.calls.sip.encryption.aria")}
+          checked={settings.value("calls.encryption") === "true"}
+          onCheckedChange={(v) => void put("calls.encryption", String(v)).then(onChanged)}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("callsp.outgoing.label")} description={t("callsp.outgoing.description")}>
+        <SettingsSelect
+          label={t("callsp.outgoing.label")}
+          value={voice.includes(outgoing) ? outgoing : autoLine}
+          disabled={voice.length === 0}
+          options={[
+            { value: autoLine, label: t("callsp.outgoing.auto") },
+            ...lines
+              .filter((l) => voice.includes(l.id))
+              .map((l) => ({ value: l.id, label: `${l.label || l.number} · ${l.number}` })),
+          ]}
+          onValueChange={(v) => void put("calls.outgoingLine", v === autoLine ? "" : v)}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("callsp.sip.network.listen")} description={t("callsp.sip.network.listenHint")}>
+        <Input
+          aria-label={t("callsp.sip.network.listen")}
+          aria-invalid={listenProblem(draft.listen) || undefined}
+          dir="ltr"
+          maxLength={64}
+          className="w-40 font-mono"
+          value={draft.listen}
+          onChange={edit("listen")}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("callsp.sip.network.rtp")} description={t("callsp.sip.network.rtpHint")}>
+        <Input
+          aria-label={t("callsp.sip.network.rtp")}
+          aria-invalid={portsProblem(draft.rtp) || undefined}
+          dir="ltr"
+          maxLength={11}
+          className="w-40 font-mono tabular-nums"
+          value={draft.rtp}
+          onChange={edit("rtp")}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("callsp.sip.network.address")} description={t("callsp.sip.network.addressHint")}>
+        <Input
+          aria-label={t("callsp.sip.network.address")}
+          aria-invalid={addressProblem(draft.address) || undefined}
+          dir="ltr"
+          maxLength={253}
+          className="w-40 font-mono"
+          value={draft.address}
+          onChange={edit("address")}
+        />
+        <Button size="sm" variant="primary" disabled={!dirty} onClick={saveNet}>
+          {t("common.action.save")}
+        </Button>
+      </SettingsRow>
+    </SettingsGroup>
+  )
+}
+
+function PhoneLogins({ calls, onChanged }: { calls: CallsOverview; onChanged: () => void }) {
+  const [name, setName] = useState("")
+  const [created, setCreated] = useState<NewSipUser>()
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const add = () => {
+    const problem = userProblem(name, calls.users)
+    if (problem) {
+      setError(t(`callsp.users.problem.${problem}`))
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    callsUsersCreate({ name: name.trim().toLowerCase() })
+      .then((u) => {
+        setCreated(u)
+        setName("")
+        onChanged()
+      })
+      .catch((e: unknown) => setError(errText(e)))
+      .finally(() => setBusy(false))
+  }
+  const remove = (user: string) => {
+    if (!window.confirm(t("callsp.users.removeConfirm", { name: user }))) return
+    setError(undefined)
+    callsUsersDelete({ id: user })
+      .then(() => {
+        if (created?.name === user) setCreated(undefined)
+        onChanged()
+      })
+      .catch((e: unknown) => setError(errText(e)))
+  }
+  return (
+    <SettingsGroup title={t("callsp.users.title")}>
+      {created && (
+        <Callout
+          tone="success"
+          icon={keyIcon}
+          title={t("callsp.users.created", { name: created.name })}
+          actions={
+            <Button size="sm" onClick={() => setCreated(undefined)}>
+              {t("callsp.dock.dismiss")}
+            </Button>
+          }
+        >
+          <div className="grid min-w-0 gap-2">
+            <span>{t("callsp.users.once")}</span>
+            <CopyField
+              {...kitProps.copyField}
+              label={t("callsp.users.password")}
+              value={created.password}
+              masked
+              onCopy={(v) => void navigator.clipboard.writeText(v)}
+            />
+          </div>
+        </Callout>
+      )}
+      {calls.users.map((u) => (
+        <SettingsRow
+          key={u.name}
+          label={<bdi>{u.name}</bdi>}
+          description={
+            u.contacts.length > 0 ? t("callsp.users.online", { count: u.contacts.length }) : t("callsp.users.offline")
+          }
+        >
+          <Button size="sm" variant="ghost" onClick={() => remove(u.name)}>
+            {t("callsp.users.remove")}
+          </Button>
+        </SettingsRow>
+      ))}
+      <SettingsRow label={t("callsp.users.add")} description={error ?? t("callsp.users.addHint")}>
+        <form
+          className="flex min-w-0 items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            add()
+          }}
+        >
+          <Input
+            aria-label={t("callsp.users.name")}
+            aria-invalid={error ? true : undefined}
+            dir="ltr"
+            maxLength={32}
+            className="w-40 font-mono"
+            placeholder={t("callsp.users.placeholder")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button type="submit" size="sm" variant="primary" disabled={busy || !name.trim()}>
+            <Plus aria-hidden />
+            {t("callsp.users.addAction")}
+          </Button>
+        </form>
+      </SettingsRow>
+    </SettingsGroup>
+  )
+}
+
+function callsDetail(l: NumbersLine, calls: CallsOverview): string {
+  const route = calls.routes.find((r) => r.line === l.id)
+  const opts: ForwardOption[] = forwardOptions(calls.users, route?.forwardTo ?? "", forwardLabels())
+  const sum = routeSummary(route, l.caps.includes("voice"), opts)
+  if (sum.kind === "none") return t("numbersp.line.none")
+  if (sum.kind === "noAccount") return t("callsp.line.noAccount")
+  if (sum.kind === "panel") return sum.voicemail ? t("callsp.line.panelVoicemail") : t("callsp.line.panel")
+  return sum.voicemail ? t("callsp.line.forwardVoicemail", { to: sum.to }) : t("callsp.line.forward", { to: sum.to })
+}
+
 function LinesTab({
   overview,
+  calls,
   usage,
   onChanged,
 }: {
   overview: NumbersOverview
+  calls: CallsOverview
   usage: NumbersUsage | undefined
   onChanged: () => void
 }) {
   const now = useNow(60_000)
-  const [editing, setEditing] = useState<{ account: NumbersAccount | null; provider: Provider }>()
+  const [editing, setEditing] = useState<{ account: ProviderAccount | null; provider: Provider }>()
+  const [sipEditing, setSipEditing] = useState<{ trunk: SipTrunk | null }>()
   const [releasing, setReleasing] = useState<NumbersLine>()
   const [showUsage, setShowUsage] = useState<NumbersLine>()
+  const [picked, setPicked] = useState(overview.lines[0]?.id ?? "")
   const [error, setError] = useState<string>()
+  const voice = voiceLines(calls.routes)
   const run = (p: Promise<unknown>) => {
     setError(undefined)
     p.then(onChanged).catch((e: unknown) => setError(errText(e)))
@@ -1101,6 +1707,13 @@ function LinesTab({
     if (!l.sms) return t("numbersp.line.sms.off")
     if (overview.paused) return t("numbersp.line.sms.paused")
     return t("numbersp.line.sms.on")
+  }
+  const openRouting = (id: string) => {
+    setPicked(id)
+    document.getElementById(routingId)?.scrollIntoView({ block: "start" })
+  }
+  const removeSip = (a: NumbersAccount) => {
+    if (window.confirm(t("callsp.trunk.removeConfirm", { name: a.name }))) run(callsTrunksDelete({ id: a.id }))
   }
   const base = hookBase(overview.hookOrigin, window.location.origin)
   return (
@@ -1124,25 +1737,23 @@ function LinesTab({
                 key={l.id}
                 number={l.number}
                 label={l.label || l.number}
-                provider={accountOf(l.account)?.name ?? t(`numbersp.provider.${l.provider}`)}
-                kind={l.caps.includes("voice") ? "voice" : "sms"}
+                provider={accountOf(l.account)?.name ?? providerName(l.provider)}
+                kind={l.caps.includes("voice") || voice.includes(l.id) ? "voice" : "sms"}
                 accent={l.accent}
                 capabilities={l.caps.map((c) =>
                   c === "sms" ? t("inbox.calls.line.capability.sms") : t("inbox.calls.line.capability.voice"),
                 )}
                 cost={lineUsage(usage, l.id, locale).cost}
                 details={[
-                  {
-                    label: t("inbox.calls.line.calls"),
-                    value: l.caps.includes("voice") ? voiceReason() : t("numbersp.line.none"),
-                  },
+                  { label: t("inbox.calls.line.calls"), value: callsDetail(l, calls) },
                   { label: t("inbox.calls.line.sms"), value: smsState(l) },
                 ]}
                 enabled={l.enabled}
                 onEnabledChange={(enabled) =>
                   run(numbersLinesUpdate({ id: l.id }, { label: l.label, accent: l.accent, enabled }))
                 }
-                onRelease={() => setReleasing(l)}
+                onRouting={() => openRouting(l.id)}
+                onRelease={l.provider === "sip" ? undefined : () => setReleasing(l)}
                 menuItems={
                   <DropdownMenuItem onSelect={() => setShowUsage(l)}>{t("inbox.calls.line.usage")}</DropdownMenuItem>
                 }
@@ -1151,63 +1762,84 @@ function LinesTab({
           </div>
         )}
       </section>
-      <LineSettingsPanel lines={overview.lines} onChanged={onChanged} />
+      <LineSettingsPanel
+        lines={overview.lines}
+        picked={picked}
+        onPick={setPicked}
+        calls={calls}
+        onChanged={onChanged}
+      />
       {overview.accounts.length > 0 && (
         <section className="grid min-w-0 gap-2">
           <h2 className="min-w-0 truncate ps-1 text-label font-semibold text-muted-foreground">
             {t("numbersp.accounts.title")}
           </h2>
-          {overview.accounts.map((a) => (
-            <div key={a.id} className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <IconTile icon={cloudIcon} tone={a.error ? "warn" : "primary"} />
-                <span className="grid min-w-0 flex-1 leading-snug">
-                  <span dir="auto" className="min-w-0 truncate text-sm font-medium">
-                    {a.name}
+          {overview.accounts.map((a) => {
+            if (!isProviderAccount(a)) {
+              const trunk = calls.trunks.find((tr) => tr.id === a.id)
+              return (
+                <SipAccountCard
+                  key={a.id}
+                  account={a}
+                  trunk={trunk}
+                  now={now}
+                  onEdit={() => trunk && setSipEditing({ trunk })}
+                  onRemove={() => removeSip(a)}
+                />
+              )
+            }
+            return (
+              <div key={a.id} className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <IconTile icon={cloudIcon} tone={a.error ? "warn" : "primary"} />
+                  <span className="grid min-w-0 flex-1 leading-snug">
+                    <span dir="auto" className="min-w-0 truncate text-sm font-medium">
+                      {a.name}
+                    </span>
+                    <span className="min-w-0 truncate text-label text-muted-foreground">
+                      {providerName(a.provider)}
+                      {a.checkedAt ? ` · ${t("numbersp.account.checked", { when: when(a.checkedAt, now) })}` : ""}
+                    </span>
                   </span>
-                  <span className="min-w-0 truncate text-label text-muted-foreground">
-                    {t(`numbersp.provider.${a.provider}`)}
-                    {a.checkedAt ? ` · ${t("numbersp.account.checked", { when: when(a.checkedAt, now) })}` : ""}
-                  </span>
-                </span>
-                {a.error && (
-                  <Tag tone="danger">
-                    <TriangleExclamationPoint aria-hidden />
-                    {t(`numbersp.account.error.${a.error}`)}
-                  </Tag>
-                )}
-                <MoreMenu label={t("common.action.more")}>
-                  <DropdownMenuItem onSelect={() => setEditing({ account: a, provider: a.provider })}>
-                    {t("numbersp.account.menu.edit")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => run(numbersAccountsRefresh({ id: a.id }))}>
-                    {t("numbersp.account.menu.refresh")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    tone="danger"
-                    onSelect={() => {
-                      if (window.confirm(t("numbersp.account.remove.confirm", { name: a.name })))
-                        run(numbersAccountsDelete({ id: a.id }))
-                    }}
-                  >
-                    {t("numbersp.account.remove.action")}
-                  </DropdownMenuItem>
-                </MoreMenu>
+                  {a.error && (
+                    <Tag tone="danger">
+                      <TriangleExclamationPoint aria-hidden />
+                      {t(`numbersp.account.error.${a.error}`)}
+                    </Tag>
+                  )}
+                  <MoreMenu label={t("common.action.more")}>
+                    <DropdownMenuItem onSelect={() => setEditing({ account: a, provider: a.provider })}>
+                      {t("numbersp.account.menu.edit")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => run(numbersAccountsRefresh({ id: a.id }))}>
+                      {t("numbersp.account.menu.refresh")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      tone="danger"
+                      onSelect={() => {
+                        if (window.confirm(t("numbersp.account.remove.confirm", { name: a.name })))
+                          run(numbersAccountsDelete({ id: a.id }))
+                      }}
+                    >
+                      {t("numbersp.account.remove.action")}
+                    </DropdownMenuItem>
+                  </MoreMenu>
+                </div>
+                <CopyField
+                  {...kitProps.copyField}
+                  label={t("numbersp.account.hook.label")}
+                  value={hookURL(base, a.hookPath)}
+                  onCopy={(v) => void navigator.clipboard.writeText(v)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("numbersp.account.hook.description")}
+                  {a.signsUrl && !overview.hookOrigin ? ` ${t("numbersp.account.hook.signsUrl")}` : ""}
+                  {a.polls ? ` ${t("numbersp.account.hook.polls")}` : ""}
+                </p>
               </div>
-              <CopyField
-                {...kitProps.copyField}
-                label={t("numbersp.account.hook.label")}
-                value={hookURL(base, a.hookPath)}
-                onCopy={(v) => void navigator.clipboard.writeText(v)}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("numbersp.account.hook.description")}
-                {a.signsUrl && !overview.hookOrigin ? ` ${t("numbersp.account.hook.signsUrl")}` : ""}
-                {a.polls ? ` ${t("numbersp.account.hook.polls")}` : ""}
-              </p>
-            </div>
-          ))}
+            )
+          })}
         </section>
       )}
       <section className="grid min-w-0 gap-1.5">
@@ -1233,32 +1865,24 @@ function LinesTab({
           ))}
           <Button
             tilt={0.5}
-            disabled
-            title={voiceReason()}
+            onClick={() => setSipEditing({ trunk: null })}
             className="squircle flex min-w-0 justify-start gap-2.5 rounded-xl px-3 py-2.5 text-start whitespace-normal"
           >
             <IconTile icon={plugIcon} tone="ok" />
             <span className="grid min-w-0 flex-1 leading-snug">
               <span className="min-w-0 truncate text-sm font-medium">{t("inbox.calls.services.sip.name")}</span>
-              <span className="min-w-0 truncate text-label font-normal text-muted-foreground">{voiceReason()}</span>
+              <span
+                className="min-w-0 truncate text-label font-normal text-muted-foreground"
+                title={t("inbox.calls.services.sip.description")}
+              >
+                {t("inbox.calls.services.sip.description")}
+              </span>
             </span>
           </Button>
         </div>
       </section>
-      <SettingsGroup title={t("inbox.calls.sip.title")}>
-        <SettingsRow
-          label={t("inbox.calls.sip.endpoint.label")}
-          description={t("inbox.calls.sip.endpoint.description")}
-        >
-          <Tag>
-            <StatusDot status="off" label={null} />
-            {t("numbersp.sip.unavailable")}
-          </Tag>
-        </SettingsRow>
-        <SettingsRow label={t("inbox.calls.sip.encryption.label")} description={voiceReason()}>
-          <Switch aria-label={t("inbox.calls.sip.encryption.aria")} checked={false} disabled />
-        </SettingsRow>
-      </SettingsGroup>
+      <SipServerGroup calls={calls} lines={overview.lines} onChanged={onChanged} />
+      <PhoneLogins calls={calls} onChanged={onChanged} />
       <AgentsGroup overview={overview} />
       <SpendingGroup usage={usage} accounts={overview.accounts} onChanged={onChanged} />
       {editing && (
@@ -1267,6 +1891,16 @@ function LinesTab({
           account={editing.account}
           provider={editing.provider}
           onClose={() => setEditing(undefined)}
+          onSaved={onChanged}
+        />
+      )}
+      {sipEditing && (
+        <TrunkEditor
+          key={sipEditing.trunk?.id ?? "new"}
+          trunk={sipEditing.trunk}
+          lines={overview.lines}
+          voice={voice}
+          onClose={() => setSipEditing(undefined)}
           onSaved={onChanged}
         />
       )}
@@ -1302,9 +1936,13 @@ export default function Page() {
   const [tab, setTab] = useState<Tab>("sms")
   const ov = useQuery("numbers:overview", () => numbersOverview(), 60_000)
   const usage = useQuery("numbers:usage", () => numbersUsage(), 120_000)
+  const cq = useQuery("calls:overview", () => callsOverview(), 30_000)
+  const calls = cq.data ?? emptyCalls
+  const voice = voiceLines(calls.routes)
   const reload = () => {
     ov.reload()
     usage.reload()
+    cq.reload()
   }
   const tabs = useMemo(
     () => (
@@ -1322,11 +1960,11 @@ export default function Page() {
   else if (data)
     body =
       tab === "sms" ? (
-        <MessagesTab overview={data} onChanged={reload} />
+        <MessagesTab overview={data} voice={voice} onChanged={reload} />
       ) : tab === "calls" ? (
-        <CallsTab lines={data.lines} />
+        <CallsTab lines={data.lines} calls={calls} onChanged={reload} />
       ) : (
-        <LinesTab overview={data} usage={usage.data} onChanged={reload} />
+        <LinesTab overview={data} calls={calls} usage={usage.data} onChanged={reload} />
       )
   return (
     <PageShell

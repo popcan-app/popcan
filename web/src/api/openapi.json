@@ -1334,6 +1334,256 @@
         ],
         "type": "object"
       },
+      "CallMedia": {
+        "additionalProperties": false,
+        "properties": {
+          "heard": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "recording",
+              "voicemail"
+            ],
+            "type": "string"
+          },
+          "peaks": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "seconds": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "seconds",
+          "peaks",
+          "heard"
+        ],
+        "type": "object"
+      },
+      "CallPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CallRecord"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CallRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "enum": [
+              "blocked",
+              "spam"
+            ],
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "duration": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "handledBy": {
+            "enum": [
+              "panel",
+              "user",
+              "number",
+              "voicemail",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "media": {
+            "$ref": "#/components/schemas/CallMedia"
+          },
+          "name": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "provider",
+              "popcan"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ringing",
+              "answered",
+              "completed",
+              "missed",
+              "busy",
+              "failed",
+              "blocked",
+              "voicemail"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "peer",
+          "direction",
+          "status",
+          "duration",
+          "at",
+          "source",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "CallRoute": {
+        "additionalProperties": false,
+        "properties": {
+          "forwardTo": {
+            "type": "string"
+          },
+          "forwarding": {
+            "type": "boolean"
+          },
+          "line": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "boolean"
+          },
+          "voicemail": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "line",
+          "forwarding",
+          "forwardTo",
+          "voicemail",
+          "voice"
+        ],
+        "type": "object"
+      },
+      "CallRouteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "forwardTo": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "forwarding": {
+            "type": "boolean"
+          },
+          "voicemail": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "forwarding",
+          "forwardTo",
+          "voicemail"
+        ],
+        "type": "object"
+      },
+      "Calls-users-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CallsOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "$ref": "#/components/schemas/SipEndpoint"
+          },
+          "live": {
+            "items": {
+              "$ref": "#/components/schemas/LiveCall"
+            },
+            "type": "array"
+          },
+          "missed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/CallRoute"
+            },
+            "type": "array"
+          },
+          "trunks": {
+            "items": {
+              "$ref": "#/components/schemas/SipTrunk"
+            },
+            "type": "array"
+          },
+          "unheard": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/SipUser"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trunks",
+          "users",
+          "routes",
+          "endpoint",
+          "live",
+          "missed",
+          "unheard"
+        ],
+        "type": "object"
+      },
       "CeremonyOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -7598,6 +7848,64 @@
         ],
         "type": "object"
       },
+      "LiveCall": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ringing",
+              "connecting",
+              "active",
+              "held",
+              "ended"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line",
+          "peer",
+          "direction",
+          "status",
+          "started",
+          "mine"
+        ],
+        "type": "object"
+      },
       "Mail-accounts-folders-updateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8824,6 +9132,34 @@
         ],
         "type": "object"
       },
+      "NewSipUser": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/SipContact"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "name",
+          "contacts",
+          "created"
+        ],
+        "type": "object"
+      },
       "Numbers-blockRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8940,7 +9276,8 @@
               "twilio",
               "telnyx",
               "vonage",
-              "plivo"
+              "plivo",
+              "sip"
             ],
             "type": "string"
           },
@@ -9152,7 +9489,8 @@
               "twilio",
               "telnyx",
               "vonage",
-              "plivo"
+              "plivo",
+              "sip"
             ],
             "type": "string"
           },
@@ -10837,6 +11175,221 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SipContact": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "secure": {
+            "type": "boolean"
+          },
+          "transport": {
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "transport",
+          "secure",
+          "expires"
+        ],
+        "type": "object"
+      },
+      "SipEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "codecs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "listen": {
+            "type": "string"
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "secure": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listen",
+          "listening",
+          "secure",
+          "codecs"
+        ],
+        "type": "object"
+      },
+      "SipTrunk": {
+        "additionalProperties": false,
+        "properties": {
+          "authUser": {
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "auth",
+              "connect",
+              "provider"
+            ],
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "registeredAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "registering",
+              "registered",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "port",
+          "transport",
+          "username",
+          "hasPassword",
+          "state",
+          "created"
+        ],
+        "type": "object"
+      },
+      "SipTrunkInput": {
+        "additionalProperties": false,
+        "properties": {
+          "authUser": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "host": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "line": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "transport": {
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "username"
+        ],
+        "type": "object"
+      },
+      "SipUser": {
+        "additionalProperties": false,
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/SipContact"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "contacts",
+          "created"
         ],
         "type": "object"
       },
@@ -17134,6 +17687,538 @@
         "summary": "Open a device event in the device's calendar app on its main screen",
         "tags": [
           "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calls": {
+      "get": {
+        "operationId": "calls-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "enum": [
+                "all",
+                "missed",
+                "blocked",
+                "agent",
+                "voicemail"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "peer",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "Call history, newest first",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/overview": {
+      "get": {
+        "operationId": "calls-overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallsOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "SIP accounts, SIP phones, routing per line, calls in progress and counts",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/routes/{id}": {
+      "put": {
+        "operationId": "calls-routes-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRouteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRoute"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Set where calls to a line ring and whether voicemail answers",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/trunks": {
+      "post": {
+        "operationId": "calls-trunks-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SipTrunkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SipTrunk"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Add a SIP account, as a new line or as the voice of an existing line",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/trunks/{id}": {
+      "delete": {
+        "operationId": "calls-trunks-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Remove a SIP account and the line it created",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "put": {
+        "operationId": "calls-trunks-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SipTrunkInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SipTrunk"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Change a SIP account; an empty password keeps the stored one",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/users": {
+      "post": {
+        "operationId": "calls-users-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Calls-users-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSipUser"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Add a SIP phone login to the built-in endpoint; the password is shown once",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/users/{id}": {
+      "delete": {
+        "operationId": "calls-users-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Remove a SIP phone login",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/{id}": {
+      "delete": {
+        "operationId": "calls-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Delete a call and its audio",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/{id}/heard": {
+      "post": {
+        "operationId": "calls-heard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Mark a voicemail or recording as heard",
+        "tags": [
+          "Calls"
         ]
       }
     },

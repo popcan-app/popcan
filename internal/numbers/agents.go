@@ -213,6 +213,8 @@ func errName(err error) string {
 	return "other"
 }
 
+func (s *Service) ContactNames(ctx context.Context) map[string]string { return s.contactNames(ctx) }
+
 func (s *Service) contactNames(ctx context.Context) map[string]string {
 	rows, err := s.st.Q.TelContactPhones(ctx)
 	out := map[string]string{}

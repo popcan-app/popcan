@@ -1,0 +1,285 @@
+import { CallList, LineTag, VoicemailPlayer, type CallEntry } from "@popcan/ui"
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  callsHeard,
+  callsList,
+  callsOverview,
+  numbersOverview,
+  type CallRecord,
+  type NumbersLine,
+} from "../api/api.gen"
+import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { when } from "../lib/format"
+import { useNow } from "../lib/use-now"
+import { useQuery } from "../lib/use-query"
+import { usePhone } from "../shell/phone"
+import {
+  audioPath,
+  callable,
+  callDirection,
+  callNote,
+  dialLine,
+  upsertItems,
+  voiceLines,
+  type CallNote,
+} from "./calls-model"
+import { shortLabel } from "./sip-model"
+
+type ListFilter = "all" | "missed" | "blocked" | "agent" | "voicemail"
+
+interface AudioState {
+  id?: string
+  playing: boolean
+  loading: boolean
+  position: number
+}
+
+const idle: AudioState = { playing: false, loading: false, position: 0 }
+
+class CallPlayer {
+  private el: HTMLAudioElement | null = null
+  private state: AudioState = idle
+  private readonly subs = new Set<() => void>()
+
+  subscribe = (f: () => void) => {
+    this.subs.add(f)
+    return () => {
+      this.subs.delete(f)
+    }
+  }
+
+  snapshot = () => this.state
+
+  private set(next: Partial<AudioState>) {
+    this.state = { ...this.state, ...next }
+    for (const f of this.subs) f()
+  }
+
+  private audio(): HTMLAudioElement | null {
+    if (this.el || typeof Audio === "undefined") return this.el
+    const el = new Audio()
+    el.preload = "none"
+    el.addEventListener("timeupdate", () => this.set({ position: el.currentTime }))
+    el.addEventListener("playing", () => this.set({ playing: true, loading: false }))
+    el.addEventListener("pause", () => this.set({ playing: false, loading: false }))
+    el.addEventListener("error", () => this.set({ playing: false, loading: false }))
+    el.addEventListener("ended", () => this.set({ playing: false, loading: false, position: 0 }))
+    this.el = el
+    return el
+  }
+
+  play(id: string): Promise<void> {
+    const el = this.audio()
+    if (!el) return Promise.reject(new Error("no audio"))
+    if (this.state.id !== id) {
+      el.src = audioPath(id)
+      this.set({ id, playing: false, loading: true, position: 0 })
+    } else this.set({ loading: true })
+    return el.play().catch((e: unknown) => {
+      this.set({ playing: false, loading: false })
+      throw e
+    })
+  }
+
+  pause() {
+    this.el?.pause()
+  }
+
+  stop() {
+    this.el?.pause()
+    this.el?.removeAttribute("src")
+    this.state = idle
+  }
+}
+
+function useCallAudio(onHeard: () => void) {
+  const [player] = useState(() => new CallPlayer())
+  const state = useSyncExternalStore(player.subscribe, player.snapshot)
+  useEffect(() => () => player.stop(), [player])
+  const toggle = (c: CallRecord, play: boolean) => {
+    if (!play) {
+      player.pause()
+      return
+    }
+    player
+      .play(c.id)
+      .then(() => {
+        if (c.media && !c.media.heard) callsHeard({ id: c.id }).then(onHeard, () => {})
+      })
+      .catch(() => {})
+  }
+  return { state, toggle }
+}
+
+function useCallPages(filter: ListFilter, peer: string | undefined) {
+  const key = `calls:list:${filter}:${peer ?? ""}`
+  const q = useQuery(key, () => callsList({ limit: 50, filter, peer }), 30_000)
+  const [more, setMore] = useState<{ key: string; items: CallRecord[]; next?: string }>({ key: "", items: [] })
+  const [loadingMore, setLoadingMore] = useState(false)
+  const extra = more.key === key ? more : undefined
+  const items = upsertItems(q.data?.items ?? [], extra?.items ?? [])
+  const next = extra ? extra.next : q.data?.next
+  const loadMore = () => {
+    if (!next) return
+    setLoadingMore(true)
+    callsList({ cursor: next, limit: 50, filter, peer })
+      .then((r) => setMore({ key, items: [...(extra?.items ?? []), ...r.items], next: r.next }))
+      .catch(() => {})
+      .finally(() => setLoadingMore(false))
+  }
+  const reload = () => {
+    setMore({ key: "", items: [] })
+    q.reload()
+  }
+  return { q, items, next, loadMore, loadingMore, reload }
+}
+
+export function noteText(n: CallNote | undefined): string | undefined {
+  switch (n) {
+    case "spam":
+      return t("callsp.note.spam")
+    case "blocked":
+      return t("callsp.note.blocked")
+    case "voicemail":
+      return t("callsp.note.voicemail")
+    case "recording":
+      return t("callsp.note.recording")
+    case "agent":
+      return t("callsp.note.agent")
+    case "user":
+      return t("callsp.note.user")
+    case "number":
+      return t("callsp.note.number")
+  }
+  return undefined
+}
+
+export function peerName(c: Pick<CallRecord, "name" | "peer">): string {
+  if (c.name?.trim()) return c.name
+  return c.peer === "anonymous" ? t("callsp.anonymous") : c.peer
+}
+
+export function lineTagOf(lines: readonly NumbersLine[], id: string): ReactNode {
+  const l = lines.find((x) => x.id === id)
+  return l ? <LineTag accent={l.accent} label={shortLabel(l)} /> : undefined
+}
+
+export function CallHistory({
+  label,
+  filter = "all",
+  peer,
+  lines,
+  voice,
+  outgoing,
+  callBack = false,
+  onSelect,
+  showAvatars,
+  noteVariant,
+  emptyTitle,
+  emptyDescription,
+  onChanged,
+}: {
+  label: string
+  filter?: ListFilter
+  peer?: string
+  lines: readonly NumbersLine[]
+  voice: readonly string[]
+  outgoing?: string
+  callBack?: boolean
+  onSelect?: (c: CallRecord) => void
+  showAvatars?: boolean
+  noteVariant?: "line" | "box"
+  emptyTitle: string
+  emptyDescription?: string
+  onChanged?: () => void
+}) {
+  const now = useNow(60_000)
+  const { dial } = usePhone()
+  const pages = useCallPages(filter, peer)
+  const audio = useCallAudio(() => {
+    pages.reload()
+    onChanged?.()
+  })
+  const { q, items } = pages
+  const calls: CallEntry[] = items.map((c) => {
+    const name = peerName(c)
+    return {
+      id: c.id,
+      name,
+      number: c.name?.trim() && c.peer !== "anonymous" ? c.peer : undefined,
+      seed: c.peer,
+      direction: callDirection(c),
+      time: when(c.at, now),
+      dateTime: new Date(c.at * 1000).toISOString(),
+      durationSeconds: c.duration > 0 ? c.duration : undefined,
+      line: lineTagOf(lines, c.line),
+      note: noteText(callNote(c)),
+      voicemail: c.media ? (
+        <VoicemailPlayer
+          {...kitProps.voicemailPlayer}
+          label={
+            c.media.kind === "voicemail"
+              ? t("inbox.calls.history.voicemail", { name })
+              : t("callsp.history.recording", { name })
+          }
+          durationSeconds={c.media.seconds}
+          peaks={c.media.peaks}
+          playing={audio.state.id === c.id && audio.state.playing}
+          loading={audio.state.id === c.id && audio.state.loading}
+          positionSeconds={audio.state.id === c.id ? audio.state.position : 0}
+          onPlayingChange={(p) => audio.toggle(c, p)}
+        />
+      ) : undefined,
+    }
+  })
+  const callBackTo = (id: string) => {
+    const c = items.find((x) => x.id === id)
+    if (!c || !callable(c.peer)) return
+    const line = dialLine(voice, c.line, outgoing)
+    if (line) void dial(line, c.peer)
+  }
+  return (
+    <CallList
+      {...kitProps.callList}
+      label={label}
+      calls={calls}
+      showAvatars={showAvatars}
+      noteVariant={noteVariant}
+      onCallBack={callBack && voice.length > 0 ? callBackTo : undefined}
+      onSelect={
+        onSelect
+          ? (id) => {
+              const c = items.find((x) => x.id === id)
+              if (c) onSelect(c)
+            }
+          : undefined
+      }
+      state={q.loading && !q.data ? "loading" : q.error && !q.data ? "error" : undefined}
+      error={q.error ? q.error.message || t("callsp.error") : undefined}
+      onRetry={pages.reload}
+      emptyTitle={emptyTitle}
+      emptyDescription={emptyDescription}
+      hasMore={Boolean(pages.next)}
+      onLoadMore={pages.loadMore}
+      loadingMore={pages.loadingMore}
+      loadMoreLabel={t("app.loadMore")}
+    />
+  )
+}
+
+export function useCallLines() {
+  const ov = useQuery("calls:lines", () => numbersOverview(), 60_000)
+  const calls = useQuery("calls:overview", () => callsOverview(), 30_000)
+  return {
+    lines: ov.data?.lines ?? noLines,
+    voice: voiceLines(calls.data?.routes ?? []),
+    missed: calls.data?.missed ?? 0,
+    reload: () => {
+      ov.reload()
+      calls.reload()
+    },
+  }
+}
+
+const noLines: NumbersLine[] = []

@@ -1,0 +1,329 @@
+package calls
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/audio"
+	"github.com/popcan-app/popcan/internal/page"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/voice"
+)
+
+const (
+	peakBars  = 96
+	maxBuffer = 10 * voice.FrameSamples
+)
+
+type recorder struct {
+	mu    sync.Mutex
+	kind  string
+	path  string
+	f     *os.File
+	wav   *audio.WAV
+	peaks *audio.Peaks
+	buf   [2][]int16
+	err   error
+}
+
+func validID(id string) bool {
+	if !strings.HasPrefix(id, "tc_") || len(id) > 64 {
+		return false
+	}
+	for _, r := range id[3:] {
+		if !voice.ValidToken(string(r), 1) || strings.ContainsRune(".!~*'()+%", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) mediaPath(id string) string {
+	return filepath.Join(s.dir, id+".wav")
+}
+
+func (s *Service) newRecorder(id, kind string, limit time.Duration) *recorder {
+	r := &recorder{kind: kind, path: s.mediaPath(id)}
+	max := int64(limit / time.Second * voice.SampleRate)
+	r.peaks = audio.NewPeaks(max, peakBars)
+	if s.dir == "" || !validID(id) {
+		r.err = ErrInvalid
+		return r
+	}
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		r.err = err
+		return r
+	}
+	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		r.err = err
+		return r
+	}
+	r.f = f
+	r.wav, r.err = audio.NewWAV(f, max)
+	return r
+}
+
+func (r *recorder) add(side int, pcm []int16) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.err != nil {
+		return
+	}
+	r.buf[side] = append(r.buf[side], pcm...)
+	other := 1 - side
+	for len(r.buf[side]) >= voice.FrameSamples && (len(r.buf[other]) >= voice.FrameSamples || len(r.buf[side]) > maxBuffer || r.kind == "voicemail") {
+		a := r.buf[side][:voice.FrameSamples]
+		var b []int16
+		if len(r.buf[other]) >= voice.FrameSamples {
+			b = r.buf[other][:voice.FrameSamples]
+			r.buf[other] = r.buf[other][voice.FrameSamples:]
+		}
+		r.buf[side] = r.buf[side][voice.FrameSamples:]
+		mixed := audio.Mix(a, b)
+		r.peaks.Add(mixed)
+		r.err = r.wav.Write(mixed)
+	}
+	r.buf[side] = append([]int16(nil), r.buf[side]...)
+	r.buf[other] = append([]int16(nil), r.buf[other]...)
+}
+
+func (r *recorder) full() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return errors.Is(r.err, audio.ErrTooLong)
+}
+
+func (r *recorder) samples() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.wav == nil {
+		return 0
+	}
+	return r.wav.Samples()
+}
+
+func (r *recorder) close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.f == nil {
+		return r.err
+	}
+	err := r.wav.Close()
+	if cerr := r.f.Close(); err == nil {
+		err = cerr
+	}
+	r.f = nil
+	return err
+}
+
+func (r *recorder) discard() {
+	_ = r.close()
+	if r.path != "" {
+		_ = os.Remove(r.path)
+	}
+}
+
+func (s *Service) saveMedia(ctx context.Context, id string, r *recorder) {
+	if err := r.close(); err != nil && !errors.Is(err, audio.ErrTooLong) {
+		r.discard()
+		s.log.Warn("call audio not saved", "call", id)
+		return
+	}
+	n := r.samples()
+	if n == 0 {
+		r.discard()
+		return
+	}
+	peaks, _ := json.Marshal(r.peaks.Values())
+	if err := s.st.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2, Peaks: string(peaks), ID: id}); err != nil {
+		r.discard()
+		return
+	}
+	s.log.Info("call audio saved", "call", id, "kind", r.kind, "seconds", n/voice.SampleRate)
+}
+
+type CallMedia struct {
+	Kind    string    `json:"kind" enum:"recording,voicemail"`
+	Seconds int       `json:"seconds"`
+	Peaks   []float64 `json:"peaks"`
+	Heard   bool      `json:"heard"`
+}
+
+type CallRecord struct {
+	ID            string     `json:"id"`
+	Line          string     `json:"line"`
+	Peer          string     `json:"peer"`
+	Name          string     `json:"name,omitempty"`
+	Direction     string     `json:"direction" enum:"in,out"`
+	Status        string     `json:"status" enum:"ringing,answered,completed,missed,busy,failed,blocked,voicemail"`
+	Duration      int        `json:"duration"`
+	At            int64      `json:"at"`
+	Source        string     `json:"source" enum:"provider,popcan"`
+	HandledBy     string     `json:"handledBy,omitempty" enum:"panel,user,number,voicemail,agent"`
+	BlockedReason string     `json:"blockedReason,omitempty" enum:"blocked,spam"`
+	Blocked       bool       `json:"blocked"`
+	Media         *CallMedia `json:"media,omitempty"`
+}
+
+type CallPage struct {
+	Items []CallRecord `json:"items"`
+	Next  string       `json:"next,omitempty"`
+}
+
+type ListInput struct {
+	Cursor string
+	Limit  int
+	Filter string
+	Peer   string
+}
+
+func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
+	c := CallRecord{
+		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: names[r.Peer], Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
+		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Blocked: blocked[r.Peer],
+	}
+	if r.Media != "" {
+		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1}
+		if len(r.Peaks) < 16<<10 {
+			_ = json.Unmarshal([]byte(r.Peaks), &m.Peaks)
+		}
+		c.Media = m
+	}
+	return c
+}
+
+func (s *Service) blockedSet(ctx context.Context) map[string]bool {
+	out := map[string]bool{}
+	if b, err := s.st.Q.TelBlockedList(ctx); err == nil {
+		for _, n := range b {
+			out[n] = true
+		}
+	}
+	return out
+}
+
+func (s *Service) List(ctx context.Context, in ListInput) (CallPage, error) {
+	switch in.Filter {
+	case "", "all":
+		in.Filter = ""
+	case "missed", "blocked", "agent", "voicemail":
+	default:
+		return CallPage{}, ErrInvalid
+	}
+	limit := page.Limit(in.Limit)
+	var at int64
+	var id string
+	if in.Cursor != "" {
+		c, ok := page.Parse(in.Cursor)
+		if !ok {
+			return CallPage{}, ErrInvalid
+		}
+		at, id = c.At, c.ID
+	}
+	rows, err := s.st.Q.CallLogPage(ctx, db.CallLogPageParams{BeforeAt: at, BeforeID: id, Peer: in.Peer, Filter: in.Filter, Lim: int64(limit + 1)})
+	if err != nil {
+		return CallPage{}, err
+	}
+	names := s.names(ctx)
+	blocked := s.blockedSet(ctx)
+	out := CallPage{Items: make([]CallRecord, 0, min(len(rows), limit))}
+	for i, r := range rows {
+		if i == limit {
+			out.Next = page.Cursor{At: r.At, ID: r.ID}.String()
+			break
+		}
+		out.Items = append(out.Items, s.toCall(r, names, blocked))
+	}
+	return out, nil
+}
+
+func (s *Service) Heard(ctx context.Context, id string) error {
+	n, err := s.st.Q.CallLogSetHeard(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) Delete(ctx context.Context, id string) error {
+	if s.find(id) != nil {
+		return ErrBusy
+	}
+	n, err := s.st.Q.CallLogDelete(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	if validID(id) && s.dir != "" {
+		_ = os.Remove(s.mediaPath(id))
+	}
+	return nil
+}
+
+func (s *Service) Audio(ctx context.Context, id string) (*os.File, int64, error) {
+	if !validID(id) || s.dir == "" {
+		return nil, 0, ErrNotFound
+	}
+	r, err := s.st.Q.CallLogGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Media == "" {
+		return nil, 0, ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := os.Open(s.mediaPath(id))
+	if err != nil {
+		return nil, 0, ErrNotFound
+	}
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, ErrNotFound
+	}
+	return f, st.Size(), nil
+}
+
+func (s *Service) dropMedia(ctx context.Context, id string) {
+	_ = s.st.Q.CallLogDropMedia(ctx, id)
+	if validID(id) && s.dir != "" {
+		_ = os.Remove(s.mediaPath(id))
+	}
+}
+
+func (s *Service) Prune(ctx context.Context) {
+	keep := time.Duration(atoiDefault(s.setting(ctx, KeyKeepDays), 90)) * 24 * time.Hour
+	limit := int64(atoiDefault(s.setting(ctx, KeyStorageMiB), 2048)) << 20
+	cut := s.now().Add(-keep).Unix()
+	for range 50 {
+		rows, err := s.st.Q.CallLogMediaOldest(ctx)
+		if err != nil || len(rows) == 0 {
+			return
+		}
+		total, _ := s.st.Q.CallLogMediaBytes(ctx)
+		dropped := false
+		for _, r := range rows {
+			if r.At >= cut && total <= limit {
+				return
+			}
+			s.dropMedia(ctx, r.ID)
+			total -= r.MediaBytes
+			dropped = true
+		}
+		if !dropped {
+			return
+		}
+	}
+}
