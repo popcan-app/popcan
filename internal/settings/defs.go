@@ -33,10 +33,6 @@ var Builtin = []Def{
 	{Key: "link.portal", Kind: String, Default: "https://popcan.app", Group: "link"},
 	{Key: "network.mitm", Kind: Bool, Default: "true", Group: "network"},
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},
-	{Key: "agent.provider", Kind: Enum, Default: "anthropic", Options: []string{"anthropic", "openai-compatible", "none"}, Group: "agent"},
-	{Key: "agent.model", Kind: String, Default: "claude-sonnet-5-5", Group: "agent"},
-	{Key: "agent.apiKey", Kind: String, Default: "", Secret: true, Group: "agent", Owner: true},
-	{Key: "agent.baseUrl", Kind: String, Default: "", Group: "agent", Owner: true},
 	{Key: "agent.dailyTokenBudget", Kind: Int, Default: "2000000", Min: 0, Max: 1 << 30, Group: "agent"},
 	{Key: "agent.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "agent.deviceControl", Kind: Bool, Default: "false", Group: "agent", Owner: true},
@@ -86,4 +82,6 @@ var Builtin = []Def{
 	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtCents", Kind: Int, Default: "0", Min: 0, Max: 100_000_000, Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtMessages", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "numbers", Owner: true},
+	{Key: "agent.rules", Kind: String, Default: "", Group: "agent", Owner: true},
+	{Key: "agent.askRisky", Kind: Enum, Default: "inbox", Options: []string{"inbox", "push", "never"}, Group: "agent", Owner: true},
 }

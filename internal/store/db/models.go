@@ -21,6 +21,22 @@ type AgentChat struct {
 	Bytes        int64
 	CreatedAt    int64
 	UpdatedAt    int64
+	Connection   string
+}
+
+type AgentConnection struct {
+	ID        string
+	Name      string
+	Provider  string
+	Model     string
+	BaseUrl   string
+	SecretID  string
+	IsDefault int64
+	TestedAt  int64
+	TestOk    int64
+	TestError string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type AgentMessage struct {

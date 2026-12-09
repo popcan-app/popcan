@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -64,9 +65,48 @@ type env struct {
 	set   *agent.Settings
 	api   *apitest.Env
 	q     *db.Queries
+	keys  *memory.Store
+	conn  agent.ModelConnection
+	asks  *asker
+	got   *[]gotProvider
+}
+
+type gotProvider struct {
+	conn agent.ModelConnection
+	key  string
+}
+
+type asker struct {
+	mu     sync.Mutex
+	asked  []agent.Approval
+	always bool
+	err    error
+	ch     chan agent.Approval
+}
+
+func (a *asker) Request(_ context.Context, r agent.Approval) (bool, error) {
+	a.mu.Lock()
+	a.asked = append(a.asked, r)
+	ch := a.ch
+	a.mu.Unlock()
+	if ch != nil {
+		ch <- r
+	}
+	return a.always, a.err
 }
 
 func setup(t *testing.T) env {
+	t.Helper()
+	e := bare(t, false)
+	conn, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.conn = conn
+	return e
+}
+
+func bare(t *testing.T, realProviders bool) env {
 	t.Helper()
 	e := apitest.New(t)
 	clock := func() time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) }
@@ -76,18 +116,30 @@ func setup(t *testing.T) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := &agent.Settings{Enabled: true, Consent: true, Provider: "fake", Model: "claude-sonnet-5-5", DailyBudget: 1000, Scopes: []string{"devices.read"}}
+	st := &agent.Settings{Enabled: true, Consent: true, DailyBudget: 1000, Scopes: []string{"devices.read"}, Ask: agent.AskInbox}
 	var mu sync.Mutex
 	model := &script{}
 	use := usage.New(e.Store.Q, clock, time.UTC)
-	svc := agent.New(agent.Deps{
-		Q: e.Store.Q, Box: box, Usage: use, Now: clock,
-		Settings:  func(context.Context) agent.Settings { mu.Lock(); defer mu.Unlock(); return *st },
-		Providers: func(agent.Settings) (agent.Provider, error) { return model, nil },
-	})
+	keys := memory.New()
+	asks := &asker{}
+	got := &[]gotProvider{}
+	d := agent.Deps{
+		Q: e.Store.Q, Box: box, Usage: use, Now: clock, Secrets: keys, Approvals: asks,
+		Settings: func(context.Context) agent.Settings { mu.Lock(); defer mu.Unlock(); return *st },
+		Providers: func(c agent.ModelConnection, key string) (agent.Provider, error) {
+			mu.Lock()
+			*got = append(*got, gotProvider{c, key})
+			mu.Unlock()
+			return model, nil
+		},
+	}
+	if realProviders {
+		d.Providers = nil
+	}
+	svc := agent.New(d)
 	svc.Start(t.Context())
 	t.Cleanup(func() { _ = svc.Close() })
-	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q}
+	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q, keys: keys, asks: asks, got: got}
 }
 
 func run(t *testing.T, e env, text string) (agent.Chat, agent.ChatView) {
@@ -159,6 +211,9 @@ func TestModelOutputNeverGrants(t *testing.T) {
 	}
 	if errs != 3 {
 		t.Fatalf("%+v", v.Items)
+	}
+	if len(e.asks.asked) != 0 {
+		t.Fatal("an approval was asked for a tool outside the agent's scopes", e.asks.asked)
 	}
 }
 

@@ -67,7 +67,7 @@ func TestEmitDeliversOnlyWhatWasAskedFor(t *testing.T) {
 	if err := e.svc.Emit(ctx, webhooks.EventBackupFinished, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.Emit(ctx, webhooks.EventTaskFailed, map[string]string{"task": "Daily‮\x00" + strings.Repeat("x", 500)}); err != nil {
+	if err := e.svc.Emit(ctx, webhooks.EventTaskFailed, map[string]string{"task": "Daily\u202e\x00" + strings.Repeat("x", 500)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.svc.Emit(ctx, "made.up", nil); !errors.Is(err, webhooks.ErrInvalid) {
@@ -82,7 +82,7 @@ func TestEmitDeliversOnlyWhatWasAskedFor(t *testing.T) {
 	if err := json.Unmarshal(e.send.got[0].Body, &p); err != nil || p.Version != 1 || p.Event != webhooks.EventTaskFailed || p.ID != e.send.got[0].ID {
 		t.Fatalf("%v %+v", err, p)
 	}
-	if v := p.Data["task"]; len([]rune(v)) > 200 || strings.ContainsAny(v, "‮\x00") {
+	if v := p.Data["task"]; len([]rune(v)) > 200 || strings.ContainsAny(v, "\u202e\x00") {
 		t.Fatal("data not cleaned")
 	}
 }
@@ -197,7 +197,7 @@ func TestHTTPSignsAndNeverFollows(t *testing.T) {
 		case "/redirect":
 			http.Redirect(w, r, "/ok", http.StatusTemporaryRedirect)
 		case "/down":
-			w.WriteHeader(500)
+			w.WriteHeader(http.StatusInternalServerError)
 		}
 	}))
 	defer target.Close()

@@ -54,17 +54,35 @@ export type AdminToken = {
 }
 
 export type AgentChatCreateRequest = {
+  connection?: string
   device?: string
   text?: string
   title?: string
 }
 
+export type AgentChatUpdateRequest = {
+  connection: string
+  device: string
+}
+
+export type AgentConnectionCreateRequest = {
+  apiKey: string
+  baseUrl?: string
+  model: string
+  name: string
+  provider: "anthropic"
+}
+
 export type AgentStatus = {
+  approvalMinutes: number
+  connection?: string
+  connectionName?: string
+  connections: number
   consent: boolean
   dailyBudget: number
   enabled: boolean
-  keySet: boolean
   model: string
+  popcanRules: string
   problem?: string
   provider: string
   ready: boolean
@@ -340,6 +358,7 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  connection?: string
   createdAt: number
   device?: string
   error?: string
@@ -2039,6 +2058,20 @@ export type Meta = {
   version?: string
 }
 
+export type ModelConnection = {
+  baseUrl?: string
+  createdAt: number
+  default: boolean
+  id: string
+  keySet: boolean
+  model: string
+  name: string
+  provider: "anthropic"
+  testError?: string
+  testOk: boolean
+  testedAt?: number
+}
+
 export type NetAppExitPutRequest = {
   exit: string
 }
@@ -3180,9 +3213,39 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
+/** Pick the device and the model connection of an idle chat */
+export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
+  return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Chats with the built-in agent, newest first */
 export function agentChats(params: { limit?: number } = {}, options?: RequestOptions): Promise<Chat[]> {
   return request<Chat[]>("GET", `/api/v1/agent/chats`, { "limit": params.limit }, undefined, options)
+}
+
+/** Connect a model; the API key goes to Stash (owner only) */
+export function agentConnectionCreate(body: AgentConnectionCreateRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections`, undefined, body, options)
+}
+
+/** Make a connection the default for chats and AI tasks (owner only) */
+export function agentConnectionDefault(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/default`, undefined, undefined, options)
+}
+
+/** Disconnect a model and delete its key from Stash (owner only) */
+export function agentConnectionDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Send a fixed one-line prompt through a connection and record the result (owner only) */
+export function agentConnectionTest(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Model connections of the built-in agent, oldest first; API keys are never returned */
+export function agentConnections(options?: RequestOptions): Promise<ModelConnection[]> {
+  return request<ModelConnection[]>("GET", `/api/v1/agent/connections`, undefined, undefined, options)
 }
 
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */

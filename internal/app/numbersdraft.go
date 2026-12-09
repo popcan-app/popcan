@@ -18,12 +18,12 @@ func (d numbersDrafter) Draft(ctx context.Context, system, prompt string) (strin
 	if ag == nil {
 		return "", numbers.ErrNoAgent
 	}
-	st, p, err := ag.Ready(ctx)
+	_, p, err := ag.Ready(ctx, "")
 	if err != nil {
 		return "", numbers.ErrNoAgent
 	}
-	resp, err := p.Complete(ctx, agent.Request{
-		Model: st.Model, System: system, MaxTokens: numbersDraftTokens,
+	resp, err := p.Provider.Complete(ctx, agent.Request{
+		Model: p.Model, System: system, MaxTokens: numbersDraftTokens,
 		Messages: []agent.Message{{Role: "user", Content: []agent.Block{{Type: agent.BlockText, Text: prompt}}}},
 	})
 	if err != nil {
@@ -31,7 +31,7 @@ func (d numbersDrafter) Draft(ctx context.Context, system, prompt string) (strin
 	}
 	if d.a.Agents.Usage != nil {
 		_ = d.a.Agents.Usage.RecordTokens(context.WithoutCancel(ctx), usage.Tokens{
-			Provider: p.Name(), Model: st.Model, Source: "numbers", SourceID: "draft", Label: "SMS draft",
+			Provider: p.Provider.Name(), Model: p.Model, Source: "numbers", SourceID: "draft", Label: "SMS draft",
 			Input: resp.Usage.Input + resp.Usage.CacheWrite, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead,
 		})
 	}
