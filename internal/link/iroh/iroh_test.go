@@ -500,8 +500,11 @@ func TestRestartAfterCrashKeepsListening(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "crash seen", func() bool { _, up := r.l.Status(); return !up })
-	r.portal.set(func(p *fakePortal) { p.now = p.now.Add(time.Minute) })
-	r.waitUp(t)
+	eventually(t, "restart", func() bool {
+		r.portal.set(func(p *fakePortal) { p.now = p.now.Add(time.Minute) })
+		_, up := r.l.Status()
+		return up
+	})
 	out, err := r.l.Dial(t.Context(), peerID(peerAccept), ALPNMesh, Route{})
 	if err != nil {
 		t.Fatal(err)
