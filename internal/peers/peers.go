@@ -462,10 +462,11 @@ func (s *Service) Join(ctx context.Context, text, address string) (Attempt, erro
 		return Attempt{}, ErrState
 	}
 	s.attempts[a.ID] = a
+	snap := *a
 	s.mu.Unlock()
 	name := s.name(ctx)
 	s.wg.Go(func() { s.run(s.ctx, a, t, ways, name) })
-	return *a, nil
+	return snap, nil
 }
 
 func (s *Service) Attempt(attemptID string) (Attempt, error) {

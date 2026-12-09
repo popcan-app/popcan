@@ -3,6 +3,7 @@ package peers
 import (
 	"context"
 	"errors"
+	"net"
 	"slices"
 	"testing"
 	"time"
@@ -175,5 +176,28 @@ func TestJoinInputErrors(t *testing.T) {
 	}
 	if len(s.ID()) != 62 {
 		t.Fatal(s.ID())
+	}
+}
+
+func TestJoinReturnsSnapshotWhileRunning(t *testing.T) {
+	ctx := context.Background()
+	main := newService(t, "Home")
+	tok, _ := main.NewToken(ctx)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := l.Addr().String()
+	_ = l.Close()
+	for range 5 {
+		member := newService(t, "Office")
+		a, err := member.Join(ctx, tok.Text, dead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = member.Close()
+		if a.State != "connecting" {
+			t.Fatalf("%+v", a)
+		}
 	}
 }
