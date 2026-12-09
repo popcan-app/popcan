@@ -1,7 +1,9 @@
 # network
 
 Keeps the traffic state of every device: its CA (created on first use, stored in `device_ca`), the decrypt policies
-(stored in `traffic_policies`), task windows, pinning evidence and the flow ring. `Watch` tells the fleet and
+(stored in `traffic_policies`), task windows, pinning evidence and the flow ring. A window opened with a lease opens only when `Holds` confirms that the lease, a work id
+the server issued, holds that app on that device (`ErrLease` otherwise); `LeaseEnded` closes the windows of a work
+when it gives up the device. `Watch` tells the fleet and
 `internal/netapply` when something a device's network plan depends on changed (`""` for every device).
 
 ## Internet page state

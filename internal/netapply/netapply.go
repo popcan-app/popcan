@@ -87,6 +87,7 @@ type Options struct {
 	APIPort    int
 	Now        func() time.Time
 	Log        *slog.Logger
+	WorkOf     func(device, pkg string) string
 }
 
 type Status struct {
@@ -768,6 +769,10 @@ func (a *Applier) Ingest(id string, ev traffic.Event) {
 	case ev.Flow != nil:
 		f := *ev.Flow
 		f.Device = id
+		f.Work = ""
+		if a.o.WorkOf != nil && f.Package != "" {
+			f.Work = a.o.WorkOf(id, f.Package)
+		}
 		n.Ring.Add(f)
 		n.RecordFlow(id, f)
 	case ev.DNS != nil:

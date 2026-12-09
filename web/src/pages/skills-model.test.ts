@@ -122,6 +122,7 @@ test("runs and output", () => {
   expect(
     runSummary({ ...run, status: "queued", startedAt: undefined, finishedAt: undefined }, String).durationMs,
   ).toBeNull()
+  expect(runSummary({ ...run, status: "queued-timeout" }, String).result).toBe("cancelled")
   expect(outputOf(run).map((l) => l.level)).toEqual(["info", "warn", "info", "error"])
   expect(outputOf(undefined)).toEqual([])
 })

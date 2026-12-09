@@ -160,7 +160,12 @@ func (a *App) wireNetApply(ctx context.Context) {
 
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 	guard := localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr)
+	var workOf func(device, pkg string) string
+	if a.Works != nil {
+		workOf = a.Works.HolderOf
+	}
 	return netapply.Options{
+		WorkOf:    workOf,
 		Network:   n,
 		Fleet:     a.Fleet,
 		Sidecar:   a.Fleet.NetClient,

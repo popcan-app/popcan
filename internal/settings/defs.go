@@ -48,6 +48,8 @@ var Builtin = []Def{
 	{Key: "agent.httpAllow", Kind: String, Default: "", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},
 	{Key: "mcp.enabled", Kind: Bool, Default: "true", Group: "agent"},
+	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
+	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},
 	{Key: "sandbox.enabled", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "sandbox.image", Kind: String, Default: "", Group: "agent"},
 	{Key: "backups.schedule", Kind: String, Default: "0 18 * * *", Group: "backups"},

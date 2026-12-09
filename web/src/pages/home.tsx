@@ -616,7 +616,10 @@ function ShotRun({ id }: { id: string }) {
     <div className="grid min-w-0 gap-2 text-sm">
       <KeyValueList>
         <KeyValueRow label={t("home.shot.run")} value={<bdi className="font-mono">{run.ref}</bdi>} />
-        <KeyValueRow label={t("home.shot.status")} value={t(`ui.runStrip.statusLabels.${run.status}`)} />
+        <KeyValueRow
+          label={t("home.shot.status")}
+          value={t(`ui.runStrip.statusLabels.${run.status === "queued-timeout" ? "skipped" : run.status}`)}
+        />
         <KeyValueRow label={t("home.shot.started")} value={clock(run.startedAt ?? run.queuedAt)} />
       </KeyValueList>
       {run.error && (

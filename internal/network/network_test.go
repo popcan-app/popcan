@@ -41,6 +41,15 @@ func TestService(t *testing.T) {
 	if err := s.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.OpenWindow("d1", "com.example.shop", "L1", time.Minute); !errors.Is(err, ErrLease) {
+		t.Fatal("a lease the server did not issue opened a window", err)
+	}
+	s.Holds = func(device, pkg, lease string) bool {
+		return device == "d1" && pkg == "com.example.shop" && lease == "L1"
+	}
+	if _, err := s.OpenWindow("d1", "com.example.shop", "L2", time.Minute); !errors.Is(err, ErrLease) {
+		t.Fatal("a lease that does not hold the app opened a window", err)
+	}
 	w, err := s.OpenWindow("d1", "com.example.shop", "L1", time.Minute)
 	if err != nil {
 		t.Fatal(err)

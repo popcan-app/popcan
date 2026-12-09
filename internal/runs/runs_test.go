@@ -17,7 +17,9 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 type fakeSkills struct {
@@ -230,5 +232,99 @@ export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a 
 	e.Token = ownerTok
 	if c, b := e.Do(http.MethodGet, "/api/v1/runs?skill=demo", ""); c != 200 || !strings.Contains(b, "adding") {
 		t.Fatal(c, b)
+	}
+}
+
+type appLeases struct {
+	w    *work.Service
+	wait time.Duration
+}
+
+func (a appLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
+	wk, err := a.w.Begin(work.KindRun, "owner", label, 0)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if err := a.w.Acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: []string{"p.shared"}}}}, a.wait); err != nil {
+		a.w.End(wk)
+		if _, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.ErrQueueWait
+		}
+		return nil, "", nil, err
+	}
+	return work.With(ctx, wk), wk.ID, func() { a.w.End(wk) }, nil
+}
+
+type orderSkills struct {
+	mu      sync.Mutex
+	started []string
+	gate    chan struct{}
+}
+
+func (o *orderSkills) Call(ctx context.Context, _ skills.Caller, ref string, _ json.RawMessage, _ skills.Hooks) (json.RawMessage, error) {
+	if _, ok := work.From(ctx); !ok {
+		return nil, errors.New("no work in the run context")
+	}
+	o.mu.Lock()
+	o.started = append(o.started, ref)
+	o.mu.Unlock()
+	if strings.HasSuffix(ref, "#block") {
+		select {
+		case <-o.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return json.RawMessage(`{}`), nil
+}
+
+func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wait time.Duration
+		want string
+	}{
+		{"second waits for the first", 10 * time.Second, runs.StatusDone},
+		{"second gives up after its wait", 50 * time.Millisecond, runs.StatusTimedOut},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, err := store.Open(t.Context(), ":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			m := slots.NewManager(nil, time.Now)
+			m.DisplaysPresent("d", []int{0, 1, 2})
+			ws := work.New(work.Options{Slots: m})
+			o := &orderSkills{gate: make(chan struct{})}
+			svc := runs.New(st.Q, o, time.Now, runs.Config{Workers: 4, Leases: appLeases{ws, tc.wait}})
+			svc.Start(t.Context())
+			t.Cleanup(func() { _ = svc.Close() })
+			ctx := t.Context()
+			first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Device: "d", Display: 1})
+			for r, _ := svc.Get(ctx, first.ID); r.Status != runs.StatusRunning; r, _ = svc.Get(ctx, first.ID) {
+				time.Sleep(time.Millisecond)
+			}
+			second, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Device: "d", Display: 2})
+			time.Sleep(100 * time.Millisecond)
+			o.mu.Lock()
+			n := len(o.started)
+			o.mu.Unlock()
+			if r, _ := svc.Get(ctx, second.ID); n != 1 || r.Status != tc.want && r.Status != runs.StatusQueued {
+				t.Fatalf("second started while the first held the app: %d %s", n, r.Status)
+			}
+			close(o.gate)
+			r1, _ := svc.Wait(ctx, first.ID, 5*time.Second)
+			r2, _ := svc.Wait(ctx, second.ID, 5*time.Second)
+			if r1.Status != runs.StatusDone || r2.Status != tc.want || r1.Work == "" {
+				t.Fatalf("%s %s %q", r1.Status, r2.Status, r1.Work)
+			}
+			if tc.want == runs.StatusDone && r2.StartedAt < r1.FinishedAt {
+				t.Fatal("overlap")
+			}
+			if len(ws.List()) != 0 {
+				t.Fatalf("works left: %+v", ws.List())
+			}
+		})
 	}
 }

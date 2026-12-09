@@ -12,6 +12,7 @@ var (
 	ErrInvalid     = errors.New("agenttools: invalid request")
 	ErrDenied      = errors.New("agenttools: denied by policy")
 	ErrTooLarge    = errors.New("agenttools: limit exceeded")
+	ErrLease       = errors.New("agenttools: no lease on the device")
 )
 
 type Device struct {

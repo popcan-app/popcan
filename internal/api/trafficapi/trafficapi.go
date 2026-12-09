@@ -84,7 +84,7 @@ func Register(s *api.Server, n *network.Service) {
 			ID   string `path:"id" maxLength:"64"`
 			Body struct {
 				Package string `json:"package" maxLength:"255"`
-				Lease   string `json:"lease,omitempty" maxLength:"64"`
+				Lease   string `json:"lease,omitempty" maxLength:"80" doc:"A work id that holds the app; the window closes when the work lets the app go"`
 				Minutes int    `json:"minutes" minimum:"1" maximum:"30"`
 			}
 		},
@@ -95,6 +95,8 @@ func Register(s *api.Server, n *network.Service) {
 				return nil, huma.Error409Conflict("the app's policy does not allow decrypting")
 			case errors.Is(err, traffic.ErrConsent):
 				return nil, huma.Error409Conflict("the owner has not consented for this app")
+			case errors.Is(err, network.ErrLease):
+				return nil, huma.Error409Conflict(err.Error())
 			case err != nil:
 				return nil, api.Err(err)
 			}

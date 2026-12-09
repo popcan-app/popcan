@@ -7,6 +7,8 @@ The contracts agent tools are built on (MOD-1): no I/O here, only interfaces, th
 - `Logs`: recent Android log entries of a device by package, lowest level, tags and start time. `LogsOr(nil)` answers `ErrUnavailable`.
 - `Sandbox`: one isolated command execution with files in and out. `SandboxOr(nil)` answers `ErrUnavailable`.
 
+`ErrLease` marks a call refused or queued for want of a lease; the wrapped error says why (`internal/work`).
+
 What an implementation must do: take a context first, be safe for concurrent use, answer `ErrNotFound` for unknown devices and displays, `ErrUnsupported` for operations it cannot do yet, never run a command outside the catalog in `terminal`, and keep third-party errors out of what it returns (MOD-6). Its tests call `agenttoolstest.Run`, and a `WebContent` implementation's tests call `agenttoolstest.RunWeb`. Page and log text is untrusted display text: implementations return it without control or bidi characters and never let it change a decision.
 
 Subpackages: `fake` (tests), `agenttoolstest` (conformance), `fetch` (HTTP with the SSRF guard), `images` (decode, crop, resize, compare), `terminal` (the closed device command catalog), `sandbox` (request checks in front of a sandbox backend).

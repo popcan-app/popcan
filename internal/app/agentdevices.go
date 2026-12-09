@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 var agentKeys = map[string]int{
@@ -22,41 +25,120 @@ type appGate interface {
 	Blocked(ctx context.Context, device string) (map[string]bool, error)
 }
 
+const (
+	leaseWait = 60 * time.Second
+	// deviceShell is the device's own HOME, recents and keyboard: every display shows it,
+	// so it is never part of a lease.
+	deviceShell = "app.popcan.device"
+)
+
 type agentDevices struct {
 	m      *fleet.Manager
 	slots  *slots.Manager
+	works  *work.Service
 	policy appGate
+	record func(work, kind string, data any)
+	wait   time.Duration
 }
 
-func (d agentDevices) guarded(ctx context.Context, id string, display *int, f func(*deviceapi.Client) error) error {
-	if d.policy == nil {
-		return d.do(ctx, id, f)
+// top checks that no blocked app is on top (of display, or of every display when all is
+// set, as text goes to the focused field wherever it is) and returns display's top app.
+func (d agentDevices) top(ctx context.Context, id string, display int, all, need bool) (string, error) {
+	var blocked map[string]bool
+	if d.policy != nil {
+		var err error
+		if blocked, err = d.policy.Blocked(ctx, id); err != nil {
+			return "", agenttools.ErrDenied
+		}
 	}
-	blocked, err := d.policy.Blocked(ctx, id)
-	if err != nil {
-		return agenttools.ErrDenied
+	if len(blocked) == 0 && !need {
+		return "", nil
 	}
-	return d.do(ctx, id, func(c *deviceapi.Client) error {
-		if len(blocked) > 0 {
-			tasks, err := c.Tasks(ctx, display)
-			if err != nil {
+	var top string
+	query := &display
+	if all {
+		query = nil
+	}
+	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+		tasks, err := c.Tasks(ctx, query)
+		if err != nil {
+			return agenttools.ErrDenied
+		}
+		for _, t := range tasks {
+			if t.Top && blocked[t.Package] {
 				return agenttools.ErrDenied
 			}
-			for _, t := range tasks {
-				if t.Top && blocked[t.Package] {
-					return agenttools.ErrDenied
-				}
+			if t.Top && top == "" && (!all || t.Display == display) {
+				top = t.Package
 			}
 		}
-		return f(c)
+		return nil
 	})
+	return top, err
+}
+
+// lease is the gate of every device call: the work in ctx must hold the display, the apps
+// and the resources, growing its lease or queueing for it.
+func (d agentDevices) lease(ctx context.Context, id string, display int, op string, apps []string, res []slots.Resource) error {
+	if d.works == nil {
+		return nil
+	}
+	apps = slices.DeleteFunc(slices.Clone(apps), func(a string) bool { return a == "" || a == deviceShell })
+	if d.slots != nil {
+		d.slots.AddDisplay(id, display)
+	}
+	wait := d.wait
+	if wait <= 0 {
+		wait = leaseWait
+	}
+	if err := d.works.Use(ctx, id, display, apps, res, wait); err != nil {
+		return leaseErr(err)
+	}
+	if w, ok := work.From(ctx); ok && d.record != nil {
+		d.record(w.ID, "action", map[string]any{"op": op, "device": id, "display": display, "apps": apps})
+	}
+	return nil
+}
+
+// anyDisplay is the display the work already holds on a device, else display 0.
+func (d agentDevices) anyDisplay(ctx context.Context, id string) int {
+	if w, ok := work.From(ctx); ok && d.works != nil {
+		if n, ok := d.works.DisplayOf(w, id); ok {
+			return n
+		}
+	}
+	return 0
+}
+
+func leaseErr(err error) error {
+	var q *work.Queued
+	if errors.As(err, &q) || errors.Is(err, work.ErrNoLease) || errors.Is(err, work.ErrEnded) ||
+		errors.Is(err, slots.ErrRevoked) || errors.Is(err, slots.ErrPreempted) || errors.Is(err, slots.ErrDisplayLost) || errors.Is(err, slots.ErrQueueFull) || errors.Is(err, slots.ErrInvalid) {
+		return errors.Join(agenttools.ErrLease, err)
+	}
+	return err
+}
+
+func (d agentDevices) guarded(ctx context.Context, id string, display int, op string, mutates bool, res []slots.Resource, f func(*deviceapi.Client) error) error {
+	top, err := d.top(ctx, id, display, op == "text", mutates && d.works != nil)
+	if err != nil {
+		return err
+	}
+	var apps []string
+	if mutates {
+		apps = []string{top}
+	}
+	if err := d.lease(ctx, id, display, op, apps, res); err != nil {
+		return err
+	}
+	return d.do(ctx, id, f)
 }
 
 func mapDeviceErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied):
+	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied), errors.Is(err, agenttools.ErrLease):
 		return err
 	case errors.Is(err, deviceapi.ErrInvalid):
 		return agenttools.ErrInvalid
@@ -104,7 +186,7 @@ func (d agentDevices) List(ctx context.Context) ([]agenttools.Device, error) {
 
 func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (agenttools.Image, error) {
 	var img agenttools.Image
-	err := d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
+	err := d.guarded(ctx, id, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
 		f, err := c.Screenshot(ctx, display, 1280)
 		if err != nil {
 			return err
@@ -116,11 +198,11 @@ func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (a
 }
 
 func (d agentDevices) Tap(ctx context.Context, id string, display, x, y int) error {
-	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error { return c.Tap(ctx, display, x, y, true) })
+	return d.guarded(ctx, id, display, "tap", true, nil, func(c *deviceapi.Client) error { return c.Tap(ctx, display, x, y, true) })
 }
 
 func (d agentDevices) Swipe(ctx context.Context, id string, display, x1, y1, x2, y2, ms int) error {
-	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
+	return d.guarded(ctx, id, display, "swipe", true, nil, func(c *deviceapi.Client) error {
 		return c.Swipe(ctx, deviceapi.Swipe{Display: display, X1: x1, Y1: y1, X2: x2, Y2: y2, MS: ms, Wait: true})
 	})
 }
@@ -130,11 +212,11 @@ func (d agentDevices) Key(ctx context.Context, id string, display int, key strin
 	if !ok {
 		return agenttools.ErrInvalid
 	}
-	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error { return c.Key(ctx, display, code, 0, true) })
+	return d.guarded(ctx, id, display, "key", true, nil, func(c *deviceapi.Client) error { return c.Key(ctx, display, code, 0, true) })
 }
 
-func (d agentDevices) Text(ctx context.Context, id string, _ int, text string) error {
-	return d.guarded(ctx, id, nil, func(c *deviceapi.Client) error { return c.Commit(ctx, text) })
+func (d agentDevices) Text(ctx context.Context, id string, display int, text string) error {
+	return d.guarded(ctx, id, display, "text", true, []slots.Resource{slots.Keyboard}, func(c *deviceapi.Client) error { return c.Commit(ctx, text) })
 }
 
 func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
@@ -152,7 +234,7 @@ func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
 
 func (d agentDevices) UITree(ctx context.Context, id string, display int) (agenttools.UINode, error) {
 	root := agenttools.UINode{Class: "display"}
-	err := d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
+	err := d.guarded(ctx, id, display, "tree", false, nil, func(c *deviceapi.Client) error {
 		t, err := c.Tree(ctx, &display, true)
 		if err != nil {
 			return err
@@ -187,7 +269,7 @@ func (d agentDevices) Act(ctx context.Context, id string, display int, sel agent
 	} else {
 		return agenttools.ErrInvalid
 	}
-	return d.guarded(ctx, id, &display, func(c *deviceapi.Client) error {
+	return d.guarded(ctx, id, display, "act", true, nil, func(c *deviceapi.Client) error {
 		_, err := c.Act(ctx, req)
 		return err
 	})
@@ -199,6 +281,9 @@ func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg
 			return agenttools.ErrDenied
 		}
 	}
+	if err := d.lease(ctx, id, display, "launch", []string{pkg}, nil); err != nil {
+		return err
+	}
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg})
 		return err
@@ -206,6 +291,9 @@ func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg
 }
 
 func (d agentDevices) StopApp(ctx context.Context, id, pkg string) error {
+	if err := d.lease(ctx, id, d.anyDisplay(ctx, id), "stop", []string{pkg}, nil); err != nil {
+		return err
+	}
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
 		return c.Call(ctx, "apps.stop", map[string]string{"package": pkg}, nil)
 	})

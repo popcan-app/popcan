@@ -99,6 +99,8 @@ type Deps struct {
 	Approvals Approvals
 	Usage     UsageRecorder
 	Now       func() time.Time
+	// Work opens the work a chat's device calls lease under; done releases it.
+	Work func(ctx context.Context, c Chat) (context.Context, func())
 }
 
 type Chat struct {
@@ -454,6 +456,11 @@ func publicError(err error) string {
 
 func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error {
 	id := l.chat.ID
+	if s.d.Work != nil {
+		var done func()
+		ctx, done = s.d.Work(ctx, l.chat)
+		defer done()
+	}
 	caller := s.Caller(st)
 	tools := s.d.Box.List(caller)
 	defs := make([]ToolDef, 0, len(tools))

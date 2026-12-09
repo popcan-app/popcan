@@ -201,6 +201,7 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.Holds = func(_, _, lease string) bool { return lease == "lease1" }
 	ds := deviceapitest.Default()
 	ds.Features = features
 	srv := deviceapitest.New(ds)
@@ -530,6 +531,32 @@ func TestIngest(t *testing.T) {
 	log := e.n.DNSLog("d1", true, 0, 5)
 	if len(log) != 1 || log[0].Name != "ads.example.com" {
 		t.Fatal(log)
+	}
+}
+
+func TestIngestTagsFlowsWithTheirWork(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{})
+	o := e.o
+	o.WorkOf = func(device, pkg string) string {
+		if device == "d1" && pkg == "com.example.tv" {
+			return "wk_1"
+		}
+		return ""
+	}
+	a := netapply.New(o)
+	for _, f := range []traffic.Flow{
+		{Package: "com.example.tv", Work: "wk_forged"},
+		{Package: "com.example.notes", Work: "wk_forged"},
+		{Work: "wk_forged"},
+	} {
+		a.Ingest("d1", traffic.Event{Flow: &f})
+	}
+	fl := e.n.Ring.List(traffic.FlowFilter{Device: "d1"})
+	if len(fl) != 3 || fl[2].Work != "wk_1" || fl[1].Work != "" || fl[0].Work != "" {
+		t.Fatalf("%+v", fl)
+	}
+	if l := e.n.Ring.List(traffic.FlowFilter{Work: "wk_1"}); len(l) != 1 {
+		t.Fatal(l)
 	}
 }
 

@@ -13,7 +13,10 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
-var ErrPackage = errors.New("network: invalid package name")
+var (
+	ErrPackage = errors.New("network: invalid package name")
+	ErrLease   = errors.New("network: the lease does not hold that app")
+)
 
 var pkgRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 
@@ -23,6 +26,8 @@ type Service struct {
 	Pol  *traffic.Policies
 	Pins *traffic.Pinning
 	Ring *traffic.Ring
+	// Holds tells whether lease (a work id the server issued) holds pkg on device.
+	Holds func(device, pkg, lease string) bool
 
 	mu       sync.Mutex
 	cas      map[string]*traffic.CA
@@ -132,6 +137,9 @@ func (s *Service) SetPolicy(ctx context.Context, ap traffic.AppPolicy) error {
 }
 
 func (s *Service) OpenWindow(device, pkg, lease string, ttl time.Duration) (traffic.Window, error) {
+	if lease != "" && (s.Holds == nil || !s.Holds(device, pkg, lease)) {
+		return traffic.Window{}, ErrLease
+	}
 	w, err := s.Pol.Open(device, pkg, lease, ttl)
 	if err == nil {
 		s.changed(device)

@@ -22,6 +22,7 @@ var (
 	ErrQueueFull = errors.New("runs: queue full")
 	ErrNotFound  = errors.New("runs: not found")
 	ErrStorage   = errors.New("runs: storage failure")
+	ErrQueueWait = errors.New("runs: waited too long for a lease")
 )
 
 const (
@@ -30,6 +31,7 @@ const (
 	StatusDone      = "done"
 	StatusFailed    = "failed"
 	StatusCancelled = "cancelled"
+	StatusTimedOut  = "queued-timeout"
 
 	MaxSteps       = 200
 	MaxLogs        = 200
@@ -55,7 +57,8 @@ type SkillRun struct {
 	TaskID     string            `json:"taskId,omitempty"`
 	Device     string            `json:"device,omitempty"`
 	Display    int               `json:"display"`
-	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled"`
+	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled,queued-timeout"`
+	Work       string            `json:"work,omitempty" doc:"The work whose lease and trace the run used"`
 	Steps      []RunStep         `json:"steps"`
 	Logs       []scripthost.Line `json:"logs"`
 	Result     json.RawMessage   `json:"result,omitempty"`
@@ -79,19 +82,27 @@ type Caller interface {
 	Call(ctx context.Context, c skills.Caller, ref string, params json.RawMessage, h skills.Hooks) (json.RawMessage, error)
 }
 
+// Leases holds what a run needs before its worker starts, so time in the queue never
+// counts against the script's timeout. ErrQueueWait means the wait ran out.
+type Leases interface {
+	Hold(ctx context.Context, req Request, label string) (context.Context, string, func(), error)
+}
+
 type Config struct {
 	Workers int
 	Queue   int
 	Keep    int
+	Leases  Leases
 }
 
 type live struct {
-	mu     sync.Mutex
-	run    SkillRun
-	req    Request
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu      sync.Mutex
+	run     SkillRun
+	req     Request
+	ctx     context.Context
+	cancel  context.CancelFunc
+	release func()
+	done    chan struct{}
 }
 
 func (l *live) snapshot() SkillRun {
@@ -128,7 +139,7 @@ func New(q *db.Queries, sk Caller, now func() time.Time, cfg Config) *Service {
 	if cfg.Keep <= 0 {
 		cfg.Keep = DefaultKeep
 	}
-	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, queue: make(chan *live, cfg.Queue)}
+	return &Service{q: q, skills: sk, now: now, cfg: cfg, live: map[string]*live{}, queue: make(chan *live, cfg.Queue+cfg.Workers)}
 }
 
 func (s *Service) OnFinish(f func(SkillRun)) {
@@ -183,7 +194,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	}}
 	first := l.snapshot()
 	s.mu.Lock()
-	if len(s.queue) >= cap(s.queue) {
+	if len(s.live) >= s.cfg.Queue+s.cfg.Workers {
 		s.mu.Unlock()
 		cancel()
 		return SkillRun{}, ErrQueueFull
@@ -191,13 +202,53 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	s.live[first.ID] = l
 	s.order = append(s.order, first.ID)
 	s.persist(ctx, first)
-	s.queue <- l
+	if s.cfg.Leases == nil {
+		s.queue <- l
+	}
 	s.mu.Unlock()
+	if s.cfg.Leases != nil {
+		go s.admit(l)
+	}
 	return first, nil
 }
 
+func (s *Service) admit(l *live) {
+	ctx, wk, release, err := s.cfg.Leases.Hold(l.ctx, l.req, l.run.ID)
+	if err != nil {
+		l.mu.Lock()
+		if l.run.Status != StatusCancelled {
+			l.run.Status, l.run.Error = StatusFailed, textcap.Clean(err.Error(), 2000)
+			if errors.Is(err, ErrQueueWait) {
+				l.run.Status = StatusTimedOut
+			}
+			if l.ctx.Err() != nil {
+				l.run.Status, l.run.Error = StatusCancelled, "cancelled"
+			}
+		}
+		l.run.FinishedAt = s.now().Unix()
+		l.mu.Unlock()
+		l.cancel()
+		s.finish(l)
+		return
+	}
+	l.mu.Lock()
+	l.ctx, l.release = ctx, release
+	l.run.Work = wk
+	l.mu.Unlock()
+	select {
+	case s.queue <- l:
+	case <-s.base.Done():
+		release()
+	}
+}
+
 func (s *Service) execute(l *live) {
-	ctx, cancel := l.ctx, l.cancel
+	l.mu.Lock()
+	ctx, cancel, release := l.ctx, l.cancel, l.release
+	l.mu.Unlock()
+	if release != nil {
+		defer release()
+	}
 	l.mu.Lock()
 	cancelled := l.run.Status == StatusCancelled
 	if !cancelled {
@@ -247,8 +298,12 @@ func (s *Service) execute(l *live) {
 		}
 		l.mu.Unlock()
 	}
+	s.finish(l)
+}
+
+func (s *Service) finish(l *live) {
 	final := l.snapshot()
-	s.persist(context.WithoutCancel(ctx), final)
+	s.persist(context.WithoutCancel(l.ctx), final)
 	s.mu.Lock()
 	delete(s.live, final.ID)
 	s.order = slices.DeleteFunc(s.order, func(id string) bool { return id == final.ID })
@@ -275,7 +330,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
 		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
-		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID,
+		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
 	})
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
@@ -342,7 +397,7 @@ func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
 		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Steps: []RunStep{}, Logs: []scripthost.Line{},
+		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID,
 	}
 	_ = json.Unmarshal([]byte(r.Steps), &out.Steps)
 	_ = json.Unmarshal([]byte(r.Logs), &out.Logs)

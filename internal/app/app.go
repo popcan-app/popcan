@@ -33,7 +33,9 @@ import (
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/webui"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 type App struct {
@@ -54,6 +56,8 @@ type App struct {
 	Agents   Agents
 	Fleet    *fleet.Manager
 	Slots    *slots.Manager
+	Works    *work.Service
+	Traces   *trace.Store
 	Apps     *apppolicy.Service
 
 	Audit        *audit.Log

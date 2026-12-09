@@ -15,6 +15,7 @@ type Flow struct {
 	ID        uint64            `json:"id"`
 	Device    string            `json:"device"`
 	Package   string            `json:"package"`
+	Work      string            `json:"work,omitempty" doc:"The work that held the app when the flow ended"`
 	UID       int               `json:"uid"`
 	Host      string            `json:"host"`
 	Dst       string            `json:"dst"`
@@ -40,6 +41,7 @@ type Flow struct {
 type FlowFilter struct {
 	Device  string
 	Package string
+	Work    string
 	Host    string
 	Exit    string
 	Rule    string
@@ -130,7 +132,7 @@ func (r *Ring) List(f FlowFilter) []Flow {
 	out := []Flow{}
 	for i := len(src) - 1; i >= 0 && len(out) < f.Limit; i-- {
 		x := src[i]
-		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) || !f.exitMatches(x) || (f.Rule != "" && x.Rule != f.Rule) {
+		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Work != "" && x.Work != f.Work) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) || !f.exitMatches(x) || (f.Rule != "" && x.Rule != f.Rule) {
 			continue
 		}
 		x.ReqBody, x.RespBody = nil, nil

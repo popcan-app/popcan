@@ -16,6 +16,7 @@ var (
 	ErrUnknown     = errors.New("slots: unknown lease")
 	ErrInvalid     = errors.New("slots: invalid request")
 	ErrQueueFull   = errors.New("slots: queue full")
+	ErrPaused      = errors.New("slots: paused by the owner")
 )
 
 type Kind string
@@ -261,8 +262,13 @@ func (c *Core) freeDisplay(now time.Time) (int, bool) {
 func (c *Core) virtualCount() int { return len(c.displays) - 1 }
 
 func (c *Core) effective(w *Waiter, now time.Time) int {
-	p := w.Request.Holder.Kind.Priority()
-	bonus := int(now.Sub(w.Since) / agingStep)
+	return Effective(w.Request.Holder.Kind, w.Since, now)
+}
+
+// Effective is the priority of a waiter of kind k queued since since, with aging.
+func Effective(k Kind, since, now time.Time) int {
+	p := k.Priority()
+	bonus := int(now.Sub(since) / agingStep)
 	limit := nextClass(p) - p - 1
 	return p + min(bonus, max(limit, 0))
 }
@@ -419,6 +425,61 @@ func (c *Core) reorder(now time.Time) {
 	}
 }
 
+// Blockers are the holders a waiter waits for: leases holding its apps, resources or
+// explicitly named display. A full display budget blocks on nobody in particular.
+func (c *Core) Blockers(waiterID string) []Holder {
+	i := slices.IndexFunc(c.queue, func(w *Waiter) bool { return w.ID == waiterID })
+	if i < 0 {
+		return nil
+	}
+	w := c.queue[i]
+	var out []Holder
+	add := func(l *Lease) {
+		if l != nil && !slices.Contains(out, l.Holder) {
+			out = append(out, l.Holder)
+		}
+	}
+	for _, l := range c.sortedLeases() {
+		for _, a := range w.Request.Apps {
+			if slices.Contains(l.Apps, a) {
+				add(l)
+			}
+		}
+		for _, r := range w.Request.Resources {
+			if r.Exclusive() && slices.Contains(l.Resources, r) {
+				add(l)
+			}
+		}
+	}
+	if w.Request.Surface == SurfaceMain {
+		add(c.holderOf(MainDisplay))
+	} else if n, ok := w.Request.display(); ok {
+		add(c.holderOf(n))
+	}
+	return out
+}
+
+// AppHolder is the lease that holds pkg, if any.
+func (c *Core) AppHolder(pkg string) (Lease, bool) {
+	for _, l := range c.sortedLeases() {
+		if slices.Contains(l.Apps, pkg) {
+			return *l, true
+		}
+	}
+	return Lease{}, false
+}
+
+// Lease returns a copy of a live lease.
+func (c *Core) Lease(id string) (Lease, bool) {
+	l, ok := c.leases[id]
+	if !ok {
+		return Lease{}, false
+	}
+	out := *l
+	out.Apps, out.Resources = slices.Clone(l.Apps), slices.Clone(l.Resources)
+	return out, true
+}
+
 // Release ends a lease and grants whatever the queue can now take, in queue order.
 func (c *Core) Release(id string, now time.Time) ([]Decision, error) {
 	l, ok := c.leases[id]
@@ -481,6 +542,8 @@ func (c *Core) Check(id string, now time.Time) error {
 		return ErrRevoked
 	case l.Lost:
 		return ErrDisplayLost
+	case l.Paused:
+		return ErrPaused
 	case l.Preempt:
 		if !l.atomicFrom.IsZero() && now.Sub(l.atomicFrom) < l.AtomicMax {
 			return nil

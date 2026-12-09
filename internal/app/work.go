@@ -1,0 +1,208 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/trace"
+	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+const runLeaseWait = 2 * time.Minute
+
+func (a *App) wireWork(ctx context.Context) {
+	a.Traces = trace.New(a.Store.Q, filepath.Join(a.Config.DataDir, "traces"), time.Now)
+	trace.Register(a.API, a.Traces)
+	record := func(wk, kind string, data any) {
+		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
+	}
+	a.Works = work.New(work.Options{
+		Slots:  a.Slots,
+		Now:    time.Now,
+		Record: record,
+		Ended: func(device, wk string) {
+			if a.Network != nil {
+				a.Network.LeaseEnded(device, wk)
+			}
+		},
+	})
+	work.Register(a.API, a.Works)
+	if a.Network != nil {
+		a.Network.Holds = func(device, pkg, lease string) bool { return a.Works.HolderOf(device, pkg) == lease }
+	}
+	a.background(ctx, func(ctx context.Context) {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		n := 0
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			a.Works.Sweep()
+			if n++; n%120 == 1 {
+				_ = a.Traces.Prune(ctx, trace.Limits{
+					Keep:     time.Duration(a.Settings.Int(ctx, "traces.keepDays")) * 24 * time.Hour,
+					MaxBytes: int64(a.Settings.Int(ctx, "traces.maxMiB")) << 20,
+				})
+			}
+		}
+	})
+	if a.Network != nil {
+		a.background(ctx, func(ctx context.Context) { a.traceFlows(ctx, record) })
+	}
+}
+
+func (a *App) traceFlows(ctx context.Context, record work.Recorder) {
+	ch, stop := a.Network.Ring.Subscribe()
+	defer stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case f := <-ch:
+			if f.Work != "" {
+				record(f.Work, "flow", flowRecord(f))
+			}
+		}
+	}
+}
+
+func flowRecord(f traffic.Flow) map[string]any {
+	return map[string]any{"flow": f.ID, "device": f.Device, "package": f.Package, "host": f.Host, "method": f.Method, "status": f.Status, "decrypted": f.Decrypted, "reqSize": f.ReqSize, "respSize": f.RespSize}
+}
+
+func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func()) {
+	if a.Works == nil {
+		return ctx, func() {}
+	}
+	kind := work.KindChat
+	if c.Source == agent.SourceTask {
+		kind = work.KindTask
+	}
+	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, work.DefaultIdle)
+	if err != nil {
+		return ctx, func() {}
+	}
+	return work.With(ctx, w), func() { a.Works.End(w) }
+}
+
+type runLeases struct {
+	works  *work.Service
+	skills *skills.Service
+}
+
+func callerKey(kind, id string) string { return kind + ":" + id }
+
+// Hold takes the run's lease before its worker starts: the skill's app and every app
+// its function needs (apps:<pkg>) on the run's display.
+func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
+	kind := work.KindRun
+	if req.TaskID != "" {
+		kind = work.KindTask
+	}
+	w, err := r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if req.Device != "" {
+		err = r.works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: r.apps(ctx, req.Ref)}}}, runLeaseWait)
+	}
+	if err != nil {
+		r.works.End(w)
+		if _, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.ErrQueueWait
+		}
+		return nil, "", nil, err
+	}
+	return work.With(ctx, w), w.ID, func() { r.works.End(w) }, nil
+}
+
+func (r runLeases) apps(ctx context.Context, ref string) []string {
+	slug, fn, err := skills.ParseRef(ref)
+	if err != nil || r.skills == nil {
+		return nil
+	}
+	sk, err := r.skills.Get(ctx, slug)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	if agenttools.ValidPackage(sk.Meta.App) {
+		out = append(out, sk.Meta.App)
+	}
+	for _, f := range sk.Functions {
+		if f.Name != fn {
+			continue
+		}
+		for _, n := range f.Needs {
+			if pkg, ok := strings.CutPrefix(n, "apps:"); ok && agenttools.ValidPackage(pkg) && !slices.Contains(out, pkg) {
+				out = append(out, pkg)
+			}
+		}
+	}
+	return out
+}
+
+type leasedWeb struct {
+	inner agenttools.WebContent
+	dev   agentDevices
+}
+
+func (l leasedWeb) Pages(ctx context.Context, id string, display *int) ([]agenttools.WebPage, error) {
+	n := l.dev.anyDisplay(ctx, id)
+	if display != nil {
+		n = *display
+	}
+	if err := l.dev.lease(ctx, id, n, "web.pages", nil, nil); err != nil {
+		return nil, err
+	}
+	return l.inner.Pages(ctx, id, display)
+}
+
+func (l leasedWeb) Page(ctx context.Context, id string, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
+	if err := l.dev.lease(ctx, id, display, "web.page", nil, nil); err != nil {
+		return agenttools.Page{}, err
+	}
+	return l.inner.Page(ctx, id, display, opts)
+}
+
+func (l leasedWeb) Navigate(ctx context.Context, id string, display int, page, url string) (agenttools.Navigation, error) {
+	top, err := l.dev.top(ctx, id, display, false, true)
+	if err != nil {
+		return agenttools.Navigation{}, err
+	}
+	if err := l.dev.lease(ctx, id, display, "web.navigate", []string{top}, nil); err != nil {
+		return agenttools.Navigation{}, err
+	}
+	return l.inner.Navigate(ctx, id, display, page, url)
+}
+
+type leasedLogs struct {
+	inner agenttools.Logs
+	dev   agentDevices
+}
+
+func (l leasedLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) (agenttools.LogResult, error) {
+	var apps []string
+	if q.Package != "" {
+		if !agenttools.ValidPackage(q.Package) {
+			return agenttools.LogResult{}, agenttools.ErrInvalid
+		}
+		apps = []string{q.Package}
+	}
+	if err := l.dev.lease(ctx, id, l.dev.anyDisplay(ctx, id), "logs", apps, nil); err != nil {
+		return agenttools.LogResult{}, err
+	}
+	return l.inner.Read(ctx, id, q)
+}

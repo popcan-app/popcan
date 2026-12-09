@@ -570,6 +570,7 @@ type Run struct {
 	StartedAt  int64
 	FinishedAt int64
 	CallerID   string
+	WorkID     string
 }
 
 type Server struct {
@@ -816,6 +817,16 @@ type TelUnlinked struct {
 	AccountID string
 	Number    string
 	CreatedAt int64
+}
+
+type TraceRecord struct {
+	ID   int64
+	Work string
+	At   int64
+	Kind string
+	Data string
+	Blob string
+	Size int64
 }
 
 type TrafficPolicy struct {

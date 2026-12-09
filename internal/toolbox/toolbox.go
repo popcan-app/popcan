@@ -12,6 +12,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 var (
@@ -68,28 +70,52 @@ type Tool struct {
 	Description string
 	Scope       string
 	Mutates     bool
-	Schema      json.RawMessage
-	Call        func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
+	// Leased tools reach a device: they run inside a work and take an optional "work" id.
+	Leased bool
+	Schema json.RawMessage
+	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 }
 
 type Box struct {
 	tools []Tool
+	works *work.Service
 }
 
 func New(tools ...Tool) (*Box, error) {
 	seen := map[string]bool{}
-	for _, t := range tools {
+	sorted := slices.Clone(tools)
+	for i, t := range sorted {
 		if seen[t.Name] || t.Call == nil {
 			return nil, fmt.Errorf("toolbox: duplicate or empty tool %s", t.Name)
 		}
-		if _, err := scripthost.ParseSchema(t.Schema); err != nil {
+		if t.Leased {
+			sorted[i].Schema = withWork(t.Schema)
+		}
+		if _, err := scripthost.ParseSchema(sorted[i].Schema); err != nil {
 			return nil, fmt.Errorf("toolbox: schema of %s: %w", t.Name, err)
 		}
 		seen[t.Name] = true
 	}
-	sorted := slices.Clone(tools)
 	slices.SortFunc(sorted, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
 	return &Box{tools: sorted}, nil
+}
+
+func withWork(schema json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(schema, &m) != nil {
+		return schema
+	}
+	props, _ := m["properties"].(map[string]any)
+	if props == nil {
+		props = map[string]any{}
+	}
+	props["work"] = workProp()
+	m["properties"] = props
+	b, err := json.Marshal(m)
+	if err != nil {
+		return schema
+	}
+	return b
 }
 
 func (b *Box) List(c Caller) []Tool {
@@ -132,7 +158,18 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 			res, err = Result{}, errors.New("toolbox: tool failed")
 		}
 	}()
+	if t.Leased && b.works != nil {
+		wctx, done, err := b.inWork(ctx, c, args)
+		if err != nil {
+			return Result{}, err
+		}
+		defer done()
+		ctx = wctx
+	}
 	res, err = t.Call(ctx, c, args)
+	if q, ok := errors.AsType[*work.Queued](err); ok {
+		return jsonText(q)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -155,9 +192,14 @@ func capText(s string, n int) string {
 }
 
 func Message(err error) string {
+	for _, lease := range []error{work.ErrNoLease, work.ErrNotFound, work.ErrEnded, slots.ErrRevoked, slots.ErrPreempted, slots.ErrDisplayLost, slots.ErrQueueFull} {
+		if errors.Is(err, lease) {
+			return lease.Error()
+		}
+	}
 	for _, known := range []error{
 		ErrUnknownTool, ErrDenied, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
-		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
+		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 	} {
 		if errors.Is(err, known) {
 			return err.Error()

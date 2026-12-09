@@ -117,6 +117,7 @@ test("zoneLabel names the server zone and its offset", () => {
 test("unknown statuses are dropped", () => {
   expect(taskStatus("done")).toBe("done")
   expect(taskStatus("<b>")).toBeUndefined()
+  expect(taskStatus("queued-timeout")).toBe("skipped")
   expect(taskStatus(undefined)).toBeUndefined()
 })
 

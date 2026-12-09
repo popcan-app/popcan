@@ -1489,6 +1489,8 @@ export type Flow = {
   truncated: boolean
   uid: number
   url?: string
+  /** The work that held the app when the flow ended */
+  work?: string
 }
 
 export type FlowDetail = {
@@ -1516,6 +1518,8 @@ export type FlowDetail = {
   truncated: boolean
   uid: number
   url?: string
+  /** The work that held the app when the flow ended */
+  work?: string
 }
 
 export type FnSpec = {
@@ -1555,6 +1559,11 @@ export type Holder = {
   id: string
   kind: string
   name: string
+}
+
+export type Holdings = {
+  named: NamedSnapshot
+  works: View[]
 }
 
 export type HomeLayoutEntry = {
@@ -1784,6 +1793,16 @@ export type Lease = {
   preemptAt?: string
   resources?: string[]
   revoked: boolean
+}
+
+export type LeaseView = {
+  acquired: number
+  apps: string[]
+  device: string
+  display: number
+  paused: boolean
+  preempted: boolean
+  resources: string[]
 }
 
 export type Line = {
@@ -2238,6 +2257,27 @@ export type ModelConnection = {
   testError?: string
   testOk: boolean
   testedAt?: number
+}
+
+export type NamedLease = {
+  acquired: string
+  holder: Holder
+  id: string
+  keys: string[]
+}
+
+export type NamedSnapshot = {
+  leases: NamedLease[]
+  queue: NamedWaiter[]
+}
+
+export type NamedWaiter = {
+  holder: Holder
+  id: string
+  keys: string[]
+  position: number
+  reason: string
+  since: string
 }
 
 export type NetAppExitPutRequest = {
@@ -2919,9 +2959,11 @@ export type SkillRun = {
   result?: unknown
   skill: string
   startedAt?: number
-  status: "queued" | "running" | "done" | "failed" | "cancelled"
+  status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout"
   steps: RunStep[]
   taskId?: string
+  /** The work whose lease and trace the run used */
+  work?: string
 }
 
 export type SkillsApproveRequest = {
@@ -3337,12 +3379,31 @@ export type TokensCreateRequest = {
   scopes: string[]
 }
 
+export type TraceRecord = {
+  /** Unix milliseconds */
+  at: number
+  blob: boolean
+  data: unknown
+  id: number
+  kind: string
+  size: number
+}
+
+export type TraceSummary = {
+  bytes: number
+  last: number
+  records: number
+  started: number
+  work: string
+}
+
 export type TrafficPolicyPutRequest = {
   consent: boolean
   mode: "never" | "task" | "always"
 }
 
 export type TrafficWindowOpenRequest = {
+  /** A work id that holds the app; the window closes when the work lets the app go */
   lease?: string
   minutes: number
   package: string
@@ -3416,6 +3477,29 @@ export type Version = {
   size: number
   versionCode: number
   versionName?: string
+}
+
+export type View = {
+  id: string
+  kind: "chat" | "run" | "task" | "mcp"
+  label: string
+  lastUsed: number
+  leases: LeaseView[]
+  named: string[]
+  started: number
+  waiting?: WaitView
+}
+
+export type WaitView = {
+  /** The device queue it stands in now; empty while it waits for server-level keys */
+  device?: string
+  heldBy: Holder[]
+  keys: string[]
+  /** Everything the work waits for, granted together */
+  need: LeaseView[]
+  position: number
+  reason?: string
+  since: number
 }
 
 export type Waiter = {
@@ -5419,6 +5503,26 @@ export function tokensRevoke(params: { id: string }, options?: RequestOptions): 
   return request<void>("DELETE", `/api/v1/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** The blob of a trace record (owner only) */
+export function tracesBlob(params: { work: string; record: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/traces/${encodeURIComponent(String(params.work))}/records/${encodeURIComponent(String(params.record))}/blob`, undefined, undefined, options)
+}
+
+/** Delete a trace with its blobs (owner only) */
+export function tracesDelete(params: { work: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/traces/${encodeURIComponent(String(params.work))}`, undefined, undefined, options)
+}
+
+/** Records of one trace (owner only) */
+export function tracesGet(params: { work: string; after?: number; limit?: number }, options?: RequestOptions): Promise<TraceRecord[]> {
+  return request<TraceRecord[]>("GET", `/api/v1/traces/${encodeURIComponent(String(params.work))}`, { "after": params.after, "limit": params.limit }, undefined, options)
+}
+
+/** Traces of works, newest first (owner only) */
+export function tracesList(params: { limit?: number } = {}, options?: RequestOptions): Promise<TraceSummary[]> {
+  return request<TraceSummary[]>("GET", `/api/v1/traces`, { "limit": params.limit }, undefined, options)
+}
+
 /** The device's interception CA certificate */
 export function trafficCa(params: { id: string }, options?: RequestOptions): Promise<CA> {
   return request<CA>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
@@ -5587,5 +5691,10 @@ export function widgetsLayout(params: { id: string }, body: Layout, options?: Re
 /** Widgets made by skills and agents, with the owner's layout */
 export function widgetsList(options?: RequestOptions): Promise<Widget[]> {
   return request<Widget[]>("GET", `/api/v1/widgets`, undefined, undefined, options)
+}
+
+/** Live works: what each holds and waits for, and the queue of server-level resources */
+export function worksList(options?: RequestOptions): Promise<Holdings> {
+  return request<Holdings>("GET", `/api/v1/works`, undefined, undefined, options)
 }
 

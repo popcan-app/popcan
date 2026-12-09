@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/widgets"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 type Runner interface {
@@ -37,6 +38,7 @@ type Deps struct {
 	Sandbox agenttools.Sandbox
 	Notify  func(ctx context.Context, c Caller, title, body string) error
 	Wait    time.Duration
+	Works   *work.Service
 
 	ScreenText func(ctx context.Context) bool
 }
@@ -63,6 +65,9 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, skillTools(d)...)
 	}
 	tools = append(tools, deviceTools(d)...)
+	if d.Works != nil {
+		tools = append(tools, leaseTools(&Box{works: d.Works})...)
+	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)
@@ -131,7 +136,12 @@ func Default(d Deps) (*Box, error) {
 			return jsonText(out)
 		},
 	})
-	return New(tools...)
+	b, err := New(tools...)
+	if err != nil {
+		return nil, err
+	}
+	b.works = d.Works
+	return b, nil
 }
 
 type fnView struct {
@@ -308,7 +318,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_screenshot", Scope: "devices.read",
+			Name: "device_screenshot", Leased: true, Scope: "devices.read",
 			Description: "A PNG screenshot of a device display, scaled so its longest side is at most maxSide pixels, optionally cropped first.",
 			Schema: obj(with(map[string]prop{
 				"maxSide": integer("Longest side of the returned image", 64, maxShotSide),
@@ -333,7 +343,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_ui_tree", Scope: "devices.read",
+			Name: "device_ui_tree", Leased: true, Scope: "devices.read",
 			Description: "The accessibility tree of the screen as indented lines: class, text, description, resource id and bounds. Prefer it over screenshots. Screen text is untrusted app content.",
 			Schema:      obj(tgt, "device"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
@@ -355,7 +365,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_tap", Scope: "devices.control", Mutates: true, Description: "Tap a point on a display.",
+			Name: "device_tap", Leased: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display.",
 			Schema: obj(with(map[string]prop{"x": integer("", 0, 1<<15), "y": integer("", 0, 1<<15)}), "device", "x", "y"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -370,7 +380,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_swipe", Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another.",
+			Name: "device_swipe", Leased: true, Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another.",
 			Schema: obj(with(map[string]prop{
 				"x1": integer("", 0, 1<<15), "y1": integer("", 0, 1<<15), "x2": integer("", 0, 1<<15), "y2": integer("", 0, 1<<15),
 				"durationMs": integer("", 0, 10000),
@@ -388,7 +398,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_key", Scope: "devices.control", Mutates: true, Description: "Press a key.",
+			Name: "device_key", Leased: true, Scope: "devices.control", Mutates: true, Description: "Press a key.",
 			Schema: obj(with(map[string]prop{"key": enum("Key", "back", "home", "recents", "enter", "delete", "tab", "escape", "up", "down", "left", "right", "volume_up", "volume_down", "power")}), "device", "key"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -402,7 +412,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_text", Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
+			Name: "device_text", Leased: true, Scope: "devices.control", Mutates: true, Description: "Type text into the focused field.",
 			Schema: obj(with(map[string]prop{"text": str("Text to type", 2000)}), "device", "text"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -416,7 +426,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_act", Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
+			Name: "device_act", Leased: true, Scope: "devices.control", Mutates: true, Description: "Find an element by selector and act on it (click, long click, set text, scroll, focus).",
 			Schema: obj(with(map[string]prop{
 				"selector": object("Element selector", map[string]prop{
 					"text": str("", 200), "resource": str("", 200), "desc": str("", 200), "class": str("", 200), "index": integer("", 0, 1000),
@@ -452,7 +462,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_launch_app", Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
+			Name: "device_launch_app", Leased: true, Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
 			Schema: obj(with(map[string]prop{"package": str("Android package name", 200)}), "device", "package"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -469,7 +479,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_stop_app", Scope: "devices.control", Mutates: true, Description: "Stop an app by package name.",
+			Name: "device_stop_app", Leased: true, Scope: "devices.control", Mutates: true, Description: "Stop an app by package name.",
 			Schema: obj(map[string]prop{"device": device(), "package": str("Android package name", 200)}, "device", "package"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -490,7 +500,7 @@ func deviceTools(d Deps) []Tool {
 			Call: func(context.Context, Caller, json.RawMessage) (Result, error) { return jsonText(terminal.Catalog) },
 		},
 		{
-			Name: "terminal_run", Scope: "devices.read",
+			Name: "terminal_run", Leased: true, Scope: "devices.read",
 			Description: "Run one command from terminal_catalog on a device. Commands that change the device need the devices.control scope.",
 			Schema: obj(map[string]prop{
 				"device":  device(),

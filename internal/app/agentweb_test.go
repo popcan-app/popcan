@@ -99,11 +99,17 @@ func TestAgentWebWiredInServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	if _, ok := a.Agents.WebContent.(*webcontent.Service); !ok {
+	if w, ok := a.Agents.WebContent.(leasedWeb); !ok || w.dev.works == nil {
+		t.Fatal("web content not wired behind leases")
+	}
+	if _, ok := a.Agents.WebContent.(leasedWeb).inner.(*webcontent.Service); !ok {
 		t.Fatal("web content not wired")
 	}
-	if _, ok := a.Agents.Logs.(agentLogs); !ok {
-		t.Fatal("logs not wired")
+	if l, ok := a.Agents.Logs.(leasedLogs); !ok || l.dev.works == nil {
+		t.Fatal("logs not wired behind leases")
+	}
+	if d, ok := a.Agents.Devices.(agentDevices); !ok || d.works == nil {
+		t.Fatal("devices not wired behind leases")
 	}
 	for _, name := range []string{"web_pages", "web_page", "web_navigate", "device_logs"} {
 		if _, ok := a.Agents.Box.Find(name); !ok {

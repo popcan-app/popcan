@@ -1,0 +1,119 @@
+package toolbox_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+type gated struct {
+	agenttools.Devices
+	w *work.Service
+}
+
+func (g gated) Tap(ctx context.Context, id string, display, x, y int) error {
+	if err := g.w.Use(ctx, id, display, nil, nil, 20*time.Millisecond); err != nil {
+		return err
+	}
+	return g.Devices.Tap(ctx, id, display, x, y)
+}
+
+func (g gated) LaunchApp(ctx context.Context, id string, display int, pkg string) error {
+	if err := g.w.Use(ctx, id, display, []string{pkg}, nil, 20*time.Millisecond); err != nil {
+		return err
+	}
+	return g.Devices.LaunchApp(ctx, id, display, pkg)
+}
+
+func leaseBox(t *testing.T) (*toolbox.Box, *work.Service, *fake.Devices) {
+	t.Helper()
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent("pixel-1", []int{0})
+	ws := work.New(work.Options{Slots: m})
+	dev := fake.New()
+	box, err := toolbox.Default(toolbox.Deps{Devices: gated{dev, ws}, Works: ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box, ws, dev
+}
+
+func call(t *testing.T, box *toolbox.Box, c toolbox.Caller, tool, args string) (map[string]any, error) {
+	t.Helper()
+	res, err := box.Call(t.Context(), c, tool, json.RawMessage(args))
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	_ = json.Unmarshal([]byte(res.Text), &out)
+	return out, nil
+}
+
+func TestCallWithoutWorkTakesALeaseForItself(t *testing.T) {
+	box, ws, dev := leaseBox(t)
+	if _, err := call(t, box, owner, "device_tap", `{"device":"pixel-1","x":1,"y":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(dev.Log()) != 1 || len(ws.List()) != 0 {
+		t.Fatalf("the per-call lease outlived the call: %v %+v", dev.Log(), ws.List())
+	}
+}
+
+func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
+	box, ws, dev := leaseBox(t)
+	a := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "A", Can: scopes("devices.read", "devices.control")}
+	b := toolbox.Caller{Kind: "token", ID: "tok_b", Label: "B", Can: scopes("devices.read", "devices.control")}
+	got, err := call(t, box, a, "lease_request", `{"device":"pixel-1","apps":["com.greenleaf.example"],"resources":["keyboard","line:1"],"waitMs":1000}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wa, _ := got["id"].(string)
+	if !strings.HasPrefix(wa, "wk_") || len(got["named"].([]any)) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	q, err := call(t, box, b, "lease_request", `{"device":"pixel-1","apps":["com.greenleaf.example"],"waitMs":10}`)
+	if err != nil || q["queued"] != true || q["position"].(float64) != 1 || q["heldBy"].(map[string]any)["name"] != "A" {
+		t.Fatalf("queued answer: %v %+v", err, q)
+	}
+	wb := q["work"].(string)
+	if _, err := call(t, box, b, "device_launch_app", `{"device":"pixel-1","package":"com.greenleaf.example","work":"`+wa+`"}`); !errors.Is(err, work.ErrNotFound) {
+		t.Fatalf("B used A's work: %v", err)
+	}
+	if _, err := call(t, box, a, "device_launch_app", `{"device":"pixel-1","package":"com.greenleaf.example","work":"`+wa+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	st, err := call(t, box, b, "lease_status", `{"work":"`+wb+`"}`)
+	if err != nil || st["waiting"] == nil {
+		t.Fatalf("status: %v %+v", err, st)
+	}
+	if _, err := call(t, box, a, "lease_release", `{"work":"`+wa+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	got, err = call(t, box, b, "lease_request", `{"work":"`+wb+`","device":"pixel-1","apps":["com.greenleaf.example"],"waitMs":1000}`)
+	if err != nil || got["id"] != wb || len(got["leases"].([]any)) != 1 {
+		t.Fatalf("B after A released: %v %+v", err, got)
+	}
+	if len(dev.Log()) != 1 || len(ws.List()) != 1 {
+		t.Fatalf("%v %d", dev.Log(), len(ws.List()))
+	}
+	if _, err := call(t, box, a, "lease_request", `{"apps":["com.greenleaf.example"]}`); !errors.Is(err, toolbox.ErrArgs) {
+		t.Fatal("apps without a device", err)
+	}
+}
+
+func TestLeaseMessages(t *testing.T) {
+	for _, err := range []error{work.ErrNoLease, slots.ErrRevoked, errors.Join(agenttools.ErrLease, slots.ErrPreempted)} {
+		if m := toolbox.Message(err); m == "the tool failed" || strings.Contains(m, "\n") {
+			t.Fatalf("%v: %q", err, m)
+		}
+	}
+}

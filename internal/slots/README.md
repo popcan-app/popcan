@@ -1,6 +1,6 @@
 # slots
 
-Displays, leases and the queue of one device at a time (workspace PLAN §6). `Core` is the pure allocation state (no clock, no I/O; every call takes `now`); `Manager` serializes it per device, blocks `Acquire` until a grant, creates displays through `DisplayOps` and removes idle ones in `Sweep`.
+Displays, leases and the queue of one device at a time (workspace PLAN §6). `Core` is the pure allocation state (no clock, no I/O; every call takes `now`); `Manager` serializes it per device, blocks `Acquire` until a grant, creates displays through `DisplayOps` and removes idle ones in `Sweep`. `Enqueue` submits without blocking and return a `Ticket` to `Wait` on or `Cancel`. `Named` queues server-level resources shared by all devices (`line:`, `alias:`, `account:`, `app:` keys). `internal/work` builds works on top of both.
 
 Guarantees (property-tested over random sequences):
 
@@ -12,3 +12,7 @@ Guarantees (property-tested over random sequences):
 - Preemption is cooperative: a higher conflicting request marks the holder; its next `Check` returns `ErrPreempted` unless it is inside `Atomic` for less than its `AtomicMax` (default 20 s, max 60 s). The owner's Stop revokes at once (`ErrRevoked`); lost displays give `ErrDisplayLost`.
 - Idle virtual displays are removed after 2 minutes without a holder. The queue holds at most 256 waiters.
 - Equal input gives equal decisions (leases ordered by id, displays by number).
+- A lease holds at most 16 apps.
+- A paused lease answers `Check` with `ErrPaused`; `Handle.Active` waits until the owner resumes.
+- `Blockers` names the holders a waiter waits for (apps, exclusive resources, an explicitly named display; a full display budget blocks on nobody), for the queued answer in `internal/work`.
+- `Named`: all keys of a request at once, the same classes and aging, ties first come first served, at most 16 keys per request and 256 waiters.

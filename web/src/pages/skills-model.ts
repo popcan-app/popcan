@@ -116,6 +116,7 @@ const results: Record<SkillRun["status"], RunResult> = {
   done: "ok",
   failed: "failed",
   cancelled: "cancelled",
+  "queued-timeout": "cancelled",
 }
 
 export function runSummary(r: SkillRun, started: (at: number) => string): RunSummary {

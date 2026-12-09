@@ -153,6 +153,7 @@ export function scheduleOf(task: { cron?: string; event?: string }): Schedule {
 const statuses = new Set<string>(["queued", "running", "waiting", "done", "failed", "cancelled", "skipped"])
 
 export function taskStatus(s: string | undefined): TaskStatus | undefined {
+  if (s === "queued-timeout") return "skipped"
   return s && statuses.has(s) ? (s as TaskStatus) : undefined
 }
 
@@ -177,7 +178,7 @@ export function runOfSkill(r: SkillRun): RunView {
   })
   return {
     id: r.id,
-    status: r.status,
+    status: r.status === "queued-timeout" ? "skipped" : r.status,
     startedAt: r.startedAt ?? r.queuedAt,
     finishedAt: r.finishedAt,
     error: r.error,
