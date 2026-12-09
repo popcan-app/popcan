@@ -5,7 +5,7 @@ The owner's inbox: approvals for risky agent steps, questions agents ask, notifi
 ## Producers
 
 - `RequestApproval` (agent platform): creates a pending approval with a TTL (default 10 min, at most 24 h) and a random nonce. When a standing grant (`GrantKey`, created by "allow always") exists, it returns `AllowAlways` at once without creating an item.
-- `Ask`: a question with up to 8 options (and optionally free text). `Question(id, asker, ref)` reads its status and answer back, only for the asker and ref that put it (`ask_owner` polls it).
+- `Ask`: a question with up to 8 options (and optionally free text) and optional `Details` (a skill change card's patch; not with free text). `Question(id, asker, ref)` reads its status and answer back, only for the asker and ref that put it (`ask_owner` polls it).
 - `Notify` (devices, wired in `internal/app/bridge.go`): a notification from an app on a device; dropped when the sender or the device is muted. A notification with the same device and key as an item not yet done updates that item instead of adding one: the device's conversation (MessagingStyle messages, own messages without a sender are `out`) replaces the thread; without one, a reply notification appends its new body as an incoming message. When the newest message is incoming the item moves to the top and becomes unread and waiting for a reply again; an echo of the owner's own reply changes neither. A reply notification without a conversation starts its thread with its body.
 - `Post`: a message or info item.
 

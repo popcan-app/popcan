@@ -10,7 +10,7 @@ import (
 )
 
 const failInterruptedRepairs = `-- name: FailInterruptedRepairs :exec
-UPDATE repairs SET status = 'failed', finished_at = ? WHERE status = 'running'
+UPDATE repairs SET status = 'unfixed', finished_at = ? WHERE status = 'running'
 `
 
 func (q *Queries) FailInterruptedRepairs(ctx context.Context, finishedAt int64) error {

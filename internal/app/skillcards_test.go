@@ -47,7 +47,7 @@ func TestSkillCards(t *testing.T) {
 		t.Fatal(res, err)
 	}
 	items, _, _ := in.List(ctx, inbox.FilterAll, "", 10)
-	if len(items) != 1 || items[0].Kind != inbox.KindQuestion || !strings.Contains(items[0].Body, "+export const hi = fn({ why: \"Hi\" }, () => 2)") || items[0].Options[1] != answerRevert {
+	if len(items) != 1 || items[0].Kind != inbox.KindQuestion || !strings.Contains(items[0].Details, "+export const hi = fn({ why: \"Hi\" }, () => 2)") || items[0].Options[1] != answerRevert {
 		t.Fatalf("%+v", items)
 	}
 	if rows, _ := log.List(ctx, 0, 10); len(rows) != 1 || rows[0].Action != "skills-self-apply" || rows[0].Actor != "agent:agent-builtin" {

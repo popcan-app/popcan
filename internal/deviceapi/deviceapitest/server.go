@@ -167,7 +167,7 @@ func Default() State {
 			},
 		},
 		Device: deviceapi.DeviceState{Battery: &deviceapi.BatteryState{Level: 100, Plugged: "ac"}, Rotation: "0", Locales: "en-US", Timezone: "UTC", Hour24: true, Wifi: true},
-		Tasks:  []deviceapi.Task{{TaskID: 1, Display: 0, Package: "app.popcan.device", Top: true}},
+		Tasks:  []deviceapi.Task{{TaskID: 1, Display: 0, Package: "app.popcan.device", Top: "app.popcan.device/.HomeActivity"}},
 		NetUIDs: []deviceapi.NetUID{
 			{UID: 10050, Packages: []string{"com.android.systemui"}, SharedUserID: "android.uid.systemui"},
 			{UID: 10071, Packages: []string{"com.example.notes"}},
@@ -471,12 +471,8 @@ func (s *Server) builtin() {
 		if i < 0 {
 			return nil, notFound()
 		}
-		for j := range s.st.Tasks {
-			if s.st.Tasks[j].Display == p.Display {
-				s.st.Tasks[j].Top = false
-			}
-		}
-		s.st.Tasks = append(s.st.Tasks, deviceapi.Task{TaskID: len(s.st.Tasks) + 1, Display: p.Display, Package: p.Package, Component: p.Package + "/" + s.st.Apps[i].Activity, Top: true})
+		comp := p.Package + "/" + s.st.Apps[i].Activity
+		s.st.Tasks = append([]deviceapi.Task{{TaskID: len(s.st.Tasks) + 1, Display: p.Display, Package: p.Package, Component: comp, Top: comp}}, s.st.Tasks...)
 		return map[string]string{"component": p.Package + "/" + s.st.Apps[i].Activity}, nil
 	}
 	s.handlers["clipboard.set"] = func(c *Call) (any, error) {

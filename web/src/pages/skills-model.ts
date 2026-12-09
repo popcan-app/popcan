@@ -513,6 +513,10 @@ export function skillError(err: unknown): string {
   return err instanceof Error && err.message ? err.message : t("app.error")
 }
 
+export function gateFailure(err: unknown): string | undefined {
+  return err instanceof ApiError && err.status === 422 ? err.message || t("skillsp.review.gate.title") : undefined
+}
+
 export function reviewError(err: unknown): string {
   if (!(err instanceof ApiError) || err.status !== 409) return skillError(err)
   return t(err.message.includes("never approved") ? "skillsp.review.noReject" : "skillsp.review.changed")

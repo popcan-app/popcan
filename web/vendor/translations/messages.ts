@@ -329,6 +329,12 @@ export type MessageKey =
   | "apps.filter.label"
   | "apps.filter.running"
   | "apps.filter.system"
+  | "apps.holders.kind"
+  | "apps.holders.none"
+  | "apps.holders.paused"
+  | "apps.holders.title"
+  | "apps.holders.using"
+  | "apps.holders.waiting"
   | "apps.install.device"
   | "apps.install.done"
   | "apps.install.failed"
@@ -1126,6 +1132,7 @@ export type MessageKey =
   | "home.today.none"
   | "home.widget.earlier"
   | "home.widget.empty"
+  | "home.widget.failing"
   | "home.widget.later"
   | "home.widget.more"
   | "home.widget.noData"
@@ -1280,6 +1287,7 @@ export type MessageKey =
   | "inbox.calls.thread.phishing.title"
   | "inbox.calls.thread.they"
   | "inbox.calls.title"
+  | "inbox.changes"
   | "inbox.contacts.access.apps.empty"
   | "inbox.contacts.access.apps.title"
   | "inbox.contacts.access.cap.callLog"
@@ -1506,6 +1514,12 @@ export type MessageKey =
   | "inbox.mail.title"
   | "inbox.mail.write"
   | "inbox.markAllRead"
+  | "inbox.option.discard"
+  | "inbox.option.keep"
+  | "inbox.option.leave"
+  | "inbox.option.repair"
+  | "inbox.option.revert"
+  | "inbox.option.review"
   | "inbox.parcel.step.delivered"
   | "inbox.parcel.step.inTransit"
   | "inbox.parcel.step.labelMade"
@@ -2579,6 +2593,11 @@ export type MessageKey =
   | "settings.privacy.screenText.label"
   | "settings.privacy.screenText.none"
   | "settings.privacy.sharing.title"
+  | "settings.privacy.traces.keep.days"
+  | "settings.privacy.traces.keep.description"
+  | "settings.privacy.traces.keep.label"
+  | "settings.privacy.traces.size.label"
+  | "settings.privacy.traces.size.value"
   | "settings.privacy.usage.description"
   | "settings.privacy.usage.label"
   | "settings.revoke.label"
@@ -2839,6 +2858,11 @@ export type MessageKey =
   | "skillsp.remote.title"
   | "skillsp.remote.url"
   | "skillsp.remote.urlHint"
+  | "skillsp.repair.healthy"
+  | "skillsp.repair.lastFailed"
+  | "skillsp.repair.start"
+  | "skillsp.repair.status"
+  | "skillsp.repair.title"
   | "skillsp.revert"
   | "skillsp.review.by"
   | "skillsp.review.changed"
@@ -2850,6 +2874,8 @@ export type MessageKey =
   | "skillsp.review.files"
   | "skillsp.review.first"
   | "skillsp.review.for"
+  | "skillsp.review.gate.anyway"
+  | "skillsp.review.gate.title"
   | "skillsp.review.hidden"
   | "skillsp.review.latest"
   | "skillsp.review.mixed"
@@ -2879,6 +2905,24 @@ export type MessageKey =
   | "skillsp.testsNone"
   | "skillsp.testsResult"
   | "skillsp.title"
+  | "skillsp.trace.action"
+  | "skillsp.trace.checkpoint"
+  | "skillsp.trace.description"
+  | "skillsp.trace.effect"
+  | "skillsp.trace.empty"
+  | "skillsp.trace.failed"
+  | "skillsp.trace.failure"
+  | "skillsp.trace.flow"
+  | "skillsp.trace.lease"
+  | "skillsp.trace.open"
+  | "skillsp.trace.other"
+  | "skillsp.trace.signal"
+  | "skillsp.trace.signalClaimed"
+  | "skillsp.trace.step"
+  | "skillsp.trace.stepFailed"
+  | "skillsp.trace.stepReplayed"
+  | "skillsp.trace.tape"
+  | "skillsp.trace.title"
   | "skillsp.tree"
   | "skillsp.version"
   | "stash.bindings.add"
@@ -4851,6 +4895,7 @@ export type MessageKey =
   | "wallet.detail.empty"
   | "wallet.empty.description"
   | "wallet.empty.title"
+  | "wallet.failing"
   | "wallet.gifts.check"
   | "wallet.gifts.description"
   | "wallet.gifts.pin"
@@ -5075,6 +5120,8 @@ export interface MessageArgs {
   "apps.extras.agents.switchLabel": { name: string | number }
   "apps.extras.forward.switchLabel": { name: string | number }
   "apps.extras.traffic.exitLabel": { name: string | number }
+  "apps.holders.kind": { kind: "chat" | "mcp" | "run" | "task" | (string & {}) }
+  "apps.holders.waiting": { position: string | number }
   "apps.install.device": { device: string | number }
   "apps.install.done": { package: string | number }
   "apps.install.failed": { code: string | number }
@@ -5197,6 +5244,7 @@ export interface MessageArgs {
   "home.server.uptimeHours": { hours: number }
   "home.summary.devices.caption": { total: string | number }
   "home.widget.earlier": { title: string | number }
+  "home.widget.failing": { names: string | number }
   "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
   "hosting.page.status": { plans: number; providers: number }
@@ -5388,6 +5436,8 @@ export interface MessageArgs {
   "settings.panel.webhooks.testFailed": { error: string | number }
   "settings.panel.webhooks.urlKeep": { host: string | number }
   "settings.privacy.audit.description": { count: number; period: string | number }
+  "settings.privacy.traces.keep.days": { count: number }
+  "settings.privacy.traces.size.value": { mib: number }
   "settings.revoke.question": { name: string | number }
   "settings.security.codes.description": { left: string | number; total: string | number }
   "settings.security.session.lastSeen": { ago: string | number }
@@ -5437,6 +5487,8 @@ export interface MessageArgs {
   "skillsp.need.subdomains": { host: string | number }
   "skillsp.newSinceApproval": { hosts: string | number; needs: string | number }
   "skillsp.remote.pushed": { time: string | number }
+  "skillsp.repair.lastFailed": { fn: string | number }
+  "skillsp.repair.status": { status: "asked" | "declined" | "fixed" | "running" | "unfixed" | (string & {}) }
   "skillsp.review.by": { author: string | number; time: string | number }
   "skillsp.review.first": { count: number }
   "skillsp.review.for": { functions: string | number }
@@ -5447,6 +5499,17 @@ export interface MessageArgs {
   "skillsp.source": { file: string | number }
   "skillsp.summary": { count: number; pending: number }
   "skillsp.testsResult": { current: "yes" | (string & {}); passed: string | number; total: string | number }
+  "skillsp.trace.action": { op: string | number }
+  "skillsp.trace.checkpoint": { name: string | number }
+  "skillsp.trace.description": { id: string | number }
+  "skillsp.trace.failure": { message: string | number }
+  "skillsp.trace.flow": { host: string | number; method: string | number }
+  "skillsp.trace.lease": { event: "atomic" | "ended" | "granted" | "lost" | "queued" | "requeued" | (string & {}) }
+  "skillsp.trace.other": { kind: string | number }
+  "skillsp.trace.signal": { channel: string | number; kind: "code" | "link" | (string & {}) }
+  "skillsp.trace.step": { name: string | number }
+  "skillsp.trace.stepFailed": { name: string | number }
+  "skillsp.trace.stepReplayed": { name: string | number }
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }
@@ -5774,6 +5837,7 @@ export interface MessageArgs {
   "wallet.confirm.money": { ref: string | number }
   "wallet.confirm.title": { action: string | number; item: string | number }
   "wallet.deadline": { date: string | number }
+  "wallet.failing": { names: string | number }
   "wallet.gifts.description": { date: string | number; left: string | number; total: string | number }
   "wallet.history.label": { name: string | number }
   "wallet.nav.countLabel": { count: string | number; section: string | number }

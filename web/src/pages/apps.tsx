@@ -54,6 +54,7 @@ import { type MessageKey, t } from "../i18n"
 import { entries, KINDS, matches, otherDevices, runningPackages, type Entry, type Kind } from "../lib/apps"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
+import { AppHolders } from "./automation"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { AppSizeBreakdown, PermissionsGroup, SpecialAccessGroup } from "./app-settings"
@@ -497,6 +498,7 @@ function Detail({
       {control ? <StorageGroup entry={entry} sizes={has("appSizes")} onChanged={onChanged} /> : null}
       {has("appPermissions") ? <PermissionsGroup key={key} entry={entry} /> : null}
       <Extras entry={entry} device={device} />
+      <AppHolders device={entry.device} pkg={entry.pkg} />
       {has("appAccess") ? <SpecialAccessGroup key={key} entry={entry} /> : null}
       {others}
     </div>

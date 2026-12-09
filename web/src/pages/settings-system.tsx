@@ -31,6 +31,9 @@ import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent 
 
 const days = (list: readonly number[]) => list.map((d) => [String(d), t("settings.option.days", { count: d })] as const)
 
+const TRACE_DAYS = [1, 3, 7, 14, 30, 90] as const
+const TRACE_MIB = [128, 256, 512, 1024, 4096] as const
+
 function EgressDialog({ s, open, onOpenChange }: { s: Settings; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [allow, setAllow] = useState(() => parseHosts(s.get("agent.httpAllow")).hosts.join("\n"))
   const [deny, setDeny] = useState(() => parseHosts(s.get("agent.httpDeny")).hosts.join("\n"))
@@ -415,6 +418,25 @@ export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
           description={t("settings.privacy.agentData.description")}
         >
           <Toggle s={s} k="privacy.agentData" label={t("settings.privacy.agentData.label")} />
+        </SettingsRow>
+        <SettingsRow
+          label={t("settings.privacy.traces.keep.label")}
+          description={t("settings.privacy.traces.keep.description")}
+        >
+          <Choice
+            s={s}
+            k="traces.keepDays"
+            label={t("settings.privacy.traces.keep.label")}
+            options={TRACE_DAYS.map((n) => [String(n), t("settings.privacy.traces.keep.days", { count: n })] as const)}
+          />
+        </SettingsRow>
+        <SettingsRow label={t("settings.privacy.traces.size.label")}>
+          <Choice
+            s={s}
+            k="traces.maxMiB"
+            label={t("settings.privacy.traces.size.label")}
+            options={TRACE_MIB.map((n) => [String(n), t("settings.privacy.traces.size.value", { mib: n })] as const)}
+          />
         </SettingsRow>
       </SettingsGroup>
       {open ? <AuditDialog open={open} onOpenChange={setOpen} /> : null}

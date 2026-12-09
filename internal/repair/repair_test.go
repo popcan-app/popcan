@@ -248,6 +248,9 @@ func TestRepairFixesAndResumes(t *testing.T) {
 			if len(b.works.List()) != 0 {
 				t.Fatalf("the lease was kept: %+v", b.works.List())
 			}
+			if l, err := b.rep.List(t.Context(), "promo"); err != nil || len(l) != 1 || l[0].Status != repair.StatusFixed || l[0].Run != failed.ID || l[0].Resumed != rep.Resumed {
+				t.Fatalf("list %+v %v", l, err)
+			}
 			if len(b.model.prompts) != 1 || !strings.Contains(b.model.prompts[0], `checkpoint "promos" (ui-timeout)`) || len(b.model.prompts[0]) > 1500 {
 				t.Fatalf("prompt %q", b.model.prompts)
 			}

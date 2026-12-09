@@ -59,6 +59,7 @@ const (
 	maxTitle      = 200
 	maxBody       = 4000
 	maxDetails    = 8000
+	questionText  = "text"
 	maxOptions    = 8
 	maxActions    = 4
 	maxThread     = 50
@@ -153,6 +154,7 @@ type QuestionRequest struct {
 	Device    string
 	Title     string
 	Body      string
+	Details   string
 	Options   []string
 	AllowText bool
 	TTL       time.Duration
@@ -327,9 +329,12 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	now := s.now()
 	id := ids.New("inb_")
 	sender := textcap.Line(r.Sender, maxTitle)
-	details := ""
+	details := textcap.Clean(r.Details, maxDetails)
+	if details == questionText {
+		details = ""
+	}
 	if r.AllowText {
-		details = "text"
+		details = questionText
 	}
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindQuestion), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
@@ -480,8 +485,8 @@ func toItem(r db.InboxItem) InboxItem {
 		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0,
 		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{},
 	}
-	if it.Kind == KindQuestion {
-		it.AllowText = r.Details == "text"
+	if it.Kind == KindQuestion && r.Details == questionText {
+		it.AllowText = true
 	} else {
 		it.Details = r.Details
 	}

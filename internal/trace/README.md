@@ -9,4 +9,4 @@ Guarantees:
 - `Prune` deletes traces whose last record is older than the keep time (setting `traces.keepDays`, default 7) and then the oldest traces while all of them take more than `traces.maxMiB` (default 512). The server prunes every hour.
 - The owner reads and deletes any trace (`traces-list`, `traces-get`, `traces-blob`, `traces-delete`); tokens get 403. Blobs are served as attachments with `nosniff`.
 
-Records written today: `lease` (queued, granted, requeued, lost, ended), `action` (the device operation, device, display and apps, never typed text) and `flow` (metadata of a traffic flow of an app the work held).
+Records written today: `lease` (queued, granted, requeued, lost, ended, atomic), `action` (the device operation, device, display and apps, never typed text), `flow` (metadata of a traffic flow of an app the work held; for a decrypted flow also its endpoint and sketches of the request, 600 bytes, and response, 1200 bytes, credentials redacted), `signal` (matched and claimed, `<code N>` instead of a code) and the skills records `step`, `checkpoint`, `effect`, `failure` and `tape`. The panel's run trace (DECISIONS 91) reads them through `traces-get`.

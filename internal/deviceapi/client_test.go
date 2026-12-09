@@ -224,9 +224,9 @@ func TestMethodsAgainstFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	zero := 0
-	tasks, _ := c.Tasks(ctx, &zero)
-	if len(tasks) != 2 {
-		t.Fatal(tasks)
+	tasks, err := c.Tasks(ctx, &zero)
+	if fg, ok := deviceapi.Foreground(tasks, 0); err != nil || len(tasks) != 2 || !ok || fg.Package != "com.example.notes" || !strings.HasPrefix(fg.Top, "com.example.notes/") {
+		t.Fatal(tasks, err)
 	}
 	nodes, err := c.Find(ctx, deviceapi.Selector{Role: "button", Name: "notes"}, 5)
 	if err != nil || len(nodes) != 1 {

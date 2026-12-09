@@ -2663,6 +2663,17 @@ export type Repair = {
   status: "asked" | "running" | "fixed" | "unfixed" | "declined"
 }
 
+export type RepairItem = {
+  chat?: string
+  createdAt: number
+  finishedAt?: number
+  id: string
+  ref: string
+  resumed?: string
+  run: string
+  status: "asked" | "running" | "fixed" | "unfixed" | "declined"
+}
+
 export type Request = {
   apps?: string[]
   atomicMax?: number
@@ -5214,6 +5225,11 @@ export function recoveryCodes(options?: RequestOptions): Promise<RecoveryCodesOu
 /** Replace every recovery code with a new set and show it once (signed in recently) */
 export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCodesOut> {
   return request<RecoveryCodesOut>("POST", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
+/** A skill's repairs of the last 30 days, newest first */
+export function repairsList(params: { skill: string }, options?: RequestOptions): Promise<RepairItem[]> {
+  return request<RepairItem[]>("GET", `/api/v1/repairs`, { "skill": params.skill }, undefined, options)
 }
 
 /** Cancel a queued or running run */

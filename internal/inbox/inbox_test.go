@@ -139,6 +139,27 @@ func TestQuestion(t *testing.T) {
 	if err := s.Decide(ctx, id, it.Nonce, Deny); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a question decided as an approval")
 	}
+	for _, tc := range []struct {
+		name      string
+		req       QuestionRequest
+		details   string
+		allowText bool
+	}{
+		{"details", QuestionRequest{Details: "@@ -1 +1 @@\n-a\n+b\n", Options: []string{"Keep"}}, "@@ -1 +1 @@\n-a\n+b", false},
+		{"free text", QuestionRequest{AllowText: true, Details: "ignored"}, "", true},
+		{"details that spell the text flag", QuestionRequest{Details: "text", Options: []string{"Keep"}}, "", false},
+		{"capped", QuestionRequest{Details: strings.Repeat("d", maxDetails+10), Options: []string{"Keep"}}, strings.Repeat("d", maxDetails), false},
+	} {
+		tc.req.Asker, tc.req.Ref, tc.req.Title = "mcp", tc.name, "Look"
+		id, err := s.Ask(ctx, tc.req)
+		if err != nil {
+			t.Fatal(tc.name, err)
+		}
+		it, _ := s.Get(ctx, id)
+		if it.Details != tc.details || it.AllowText != tc.allowText {
+			t.Errorf("%s: details %d bytes, allowText %v", tc.name, len(it.Details), it.AllowText)
+		}
+	}
 }
 
 func TestNotificationsMuteAndCaps(t *testing.T) {

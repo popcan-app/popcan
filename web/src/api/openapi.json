@@ -10587,6 +10587,52 @@
         ],
         "type": "object"
       },
+      "RepairItem": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "resumed": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "asked",
+              "running",
+              "fixed",
+              "unfixed",
+              "declined"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run",
+          "ref",
+          "status",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "Request": {
         "additionalProperties": false,
         "properties": {
@@ -30651,6 +30697,63 @@
         "summary": "This month's recorded spend, provider balances and the spending limit",
         "tags": [
           "Numbers"
+        ]
+      }
+    },
+    "/api/v1/repairs": {
+      "get": {
+        "operationId": "repairs-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RepairItem"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "A skill's repairs of the last 30 days, newest first",
+        "tags": [
+          "Runs"
         ]
       }
     },

@@ -1,7 +1,7 @@
 import { Button, Callout, Checkbox, CommitList, EditorTabs, SkillReview as ReviewCard } from "@popcan/ui"
 import { TriangleAlert } from "lucide-react"
 import { useMemo, useState } from "react"
-import { skillsApprove, skillsReject, type Skill, type SkillReview } from "../api/api.gen"
+import { skillsApprove, skillsApproveAnyway, skillsReject, type Skill, type SkillReview } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
@@ -10,6 +10,7 @@ import {
   approveBlocked,
   approveRequest,
   commitsOf,
+  gateFailure,
   permissionsFor,
   REVIEW_LINES,
   reviewBasis,
@@ -48,6 +49,7 @@ export function ReviewPane({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(review.functions.map((f) => f.name)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [gate, setGate] = useState<string>()
   const entry = entries.find((e) => e.id === id)
   const file = entry?.file
   const diff = useMemo(() => (file ? reviewDiff(file) : undefined), [file])
@@ -61,8 +63,11 @@ export function ReviewPane({
   const act = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
+    setGate(undefined)
     p.then(onDone)
       .catch((err: unknown) => {
+        const gated = gateFailure(err)
+        if (gated) return setGate(gated)
         setError(reviewError(err))
         onStale()
       })
@@ -97,6 +102,27 @@ export function ReviewPane({
           />
         )}
         {error && !outdated && <Callout role="alert" tone="danger" icon={warnIcon} title={error} />}
+        {gate && !outdated && (
+          <Callout
+            role="alert"
+            tone="danger"
+            icon={warnIcon}
+            title={t("skillsp.review.gate.title")}
+            actions={
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => act(skillsApproveAnyway({ slug: skill.slug }, approveRequest(review, chosen)))}
+              >
+                {t("skillsp.review.gate.anyway")}
+              </Button>
+            }
+          >
+            <span className="whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">
+              {gate}
+            </span>
+          </Callout>
+        )}
         {firstProblem && (
           <Callout
             tone="danger"

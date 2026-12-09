@@ -107,6 +107,13 @@ function confirmVerb(action: ActName): string {
   return key ? t(key) : action
 }
 
+const verbKeys = new Map<string, MessageKey | undefined>(Object.entries(confirmKeys))
+
+function actionVerb(action: string): string {
+  const key = verbKeys.get(action)
+  return key ? t(key) : action
+}
+
 const SECTIONS: readonly { id: Kind; label: MessageKey; icon: LucideIcon }[] = [
   { id: "card", label: "wallet.nav.cards", icon: CreditCard },
   { id: "order", label: "wallet.nav.orders", icon: Box },
@@ -307,6 +314,15 @@ function Detail({
         <p role="status" className="px-5 pt-5 text-sm text-muted-foreground">
           {notice}
         </p>
+      ) : null}
+      {it.failingActions?.length ? (
+        <div className="px-5 pt-5">
+          <Callout
+            tone="warn"
+            icon={warnIcon}
+            title={t("wallet.failing", { names: it.failingActions.map(actionVerb).join(", ") })}
+          />
+        </div>
       ) : null}
       {pane}
       <StatusRow it={it} onChanged={changed} />

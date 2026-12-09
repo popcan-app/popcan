@@ -217,6 +217,30 @@ func (s *Service) Answer(ctx context.Context, runID string, yes bool) error {
 }
 
 // Repair repairs a failed run on the owner's request: no lease is kept, the agent takes its own.
+type RepairItem struct {
+	ID         string `json:"id"`
+	Run        string `json:"run"`
+	Ref        string `json:"ref"`
+	Status     string `json:"status" enum:"asked,running,fixed,unfixed,declined"`
+	Chat       string `json:"chat,omitempty"`
+	Resumed    string `json:"resumed,omitempty"`
+	CreatedAt  int64  `json:"createdAt"`
+	FinishedAt int64  `json:"finishedAt,omitempty"`
+}
+
+// List returns a skill's repairs of the last 30 days, newest first, at most 50.
+func (s *Service) List(ctx context.Context, skill string) ([]RepairItem, error) {
+	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: skill, CreatedAt: s.d.Now().Add(-keep).Unix()})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RepairItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, RepairItem{ID: r.ID, Run: r.Run, Ref: r.Ref, Status: r.Status, Chat: r.Chat, Resumed: r.Resumed, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt})
+	}
+	return out, nil
+}
+
 func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
 	r, err := s.d.Runs.Get(ctx, runID)
 	if err != nil {

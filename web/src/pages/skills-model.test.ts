@@ -6,6 +6,7 @@ import {
   afterFailedSave,
   afterSave,
   approveBlocked,
+  gateFailure,
   approveRequest,
   artifactData,
   capMessage,
@@ -487,4 +488,11 @@ test("commits show as not pushed only when a mirror exists", () => {
     pushed: undefined,
   })
   expect(commitsOf(list, String, true)[0]?.pushed).toBe(false)
+})
+
+test("gateFailure picks the reasons of an approval a gate refused", () => {
+  expect(gateFailure(new ApiError(422, "tests failed: claim"))).toBe("tests failed: claim")
+  expect(gateFailure(new ApiError(422, ""))).toBe("The checks did not pass, so the change was not approved")
+  expect(gateFailure(new ApiError(409, "changed"))).toBeUndefined()
+  expect(gateFailure(new Error("x"))).toBeUndefined()
 })

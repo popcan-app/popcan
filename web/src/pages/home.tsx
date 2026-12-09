@@ -96,6 +96,8 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { FailingNote } from "./automation"
+import { failingNames } from "./automation-model"
 import {
   STORAGE_PATH,
   actionsOf,
@@ -239,19 +241,22 @@ function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Handlers) {
     case "shortcuts": {
       const items = b.shortcuts ?? []
       return (
-        <WidgetShortcuts
-          items={items.map((s) => ({
-            id: s.id,
-            label: s.label,
-            icon: iconOf(s.icon),
-            accent: s.accent as WidgetAccent | undefined,
-            title: s.run,
-          }))}
-          onRun={(id) => {
-            const s = items.find((x) => x.id === id)
-            if (s) onRun(s.run, s.label)
-          }}
-        />
+        <>
+          <WidgetShortcuts
+            items={items.map((s) => ({
+              id: s.id,
+              label: s.label,
+              icon: iconOf(s.icon),
+              accent: s.accent as WidgetAccent | undefined,
+              title: s.run,
+            }))}
+            onRun={(id) => {
+              const s = items.find((x) => x.id === id)
+              if (s) onRun(s.run, s.label)
+            }}
+          />
+          <FailingNote names={failingNames(items.map((s) => (s.failing ? s.label : undefined)))} />
+        </>
       )
     }
     case "gallery": {
@@ -269,12 +274,15 @@ function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Handlers) {
     }
     case "cta": {
       return (
-        <WidgetCta
-          icon={iconOf(w.icon)}
-          text={b.text || title}
-          action={b.action ?? ""}
-          onAction={() => b.run && onRun(b.run, b.action || title)}
-        />
+        <>
+          <WidgetCta
+            icon={iconOf(w.icon)}
+            text={b.text || title}
+            action={b.action ?? ""}
+            onAction={() => b.run && onRun(b.run, b.action || title)}
+          />
+          <FailingNote names={b.runFailing ? b.action || title : undefined} />
+        </>
       )
     }
     default:

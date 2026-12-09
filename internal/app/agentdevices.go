@@ -81,11 +81,16 @@ func (d agentDevices) top(ctx context.Context, id string, display int, all, need
 		if err != nil {
 			return agenttools.ErrDenied
 		}
+		seen := map[int]bool{}
 		for _, t := range tasks {
-			if t.Top && blocked[t.Package] {
+			if seen[t.Display] {
+				continue
+			}
+			seen[t.Display] = true
+			if blocked[t.Package] {
 				return agenttools.ErrDenied
 			}
-			if t.Top && top == "" && (!all || t.Display == display) {
+			if t.Display == display {
 				top = t.Package
 			}
 		}
@@ -318,11 +323,8 @@ func (d agentDevices) TopApp(ctx context.Context, id string, display int) (strin
 	var top string
 	err := d.do(ctx, id, func(c *deviceapi.Client) error {
 		tasks, err := c.Tasks(ctx, &display)
-		for _, t := range tasks {
-			if t.Top && t.Display == display {
-				top = t.Package
-				break
-			}
+		if t, ok := deviceapi.Foreground(tasks, display); ok {
+			top = t.Package
 		}
 		return err
 	})

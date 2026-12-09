@@ -90,6 +90,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Open supported links | /apps/:package | devices-apps-access-set | done |
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
 | panel: Apps of devices of joined servers (not in the design) | /apps | servers-devices, devices-packages-list | done |
+| panel: Agents and runs that hold the app or wait for it (not in the design) | /apps/:package | works-list | done |
 
 ## Pages/Backups
 
@@ -298,6 +299,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetLookMenu.onToneChange | / | home-layout-put | done |
 | control: WidgetShortcuts.onRun | / | runs-start | done |
 | control: WidgetSummary.onClick | / | client | done |
+| panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 
 ## Pages/Hosting
 
@@ -330,6 +332,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
 | control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | done |
 | control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
+| panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
 
 ## Pages/Mail
 
@@ -501,6 +504,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
+| panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
 | panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |
 | panel: Join a main server with its token (not in the design) | /settings/:tab | join-start, join-attempt | done |
@@ -585,9 +589,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SkillInspector.onSide | /skills | client | done |
 | control: SkillReview.onApprove: Skip promos that need a coupon code | /skills | skills-approve | done |
 | control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
-| panel: Review: approve although a gate fails (not in the design, phase J) | /skills | skills-approve-anyway | planned |
+| panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete a skill after a confirmation | /skills | skills-delete | done |
+| panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
+| panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
 
 ## Pages/Support Popcan
 
@@ -617,7 +623,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
-| panel: Run failure, bundle and repair | /tasks | runs-get, runs-repair | planned |
+| panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
 
 ## Pages/Usage
 
@@ -707,3 +713,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SubscriptionView.onCancelTrial | /wallet | wallet-act | done |
 | control: SubscriptionView.onKeepTrial | /wallet | wallet-act | done |
 | panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
+| panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |

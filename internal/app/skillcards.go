@@ -28,14 +28,19 @@ type skillNotices struct {
 	audit *audit.Log
 }
 
-func diffText(note string, reasons []string, diff []skills.FileDiff) string {
-	var b strings.Builder
+func noteText(note string, reasons []string) string {
+	var parts []string
 	if len(reasons) > 0 {
-		b.WriteString("Needs you: " + strings.Join(reasons, "; ") + "\n\n")
+		parts = append(parts, "Needs you: "+strings.Join(reasons, "; "))
 	}
 	if note != "" {
-		b.WriteString(note + "\n\n")
+		parts = append(parts, note)
 	}
+	return strings.Join(parts, "\n\n")
+}
+
+func patchText(diff []skills.FileDiff) string {
+	var b strings.Builder
 	for _, f := range diff {
 		b.WriteString(f.Patch)
 	}
@@ -48,7 +53,7 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + a.Actor,
-		Title: a.Caller + " changed the skill " + a.Slug, Body: diffText(a.Note, nil, diff),
+		Title: a.Caller + " changed the skill " + a.Slug, Body: noteText(a.Note, nil), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL,
 	})
 }
@@ -56,7 +61,7 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + a.Actor,
-		Title: a.Caller + " proposes a change to the skill " + a.Slug, Body: diffText(a.Note, a.Reasons, diff),
+		Title: a.Caller + " proposes a change to the skill " + a.Slug, Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
 		Options: []string{answerReview, answerDrop}, TTL: cardTTL,
 	})
 }

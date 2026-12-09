@@ -13,6 +13,23 @@ import (
 
 func Register(s *api.Server, svc *Service) {
 	api.Register(s, api.Scoped(huma.Operation{
+		OperationID: "repairs-list", Method: http.MethodGet, Path: "/api/v1/repairs", Tags: []string{"Runs"},
+		Summary: "A skill's repairs of the last 30 days, newest first",
+	}, "skills.read"),
+		func(ctx context.Context, in *struct {
+			Skill string `query:"skill" required:"true" minLength:"1" maxLength:"40"`
+		},
+		) (*struct{ Body []RepairItem }, error) {
+			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner reads repairs")
+			}
+			l, err := svc.List(ctx, in.Skill)
+			if err != nil {
+				return nil, huma.Error500InternalServerError("repairs are not available")
+			}
+			return &struct{ Body []RepairItem }{Body: l}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{
 		OperationID: "runs-repair", Method: http.MethodPost, Path: "/api/v1/runs/{id}/repair", Tags: []string{"Runs"},
 		Summary: "Ask the built-in agent to repair a run that failed at a checkpoint or check",
 	}, "skills.run"),

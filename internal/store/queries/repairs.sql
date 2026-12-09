@@ -11,4 +11,4 @@ SELECT * FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DE
 DELETE FROM repairs WHERE created_at < ?;
 
 -- name: FailInterruptedRepairs :exec
-UPDATE repairs SET status = 'failed', finished_at = ? WHERE status = 'running';
+UPDATE repairs SET status = 'unfixed', finished_at = ? WHERE status = 'running';

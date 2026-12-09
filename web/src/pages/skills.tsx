@@ -39,6 +39,7 @@ import {
 import {
   FlaskConical,
   FolderPlus,
+  ListTree,
   Play,
   Plus,
   RotateCcw,
@@ -70,6 +71,7 @@ import {
   type RemoteStatus,
   type Skill,
   type SkillReview,
+  type SkillRun,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t, tOr } from "../i18n"
@@ -78,6 +80,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kit, kitProps } from "../i18n/kit.gen"
+import { RepairButton, RunTraceSheet, SkillHealth } from "./automation"
 import { SkillArtifacts } from "./skills-artifacts"
 import {
   afterFailedSave,
@@ -253,6 +256,7 @@ function RunBox({ skill, onStarted }: { skill: Skill; onStarted: () => void }) {
 
 function SkillInfo({
   skill,
+  runs,
   review,
   onReview,
   onRetryReview,
@@ -260,6 +264,7 @@ function SkillInfo({
   onRan,
 }: {
   skill: Skill
+  runs: readonly SkillRun[]
   review: SkillReview | undefined
   onReview: () => void
   onRetryReview: (() => void) | undefined
@@ -295,6 +300,7 @@ function SkillInfo({
           onChange={onChange}
         />
       </InspectorGroup>
+      <SkillHealth slug={skill.slug} runs={runs} />
       <InspectorGroup title={t("skillsp.runTitle")}>
         <RunBox key={skill.treeHash} skill={skill} onStarted={onRan} />
       </InspectorGroup>
@@ -725,6 +731,7 @@ export default function SkillsPage() {
   const [side, setSide] = useState<Side>("info")
   const [bottom, setBottom] = useState<BottomPanelTab>("runs")
   const [runId, setRunId] = useState<string>()
+  const [tracing, setTracing] = useState<string>()
   const [newOpen, setNewOpen] = useState(false)
   const [folderOpen, setFolderOpen] = useState(false)
 
@@ -851,6 +858,7 @@ export default function SkillsPage() {
               <SkillInfo
                 key={skill.slug}
                 skill={skill}
+                runs={runs.data ?? []}
                 review={review}
                 onReview={startReview}
                 onRetryReview={retryReview}
@@ -1076,6 +1084,19 @@ export default function SkillsPage() {
             value={bottom}
             onValueChange={setBottom}
             className="h-47.5 shrink-0"
+            actions={
+              run && bottom === "output" ? (
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <RepairButton key={run.id} run={run} onStarted={runs.reload} />
+                  {run.work && (
+                    <Button size="sm" variant="ghost" onClick={() => setTracing(run.id)}>
+                      <ListTree aria-hidden />
+                      {t("skillsp.trace.open")}
+                    </Button>
+                  )}
+                </div>
+              ) : undefined
+            }
             runs={
               <RunList
                 {...kitProps.runList}
@@ -1111,6 +1132,9 @@ export default function SkillsPage() {
           />
         </div>
       </div>
+      {run?.work && tracing === run.id && (
+        <RunTraceSheet run={run} work={run.work} onClose={() => setTracing(undefined)} />
+      )}
       {skill && (
         <NewFolderDialog
           key={skill.slug}

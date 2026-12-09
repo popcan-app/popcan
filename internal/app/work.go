@@ -14,10 +14,14 @@ import (
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
-const runLeaseWait = 2 * time.Minute
+const (
+	runLeaseWait  = 2 * time.Minute
+	flowSketchReq = 600
+)
 
 func (a *App) wireWork(ctx context.Context) {
 	a.Traces = trace.New(a.Store.Q, filepath.Join(a.Config.DataDir, "traces"), time.Now)
@@ -79,7 +83,18 @@ func (a *App) traceFlows(ctx context.Context, record work.Recorder) {
 }
 
 func flowRecord(f traffic.Flow) map[string]any {
-	return map[string]any{"flow": f.ID, "device": f.Device, "package": f.Package, "host": f.Host, "method": f.Method, "status": f.Status, "decrypted": f.Decrypted, "reqSize": f.ReqSize, "respSize": f.RespSize}
+	r := map[string]any{"flow": f.ID, "device": f.Device, "package": f.Package, "host": f.Host, "method": f.Method, "status": f.Status, "decrypted": f.Decrypted, "reqSize": f.ReqSize, "respSize": f.RespSize}
+	if !f.Decrypted {
+		return r
+	}
+	r["endpoint"] = sketch.Endpoint(f.Method, f.Host, f.URL)
+	if req := sketch.Decoded(f, false); len(req.Body) > 0 {
+		r["req"] = sketch.Of(req, sketch.Options{Samples: true, Max: flowSketchReq}).Text
+	}
+	if resp := sketch.Decoded(f, true); len(resp.Body) > 0 {
+		r["resp"] = sketch.Of(resp, sketch.Options{Samples: true, Max: sketch.MaxContract}).Text
+	}
+	return r
 }
 
 func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func()) {

@@ -155,7 +155,17 @@ type Task struct {
 	Display   int    `json:"display"`
 	Package   string `json:"package,omitempty"`
 	Component string `json:"component,omitempty"`
-	Top       bool   `json:"top,omitempty"`
+	Top       string `json:"top,omitempty"`
+}
+
+// Foreground is the task in front on display: the device lists tasks most recent first.
+func Foreground(tasks []Task, display int) (Task, bool) {
+	for _, t := range tasks {
+		if t.Display == display {
+			return t, true
+		}
+	}
+	return Task{}, false
 }
 
 type Package struct {

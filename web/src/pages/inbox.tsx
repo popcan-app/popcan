@@ -42,6 +42,8 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { PatchView } from "./automation"
+import { optionLabel } from "./automation-model"
 import { dayLabel, metaOf, settingsPath } from "./inbox-model"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -203,7 +205,8 @@ function Detail({
   if (item.kind === "question") {
     body = (
       <>
-        {body}
+        {item.body ? body : null}
+        {item.details ? <PatchView patch={item.details} /> : null}
         {item.status === "pending" ? (
           <OptionPrompt
             {...kitProps.optionPrompt}
@@ -211,7 +214,7 @@ function Detail({
             variant="instant"
             allowCustom={item.allowText}
             submitting={busy}
-            options={item.options.map((o) => ({ value: o, label: o, icon: <KeyRound aria-hidden /> }))}
+            options={item.options.map((o) => ({ value: o, label: optionLabel(o), icon: <KeyRound aria-hidden /> }))}
             onSubmit={(a: PromptAnswer) =>
               run(
                 inboxAnswer(
@@ -228,7 +231,7 @@ function Detail({
             outcome="answered"
             who={t("inbox.answered.who")}
             verb={t("inbox.answered.verb")}
-            answer={item.answer}
+            answer={optionLabel(item.answer ?? "")}
           />
         )}
       </>
