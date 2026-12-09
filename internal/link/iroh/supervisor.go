@@ -49,6 +49,7 @@ type supervisor struct {
 
 	ticket      relay.TicketResponse
 	loaded      bool
+	forgotten   bool
 	fetched     time.Time
 	ticketFails int
 	nextTicket  time.Time
@@ -68,6 +69,7 @@ func backoff(fails int, first, most time.Duration) time.Duration {
 
 func (l *Link) Run(ctx context.Context) {
 	defer l.stop()
+	l.removeKeys()
 	for {
 		l.step(ctx)
 		var exited <-chan struct{}
@@ -97,6 +99,7 @@ func (l *Link) say(note string) {
 func (l *Link) step(ctx context.Context) {
 	if !l.opt.Portal.RelayOn(ctx) {
 		l.stop()
+		l.forgetTicket()
 		l.say("off")
 		return
 	}
@@ -220,6 +223,28 @@ func (l *Link) pick(ctx context.Context, relays []string) string {
 
 func (l *Link) ticketPath() string { return filepath.Join(l.opt.Dir, "ticket") }
 
+func (l *Link) removeKeys() {
+	stale, _ := filepath.Glob(filepath.Join(l.opt.Dir, ".key-*"))
+	for _, f := range append(stale, filepath.Join(l.opt.Dir, "key")) {
+		_ = os.Remove(f)
+	}
+}
+
+func (l *Link) forgetTicket() {
+	s := &l.sup
+	if s.forgotten {
+		return
+	}
+	stale, _ := filepath.Glob(filepath.Join(l.opt.Dir, ".ticket-*"))
+	for _, f := range append(stale, l.ticketPath()) {
+		_ = os.Remove(f)
+	}
+	s.ticket, s.loaded, s.forgotten, s.fetched = relay.TicketResponse{}, true, true, time.Time{}
+	if s.ticketFails == 0 {
+		s.nextTicket = time.Time{}
+	}
+}
+
 func (l *Link) ensureTicket(ctx context.Context) bool {
 	s, now := &l.sup, l.opt.Now()
 	if !s.loaded {
@@ -244,7 +269,7 @@ func (l *Link) ensureTicket(ctx context.Context) bool {
 		l.opt.Log.Info("relay ticket not renewed", "valid", valid)
 		return valid
 	}
-	s.ticket, s.fetched, s.ticketFails, s.nextTicket = res, now, 0, now.Add(time.Minute)
+	s.ticket, s.fetched, s.ticketFails, s.nextTicket, s.forgotten = res, now, 0, now.Add(time.Minute), false
 	return now.Before(res.ExpiresAt)
 }
 

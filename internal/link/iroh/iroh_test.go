@@ -411,6 +411,33 @@ func TestSwitchedOffSendsNothing(t *testing.T) {
 	if _, err := net.Dial("unix", r.l.socket); err == nil {
 		t.Fatal("the helper still runs")
 	}
+	if _, err := os.Stat(filepath.Join(r.dir, "ticket")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the relay ticket outlived the switch")
+	}
+	tickets := r.portal.tickets
+	r.portal.set(func(p *fakePortal) { p.on = true })
+	r.l.step(ctx)
+	if r.portal.tickets != tickets+1 || r.l.sup.proc == nil {
+		t.Fatal("no fresh ticket after switching back on")
+	}
+	r.l.stop()
+}
+
+func TestAStaleKeyFileIsRemovedAtStart(t *testing.T) {
+	r := setup(t)
+	r.portal.on = false
+	if err := writeFile(r.dir, "key", strings.Repeat("ab", 32)+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, ".key-123"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.run(t)
+	eventually(t, "stale key removal", func() bool {
+		left, _ := filepath.Glob(filepath.Join(r.dir, "*key*"))
+		hidden, _ := filepath.Glob(filepath.Join(r.dir, ".key-*"))
+		return len(left)+len(hidden) == 0
+	})
 }
 
 func TestRelayChoice(t *testing.T) {
