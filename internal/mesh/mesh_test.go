@@ -90,7 +90,7 @@ func (l *pipeListener) dial(as relay.EndpointID) (net.Conn, error) {
 func newNode(t *testing.T, r *roster) (*Node, *pipeListener) {
 	t.Helper()
 	ln := newListener()
-	n := NewNode(NodeOptions{Roster: r.get, Listen: func() (net.Listener, error) { return ln, nil }})
+	n := NewNode(NodeOptions{Roster: r.get, Listen: func([]relay.EndpointID) (net.Listener, error) { return ln, nil }})
 	t.Cleanup(func() { _ = n.Close() })
 	return n, ln
 }
@@ -520,5 +520,36 @@ func TestDecodeDevices(t *testing.T) {
 	}
 	if list, err := DecodeDevices([]byte(strings.TrimSuffix(many.String(), ",")+"]"), s); err != nil || len(list) != maxDevices {
 		t.Fatalf("%v %d", err, len(list))
+	}
+}
+
+func TestNodeListensOnlyForItsMainServer(t *testing.T) {
+	first, second, member := peer(1, true), peer(2, true), peer(3, false)
+	r := &roster{}
+	var mu sync.Mutex
+	var opened [][]relay.EndpointID
+	var lns []*pipeListener
+	n := NewNode(NodeOptions{Roster: r.get, Listen: func(mains []relay.EndpointID) (net.Listener, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		opened = append(opened, mains)
+		lns = append(lns, newListener())
+		return lns[len(lns)-1], nil
+	}})
+	t.Cleanup(func() { _ = n.Close() })
+	r.set(first, member)
+	n.Sync(t.Context())
+	n.Sync(t.Context())
+	r.set(second, member)
+	n.Sync(t.Context())
+	mu.Lock()
+	defer mu.Unlock()
+	if len(opened) != 2 || len(opened[0]) != 1 || opened[0][0] != first.Key || len(opened[1]) != 1 || opened[1][0] != second.Key {
+		t.Fatalf("listened for %v", opened)
+	}
+	select {
+	case <-lns[0].done:
+	default:
+		t.Fatal("the listener of the old main server stayed open")
 	}
 }

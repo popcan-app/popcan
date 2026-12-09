@@ -1,17 +1,38 @@
 use std::net::{IpAddr, SocketAddr};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 pub const MAX_LINE: usize = 1024;
 pub const MAX_HINTS: usize = 8;
 pub const MAX_URL: usize = 256;
+pub const MAX_ALLOWED_PEERS: usize = 8;
 pub const ALPNS: [&str; 2] = ["popcan/join/1", "popcan/mesh/1"];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
     Status,
-    Allow(Vec<&'static str>),
+    Allow(Vec<Allowed>),
     Accept(&'static str),
     Dial(Dial),
+}
+
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Allowed {
+    pub alpn: &'static str,
+    pub peers: Vec<[u8; 32]>,
+}
+
+impl Allowed {
+    pub fn admits(&self, remote: &[u8; 32]) -> bool {
+        self.peers.is_empty() || self.peers.contains(remote)
+    }
+
+    pub fn text(&self) -> String {
+        if self.peers.is_empty() {
+            return self.alpn.to_string();
+        }
+        let ids = self.peers.iter().map(|p| hex(p)).collect::<Vec<_>>().join(",");
+        format!("{}={ids}", self.alpn)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -71,20 +92,43 @@ pub fn parse_request(line: &[u8]) -> Result<Request, Refusal> {
     match verb {
         "STATUS" if args.is_empty() => Ok(Request::Status),
         "ALLOW" => {
-            let mut set = Vec::with_capacity(ALPNS.len());
+            let mut set: Vec<Allowed> = Vec::with_capacity(ALPNS.len());
             for a in args {
-                let alpn = known_alpn(a).ok_or(Refusal::Alpn)?;
-                if !set.contains(&alpn) {
-                    set.push(alpn);
+                let item = parse_allowed(a)?;
+                match set.iter().find(|x| x.alpn == item.alpn) {
+                    Some(x) if *x == item => {}
+                    Some(_) => return Err(Refusal::Args),
+                    None => set.push(item),
                 }
             }
-            set.sort_unstable();
+            set.sort_unstable_by_key(|x| x.alpn);
             Ok(Request::Allow(set))
         }
         "ACCEPT" if args.len() == 1 => Ok(Request::Accept(known_alpn(args[0]).ok_or(Refusal::Alpn)?)),
         "DIAL" if args.len() >= 2 => parse_dial(&args).map(Request::Dial),
         _ => Err(Refusal::Unknown),
     }
+}
+
+fn parse_allowed(item: &str) -> Result<Allowed, Refusal> {
+    let (name, ids) = match item.split_once('=') {
+        Some((n, i)) => (n, Some(i)),
+        None => (item, None),
+    };
+    let alpn = known_alpn(name).ok_or(Refusal::Alpn)?;
+    let mut peers = Vec::new();
+    for s in ids.into_iter().flat_map(|i| i.split(',')) {
+        let id = parse_hex32(s).ok_or(Refusal::Args)?;
+        if peers.contains(&id) {
+            continue;
+        }
+        if peers.len() == MAX_ALLOWED_PEERS {
+            return Err(Refusal::Args);
+        }
+        peers.push(id);
+    }
+    peers.sort_unstable();
+    Ok(Allowed { alpn, peers })
 }
 
 fn parse_dial(args: &[&str]) -> Result<Dial, Refusal> {
@@ -204,8 +248,8 @@ pub fn status_line(id: &str, relay: Option<&str>, addrs: &[SocketAddr]) -> Strin
     format!("{{\"addrs\":[{addrs}],\"id\":{},\"relay\":{relay},\"v\":{VERSION}}}\n", json_str(id))
 }
 
-pub fn allow_line(alpns: &[&str]) -> String {
-    let list = alpns.iter().map(|a| json_str(a)).collect::<Vec<_>>().join(",");
+pub fn allow_line(set: &[Allowed]) -> String {
+    let list = set.iter().map(|a| json_str(&a.text())).collect::<Vec<_>>().join(",");
     format!("{{\"alpns\":[{list}],\"v\":{VERSION}}}\n")
 }
 
@@ -241,10 +285,17 @@ mod tests {
     fn requests() {
         assert_eq!(parse_request(b"STATUS\n"), Ok(Request::Status));
         assert_eq!(parse_request(b"ALLOW\n"), Ok(Request::Allow(vec![])));
+        let open = |alpn| Allowed { alpn, peers: vec![] };
         assert_eq!(
             parse_request(b"ALLOW popcan/mesh/1 popcan/join/1 popcan/mesh/1\n"),
-            Ok(Request::Allow(vec!["popcan/join/1", "popcan/mesh/1"]))
+            Ok(Request::Allow(vec![open("popcan/join/1"), open("popcan/mesh/1")]))
         );
+        let other = "00".repeat(32);
+        let line = format!("ALLOW popcan/mesh/1={ID},{other},{ID} popcan/join/1\n");
+        let want = Allowed { alpn: "popcan/mesh/1", peers: vec![[0; 32], parse_hex32(ID).unwrap()] };
+        assert_eq!(parse_request(line.as_bytes()), Ok(Request::Allow(vec![open("popcan/join/1"), want.clone()])));
+        assert_eq!(want.text(), format!("popcan/mesh/1={other},{ID}"));
+        assert!(want.admits(&[0; 32]) && !want.admits(&[1; 32]) && open("popcan/join/1").admits(&[1; 32]));
         assert_eq!(parse_request(b"ACCEPT popcan/join/1\n"), Ok(Request::Accept("popcan/join/1")));
         let line = format!("DIAL {ID} popcan/join/1 https://relay.example.net/ 192.0.2.1:7000 [2001:db8::1]:7000\n");
         match parse_request(line.as_bytes()) {
@@ -268,6 +319,13 @@ mod tests {
         let hints = (1..=9).map(|i| format!(" 192.0.2.{i}:1")).collect::<String>();
         let many = format!("DIAL {ID} popcan/join/1{hints}\n");
         let dup = format!("DIAL {ID} popcan/join/1 192.0.2.1:1 192.0.2.1:1\n");
+        let empty = "ALLOW popcan/mesh/1=\n".to_string();
+        let comma = format!("ALLOW popcan/mesh/1={ID},\n");
+        let clash = format!("ALLOW popcan/mesh/1={ID} popcan/mesh/1\n");
+        let unknown = format!("ALLOW h3={ID}\n");
+        let nine = (1..=9u8).map(|i| hex(&[i; 32])).collect::<Vec<_>>().join(",");
+        let too_many = format!("ALLOW popcan/mesh/1={nine}\n");
+        let upper_peer = format!("ALLOW popcan/mesh/1={}\n", ID.to_uppercase());
         let cases: Vec<(&[u8], Refusal)> = vec![
             (b"STATUS", Refusal::Unknown),
             (b"status\n", Refusal::Unknown),
@@ -291,6 +349,12 @@ mod tests {
             (port0.as_bytes(), Refusal::Args),
             (many.as_bytes(), Refusal::Args),
             (dup.as_bytes(), Refusal::Args),
+            (empty.as_bytes(), Refusal::Args),
+            (comma.as_bytes(), Refusal::Args),
+            (clash.as_bytes(), Refusal::Args),
+            (unknown.as_bytes(), Refusal::Alpn),
+            (too_many.as_bytes(), Refusal::Args),
+            (upper_peer.as_bytes(), Refusal::Args),
         ];
         for (line, want) in cases {
             assert_eq!(parse_request(line), Err(want), "{:?}", String::from_utf8_lossy(line));
@@ -328,16 +392,19 @@ mod tests {
         let addrs: Vec<SocketAddr> = vec!["192.0.2.2:5".parse().unwrap(), "192.0.2.1:5".parse().unwrap()];
         assert_eq!(
             status_line(ID, None, &addrs),
-            format!("{{\"addrs\":[\"192.0.2.1:5\",\"192.0.2.2:5\"],\"id\":\"{ID}\",\"relay\":null,\"v\":2}}\n")
+            format!("{{\"addrs\":[\"192.0.2.1:5\",\"192.0.2.2:5\"],\"id\":\"{ID}\",\"relay\":null,\"v\":3}}\n")
         );
         assert_eq!(
             status_line(ID, Some("http://127.0.0.1:1"), &[]),
-            format!("{{\"addrs\":[],\"id\":\"{ID}\",\"relay\":\"http://127.0.0.1:1\",\"v\":2}}\n")
+            format!("{{\"addrs\":[],\"id\":\"{ID}\",\"relay\":\"http://127.0.0.1:1\",\"v\":3}}\n")
         );
-        assert_eq!(allow_line(&["popcan/join/1"]), "{\"alpns\":[\"popcan/join/1\"],\"v\":2}\n");
+        let join = Allowed { alpn: "popcan/join/1", peers: vec![] };
+        assert_eq!(allow_line(&[join]), "{\"alpns\":[\"popcan/join/1\"],\"v\":3}\n");
+        let mesh = Allowed { alpn: "popcan/mesh/1", peers: vec![[0xab; 32]] };
+        assert_eq!(allow_line(&[mesh]), format!("{{\"alpns\":[\"popcan/mesh/1={}\"],\"v\":3}}\n", "ab".repeat(32)));
         assert_eq!(
             header_line("popcan/join/1", ID),
-            format!("{{\"alpn\":\"popcan/join/1\",\"remote\":\"{ID}\",\"v\":2}}\n")
+            format!("{{\"alpn\":\"popcan/join/1\",\"remote\":\"{ID}\",\"v\":3}}\n")
         );
         assert_eq!(Refusal::Busy.line(), "{\"error\":\"busy\"}\n");
         assert_eq!(json_str("a\"\\\u{1}"), "\"a\\\"\\\\\\u0001\"");
@@ -379,6 +446,89 @@ mod tests {
             let mut b = line.clone().into_bytes();
             b[i] ^= 0x41;
             let _ = parse_request(&b);
+        }
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn pick<'a>(&mut self, list: &[&'a str]) -> &'a str {
+            list[(self.next() % list.len() as u64) as usize]
+        }
+    }
+
+    fn reparsed(r: &Request) -> Option<String> {
+        match r {
+            Request::Status => Some("STATUS\n".into()),
+            Request::Accept(a) => Some(format!("ACCEPT {a}\n")),
+            Request::Allow(set) => {
+                let items: String = set.iter().map(|a| format!(" {}", a.text())).collect();
+                Some(format!("ALLOW{items}\n"))
+            }
+            Request::Dial(_) => None,
+        }
+    }
+
+    #[test]
+    fn generated_lines_never_panic_and_allow_round_trips() {
+        let words = [
+            "STATUS",
+            "ALLOW",
+            "ACCEPT",
+            "DIAL",
+            "popcan/join/1",
+            "popcan/mesh/1",
+            "popcan/mesh/1=",
+            "=",
+            ",",
+            ID,
+            "https://relay.example.net",
+            "http://127.0.0.1:1",
+            "192.0.2.1:7000",
+            "[2001:db8::1]:7000",
+            "",
+            " ",
+            "\u{7f}",
+            "\u{e9}",
+            "\0",
+            "h3",
+            "\r",
+        ];
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..200_000 {
+            let n = rng.next() % 12;
+            let mut line = String::new();
+            for i in 0..n {
+                if i > 0 && !rng.next().is_multiple_of(4) {
+                    line.push(' ');
+                }
+                line.push_str(rng.pick(&words));
+            }
+            let mut bytes = line.into_bytes();
+            if rng.next().is_multiple_of(8) && !bytes.is_empty() {
+                let at = (rng.next() % bytes.len() as u64) as usize;
+                bytes[at] = rng.next() as u8;
+            }
+            if !rng.next().is_multiple_of(16) {
+                bytes.push(b'\n');
+            }
+            let Ok(req) = parse_request(&bytes) else { continue };
+            if let Some(again) = reparsed(&req) {
+                assert_eq!(parse_request(again.as_bytes()).as_ref(), Ok(&req), "{again:?}");
+            }
+            if let Request::Allow(set) = &req {
+                assert!(set.windows(2).all(|w| w[0].alpn < w[1].alpn));
+                assert!(
+                    set.iter().all(|a| a.peers.len() <= MAX_ALLOWED_PEERS && a.peers.windows(2).all(|w| w[0] < w[1]))
+                );
+            }
         }
     }
 }

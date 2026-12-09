@@ -1,6 +1,7 @@
 package mesh
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,7 +39,7 @@ type Stream interface {
 
 type NodeOptions struct {
 	Roster Roster
-	Listen func() (net.Listener, error)
+	Listen func(mains []relay.EndpointID) (net.Listener, error)
 	Log    *slog.Logger
 }
 
@@ -53,6 +55,7 @@ type Node struct {
 
 	mu     sync.Mutex
 	ln     net.Listener
+	mains  []relay.EndpointID
 	closed bool
 }
 
@@ -131,29 +134,33 @@ func (n *Node) Sync(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	mains := map[relay.EndpointID]bool{}
+	var mains []relay.EndpointID
 	for _, p := range list {
-		if p.Main {
-			mains[p.Key] = true
+		if p.Main && !slices.Contains(mains, p.Key) {
+			mains = append(mains, p.Key)
 		}
 	}
-	n.conns.drop(func(k relay.EndpointID) bool { return mains[k] })
+	slices.SortFunc(mains, func(a, b relay.EndpointID) int { return bytes.Compare(a[:], b[:]) })
+	n.conns.drop(func(k relay.EndpointID) bool { return slices.Contains(mains, k) })
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	switch {
-	case n.closed:
-	case len(mains) == 0 && n.ln != nil:
-		_ = n.ln.Close()
-		n.ln = nil
-	case len(mains) > 0 && n.ln == nil:
-		ln, err := n.opt.Listen()
-		if err != nil {
-			n.opt.Log.Warn("the main server cannot reach this server's devices")
-			return
-		}
-		n.ln = ln
-		n.wg.Go(func() { _ = n.srv.Serve(&door{Listener: ln, n: n}) })
+	if n.closed {
+		return
 	}
+	if n.ln != nil && !slices.Equal(n.mains, mains) {
+		_ = n.ln.Close()
+		n.ln, n.mains = nil, nil
+	}
+	if len(mains) == 0 || n.ln != nil {
+		return
+	}
+	ln, err := n.opt.Listen(mains)
+	if err != nil {
+		n.opt.Log.Warn("the main server cannot reach this server's devices")
+		return
+	}
+	n.ln, n.mains = ln, mains
+	n.wg.Go(func() { _ = n.srv.Serve(&door{Listener: ln, n: n}) })
 }
 
 func (n *Node) Listening() bool {

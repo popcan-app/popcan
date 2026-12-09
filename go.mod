@@ -15,7 +15,7 @@ require (
 	github.com/go-git/go-git/v5 v5.19.4
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/popcan-app/contracts v0.0.0-20261209023209-3ae1c565086b
+	github.com/popcan-app/contracts v0.0.0-20261209050527-4fc833429e08
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0

@@ -104,7 +104,7 @@ func fakeHelper(args []string) int {
 }
 
 func head(alpn, remote string) string {
-	return fmt.Sprintf(`{"alpn":%q,"remote":%q,"v":2}`+"\n", alpn, remote)
+	return fmt.Sprintf(`{"alpn":%q,"remote":%q,"v":3}`+"\n", alpn, remote)
 }
 
 func (f *fake) serve(c net.Conn) {
@@ -121,7 +121,7 @@ func (f *fake) serve(c net.Conn) {
 		if strings.Contains(f.relay, "refused") {
 			rel = "null"
 		}
-		fmt.Fprintf(c, `{"addrs":["127.0.0.1:7000"],"id":%q,"relay":%s,"v":2}`+"\n", f.id, rel)
+		fmt.Fprintf(c, `{"addrs":["127.0.0.1:7000"],"id":%q,"relay":%s,"v":3}`+"\n", f.id, rel)
 	case "ALLOW":
 		f.mu.Lock()
 		f.allowed = w[1:]
@@ -130,10 +130,10 @@ func (f *fake) serve(c net.Conn) {
 		for _, a := range w[1:] {
 			list = append(list, fmt.Sprintf("%q", a))
 		}
-		fmt.Fprintf(c, `{"alpns":[%s],"v":2}`+"\n", strings.Join(list, ","))
+		fmt.Fprintf(c, `{"alpns":[%s],"v":3}`+"\n", strings.Join(list, ","))
 	case "ACCEPT":
 		f.mu.Lock()
-		ok := slices.Contains(f.allowed, w[1])
+		ok := slices.ContainsFunc(f.allowed, func(a string) bool { return a == w[1] || strings.HasPrefix(a, w[1]+"=") })
 		f.mu.Unlock()
 		if !ok {
 			fmt.Fprintln(c, `{"error":"alpn"}`)

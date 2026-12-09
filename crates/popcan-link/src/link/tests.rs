@@ -80,6 +80,10 @@ impl Node {
         format!("DIAL {} {alpn} {}", self.link.id_hex(), self.addr)
     }
 
+    fn dial_to(&self, to: &Node, alpn: &str) -> String {
+        to.dial(alpn)
+    }
+
     async fn wait_waiters(&self, n: usize) {
         timeout(Duration::from_secs(10), async {
             while self.link.waiters.lock().unwrap().len() != n {
@@ -102,7 +106,7 @@ impl Node {
 }
 
 fn header(alpn: &str, remote: &Node) -> String {
-    format!("{{\"alpn\":\"{alpn}\",\"remote\":\"{}\",\"v\":2}}\n", remote.link.id_hex())
+    format!("{{\"alpn\":\"{alpn}\",\"remote\":\"{}\",\"v\":3}}\n", remote.link.id_hex())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -111,7 +115,7 @@ async fn status_without_a_relay() {
     let mut c = a.open("STATUS").await;
     for _ in 0..2 {
         let got = line(&mut c).await;
-        assert!(got.contains(&format!("\"id\":\"{}\",\"relay\":null,\"v\":2}}", a.link.id_hex())), "{got}");
+        assert!(got.contains(&format!("\"id\":\"{}\",\"relay\":null,\"v\":3}}", a.link.id_hex())), "{got}");
         c.write_all(b"STATUS\n").await.unwrap();
     }
 }
@@ -119,7 +123,7 @@ async fn status_without_a_relay() {
 #[tokio::test(flavor = "multi_thread")]
 async fn bytes_both_ways_with_authenticated_headers() {
     let (a, b) = (node(2).await, node(3).await);
-    assert_eq!(a.ask(&format!("ALLOW {JOIN}")).await, format!("{{\"alpns\":[\"{JOIN}\"],\"v\":2}}\n"));
+    assert_eq!(a.ask(&format!("ALLOW {JOIN}")).await, format!("{{\"alpns\":[\"{JOIN}\"],\"v\":3}}\n"));
     let mut accepted = a.open(&format!("ACCEPT {JOIN}")).await;
     a.wait_waiters(1).await;
     let mut dialed = b.open(&a.dial(JOIN)).await;
@@ -170,7 +174,7 @@ async fn alpns_are_closed_until_allowed() {
     assert_eq!(b.ask(&a.dial(MESH)).await, "{\"error\":\"dial\"}\n");
     let mut waiting = a.open(&format!("ACCEPT {JOIN}")).await;
     a.wait_waiters(1).await;
-    assert_eq!(a.ask("ALLOW").await, "{\"alpns\":[],\"v\":2}\n");
+    assert_eq!(a.ask("ALLOW").await, "{\"alpns\":[],\"v\":3}\n");
     assert_eq!(line(&mut waiting).await, "{\"error\":\"alpn\"}\n");
     assert_eq!(b.ask(&a.dial(JOIN)).await, "{\"error\":\"dial\"}\n");
 }
@@ -243,4 +247,66 @@ async fn a_new_ticket_rebinds_and_keeps_the_allowed_alpns() {
     dialed.write_all(b"x").await.unwrap();
     assert_eq!(line(&mut accepted).await, header(JOIN, &b));
     let _ = std::fs::remove_file(&ticket);
+}
+
+async fn wait_remotes(n: &Node, want: usize) {
+    timeout(Duration::from_secs(20), async {
+        while n.link.remotes.lock().unwrap().values().sum::<usize>() != want {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restricted_alpn_closes_strangers_before_they_hold_a_slot() {
+    let (a, b, stranger) = (node(15).await, node(16).await, node(17).await);
+    let allow = format!("ALLOW {MESH}={}", b.link.id_hex());
+    assert_eq!(a.ask(&allow).await, format!("{{\"alpns\":[\"{MESH}={}\"],\"v\":3}}\n", b.link.id_hex()));
+    let mut accepted = a.open(&format!("ACCEPT {MESH}")).await;
+    a.wait_waiters(1).await;
+    for _ in 0..3 {
+        let mut c = stranger.open(&stranger.dial_to(&a, MESH)).await;
+        let _ = c.write_all(b"x").await;
+        let mut rest = String::new();
+        let _ = timeout(Duration::from_secs(20), c.read_to_string(&mut rest)).await.unwrap();
+        assert!(!rest.contains("\n{"), "{rest}");
+    }
+    a.wait_waiters(1).await;
+    assert!(a.link.remotes.lock().unwrap().is_empty());
+    assert_eq!(a.link.peers.available_permits(), super::MAX_PEERS);
+    let mut dialed = b.open(&b.dial_to(&a, MESH)).await;
+    assert_eq!(line(&mut dialed).await, header(MESH, &a));
+    dialed.write_all(b"x").await.unwrap();
+    assert_eq!(line(&mut accepted).await, header(MESH, &b));
+    assert_eq!(a.link.peers.available_permits(), super::MAX_PEERS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_remote_holds_a_few_connections_and_incoming_streams_spare_dials() {
+    let (a, b) = (node(18).await, node(19).await);
+    a.ask(&format!("ALLOW {JOIN}")).await;
+    let mut held = Vec::new();
+    for _ in 0..super::CONNS_PER_REMOTE + 2 {
+        let accepted = a.open(&format!("ACCEPT {JOIN}")).await;
+        a.wait_waiters(1).await;
+        let mut dialed = b.open(&b.dial_to(&a, JOIN)).await;
+        if line(&mut dialed).await.is_empty() {
+            continue;
+        }
+        let _ = dialed.write_all(b"x").await;
+        held.push((accepted, dialed));
+    }
+    wait_remotes(&a, super::CONNS_PER_REMOTE).await;
+    let mut delivered = 0;
+    for (accepted, _) in &mut held {
+        if timeout(Duration::from_secs(12), line(accepted)).await.is_ok_and(|l| l == header(JOIN, &b)) {
+            delivered += 1;
+        }
+    }
+    assert_eq!(delivered, super::CONNS_PER_REMOTE);
+    assert_eq!(a.link.incoming.available_permits(), super::MAX_STREAMS - super::CONNS_PER_REMOTE);
+    assert_eq!(a.link.streams.available_permits(), super::MAX_STREAMS);
+    assert_eq!(a.link.peers.available_permits(), super::MAX_PEERS - super::CONNS_PER_REMOTE);
 }

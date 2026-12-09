@@ -214,7 +214,7 @@ func list(words []string) string {
 }
 
 func head(alpn, remote string) string {
-	return fmt.Sprintf(`{"alpn":%q,"remote":%q,"v":2}`+"\n", alpn, remote)
+	return fmt.Sprintf(`{"alpn":%q,"remote":%q,"v":3}`+"\n", alpn, remote)
 }
 
 func (h *helper) serve(c *net.UnixConn) {
@@ -230,15 +230,15 @@ func (h *helper) serve(c *net.UnixConn) {
 	}
 	switch {
 	case w[0] == "STATUS":
-		_, _ = fmt.Fprintf(c, `{"addrs":[],"id":%q,"relay":%q,"v":2}`+"\n", h.id, h.relay)
+		_, _ = fmt.Fprintf(c, `{"addrs":[],"id":%q,"relay":%q,"v":3}`+"\n", h.id, h.relay)
 	case w[0] == "ALLOW":
 		h.mu.Lock()
 		h.allowed = w[1:]
 		h.mu.Unlock()
-		_, _ = fmt.Fprintf(c, `{"alpns":%s,"v":2}`+"\n", list(w[1:]))
+		_, _ = fmt.Fprintf(c, `{"alpns":%s,"v":3}`+"\n", list(w[1:]))
 	case w[0] == "ACCEPT" && len(w) == 2:
 		h.mu.Lock()
-		ok := slices.Contains(h.allowed, w[1])
+		ok := slices.ContainsFunc(h.allowed, func(a string) bool { return a == w[1] || strings.HasPrefix(a, w[1]+"=") })
 		h.mu.Unlock()
 		if !ok {
 			_, _ = fmt.Fprintln(c, `{"error":"alpn"}`)

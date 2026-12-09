@@ -32,7 +32,7 @@ func (a *App) wireLink(ctx context.Context) error {
 	a.Peers = p
 	a.Node = mesh.NewNode(mesh.NodeOptions{
 		Roster: a.roster,
-		Listen: func() (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh) },
+		Listen: func(mains []relay.EndpointID) (net.Listener, error) { return a.Iroh.Listen(iroh.ALPNMesh, mains...) },
 		Log:    a.Log,
 	})
 	peersapi.Register(a.API, p, peersapi.Auth{SignIns: a.Auth, Window: func(ctx context.Context) time.Duration {

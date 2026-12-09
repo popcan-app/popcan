@@ -5,27 +5,29 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/popcan-app/contracts/relay"
 )
 
 func TestParseStatus(t *testing.T) {
 	own := peerID(1)
-	good := fmt.Sprintf(`{"addrs":["192.0.2.1:7","[2001:db8::1]:7"],"id":"%s","relay":"https://r.example.test/?a=1&b","v":2}`+"\n", own)
+	good := fmt.Sprintf(`{"addrs":["192.0.2.1:7","[2001:db8::1]:7"],"id":"%s","relay":"https://r.example.test/?a=1&b","v":3}`+"\n", own)
 	st, err := parseStatus([]byte(good), own)
 	if err != nil || len(st.Addrs) != 2 || st.Relay != "https://r.example.test/?a=1&b" {
 		t.Fatalf("%+v %v", st, err)
 	}
-	if st, err := parseStatus(fmt.Appendf(nil, `{"addrs":[],"id":"%s","relay":null,"v":2}`+"\n", own), own); err != nil || st.Relay != "" {
+	if st, err := parseStatus(fmt.Appendf(nil, `{"addrs":[],"id":"%s","relay":null,"v":3}`+"\n", own), own); err != nil || st.Relay != "" {
 		t.Fatalf("%+v %v", st, err)
 	}
 	for name, bad := range map[string]string{
-		"old version":  strings.Replace(good, `"v":2`, `"v":1`, 1),
+		"old version":  strings.Replace(good, `"v":3`, `"v":2`, 1),
 		"another id":   strings.Replace(good, own.String(), peerID(2).String(), 1),
-		"null addrs":   fmt.Sprintf(`{"addrs":null,"id":"%s","relay":null,"v":2}`+"\n", own),
+		"null addrs":   fmt.Sprintf(`{"addrs":null,"id":"%s","relay":null,"v":3}`+"\n", own),
 		"bad addr":     strings.Replace(good, "192.0.2.1:7", "r.example.test:7", 1),
 		"many addrs":   strings.Replace(good, `"192.0.2.1:7"`, strings.Repeat(`"192.0.2.1:7",`, 8)+`"192.0.2.1:7"`, 1),
 		"relay spaces": strings.Replace(good, "https://r", "https://r ", 1),
-		"extra key":    strings.Replace(good, `"v":2`, `"v":2,"x":1`, 1),
-		"whitespace":   strings.Replace(good, `"v":2`, `"v": 2`, 1),
+		"extra key":    strings.Replace(good, `"v":3`, `"v":3,"x":1`, 1),
+		"whitespace":   strings.Replace(good, `"v":3`, `"v": 3`, 1),
 		"no newline":   strings.TrimSuffix(good, "\n"),
 		"trailing":     good + good,
 		"empty":        "",
@@ -54,9 +56,9 @@ func TestHeaderRefusesWeakKeys(t *testing.T) {
 
 func FuzzParseAnswers(f *testing.F) {
 	own := peerID(1)
-	f.Add(fmt.Appendf(nil, `{"addrs":["192.0.2.1:7"],"id":"%s","relay":"https://r.example.test","v":2}`+"\n", own))
-	f.Add(fmt.Appendf(nil, `{"alpn":"popcan/join/1","remote":"%s","v":2}`+"\n", peerID(2)))
-	f.Add([]byte(`{"alpns":["popcan/join/1"],"v":2}` + "\n"))
+	f.Add(fmt.Appendf(nil, `{"addrs":["192.0.2.1:7"],"id":"%s","relay":"https://r.example.test","v":3}`+"\n", own))
+	f.Add(fmt.Appendf(nil, `{"alpn":"popcan/join/1","remote":"%s","v":3}`+"\n", peerID(2)))
+	f.Add([]byte(`{"alpns":["popcan/join/1"],"v":3}` + "\n"))
 	f.Add([]byte(`{"error":"busy"}` + "\n"))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if st, err := parseStatus(raw, own); err == nil && (len(st.Addrs) > MaxAddrs || len(st.Relay) > maxURL) {
@@ -65,11 +67,42 @@ func FuzzParseAnswers(f *testing.F) {
 		if id, err := parseHeader(raw, ALPNJoin); err == nil && string(raw) != head(ALPNJoin, id.String()) {
 			t.Fatal("not canonical")
 		}
-		if err := parseAllow(raw, []string{ALPNJoin}); err == nil && string(raw) != `{"alpns":["popcan/join/1"],"v":2}`+"\n" {
+		if err := parseAllow(raw, []string{ALPNJoin}); err == nil && string(raw) != `{"alpns":["popcan/join/1"],"v":3}`+"\n" {
 			t.Fatal("not canonical")
 		}
 		if line, err := readLine(strings.NewReader(string(raw))); err == nil && len(line) > MaxAnswer {
 			t.Fatal("line cap")
 		}
 	})
+}
+
+func TestAllowItemsNameTheOnlyPeers(t *testing.T) {
+	a, b := peerID(2), peerID(3)
+	lo, hi := min(a.String(), b.String()), max(a.String(), b.String())
+	if got := allowItem(ALPNMesh, []relay.EndpointID{a, b, a}); got != ALPNMesh+"="+lo+","+hi {
+		t.Fatal(got)
+	}
+	if got := allowItem(ALPNJoin, nil); got != ALPNJoin {
+		t.Fatal(got)
+	}
+	want := []string{ALPNJoin, ALPNMesh + "=" + a.String()}
+	if err := parseAllow(fmt.Appendf(nil, `{"alpns":["%s","%s"],"v":3}`+"\n", want[0], want[1]), want); err != nil {
+		t.Fatal(err)
+	}
+	if err := parseAllow(fmt.Appendf(nil, `{"alpns":["%s","%s"],"v":3}`+"\n", ALPNJoin, ALPNMesh), want); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("an unrestricted answer passed: %v", err)
+	}
+}
+
+func TestListenRefusesBadPeers(t *testing.T) {
+	r := setup(t)
+	many := make([]relay.EndpointID, MaxPeers+1)
+	for i := range many {
+		many[i] = peerID(byte(i + 2))
+	}
+	for name, peers := range map[string][]relay.EndpointID{"weak": {{}}, "many": many} {
+		if _, err := r.l.Listen(ALPNMesh, peers...); !errors.Is(err, ErrInput) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

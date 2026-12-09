@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	Version   = 2
+	Version   = 3
 	MaxLine   = 1024
 	MaxAnswer = 2048
 	MaxAddrs  = 8
+	MaxPeers  = 8
 	maxURL    = 256
 
 	ALPNJoin = "popcan/join/1"
@@ -24,6 +25,19 @@ const (
 )
 
 func knownALPN(a string) bool { return a == ALPNJoin || a == ALPNMesh }
+
+func allowItem(alpn string, peers []relay.EndpointID) string {
+	if len(peers) == 0 {
+		return alpn
+	}
+	ids := make([]string, 0, len(peers))
+	for _, p := range peers {
+		ids = append(ids, p.String())
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	return alpn + "=" + strings.Join(ids, ",")
+}
 
 type statusLine struct {
 	Addrs []string `json:"addrs"`

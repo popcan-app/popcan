@@ -259,8 +259,8 @@ func (l *Link) syncAllowed(ctx context.Context) error {
 	defer l.allowMu.Unlock()
 	l.mu.Lock()
 	set := make([]string, 0, len(l.listeners))
-	for a := range l.listeners {
-		set = append(set, a)
+	for a, ln := range l.listeners {
+		set = append(set, allowItem(a, ln.peers))
 	}
 	l.mu.Unlock()
 	slices.Sort(set)
@@ -274,6 +274,7 @@ func (l *Link) syncAllowed(ctx context.Context) error {
 type Listener struct {
 	l      *Link
 	alpn   string
+	peers  []relay.EndpointID
 	conns  chan *Conn
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -281,12 +282,17 @@ type Listener struct {
 	once   sync.Once
 }
 
-func (l *Link) Listen(alpn string) (*Listener, error) {
-	if !knownALPN(alpn) {
+func (l *Link) Listen(alpn string, peers ...relay.EndpointID) (*Listener, error) {
+	if !knownALPN(alpn) || len(peers) > MaxPeers {
 		return nil, ErrInput
 	}
+	for _, p := range peers {
+		if id.WeakKey(p[:]) {
+			return nil, ErrInput
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	ln := &Listener{l: l, alpn: alpn, conns: make(chan *Conn), ctx: ctx, cancel: cancel}
+	ln := &Listener{l: l, alpn: alpn, peers: slices.Clone(peers), conns: make(chan *Conn), ctx: ctx, cancel: cancel}
 	l.mu.Lock()
 	_, taken := l.listeners[alpn]
 	if !taken {

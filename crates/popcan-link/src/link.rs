@@ -13,16 +13,19 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, oneshot, watch};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use crate::proto::{self, Dial, Refusal, Request, hex, known_alpn};
+use crate::proto::{self, Allowed, Dial, Refusal, Request, hex, known_alpn};
 
 pub const MAX_STREAMS: usize = 64;
 pub const MAX_WAITERS: usize = 32;
 pub const MAX_CONTROL: usize = 128;
 pub const MAX_PEERS: usize = 64;
+pub const MAX_HANDSHAKES: usize = 64;
+pub const CONNS_PER_REMOTE: usize = 4;
 pub const MAX_EXTRA_RELAYS: usize = 16;
 pub const STREAMS_PER_PEER: u32 = 8;
 const HANDOFF_WAIT: Duration = Duration::from_secs(10);
 const DIAL_WAIT: Duration = Duration::from_secs(30);
+const HANDSHAKE_WAIT: Duration = Duration::from_secs(10);
 const IDLE_WAIT: Duration = Duration::from_secs(300);
 const PEER_IDLE: Duration = Duration::from_secs(30);
 const HANGUP_POLL: Duration = Duration::from_millis(250);
@@ -61,6 +64,25 @@ fn refuse_stream(mut send: SendStream, mut recv: RecvStream) {
     let _ = recv.stop(VarInt::from_u32(1));
 }
 
+type Remotes = Arc<Mutex<HashMap<[u8; 32], usize>>>;
+
+struct RemoteSlot {
+    remotes: Remotes,
+    key: [u8; 32],
+}
+
+impl Drop for RemoteSlot {
+    fn drop(&mut self) {
+        let mut m = self.remotes.lock().unwrap();
+        if let Some(n) = m.get_mut(&self.key) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.key);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct Waiters {
     by_alpn: HashMap<&'static str, VecDeque<oneshot::Sender<Handoff>>>,
@@ -84,11 +106,14 @@ pub struct Link {
     relay_url: RelayUrl,
     endpoint: RwLock<Option<Endpoint>>,
     port: Mutex<Option<u16>>,
-    alpns: Mutex<Vec<&'static str>>,
+    alpns: Mutex<Vec<Allowed>>,
     waiters: Mutex<Waiters>,
     waiter_added: Notify,
     streams: Arc<Semaphore>,
+    incoming: Arc<Semaphore>,
+    handshakes: Arc<Semaphore>,
     peers: Arc<Semaphore>,
+    remotes: Remotes,
     control: Arc<Semaphore>,
     extra: Mutex<Vec<RelayUrl>>,
     token: Mutex<Option<String>>,
@@ -111,7 +136,10 @@ impl Link {
             waiters: Mutex::new(Waiters::default()),
             waiter_added: Notify::new(),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            incoming: Arc::new(Semaphore::new(MAX_STREAMS)),
+            handshakes: Arc::new(Semaphore::new(MAX_HANDSHAKES)),
             peers: Arc::new(Semaphore::new(MAX_PEERS)),
+            remotes: Arc::new(Mutex::new(HashMap::new())),
             control: Arc::new(Semaphore::new(MAX_CONTROL)),
             extra: Mutex::new(Vec::new()),
             token: Mutex::new(token),
@@ -137,7 +165,27 @@ impl Link {
     }
 
     fn alpn_bytes(&self) -> Vec<Vec<u8>> {
-        self.alpns.lock().unwrap().iter().map(|a| a.as_bytes().to_vec()).collect()
+        self.alpns.lock().unwrap().iter().map(|a| a.alpn.as_bytes().to_vec()).collect()
+    }
+
+    fn allows(&self, alpn: &str) -> bool {
+        self.alpns.lock().unwrap().iter().any(|a| a.alpn == alpn)
+    }
+
+    fn admits(&self, alpn: &str, remote: &[u8; 32]) -> Option<bool> {
+        let set = self.alpns.lock().unwrap();
+        let a = set.iter().find(|a| a.alpn == alpn)?;
+        a.admits(remote).then_some(!a.peers.is_empty())
+    }
+
+    fn take_remote(&self, key: [u8; 32]) -> Option<RemoteSlot> {
+        let mut m = self.remotes.lock().unwrap();
+        let n = m.entry(key).or_insert(0);
+        if *n >= CONNS_PER_REMOTE {
+            return None;
+        }
+        *n += 1;
+        Some(RemoteSlot { remotes: self.remotes.clone(), key })
     }
 
     async fn bind(&self) -> Result<Endpoint, String> {
@@ -218,7 +266,9 @@ impl Link {
     async fn rebuild_due(&self) {
         self.token_changed.notified().await;
         let deadline = Instant::now() + REBUILD_DEFER;
-        while self.streams.available_permits() < MAX_STREAMS && Instant::now() < deadline {
+        while (self.streams.available_permits() < MAX_STREAMS || self.incoming.available_permits() < MAX_STREAMS)
+            && Instant::now() < deadline
+        {
             sleep(TICKET_POLL).await;
         }
     }
@@ -257,15 +307,15 @@ impl Link {
 
     async fn accept_loop(self: Arc<Self>, ep: Endpoint) {
         while let Some(incoming) = ep.accept().await {
-            let Ok(permit) = self.peers.clone().try_acquire_owned() else {
+            let Ok(permit) = self.handshakes.clone().try_acquire_owned() else {
                 incoming.refuse();
                 continue;
             };
             let me = self.clone();
             tokio::spawn(async move {
-                let _permit = permit;
                 let Ok(accepting) = incoming.accept() else { return };
-                let Ok(Ok(conn)) = timeout(DIAL_WAIT, accepting).await else { return };
+                let Ok(Ok(conn)) = timeout(HANDSHAKE_WAIT, accepting).await else { return };
+                drop(permit);
                 me.serve_peer(conn).await;
             });
         }
@@ -273,11 +323,25 @@ impl Link {
 
     async fn serve_peer(self: Arc<Self>, conn: Connection) {
         let alpn = std::str::from_utf8(conn.alpn()).ok().and_then(known_alpn);
-        let Some(alpn) = alpn.filter(|a| self.alpns.lock().unwrap().contains(a)) else {
+        let key = *conn.remote_id().as_bytes();
+        let Some((alpn, restricted)) = alpn.and_then(|a| Some((a, self.admits(a, &key)?))) else {
             conn.close(VarInt::from_u32(1), b"alpn");
             return;
         };
-        let remote = hex(conn.remote_id().as_bytes());
+        let Some(_remote_slot) = self.take_remote(key) else {
+            conn.close(VarInt::from_u32(2), b"busy");
+            return;
+        };
+        let _peer_slot = if restricted {
+            None
+        } else {
+            let Ok(p) = self.peers.clone().try_acquire_owned() else {
+                conn.close(VarInt::from_u32(2), b"busy");
+                return;
+            };
+            Some(p)
+        };
+        let remote = hex(&key);
         let busy = Arc::new(());
         loop {
             let (send, recv) = match timeout(PEER_IDLE, conn.accept_bi()).await {
@@ -289,7 +353,12 @@ impl Link {
                     return;
                 }
             };
-            let Ok(slot) = self.streams.clone().try_acquire_owned() else {
+            if self.admits(alpn, &key).is_none() {
+                refuse_stream(send, recv);
+                conn.close(VarInt::from_u32(1), b"alpn");
+                return;
+            }
+            let Ok(slot) = self.incoming.clone().try_acquire_owned() else {
                 refuse_stream(send, recv);
                 continue;
             };
@@ -325,12 +394,13 @@ impl Link {
         }
     }
 
-    fn set_alpns(&self, set: Vec<&'static str>) {
-        *self.alpns.lock().unwrap() = set.clone();
+    fn set_alpns(&self, set: Vec<Allowed>) {
+        let names: Vec<&'static str> = set.iter().map(|a| a.alpn).collect();
+        *self.alpns.lock().unwrap() = set;
         if let Some(ep) = self.current() {
             ep.set_alpns(self.alpn_bytes());
         }
-        self.waiters.lock().unwrap().by_alpn.retain(|a, _| set.contains(a));
+        self.waiters.lock().unwrap().by_alpn.retain(|a, _| names.contains(a));
     }
 
     fn status(&self) -> String {
@@ -397,7 +467,7 @@ impl Link {
     }
 
     async fn accept(&self, alpn: &'static str, mut rd: BufReader<OwnedReadHalf>, mut wr: OwnedWriteHalf) {
-        if !self.alpns.lock().unwrap().contains(&alpn) {
+        if !self.allows(alpn) {
             let _ = wr.write_all(Refusal::Alpn.line().as_bytes()).await;
             return;
         }
