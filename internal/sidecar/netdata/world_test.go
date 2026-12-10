@@ -141,7 +141,9 @@ func freePorts(t *testing.T) netplan.Listeners {
 			continue
 		}
 		_ = pc.Close()
-		ports = append(ports, port)
+		if !slices.Contains(ports, port) {
+			ports = append(ports, port)
+		}
 	}
 	return netplan.Listeners{TCP: ports[0], DNS: ports[1], RouteDNS: ports[2], Mitm: ports[3]}
 }
