@@ -282,6 +282,16 @@ func (o *orderSkills) Call(ctx context.Context, _ skills.Caller, ref string, _ j
 	return json.RawMessage(`{}`), nil
 }
 
+// A run's lease ends after its finish hooks, so after Wait returned.
+func noWorksLeft(t *testing.T, ws *work.Service) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); len(ws.List()) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("works left: %+v", ws.List())
+		}
+	}
+}
+
 func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -326,9 +336,7 @@ func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
 			if tc.want == runs.StatusDone && r2.StartedAt < r1.FinishedAt {
 				t.Fatal("overlap")
 			}
-			if len(ws.List()) != 0 {
-				t.Fatalf("works left: %+v", ws.List())
-			}
+			noWorksLeft(t, ws)
 		})
 	}
 }

@@ -111,7 +111,5 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	if got := d.Log(); !slices.Equal(got, want) {
 		t.Fatalf("device calls\n got %q\nwant %q", got, want)
 	}
-	if len(ws.List()) != 0 {
-		t.Fatalf("works left: %+v", ws.List())
-	}
+	noWorksLeft(t, ws)
 }
