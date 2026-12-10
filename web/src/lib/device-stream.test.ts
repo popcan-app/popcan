@@ -23,6 +23,18 @@ test("toDevice maps letterboxed clicks to display pixels", () => {
   expect(toDevice(400, 600, box, { width: 0, height: 0 })).toBeNull()
 })
 
+test("toDevice reaches every edge of a screen that fills its box", () => {
+  const size = { width: 1080, height: 2400 }
+  const box = { left: 10.5, top: 20.25, width: 280, height: 280 / 0.45 }
+  const right = box.left + box.width
+  const bottom = box.top + box.height
+  expect(toDevice(box.left, box.top, box, size)).toEqual({ x: 0, y: 0 })
+  expect(toDevice(right, bottom, box, size)).toEqual({ x: 1079, y: 2399 })
+  expect(toDevice(box.left + 140, box.top + box.height / 2, box, size)).toEqual({ x: 540, y: 1200 })
+  expect(toDevice(box.left - 1, box.top, box, size)).toBeNull()
+  expect(toDevice(right + 1, bottom, box, size)).toBeNull()
+})
+
 test("gesture tells taps from swipes and clamps duration", () => {
   expect(gesture({ x: 10, y: 10 }, { x: 14, y: 12 }, 80)).toEqual({ type: "tap", x: 10, y: 10 })
   expect(gesture({ x: 10, y: 10 }, { x: 10, y: 800 }, 10_000)).toEqual({

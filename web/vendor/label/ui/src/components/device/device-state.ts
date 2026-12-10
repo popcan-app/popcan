@@ -53,9 +53,11 @@ export function frameRatio({
   return orientation === "landscape" ? 1 / portrait : portrait
 }
 
-export function fitWidth(ratio: number): string {
-  const safe = Number.isFinite(ratio) && ratio > 0 ? Math.min(maxRatio, Math.max(minRatio, ratio)) : portraitRatio.phone
-  return `min(100cqw, calc(100cqh * ${safe.toFixed(4)}))`
+const bezelRem = 1.25
+const maxFrameRem: Record<DeviceKind, number> = { phone: 18.75, tablet: 28.75 }
+
+export function screenWidth(kind: DeviceKind, ratio: number): string {
+  return `min(100cqw - ${bezelRem}rem, ${maxFrameRem[kind] - bezelRem}rem, (100cqh - ${bezelRem}rem) * ${ratio.toFixed(6)})`
 }
 
 const maxNameLength = 80

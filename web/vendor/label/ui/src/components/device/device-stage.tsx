@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../../lib/utils"
-import { type DeviceKind, type DeviceOrientation, fitWidth, frameRatio } from "./device-state"
+import { type DeviceKind, type DeviceOrientation, frameRatio, screenWidth } from "./device-state"
 
 export interface DeviceStageProps extends Omit<ComponentProps<"section">, "children"> {
   label: string
@@ -66,20 +66,20 @@ function DeviceStage({
             data-kind={kind}
             data-outline={outline}
             className={cn(
-              "relative max-h-full bg-bezel p-2.5 shadow-overlay ring-1 ring-stage-foreground/10",
-              kind === "phone" ? "max-w-75 rounded-4xl" : "max-w-115 rounded-3xl",
+              "relative w-fit bg-bezel p-2.5 shadow-overlay ring-1 ring-stage-foreground/10",
+              kind === "phone" ? "rounded-4xl" : "rounded-3xl",
               outline === "agent" && "ring-2 ring-agent",
             )}
-            style={{ aspectRatio: ratio, width: fitWidth(ratio) }}
           >
             <div
               data-slot="device-screen"
               className={cn(
-                "relative size-full overflow-hidden bg-stage [&>img]:size-full [&>img]:object-contain [&>video]:size-full [&>video]:object-contain",
+                "relative overflow-hidden bg-stage [&>img]:size-full [&>img]:object-contain [&>video]:size-full [&>video]:object-contain",
                 kind === "phone"
                   ? "rounded-[calc(var(--radius-4xl)-0.625rem)]"
                   : "rounded-[calc(var(--radius-3xl)-0.625rem)]",
               )}
+              style={{ aspectRatio: ratio, width: screenWidth(kind, ratio) }}
             >
               {children}
               {overlay}

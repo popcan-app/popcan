@@ -27,6 +27,10 @@ export interface Box {
   height: number
 }
 
+function clamp(v: number, size: number): number {
+  return Math.min(Math.max(v, 0), size - 1)
+}
+
 export function toDevice(clientX: number, clientY: number, box: Box, size: Size): { x: number; y: number } | null {
   if (box.width <= 0 || box.height <= 0 || size.width <= 0 || size.height <= 0) return null
   const scale = Math.min(box.width / size.width, box.height / size.height)
@@ -34,10 +38,10 @@ export function toDevice(clientX: number, clientY: number, box: Box, size: Size)
   const h = size.height * scale
   const ox = box.left + (box.width - w) / 2
   const oy = box.top + (box.height - h) / 2
-  const x = (clientX - ox) / scale
-  const y = (clientY - oy) / scale
-  if (x < 0 || y < 0 || x >= size.width || y >= size.height) return null
-  return { x: Math.round(x), y: Math.round(y) }
+  const x = Math.round((clientX - ox) / scale)
+  const y = Math.round((clientY - oy) / scale)
+  if (x < 0 || y < 0 || x > size.width || y > size.height) return null
+  return { x: clamp(x, size.width), y: clamp(y, size.height) }
 }
 
 export function gesture(
