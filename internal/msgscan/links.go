@@ -130,7 +130,7 @@ func cleanURL(raw string) (*url.URL, bool) {
 	}
 	u.Fragment = ""
 	u.Host = strings.ToLower(u.Host)
-	return u, true
+	return u, len(u.String()) <= maxURL
 }
 
 func score(u *url.URL, label string) Link {

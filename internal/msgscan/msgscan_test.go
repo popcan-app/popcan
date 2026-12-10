@@ -1,6 +1,9 @@
 package msgscan
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCode(t *testing.T) {
 	cases := []struct{ in, want string }{
@@ -71,6 +74,7 @@ func TestLinks(t *testing.T) {
 		{"image is cut", "", []Anchor{{URL: "https://cdn.example.com/verify.png", Text: "verify"}}, "", ""},
 		{"plain link", "See https://greenleaf.example/menu today", nil, "", ""},
 		{"credentials in url", "", []Anchor{{URL: "https://user:pw@greenleaf.example/verify", Text: "Verify"}}, "", ""},
+		{"escapes make it too long", "", []Anchor{{URL: "https://greenleaf.example/verify/" + strings.Repeat("\u00e9", 900), Text: "Verify"}}, "", ""},
 		{"javascript scheme", "", []Anchor{{URL: "javascript:alert(1)", Text: "Confirm"}}, "", ""},
 		{"best of two", "Unsubscribe: https://greenleaf.example/unsubscribe", []Anchor{{URL: "https://greenleaf.example/activate/abc", Text: "Activate"}}, "https://greenleaf.example/activate/abc", LinkConfirm},
 	}

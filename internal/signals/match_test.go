@@ -2,6 +2,7 @@ package signals
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -93,6 +94,7 @@ func TestAddress(t *testing.T) {
 		{"a@b@c", ""},
 		{"@example.com", ""},
 		{"1234567890123456", ""},
+		{strings.Repeat("\u023a", 120) + "@example.com", ""},
 		{"", ""},
 	}
 	for _, c := range cases {

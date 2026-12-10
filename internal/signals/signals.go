@@ -46,6 +46,7 @@ const (
 	maxInterest = 256
 	maxExpects  = 8
 	maxTyped    = 16
+	maxAddress  = 254
 	maxFlows    = 200
 )
 
@@ -431,11 +432,14 @@ func (s *Service) Typed(ctx context.Context, text string) {
 
 func address(text string) string {
 	text = strings.TrimSpace(text)
-	if len(text) > 254 || text == "" || strings.ContainsAny(text, " \t\n") && !phoneish(text) {
+	if len(text) > maxAddress || text == "" || strings.ContainsAny(text, " \t\n") && !phoneish(text) {
 		return ""
 	}
 	if at := strings.IndexByte(text, '@'); at > 0 && at < len(text)-1 && strings.Count(text, "@") == 1 {
-		return strings.ToLower(text)
+		if low := strings.ToLower(text); len(low) <= maxAddress {
+			return low
+		}
+		return ""
 	}
 	if phoneish(text) {
 		if d := digits(text); len(d) >= 7 && len(d) <= 15 {
