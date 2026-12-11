@@ -1,6 +1,6 @@
 module github.com/popcan-app/popcan
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/andybalholm/brotli v1.3.0
@@ -27,7 +27,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	gvisor.dev/gvisor v0.0.0-20250503011706-39ed1f5ac29c
