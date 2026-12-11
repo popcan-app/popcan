@@ -75,6 +75,15 @@ export type AgentConnectionCreateRequest = {
   provider: "anthropic"
 }
 
+export type AgentConnectionUpdateRequest = {
+  /** Empty lets an external agent pick */
+  model: string
+}
+
+export type AgentExternalAddRequest = {
+  model?: string
+}
+
 export type AgentStatus = {
   approvalMinutes: number
   connection?: string
@@ -1365,6 +1374,18 @@ export type ExitView = {
   username?: string
 }
 
+export type ExternalAgent = {
+  connected: boolean
+  id: string
+  /** Suggestions; any model name the agent knows works, and an empty one leaves the choice to the agent */
+  models: string[]
+  name: string
+  pickModel: boolean
+  termsUrl: string
+  vendor: string
+  version: string
+}
+
 export type Failure = {
   checkpoint?: string
   contractDrift?: Drift[]
@@ -2310,9 +2331,19 @@ export type ModelConnection = {
   default: boolean
   id: string
   keySet: boolean
+  /** model is an API key for a model; external is an agent CLI with its own sign-in */
+  kind: "model" | "external"
+  /** When the limit of the owner's plan resets */
+  limitUntil?: number
+  /** Empty when the external agent picks its own */
   model: string
   name: string
-  provider: "anthropic"
+  /** anthropic, or the id of the external agent */
+  provider: string
+  /** What the owner runs in a terminal on the server to sign in to the external agent */
+  signInCommand?: string
+  /** Of an external agent */
+  state?: "off" | "installing" | "sign-in" | "ready" | "error"
   testError?: string
   testOk: boolean
   testedAt?: number
@@ -3543,6 +3574,8 @@ export type UsageDay = {
   input: number
   model: string
   output: number
+  /** Tokens of input and output used within the owner's plan of an external agent */
+  plan: number
   requests: number
 }
 
@@ -3569,6 +3602,8 @@ export type UsageRow = {
   label?: string
   model?: string
   output: number
+  /** Tokens of input and output an external agent used within the owner's plan; they have no cost */
+  plan: number
   requests: number
   saved: number
   seconds: number
@@ -3862,9 +3897,14 @@ export function agentConnectionDefault(params: { id: string }, options?: Request
   return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/default`, undefined, undefined, options)
 }
 
-/** Disconnect a model and delete its key from Stash (owner only) */
-export function agentConnectionDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+/** Disconnect a model and delete its key from Stash, or remove an external agent (owner only) */
+export function agentConnectionDelete(params: { id: string; dropSignIn?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, { "dropSignIn": params.dropSignIn }, undefined, options)
+}
+
+/** Install an external agent again after an error; its sign-in stays (owner only) */
+export function agentConnectionReinstall(params: { id: string }, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/reinstall`, undefined, undefined, options)
 }
 
 /** Send a fixed one-line prompt through a connection and record the result (owner only) */
@@ -3872,9 +3912,24 @@ export function agentConnectionTest(params: { id: string }, options?: RequestOpt
   return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
 }
 
+/** Change a connection's model (owner only) */
+export function agentConnectionUpdate(params: { id: string }, body: AgentConnectionUpdateRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("PATCH", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
 /** Model connections of the built-in agent, oldest first; API keys are never returned */
 export function agentConnections(options?: RequestOptions): Promise<ModelConnection[]> {
   return request<ModelConnection[]>("GET", `/api/v1/agent/connections`, undefined, undefined, options)
+}
+
+/** Install an external agent in its own container and connect it (owner only, experimental) */
+export function agentExternalAdd(params: { id: string }, body: AgentExternalAddRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/externals/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Agent CLIs this server can install, with their own loop and sign-in (experimental) */
+export function agentExternals(options?: RequestOptions): Promise<ExternalAgent[]> {
+  return request<ExternalAgent[]>("GET", `/api/v1/agent/externals`, undefined, undefined, options)
 }
 
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */

@@ -36,6 +36,10 @@ type Tokens struct {
 	Cached   int64
 	Written  int64
 	TTL      string
+	// Plan marks tokens an external agent used within the owner's plan: they count, and cost nothing here.
+	Plan bool
+	// Correction adds tokens to a call already recorded.
+	Correction bool
 }
 
 type Config struct {
@@ -108,10 +112,16 @@ func (s *Service) RecordTokens(ctx context.Context, t Tokens) error {
 	in, out, cached, written := nonNeg(t.Input), nonNeg(t.Output), nonNeg(t.Cached), nonNeg(t.Written)
 	var cost, saved int64
 	prices, _ := s.Prices(ctx)
-	if p, ok := lookup(prices, t.Model); ok {
+	if p, ok := lookup(prices, t.Model); ok && !t.Plan {
 		cost, saved = p.Cost(in, out, cached, written, t.TTL)
 	}
 	row := db.AddUsageParams{Kind: KindModel, Subject: t.Provider, Model: t.Model, Requests: 1, Input: in + written, Output: out, Cached: cached, Written: written, Cost: cost, Saved: saved}
+	if t.Correction {
+		row.Requests = 0
+	}
+	if t.Plan {
+		row.PlanTokens = in + written + out
+	}
 	if err := s.add(ctx, row); err != nil {
 		return err
 	}
@@ -168,6 +178,7 @@ type UsageRow struct {
 	Cost     int64  `json:"cost"`
 	Saved    int64  `json:"saved"`
 	Seconds  int64  `json:"seconds"`
+	Plan     int64  `json:"plan" doc:"Tokens of input and output an external agent used within the owner's plan; they have no cost"`
 }
 
 type UsageDay struct {
@@ -178,6 +189,7 @@ type UsageDay struct {
 	Output   int64  `json:"output"`
 	Cached   int64  `json:"cached"`
 	Cost     int64  `json:"cost"`
+	Plan     int64  `json:"plan" doc:"Tokens of input and output used within the owner's plan of an external agent"`
 }
 
 type UsageReport struct {
@@ -225,10 +237,10 @@ func (s *Service) Report(ctx context.Context, days int, budget int64) (UsageRepo
 		r.MonthlyBudget = max(s.cfg.MonthlyBudget(ctx), 0)
 	}
 	for _, v := range sums {
-		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Written: v.Written, Cost: v.Cost, Saved: v.Saved, Seconds: v.Seconds})
+		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Written: v.Written, Cost: v.Cost, Saved: v.Saved, Seconds: v.Seconds, Plan: v.PlanTokens})
 	}
 	for _, v := range daily {
-		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached, Cost: v.Cost})
+		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached, Cost: v.Cost, Plan: v.PlanTokens})
 	}
 	return r, nil
 }

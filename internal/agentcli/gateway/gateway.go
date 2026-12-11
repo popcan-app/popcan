@@ -1,0 +1,244 @@
+// Package gateway is the one door external agents' containers have: Popcan's MCP endpoint for the
+// token of a live run, and a CONNECT proxy to the public internet.
+package gateway
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/mcp"
+)
+
+const (
+	Port        = 7330
+	MaxTunnels  = 64
+	dialTimeout = 15 * time.Second
+	headTimeout = 10 * time.Second
+	idleTimeout = 10 * time.Minute
+	proxyUser   = "agent"
+)
+
+var errAddress = errors.New("gateway: address not allowed")
+
+type Options struct {
+	// Allow decides about every address a tunnel would connect to.
+	Allow   func(netip.Addr) bool
+	Log     *slog.Logger
+	Version string
+	// Port is for tests; -1 picks a free one.
+	Port int
+	dial func(ctx context.Context, address string) (net.Conn, error)
+}
+
+type Server struct {
+	o     Options
+	proxy string
+	slots chan struct{}
+
+	mu   sync.Mutex
+	runs map[[sha256.Size]byte]http.Handler
+	srv  *http.Server
+	addr netip.AddrPort
+}
+
+func New(o Options) *Server {
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Port == 0 {
+		o.Port = Port
+	}
+	s := &Server{o: o, proxy: random(), slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
+	if s.o.dial == nil {
+		d := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil || o.Allow == nil || !o.Allow(ap.Addr().Unmap()) {
+				return errAddress
+			}
+			return nil
+		}}
+		s.o.dial = func(ctx context.Context, address string) (net.Conn, error) { return d.DialContext(ctx, "tcp", address) }
+	}
+	return s
+}
+
+func random() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Listen serves on an address of the agents' network. Calling it again with the same address does nothing.
+func (s *Server) Listen(ctx context.Context, a netip.Addr) error {
+	a = a.Unmap()
+	if !a.IsValid() || a.IsUnspecified() {
+		return errAddress
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.srv != nil && s.addr.Addr() == a {
+		return nil
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(a.String(), strconv.Itoa(max(s.o.Port, 0))))
+	if err != nil {
+		return err
+	}
+	if s.srv != nil {
+		_ = s.srv.Close()
+	}
+	s.addr, _ = netip.ParseAddrPort(ln.Addr().String())
+	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: headTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: 16 << 10}
+	srv := s.srv
+	go func() { _ = srv.Serve(ln) }()
+	return nil
+}
+
+func (s *Server) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.runs)
+	if s.srv == nil {
+		return nil
+	}
+	err := s.srv.Close()
+	s.srv = nil
+	return err
+}
+
+func (s *Server) host() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addr.String()
+}
+
+func (s *Server) MCPURL() string { return "http://" + s.host() + mcp.Path }
+
+func (s *Server) ProxyURL() string {
+	return (&url.URL{Scheme: "http", User: url.UserPassword(proxyUser, s.proxy), Host: s.host()}).String()
+}
+
+// Open mints the token of one run. Only its hash is kept, and end makes it worthless.
+func (s *Server) Open(rt mcp.RunTools, meta map[string]any) (token string, end func()) {
+	token = random()
+	k := sha256.Sum256([]byte(token))
+	h := mcp.RunHandler(rt, meta, s.o.Version)
+	s.mu.Lock()
+	s.runs[k] = h
+	s.mu.Unlock()
+	return token, func() {
+		s.mu.Lock()
+		delete(s.runs, k)
+		s.mu.Unlock()
+	}
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodConnect:
+		s.connect(w, r)
+	case r.URL.Path == mcp.Path:
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		s.mu.Lock()
+		h := s.runs[sha256.Sum256([]byte(strings.TrimSpace(token)))]
+		s.mu.Unlock()
+		if !ok || h == nil {
+			http.Error(w, "the run's token is not valid", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) authorized(r *http.Request) bool {
+	enc, ok := strings.CutPrefix(r.Header.Get("Proxy-Authorization"), "Basic ")
+	if !ok {
+		return false
+	}
+	got, err := base64.StdEncoding.DecodeString(enc)
+	return err == nil && subtle.ConstantTimeCompare(got, []byte(proxyUser+":"+s.proxy)) == 1
+}
+
+func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(r) {
+		w.Header().Set("Proxy-Authenticate", `Basic realm="popcan"`)
+		http.Error(w, "the proxy needs its password", http.StatusProxyAuthRequired)
+		return
+	}
+	host, port, err := net.SplitHostPort(r.Host)
+	if err != nil || host == "" || port != "443" {
+		http.Error(w, "only HTTPS is allowed", http.StatusForbidden)
+		return
+	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	default:
+		http.Error(w, "too many connections", http.StatusServiceUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), dialTimeout)
+	up, err := s.o.dial(ctx, net.JoinHostPort(host, port))
+	cancel()
+	if err != nil {
+		code := http.StatusBadGateway
+		if errors.Is(err, errAddress) {
+			code = http.StatusForbidden
+		}
+		http.Error(w, "the address cannot be reached", code)
+		return
+	}
+	defer up.Close()
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "no tunnel", http.StatusInternalServerError)
+		return
+	}
+	c, buf, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Time{})
+	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+		return
+	}
+	done := make(chan struct{}, 2)
+	go func() { pipe(up, c, buf.Reader); done <- struct{}{} }()
+	go func() { pipe(c, up, up); done <- struct{}{} }()
+	<-done
+}
+
+func pipe(dst, src net.Conn, r io.Reader) {
+	buf := make([]byte, 32<<10)
+	for {
+		_ = src.SetReadDeadline(time.Now().Add(idleTimeout))
+		n, err := r.Read(buf)
+		if n > 0 {
+			_ = dst.SetWriteDeadline(time.Now().Add(idleTimeout))
+			if _, werr := dst.Write(buf[:n]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}

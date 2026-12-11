@@ -35,6 +35,11 @@ func (p *Provider) selfAddr(ctx context.Context, c Config, e *engine) (netip.Add
 
 func (p *Provider) EgressAddr(ctx context.Context) (netip.Addr, error) {
 	c, e := p.config(ctx)
+	return p.serverAddr(ctx, c, e)
+}
+
+// serverAddr is the server's address on c.Network: its own when it runs in a container, else the bridge's.
+func (p *Provider) serverAddr(ctx context.Context, c Config, e *engine) (netip.Addr, error) {
 	if c.Self != "" {
 		a, err := p.selfAddr(ctx, c, e)
 		if err != nil || a.IsValid() {

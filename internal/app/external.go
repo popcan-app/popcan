@@ -1,0 +1,66 @@
+package app
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/claude"
+	"github.com/popcan-app/popcan/internal/agentcli/gateway"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/routing"
+)
+
+// externalRegistry lists the agent CLIs of this build. A new one is an adapter package and a line here.
+var externalRegistry = func() agentcli.Registry { return agentcli.Registry{claude.New()} }
+
+func (a *App) externalAgents() *host.Host {
+	gw := gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, a.customLAN), Log: a.Log, Version: Version})
+	var rt agentcli.Runtime
+	if a.Settings.Get(context.Background(), "devices.provider") != "fake" {
+		self := ""
+		if _, err := os.Stat("/.dockerenv"); err == nil {
+			self, _ = os.Hostname()
+		}
+		rt = docker.NewAgents(func(ctx context.Context) docker.Config {
+			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log}
+		})
+	}
+	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log})
+}
+
+func (a *App) customLAN() ([]netip.Prefix, error) {
+	if a.Network == nil {
+		return nil, nil
+	}
+	s, err := a.Network.Safety(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	s.LAN = routing.LANCustom
+	return s.LANPrefixes(nil), nil
+}
+
+// publicOnly refuses private addresses, every network the server itself is on, public ones included, and the owner's own LAN list.
+func publicOnly(addrs func() ([]net.Addr, error), lan func() ([]netip.Prefix, error)) func(netip.Addr) bool {
+	return func(a netip.Addr) bool {
+		a = a.Unmap()
+		if !a.IsValid() || fetch.PrivateAddr(a) {
+			return false
+		}
+		list, err := addrs()
+		if err != nil {
+			return false
+		}
+		own, err := lan()
+		if err != nil {
+			return false
+		}
+		return !slices.ContainsFunc(append(ipNets(list), own...), func(p netip.Prefix) bool { return p.Contains(a) })
+	}
+}

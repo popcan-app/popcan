@@ -201,3 +201,27 @@ func TestHostileTokenCounts(t *testing.T) {
 		t.Fatalf("overflow or negative: %+v", row)
 	}
 }
+
+func TestPlanTokensAreNotMoney(t *testing.T) {
+	svc, _ := setup(t)
+	ctx := t.Context()
+	for _, in := range []usage.Tokens{
+		{Provider: "agent-x", Model: "claude-sonnet-5-5", Source: usage.KindChat, SourceID: "chat_1", Input: 1_000_000, Output: 1000, Plan: true},
+		{Provider: "agent-x", Model: "claude-sonnet-5-5", Source: usage.KindChat, SourceID: "chat_1", Output: 500, Plan: true, Correction: true},
+	} {
+		if err := svc.RecordTokens(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := svc.Report(ctx, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok := find(r.Rows, usage.KindChat, "chat_1")
+	if !ok || row.Plan != 1_001_500 || row.Cost != 0 || row.Requests != 1 {
+		t.Fatalf("%+v", row)
+	}
+	if n, _ := svc.TokensToday(ctx); n != 1_001_500 {
+		t.Fatal("plan tokens count towards the budget", n)
+	}
+}

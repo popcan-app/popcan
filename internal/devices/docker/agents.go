@@ -1,0 +1,304 @@
+package docker
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"maps"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+const (
+	AgentsNetwork = "popcan-agents"
+
+	labelAgent      = "app.popcan.agent"
+	labelAgentRole  = "app.popcan.agent.role"
+	labelAgentStamp = "app.popcan.agent.stamp"
+
+	agentMemory = 2 << 30
+	agentPids   = 512
+	agentCPUs   = 2_000_000_000
+)
+
+// Agents runs the containers of external agents. They never touch the devices' networks.
+type Agents struct{ p *Provider }
+
+func NewAgents(cfg func(context.Context) Config) *Agents {
+	return &Agents{p: New(func(ctx context.Context) Config {
+		c := cfg(ctx)
+		c.Network, c.Uplink = AgentsNetwork, AgentsNetwork
+		return c
+	}, time.Now)}
+}
+
+func (a *Agents) Addr(ctx context.Context) (netip.Addr, error) {
+	c, e := a.p.config(ctx)
+	if err := a.network(ctx, c, e); err != nil {
+		return netip.Addr{}, err
+	}
+	return a.p.serverAddr(ctx, c, e)
+}
+
+// network is internal: no route to the host's LAN or the internet. When the server is a container too, the
+// bridge gets no address on the host at all, on engines that know the isolated mode.
+func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
+	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(c.Network), nil, nil, nil)
+	if !errors.Is(err, errMissing) {
+		return mapErr(err)
+	}
+	body := map[string]any{"Name": c.Network, "Driver": "bridge", "Internal": true, "Labels": map[string]string{labelAgent: "network"}}
+	if c.Self != "" {
+		body["Options"] = map[string]string{"com.docker.network.bridge.gateway_mode_ipv4": "isolated"}
+		if err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil); err == nil || errors.Is(err, errConflict) {
+			return nil
+		}
+		delete(body, "Options")
+	}
+	if err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil); errors.Is(err, errConflict) {
+		return nil
+	}
+	return mapErr(err)
+}
+
+func agentConfig(c agentcli.Container, network string) containerConfig {
+	cc := containerConfig{
+		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: "/tmp",
+		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role)},
+	}
+	if c.Stamp != "" {
+		cc.Labels[labelAgentStamp] = c.Stamp
+	}
+	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
+		cc.Env = append(cc.Env, k+"="+c.Env[k])
+	}
+	hc := &cc.HostConfig
+	hc.NetworkMode = network
+	hc.CapDrop = []string{"ALL"}
+	hc.SecurityOpt = []string{"no-new-privileges"}
+	hc.ReadonlyRootfs = true
+	hc.Tmpfs = map[string]string{"/tmp": "rw,nosuid,nodev,mode=1777,size=1g"}
+	hc.PidsLimit = agentPids
+	hc.Memory = agentMemory
+	hc.MemorySwap = hc.Memory
+	hc.NanoCpus = agentCPUs
+	hc.Init = true
+	hc.LogConfig = &logConfig{Type: "none"}
+	hc.RestartPolicy.Name = "no"
+	if c.Program != "" {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Source: c.Program, Target: c.ProgramPath, ReadOnly: !c.ProgramWritable})
+	}
+	if c.Home != "" {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Source: c.Home, Target: c.HomePath})
+	}
+	if len(c.Files) > 0 {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Target: agentcli.InputDir})
+	}
+	return cc
+}
+
+func filesArchive(files map[string][]byte) []byte {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o444, Size: int64(len(files[name])), ModTime: time.Unix(0, 0)})
+		_, _ = tw.Write(files[name])
+	}
+	_ = tw.Close()
+	return buf.Bytes()
+}
+
+func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, error) {
+	if !validImageRef(c.Image) {
+		return nil, devices.ErrInvalid
+	}
+	conf, e := a.p.config(ctx)
+	if err := a.p.ensureImage(ctx, e, c.Image); err != nil {
+		return nil, err
+	}
+	for _, v := range []string{c.Program, c.Home} {
+		if v == "" {
+			continue
+		}
+		if err := a.p.createVolume(ctx, e, v, map[string]string{labelAgent: c.Agent}); err != nil {
+			return nil, err
+		}
+	}
+	if err := a.p.removeContainer(ctx, e, c.Name); err != nil {
+		return nil, err
+	}
+	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, conf.Network)); err != nil {
+		return nil, err
+	}
+	if len(c.Files) == 0 {
+		return e, nil
+	}
+	err := e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(c.Name)+"/archive", url.Values{"path": {agentcli.InputDir}}, filesArchive(c.Files), "application/x-tar")
+	if err != nil {
+		a.drop(ctx, e, c.Name)
+		return nil, mapErr(err)
+	}
+	return e, nil
+}
+
+func (a *Agents) drop(ctx context.Context, e *engine, name string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	_ = a.p.removeContainer(ctx, e, name)
+}
+
+func (a *Agents) Keep(ctx context.Context, c agentcli.Container) error {
+	e, err := a.create(ctx, c)
+	if err != nil {
+		return err
+	}
+	return mapErr(a.p.startContainer(ctx, e, c.Name))
+}
+
+func (a *Agents) Stamp(ctx context.Context, name string) (string, error) {
+	_, e := a.p.config(ctx)
+	ci, err := a.p.inspect(ctx, e, name)
+	if errors.Is(err, devices.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return ci.Config.Labels[labelAgentStamp], nil
+}
+
+func (a *Agents) Run(ctx context.Context, c agentcli.Container, out io.Writer) (int, error) {
+	e, err := a.create(ctx, c)
+	if err != nil {
+		return 0, err
+	}
+	defer a.drop(ctx, e, c.Name)
+	path := "/containers/" + url.PathEscape(c.Name)
+	res, err := e.request(ctx, http.MethodPost, path+"/attach", url.Values{"stream": {"1"}, "stdout": {"1"}}, nil, "")
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	defer res.Body.Close()
+	if err := a.p.startContainer(ctx, e, c.Name); err != nil {
+		return 0, mapErr(err)
+	}
+	if err := demux(out, res.Body); err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, devices.ErrUnavailable
+	}
+	var w struct {
+		StatusCode int `json:"StatusCode"`
+	}
+	if err := e.do(ctx, http.MethodPost, path+"/wait", nil, nil, &w); err != nil {
+		return 0, mapErr(err)
+	}
+	return w.StatusCode, nil
+}
+
+// demux copies the standard output out of Docker's multiplexed stream.
+func demux(out io.Writer, in io.Reader) error {
+	var head [8]byte
+	for {
+		if _, err := io.ReadFull(in, head[:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		dst := out
+		if head[0] != 1 {
+			dst = io.Discard
+		}
+		if _, err := io.CopyN(dst, in, int64(binary.BigEndian.Uint32(head[4:]))); err != nil {
+			return err
+		}
+	}
+}
+
+// Exec throws the command's output away inside the container, so nothing it prints reaches the server.
+func (a *Agents) Exec(ctx context.Context, name string, argv []string) (int, error) {
+	_, e := a.p.config(ctx)
+	var x struct {
+		ID string `json:"Id"`
+	}
+	body := map[string]any{"AttachStdout": true, "Cmd": append([]string{"sh", "-c", `exec "$@" >/dev/null 2>&1 </dev/null`, "sh"}, argv...)}
+	if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/exec", nil, body, &x); err != nil {
+		return 0, mapErr(err)
+	}
+	res, err := e.request(ctx, http.MethodPost, "/exec/"+url.PathEscape(x.ID)+"/start", nil, bytes.NewReader([]byte(`{"Detach":false}`)), "application/json")
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	_, err = io.Copy(io.Discard, res.Body)
+	_ = res.Body.Close()
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	var st struct {
+		Running  bool `json:"Running"`
+		ExitCode int  `json:"ExitCode"`
+	}
+	if err := e.do(ctx, http.MethodGet, "/exec/"+url.PathEscape(x.ID)+"/json", nil, nil, &st); err != nil {
+		return 0, mapErr(err)
+	}
+	if st.Running {
+		return 0, devices.ErrUnavailable
+	}
+	return st.ExitCode, nil
+}
+
+func (a *Agents) Remove(ctx context.Context, name string) error {
+	_, e := a.p.config(ctx)
+	return a.p.removeContainer(ctx, e, name)
+}
+
+func (a *Agents) RemoveVolume(ctx context.Context, name string) error {
+	_, e := a.p.config(ctx)
+	return a.p.removeVolume(ctx, e, name)
+}
+
+func (a *Agents) Sweep(ctx context.Context, roles ...agentcli.Role) error {
+	c, e := a.p.config(ctx)
+	var found []struct {
+		ID     string            `json:"Id"`
+		Labels map[string]string `json:"Labels"`
+	}
+	labelled := func() url.Values { return filters(map[string][]string{"label": {labelAgent}}) }
+	if err := e.do(ctx, http.MethodGet, "/containers/json", mergeQ(labelled(), url.Values{"all": {"1"}}), nil, &found); err != nil {
+		return mapErr(err)
+	}
+	var errs []error
+	for _, x := range found {
+		if len(roles) == 0 || slices.Contains(roles, agentcli.Role(x.Labels[labelAgentRole])) {
+			errs = append(errs, a.p.removeContainer(ctx, e, x.ID))
+		}
+	}
+	if len(roles) > 0 {
+		return errors.Join(errs...)
+	}
+	var vols struct{ Volumes []volumeInfo }
+	if err := e.do(ctx, http.MethodGet, "/volumes", labelled(), nil, &vols); err != nil {
+		return errors.Join(append(errs, mapErr(err))...)
+	}
+	for _, v := range vols.Volumes {
+		errs = append(errs, a.p.removeVolume(ctx, e, v.Name))
+	}
+	if c.Self != "" {
+		_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/disconnect", nil, map[string]any{"Container": c.Self, "Force": true}, nil)
+	}
+	_ = e.do(ctx, http.MethodDelete, "/networks/"+url.PathEscape(c.Network), nil, nil, nil)
+	return errors.Join(errs...)
+}
+
+var _ agentcli.Runtime = (*Agents)(nil)

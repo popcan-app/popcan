@@ -10,32 +10,33 @@ import (
 )
 
 const addUsage = `-- name: AddUsage :exec
-INSERT INTO usage (day, kind, subject, model, label, requests, failed, input, output, cached, written, cost, saved, seconds)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO usage (day, kind, subject, model, label, requests, failed, input, output, cached, written, cost, saved, seconds, plan_tokens)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(day, kind, subject, model) DO UPDATE SET
   label = CASE WHEN excluded.label != '' THEN excluded.label ELSE usage.label END,
   requests = usage.requests + excluded.requests, failed = usage.failed + excluded.failed,
   input = usage.input + excluded.input, output = usage.output + excluded.output,
   cached = usage.cached + excluded.cached, written = usage.written + excluded.written,
   cost = usage.cost + excluded.cost, saved = usage.saved + excluded.saved,
-  seconds = usage.seconds + excluded.seconds
+  seconds = usage.seconds + excluded.seconds, plan_tokens = usage.plan_tokens + excluded.plan_tokens
 `
 
 type AddUsageParams struct {
-	Day      string
-	Kind     string
-	Subject  string
-	Model    string
-	Label    string
-	Requests int64
-	Failed   int64
-	Input    int64
-	Output   int64
-	Cached   int64
-	Written  int64
-	Cost     int64
-	Saved    int64
-	Seconds  int64
+	Day        string
+	Kind       string
+	Subject    string
+	Model      string
+	Label      string
+	Requests   int64
+	Failed     int64
+	Input      int64
+	Output     int64
+	Cached     int64
+	Written    int64
+	Cost       int64
+	Saved      int64
+	Seconds    int64
+	PlanTokens int64
 }
 
 func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
@@ -54,6 +55,7 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 		arg.Cost,
 		arg.Saved,
 		arg.Seconds,
+		arg.PlanTokens,
 	)
 	return err
 }
@@ -83,18 +85,19 @@ func (q *Queries) CountUsageRows(ctx context.Context, day string) (int64, error)
 const dailyUsage = `-- name: DailyUsage :many
 SELECT day, model, CAST(SUM(requests) AS INTEGER) AS requests, CAST(SUM(input) AS INTEGER) AS input,
   CAST(SUM(output) AS INTEGER) AS output, CAST(SUM(cached) AS INTEGER) AS cached,
-  CAST(SUM(cost) AS INTEGER) AS cost
+  CAST(SUM(cost) AS INTEGER) AS cost, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens
 FROM usage WHERE kind = 'model' AND day >= ? GROUP BY day, model ORDER BY day, model LIMIT 2000
 `
 
 type DailyUsageRow struct {
-	Day      string
-	Model    string
-	Requests int64
-	Input    int64
-	Output   int64
-	Cached   int64
-	Cost     int64
+	Day        string
+	Model      string
+	Requests   int64
+	Input      int64
+	Output     int64
+	Cached     int64
+	Cost       int64
+	PlanTokens int64
 }
 
 func (q *Queries) DailyUsage(ctx context.Context, day string) ([]DailyUsageRow, error) {
@@ -114,6 +117,7 @@ func (q *Queries) DailyUsage(ctx context.Context, day string) ([]DailyUsageRow, 
 			&i.Output,
 			&i.Cached,
 			&i.Cost,
+			&i.PlanTokens,
 		); err != nil {
 			return nil, err
 		}
@@ -143,24 +147,25 @@ SELECT kind, subject, model, CAST(MAX(label) AS TEXT) AS label,
   CAST(SUM(input) AS INTEGER) AS input, CAST(SUM(output) AS INTEGER) AS output,
   CAST(SUM(cached) AS INTEGER) AS cached, CAST(SUM(written) AS INTEGER) AS written,
   CAST(SUM(cost) AS INTEGER) AS cost, CAST(SUM(saved) AS INTEGER) AS saved,
-  CAST(SUM(seconds) AS INTEGER) AS seconds
+  CAST(SUM(seconds) AS INTEGER) AS seconds, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens
 FROM usage WHERE day >= ? GROUP BY kind, subject, model ORDER BY kind, subject, model LIMIT 2000
 `
 
 type SumUsageRow struct {
-	Kind     string
-	Subject  string
-	Model    string
-	Label    string
-	Requests int64
-	Failed   int64
-	Input    int64
-	Output   int64
-	Cached   int64
-	Written  int64
-	Cost     int64
-	Saved    int64
-	Seconds  int64
+	Kind       string
+	Subject    string
+	Model      string
+	Label      string
+	Requests   int64
+	Failed     int64
+	Input      int64
+	Output     int64
+	Cached     int64
+	Written    int64
+	Cost       int64
+	Saved      int64
+	Seconds    int64
+	PlanTokens int64
 }
 
 func (q *Queries) SumUsage(ctx context.Context, day string) ([]SumUsageRow, error) {
@@ -186,6 +191,7 @@ func (q *Queries) SumUsage(ctx context.Context, day string) ([]SumUsageRow, erro
 			&i.Cost,
 			&i.Saved,
 			&i.Seconds,
+			&i.PlanTokens,
 		); err != nil {
 			return nil, err
 		}

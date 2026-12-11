@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/api"
 )
 
@@ -66,7 +67,11 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("connection not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrConnLimit):
+	case errors.Is(err, ErrOwnerOnly):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, host.ErrUnavailable):
+		return huma.Error503ServiceUnavailable(err.Error())
+	case errors.Is(err, ErrConnLimit), errors.Is(err, ErrConnExists), errors.Is(err, host.ErrNotReady), errors.Is(err, host.ErrSignedOut), errors.Is(err, host.ErrFailed):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrNoKey):
 		return huma.Error503ServiceUnavailable(err.Error())
@@ -76,6 +81,14 @@ func errHTTP(err error) error {
 		return huma.Error409Conflict(err.Error())
 	}
 	return huma.Error500InternalServerError("the agent failed")
+}
+
+// caller marks requests of the owner's own session, the only ones an external agent takes.
+func caller(ctx context.Context) context.Context {
+	if p, ok := api.PrincipalFrom(ctx); ok && p.Kind == "owner" {
+		return AsOwner(ctx)
+	}
+	return ctx
 }
 
 type chatOut struct{ Body Chat }
@@ -90,7 +103,7 @@ func Register(s *api.Server, svc *Service) {
 	tags := []string{"Agent"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-status", Method: http.MethodGet, Path: "/api/v1/agent/status", Summary: "Whether the built-in agent can run, its model, budget and tools", Tags: tags}, "agent.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body AgentStatus }, error) {
-			return &struct{ Body AgentStatus }{Body: svc.Status(ctx)}, nil
+			return &struct{ Body AgentStatus }{Body: svc.Status(caller(ctx))}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chats", Method: http.MethodGet, Path: "/api/v1/agent/chats", Summary: "Chats with the built-in agent, newest first", Tags: tags}, "agent.read"),
 		func(ctx context.Context, in *struct {
@@ -121,8 +134,9 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*chatOut, error) {
+			ctx = caller(ctx)
 			if in.Body.Connection != "" {
-				if _, err := svc.Connection(ctx, in.Body.Connection); err != nil {
+				if err := svc.mayPick(ctx, in.Body.Connection); err != nil {
 					return nil, errHTTP(err)
 				}
 			}
@@ -157,7 +171,7 @@ func Register(s *api.Server, svc *Service) {
 			Body sendBody
 		},
 		) (*chatOut, error) {
-			c, err := svc.Send(ctx, in.ID, in.Body.Text)
+			c, err := svc.Send(caller(ctx), in.ID, in.Body.Text)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -192,7 +206,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*chatOut, error) {
-			c, err := svc.Pick(ctx, in.ID, in.Body.Device, in.Body.Connection, in.Body.Observe)
+			c, err := svc.Pick(caller(ctx), in.ID, in.Body.Device, in.Body.Connection, in.Body.Observe)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -223,12 +237,66 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &connOut{Body: c}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-delete", Method: http.MethodDelete, Path: "/api/v1/agent/connections/{id}", Summary: "Disconnect a model and delete its key from Stash (owner only)", Tags: tags}, "settings.write"),
-		func(ctx context.Context, in *connIn) (*struct{}, error) {
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-delete", Method: http.MethodDelete, Path: "/api/v1/agent/connections/{id}", Summary: "Disconnect a model and delete its key from Stash, or remove an external agent (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID         string `path:"id" maxLength:"40"`
+			DropSignIn bool   `query:"dropSignIn" doc:"Also delete the external agent's volume with its sign-in"`
+		},
+		) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, errHTTP(svc.Disconnect(ctx, in.ID))
+			return &struct{}{}, errHTTP(svc.Disconnect(ctx, in.ID, in.DropSignIn))
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-update", Method: http.MethodPatch, Path: "/api/v1/agent/connections/{id}", Summary: "Change a connection's model (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Model string `json:"model" maxLength:"128" doc:"Empty lets an external agent pick"`
+			}
+		},
+		) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.SetModel(ctx, in.ID, in.Body.Model)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-externals", Method: http.MethodGet, Path: "/api/v1/agent/externals", Summary: "Agent CLIs this server can install, with their own loop and sign-in (experimental)", Tags: tags}, "agent.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body []ExternalAgent }, error) {
+			l, err := svc.ExternalAgents(ctx)
+			return &struct{ Body []ExternalAgent }{Body: l}, errHTTP(err)
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-external-add", Method: http.MethodPost, Path: "/api/v1/agent/externals/{id}", Summary: "Install an external agent in its own container and connect it (owner only, experimental)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Model string `json:"model,omitempty" maxLength:"128"`
+			}
+		},
+		) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.ConnectExternal(ctx, in.ID, in.Body.Model)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-reinstall", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/reinstall", Summary: "Install an external agent again after an error; its sign-in stays (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.Reinstall(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-default", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/default", Summary: "Make a connection the default for chats and AI tasks (owner only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *connIn) (*connOut, error) {

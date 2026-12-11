@@ -78,12 +78,29 @@ type AgentTab = "chats" | "conn" | "set"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
-function ProblemNote({ status, onFix }: { status: AgentStatus | undefined; onFix: () => void }) {
-  const p = status ? problemOf(status) : undefined
+function ProblemNote({
+  status,
+  connections,
+  onFix,
+}: {
+  status: AgentStatus | undefined
+  connections: readonly ModelConnection[]
+  onFix: () => void
+}) {
+  const p = status
+    ? problemOf(
+        status,
+        connections.find((c) => c.default),
+      )
+    : undefined
   if (!p) return null
   return (
     <div className="mx-4.5 mt-3 flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
-      <span className="min-w-0 flex-1">{t(`agentp.problem.${p}`)}</span>
+      <span className="min-w-0 flex-1">
+        {p === "external"
+          ? t("agentp.problem.external", { name: status?.connectionName ?? "" })
+          : t(`agentp.problem.${p}`)}
+      </span>
       <Button size="sm" onClick={onFix}>
         {t("agentp.problem.fix")}
       </Button>
@@ -576,13 +593,20 @@ export default function AgentPage() {
   const [tab, setTab] = useState<AgentTab>("chats")
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
-  const connections = useQuery("agent-connections", () => agentConnections())
+  const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)
   const devices = useQuery("agent-devices", () => devicesList())
   const chats = useChats(status.data, setError)
   const chat = chats.view.data?.chat
   const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
   const s = status.data
   const names = devices.data ?? []
+  const problem =
+    s &&
+    problemOf(
+      s,
+      connections.data?.find((c) => c.default),
+    )
+  const toConnections = problem === "key" || problem === "external" || problem === "other"
   const reload = () => {
     status.reload()
     connections.reload()
@@ -604,7 +628,7 @@ export default function AgentPage() {
           <ChatInspector
             chat={chat}
             toolCalls={toolCalls}
-            agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.builtIn")}
+            agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.chat.noModel")}
             device={names.find((d) => d.id === chat.device)?.name ?? chat.device ?? ""}
             onStop={() => chats.act(agentChatCancel({ id: chat.id }))}
           />
@@ -636,7 +660,11 @@ export default function AgentPage() {
     >
       {tab === "chats" ? (
         <div className="flex h-full min-h-0 flex-col">
-          <ProblemNote status={s} onFix={() => setTab(s && problemOf(s) === "key" ? "conn" : "set")} />
+          <ProblemNote
+            status={s}
+            connections={connections.data ?? []}
+            onFix={() => setTab(toConnections ? "conn" : "set")}
+          />
           <div className="min-h-0 flex-1">
             <Chats chats={chats} error={error} connections={connections.data ?? []} devices={names} />
           </div>

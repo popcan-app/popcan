@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	clifake "github.com/popcan-app/popcan/internal/agentcli/fake"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/repair"
@@ -123,9 +124,13 @@ type bench struct {
 	asks   *asks
 	done   chan repair.Repair
 	caller skills.Caller
+	agent  *agent.Service
 }
 
-func newBench(t *testing.T, policy string) *bench {
+func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil) }
+
+// newBenchOn uses an external agent instead of the model when ext is set.
+func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -167,7 +172,7 @@ func newBench(t *testing.T, policy string) *bench {
 	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
 	settings := agent.Settings{Enabled: true, Consent: true, DailyBudget: 1_000_000, Scopes: []string{"devices.read", "skills.read", "skills.run", "skills.draft"}, Ask: agent.AskNever}
 	ag := agent.New(agent.Deps{
-		Q: st.Q, Box: box, Now: now, Secrets: memory.New(),
+		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext,
 		Settings:  func(context.Context) agent.Settings { return settings },
 		Providers: func(agent.ModelConnection, string) (agent.Provider, error) { return b.model, nil },
 		Work: func(ctx context.Context, c agent.Chat) (context.Context, func()) {
@@ -179,9 +184,14 @@ func newBench(t *testing.T, policy string) *bench {
 	})
 	ag.Start(t.Context())
 	t.Cleanup(func() { _ = ag.Close() })
-	if _, err := ag.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
+	if ext != nil {
+		if _, err := ag.ConnectExternal(t.Context(), clifake.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := ag.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
+	b.agent = ag
 	b.rep = repair.New(repair.Deps{Q: st.Q, Runs: rs, Skills: sk, Agent: ag, Works: works, Asks: b.asks, Wait: 20 * time.Second})
 	b.rep.OnDone(func(r repair.Repair) { b.done <- r })
 	b.rep.Start(t.Context())

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -57,8 +58,9 @@ func (s *Service) Resolved(ref string, allowed bool) {
 	}
 }
 
-func (s *Service) approve(ctx context.Context, st Settings, chat Chat, caller toolbox.Caller, u Block) error {
-	t, ok := s.d.Box.Find(u.Name)
+func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
+	chat := l.chat
+	t, ok := s.d.Box.Find(name)
 	if !ok || !caller.Can(t.Scope) || !Risky(t, caller) {
 		return nil
 	}
@@ -83,7 +85,7 @@ func (s *Service) approve(ctx context.Context, st Settings, chat Chat, caller to
 		body = "Task: " + chat.Title
 	}
 	always, err := s.d.Approvals.Request(ctx, Approval{
-		Ref: ref, Title: "The built-in agent wants to use " + t.Name, Body: body, Details: string(u.Input),
+		Ref: ref, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
 		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL,
 	})
 	if err != nil {

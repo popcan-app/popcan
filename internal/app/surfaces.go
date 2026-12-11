@@ -136,6 +136,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
 		a.Settings.Forget()
+		if a.Agents.External != nil {
+			if err := a.Agents.External.Reset(ctx); err != nil {
+				a.Log.Warn("external agents were not removed", "error", err)
+			}
+		}
 		if err := a.Surfaces.Link.Forget(ctx); err != nil {
 			return err
 		}

@@ -289,6 +289,30 @@
         ],
         "type": "object"
       },
+      "Agent-connection-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "description": "Empty lets an external agent pick",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
+      "Agent-external-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AgentStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5442,6 +5466,50 @@
         ],
         "type": "object"
       },
+      "ExternalAgent": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "models": {
+            "description": "Suggestions; any model name the agent knows works, and an empty one leaves the choice to the agent",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pickModel": {
+            "type": "boolean"
+          },
+          "termsUrl": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "vendor",
+          "version",
+          "termsUrl",
+          "pickModel",
+          "models",
+          "connected"
+        ],
+        "type": "object"
+      },
       "Failure": {
         "additionalProperties": false,
         "properties": {
@@ -9224,15 +9292,42 @@
           "keySet": {
             "type": "boolean"
           },
+          "kind": {
+            "description": "model is an API key for a model; external is an agent CLI with its own sign-in",
+            "enum": [
+              "model",
+              "external"
+            ],
+            "type": "string"
+          },
+          "limitUntil": {
+            "description": "When the limit of the owner's plan resets",
+            "format": "int64",
+            "type": "integer"
+          },
           "model": {
+            "description": "Empty when the external agent picks its own",
             "type": "string"
           },
           "name": {
             "type": "string"
           },
           "provider": {
+            "description": "anthropic, or the id of the external agent",
+            "type": "string"
+          },
+          "signInCommand": {
+            "description": "What the owner runs in a terminal on the server to sign in to the external agent",
+            "type": "string"
+          },
+          "state": {
+            "description": "Of an external agent",
             "enum": [
-              "anthropic"
+              "off",
+              "installing",
+              "sign-in",
+              "ready",
+              "error"
             ],
             "type": "string"
           },
@@ -9250,6 +9345,7 @@
         "required": [
           "id",
           "name",
+          "kind",
           "provider",
           "model",
           "keySet",
@@ -14029,6 +14125,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "plan": {
+            "description": "Tokens of input and output used within the owner's plan of an external agent",
+            "format": "int64",
+            "type": "integer"
+          },
           "requests": {
             "format": "int64",
             "type": "integer"
@@ -14041,7 +14142,8 @@
           "input",
           "output",
           "cached",
-          "cost"
+          "cost",
+          "plan"
         ],
         "type": "object"
       },
@@ -14150,6 +14252,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "plan": {
+            "description": "Tokens of input and output an external agent used within the owner's plan; they have no cost",
+            "format": "int64",
+            "type": "integer"
+          },
           "requests": {
             "format": "int64",
             "type": "integer"
@@ -14181,7 +14288,8 @@
           "written",
           "cost",
           "saved",
-          "seconds"
+          "seconds",
+          "plan"
         ],
         "type": "object"
       },
@@ -15715,6 +15823,16 @@
               "maxLength": 40,
               "type": "string"
             }
+          },
+          {
+            "description": "Also delete the external agent's volume with its sign-in",
+            "explode": false,
+            "in": "query",
+            "name": "dropSignIn",
+            "schema": {
+              "description": "Also delete the external agent's volume with its sign-in",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -15742,7 +15860,67 @@
             ]
           }
         ],
-        "summary": "Disconnect a model and delete its key from Stash (owner only)",
+        "summary": "Disconnect a model and delete its key from Stash, or remove an external agent (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "patch": {
+        "operationId": "agent-connection-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-connection-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Change a connection's model (owner only)",
         "tags": [
           "Agent"
         ]
@@ -15800,6 +15978,58 @@
         ]
       }
     },
+    "/api/v1/agent/connections/{id}/reinstall": {
+      "post": {
+        "operationId": "agent-connection-reinstall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Install an external agent again after an error; its sign-in stays (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
     "/api/v1/agent/connections/{id}/test": {
       "post": {
         "operationId": "agent-connection-test",
@@ -15847,6 +16077,112 @@
           }
         ],
         "summary": "Send a fixed one-line prompt through a connection and record the result (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/externals": {
+      "get": {
+        "operationId": "agent-externals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalAgent"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.read"
+            ]
+          }
+        ],
+        "summary": "Agent CLIs this server can install, with their own loop and sign-in (experimental)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/externals/{id}": {
+      "post": {
+        "operationId": "agent-external-add",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-external-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Install an external agent in its own container and connect it (owner only, experimental)",
         "tags": [
           "Agent"
         ]

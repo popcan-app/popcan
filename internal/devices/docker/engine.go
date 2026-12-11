@@ -195,7 +195,7 @@ func filters(kv map[string][]string) url.Values {
 
 type mount struct {
 	Type     string `json:"Type"`
-	Source   string `json:"Source"`
+	Source   string `json:"Source,omitempty"`
 	Target   string `json:"Target"`
 	ReadOnly bool   `json:"ReadOnly,omitempty"`
 }
@@ -221,13 +221,20 @@ type hostConfig struct {
 	PidsLimit         int64             `json:"PidsLimit,omitempty"`
 	ReadonlyRootfs    bool              `json:"ReadonlyRootfs,omitempty"`
 	Tmpfs             map[string]string `json:"Tmpfs,omitempty"`
+	Init              bool              `json:"Init,omitempty"`
+	LogConfig         *logConfig        `json:"LogConfig,omitempty"`
 	RestartPolicy     struct {
 		Name string `json:"Name"`
 	} `json:"RestartPolicy"`
 }
 
+type logConfig struct {
+	Type string `json:"Type"`
+}
+
 type containerConfig struct {
 	Image      string            `json:"Image"`
+	WorkingDir string            `json:"WorkingDir,omitempty"`
 	Cmd        []string          `json:"Cmd,omitempty"`
 	Env        []string          `json:"Env,omitempty"`
 	User       string            `json:"User,omitempty"`

@@ -4,7 +4,7 @@ import type { Price, UsageDay, UsageRow } from "../api/api.gen"
 const tones: readonly SpendTone[] = ["primary", "agent", "ok", "warn", "brand", "danger"]
 
 export type Metric = "cost" | "tokens"
-export type PriceState = "priced" | "free" | "unpriced"
+export type PriceState = "priced" | "free" | "unpriced" | "plan"
 
 export function tokens(v: number): string {
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`
@@ -60,7 +60,7 @@ export function modelTotals(rows: readonly UsageRow[], prices: readonly Price[] 
         written: r.written,
         cost: r.cost,
         saved: r.saved,
-        price: priceState(prices, model),
+        price: r.plan > 0 ? "plan" : priceState(prices, model),
         tone: "muted",
       }
     })
@@ -83,12 +83,18 @@ export function dailySeries(
   days: string[],
   metric: Metric = "tokens",
 ): number[][] {
-  const index = new Map(models.map((m, i) => [m.model, i]))
+  const index = new Map(models.flatMap((m, i) => (m.price === "plan" ? [] : [[m.model, i] as const])))
+  const plans = new Map(models.flatMap((m, i) => (m.price === "plan" ? [[m.model, i] as const] : [])))
   const byDay = new Map(days.map((d) => [d, models.map(() => 0)]))
   for (const d of daily) {
     const slot = byDay.get(d.day)
-    const i = index.get(d.model)
-    if (slot && i !== undefined) slot[i] = (slot[i] ?? 0) + valueOf(d, metric)
+    if (!slot) continue
+    const add = (i: number | undefined, v: number) => {
+      if (i !== undefined) slot[i] = (slot[i] ?? 0) + v
+    }
+    const plan = metric === "tokens" ? d.plan : 0
+    add(plans.get(d.model), plan)
+    add(index.get(d.model), Math.max(0, valueOf(d, metric) - plan))
   }
   return days.map((d) => byDay.get(d) ?? [])
 }

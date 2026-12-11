@@ -27,6 +27,10 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 - `Events` follows `/events` for containers with the Popcan labels, reconnecting with backoff (1 s to 30 s); each event is a hint.
 - Errors are the `devices` sentinels only: a refused connection is `ErrUnavailable`, a missing container `ErrNotFound`.
 
+## External agents
+
+`Agents` is the `agentcli.Runtime`: the same Engine API client, for containers labelled `app.popcan.agent` (never `app.popcan.device`, so fleets and backups do not see them). Every container is non-root with no capabilities, `no-new-privileges`, a read-only root, a tmpfs at `/tmp`, memory, CPU and pid limits, no log, no host mount and no device, on the internal network `popcan-agents` only. That network has no route out; the server joins it, and in a container it uses Docker's isolated gateway mode, so the host has no address there. A run's files are copied into an anonymous volume that goes with the container. `Exec` drops the command's output inside the container.
+
 ## Tests
 
 `go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the sidecar replacement, the dma_heap fallback and the snapshot helper.

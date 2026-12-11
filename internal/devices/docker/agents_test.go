@@ -1,0 +1,253 @@
+package docker
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+const agentImage = "example.com/agent@sha256:" + "abababababababababababababababababababababababababababababababab"
+
+type call struct{ method, path, query, body string }
+
+type agentEngine struct {
+	mu       sync.Mutex
+	calls    []call
+	networks map[string]bool
+	isolated bool
+	hang     chan struct{}
+}
+
+func frame(kind byte, s string) []byte {
+	b := binary.BigEndian.AppendUint32([]byte{kind, 0, 0, 0}, uint32(len(s)))
+	return append(b, s...)
+}
+
+func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	path := strings.TrimPrefix(r.URL.Path, apiVersion)
+	f.mu.Lock()
+	f.calls = append(f.calls, call{r.Method, path, r.URL.RawQuery, string(body)})
+	known := f.networks[strings.TrimPrefix(path, "/networks/")]
+	f.mu.Unlock()
+	switch {
+	case r.URL.Path == "/version":
+		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
+	case path == "/networks/create":
+		if strings.Contains(string(body), "isolated") && !f.isolated {
+			fail(w, 400, "unknown gateway mode")
+			return
+		}
+		f.mu.Lock()
+		f.networks[AgentsNetwork] = true
+		f.mu.Unlock()
+		writeJSON(w, 201, map[string]string{"Id": "n"})
+	case strings.HasPrefix(path, "/networks/") && r.Method == http.MethodGet:
+		if !known {
+			fail(w, 404, "no such network")
+			return
+		}
+		_, _ = w.Write([]byte(`{"IPAM":{"Config":[{"Gateway":"172.40.0.1"}]}}`))
+	case path == "/containers/server/json":
+		_, _ = w.Write([]byte(`{"NetworkSettings":{"Networks":{"popcan-agents":{"IPAddress":"172.40.0.2"}}}}`))
+	case path == "/containers/kept/json":
+		_, _ = w.Write([]byte(`{"Config":{"Labels":{"app.popcan.agent.stamp":"v1"}}}`))
+	case strings.HasSuffix(path, "/attach"):
+		_, _ = w.Write(slices.Concat(frame(1, "he"), frame(2, "noise"), frame(1, "llo\n")))
+		w.(http.Flusher).Flush()
+		if f.hang != nil {
+			close(f.hang)
+			<-r.Context().Done()
+		}
+	case strings.HasSuffix(path, "/wait"):
+		_, _ = w.Write([]byte(`{"StatusCode":4}`))
+	case strings.HasSuffix(path, "/exec"):
+		writeJSON(w, 201, map[string]string{"Id": "x1"})
+	case path == "/exec/x1/start":
+		_, _ = w.Write(frame(1, "someone@example.com"))
+	case path == "/exec/x1/json":
+		_, _ = w.Write([]byte(`{"Running":false,"ExitCode":1}`))
+	case path == "/containers/json":
+		_, _ = w.Write([]byte(`[{"Id":"h","Labels":{"app.popcan.agent.role":"home"}},{"Id":"r","Labels":{"app.popcan.agent.role":"run"}}]`))
+	case path == "/volumes" && r.Method == http.MethodGet:
+		_, _ = w.Write([]byte(`{"Volumes":[{"Name":"popcan-agent-x-home"}]}`))
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/images/"):
+		_, _ = w.Write([]byte(`{"Id":"i"}`))
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (f *agentEngine) find(method, prefix string) []call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []call
+	for _, c := range f.calls {
+		if c.method == method && strings.HasPrefix(c.path, prefix) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func agentsOn(t *testing.T, f *agentEngine, self string) *Agents {
+	t.Helper()
+	f.networks = map[string]bool{}
+	hs := httptest.NewServer(f)
+	t.Cleanup(hs.Close)
+	return NewAgents(func(context.Context) Config { return Config{Socket: hs.URL, Self: self, Network: "popcan-devices"} })
+}
+
+func runContainer() agentcli.Container {
+	return agentcli.Container{
+		Agent: "x", Role: agentcli.RoleRun, Name: "popcan-agent-x-run", Image: agentImage, User: "1000:1000", Cmd: []string{"x"}, Env: map[string]string{"B": "2", "A": "1"},
+		Program: "prog", ProgramPath: "/opt/agent", Home: "home", HomePath: "/home/x", Files: map[string][]byte{"prompt": []byte("hi")},
+	}
+}
+
+func TestAgentsNetwork(t *testing.T) {
+	for _, c := range []struct {
+		name, self, want string
+		isolated         bool
+		creates          int
+	}{
+		{"on the host", "", "172.40.0.1", true, 1},
+		{"in a container", "server", "172.40.0.2", true, 1},
+		{"an engine without the isolated mode", "server", "172.40.0.2", false, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &agentEngine{isolated: c.isolated}
+			a := agentsOn(t, f, c.self)
+			for range 2 {
+				if got, err := a.Addr(t.Context()); err != nil || got.String() != c.want {
+					t.Fatal(got, err)
+				}
+			}
+			made := f.find(http.MethodPost, "/networks/create")
+			if len(made) != c.creates {
+				t.Fatal(made)
+			}
+			for _, m := range made {
+				if !strings.Contains(m.body, `"Internal":true`) || !strings.Contains(m.body, `"Name":"popcan-agents"`) {
+					t.Fatal(m.body)
+				}
+			}
+		})
+	}
+}
+
+func TestAgentContainerIsHardened(t *testing.T) {
+	f := &agentEngine{}
+	a := agentsOn(t, f, "")
+	var out bytes.Buffer
+	code, err := a.Run(t.Context(), runContainer(), &out)
+	if err != nil || code != 4 || out.String() != "hello\n" {
+		t.Fatal(code, err, out.String())
+	}
+	var cc containerConfig
+	if err := json.Unmarshal([]byte(f.find(http.MethodPost, "/containers/create")[0].body), &cc); err != nil {
+		t.Fatal(err)
+	}
+	hc := cc.HostConfig
+	if cc.User != "1000:1000" || hc.NetworkMode != AgentsNetwork || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 ||
+		!slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) || hc.Memory == 0 || hc.MemorySwap != hc.Memory || hc.PidsLimit == 0 || hc.NanoCpus == 0 || hc.LogConfig.Type != "none" || len(hc.Devices) != 0 {
+		t.Fatalf("%+v", cc)
+	}
+	if len(hc.Mounts) != 3 {
+		t.Fatalf("%+v", hc.Mounts)
+	}
+	for _, m := range hc.Mounts {
+		if m.Type != "volume" || strings.HasPrefix(m.Source, "/") || m.Target == "/opt/agent" && !m.ReadOnly {
+			t.Fatalf("%+v", m)
+		}
+	}
+	if !slices.Equal(cc.Env, []string{"A=1", "B=2"}) || cc.Labels[labelAgent] != "x" || cc.Labels[labelDevice] != "" {
+		t.Fatalf("%+v", cc)
+	}
+	put := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive")
+	tr := tar.NewReader(strings.NewReader(put[0].body))
+	h, err := tr.Next()
+	if err != nil || h.Name != "prompt" || h.Mode != 0o444 || h.Uid != 0 {
+		t.Fatal(h, err)
+	}
+	if gone := f.find(http.MethodDelete, "/containers/popcan-agent-x-run"); len(gone) != 2 || !strings.Contains(gone[1].query, "v=1") {
+		t.Fatal("the container stays with its files", gone)
+	}
+}
+
+func TestAgentRunStops(t *testing.T) {
+	f := &agentEngine{hang: make(chan struct{})}
+	a := agentsOn(t, f, "")
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { <-f.hang; cancel() }()
+	if _, err := a.Run(ctx, runContainer(), io.Discard); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if len(f.find(http.MethodDelete, "/containers/popcan-agent-x-run")) != 2 {
+		t.Fatal("the container stays")
+	}
+}
+
+func TestAgentExecKeepsTheOutputOut(t *testing.T) {
+	f := &agentEngine{}
+	a := agentsOn(t, f, "")
+	code, err := a.Exec(t.Context(), "kept", []string{"x", "status"})
+	if err != nil || code != 1 {
+		t.Fatal(code, err)
+	}
+	if b := f.find(http.MethodPost, "/containers/kept/exec")[0].body; !strings.Contains(b, "/dev/null 2") {
+		t.Fatal(b)
+	}
+	if s, err := a.Stamp(t.Context(), "kept"); err != nil || s != "v1" {
+		t.Fatal(s, err)
+	}
+}
+
+func TestAgentSweep(t *testing.T) {
+	f := &agentEngine{}
+	a := agentsOn(t, f, "server")
+	if err := a.Sweep(t.Context(), agentcli.RoleRun, agentcli.RoleInstall); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.find(http.MethodDelete, "/"); len(got) != 1 || got[0].path != "/containers/r" {
+		t.Fatal(got)
+	}
+	if err := a.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, c := range f.find(http.MethodDelete, "/")[1:] {
+		paths = append(paths, c.path)
+	}
+	if !slices.Equal(paths, []string{"/containers/h", "/containers/r", "/volumes/popcan-agent-x-home", "/networks/popcan-agents"}) {
+		t.Fatal(paths)
+	}
+}
+
+func TestAgentsWithoutDocker(t *testing.T) {
+	a := NewAgents(func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock"} })
+	if _, err := a.Addr(t.Context()); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := a.Run(t.Context(), runContainer(), io.Discard); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
+func FuzzDemux(f *testing.F) {
+	f.Add(slices.Concat(frame(1, "a"), frame(2, "b")))
+	f.Fuzz(func(_ *testing.T, b []byte) { _ = demux(io.Discard, bytes.NewReader(b)) })
+}

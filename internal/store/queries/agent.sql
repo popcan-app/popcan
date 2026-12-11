@@ -53,7 +53,7 @@ SELECT * FROM agent_connections WHERE id = ?;
 SELECT COUNT(*) FROM agent_connections;
 
 -- name: InsertAgentConnection :exec
-INSERT INTO agent_connections (id, name, provider, model, base_url, secret_id, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO agent_connections (id, name, kind, provider, model, base_url, secret_id, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: DeleteAgentConnection :execrows
 DELETE FROM agent_connections WHERE id = ?;
@@ -62,7 +62,18 @@ DELETE FROM agent_connections WHERE id = ?;
 UPDATE agent_connections SET is_default = CASE WHEN agent_connections.id = sqlc.arg(pick) THEN 1 ELSE 0 END, updated_at = sqlc.arg(updated_at) WHERE EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.id = sqlc.arg(pick));
 
 -- name: PromoteOldestAgentConnection :exec
-UPDATE agent_connections SET is_default = 1 WHERE id = (SELECT c.id FROM agent_connections AS c ORDER BY c.created_at, c.rowid LIMIT 1) AND NOT EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.is_default = 1);
+UPDATE agent_connections SET is_default = 1 WHERE id = (SELECT c.id FROM agent_connections AS c WHERE c.kind = 'model' ORDER BY c.created_at, c.rowid LIMIT 1) AND NOT EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.is_default = 1);
 
 -- name: SetAgentConnectionTest :exec
 UPDATE agent_connections SET tested_at = ?, test_ok = ?, test_error = ? WHERE id = ?;
+
+-- name: CountDefaultAgentConnections :one
+SELECT COUNT(*) FROM agent_connections WHERE is_default = 1;
+
+-- name: SetAgentConnectionModel :execrows
+UPDATE agent_connections SET model = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetAgentChatSession :exec
+UPDATE agent_chats SET session = sqlc.arg(session), session_connection = sqlc.arg(connection),
+  session_seq = (SELECT CAST(COALESCE(MAX(m.seq), 0) AS INTEGER) FROM agent_messages AS m WHERE m.chat_id = sqlc.arg(id))
+WHERE agent_chats.id = sqlc.arg(id);

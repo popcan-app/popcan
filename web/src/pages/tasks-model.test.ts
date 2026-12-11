@@ -162,6 +162,7 @@ const row = (kind: UsageRow["kind"], subject: string, cost: number, input: numbe
   requests: 1,
   saved: 0,
   seconds: 0,
+  plan: 0,
   written: 0,
 })
 

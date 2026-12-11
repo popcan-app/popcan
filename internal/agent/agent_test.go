@@ -106,7 +106,9 @@ func setup(t *testing.T) env {
 	return e
 }
 
-func bare(t *testing.T, realProviders bool) env {
+func bare(t *testing.T, realProviders bool) env { return bareWith(t, realProviders, nil) }
+
+func bareWith(t *testing.T, realProviders bool, edit func(*agent.Deps)) env {
 	t.Helper()
 	e := apitest.New(t)
 	clock := func() time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) }
@@ -135,6 +137,9 @@ func bare(t *testing.T, realProviders bool) env {
 	}
 	if realProviders {
 		d.Providers = nil
+	}
+	if edit != nil {
+		edit(&d)
 	}
 	svc := agent.New(d)
 	svc.Start(t.Context())
@@ -306,7 +311,7 @@ func TestRunTask(t *testing.T) {
 	e := setup(t)
 	done := make(chan agent.Chat, 1)
 	e.svc.OnFinish(func(c agent.Chat) { done <- c })
-	id, err := e.svc.RunTask(t.Context(), tasks.Task{ID: "task_a", Name: "Digest", Prompt: "Summarise", Device: "pixel-1"})
+	id, err := e.svc.RunTask(t.Context(), tasks.Task{ID: "task_a", Name: "Digest", Prompt: "Summarise", Device: "pixel-1"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

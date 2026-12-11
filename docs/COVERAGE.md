@@ -38,6 +38,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange | /agent | settings-put | done |
 | control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
+| panel: External agents: set up, sign-in command, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 
 ## Pages/Agent data
 

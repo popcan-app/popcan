@@ -205,7 +205,9 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
       header: t("usage.where.column.cost"),
       align: "end",
       cell: (r) => (
-        <b className="tabular-nums">{r.cost ? money(r.cost) : ownModel(r) ? t("usage.where.notBilled") : "—"}</b>
+        <b className="tabular-nums">
+          {r.cost ? money(r.cost) : r.plan > 0 ? t("usage.where.plan") : ownModel(r) ? t("usage.where.notBilled") : "—"}
+        </b>
       ),
     },
     {
@@ -273,7 +275,9 @@ function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal
             ? t("usage.models.free")
             : m.price === "unpriced"
               ? t("usage.models.unpriced")
-              : money(m.cost)}
+              : m.price === "plan"
+                ? t("usage.models.plan")
+                : money(m.cost)}
         </b>
       ),
     },

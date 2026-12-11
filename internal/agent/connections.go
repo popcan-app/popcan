@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -19,6 +20,7 @@ var (
 	ErrConnNotFound = errors.New("agent: connection not found")
 	ErrConnInvalid  = errors.New("agent: invalid connection")
 	ErrConnLimit    = errors.New("agent: too many connections")
+	ErrConnExists   = errors.New("agent: this agent is already connected")
 	ErrNoKey        = errors.New("agent: the connection's API key cannot be read")
 )
 
@@ -37,8 +39,9 @@ var legacySettings = []string{"agent.provider", "agent.model", LegacyKeySetting,
 type ModelConnection struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Provider  string `json:"provider" enum:"anthropic"`
-	Model     string `json:"model"`
+	Kind      string `json:"kind" enum:"model,external" doc:"model is an API key for a model; external is an agent CLI with its own sign-in"`
+	Provider  string `json:"provider" doc:"anthropic, or the id of the external agent"`
+	Model     string `json:"model" doc:"Empty when the external agent picks its own"`
 	BaseURL   string `json:"baseUrl,omitempty"`
 	KeySet    bool   `json:"keySet"`
 	Default   bool   `json:"default"`
@@ -46,6 +49,10 @@ type ModelConnection struct {
 	TestOK    bool   `json:"testOk"`
 	TestError string `json:"testError,omitempty"`
 	CreatedAt int64  `json:"createdAt"`
+
+	State         string `json:"state,omitempty" enum:"off,installing,sign-in,ready,error" doc:"Of an external agent"`
+	SignInCommand string `json:"signInCommand,omitempty" doc:"What the owner runs in a terminal on the server to sign in to the external agent"`
+	LimitUntil    int64  `json:"limitUntil,omitempty" doc:"When the limit of the owner's plan resets"`
 }
 
 type NewConnection struct {
@@ -56,14 +63,29 @@ type NewConnection struct {
 	APIKey   string
 }
 
+// Target is what a chat runs on: a model behind the built-in loop, or an external agent.
 type Target struct {
 	Provider   Provider
+	External   string
+	Name       string
 	Model      string
 	Connection string
 }
 
 func connFromRow(r db.AgentConnection) ModelConnection {
-	return ModelConnection{ID: r.ID, Name: r.Name, Provider: r.Provider, Model: r.Model, BaseURL: r.BaseUrl, KeySet: r.SecretID != "", Default: r.IsDefault == 1, TestedAt: r.TestedAt, TestOK: r.TestOk == 1, TestError: r.TestError, CreatedAt: r.CreatedAt}
+	return ModelConnection{ID: r.ID, Name: r.Name, Kind: r.Kind, Provider: r.Provider, Model: r.Model, BaseURL: r.BaseUrl, KeySet: r.SecretID != "", Default: r.IsDefault == 1, TestedAt: r.TestedAt, TestOK: r.TestOk == 1, TestError: r.TestError, CreatedAt: r.CreatedAt}
+}
+
+func (s *Service) conn(ctx context.Context, r db.AgentConnection) ModelConnection {
+	c := connFromRow(r)
+	if r.Kind != KindExternal || s.d.External == nil {
+		return c
+	}
+	if a, ok := s.d.External.Registry().Find(r.Provider); ok {
+		st := s.d.External.Status(ctx, r.Provider)
+		c.State, c.LimitUntil, c.SignInCommand = string(st.State), st.LimitUntil, host.SignInCommand(a)
+	}
+	return c
 }
 
 func validModel(m string) bool {
@@ -112,20 +134,28 @@ func (s *Service) Connections(ctx context.Context) ([]ModelConnection, error) {
 	}
 	out := make([]ModelConnection, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, connFromRow(r))
+		out = append(out, s.conn(ctx, r))
 	}
 	return out, nil
 }
 
-func (s *Service) Connection(ctx context.Context, id string) (ModelConnection, error) {
+func (s *Service) connectionRow(ctx context.Context, id string) (db.AgentConnection, error) {
 	r, err := s.d.Q.GetAgentConnection(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ModelConnection{}, ErrConnNotFound
+		return r, ErrConnNotFound
 	}
 	if err != nil {
-		return ModelConnection{}, ErrStorage
+		return r, ErrStorage
 	}
-	return connFromRow(r), nil
+	return r, nil
+}
+
+func (s *Service) Connection(ctx context.Context, id string) (ModelConnection, error) {
+	r, err := s.connectionRow(ctx, id)
+	if err != nil {
+		return ModelConnection{}, err
+	}
+	return s.conn(ctx, r), nil
 }
 
 func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection, error) {
@@ -138,6 +168,8 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 	if s.d.Secrets == nil {
 		return ModelConnection{}, ErrNoKey
 	}
+	s.connecting.Lock()
+	defer s.connecting.Unlock()
 	count, err := s.d.Q.CountAgentConnections(ctx)
 	if err != nil {
 		return ModelConnection{}, ErrStorage
@@ -145,35 +177,51 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 	if count >= MaxConnections {
 		return ModelConnection{}, ErrConnLimit
 	}
-	return s.insertConnection(ctx, name, n.Provider, n.Model, base, key, count == 0)
+	return s.insertConnection(ctx, name, n.Provider, n.Model, base, key)
 }
 
-func (s *Service) insertConnection(ctx context.Context, name, provider, model, base, key string, isDefault bool) (ModelConnection, error) {
+func (s *Service) insertConnection(ctx context.Context, name, provider, model, base, key string) (ModelConnection, error) {
 	secretID, err := s.d.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Agent: " + name, Value: key, Private: true})
 	if err != nil {
 		return ModelConnection{}, ErrNoKey
 	}
-	id := ids.New("conn_")
-	now := s.d.Now().Unix()
-	def := int64(0)
-	if isDefault {
-		def = 1
-	}
-	if err := s.d.Q.InsertAgentConnection(ctx, db.InsertAgentConnectionParams{ID: id, Name: name, Provider: provider, Model: model, BaseUrl: base, SecretID: secretID, IsDefault: def, CreatedAt: now, UpdatedAt: now}); err != nil {
+	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: name, Kind: KindModel, Provider: provider, Model: model, BaseUrl: base, SecretID: secretID}, "conn_")
+	if err != nil {
 		_ = s.d.Secrets.Delete(ctx, secretID)
-		return ModelConnection{}, ErrStorage
+		return ModelConnection{}, err
 	}
-	_ = s.d.Q.PromoteOldestAgentConnection(ctx)
 	return s.Connection(ctx, id)
 }
 
-func (s *Service) Disconnect(ctx context.Context, id string) error {
-	r, err := s.d.Q.GetAgentConnection(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrConnNotFound
-	}
+// insertRow makes the first connection the default; later ones never take that over.
+func (s *Service) insertRow(ctx context.Context, p db.InsertAgentConnectionParams, prefix string) (string, error) {
+	n, err := s.d.Q.CountDefaultAgentConnections(ctx)
 	if err != nil {
-		return ErrStorage
+		return "", ErrStorage
+	}
+	p.ID, p.CreatedAt = ids.New(prefix), s.d.Now().Unix()
+	p.UpdatedAt = p.CreatedAt
+	if n == 0 {
+		p.IsDefault = 1
+	}
+	if err := s.d.Q.InsertAgentConnection(ctx, p); err != nil {
+		return "", ErrStorage
+	}
+	return p.ID, nil
+}
+
+// Disconnect removes a connection. dropSignIn also deletes an external agent's sign-in.
+// Nothing takes over from a removed external default: an API key is never used in its place unasked.
+func (s *Service) Disconnect(ctx context.Context, id string, dropSignIn bool) error {
+	r, err := s.connectionRow(ctx, id)
+	if err != nil {
+		return err
+	}
+	if r.Kind == KindExternal && s.d.External != nil {
+		s.stopConnection(ctx, id)
+		if err := s.d.External.Disable(ctx, r.Provider, dropSignIn); err != nil && !errors.Is(err, host.ErrUnknown) {
+			return host.ErrUnavailable
+		}
 	}
 	if _, err := s.d.Q.DeleteAgentConnection(ctx, id); err != nil {
 		return ErrStorage
@@ -181,7 +229,9 @@ func (s *Service) Disconnect(ctx context.Context, id string) error {
 	if r.SecretID != "" && s.d.Secrets != nil {
 		_ = s.d.Secrets.Delete(ctx, r.SecretID)
 	}
-	_ = s.d.Q.PromoteOldestAgentConnection(ctx)
+	if r.Kind == KindModel {
+		_ = s.d.Q.PromoteOldestAgentConnection(ctx)
+	}
 	return nil
 }
 
@@ -205,6 +255,9 @@ func (s *Service) pick(ctx context.Context, id string) (db.AgentConnection, erro
 		if !errors.Is(err, sql.ErrNoRows) {
 			return db.AgentConnection{}, ErrStorage
 		}
+		if strings.HasPrefix(id, externalPrefix) {
+			return db.AgentConnection{}, ErrConnNotFound
+		}
 	}
 	rows, err := s.d.Q.ListAgentConnections(ctx)
 	if err != nil {
@@ -219,6 +272,9 @@ func (s *Service) pick(ctx context.Context, id string) (db.AgentConnection, erro
 }
 
 func (s *Service) target(ctx context.Context, r db.AgentConnection) (Target, error) {
+	if r.Kind == KindExternal {
+		return Target{External: r.Provider, Name: r.Name, Model: r.Model, Connection: r.ID}, nil
+	}
 	if r.SecretID == "" || s.d.Secrets == nil {
 		return Target{}, ErrNoKey
 	}
@@ -234,16 +290,17 @@ func (s *Service) target(ctx context.Context, r db.AgentConnection) (Target, err
 }
 
 func (s *Service) Test(ctx context.Context, id string) (ModelConnection, error) {
-	r, err := s.d.Q.GetAgentConnection(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ModelConnection{}, ErrConnNotFound
-	}
+	r, err := s.connectionRow(ctx, id)
 	if err != nil {
-		return ModelConnection{}, ErrStorage
+		return ModelConnection{}, err
 	}
 	result := ""
 	t, err := s.target(ctx, r)
-	if err == nil {
+	switch {
+	case err != nil:
+	case t.External != "":
+		err = s.testExternal(ctx, r)
+	default:
 		var resp Response
 		resp, err = t.Provider.Complete(ctx, Request{Model: t.Model, MaxTokens: 16, Messages: []Message{{Role: "user", Content: []Block{{Type: BlockText, Text: testPrompt}}}}})
 		if err == nil && s.d.Usage != nil {
@@ -279,7 +336,7 @@ func (s *Service) ImportLegacy(ctx context.Context) error {
 			if !ValidBaseURL(base) {
 				base = ""
 			}
-			if _, err := s.insertConnection(ctx, "Anthropic API", ProviderAnthropic, model, base, strings.TrimSpace(key), true); err != nil {
+			if _, err := s.insertConnection(ctx, "Anthropic API", ProviderAnthropic, model, base, strings.TrimSpace(key)); err != nil {
 				return err
 			}
 		}

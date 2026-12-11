@@ -1,0 +1,30 @@
+# agentcli
+
+The contract of external agents: published agent CLIs that bring their own loop and their own sign-in, and run on this server for the owner (DECISIONS 92). `Adapter` carries only what differs between CLIs; everything else is shared:
+
+- `agentcli/<id>`: one adapter. `claude` is the only one so far.
+- `agentcli/host`: install, sign-in state, one run, limits, cancel and clean-up.
+- `agentcli/gateway`: the only address an agent can reach: Popcan's tools with a token per run, and a guarded way out to the internet.
+- `internal/devices/docker` (`Agents`): the `Runtime` that makes hardened containers.
+- `internal/agent` (`external.go`): chats, tasks, approvals, budget and history, through the same code as the built-in loop.
+- `agentcli/fake` and `agentcli/agentclitest`: a fake agent and the suite every adapter passes.
+
+## Guarantees
+
+- The contract has no place for a credential: an adapter names the command the owner runs to sign in and a probe of which only the exit code is read.
+- A turn's prompt, system prompt and token travel in files, never in arguments or the environment.
+- `Failed`, `Limited` and `SignedOut` carry no text, so a vendor's error cannot reach a log, a chat or an API answer.
+
+## How to add an agent
+
+1. Make `internal/agentcli/<id>` with a type that implements `Adapter`:
+   - `Info`: id (part of container and volume names), name, vendor, the vendor's terms, model suggestions, and which of resume, model and system prompt the CLI supports. The host folds a system prompt into the message when the CLI has none.
+   - `Recipe`: a base image pinned by digest, a non-root user, the install script that fetches the CLI the way its vendor publishes it, a pinned version and the SHA-256 of the program per architecture. The install runs once into an empty volume, through the proxy.
+   - `SignIn`: the vendor's own sign-in command and a status command whose exit code says whether someone is signed in.
+   - `Turn`: argv, environment and files of one run. Turn off the CLI's own tools, file access and updates; give it `Turn.MCP` as its only MCP server with `CallTimeout`; pass `Turn.Session` to resume.
+   - `Decoder`: one line of output to events. Report usage per model call while it streams, or the budget can only stop a run at its end.
+2. Read the vendor's terms first: some plans may not be used by other programs. Only an unmodified CLI the owner signed in to belongs here.
+3. Record real output (done, limit, signed out, error, lost session) into `testdata/` and run `agentclitest.Run` on it; add a fuzz target for the decoder.
+4. Add one line to `externalRegistry` in `internal/app/external.go`, and the package to the untrusted parsers in `AGENTS.md`.
+
+Nothing else changes: the panel lists what the registry holds.

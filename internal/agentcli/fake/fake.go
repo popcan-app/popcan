@@ -1,0 +1,324 @@
+// Package fake is an external agent without a container: a Go function plays the CLI, against the real MCP endpoint.
+package fake
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/netip"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+)
+
+const ID = "fake"
+
+type Adapter struct{ Caps agentcli.Capabilities }
+
+func New() Adapter {
+	return Adapter{Caps: agentcli.Capabilities{Resume: true, Model: true, SystemPrompt: true}}
+}
+
+func (a Adapter) Info() agentcli.Info {
+	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Capabilities: a.Caps}
+}
+
+func (Adapter) Recipe() agentcli.Recipe {
+	sum := strings.Repeat("ab", 32)
+	return agentcli.Recipe{
+		Image: "example.com/fake@sha256:" + sum, User: "1000:1000", Home: "/home/fake", Version: "1.0.0", Install: "true",
+		Program: "bin/fake", Programs: map[string]string{"x86_64": sum, "aarch64": sum}, Path: "bin", History: []string{"history"},
+	}
+}
+
+func (Adapter) SignIn() agentcli.SignIn {
+	return agentcli.SignIn{Command: []string{"fake", "login"}, Probe: []string{"fake", "status"}}
+}
+
+func (Adapter) ToolMeta() map[string]any { return nil }
+
+func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
+	if t.Prompt == "" || t.MCP.Token == "" {
+		return agentcli.Command{}, agentcli.ErrTurn
+	}
+	b, err := json.Marshal(t)
+	if err != nil {
+		return agentcli.Command{}, agentcli.ErrTurn
+	}
+	return agentcli.Command{Argv: []string{"fake", "run"}, Files: map[string][]byte{"turn.json": b}, Stdin: "turn.json"}, nil
+}
+
+func (Adapter) Decoder() agentcli.Decoder { return decoder{} }
+
+type line struct {
+	Type   string          `json:"type"`
+	ID     string          `json:"id,omitempty"`
+	Name   string          `json:"name,omitempty"`
+	Text   string          `json:"text,omitempty"`
+	Model  string          `json:"model,omitempty"`
+	Input  json.RawMessage `json:"input,omitempty"`
+	Failed bool            `json:"failed,omitempty"`
+	In     int64           `json:"in,omitempty"`
+	Out    int64           `json:"out,omitempty"`
+	Reset  int64           `json:"reset,omitempty"`
+}
+
+type decoder struct{}
+
+func (decoder) Line(raw []byte) []agentcli.Event {
+	var l line
+	if json.Unmarshal(raw, &l) != nil {
+		return nil
+	}
+	switch l.Type {
+	case "session":
+		return []agentcli.Event{agentcli.Session{ID: l.ID}}
+	case "text":
+		return []agentcli.Event{agentcli.Text{Text: l.Text}}
+	case "use":
+		return []agentcli.Event{agentcli.ToolUse{ID: l.ID, Name: l.Name, Input: l.Input}}
+	case "result":
+		return []agentcli.Event{agentcli.ToolResult{ID: l.ID, Text: l.Text, Failed: l.Failed}}
+	case "usage":
+		return []agentcli.Event{agentcli.Usage{Model: l.Model, Calls: 1, Input: l.In, Output: l.Out}}
+	case "limited":
+		e := agentcli.Limited{}
+		if l.Reset > 0 {
+			e.Reset = time.Unix(l.Reset, 0)
+		}
+		return []agentcli.Event{e}
+	case "signed-out":
+		return []agentcli.Event{agentcli.SignedOut{}}
+	case "session-lost":
+		return []agentcli.Event{agentcli.SessionLost{}}
+	case "failed":
+		return []agentcli.Event{agentcli.Failed{}}
+	case "done":
+		return []agentcli.Event{agentcli.Done{}}
+	}
+	return nil
+}
+
+// CLI is what a script sees of its run.
+type CLI struct {
+	Turn agentcli.Turn
+	ctx  context.Context
+	out  io.Writer
+	n    int
+	mcp  *sdk.ClientSession
+}
+
+func (c *CLI) Context() context.Context { return c.ctx }
+
+func (c *CLI) emit(l line) {
+	b, _ := json.Marshal(l)
+	_, _ = c.out.Write(append(b, '\n'))
+}
+
+func (c *CLI) Raw(s string)      { _, _ = io.WriteString(c.out, s) }
+func (c *CLI) Session(id string) { c.emit(line{Type: "session", ID: id}) }
+func (c *CLI) Say(text string)   { c.emit(line{Type: "text", Text: text}) }
+func (c *CLI) Usage(in, out int64) {
+	c.emit(line{Type: "usage", Model: "fake-model", In: in, Out: out})
+}
+
+// End writes one of done, failed, signed-out, session-lost and limited.
+func (c *CLI) End(how string, reset int64) { c.emit(line{Type: how, Reset: reset}) }
+
+type bearer string
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+string(b))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func Connect(ctx context.Context, m agentcli.MCP) (*sdk.ClientSession, error) {
+	c := sdk.NewClient(&sdk.Implementation{Name: "fake", Version: "1"}, nil)
+	return c.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: m.URL, HTTPClient: &http.Client{Transport: bearer(m.Token)}, MaxRetries: -1}, nil)
+}
+
+func (c *CLI) session() (*sdk.ClientSession, error) {
+	if c.mcp == nil {
+		s, err := Connect(c.ctx, c.Turn.MCP)
+		if err != nil {
+			return nil, err
+		}
+		c.mcp = s
+	}
+	return c.mcp, nil
+}
+
+func (c *CLI) Tools() []string {
+	s, err := c.session()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for t, err := range s.Tools(c.ctx, nil) {
+		if err != nil {
+			return out
+		}
+		out = append(out, t.Name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Use calls a tool the way a CLI does: it says so, calls it over MCP and says what came back.
+func (c *CLI) Use(name, input string) (text string, failed bool) {
+	c.n++
+	id := "use-" + string(rune('a'+c.n))
+	c.emit(line{Type: "use", ID: id, Name: name, Input: json.RawMessage(input)})
+	s, err := c.session()
+	if err == nil {
+		var r *sdk.CallToolResult
+		if r, err = s.CallTool(c.ctx, &sdk.CallToolParams{Name: name, Arguments: json.RawMessage(input)}); err == nil {
+			var b strings.Builder
+			for _, x := range r.Content {
+				if t, ok := x.(*sdk.TextContent); ok {
+					b.WriteString(t.Text)
+				}
+			}
+			text, failed = b.String(), r.IsError
+		}
+	}
+	if err != nil {
+		text, failed = err.Error(), true
+	}
+	if c.ctx.Err() == nil {
+		c.emit(line{Type: "result", ID: id, Text: text, Failed: failed})
+	}
+	return text, failed
+}
+
+// Runtime keeps containers in memory. Script plays every run; the zero value says nothing and stops.
+type Runtime struct {
+	mu       sync.Mutex
+	Script   func(c *CLI)
+	SignedIn bool
+	// InstallExit is the exit code of installs.
+	InstallExit int
+	Down        error
+	Kept        map[string]agentcli.Container
+	Volumes     map[string]bool
+	Runs        []agentcli.Container
+	Execs       [][]string
+	Swept       [][]agentcli.Role
+	running     int
+}
+
+func (r *Runtime) Set(f func(r *Runtime)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f(r)
+}
+
+func (r *Runtime) Running() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.running
+}
+
+func (r *Runtime) Addr(context.Context) (netip.Addr, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return netip.MustParseAddr("127.0.0.1"), r.Down
+}
+
+func (r *Runtime) volumes(c agentcli.Container) {
+	if r.Volumes == nil {
+		r.Volumes = map[string]bool{}
+	}
+	for _, v := range []string{c.Program, c.Home} {
+		if v != "" {
+			r.Volumes[v] = true
+		}
+	}
+}
+
+func (r *Runtime) Keep(_ context.Context, c agentcli.Container) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Kept == nil {
+		r.Kept = map[string]agentcli.Container{}
+	}
+	r.volumes(c)
+	r.Kept[c.Name] = c
+	return r.Down
+}
+
+func (r *Runtime) Stamp(_ context.Context, name string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Kept[name].Stamp, r.Down
+}
+
+func (r *Runtime) Run(ctx context.Context, c agentcli.Container, out io.Writer) (int, error) {
+	r.mu.Lock()
+	r.volumes(c)
+	r.Runs = append(r.Runs, c)
+	script, exit, down := r.Script, r.InstallExit, r.Down
+	r.running++
+	r.mu.Unlock()
+	defer r.Set(func(r *Runtime) { r.running-- })
+	if down != nil || c.Role == agentcli.RoleInstall {
+		return exit, down
+	}
+	cli := &CLI{ctx: ctx, out: out}
+	if json.Unmarshal(c.Files["turn.json"], &cli.Turn) != nil {
+		return 2, nil
+	}
+	if script != nil {
+		script(cli)
+	}
+	if cli.mcp != nil {
+		_ = cli.mcp.Close()
+	}
+	return 0, ctx.Err()
+}
+
+func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Execs = append(r.Execs, argv)
+	if _, ok := r.Kept[name]; !ok || r.Down != nil {
+		return 0, agentcli.ErrTurn
+	}
+	if path.Base(argv[0]) == "rm" || r.SignedIn {
+		return 0, nil
+	}
+	return 1, nil
+}
+
+func (r *Runtime) Remove(_ context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.Kept, name)
+	return r.Down
+}
+
+func (r *Runtime) RemoveVolume(_ context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.Volumes, name)
+	return r.Down
+}
+
+func (r *Runtime) Sweep(_ context.Context, roles ...agentcli.Role) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Swept = append(r.Swept, roles)
+	if len(roles) == 0 {
+		clear(r.Kept)
+		clear(r.Volumes)
+	}
+	return r.Down
+}

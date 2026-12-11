@@ -1,0 +1,331 @@
+package host_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/fake"
+	"github.com/popcan-app/popcan/internal/agentcli/gateway"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/toolbox"
+)
+
+type tools struct{}
+
+func (tools) Tools() []toolbox.Tool {
+	return []toolbox.Tool{{Name: "one", Schema: json.RawMessage(`{"type":"object"}`)}}
+}
+
+func (tools) Call(context.Context, string, json.RawMessage) (toolbox.Result, bool) {
+	return toolbox.Result{Text: "ok"}, false
+}
+
+type bench struct {
+	h  *host.Host
+	rt *fake.Runtime
+	gw *gateway.Server
+}
+
+func setup(t *testing.T, a fake.Adapter, edit func(*host.Options)) bench {
+	t.Helper()
+	b := bench{rt: &fake.Runtime{SignedIn: true}, gw: gateway.New(gateway.Options{Port: -1})}
+	o := host.Options{Registry: agentcli.Registry{a}, Runtime: b.rt, Gateway: b.gw}
+	if edit != nil {
+		edit(&o)
+	}
+	b.h = host.New(o)
+	t.Cleanup(func() { _ = b.h.Close() })
+	return b
+}
+
+func (b bench) until(t *testing.T, want host.State) host.Status {
+	t.Helper()
+	var st host.Status
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if st = b.h.Status(t.Context(), fake.ID); st.State == want {
+			return st
+		}
+	}
+	t.Fatalf("state %q, want %q", st.State, want)
+	return st
+}
+
+func ready(t *testing.T) bench {
+	t.Helper()
+	b := setup(t, fake.New(), nil)
+	if err := b.h.Enable(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateReady)
+	return b
+}
+
+func collect(out *[]agentcli.Event) func(agentcli.Event) error {
+	return func(e agentcli.Event) error { *out = append(*out, e); return nil }
+}
+
+func TestLifecycle(t *testing.T) {
+	b := setup(t, fake.New(), nil)
+	b.rt.SignedIn = false
+	if st := b.h.Status(t.Context(), fake.ID); st.State != host.StateOff {
+		t.Fatal(st)
+	}
+	if err := b.h.Ready(t.Context(), fake.ID); !errors.Is(err, host.ErrNotReady) {
+		t.Fatal(err)
+	}
+	if err := b.h.Enable(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateSignIn)
+	if err := b.h.Ready(t.Context(), fake.ID); !errors.Is(err, host.ErrSignedOut) {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) { r.SignedIn = true })
+	b.until(t, host.StateReady)
+
+	b.rt.Set(func(r *fake.Runtime) {
+		in, home := r.Runs[0], r.Kept[host.HomeName(fake.ID)]
+		if in.Role != agentcli.RoleInstall || !in.ProgramWritable || in.Home != "" || !strings.Contains(in.Cmd[2], "sha256sum -c") {
+			t.Errorf("install %+v", in)
+		}
+		if home.ProgramWritable || home.Home == "" || home.Env["HTTPS_PROXY"] == "" || home.Stamp == "" {
+			t.Errorf("home %+v", home)
+		}
+		if len(r.Swept) != 1 || !slices.Equal(r.Swept[0], []agentcli.Role{agentcli.RoleRun, agentcli.RoleInstall}) {
+			t.Errorf("sweeps %v", r.Swept)
+		}
+	})
+	if err := b.h.Enable(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateReady)
+	b.rt.Set(func(r *fake.Runtime) {
+		if len(r.Runs) != 1 {
+			t.Error("the same recipe was installed again")
+		}
+	})
+
+	if err := b.h.Forget(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.h.Disable(t.Context(), fake.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if len(r.Kept) != 0 || len(r.Volumes) != 1 {
+			t.Errorf("only the sign-in stays: %v %v", r.Kept, r.Volumes)
+		}
+		if last := r.Execs[len(r.Execs)-1]; !slices.Equal(last, []string{"rm", "-rf", "--", "/home/fake/history"}) {
+			t.Errorf("forget ran %v", last)
+		}
+	})
+	if err := b.h.Disable(t.Context(), fake.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if len(r.Volumes) != 0 {
+			t.Error("the sign-in stays", r.Volumes)
+		}
+	})
+}
+
+func TestInstallFailure(t *testing.T) {
+	b := setup(t, fake.New(), nil)
+	b.rt.InstallExit = 1
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateError)
+	if err := b.h.Ready(t.Context(), fake.ID); !errors.Is(err, host.ErrFailed) {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if len(r.Kept) != 0 {
+			t.Error("an agent that failed its checksum is kept")
+		}
+		r.InstallExit = 0
+	})
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateReady)
+
+	none := setup(t, fake.New(), func(o *host.Options) { o.Runtime = nil })
+	_ = none.h.Enable(fake.ID)
+	none.until(t, host.StateError)
+	if err := none.h.Enable("other"); !errors.Is(err, host.ErrUnknown) {
+		t.Fatal(err)
+	}
+}
+
+func TestRun(t *testing.T) {
+	b := ready(t)
+	var token string
+	b.rt.Set(func(r *fake.Runtime) {
+		r.Script = func(c *fake.CLI) {
+			token = c.Turn.MCP.Token
+			c.Session("s1")
+			if text, failed := c.Use("one", "{}"); text != "ok" || failed {
+				t.Errorf("%q %v", text, failed)
+			}
+			c.Raw("not json\n\n")
+			c.Raw(strings.Repeat("x", host.MaxLine+10) + "\n")
+			c.Say("hello")
+			c.End("done", 0)
+			c.Say("after the end")
+		}
+	})
+	var got []agentcli.Event
+	err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi", System: "sys", Model: "m", Session: "s0"}, tools{}, collect(&got))
+	if err != nil || len(got) != 4 {
+		t.Fatal(got, err)
+	}
+	if _, err := fake.Connect(t.Context(), agentcli.MCP{URL: b.gw.MCPURL(), Token: token}); err == nil {
+		t.Fatal("the run's token works after the run")
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		c := r.Runs[len(r.Runs)-1]
+		if c.Role != agentcli.RoleRun || c.ProgramWritable || !slices.Equal(c.Cmd[4:], []string{"fake", "run"}) || c.Cmd[3] != "/run/popcan/turn.json" {
+			t.Errorf("%+v", c)
+		}
+		for k, v := range c.Env {
+			if strings.Contains(v, token) {
+				t.Errorf("the token is in %s", k)
+			}
+		}
+	})
+}
+
+func TestRunWithoutCapabilities(t *testing.T) {
+	a := fake.New()
+	a.Caps = agentcli.Capabilities{}
+	b := setup(t, a, nil)
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateReady)
+	var in agentcli.Turn
+	b.rt.Set(func(r *fake.Runtime) { r.Script = func(c *fake.CLI) { in = c.Turn; c.End("done", 0) } })
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi", System: "sys", Model: "m", Session: "s0"}, tools{}, collect(new([]agentcli.Event))); err != nil {
+		t.Fatal(err)
+	}
+	if in.Prompt != "sys\n\nhi" || in.System != "" || in.Model != "" || in.Session != "" {
+		t.Fatalf("%+v", in)
+	}
+}
+
+func TestRunEnds(t *testing.T) {
+	reset := time.Now().Add(time.Hour).Truncate(time.Second)
+	cases := []struct {
+		name  string
+		how   string
+		reset int64
+		want  error
+		state host.State
+	}{
+		{"failed", "failed", 0, host.ErrFailed, host.StateReady},
+		{"lost", "session-lost", 0, host.ErrSession, host.StateReady},
+		{"limit", "limited", reset.Unix(), host.ErrLimited, host.StateReady},
+		{"limit far away", "limited", reset.AddDate(1, 0, 0).Unix(), host.ErrLimited, host.StateReady},
+		{"silent exit", "", 0, host.ErrFailed, host.StateReady},
+	}
+	b := ready(t)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b.rt.Set(func(r *fake.Runtime) { r.Script = func(cli *fake.CLI) { cli.End(c.how, c.reset) } })
+			err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event)))
+			if !errors.Is(err, c.want) {
+				t.Fatal(err)
+			}
+			var l *host.LimitedError
+			if errors.As(err, &l) && l.Reset.Equal(reset) != (c.reset == reset.Unix()) {
+				t.Fatal(l.Reset)
+			}
+			b.until(t, c.state)
+		})
+	}
+	if st := b.h.Status(t.Context(), fake.ID); st.LimitUntil != reset.Unix() {
+		t.Fatal(st)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		r.SignedIn = false
+		r.Script = func(cli *fake.CLI) { cli.End("signed-out", 0) }
+	})
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event))); !errors.Is(err, host.ErrSignedOut) {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateSignIn)
+}
+
+func TestStopping(t *testing.T) {
+	block := func(c *fake.CLI) { c.Say("working"); <-c.Context().Done() }
+	t.Run("cancel", func(t *testing.T) {
+		b := ready(t)
+		b.rt.Set(func(r *fake.Runtime) { r.Script = block })
+		ctx, cancel := context.WithCancel(t.Context())
+		err := b.h.Run(ctx, fake.ID, host.Turn{Prompt: "hi"}, tools{}, func(agentcli.Event) error { cancel(); return nil })
+		if !errors.Is(err, context.Canceled) || b.rt.Running() != 0 {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the caller has enough", func(t *testing.T) {
+		b := ready(t)
+		b.rt.Set(func(r *fake.Runtime) { r.Script = block })
+		if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, func(agentcli.Event) error { return io.ErrShortWrite }); !errors.Is(err, io.ErrShortWrite) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("silence", func(t *testing.T) {
+		b := setup(t, fake.New(), func(o *host.Options) { o.Silence = 50 * time.Millisecond })
+		_ = b.h.Enable(fake.ID)
+		b.until(t, host.StateReady)
+		b.rt.Set(func(r *fake.Runtime) { r.Script = block })
+		if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event))); !errors.Is(err, host.ErrTooLong) {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestLogsStayClean(t *testing.T) {
+	var buf safeBuffer
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	b := setup(t, fake.New(), func(o *host.Options) { o.Log = log })
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateReady)
+	var token string
+	b.rt.Set(func(r *fake.Runtime) {
+		r.Script = func(c *fake.CLI) {
+			token = c.Turn.MCP.Token
+			c.Raw(`{"type":"failed","text":"VENDOR-WORDS"}` + "\n")
+		}
+	})
+	_ = b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "PROMPT-MARK"}, tools{}, collect(new([]agentcli.Event)))
+	b.rt.Set(func(r *fake.Runtime) { r.Down = errors.New("engine down") })
+	_ = b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "PROMPT-MARK"}, tools{}, collect(new([]agentcli.Event)))
+	proxy, _, _ := strings.Cut(strings.TrimPrefix(b.gw.ProxyURL(), "http://agent:"), "@")
+	for _, s := range []string{token, proxy, "VENDOR-WORDS", "PROMPT-MARK"} {
+		if s == "" || strings.Contains(buf.String(), s) {
+			t.Errorf("%q in the log: %s", s, buf.String())
+		}
+	}
+}
+
+type safeBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *safeBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *safeBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}

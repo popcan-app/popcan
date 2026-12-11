@@ -1,0 +1,52 @@
+package agentcli
+
+import (
+	"context"
+	"io"
+	"net/netip"
+)
+
+type Role string
+
+const (
+	// RoleHome is the idle container the owner signs in through.
+	RoleHome    Role = "home"
+	RoleRun     Role = "run"
+	RoleInstall Role = "install"
+)
+
+// Container is one container of an agent. The runtime adds the hardening, the same for every agent.
+type Container struct {
+	Agent string
+	Role  Role
+	Name  string
+	Image string
+	User  string
+	Cmd   []string
+	Env   map[string]string
+	// Program is the volume with the installed CLI, Home the one with its sign-in. Each is mounted at its path when set.
+	Program, ProgramPath string
+	ProgramWritable      bool
+	Home, HomePath       string
+	// Files are written to InputDir, readable and never writable for the agent.
+	Files map[string][]byte
+	// Stamp tells a container made from the same recipe and settings.
+	Stamp string
+}
+
+type Runtime interface {
+	// Addr makes the agents' network, joins the server to it and returns the server's address on it.
+	Addr(ctx context.Context) (netip.Addr, error)
+	// Keep starts a container that stays, replacing the one with its name.
+	Keep(ctx context.Context, c Container) error
+	// Stamp returns a container's stamp, and "" when there is none.
+	Stamp(ctx context.Context, name string) (string, error)
+	// Run starts a container, copies its standard output to out, and removes it when it ends or ctx does.
+	Run(ctx context.Context, c Container, out io.Writer) (exit int, err error)
+	// Exec runs a command in a kept container and returns only its exit code.
+	Exec(ctx context.Context, name string, argv []string) (exit int, err error)
+	Remove(ctx context.Context, name string) error
+	RemoveVolume(ctx context.Context, name string) error
+	// Sweep removes the containers of the roles, or everything an agent ever had when there is no role.
+	Sweep(ctx context.Context, roles ...Role) error
+}

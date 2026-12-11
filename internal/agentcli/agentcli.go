@@ -1,0 +1,156 @@
+// Package agentcli is the contract of external agents: agent CLIs that bring their own loop and their own sign-in.
+package agentcli
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+const (
+	// InputDir is where a turn's files are mounted, read-only.
+	InputDir = "/run/popcan"
+	// ProgramDir is where the installed program is mounted, read-only.
+	ProgramDir = "/opt/agent"
+	// ServerName is the MCP server name every agent gets.
+	ServerName = "popcan"
+)
+
+var ErrTurn = errors.New("agentcli: the adapter cannot build this turn")
+
+type Info struct {
+	ID     string
+	Name   string
+	Vendor string
+	// TermsURL is the vendor's page about using the CLI with a plan.
+	TermsURL     string
+	Models       []string
+	Capabilities Capabilities
+}
+
+type Capabilities struct {
+	Resume       bool
+	Model        bool
+	SystemPrompt bool
+}
+
+// Recipe says how the published CLI gets into a container. Install is a shell script that runs once,
+// as User, with HOME set to an empty volume; that volume is the program afterwards.
+type Recipe struct {
+	// Image is pinned by digest.
+	Image   string
+	User    string
+	Home    string
+	Version string
+	Install string
+	// Program is the file to verify, relative to the install volume. Programs maps `uname -m` to its SHA-256.
+	Program  string
+	Programs map[string]string
+	// Path is the directory with the command, relative to the install volume.
+	Path string
+	Env  map[string]string
+	// History lists directories below the agent's home with past conversations, which Forget deletes.
+	History []string
+}
+
+type SignIn struct {
+	Command []string
+	// Probe exits with 0 when the owner is signed in. Its output is thrown away.
+	Probe []string
+}
+
+type MCP struct {
+	URL   string
+	Token string
+	// CallTimeout is how long one tool call may take, the owner's answer to an approval included.
+	CallTimeout time.Duration
+}
+
+type Turn struct {
+	Prompt  string
+	System  string
+	Model   string
+	Session string
+	MCP     MCP
+}
+
+// Command is one run of the CLI. Files are written to InputDir; Stdin names the one the CLI reads.
+type Command struct {
+	Argv  []string
+	Env   map[string]string
+	Files map[string][]byte
+	Stdin string
+}
+
+type Adapter interface {
+	Info() Info
+	Recipe() Recipe
+	SignIn() SignIn
+	// ToolMeta is added to the MCP tools' _meta.
+	ToolMeta() map[string]any
+	Turn(t Turn) (Command, error)
+	// Decoder returns a new decoder for the output of one run.
+	Decoder() Decoder
+}
+
+// Decoder turns lines of untrusted output into events. It never fails: what it cannot read gives no events.
+type Decoder interface {
+	Line(line []byte) []Event
+}
+
+type Event interface{ event() }
+
+type (
+	// Session names the conversation to resume next time.
+	Session struct{ ID string }
+	Text    struct{ Text string }
+	ToolUse struct {
+		ID    string
+		Name  string
+		Input json.RawMessage
+	}
+	ToolResult struct {
+		ID     string
+		Text   string
+		Failed bool
+	}
+	// Usage is what one model call used. Calls is 0 for a correction of earlier events.
+	Usage struct {
+		Model   string
+		Calls   int
+		Input   int64
+		Output  int64
+		Cached  int64
+		Written int64
+	}
+	// Limited means the plan's limit was hit. Reset is zero when the agent did not say.
+	Limited     struct{ Reset time.Time }
+	SignedOut   struct{}
+	SessionLost struct{}
+	// Failed is any other error. The agent's own text never travels with it.
+	Failed struct{}
+	Done   struct{}
+)
+
+func (Session) event()     {}
+func (Text) event()        {}
+func (ToolUse) event()     {}
+func (ToolResult) event()  {}
+func (Usage) event()       {}
+func (Limited) event()     {}
+func (SignedOut) event()   {}
+func (SessionLost) event() {}
+func (Failed) event()      {}
+func (Done) event()        {}
+
+// Registry holds the adapters of this build, in the order the panel lists them.
+type Registry []Adapter
+
+func (r Registry) Find(id string) (Adapter, bool) {
+	for _, a := range r {
+		if a.Info().ID == id {
+			return a, true
+		}
+	}
+	return nil, false
+}

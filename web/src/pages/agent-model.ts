@@ -1,18 +1,25 @@
 import type { BackendStatus, ChatMessage } from "@popcan/ui"
-import type { AgentStatus, ChatItem, ModelConnection, Setting } from "../api/api.gen"
+import type { AgentStatus, ChatItem, ExternalAgent, ModelConnection, Setting } from "../api/api.gen"
 
-export type Problem = "disabled" | "consent" | "key" | "budget" | "other"
+export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
-export function problemOf(s: AgentStatus): Problem | undefined {
+export function problemOf(s: AgentStatus, fallback?: ModelConnection): Problem | undefined {
   if (s.ready) return undefined
   if (!s.enabled) return "disabled"
   if (!s.consent) return "consent"
   if (s.connections === 0 || !s.connection) return "key"
   if (s.dailyBudget > 0 && s.tokensToday >= s.dailyBudget) return "budget"
+  if (fallback?.kind === "external" && fallback.state !== "ready") return "external"
   return "other"
 }
 
 export function connStatus(c: ModelConnection): BackendStatus {
+  if (c.kind === "external") {
+    if (c.state === "installing") return "signing"
+    if (c.state === "sign-in") return "signin"
+    if (c.state === "off") return "off"
+    return c.state === "ready" && (!c.testedAt || c.testOk) ? "connected" : "error"
+  }
   if (!c.keySet) return "error"
   if (c.testedAt && !c.testOk) return "error"
   return "connected"
@@ -61,7 +68,20 @@ export function chatPick(
   picked: string | undefined,
 ): ModelConnection | undefined {
   const list = connections ?? []
-  return list.find((c) => c.id === picked) ?? list.find((c) => c.default)
+  return list.find((c) => c.id === picked) ?? (removedExternal(picked, list) ? undefined : list.find((c) => c.default))
+}
+
+// The server never moves a chat from a removed external agent to another connection by itself.
+function removedExternal(picked: string | undefined, list: readonly ModelConnection[]): boolean {
+  return !!picked?.startsWith("ext_") && !list.some((c) => c.id === picked)
+}
+
+export function modelNameOk(model: string): boolean {
+  return /^([A-Za-z0-9][A-Za-z0-9._:/@-]{0,127})?$/.test(model.trim())
+}
+
+export function agentsToAdd(agents: readonly ExternalAgent[] | undefined): ExternalAgent[] {
+  return (agents ?? []).filter((a) => !a.connected)
 }
 
 export function toMessages(items: readonly ChatItem[], time: (at: number) => string): ChatMessage[] {

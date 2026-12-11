@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ids"
@@ -105,6 +106,8 @@ type Deps struct {
 	Now       func() time.Time
 	// Work opens the work a chat's device calls lease under; done releases it.
 	Work func(ctx context.Context, c Chat) (context.Context, func())
+	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
+	External External
 }
 
 type Chat struct {
@@ -125,20 +128,24 @@ type Chat struct {
 
 type live struct {
 	chat   Chat
+	conn   string
+	name   string
 	cancel context.CancelFunc
 	done   chan struct{}
 	steps  []string
 }
 
 type Service struct {
-	d        Deps
-	mu       sync.Mutex
-	live     map[string]*live
-	waits    map[string]chan bool
-	finished []func(Chat)
-	base     context.Context
-	stop     context.CancelFunc
-	wg       sync.WaitGroup
+	d  Deps
+	mu sync.Mutex
+	// connecting serialises adding connections.
+	connecting sync.Mutex
+	live       map[string]*live
+	waits      map[string]chan bool
+	finished   []func(Chat)
+	base       context.Context
+	stop       context.CancelFunc
+	wg         sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -264,7 +271,17 @@ func (s *Service) gate(ctx context.Context, connection string) (Settings, db.Age
 	if err != nil {
 		return st, db.AgentConnection{}, err
 	}
-	if r.SecretID == "" || s.d.Secrets == nil {
+	if r.Kind == KindExternal {
+		if !byOwner(ctx) {
+			return st, db.AgentConnection{}, ErrOwnerOnly
+		}
+		if s.d.External == nil {
+			return st, db.AgentConnection{}, ErrNoProvider
+		}
+		if err := s.d.External.Ready(ctx, r.Provider); err != nil {
+			return st, db.AgentConnection{}, err
+		}
+	} else if r.SecretID == "" || s.d.Secrets == nil {
 		return st, db.AgentConnection{}, ErrNoKey
 	}
 	if s.overBudget(ctx, st) {
@@ -295,7 +312,7 @@ func (s *Service) Pick(ctx context.Context, id, device, connection, observe stri
 		return Chat{}, ErrInvalid
 	}
 	if connection != "" {
-		if _, err := s.Connection(ctx, connection); err != nil {
+		if err := s.mayPick(ctx, connection); err != nil {
 			return Chat{}, err
 		}
 	}
@@ -385,7 +402,7 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		return Chat{}, ErrBusy
 	}
 	rctx, cancel := context.WithCancel(s.base)
-	l := &live{chat: chat, cancel: cancel, done: make(chan struct{})}
+	l := &live{chat: chat, conn: p.Connection, name: p.agentName(), cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
 	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text}}}); err != nil {
@@ -462,7 +479,10 @@ func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 }
 
 func publicError(err error) string {
-	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider} {
+	if text, ok := externalError(err); ok {
+		return text
+	}
+	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -477,36 +497,93 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		ctx, done = s.d.Work(ctx, l.chat)
 		defer done()
 	}
-	caller := s.Caller(st)
+	j := &job{s: s, l: l, st: st, p: p, caller: s.Caller(st), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
+	if l.chat.Source == SourceTask {
+		j.source, j.sourceID = usage.KindTask, l.chat.TaskID
+	}
 	history, err := s.history(ctx, id)
 	if err != nil {
 		return err
 	}
-	source, sourceID := usage.KindChat, id
-	if l.chat.Source == SourceTask {
-		source, sourceID = usage.KindTask, l.chat.TaskID
+	j.skill.Store(l.chat.Source == SourceRepair || SkillMode(history))
+	if p.External != "" {
+		return j.external(ctx)
 	}
-	system := SystemPrompt(st.Rules, l.chat.Device)
-	spent := l.chat.InputTokens + l.chat.OutputTokens
-	for step := 0; ; step++ {
-		skill := l.chat.Source == SourceRepair || SkillMode(history)
-		if step >= MaxSteps && !skill || step >= MaxSkillSteps {
-			return ErrSteps
+	return j.builtin(ctx, history)
+}
+
+// job is one run of a chat. Its checks are the same whoever runs the loop.
+type job struct {
+	s        *Service
+	l        *live
+	st       Settings
+	p        Target
+	caller   toolbox.Caller
+	source   string
+	sourceID string
+	steps    int
+	spent    int64
+	skill    atomic.Bool
+}
+
+// next says whether the agent may call its model once more.
+func (j *job) next(ctx context.Context) error {
+	if j.steps >= MaxSteps && !j.skill.Load() || j.steps >= MaxSkillSteps {
+		return ErrSteps
+	}
+	if j.s.overBudget(ctx, j.st) || j.l.chat.Source == SourceRepair && j.spent >= RepairTokens {
+		return ErrBudget
+	}
+	return nil
+}
+
+func (j *job) used(ctx context.Context, t usage.Tokens) {
+	s := j.s
+	t.Source, t.SourceID, t.Label = j.source, j.sourceID, j.l.chat.Title
+	in := t.Input + t.Written + t.Cached
+	j.spent += in + t.Output
+	bg := context.WithoutCancel(ctx)
+	if s.d.Usage != nil {
+		_ = s.d.Usage.RecordTokens(bg, t)
+	}
+	_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: in, OutputTokens: t.Output, UpdatedAt: s.d.Now().Unix(), ID: j.l.chat.ID})
+}
+
+// perform runs one tool call: the step shown live, the owner's approval, then the tool with its scope, lease and skill checks.
+// The error is only the run's own end; everything the agent should read is a failed result.
+func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
+	j.s.step(j.l, name)
+	if slices.Contains(skillWork, name) {
+		j.skill.Store(true)
+	}
+	if err := j.s.approve(ctx, j.st, j.l, j.caller, name, args); err != nil {
+		if ctx.Err() != nil {
+			return toolbox.Result{}, true, ctx.Err()
 		}
-		if s.overBudget(ctx, st) || l.chat.Source == SourceRepair && spent >= RepairTokens {
-			return ErrBudget
+		return toolbox.Result{Text: err.Error()}, true, nil
+	}
+	tctx, cancel := context.WithTimeout(ctx, ToolTimeout)
+	defer cancel()
+	res, err = j.s.d.Box.Call(tctx, j.caller, name, args)
+	if err != nil {
+		return toolbox.Result{Text: toolbox.Message(err)}, true, nil
+	}
+	return res, false, nil
+}
+
+func (j *job) builtin(ctx context.Context, history []Message) error {
+	s, id, p := j.s, j.l.chat.ID, j.p
+	system := SystemPrompt(j.st.Rules, j.l.chat.Device)
+	for ; ; j.steps++ {
+		if err := j.next(ctx); err != nil {
+			return err
 		}
-		defs := s.toolDefs(caller, skill)
-		resp, err := p.Provider.Complete(ctx, Request{Model: p.Model, System: system, Messages: history, Tools: defs, MaxTokens: 16000, CacheTTL: st.CacheTTL})
+		resp, err := p.Provider.Complete(ctx, Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL})
 		if err != nil {
 			return err
 		}
 		bg := context.WithoutCancel(ctx)
-		spent += resp.Usage.Input + resp.Usage.CacheWrite + resp.Usage.CacheRead + resp.Usage.Output
-		if s.d.Usage != nil {
-			_ = s.d.Usage.RecordTokens(bg, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Source: source, SourceID: sourceID, Label: l.chat.Title, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
-		}
-		_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: resp.Usage.Input + resp.Usage.CacheWrite + resp.Usage.CacheRead, OutputTokens: resp.Usage.Output, UpdatedAt: s.d.Now().Unix(), ID: id})
+		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: j.st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
 		if len(resp.Content) == 0 {
 			if resp.StopReason == StopRefusal {
 				return ErrRefused
@@ -532,15 +609,11 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		}
 		results := make([]Block, 0, len(uses))
 		for _, u := range uses {
-			s.step(l, u.Name)
-			if err := s.approve(ctx, st, l.chat, caller, u); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				results = append(results, Block{Type: BlockToolResult, ToolUseID: u.ID, IsError: true, Content: []Block{{Type: BlockText, Text: err.Error()}}})
-				continue
+			res, failed, err := j.perform(ctx, u.Name, u.Input)
+			if err != nil {
+				return err
 			}
-			results = append(results, s.callTool(ctx, caller, u))
+			results = append(results, toolResult(u.ID, res, failed))
 		}
 		user := Message{Role: "user", Content: results}
 		history = append(history, user)
@@ -567,12 +640,15 @@ func SkillMode(history []Message) bool {
 	return false
 }
 
-func (s *Service) toolDefs(caller toolbox.Caller, skill bool) []ToolDef {
-	var groups []string
+func (s *Service) tools(caller toolbox.Caller, skill bool) []toolbox.Tool {
 	if skill {
-		groups = []string{toolbox.GroupSkill}
+		return s.d.Box.List(caller, toolbox.GroupSkill)
 	}
-	tools := s.d.Box.List(caller, groups...)
+	return s.d.Box.List(caller)
+}
+
+func (s *Service) toolDefs(caller toolbox.Caller, skill bool) []ToolDef {
+	tools := s.tools(caller, skill)
 	defs := make([]ToolDef, 0, len(tools))
 	for _, t := range tools {
 		defs = append(defs, ToolDef{Name: t.Name, Description: t.Description, Schema: t.Schema})
@@ -580,16 +656,8 @@ func (s *Service) toolDefs(caller toolbox.Caller, skill bool) []ToolDef {
 	return defs
 }
 
-func (s *Service) callTool(ctx context.Context, caller toolbox.Caller, u Block) Block {
-	tctx, cancel := context.WithTimeout(ctx, ToolTimeout)
-	defer cancel()
-	res, err := s.d.Box.Call(tctx, caller, u.Name, u.Input)
-	out := Block{Type: BlockToolResult, ToolUseID: u.ID}
-	if err != nil {
-		out.IsError = true
-		out.Content = []Block{{Type: BlockText, Text: toolbox.Message(err)}}
-		return out
-	}
+func toolResult(id string, res toolbox.Result, failed bool) Block {
+	out := Block{Type: BlockToolResult, ToolUseID: id, IsError: failed}
 	if res.Text != "" || len(res.Images) == 0 {
 		out.Content = append(out.Content, Block{Type: BlockText, Text: res.Text})
 	}
@@ -599,7 +667,11 @@ func (s *Service) callTool(ctx context.Context, caller toolbox.Caller, u Block) 
 	return out
 }
 
-func (s *Service) RunTask(ctx context.Context, t tasks.Task) (string, error) {
+// RunTask starts an AI task. owner is false when an API token made the task or started it.
+func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string, error) {
+	if owner {
+		ctx = AsOwner(ctx)
+	}
 	if err := s.Check(ctx, ""); err != nil {
 		return "", err
 	}

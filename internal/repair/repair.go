@@ -165,6 +165,9 @@ func (s *Service) finished(r runs.SkillRun) {
 		return
 	}
 	ctx := s.base
+	if ownersRun(r) {
+		ctx = agent.AsOwner(ctx)
+	}
 	sk, err := s.d.Skills.Get(ctx, r.Skill)
 	if err != nil || policy(sk) == PolicyOff || s.d.Agent.Check(ctx, "") != nil {
 		return
@@ -210,10 +213,15 @@ func (s *Service) Answer(ctx context.Context, runID string, yes bool) error {
 		if !yes || r.Failure == nil {
 			return nil
 		}
-		_, err = s.start(s.base, r, nil)
+		_, err = s.start(agent.AsOwner(s.base), r, nil)
 		return err
 	}
 	return ErrNotFailed
+}
+
+// ownersRun is true for the owner's own tasks and Wallet passes. A task an API token made or started runs as that token.
+func ownersRun(r runs.SkillRun) bool {
+	return r.CallerKind == "wallet" || r.CallerKind == "task" && r.CallerID == r.TaskID
 }
 
 // Repair repairs a failed run on the owner's request: no lease is kept, the agent takes its own.
@@ -249,10 +257,10 @@ func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
 	if r.Status != runs.StatusFailed || r.Failure == nil {
 		return Repair{}, ErrNotFailed
 	}
-	if s.d.Agent.Check(ctx, "") != nil {
+	if s.d.Agent.Check(agent.AsOwner(ctx), "") != nil {
 		return Repair{}, ErrOff
 	}
-	return s.start(s.base, r, nil)
+	return s.start(agent.AsOwner(s.base), r, nil)
 }
 
 func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {

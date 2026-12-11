@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test"
 import type { AgentStatus, ModelConnection } from "../api/api.gen"
 import {
+  agentsToAdd,
   askOf,
   chatPick,
   connStatus,
   draftProblem,
   emptyDraft,
   mcpTokenScopes,
+  modelNameOk,
   parseBudget,
   problemOf,
   ruleCount,
@@ -47,6 +49,7 @@ test("problems are named in the order the server checks them", () => {
 const conn: ModelConnection = {
   id: "c1",
   name: "Main",
+  kind: "model",
   provider: "anthropic",
   model: "claude-sonnet-5-5",
   keySet: true,
@@ -111,4 +114,62 @@ test("settings map and budget input", () => {
 test("MCP tokens always carry mcp.use and only known scopes", () => {
   expect(mcpTokenScopes([])).toEqual(["mcp.use"])
   expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"])).toEqual(["mcp.use", "skills.read"])
+})
+
+const ext: ModelConnection = {
+  ...conn,
+  id: "ext_1",
+  name: "Some agent",
+  kind: "external",
+  keySet: false,
+  state: "ready",
+}
+
+test("an external agent's card follows its state, not a key", () => {
+  for (const [patch, want] of [
+    [{}, "connected"],
+    [{ state: "installing" }, "signing"],
+    [{ state: "sign-in" }, "signin"],
+    [{ state: "error" }, "error"],
+    [{ state: "off" }, "off"],
+    [{ testedAt: 5, testOk: false }, "error"],
+    [{ testedAt: 5, testOk: true }, "connected"],
+  ] as const)
+    expect(connStatus({ ...ext, ...patch })).toBe(want)
+})
+
+test("an external agent that is not ready is its own problem", () => {
+  const s = { ...base, ready: false }
+  expect(problemOf(s, { ...ext, state: "sign-in" })).toBe("external")
+  expect(problemOf(s, ext)).toBe("other")
+  expect(problemOf(s, conn)).toBe("other")
+  expect(problemOf(base, { ...ext, state: "sign-in" })).toBeUndefined()
+})
+
+test("a chat never moves from a removed external agent to the default", () => {
+  expect(chatPick([conn], "ext_gone")).toBeUndefined()
+  expect(chatPick([conn, ext], "ext_1")?.id).toBe("ext_1")
+})
+
+test("model names and agents to add", () => {
+  for (const [name, want] of [
+    ["", true],
+    ["sonnet", true],
+    ["claude-opus-5-5[1m]", false],
+    ["--flag", false],
+    ["a b", false],
+  ] as const)
+    expect(modelNameOk(name)).toBe(want)
+  const a = {
+    id: "a",
+    name: "A",
+    vendor: "V",
+    version: "1",
+    termsUrl: "",
+    pickModel: true,
+    models: [],
+    connected: true,
+  }
+  expect(agentsToAdd([a, { ...a, id: "b", connected: false }]).map((x) => x.id)).toEqual(["b"])
+  expect(agentsToAdd(undefined)).toEqual([])
 })

@@ -215,6 +215,31 @@ export type MessageKey =
   | "agentp.conn.viaServer"
   | "agentp.connections.intro"
   | "agentp.consentNote"
+  | "agentp.ext.add"
+  | "agentp.ext.addDescription"
+  | "agentp.ext.addTitle"
+  | "agentp.ext.autoModel"
+  | "agentp.ext.cardNote"
+  | "agentp.ext.command"
+  | "agentp.ext.experimental"
+  | "agentp.ext.failed"
+  | "agentp.ext.installing"
+  | "agentp.ext.keepSignIn"
+  | "agentp.ext.keepSignInHint"
+  | "agentp.ext.limited"
+  | "agentp.ext.model"
+  | "agentp.ext.modelHint"
+  | "agentp.ext.modelSave"
+  | "agentp.ext.modelTitle"
+  | "agentp.ext.ownerOnly"
+  | "agentp.ext.planNote"
+  | "agentp.ext.reinstall"
+  | "agentp.ext.remove"
+  | "agentp.ext.removeDescription"
+  | "agentp.ext.removeTitle"
+  | "agentp.ext.signIn"
+  | "agentp.ext.terms"
+  | "agentp.ext.via"
   | "agentp.group.may"
   | "agentp.group.model"
   | "agentp.mcp.create"
@@ -228,6 +253,7 @@ export type MessageKey =
   | "agentp.problem.budget"
   | "agentp.problem.consent"
   | "agentp.problem.disabled"
+  | "agentp.problem.external"
   | "agentp.problem.fix"
   | "agentp.problem.key"
   | "agentp.problem.other"
@@ -4784,6 +4810,7 @@ export type MessageKey =
   | "usage.models.column.requests"
   | "usage.models.column.share"
   | "usage.models.free"
+  | "usage.models.plan"
   | "usage.models.shareLabel"
   | "usage.models.title"
   | "usage.models.unpriced"
@@ -4844,6 +4871,7 @@ export type MessageKey =
   | "usage.where.notBilled"
   | "usage.where.other"
   | "usage.where.ownModel"
+  | "usage.where.plan"
   | "usage.where.seconds"
   | "usage.where.title"
   | "wallet.action.busy"
@@ -5112,6 +5140,19 @@ export interface MessageArgs {
   "agentp.conn.testFailed": { error: string | number; time: string | number }
   "agentp.conn.testOk": { time: string | number }
   "agentp.conn.viaServer": { url: string | number }
+  "agentp.ext.addDescription": { name: string | number; vendor: string | number; version: string | number }
+  "agentp.ext.addTitle": { name: string | number }
+  "agentp.ext.cardNote": { name: string | number; vendor: string | number }
+  "agentp.ext.failed": { name: string | number }
+  "agentp.ext.installing": { name: string | number }
+  "agentp.ext.limited": { time: string | number }
+  "agentp.ext.modelTitle": { name: string | number }
+  "agentp.ext.planNote": { vendor: string | number }
+  "agentp.ext.removeDescription": { name: string | number }
+  "agentp.ext.removeTitle": { name: string | number }
+  "agentp.ext.terms": { vendor: string | number }
+  "agentp.ext.via": { vendor: string | number }
+  "agentp.problem.external": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "apps.action.updateFailed": { code: string | number }
   "apps.contacts.chosen": { count: number }

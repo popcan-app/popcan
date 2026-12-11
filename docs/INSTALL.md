@@ -71,8 +71,8 @@ Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /va
 ## Uninstall
 
 ```bash
-sudo bash install.sh uninstall           # the server and the device containers; data stays
-sudo bash install.sh uninstall --purge   # also every device's data, the data directory, the images and the module settings
+sudo bash install.sh uninstall           # the server, device and agent containers; data stays
+sudo bash install.sh uninstall --purge   # also every device's data, external agents with their sign-in, the data directory, the images and the module settings
 ```
 
 The modules stay loaded until the next reboot.

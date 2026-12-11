@@ -118,6 +118,11 @@ func (a *App) forgetAgents(ctx context.Context) (admin.Forgotten, error) {
 			}
 		}
 	}
+	if ag.External != nil {
+		if err := ag.External.Forget(ctx); err != nil {
+			return f, err
+		}
+	}
 	if ag.Data != nil {
 		owners, err := ag.Data.Owners()
 		if err != nil {

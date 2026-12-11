@@ -107,14 +107,16 @@ uninstall() {
 	local purge="${1:-}"
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
+	docker ps -aq --filter label=app.popcan.agent | xargs -r docker rm -f -v >/dev/null
 	if [ "$purge" = --purge ]; then
 		docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null
-		docker network rm popcan-devices popcan-uplink >/dev/null 2>&1 || true
+		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
+		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" >/dev/null 2>&1 || true
 		rm -rf "$DATA" /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf
-		say "removed the server, every device with its data, $DATA and the module settings"
+		say "removed the server, every device with its data, external agents with their sign-in, $DATA and the module settings"
 	else
-		say "removed the server and the device containers; $DATA and the devices' data volumes stay (uninstall --purge removes them)"
+		say "removed the server and the device and agent containers; $DATA, the devices' data volumes and the agents' sign-in stay (uninstall --purge removes them)"
 	fi
 }
 

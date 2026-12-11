@@ -1,20 +1,38 @@
-import { BackendCard, Button, Dialog, DialogContent, Field, InlineConfirm, Input } from "@popcan/ui"
+import {
+  BackendCard,
+  type BackendUsage,
+  Button,
+  CodeBlock,
+  Dialog,
+  DialogContent,
+  Field,
+  InlineConfirm,
+  Input,
+  SettingsRow,
+  Switch,
+  Tag,
+} from "@popcan/ui"
 import { Bot, Plus } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import {
   agentConnectionCreate,
   agentConnectionDefault,
   agentConnectionDelete,
+  agentConnectionReinstall,
   agentConnectionTest,
+  agentConnectionUpdate,
+  agentExternalAdd,
+  agentExternals,
   type AgentStatus,
+  type ExternalAgent,
   type ModelConnection,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
-import type { Query } from "../lib/use-query"
-import { connStatus, draftProblem, emptyDraft, type ConnectionDraft } from "./agent-model"
+import { useQuery, type Query } from "../lib/use-query"
+import { agentsToAdd, connStatus, draftProblem, emptyDraft, modelNameOk, type ConnectionDraft } from "./agent-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
@@ -89,6 +107,245 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   )
 }
 
+function ExternalNotes({ agent }: { agent: ExternalAgent }) {
+  return (
+    <div className="grid gap-2 text-sm text-muted-foreground">
+      <p>{t("agentp.ext.planNote", { vendor: agent.vendor })}</p>
+      <p>{t("agentp.ext.ownerOnly")}</p>
+      <a
+        href={agent.termsUrl}
+        target="_blank"
+        rel="noreferrer noopener"
+        className="w-fit text-primary underline-offset-2 hover:underline"
+      >
+        {t("agentp.ext.terms", { vendor: agent.vendor })}
+      </a>
+    </div>
+  )
+}
+
+function ModelField({
+  agent,
+  value,
+  onChange,
+}: {
+  agent: ExternalAgent
+  value: string
+  onChange: (value: string) => void
+}) {
+  const id = useId()
+  return (
+    <Field
+      label={t("agentp.ext.model")}
+      description={t("agentp.ext.modelHint")}
+      error={modelNameOk(value) ? undefined : t("agentp.conn.bad.model")}
+    >
+      <Input
+        value={value}
+        list={id}
+        maxLength={128}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <datalist id={id}>
+        {agent.models.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+    </Field>
+  )
+}
+
+function ExternalDialog({
+  agent,
+  connection,
+  onClose,
+  onDone,
+}: {
+  agent: ExternalAgent
+  connection?: ModelConnection
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [model, setModel] = useState(connection?.model ?? "")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const { name, vendor, version } = agent
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={connection ? t("agentp.ext.modelTitle", { name }) : t("agentp.ext.addTitle", { name })}
+        description={connection ? undefined : t("agentp.ext.addDescription", { name, vendor, version })}
+      >
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!modelNameOk(model)) return
+            setBusy(true)
+            setError(undefined)
+            const body = { model: model.trim() }
+            const p = connection
+              ? agentConnectionUpdate({ id: connection.id }, body)
+              : agentExternalAdd({ id: agent.id }, body)
+            p.then(onDone).catch((err: unknown) => {
+              setError(errText(err))
+              setBusy(false)
+            })
+          }}
+        >
+          {connection ? null : <ExternalNotes agent={agent} />}
+          {agent.pickModel ? <ModelField agent={agent} value={model} onChange={setModel} /> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          <Button type="submit" variant="primary" disabled={busy || !modelNameOk(model)}>
+            {connection ? t("agentp.ext.modelSave") : t("agentp.ext.add")}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RemoveDialog({
+  connection,
+  onClose,
+  onRemove,
+}: {
+  connection: ModelConnection
+  onClose: () => void
+  onRemove: (dropSignIn: boolean) => void
+}) {
+  const [keep, setKeep] = useState(false)
+  const name = connection.name
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        {...kitProps.dialogContent}
+        title={t("agentp.ext.removeTitle", { name })}
+        description={t("agentp.ext.removeDescription", { name })}
+      >
+        <SettingsRow label={t("agentp.ext.keepSignIn")} description={t("agentp.ext.keepSignInHint")}>
+          <Switch aria-label={t("agentp.ext.keepSignIn")} checked={keep} onCheckedChange={setKeep} />
+        </SettingsRow>
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>{t("common.action.cancel")}</Button>
+          <Button variant="danger" onClick={() => onRemove(!keep)}>
+            {t("agentp.ext.remove")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SignInSteps({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <p className="text-sm">{t("agentp.ext.signIn")}</p>
+      <CodeBlock
+        {...kitProps.codeBlock}
+        label={t("agentp.ext.command")}
+        code={command}
+        wrap
+        maxHeight="sm"
+        copied={copied}
+        copyLabel={t("common.action.copy")}
+        onCopy={(code) => void navigator.clipboard.writeText(code).then(() => setCopied(true))}
+      />
+    </div>
+  )
+}
+
+function ExternalCard({
+  connection: c,
+  agent,
+  note,
+  busy,
+  onAct,
+  onEdit,
+  onRemove,
+  usage,
+}: {
+  connection: ModelConnection
+  agent: ExternalAgent | undefined
+  note: string | undefined
+  busy: boolean
+  onAct: (p: Promise<unknown>) => void
+  onEdit: () => void
+  onRemove: () => void
+  usage: BackendUsage | undefined
+}) {
+  const now = useNow(60_000)
+  const name = c.name
+  const limited = c.limitUntil && c.limitUntil * 1000 > now ? c.limitUntil : undefined
+  const text =
+    c.state === "installing"
+      ? t("agentp.ext.installing", { name })
+      : c.state === "error"
+        ? t("agentp.ext.failed", { name })
+        : limited
+          ? t("agentp.ext.limited", { time: when(limited, now) })
+          : note
+  return (
+    <BackendCard
+      {...kitProps.backendCard}
+      name={name}
+      via={agent ? t("agentp.ext.via", { vendor: agent.vendor }) : undefined}
+      status={connStatus(c)}
+      icon={<Bot />}
+      isDefault={c.default}
+      model={agent?.pickModel ? c.model || t("agentp.ext.autoModel") : undefined}
+      usage={usage}
+      note={text}
+      actions={
+        <>
+          {c.state === "ready" ? (
+            <Button size="sm" disabled={busy} onClick={() => onAct(agentConnectionTest({ id: c.id }))}>
+              {t("agent.backend.test")}
+            </Button>
+          ) : null}
+          {c.state === "error" || c.state === "off" ? (
+            <Button size="sm" disabled={busy} onClick={() => onAct(agentConnectionReinstall({ id: c.id }))}>
+              {t("agentp.ext.reinstall")}
+            </Button>
+          ) : null}
+          {agent?.pickModel ? (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onEdit}>
+              {t("agentp.ext.model")}
+            </Button>
+          ) : null}
+          {c.default ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => onAct(agentConnectionDefault({ id: c.id }))}
+            >
+              {t("agent.backend.makeDefault")}
+            </Button>
+          )}
+          <span className="flex-1" />
+          <Button size="sm" variant="danger-ghost" disabled={busy} onClick={onRemove}>
+            {t("agentp.ext.remove")}
+          </Button>
+        </>
+      }
+    >
+      <Tag size="sm" className="w-fit">
+        {t("agentp.ext.experimental")}
+      </Tag>
+      {c.state === "sign-in" && c.signInCommand ? <SignInSteps command={c.signInCommand} /> : null}
+    </BackendCard>
+  )
+}
+
 export function Connections({
   list,
   status,
@@ -100,6 +357,13 @@ export function Connections({
 }) {
   const now = useNow(60_000)
   const [adding, setAdding] = useState(false)
+  const agents = useQuery("agent-externals", () => agentExternals())
+  const [setup, setSetup] = useState<{ agent: ExternalAgent; connection?: ModelConnection }>()
+  const [removing, setRemoving] = useState<ModelConnection>()
+  const changed = () => {
+    agents.reload()
+    onChanged()
+  }
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<string>()
   const act = (id: string, p: Promise<unknown>) => {
@@ -107,7 +371,7 @@ export function Connections({
     setError(undefined)
     p.catch((err: unknown) => setError(errText(err))).finally(() => {
       setBusy(undefined)
-      onChanged()
+      changed()
     })
   }
   const budget = status?.dailyBudget ?? 0
@@ -118,6 +382,16 @@ export function Connections({
       ? t("agentp.conn.testOk", { time })
       : t("agentp.conn.testFailed", { time, error: c.testError ?? "" })
   }
+  const usageOf = (c: ModelConnection) =>
+    c.default && budget > 0
+      ? {
+          value: status?.tokensToday ?? 0,
+          max: budget,
+          label: t("agentp.tokensToday"),
+          valueText: `${(status?.tokensToday ?? 0).toLocaleString()} / ${budget.toLocaleString()}`,
+        }
+      : undefined
+  const all = list.data ?? []
   return (
     <>
       {error ? (
@@ -126,55 +400,70 @@ export function Connections({
         </p>
       ) : null}
       <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,16.25rem),1fr))] gap-2.5">
-        {(list.data ?? []).map((c) => (
-          <BackendCard
-            {...kitProps.backendCard}
-            key={c.id}
-            name={c.name}
-            via={c.baseUrl ? t("agentp.conn.viaServer", { url: c.baseUrl }) : t("agent.backend.via.apiKey")}
-            status={connStatus(c)}
-            icon={<Bot />}
-            isDefault={c.default}
-            model={c.model}
-            usage={
-              c.default && budget > 0
-                ? {
-                    value: status?.tokensToday ?? 0,
-                    max: budget,
-                    label: t("agentp.tokensToday"),
-                    valueText: `${(status?.tokensToday ?? 0).toLocaleString()} / ${budget.toLocaleString()}`,
-                  }
-                : undefined
-            }
-            note={note(c)}
-            actions={
-              <>
-                <Button size="sm" disabled={busy === c.id} onClick={() => act(c.id, agentConnectionTest({ id: c.id }))}>
-                  {t("agent.backend.test")}
-                </Button>
-                {c.default ? null : (
+        {all
+          .filter((c) => c.kind === "external")
+          .map((c) => {
+            const agent = agents.data?.find((a) => a.id === c.provider)
+            return (
+              <ExternalCard
+                key={c.id}
+                connection={c}
+                agent={agent}
+                note={note(c)}
+                usage={usageOf(c)}
+                busy={busy === c.id}
+                onAct={(p) => act(c.id, p)}
+                onEdit={() => agent && setSetup({ agent, connection: c })}
+                onRemove={() => setRemoving(c)}
+              />
+            )
+          })}
+        {all
+          .filter((c) => c.kind !== "external")
+          .map((c) => (
+            <BackendCard
+              {...kitProps.backendCard}
+              key={c.id}
+              name={c.name}
+              via={c.baseUrl ? t("agentp.conn.viaServer", { url: c.baseUrl }) : t("agent.backend.via.apiKey")}
+              status={connStatus(c)}
+              icon={<Bot />}
+              isDefault={c.default}
+              model={c.model}
+              usage={usageOf(c)}
+              note={note(c)}
+              actions={
+                <>
                   <Button
                     size="sm"
-                    variant="ghost"
                     disabled={busy === c.id}
-                    onClick={() => act(c.id, agentConnectionDefault({ id: c.id }))}
+                    onClick={() => act(c.id, agentConnectionTest({ id: c.id }))}
                   >
-                    {t("agent.backend.makeDefault")}
+                    {t("agent.backend.test")}
                   </Button>
-                )}
-                <span className="flex-1" />
-                <InlineConfirm
-                  {...kitProps.inlineConfirm}
-                  label={t("agent.backend.disconnect")}
-                  question={t("agentp.conn.disconnectQuestion", { name: c.name })}
-                  confirmLabel={t("agent.backend.disconnect")}
-                  disabled={busy === c.id}
-                  onConfirm={() => act(c.id, agentConnectionDelete({ id: c.id }))}
-                />
-              </>
-            }
-          />
-        ))}
+                  {c.default ? null : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy === c.id}
+                      onClick={() => act(c.id, agentConnectionDefault({ id: c.id }))}
+                    >
+                      {t("agent.backend.makeDefault")}
+                    </Button>
+                  )}
+                  <span className="flex-1" />
+                  <InlineConfirm
+                    {...kitProps.inlineConfirm}
+                    label={t("agent.backend.disconnect")}
+                    question={t("agentp.conn.disconnectQuestion", { name: c.name })}
+                    confirmLabel={t("agent.backend.disconnect")}
+                    disabled={busy === c.id}
+                    onConfirm={() => act(c.id, agentConnectionDelete({ id: c.id }))}
+                  />
+                </>
+              }
+            />
+          ))}
         <BackendCard
           {...kitProps.backendCard}
           name={t("agentp.provider.anthropic")}
@@ -189,13 +478,55 @@ export function Connections({
             </Button>
           }
         />
+        {agentsToAdd(agents.data).map((a) => (
+          <BackendCard
+            {...kitProps.backendCard}
+            key={a.id}
+            name={a.name}
+            via={t("agentp.ext.via", { vendor: a.vendor })}
+            status="off"
+            icon={<Bot />}
+            note={t("agentp.ext.cardNote", { name: a.name, vendor: a.vendor })}
+            actions={
+              <Button size="sm" onClick={() => setSetup({ agent: a })}>
+                <Plus aria-hidden />
+                {t("agentp.ext.add")}
+              </Button>
+            }
+          >
+            <Tag size="sm" className="w-fit">
+              {t("agentp.ext.experimental")}
+            </Tag>
+          </BackendCard>
+        ))}
       </div>
+      {setup ? (
+        <ExternalDialog
+          agent={setup.agent}
+          connection={setup.connection}
+          onClose={() => setSetup(undefined)}
+          onDone={() => {
+            setSetup(undefined)
+            changed()
+          }}
+        />
+      ) : null}
+      {removing ? (
+        <RemoveDialog
+          connection={removing}
+          onClose={() => setRemoving(undefined)}
+          onRemove={(dropSignIn) => {
+            setRemoving(undefined)
+            act(removing.id, agentConnectionDelete({ id: removing.id, dropSignIn }))
+          }}
+        />
+      ) : null}
       {adding ? (
         <ConnectDialog
           onClose={() => setAdding(false)}
           onDone={() => {
             setAdding(false)
-            onChanged()
+            changed()
           }}
         />
       ) : null}

@@ -9,20 +9,23 @@ import (
 )
 
 type AgentChat struct {
-	ID           string
-	Title        string
-	Source       string
-	TaskID       string
-	Device       string
-	Status       string
-	Error        string
-	InputTokens  int64
-	OutputTokens int64
-	Bytes        int64
-	CreatedAt    int64
-	UpdatedAt    int64
-	Connection   string
-	Observe      string
+	ID                string
+	Title             string
+	Source            string
+	TaskID            string
+	Device            string
+	Status            string
+	Error             string
+	InputTokens       int64
+	OutputTokens      int64
+	Bytes             int64
+	CreatedAt         int64
+	UpdatedAt         int64
+	Connection        string
+	Observe           string
+	Session           string
+	SessionConnection string
+	SessionSeq        int64
 }
 
 type AgentConnection struct {
@@ -38,6 +41,7 @@ type AgentConnection struct {
 	TestError string
 	CreatedAt int64
 	UpdatedAt int64
+	Kind      string
 }
 
 type AgentMessage struct {
@@ -900,20 +904,21 @@ type TrafficPolicy struct {
 }
 
 type Usage struct {
-	Day      string
-	Kind     string
-	Subject  string
-	Model    string
-	Label    string
-	Requests int64
-	Failed   int64
-	Input    int64
-	Output   int64
-	Cached   int64
-	Seconds  int64
-	Written  int64
-	Cost     int64
-	Saved    int64
+	Day        string
+	Kind       string
+	Subject    string
+	Model      string
+	Label      string
+	Requests   int64
+	Failed     int64
+	Input      int64
+	Output     int64
+	Cached     int64
+	Seconds    int64
+	Written    int64
+	Cost       int64
+	Saved      int64
+	PlanTokens int64
 }
 
 type VpnExit struct {

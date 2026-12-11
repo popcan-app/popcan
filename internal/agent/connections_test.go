@@ -65,7 +65,7 @@ func TestConnectionsDefaultAndPick(t *testing.T) {
 	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != e.conn.ID {
 		t.Fatalf("chat ignored its connection: %+v", last)
 	}
-	if err := e.svc.Disconnect(ctx, e.conn.ID); err != nil {
+	if err := e.svc.Disconnect(ctx, e.conn.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Send(ctx, c.ID, "again"); err != nil {
@@ -75,7 +75,7 @@ func TestConnectionsDefaultAndPick(t *testing.T) {
 	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != second.ID {
 		t.Fatalf("a chat whose connection is gone must use the default: %+v", last)
 	}
-	if err := e.svc.Disconnect(ctx, second.ID); err != nil {
+	if err := e.svc.Disconnect(ctx, second.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if e.keys.Len() != 0 {
@@ -84,7 +84,7 @@ func TestConnectionsDefaultAndPick(t *testing.T) {
 	if _, err := e.svc.Send(ctx, c.ID, "x"); !errors.Is(err, agent.ErrNoProvider) {
 		t.Fatal(err)
 	}
-	if err := e.svc.Disconnect(ctx, second.ID); !errors.Is(err, agent.ErrConnNotFound) {
+	if err := e.svc.Disconnect(ctx, second.ID, false); !errors.Is(err, agent.ErrConnNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -94,7 +94,7 @@ func TestDisconnectPromotesTheOldest(t *testing.T) {
 	ctx := t.Context()
 	b, _ := e.svc.Connect(ctx, agent.NewConnection{Name: "B", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "test-key-b"})
 	_, _ = e.svc.Connect(ctx, agent.NewConnection{Name: "C", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "test-key-c"})
-	if err := e.svc.Disconnect(ctx, e.conn.ID); err != nil {
+	if err := e.svc.Disconnect(ctx, e.conn.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := e.svc.Connection(ctx, b.ID); !c.Default {

@@ -1,0 +1,12 @@
+# host
+
+Runs external agents: install, sign-in state, runs and clean-up, the same for every adapter.
+
+## Guarantees
+
+- `Enable` installs in the background: a container without the owner's data runs the recipe's script through the proxy, its checksum is verified, and an idle container `popcan-agent-<id>` starts for the sign-in. A failed check keeps nothing. The same recipe is not installed twice.
+- States are off, installing, sign-in, ready and error. The probe's exit code is all that is read; it runs at most every few seconds while someone waits.
+- Every run gets its own container and its own token. Both are gone when the run ends, fails, is cancelled, says nothing for 30 minutes or lasts 2 hours. `Start` kills what a previous server left.
+- Output is untrusted: lines over 16 MiB are dropped, 1 GiB ends the run, nothing is logged, and errors are this package's fixed messages.
+- `Disable` removes the containers and the program; the volume with the sign-in goes only when asked. `Forget` deletes the CLI's past conversations and keeps the sign-in. `Reset` removes everything.
+- The sign-in is in the volume `popcan-agent-<id>-home` and nowhere in Popcan's data directory, so backups, exports and the agent-data page cannot hold it.

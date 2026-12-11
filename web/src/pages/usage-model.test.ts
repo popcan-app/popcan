@@ -28,6 +28,7 @@ const row = (kind: UsageRow["kind"], subject: string, model: string, input: numb
   requests: 1,
   failed: 0,
   seconds: 0,
+  plan: 0,
 })
 
 const price = (model: string, input: number, name = ""): Price => ({
@@ -80,10 +81,10 @@ test("daily series ignores unknown days and models", () => {
   const models = modelTotals([row("model", "p", "a", 1, 0), row("model", "p", "b", 2, 0)])
   const s = dailySeries(
     [
-      { day: "2026-01-01", model: "a", input: 3, output: 1, cached: 0, requests: 1, cost: 7 },
-      { day: "2026-01-02", model: "b", input: 5, output: 0, cached: 0, requests: 1, cost: 0 },
-      { day: "2025-12-31", model: "a", input: 9, output: 0, cached: 0, requests: 1, cost: 0 },
-      { day: "2026-01-02", model: "zzz", input: 9, output: 0, cached: 0, requests: 1, cost: 0 },
+      { day: "2026-01-01", model: "a", input: 3, output: 1, cached: 0, requests: 1, cost: 7, plan: 0 },
+      { day: "2026-01-02", model: "b", input: 5, output: 0, cached: 0, requests: 1, cost: 0, plan: 0 },
+      { day: "2025-12-31", model: "a", input: 9, output: 0, cached: 0, requests: 1, cost: 0, plan: 0 },
+      { day: "2026-01-02", model: "zzz", input: 9, output: 0, cached: 0, requests: 1, cost: 0, plan: 0 },
     ],
     models,
     ["2026-01-01", "2026-01-02"],
@@ -126,7 +127,7 @@ test("daily series can chart cost", () => {
   const models = modelTotals([{ ...row("model", "p", "a", 1, 0), cost: 7 }])
   expect(
     dailySeries(
-      [{ day: "d", model: "a", input: 3, output: 1, cached: 0, requests: 1, cost: 7 }],
+      [{ day: "d", model: "a", input: 3, output: 1, cached: 0, requests: 1, cost: 7, plan: 0 }],
       models,
       ["d"],
       "cost",
@@ -151,4 +152,15 @@ test("per run, cache size, warnings and budgets never divide by zero", () => {
   expect(budgetPercent(30, 20)).toBe(100)
   expect(budgetPercent(-1, 20)).toBe(0)
   expect(budgetPercent(14.82, 25)).toBe(59)
+})
+
+test("a plan's tokens are no money and stay apart from a key's on the same model", () => {
+  const models = modelTotals(
+    [{ ...row("model", "agent", "a", 9, 0), plan: 9 }, row("model", "anthropic", "a", 1, 0)],
+    [price("a", 5)],
+  )
+  expect(models.map((m) => m.price)).toEqual(["plan", "priced"])
+  const day = { day: "d", model: "a", input: 10, output: 0, cached: 0, requests: 2, cost: 7, plan: 9 }
+  expect(dailySeries([day], models, ["d"])).toEqual([[9, 1]])
+  expect(dailySeries([day], models, ["d"], "cost")).toEqual([[0, 7]])
 })

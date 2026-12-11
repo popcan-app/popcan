@@ -45,7 +45,10 @@ func (f *fakeRuns) Active() ([]runs.SkillRun, []runs.SkillRun) {
 
 type fakeAgent struct{ n int }
 
-func (a *fakeAgent) RunTask(context.Context, tasks.Task) (string, error) { a.n++; return "chat_1", nil }
+func (a *fakeAgent) RunTask(context.Context, tasks.Task, bool) (string, error) {
+	a.n++
+	return "chat_1", nil
+}
 
 var owner = auth.Principal{Kind: "owner"}
 

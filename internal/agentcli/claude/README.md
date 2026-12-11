@@ -1,0 +1,14 @@
+# claude
+
+The adapter of Claude Code, Anthropic's own CLI, unmodified and signed in by the owner.
+
+## Guarantees
+
+- The program is `@anthropic-ai/claude-code` at a pinned version, installed from npm on the owner's server when the owner adds the agent and checked against the SHA-256 of Anthropic's release manifest. Popcan's images do not contain it.
+- The owner signs in with `claude auth login` in a terminal. Popcan runs `claude auth status` and reads only its exit code; it never opens the CLI's files and never calls Anthropic for it.
+- A run has no tools but Popcan's: `--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk` with `mcp__popcan` allowed, no settings, skills, memory files or connectors. `--bare` is not used: it ignores the owner's sign-in.
+- `@path` in a message does not attach files of the container (`CLAUDE_CODE_DISABLE_ATTACHMENTS`), which keeps the sign-in file out of the model; a message that starts with `/` is text, not a command.
+- A tool call may take `Turn.MCP.CallTimeout`, so waiting for an approval does not end the run.
+- The decoder reads `stream-json` with partial messages: usage per model call, plan limits with their reset time, and no error text.
+
+`testdata/` is output of the real CLI (2.1.332) against a scripted model. To move to a new version change `version` and both checksums, record the files again and run `TestITExternalAgent` (`internal/app`, tag `it`, `POPCAN_IT_AGENTS=1`).

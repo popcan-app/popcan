@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
@@ -39,15 +40,17 @@ type Agents struct {
 	SkillAppData   agenttools.AppData
 	SandboxBackend sandbox.Backend
 
-	Skills  *skills.Service
-	Runs    *runs.Service
-	Tasks   *tasks.Service
-	Usage   *usage.Service
-	Agent   *agent.Service
-	Repairs *repair.Service
-	Widgets *widgets.Service
-	Data    *agentdata.Store
-	Box     *toolbox.Box
+	Skills *skills.Service
+	Runs   *runs.Service
+	Tasks  *tasks.Service
+	Usage  *usage.Service
+	Agent  *agent.Service
+	// External runs agent CLIs in their own containers.
+	External *host.Host
+	Repairs  *repair.Service
+	Widgets  *widgets.Service
+	Data     *agentdata.Store
+	Box      *toolbox.Box
 }
 
 var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "data.read", "data.write", "inbox.write"}
@@ -260,6 +263,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		deps.Approvals = agentApprovals{a.Surfaces.Inbox}
 	}
+	ext := a.externalAgents()
+	deps.External = ext
+	ag.External = ext
 	ag.Agent = agent.New(deps)
 	if err := ag.Agent.ImportLegacy(ctx); err != nil {
 		a.Log.Warn("agent key import failed")
@@ -271,7 +277,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}))
 	}
 	ag.Agent.Start(ctx)
-	a.closers = append(a.closers, ag.Agent.Close)
+	a.closers = append(a.closers, ext.Close, ag.Agent.Close)
+	ext.Start(ag.Agent.ExternalEnabled(ctx))
 	agent.Register(a.API, ag.Agent)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)

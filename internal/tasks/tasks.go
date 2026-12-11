@@ -83,7 +83,8 @@ type Runs interface {
 }
 
 type Agent interface {
-	RunTask(ctx context.Context, t Task) (runID string, err error)
+	// RunTask starts an AI task; owner is false when an API token made it or started this run.
+	RunTask(ctx context.Context, t Task, owner bool) (runID string, err error)
 }
 
 type Service struct {
@@ -392,7 +393,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 			err = ErrUnavailable
 			break
 		}
-		runID, err = a.RunTask(ctx, t)
+		runID, err = a.RunTask(ctx, t, caller.ID == t.ID)
 	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
