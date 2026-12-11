@@ -194,12 +194,15 @@ func (e *engine) do(ctx context.Context, method, path string, q url.Values, in, 
 	return nil
 }
 
-func (e *engine) stream(ctx context.Context, method, path string, q url.Values, each func(line []byte) error) error {
+func (e *engine) stream(ctx context.Context, method, path string, q url.Values, opened func(), each func(line []byte) error) error {
 	res, err := e.request(ctx, method, path, q, nil, "")
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
+	if opened != nil {
+		opened()
+	}
 	sc := bufio.NewScanner(res.Body)
 	sc.Buffer(make([]byte, 64<<10), maxEventLine)
 	for sc.Scan() {

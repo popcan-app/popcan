@@ -24,7 +24,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 - `Start` starts Android, then (re)starts the sidecar, which must join a fresh namespace; a sidecar created with older limits gets the current ones first. With Android up and only the sidecar dead, `Start` starts the sidecar alone. `Stop` stops the sidecar, then Android (30 s grace).
 - Snapshots are taken and restored while stopped: a short-lived helper container `popcan-<id>-copy` (the Popcan image, `popcan sidecar copy`, no network, read-only root, only the capabilities a root copy needs) copies the data volume into a new volume or back (`-clean`). At most 32 snapshots per device.
 - `Update` changes CPU and memory live when both stay limited; otherwise the device must be stopped and its containers are recreated (the volumes stay).
-- `Events` follows `/events` for containers with the Popcan labels, reconnecting with backoff (1 s to 30 s); each event is a hint.
+- `Events` follows `/events` for containers with the Popcan labels, reconnecting with backoff (1 s to 30 s); each event is a hint. It returns once the first subscription is open or has failed, after 2 s at most.
 - Errors are the `devices` sentinels only: a refused connection is `ErrUnavailable`, a missing container `ErrNotFound`.
 
 ## External agents

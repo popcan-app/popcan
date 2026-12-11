@@ -269,7 +269,7 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 
 func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
 	failed := false
-	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, func(line []byte) error {
+	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
 		var m struct {
 			Error string `json:"error"`
 		}
@@ -940,15 +940,21 @@ func (p *Provider) DeleteSnapshot(ctx context.Context, id, snap string) error {
 	return p.removeVolume(ctx, e, snapVolume(id, snap))
 }
 
+// subscribeWait is how long Events waits for its first subscription, so that what happens next is not missed.
+const subscribeWait = 2 * time.Second
+
 func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {
 	ch := make(chan devices.Event, 64)
+	tried := make(chan struct{})
 	go func() {
 		defer close(ch)
+		first := sync.OnceFunc(func() { close(tried) })
+		defer first()
 		backoff := time.Second
 		for ctx.Err() == nil {
 			_, e := p.config(ctx)
 			q := filters(map[string][]string{"type": {"container"}, "label": {labelDevice}})
-			err := e.stream(ctx, http.MethodGet, "/events", q, func(line []byte) error {
+			err := e.stream(ctx, http.MethodGet, "/events", q, first, func(line []byte) error {
 				backoff = time.Second
 				ev, ok := decodeEvent(line)
 				if ok {
@@ -959,6 +965,7 @@ func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {
 				}
 				return nil
 			})
+			first()
 			if ctx.Err() != nil {
 				return
 			}
@@ -975,6 +982,11 @@ func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {
 			backoff = min(backoff*2, 30*time.Second)
 		}
 	}()
+	select {
+	case <-tried:
+	case <-ctx.Done():
+	case <-time.After(subscribeWait):
+	}
 	return ch, nil
 }
 
