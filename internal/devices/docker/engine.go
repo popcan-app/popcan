@@ -115,6 +115,34 @@ func (e *engine) request(ctx context.Context, method, path string, q url.Values,
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	return e.send(ctx, req)
+}
+
+// duplex starts a stream both sides write to. Closing it is the only way to end it: ctx is not watched any more.
+func (e *engine) duplex(ctx context.Context, path string, q url.Values) (io.ReadWriteCloser, error) {
+	base, err := e.base(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path+"?"+q.Encode(), nil)
+	if err != nil {
+		return nil, devices.ErrInvalid
+	}
+	req.Header.Set("Connection", "Upgrade")
+	req.Header.Set("Upgrade", "tcp")
+	res, err := e.send(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	rw, ok := res.Body.(io.ReadWriteCloser)
+	if !ok || res.StatusCode != http.StatusSwitchingProtocols {
+		_ = res.Body.Close()
+		return nil, devices.ErrUnavailable
+	}
+	return rw, nil
+}
+
+func (e *engine) send(ctx context.Context, req *http.Request) (*http.Response, error) {
 	res, err := e.hc.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -239,6 +267,8 @@ type containerConfig struct {
 	Env        []string          `json:"Env,omitempty"`
 	User       string            `json:"User,omitempty"`
 	Labels     map[string]string `json:"Labels"`
+	OpenStdin  bool              `json:"OpenStdin,omitempty"`
+	StdinOnce  bool              `json:"StdinOnce,omitempty"`
 	HostConfig hostConfig        `json:"HostConfig"`
 }
 

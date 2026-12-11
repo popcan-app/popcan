@@ -65,13 +65,13 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("chat not found")
 	case errors.Is(err, ErrConnNotFound):
 		return huma.Error404NotFound("connection not found")
-	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid):
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrOwnerOnly):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, host.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
-	case errors.Is(err, ErrConnLimit), errors.Is(err, ErrConnExists), errors.Is(err, host.ErrNotReady), errors.Is(err, host.ErrSignedOut), errors.Is(err, host.ErrFailed):
+	case errors.Is(err, ErrConnLimit), errors.Is(err, ErrConnExists), errors.Is(err, host.ErrNotReady), errors.Is(err, host.ErrSignedOut), errors.Is(err, host.ErrFailed), errors.Is(err, host.ErrNoSignIn):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrNoKey):
 		return huma.Error503ServiceUnavailable(err.Error())
@@ -297,6 +297,41 @@ func Register(s *api.Server, svc *Service) {
 				return nil, errHTTP(err)
 			}
 			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-sign-in", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/sign-in", Summary: "Start an external agent's own sign-in and return its vendor's page (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*struct{ Body SignIn }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			p, err := svc.StartSignIn(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &struct{ Body SignIn }{Body: p}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-sign-in-finish", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/sign-in/code", Summary: "Pass the one-time code of the vendor's page to the external agent that waits for it; it is not kept (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Code string `json:"code" minLength:"1" maxLength:"4096"`
+			}
+		},
+		) (*connOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.FinishSignIn(ctx, in.ID, in.Body.Code)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &connOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-sign-in-cancel", Method: http.MethodDelete, Path: "/api/v1/agent/connections/{id}/sign-in", Summary: "Stop an external agent's sign-in that was started (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *connIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, errHTTP(svc.CancelSignIn(ctx, in.ID))
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-connection-default", Method: http.MethodPost, Path: "/api/v1/agent/connections/{id}/default", Summary: "Make a connection the default for chats and AI tasks (owner only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *connIn) (*connOut, error) {

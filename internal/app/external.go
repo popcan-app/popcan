@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/antigravity"
 	"github.com/popcan-app/popcan/internal/agentcli/claude"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
@@ -17,7 +18,7 @@ import (
 )
 
 // externalRegistry lists the agent CLIs of this build. A new one is an adapter package and a line here.
-var externalRegistry = func() agentcli.Registry { return agentcli.Registry{claude.New()} }
+var externalRegistry = func() agentcli.Registry { return agentcli.Registry{claude.New(), antigravity.New()} }
 
 func (a *App) externalAgents() *host.Host {
 	gw := gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, a.customLAN), Log: a.Log, Version: Version})

@@ -2,6 +2,7 @@
 package fake
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -39,7 +40,7 @@ func (Adapter) Recipe() agentcli.Recipe {
 }
 
 func (Adapter) SignIn() agentcli.SignIn {
-	return agentcli.SignIn{Command: []string{"fake", "login"}, Probe: []string{"fake", "status"}}
+	return agentcli.SignIn{Command: []string{"fake", "login"}, Hosts: []string{"example.com"}, Probe: []string{"fake", "status"}}
 }
 
 func (Adapter) ToolMeta() map[string]any { return nil }
@@ -212,7 +213,9 @@ type Runtime struct {
 	Runs        []agentcli.Container
 	Execs       [][]string
 	Swept       [][]agentcli.Role
-	running     int
+	// SignInPage is what a sign-in prints, and Code the code it takes.
+	SignInPage, Code string
+	running          int
 }
 
 func (r *Runtime) Set(f func(r *Runtime)) {
@@ -272,6 +275,9 @@ func (r *Runtime) Run(ctx context.Context, c agentcli.Container, out io.Writer) 
 	if down != nil || c.Role == agentcli.RoleInstall {
 		return exit, down
 	}
+	if c.Role == agentcli.RoleSignIn {
+		return r.signIn(ctx, c.Input, out)
+	}
 	cli := &CLI{ctx: ctx, out: out}
 	if json.Unmarshal(c.Files["turn.json"], &cli.Turn) != nil {
 		return 2, nil
@@ -283,6 +289,30 @@ func (r *Runtime) Run(ctx context.Context, c agentcli.Container, out io.Writer) 
 		_ = cli.mcp.Close()
 	}
 	return 0, ctx.Err()
+}
+
+func (r *Runtime) signIn(ctx context.Context, in io.Reader, out io.Writer) (int, error) {
+	var page, want string
+	r.Set(func(r *Runtime) { page, want = r.SignInPage, r.Code })
+	if page == "" {
+		return 1, nil
+	}
+	_, _ = io.WriteString(out, page+"\nPaste the code > ")
+	got := make(chan string, 1)
+	go func() {
+		s, _ := bufio.NewReader(in).ReadString('\n')
+		got <- strings.TrimSpace(s)
+	}()
+	select {
+	case s := <-got:
+		if s != want {
+			return 1, nil
+		}
+		r.Set(func(r *Runtime) { r.SignedIn = true })
+		return 0, nil
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
 }
 
 func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, error) {

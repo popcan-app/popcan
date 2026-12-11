@@ -84,6 +84,10 @@ export type AgentExternalAddRequest = {
   model?: string
 }
 
+export type AgentSignInFinishRequest = {
+  code: string
+}
+
 export type AgentStatus = {
   approvalMinutes: number
   connection?: string
@@ -2340,7 +2344,7 @@ export type ModelConnection = {
   name: string
   /** anthropic, or the id of the external agent */
   provider: string
-  /** What the owner runs in a terminal on the server to sign in to the external agent */
+  /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
   /** Of an external agent */
   state?: "off" | "installing" | "sign-in" | "ready" | "error"
@@ -2972,6 +2976,12 @@ export type Shot = {
 
 export type SignInRequest = {
   password: string
+}
+
+export type SignIn = {
+  expiresAt: number
+  /** The vendor's own page; it shows a one-time code */
+  url: string
 }
 
 export type SipContact = {
@@ -3935,6 +3945,21 @@ export function agentExternals(options?: RequestOptions): Promise<ExternalAgent[
 /** Delete every agent chat, the agents' own data and skill run artifacts (owner session signed in recently) */
 export function agentForget(options?: RequestOptions): Promise<Forgotten> {
   return request<Forgotten>("POST", `/api/v1/system/forget-agents`, undefined, undefined, options)
+}
+
+/** Start an external agent's own sign-in and return its vendor's page (owner only) */
+export function agentSignIn(params: { id: string }, options?: RequestOptions): Promise<SignIn> {
+  return request<SignIn>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/sign-in`, undefined, undefined, options)
+}
+
+/** Stop an external agent's sign-in that was started (owner only) */
+export function agentSignInCancel(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/sign-in`, undefined, undefined, options)
+}
+
+/** Pass the one-time code of the vendor's page to the external agent that waits for it; it is not kept (owner only) */
+export function agentSignInFinish(params: { id: string }, body: AgentSignInFinishRequest, options?: RequestOptions): Promise<ModelConnection> {
+  return request<ModelConnection>("POST", `/api/v1/agent/connections/${encodeURIComponent(String(params.id))}/sign-in/code`, undefined, body, options)
 }
 
 /** Whether the built-in agent can run, its model, budget and tools */

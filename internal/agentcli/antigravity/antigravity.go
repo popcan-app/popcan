@@ -1,0 +1,139 @@
+// Package antigravity runs the official Antigravity CLI (agy), unmodified and signed in by the owner, as an external agent.
+package antigravity
+
+import (
+	"encoding/json"
+	"path"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+)
+
+const (
+	ID      = "antigravity"
+	Version = "1.5.29"
+
+	release = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592"
+	image   = "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+	home    = "/home/node"
+	data    = ".gemini/antigravity-cli"
+	roots   = "ca.pem"
+
+	// The release has SHA-512 of the archives, Popcan checks the program inside.
+	sumARM = "7d562636369fb1106e2149c7dc20bfa63e4ef23a8e689acd3bd67aacc4a19e3b"
+	sumX64 = "1cb441ddb6f4dd38e8c3a1e1bf1e11b9509da7a2deac5d1e9bba9de27111a608"
+
+	promptFile   = "prompt.jsonl"
+	settingsFile = "settings.json"
+	mcpFile      = "mcp_config.json"
+)
+
+// The image has no downloader and no root certificates, so Node fetches the archive and writes its own list of them.
+const install = `case "$(uname -m)" in
+aarch64) file=linux-arm/cli_linux_arm64.tar.gz ;;
+x86_64) file=linux-x64/cli_linux_x64.tar.gz ;;
+*) exit 3 ;;
+esac
+export NODE_USE_ENV_PROXY=1
+node -e 'require("fs").writeFileSync(process.env.HOME + "/` + roots + `", require("tls").rootCertificates.join("\n"))'
+node -e 'fetch(process.argv[1]).then(async (r) => {
+  if (!r.ok) process.exit(4)
+  await require("stream/promises").pipeline(r.body, require("fs").createWriteStream("/tmp/agy.tar.gz"))
+})' "` + release + `/$file"
+mkdir -p "$HOME/bin"
+tar -xzf /tmp/agy.tar.gz -C "$HOME/bin" antigravity
+mv "$HOME/bin/antigravity" "$HOME/bin/agy"`
+
+// The CLI reads MCP servers from its workspace only, so the run gets one in memory.
+const start = `mkdir -p /tmp/work/.agents && cp "` + agentcli.InputDir + `/` + mcpFile + `" /tmp/work/.agents/ && cd /tmp/work && exec agy "$@"`
+
+type Adapter struct{}
+
+func New() Adapter { return Adapter{} }
+
+func (Adapter) Info() agentcli.Info {
+	return agentcli.Info{
+		ID: ID, Name: "Antigravity CLI", Vendor: "Google", TermsURL: "https://antigravity.google/terms",
+		Models:       []string{"gemini-4-neon-high", "gemini-4-carbon-high", "gemini-3.8-flash-high", "gemini-3.1-pro-high"},
+		Capabilities: agentcli.Capabilities{Resume: true, Model: true},
+	}
+}
+
+func (Adapter) Recipe() agentcli.Recipe {
+	return agentcli.Recipe{
+		Image: image, User: "1000:1000", Home: home, Version: Version, Install: install,
+		Program:  "bin/agy",
+		Programs: map[string]string{"x86_64": sumX64, "aarch64": sumARM},
+		Path:     "bin",
+		Env:      map[string]string{"SSL_CERT_FILE": path.Join(agentcli.ProgramDir, roots)},
+		History: []string{
+			data + "/brain", data + "/conversations", data + "/implicit", data + "/knowledge", data + "/presence", data + "/log",
+			data + "/cli.log", data + "/crashes", data + "/cache/last_conversations.json", data + "/conversation_summaries.db",
+			data + "/conversation_summaries.db-wal", data + "/conversation_summaries.db-shm", data + "/jetbox_summaries_proto.pb",
+		},
+	}
+}
+
+func (Adapter) SignIn() agentcli.SignIn {
+	return agentcli.SignIn{
+		Command: []string{"agy", "login", "--no-browser"},
+		Hosts:   []string{"accounts.google.com"},
+		Probe:   []string{"agy", "login", "--status"},
+	}
+}
+
+func (Adapter) ToolMeta() map[string]any { return nil }
+
+type permissions struct {
+	Allow []string `json:"allow"`
+	Deny  []string `json:"deny"`
+}
+
+// rules leave the CLI Popcan's tools. What no rule names ends a run without a word, so the rest of the container is
+// denied by name; the schemas of the tools below its data directory stay readable, it needs them for every call.
+func rules() permissions {
+	p := permissions{
+		Allow: []string{"mcp(" + agentcli.ServerName + "/*)"},
+		Deny:  []string{"command(*)", "unsandboxed(*)", "write_file(*)", "read_url(*)", "execute_url(*)"},
+	}
+	for _, dir := range []string{
+		"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var",
+		home + "/.gemini/config", home + "/" + data + "/conversations", home + "/" + data + "/brain",
+	} {
+		p.Deny = append(p.Deny, "read_file("+dir+")")
+	}
+	return p
+}
+
+func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
+	if t.Prompt == "" || t.MCP.URL == "" || t.MCP.Token == "" {
+		return agentcli.Command{}, agentcli.ErrTurn
+	}
+	files := map[string][]byte{}
+	for name, v := range map[string]any{
+		promptFile:   map[string]any{"event": "user", "message": map[string]string{"content": t.Prompt}},
+		settingsFile: map[string]any{"permissions": rules(), "showFeedbackSurvey": false},
+		mcpFile: map[string]any{"mcpServers": map[string]any{agentcli.ServerName: map[string]any{
+			"serverUrl": t.MCP.URL, "headers": map[string]string{"Authorization": "Bearer " + t.MCP.Token},
+			"timeoutSeconds": int64(t.MCP.CallTimeout.Seconds()),
+		}}},
+	} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return agentcli.Command{}, agentcli.ErrTurn
+		}
+		files[name] = append(b, '\n')
+	}
+	argv := []string{
+		"sh", "-c", start, "agy", "-p", "", "--input-format", "stream-json", "--output-format", "stream-json",
+		"--disable-slash-commands", "--settings", path.Join(agentcli.InputDir, settingsFile),
+	}
+	if t.Model != "" {
+		argv = append(argv, "--model", t.Model)
+	}
+	if t.Session != "" {
+		argv = append(argv, "--conversation", t.Session)
+	}
+	return agentcli.Command{Argv: argv, Files: files, Stdin: promptFile, Env: map[string]string{}}, nil
+}
+
+func (Adapter) Decoder() agentcli.Decoder { return &decoder{steps: map[int64]*step{}} }

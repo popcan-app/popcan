@@ -40,6 +40,9 @@ type External interface {
 	Enable(id string) error
 	Disable(ctx context.Context, id string, dropSignIn bool) error
 	Status(ctx context.Context, id string) host.Status
+	StartSignIn(ctx context.Context, id string) (host.SignInPage, error)
+	FinishSignIn(ctx context.Context, id, code string) error
+	CancelSignIn(id string) error
 	Ready(ctx context.Context, id string) error
 	Run(ctx context.Context, id string, t host.Turn, tools mcp.RunTools, emit func(agentcli.Event) error) error
 }
@@ -388,6 +391,54 @@ func (s *Service) Reinstall(ctx context.Context, id string) (ModelConnection, er
 		return ModelConnection{}, err
 	}
 	return s.Connection(ctx, id)
+}
+
+// SignIn is the vendor's page for an external agent's sign-in.
+type SignIn struct {
+	URL       string `json:"url" doc:"The vendor's own page; it shows a one-time code"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
+func (s *Service) externalRow(ctx context.Context, id string) (string, error) {
+	r, err := s.connectionRow(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if r.Kind != KindExternal || s.d.External == nil {
+		return "", ErrConnInvalid
+	}
+	return r.Provider, nil
+}
+
+func (s *Service) StartSignIn(ctx context.Context, id string) (SignIn, error) {
+	agentID, err := s.externalRow(ctx, id)
+	if err != nil {
+		return SignIn{}, err
+	}
+	p, err := s.d.External.StartSignIn(ctx, agentID)
+	if err != nil {
+		return SignIn{}, err
+	}
+	return SignIn{URL: p.URL, ExpiresAt: p.Expires.Unix()}, nil
+}
+
+func (s *Service) FinishSignIn(ctx context.Context, id, code string) (ModelConnection, error) {
+	agentID, err := s.externalRow(ctx, id)
+	if err != nil {
+		return ModelConnection{}, err
+	}
+	if err := s.d.External.FinishSignIn(ctx, agentID, code); err != nil {
+		return ModelConnection{}, err
+	}
+	return s.Connection(ctx, id)
+}
+
+func (s *Service) CancelSignIn(ctx context.Context, id string) error {
+	agentID, err := s.externalRow(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.d.External.CancelSignIn(agentID)
 }
 
 func (s *Service) SetModel(ctx context.Context, id, model string) (ModelConnection, error) {

@@ -73,7 +73,7 @@ func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
 func agentConfig(c agentcli.Container, network string) containerConfig {
 	cc := containerConfig{
 		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: "/tmp",
-		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role)},
+		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role)}, OpenStdin: c.Input != nil, StdinOnce: c.Input != nil,
 	}
 	if c.Stamp != "" {
 		cc.Labels[labelAgentStamp] = c.Stamp
@@ -183,15 +183,15 @@ func (a *Agents) Run(ctx context.Context, c agentcli.Container, out io.Writer) (
 	}
 	defer a.drop(ctx, e, c.Name)
 	path := "/containers/" + url.PathEscape(c.Name)
-	res, err := e.request(ctx, http.MethodPost, path+"/attach", url.Values{"stream": {"1"}, "stdout": {"1"}}, nil, "")
+	body, err := attach(ctx, e, path, c.Input)
 	if err != nil {
 		return 0, mapErr(err)
 	}
-	defer res.Body.Close()
+	defer body.Close()
 	if err := a.p.startContainer(ctx, e, c.Name); err != nil {
 		return 0, mapErr(err)
 	}
-	if err := demux(out, res.Body); err != nil {
+	if err := demux(out, body); err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
@@ -205,6 +205,32 @@ func (a *Agents) Run(ctx context.Context, c agentcli.Container, out io.Writer) (
 	}
 	return w.StatusCode, nil
 }
+
+func attach(ctx context.Context, e *engine, path string, in io.Reader) (io.ReadCloser, error) {
+	q := url.Values{"stream": {"1"}, "stdout": {"1"}}
+	if in == nil {
+		res, err := e.request(ctx, http.MethodPost, path+"/attach", q, nil, "")
+		if err != nil {
+			return nil, err
+		}
+		return res.Body, nil
+	}
+	q.Set("stdin", "1")
+	rw, err := e.duplex(ctx, path+"/attach", q)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = rw.Close() })
+	go func() { _, _ = io.Copy(rw, in) }()
+	return closer{rw, func() error { stop(); return rw.Close() }}, nil
+}
+
+type closer struct {
+	io.Reader
+	close func() error
+}
+
+func (c closer) Close() error { return c.close() }
 
 // demux copies the standard output out of Docker's multiplexed stream.
 func demux(out io.Writer, in io.Reader) error {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/antigravity"
 	"github.com/popcan-app/popcan/internal/agentcli/claude"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
@@ -200,6 +201,73 @@ func addressOn(t *testing.T, network string) string {
 	return ""
 }
 
+// signInPage goes as far as one can without an account: the real CLI gives its vendor's page and refuses a wrong code.
+func signInPage(t *testing.T, s *itServer, conn, id, host string) {
+	t.Helper()
+	path := "/api/v1/agent/connections/" + conn + "/sign-in"
+	left := func() string {
+		return dockerOut(t, "ps", "-aq", "--filter", "label=app.popcan.agent.role=sign-in")
+	}
+	var p agent.SignIn
+	s.ok(t, http.MethodPost, path, "", &p)
+	if !strings.HasPrefix(p.URL, host) || p.ExpiresAt <= time.Now().Unix() {
+		t.Fatalf("%s gave %.60s", id, p.URL)
+	}
+	t.Logf("%s: %.50s…", id, p.URL)
+	if left() == "" {
+		t.Fatal("nothing waits for the code")
+	}
+	if code, body := s.do(t, http.MethodPost, path+"/code", []byte(`{"code":"wrong#code"}`), nil); code != http.StatusUnprocessableEntity {
+		t.Fatal(code, body)
+	}
+	if left() != "" {
+		t.Fatal("the container stays after a wrong code")
+	}
+	s.ok(t, http.MethodPost, path, "", &p)
+	if code, body := s.do(t, http.MethodDelete, path, nil, nil); code != http.StatusNoContent {
+		t.Fatal(code, body)
+	}
+	if left() != "" {
+		t.Fatal("the container stays after cancel")
+	}
+}
+
+// scriptedGemini speaks the Gemini API to the real agy: it lists the devices once, then answers.
+type scriptedGemini struct {
+	mu   sync.Mutex
+	last string
+}
+
+func (m *scriptedGemini) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Contents json.RawMessage `json:"contents"`
+	}
+	if !strings.HasPrefix(r.URL.Path, "/v1beta/models/") || json.NewDecoder(r.Body).Decode(&in) != nil {
+		http.NotFound(w, r)
+		return
+	}
+	m.mu.Lock()
+	m.last = string(in.Contents)
+	m.mu.Unlock()
+	part := `{"text":"All done."}`
+	if !strings.Contains(m.last, "functionResponse") {
+		part = `{"functionCall":{"name":"call_mcp_tool","args":{"ServerName":"popcan","ToolName":"devices_list","Arguments":{}}}}`
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	_, _ = fmt.Fprintf(w, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[%s]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":100,\"candidatesTokenCount\":9,\"totalTokenCount\":109}}\n\n", part)
+}
+
+// geminiSettings points agy at a scripted model, which only its settings can.
+type geminiSettings struct{ agentcli.Adapter }
+
+func (a geminiSettings) Turn(t agentcli.Turn) (agentcli.Command, error) {
+	c, err := a.Adapter.Turn(t)
+	if err == nil {
+		c.Files["settings.json"] = []byte(strings.Replace(string(c.Files["settings.json"]), "{", `{"modelProvider":"gemini",`, 1))
+	}
+	return c, err
+}
+
 // TestITExternalAgent runs the published Claude Code against a scripted model, with no account. It belongs in a throwaway VM.
 func TestITExternalAgent(t *testing.T) {
 	if os.Getenv("POPCAN_IT_AGENTS") == "" {
@@ -215,10 +283,14 @@ func TestITExternalAgent(t *testing.T) {
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 	extra := map[string]string{}
-	var signedIn atomic.Bool
+	extra2 := map[string]string{}
+	var signedIn, signedIn2 atomic.Bool
 	was := externalRegistry
 	externalRegistry = func() agentcli.Registry {
-		return agentcli.Registry{testModel{claude.New(), extra, &signedIn, t.Logf}}
+		return agentcli.Registry{
+			testModel{claude.New(), extra, &signedIn, t.Logf},
+			testModel{geminiSettings{antigravity.New()}, extra2, &signedIn2, t.Logf},
+		}
 	}
 	defer func() { externalRegistry = was }()
 
@@ -252,15 +324,19 @@ func TestITExternalAgent(t *testing.T) {
 		conn = l[0]
 		return conn.State
 	}
-	eventually(t, "install through the proxy", 8*time.Minute, func() bool {
-		if st := state(); st != "installing" {
-			if st != "sign-in" {
-				t.Fatalf("state %s", st)
+	install := func(name string) {
+		eventually(t, "install through the proxy", 8*time.Minute, func() bool {
+			if st := state(); st != "installing" {
+				if st != "sign-in" {
+					t.Fatalf("%s: state %s", name, st)
+				}
+				return true
 			}
-			return true
-		}
-		return false
-	})
+			return false
+		})
+	}
+	install("claude")
+	t.Run("sign-in from the panel", func(t *testing.T) { signInPage(t, s, conn.ID, "claude", "https://claude.ai/") })
 	t.Logf("sign in with: %s", conn.SignInCommand)
 	if conn.SignInCommand != "docker exec -it popcan-agent-claude claude auth login" {
 		t.Fatal(conn.SignInCommand)
@@ -402,6 +478,53 @@ func TestITExternalAgent(t *testing.T) {
 	if err := a.Agents.Agent.Disconnect(agent.AsOwner(ctx), conn.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("antigravity", func(t *testing.T) {
+		gemini := &scriptedGemini{}
+		gl, err := lc.Listen(ctx, "tcp", "0.0.0.0:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		gs := &http.Server{Handler: gemini, ReadHeaderTimeout: time.Minute}
+		go func() { _ = gs.Serve(gl) }()
+		defer gs.Close()
+		s.ok(t, http.MethodPost, "/api/v1/agent/externals/antigravity", `{}`, nil)
+		install("antigravity")
+		t.Log(dockerOut(t, "exec", "popcan-agent-antigravity", "agy", "--version"))
+		signInPage(t, s, conn.ID, "antigravity", "https://accounts.google.com/")
+		extra2["GOOGLE_GEMINI_BASE_URL"] = "http://" + net.JoinHostPort(addressOn(t, "popcan-agents"), strconv.Itoa(gl.Addr().(*net.TCPAddr).Port))
+		extra2["GEMINI_API_KEY"] = "dummy-key-of-the-test"
+		signedIn2.Store(true)
+		eventually(t, "ready", time.Minute, func() bool { return state() == "ready" })
+		s.ok(t, http.MethodPost, "/api/v1/agent/connections/"+conn.ID+"/default", "", nil)
+		c, _ := send("", "which devices are there", http.StatusOK)
+		v := finish(c.ID)
+		if v.Chat.Error != "" || v.Chat.InputTokens == 0 {
+			t.Fatalf("%+v", v.Chat)
+		}
+		used := false
+		for _, it := range v.Items {
+			if it.Tool != nil {
+				t.Logf("%s %s %s", it.Tool.Name, it.Tool.Status, it.Tool.Summary)
+				used = used || it.Tool.Name == "devices_list"
+			}
+		}
+		if !used {
+			t.Fatal("no tool call")
+		}
+		send(c.ID, "again-mark", http.StatusOK)
+		if v := finish(c.ID); v.Chat.Error != "" {
+			t.Fatal(v.Chat.Error)
+		}
+		gemini.mu.Lock()
+		last := gemini.last
+		gemini.mu.Unlock()
+		if !strings.Contains(last, "again-mark") || !strings.Contains(last, "which devices") || strings.Contains(last, "Owner: ") {
+			t.Fatal("the CLI's own conversation was not resumed")
+		}
+		if err := a.Agents.Agent.Disconnect(agent.AsOwner(ctx), conn.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if v := dockerOut(t, "volume", "ls", "-q", "--filter", "label=app.popcan.agent"); v != "" {
 		t.Fatal("volumes stay", v)
 	}

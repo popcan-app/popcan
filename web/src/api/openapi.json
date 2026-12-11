@@ -313,6 +313,20 @@
         },
         "type": "object"
       },
+      "Agent-sign-in-finishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "AgentStatus": {
         "additionalProperties": false,
         "properties": {
@@ -9317,7 +9331,7 @@
             "type": "string"
           },
           "signInCommand": {
-            "description": "What the owner runs in a terminal on the server to sign in to the external agent",
+            "description": "Signs in to the external agent from a terminal on the server instead of the panel",
             "type": "string"
           },
           "state": {
@@ -11757,6 +11771,24 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The vendor's own page; it shows a one-time code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -16025,6 +16057,163 @@
           }
         ],
         "summary": "Install an external agent again after an error; its sign-in stays (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/sign-in": {
+      "delete": {
+        "operationId": "agent-sign-in-cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Stop an external agent's sign-in that was started (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "post": {
+        "operationId": "agent-sign-in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Start an external agent's own sign-in and return its vendor's page (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/connections/{id}/sign-in/code": {
+      "post": {
+        "operationId": "agent-sign-in-finish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-sign-in-finishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Pass the one-time code of the vendor's page to the external agent that waits for it; it is not kept (owner only)",
         "tags": [
           "Agent"
         ]

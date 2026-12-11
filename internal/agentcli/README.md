@@ -1,8 +1,8 @@
 # agentcli
 
-The contract of external agents: published agent CLIs that bring their own loop and their own sign-in, and run on this server for the owner (DECISIONS 92). `Adapter` carries only what differs between CLIs; everything else is shared:
+The contract of external agents: published agent CLIs that bring their own loop and their own sign-in, and run on this server for the owner (DECISIONS 92 and 93). `Adapter` carries only what differs between CLIs; everything else is shared:
 
-- `agentcli/<id>`: one adapter. `claude` is the only one so far.
+- `agentcli/<id>`: one adapter. `claude` (Claude Code) and `antigravity` (`agy`).
 - `agentcli/host`: install, sign-in state, one run, limits, cancel and clean-up.
 - `agentcli/gateway`: the only address an agent can reach: Popcan's tools with a token per run, and a guarded way out to the internet.
 - `internal/devices/docker` (`Agents`): the `Runtime` that makes hardened containers.
@@ -11,7 +11,7 @@ The contract of external agents: published agent CLIs that bring their own loop 
 
 ## Guarantees
 
-- The contract has no place for a credential: an adapter names the command the owner runs to sign in and a probe of which only the exit code is read.
+- The contract has no place for a credential: an adapter names the CLI's own sign-in command, the hosts of its vendor's sign-in pages and a probe of which only the exit code is read.
 - A turn's prompt, system prompt and token travel in files, never in arguments or the environment.
 - `Failed`, `Limited` and `SignedOut` carry no text, so a vendor's error cannot reach a log, a chat or an API answer.
 
@@ -20,7 +20,7 @@ The contract of external agents: published agent CLIs that bring their own loop 
 1. Make `internal/agentcli/<id>` with a type that implements `Adapter`:
    - `Info`: id (part of container and volume names), name, vendor, the vendor's terms, model suggestions, and which of resume, model and system prompt the CLI supports. The host folds a system prompt into the message when the CLI has none.
    - `Recipe`: a base image pinned by digest, a non-root user, the install script that fetches the CLI the way its vendor publishes it, a pinned version and the SHA-256 of the program per architecture. The install runs once into an empty volume, through the proxy.
-   - `SignIn`: the vendor's own sign-in command and a status command whose exit code says whether someone is signed in.
+   - `SignIn`: the vendor's own sign-in command, which prints a page, takes the code from standard input without a terminal and exits with 0; the hosts that page may be on; and a status command whose exit code says whether someone is signed in.
    - `Turn`: argv, environment and files of one run. Turn off the CLI's own tools, file access and updates; give it `Turn.MCP` as its only MCP server with `CallTimeout`; pass `Turn.Session` to resume.
    - `Decoder`: one line of output to events. Report usage per model call while it streams, or the budget can only stop a run at its end.
 2. Read the vendor's terms first: some plans may not be used by other programs. Only an unmodified CLI the owner signed in to belongs here.

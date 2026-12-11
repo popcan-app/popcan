@@ -9,10 +9,11 @@ import (
 type Role string
 
 const (
-	// RoleHome is the idle container the owner signs in through.
+	// RoleHome is the idle container that answers whether the owner is signed in.
 	RoleHome    Role = "home"
 	RoleRun     Role = "run"
 	RoleInstall Role = "install"
+	RoleSignIn  Role = "sign-in"
 )
 
 // Container is one container of an agent. The runtime adds the hardening, the same for every agent.
@@ -30,6 +31,8 @@ type Container struct {
 	Home, HomePath       string
 	// Files are written to InputDir, readable and never writable for the agent.
 	Files map[string][]byte
+	// Input is the standard input of Run, when set.
+	Input io.Reader
 	// Stamp tells a container made from the same recipe and settings.
 	Stamp string
 }

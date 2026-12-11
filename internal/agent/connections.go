@@ -51,7 +51,7 @@ type ModelConnection struct {
 	CreatedAt int64  `json:"createdAt"`
 
 	State         string `json:"state,omitempty" enum:"off,installing,sign-in,ready,error" doc:"Of an external agent"`
-	SignInCommand string `json:"signInCommand,omitempty" doc:"What the owner runs in a terminal on the server to sign in to the external agent"`
+	SignInCommand string `json:"signInCommand,omitempty" doc:"Signs in to the external agent from a terminal on the server instead of the panel"`
 	LimitUntil    int64  `json:"limitUntil,omitempty" doc:"When the limit of the owner's plan resets"`
 }
 

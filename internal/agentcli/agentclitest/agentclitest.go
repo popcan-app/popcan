@@ -57,6 +57,9 @@ func Run(t *testing.T, a agentcli.Adapter, outputs []Output) {
 		if len(s.Command) == 0 || len(s.Probe) == 0 {
 			t.Fatal("both commands are needed")
 		}
+		if len(s.Hosts) == 0 {
+			t.Error("the vendor's sign-in pages are not named")
+		}
 		for _, w := range s.Command {
 			if !regexp.MustCompile(`^[A-Za-z0-9._/=-]+$`).MatchString(w) {
 				t.Fatalf("%q would need quoting in the owner's shell", w)

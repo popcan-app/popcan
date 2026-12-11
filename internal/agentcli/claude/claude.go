@@ -52,7 +52,11 @@ func (Adapter) Recipe() agentcli.Recipe {
 }
 
 func (Adapter) SignIn() agentcli.SignIn {
-	return agentcli.SignIn{Command: []string{"claude", "auth", "login"}, Probe: []string{"claude", "auth", "status"}}
+	return agentcli.SignIn{
+		Command: []string{"claude", "auth", "login"},
+		Hosts:   []string{"claude.ai", "claude.com", "platform.claude.com"},
+		Probe:   []string{"claude", "auth", "status"},
+	}
 }
 
 func (Adapter) ToolMeta() map[string]any {

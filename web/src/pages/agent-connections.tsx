@@ -11,6 +11,7 @@ import {
   SettingsRow,
   Switch,
   Tag,
+  buttonVariants,
 } from "@popcan/ui"
 import { Bot, Plus } from "lucide-react"
 import { useId, useState } from "react"
@@ -23,10 +24,14 @@ import {
   agentConnectionUpdate,
   agentExternalAdd,
   agentExternals,
+  agentSignIn,
+  agentSignInCancel,
+  agentSignInFinish,
   type AgentStatus,
   type ExternalAgent,
   type ModelConnection,
 } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
@@ -244,21 +249,113 @@ function RemoveDialog({
   )
 }
 
-function SignInSteps({ command }: { command: string }) {
+function TerminalSignIn({ command }: { command: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="grid min-w-0 gap-1.5">
-      <p className="text-sm">{t("agentp.ext.signIn")}</p>
-      <CodeBlock
-        {...kitProps.codeBlock}
-        label={t("agentp.ext.command")}
-        code={command}
-        wrap
-        maxHeight="sm"
-        copied={copied}
-        copyLabel={t("common.action.copy")}
-        onCopy={(code) => void navigator.clipboard.writeText(code).then(() => setCopied(true))}
-      />
+    <details className="min-w-0 text-sm">
+      <summary className="w-fit cursor-pointer text-muted-foreground">{t("agentp.ext.signIn.terminal")}</summary>
+      <div className="grid min-w-0 gap-1.5 pt-1.5">
+        <p>{t("agentp.ext.signIn.terminalHint")}</p>
+        <CodeBlock
+          {...kitProps.codeBlock}
+          label={t("agentp.ext.command")}
+          code={command}
+          wrap
+          maxHeight="sm"
+          copied={copied}
+          copyLabel={t("common.action.copy")}
+          onCopy={(code) => void navigator.clipboard.writeText(code).then(() => setCopied(true))}
+        />
+      </div>
+    </details>
+  )
+}
+
+function SignInSteps({
+  connection: c,
+  vendor,
+  onDone,
+}: {
+  connection: ModelConnection
+  vendor: string
+  onDone: () => void
+}) {
+  const [page, setPage] = useState<string>()
+  const [code, setCode] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const run = (p: Promise<unknown>) => {
+    setBusy(true)
+    setError(undefined)
+    p.catch((err: unknown) => {
+      setError(
+        page && err instanceof ApiError && (err.status === 422 || err.status === 409)
+          ? t("agentp.ext.signIn.refused")
+          : errText(err),
+      )
+      setPage(undefined)
+    }).finally(() => {
+      setCode("")
+      setBusy(false)
+    })
+  }
+  const start = () => run(agentSignIn({ id: c.id }).then((p) => setPage(p.url)))
+  return (
+    <div className="grid min-w-0 gap-2.5">
+      {page ? (
+        <form
+          className="grid min-w-0 gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (code.trim()) run(agentSignInFinish({ id: c.id }, { code: code.trim() }).then(onDone))
+          }}
+        >
+          <a
+            href={page}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={buttonVariants({ size: "sm", className: "w-fit" })}
+          >
+            {t("agentp.ext.signIn.open", { vendor })}
+          </a>
+          <Field label={t("agentp.ext.signIn.code")} description={t("agentp.ext.signIn.codeHint", { vendor })}>
+            <Input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              maxLength={4096}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" variant="primary" disabled={busy || !code.trim()}>
+              {t("agentp.ext.signIn.finish")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => run(agentSignInCancel({ id: c.id }).then(() => setPage(undefined)))}
+            >
+              {t("agentp.ext.signIn.cancel")}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <p className="text-sm">{t("agentp.ext.signIn.intro", { name: c.name, vendor })}</p>
+          <Button size="sm" variant="primary" className="w-fit" disabled={busy} onClick={start}>
+            {t("agentp.ext.signIn.start")}
+          </Button>
+        </>
+      )}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      {c.signInCommand ? <TerminalSignIn command={c.signInCommand} /> : null}
     </div>
   )
 }
@@ -269,6 +366,7 @@ function ExternalCard({
   note,
   busy,
   onAct,
+  onChanged,
   onEdit,
   onRemove,
   usage,
@@ -278,6 +376,7 @@ function ExternalCard({
   note: string | undefined
   busy: boolean
   onAct: (p: Promise<unknown>) => void
+  onChanged: () => void
   onEdit: () => void
   onRemove: () => void
   usage: BackendUsage | undefined
@@ -341,7 +440,9 @@ function ExternalCard({
       <Tag size="sm" className="w-fit">
         {t("agentp.ext.experimental")}
       </Tag>
-      {c.state === "sign-in" && c.signInCommand ? <SignInSteps command={c.signInCommand} /> : null}
+      {c.state === "sign-in" ? (
+        <SignInSteps connection={c} vendor={agent?.vendor ?? c.name} onDone={onChanged} />
+      ) : null}
     </BackendCard>
   )
 }
@@ -413,6 +514,7 @@ export function Connections({
                 usage={usageOf(c)}
                 busy={busy === c.id}
                 onAct={(p) => act(c.id, p)}
+                onChanged={changed}
                 onEdit={() => agent && setSetup({ agent, connection: c })}
                 onRemove={() => setRemoving(c)}
               />

@@ -378,6 +378,9 @@ func TestConnectionsAPI(t *testing.T) {
 		{http.MethodPost, "/api/v1/agent/connections/" + e.conn.ID + "/default", ""},
 		{http.MethodPost, "/api/v1/agent/connections/" + c.ID + "/test", ""},
 		{http.MethodDelete, "/api/v1/agent/connections/" + c.ID, ""},
+		{http.MethodPost, "/api/v1/agent/connections/" + c.ID + "/sign-in", ""},
+		{http.MethodPost, "/api/v1/agent/connections/" + c.ID + "/sign-in/code", `{"code":"x"}`},
+		{http.MethodDelete, "/api/v1/agent/connections/" + c.ID + "/sign-in", ""},
 	} {
 		if code, _ := e.api.Do(r.method, r.path, r.body); code != 403 {
 			t.Fatalf("a token reached %s %s: %d", r.method, r.path, code)

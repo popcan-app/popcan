@@ -29,6 +29,7 @@ type agentEngine struct {
 	networks map[string]bool
 	isolated bool
 	hang     chan struct{}
+	stdin    string
 }
 
 func frame(kind byte, s string) []byte {
@@ -65,6 +66,21 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"NetworkSettings":{"Networks":{"popcan-agents":{"IPAddress":"172.40.0.2"}}}}`))
 	case path == "/containers/kept/json":
 		_, _ = w.Write([]byte(`{"Config":{"Labels":{"app.popcan.agent.stamp":"v1"}}}`))
+	case strings.HasSuffix(path, "/attach") && r.Header.Get("Upgrade") == "tcp":
+		conn, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = rw.WriteString("HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+		_, _ = rw.Write(frame(1, "page\n"))
+		_ = rw.Flush()
+		line, _ := rw.ReadString('\n')
+		f.mu.Lock()
+		f.stdin = line
+		f.mu.Unlock()
+		_, _ = rw.Write(frame(1, "thanks\n"))
+		_ = rw.Flush()
 	case strings.HasSuffix(path, "/attach"):
 		_, _ = w.Write(slices.Concat(frame(1, "he"), frame(2, "noise"), frame(1, "llo\n")))
 		w.(http.Flusher).Flush()
@@ -198,6 +214,51 @@ func TestAgentRunStops(t *testing.T) {
 	}
 	if len(f.find(http.MethodDelete, "/containers/popcan-agent-x-run")) != 2 {
 		t.Fatal("the container stays")
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
+
+func TestAgentRunWithInput(t *testing.T) {
+	f := &agentEngine{}
+	a := agentsOn(t, f, "")
+	c := runContainer()
+	in, code := io.Pipe()
+	c.Input = in
+	var out strings.Builder
+	exit, err := a.Run(t.Context(), c, writerFunc(func(p []byte) (int, error) {
+		if out.Len() == 0 {
+			go func() { _, _ = io.WriteString(code, "the-code\n") }()
+		}
+		return out.Write(p)
+	}))
+	if err != nil || exit != 4 || out.String() != "page\nthanks\n" {
+		t.Fatal(exit, err, out.String())
+	}
+	f.mu.Lock()
+	got := f.stdin
+	f.mu.Unlock()
+	if got != "the-code\n" {
+		t.Fatalf("%q", got)
+	}
+	if b := f.find(http.MethodPost, "/containers/create")[0].body; !strings.Contains(b, `"OpenStdin":true`) || strings.Contains(b, "the-code") {
+		t.Fatal(b)
+	}
+
+	f, stop := &agentEngine{}, make(chan struct{})
+	a = agentsOn(t, f, "")
+	ctx, cancel := context.WithCancel(t.Context())
+	c.Input, code = io.Pipe()
+	go func() {
+		defer close(stop)
+		_, err = a.Run(ctx, c, writerFunc(func(p []byte) (int, error) { cancel(); return len(p), nil }))
+	}()
+	<-stop
+	_ = code.Close()
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 

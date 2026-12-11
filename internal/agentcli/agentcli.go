@@ -53,8 +53,12 @@ type Recipe struct {
 	History []string
 }
 
+// SignIn is the CLI's own sign-in: it prints a page of its vendor, the owner signs in there, and the CLI takes
+// the one-time code from its standard input and exits with 0.
 type SignIn struct {
 	Command []string
+	// Hosts are the vendor's sign-in pages. An address on any other host is never shown.
+	Hosts []string
 	// Probe exits with 0 when the owner is signed in. Its output is thrown away.
 	Probe []string
 }

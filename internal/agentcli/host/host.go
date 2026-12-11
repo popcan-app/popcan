@@ -44,6 +44,8 @@ var (
 	ErrSession     = errors.New("external agent: it no longer knows this conversation")
 	ErrTooLong     = errors.New("external agent: the run took too long")
 	ErrUnavailable = errors.New("external agent: Docker is not available")
+	ErrNoSignIn    = errors.New("external agent: there is no sign-in to finish, start it again")
+	ErrCode        = errors.New("external agent: the code was not accepted, start the sign-in again to get a new one")
 )
 
 // LimitedError is ErrLimited with the time the plan's limit resets, when the agent said it.
@@ -100,6 +102,9 @@ type agent struct {
 	probed  time.Time
 	cancel  context.CancelFunc
 	waiting chan struct{}
+
+	signing sync.Mutex
+	signIn  *signIn
 }
 
 func New(o Options) *Host {
@@ -139,7 +144,7 @@ func (h *Host) sweep() {
 		}
 		ctx, cancel := context.WithTimeout(h.base, time.Minute)
 		defer cancel()
-		if err := h.o.Runtime.Sweep(ctx, agentcli.RoleRun, agentcli.RoleInstall); err != nil {
+		if err := h.o.Runtime.Sweep(ctx, agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn); err != nil {
 			h.o.Log.Debug("external agents: sweep failed", "err", err)
 		}
 	})
@@ -165,7 +170,7 @@ func HomeName(id string) string      { return "popcan-agent-" + id }
 func homeVolume(id string) string    { return "popcan-agent-" + id + "-home" }
 func programVolume(id string) string { return "popcan-agent-" + id + "-program" }
 
-// SignInCommand is what the owner types in a terminal on the server.
+// SignInCommand does the same as SignIn from a terminal on the server.
 func SignInCommand(a agentcli.Adapter) string {
 	return "docker exec -it " + HomeName(a.Info().ID) + " " + strings.Join(a.SignIn().Command, " ")
 }
@@ -358,8 +363,9 @@ func (h *Host) Disable(ctx context.Context, id string, dropSignIn bool) error {
 	}
 	h.mu.Lock()
 	g.on = false
-	cancel, waiting := g.cancel, g.waiting
+	cancel, waiting, open := g.cancel, g.waiting, g.signIn
 	h.mu.Unlock()
+	open.end()
 	if cancel != nil {
 		cancel()
 	}

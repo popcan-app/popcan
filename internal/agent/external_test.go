@@ -518,3 +518,43 @@ func TestExternalSecretsStayOutOfTheDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalSignIn(t *testing.T) {
+	x := external(t)
+	ctx := t.Context()
+	if _, err := x.svc.StartSignIn(ctx, x.ext.ID); !errors.Is(err, host.ErrNoSignIn) {
+		t.Fatal("signed in already:", err)
+	}
+	if _, err := x.svc.StartSignIn(ctx, "nothing"); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+	if err := x.svc.Disconnect(ctx, x.ext.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	x.rt.Set(func(r *fake.Runtime) { r.SignedIn, r.SignInPage, r.Code = false, "https://example.com/in", "c0de" })
+	c, err := x.svc.ConnectExternal(ctx, fake.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); c.State != "sign-in" && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if c, err = x.svc.Connection(ctx, c.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := x.svc.StartSignIn(ctx, c.ID)
+	if err != nil || p.URL != "https://example.com/in" || p.ExpiresAt <= time.Now().Unix() {
+		t.Fatal(p, err)
+	}
+	if err := x.svc.CancelSignIn(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.svc.FinishSignIn(ctx, c.ID, "c0de"); !errors.Is(err, host.ErrNoSignIn) {
+		t.Fatal("cancelled:", err)
+	}
+	if _, err := x.svc.StartSignIn(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = x.svc.FinishSignIn(ctx, c.ID, "c0de"); err != nil || c.State != "ready" {
+		t.Fatal(c.State, err)
+	}
+}

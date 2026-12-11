@@ -29,7 +29,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 
 ## External agents
 
-`Agents` is the `agentcli.Runtime`: the same Engine API client, for containers labelled `app.popcan.agent` (never `app.popcan.device`, so fleets and backups do not see them). Every container is non-root with no capabilities, `no-new-privileges`, a read-only root, a tmpfs at `/tmp`, memory, CPU and pid limits, no log, no host mount and no device, on the internal network `popcan-agents` only. That network has no route out; the server joins it, and in a container it uses Docker's isolated gateway mode, so the host has no address there. A run's files are copied into an anonymous volume that goes with the container. `Exec` drops the command's output inside the container.
+`Agents` is the `agentcli.Runtime`: the same Engine API client, for containers labelled `app.popcan.agent` (never `app.popcan.device`, so fleets and backups do not see them). Every container is non-root with no capabilities, `no-new-privileges`, a read-only root, a tmpfs at `/tmp`, memory, CPU and pid limits, no log, no host mount and no device, on the internal network `popcan-agents` only. That network has no route out; the server joins it, and in a container it uses Docker's isolated gateway mode, so the host has no address there. A run's files are copied into an anonymous volume that goes with the container. `Run` with an `Input` attaches both ways, for the sign-in; what is written there is not in the container's configuration. `Exec` drops the command's output inside the container.
 
 ## Tests
 

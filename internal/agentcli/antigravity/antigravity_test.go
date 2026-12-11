@@ -1,0 +1,162 @@
+package antigravity
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/agentclitest"
+)
+
+func recorded(t testing.TB, name string) []string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name + ".jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func TestConformance(t *testing.T) {
+	agentclitest.Run(t, New(), []agentclitest.Output{
+		{Name: "done", Lines: recorded(t, "done"), Ends: agentcli.Done{}},
+		{Name: "limited", Lines: recorded(t, "limited"), Ends: agentcli.Limited{}, Hidden: "SECRETTEXT"},
+		{Name: "signed out", Lines: recorded(t, "signed-out"), Ends: agentcli.SignedOut{}, Hidden: "authentication"},
+		{Name: "failed", Lines: recorded(t, "failed"), Ends: agentcli.Failed{}, Hidden: "SECRETTEXT"},
+		{Name: "session lost", Lines: recorded(t, "session-lost"), Ends: agentcli.SessionLost{}, Hidden: "not found"},
+	})
+}
+
+func decode(lines []string) []agentcli.Event {
+	var out []agentcli.Event
+	d := New().Decoder()
+	for _, l := range lines {
+		out = append(out, d.Line([]byte(l))...)
+	}
+	return out
+}
+
+func TestDecodeRecordedRun(t *testing.T) {
+	got := decode(recorded(t, "done"))
+	if s, ok := got[0].(agentcli.Session); !ok || s.ID == "" {
+		t.Fatalf("%+v", got[0])
+	}
+	u := agentcli.Usage{Calls: 1, Input: 100, Output: 9, Cached: 20}
+	want := []agentcli.Event{
+		agentcli.Text{Text: "Looking."},
+		u,
+		agentcli.ToolUse{ID: "2", Name: "device_look", Input: json.RawMessage(`{"device":"d1"}`)},
+		agentcli.ToolResult{ID: "2", Text: "battery 80%"},
+		agentcli.Text{Text: "The battery is at 80%."},
+		u,
+		agentcli.Done{},
+	}
+	if !reflect.DeepEqual(got[1:], want) {
+		t.Fatalf("%+v", got[1:])
+	}
+}
+
+func TestDecodeDetails(t *testing.T) {
+	step := func(s string) string { return `{"event":"step_update","step_update":{` + s + `}}` }
+	for _, c := range []struct {
+		name  string
+		lines []string
+		want  []agentcli.Event
+	}{
+		{"parts of an answer are one text", []string{
+			step(`"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"One "`),
+			step(`"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"device.\n"`),
+		}, []agentcli.Event{agentcli.Text{Text: "One device."}}},
+		{"a refused tool of the CLI itself failed", []string{
+			step(`"step_index":2,"state":"ERROR","step_type":"tool","tool_info":{"name":"run_command","parameters":{"CommandLine":"id"},"error":{"message":"denied"}}`),
+		}, []agentcli.Event{
+			agentcli.ToolUse{ID: "2", Name: "run_command", Input: json.RawMessage(`{"CommandLine":"id"}`)},
+			agentcli.ToolResult{ID: "2", Text: "denied", Failed: true},
+		}},
+		{"reading a tool's schema is no step of the chat", []string{
+			step(`"step_index":2,"state":"DONE","step_type":"tool","tool_info":{"name":"read_file","parameters":{"Path":"/x"},"output":"1 lines"}`),
+		}, nil},
+		{"another server keeps the CLI's name of the call", []string{
+			step(`"step_index":2,"state":"ACTIVE","step_type":"tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"other","ToolName":"device_tap"}}`),
+		}, []agentcli.Event{agentcli.ToolUse{ID: "2", Name: "call_mcp_tool", Input: json.RawMessage(`{"ServerName":"other","ToolName":"device_tap"}`)}}},
+		{"a step ends once and negative usage is nothing", []string{
+			step(`"step_index":3,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":-5,"output_tokens":2}`),
+			step(`"step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"again"`),
+		}, []agentcli.Event{agentcli.Usage{Calls: 1, Output: 2}}},
+		{"cancelled is no success", []string{`{"event":"result","result":{"status":"CANCELED"}}`}, []agentcli.Event{agentcli.Failed{}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := decode(c.lines); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "/usage \"x\"", Session: "abc", MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t", CallTimeout: time.Hour}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(c.Argv, " ")
+	for _, want := range []string{"--disable-slash-commands", "--settings /run/popcan/settings.json", "--conversation abc"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("no %q in %s", want, args)
+		}
+	}
+	for _, no := range []string{"--dangerously-skip-permissions", "--model"} {
+		if slices.Contains(c.Argv, no) {
+			t.Errorf("%s is set", no)
+		}
+	}
+	var in struct {
+		Event   string
+		Message struct{ Content string }
+	}
+	if err := json.Unmarshal(c.Files[promptFile], &in); err != nil || in.Event != "user" || in.Message.Content != "/usage \"x\"" || strings.Count(string(c.Files[promptFile]), "\n") != 1 {
+		t.Fatalf("%s %v", c.Files[promptFile], err)
+	}
+	var set struct{ Permissions permissions }
+	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)"}) {
+		t.Fatal(set, err)
+	}
+	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "read_file(/run)", "read_file(/tmp)", "read_file(/proc)"} {
+		if !slices.Contains(set.Permissions.Deny, want) {
+			t.Errorf("%s is not denied", want)
+		}
+	}
+	var conf struct {
+		MCPServers map[string]struct {
+			ServerURL      string            `json:"serverUrl"`
+			TimeoutSeconds int               `json:"timeoutSeconds"`
+			Headers        map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(c.Files[mcpFile], &conf); err != nil {
+		t.Fatal(err)
+	}
+	if s := conf.MCPServers["popcan"]; s.ServerURL != "http://x/mcp" || s.TimeoutSeconds != 3600 || s.Headers["Authorization"] != "Bearer t" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func FuzzDecoder(f *testing.F) {
+	for _, n := range []string{"done", "limited", "signed-out", "failed", "session-lost"} {
+		f.Add([]byte(strings.Join(recorded(f, n), "\n")))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		d := New().Decoder()
+		for l := range strings.SplitSeq(string(b), "\n") {
+			for _, ev := range d.Line([]byte(l)) {
+				if u, ok := ev.(agentcli.Usage); ok && (u.Input < 0 || u.Output < 0 || u.Cached < 0) {
+					t.Fatalf("%+v", u)
+				}
+			}
+		}
+	})
+}

@@ -237,7 +237,16 @@ export type MessageKey =
   | "agentp.ext.remove"
   | "agentp.ext.removeDescription"
   | "agentp.ext.removeTitle"
-  | "agentp.ext.signIn"
+  | "agentp.ext.signIn.cancel"
+  | "agentp.ext.signIn.code"
+  | "agentp.ext.signIn.codeHint"
+  | "agentp.ext.signIn.finish"
+  | "agentp.ext.signIn.intro"
+  | "agentp.ext.signIn.open"
+  | "agentp.ext.signIn.refused"
+  | "agentp.ext.signIn.start"
+  | "agentp.ext.signIn.terminal"
+  | "agentp.ext.signIn.terminalHint"
   | "agentp.ext.terms"
   | "agentp.ext.via"
   | "agentp.group.may"
@@ -5150,6 +5159,9 @@ export interface MessageArgs {
   "agentp.ext.planNote": { vendor: string | number }
   "agentp.ext.removeDescription": { name: string | number }
   "agentp.ext.removeTitle": { name: string | number }
+  "agentp.ext.signIn.codeHint": { vendor: string | number }
+  "agentp.ext.signIn.intro": { name: string | number; vendor: string | number }
+  "agentp.ext.signIn.open": { vendor: string | number }
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
