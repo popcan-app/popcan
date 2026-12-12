@@ -144,3 +144,11 @@ func TestDNS(t *testing.T) {
 		}
 	}
 }
+
+func TestResolversNeverSendNullLists(t *testing.T) {
+	for _, r := range Resolvers {
+		if r.Servers == nil || r.Tags == nil {
+			t.Errorf("%s: servers and tags must be lists, not null", r.ID)
+		}
+	}
+}

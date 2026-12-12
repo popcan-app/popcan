@@ -19,13 +19,13 @@ type Resolver struct {
 }
 
 var Resolvers = []Resolver{
-	{ID: "default", Name: "Server default", Tags: []string{}},
+	{ID: "default", Name: "Server default", Servers: []string{}, Tags: []string{}},
 	{ID: "cloudflare", Name: "Cloudflare", Servers: []string{"1.1.1.1", "1.0.0.1"}, DoH: "https://cloudflare-dns.com/dns-query", DoT: "one.one.one.one", Tags: []string{"fast", "no-logs"}},
 	{ID: "google", Name: "Google Public DNS", Servers: []string{"8.8.8.8", "8.8.4.4"}, DoH: "https://dns.google/dns-query", DoT: "dns.google", Tags: []string{"fast"}},
 	{ID: "quad9", Name: "Quad9", Servers: []string{"9.9.9.9", "149.112.112.112"}, DoH: "https://dns.quad9.net/dns-query", DoT: "dns.quad9.net", Tags: []string{"malware"}},
 	{ID: "adguard", Name: "AdGuard DNS", Servers: []string{"94.140.14.14", "94.140.15.15"}, DoH: "https://dns.adguard-dns.com/dns-query", DoT: "dns.adguard-dns.com", Tags: []string{"ads", "trackers"}},
 	{ID: "mullvad", Name: "Mullvad DNS", Servers: []string{"194.242.2.3"}, DoH: "https://adblock.dns.mullvad.net/dns-query", DoT: "adblock.dns.mullvad.net", Tags: []string{"ads", "no-logs"}},
-	{ID: "custom", Name: "Custom", Tags: []string{}},
+	{ID: "custom", Name: "Custom", Servers: []string{}, Tags: []string{}},
 }
 
 type DNS struct {
