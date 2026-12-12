@@ -732,3 +732,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: The Wallet, an open item and the Offers view reload when an agent or skill writes (not in the design) | /wallet | wallet-changes, wallet-summary, wallet-list, wallet-get, wallet-tx-list | done |
 | panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |
+| panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |

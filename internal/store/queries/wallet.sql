@@ -75,7 +75,20 @@ UPDATE wallet_items SET data = ?, action = ?, updated_at = ? WHERE id = ?;
 SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.arg(id)) AND secret_id != '';
 
 -- name: WalletAssetData :many
-SELECT data FROM wallet_items WHERE instr(data, 'asset:') > 0;
+SELECT CAST(data || ' ' || look AS TEXT) AS data FROM wallet_items WHERE instr(data, 'asset:') > 0 OR instr(look, 'asset:') > 0;
+
+-- name: WalletSetLook :execrows
+UPDATE wallet_items SET look = sqlc.arg(look), look_at = sqlc.arg(look_at) WHERE id = sqlc.arg(id);
+
+-- name: WalletSetOfferLooks :execrows
+UPDATE wallet_items SET look = sqlc.arg(look), look_at = sqlc.arg(look_at)
+WHERE parent_id = sqlc.arg(parent_id) AND kind = 'offer' AND package = '' AND look != sqlc.arg(look);
+
+-- name: WalletLooksDue :many
+SELECT id FROM wallet_items
+WHERE package != '' AND look_at < sqlc.arg(before)
+ORDER BY look_at, id
+LIMIT sqlc.arg(lim);
 
 -- name: WalletByKey :one
 SELECT * FROM wallet_items WHERE ext_owner = ? AND ext_key = ? AND ext_key != '';

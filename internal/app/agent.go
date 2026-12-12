@@ -113,6 +113,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	if a.Surfaces.Wallet != nil && ag.Assets != nil {
 		a.Surfaces.Wallet.SetAssets(ag.Assets)
+		a.wireWalletLooks(ctx, ag.Assets)
 	}
 	ag.Widgets = widgets.New(q, now)
 	ag.Widgets.SetAssets(func(ctx context.Context, id string) bool {

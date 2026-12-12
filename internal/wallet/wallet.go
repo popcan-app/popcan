@@ -168,6 +168,7 @@ type WalletItem struct {
 	Actions      []string          `json:"actions"`
 	ActionRefs   map[string]string `json:"actionRefs"`
 	Failing      []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
+	Look         *WalletLook       `json:"look,omitempty" doc:"The app's icon and colour, read by the server from the item's package (an offer without one takes its card's)"`
 	Package      string            `json:"package,omitempty"`
 	SourceRef    string            `json:"sourceRef,omitempty"`
 	HasSecret    bool              `json:"hasSecret"`
@@ -239,6 +240,7 @@ type Service struct {
 	started  map[string]int64
 	health   func(ctx context.Context, refs []string) map[string]bool
 	assets   AssetChecker
+	looker   Looker
 
 	boot    string
 	changes atomic.Int64
@@ -563,6 +565,7 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 		return WalletItem{}, err
 	}
 	s.touch()
+	s.ensureLook(ctx, id)
 	return s.Get(ctx, id)
 }
 
@@ -598,7 +601,7 @@ func toItem(r db.WalletItem) WalletItem {
 		Action: r.Action, HasAction: r.ActionRef != "", StashSlug: r.StashSlug, By: WalletActor{Kind: r.ByKind, Name: r.ByName},
 		Device: r.Device, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
-		Key: r.ExtKey, owner: r.ExtOwner, CodeValue: r.CodeValue, BalanceValue: r.BalanceValue,
+		Key: r.ExtKey, owner: r.ExtOwner, CodeValue: r.CodeValue, BalanceValue: r.BalanceValue, Look: lookOf(r.Look),
 	}
 	if it.CodeFormat == legacyBarcode {
 		it.CodeFormat = string(barcode.Code128)
@@ -800,6 +803,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 		s.unseal(ctx, r.SecretID)
 	}
 	s.touch()
+	s.ensureLook(ctx, id)
 	return s.Get(ctx, id)
 }
 
