@@ -60,6 +60,7 @@ func (h *Handler) registerDevices(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
+			h.planExtras(ctx, d.ID, in.Body.Extras, in.Body.Consent)
 			if in.Body.Start {
 				if err := h.m.Start(ctx, d.ID); err != nil {
 					return nil, Err(err)
@@ -67,9 +68,6 @@ func (h *Handler) registerDevices(s *api.Server) {
 				if d, err = h.m.Get(ctx, d.ID); err != nil {
 					return nil, Err(err)
 				}
-			}
-			if err := h.planExtras(ctx, d.ID, in.Body.Extras, in.Body.Consent); err != nil {
-				return nil, err
 			}
 			return &DeviceBody{Body: d}, nil
 		})

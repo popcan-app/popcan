@@ -10,6 +10,7 @@ import (
 const (
 	FeatureSystemPackages = "systemPackages"
 	FeatureSignatures     = "signatures"
+	FeaturePackageSigners = "packageSigners"
 	TargetUser            = "user"
 	TargetSystem          = "system"
 	MaxSystemPackages     = 64

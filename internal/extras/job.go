@@ -25,6 +25,8 @@ var (
 	errUnsupported = errors.New("extras: the device image cannot do this")
 	errRestart     = errors.New("extras: restart failed")
 	errRemove      = errors.New("extras: remove failed")
+	errBackup      = errors.New("extras: backup before the update failed")
+	errDevice      = errors.New("extras: the device did not answer")
 )
 
 func errorCode(err error) string {
@@ -41,6 +43,7 @@ func errorCode(err error) string {
 		{errUnsupported, "unsupported"},
 		{errRestart, "restart"},
 		{errRemove, "remove"},
+		{errBackup, "backup"},
 		{context.DeadlineExceeded, "timeout"},
 	} {
 		if errors.Is(err, c.err) {
@@ -123,28 +126,53 @@ func pick(vs []appupdates.Version, signer string) (appupdates.Version, bool) {
 	return appupdates.Version{}, false
 }
 
-func (s *Service) versions(ctx context.Context, x Extra) (map[string]appupdates.Version, error) {
-	wanted := map[string]bool{}
-	for _, p := range x.Packages {
-		wanted[p] = true
-	}
-	idx, err := s.o.Repos.Index(ctx, x.Repo, wanted)
-	if err != nil {
-		return nil, errSource
-	}
-	out := map[string]appupdates.Version{}
-	for _, p := range x.Packages {
-		if len(idx[p]) == 0 {
+func (s *Service) versions(x Extra) (map[string]appupdates.Version, error) {
+	got, err, _ := s.index.Do(x.Name, func() (any, error) {
+		wanted := map[string]bool{}
+		for _, p := range x.Packages {
+			wanted[p] = true
+		}
+		idx, err := s.o.Repos.Index(s.ctx, x.Repo, wanted)
+		if err != nil {
 			return nil, errSource
 		}
-		v, ok := pick(idx[p], x.Signer)
-		if !ok {
-			return nil, ErrSigner
+		out := map[string]appupdates.Version{}
+		for _, p := range x.Packages {
+			if len(idx[p]) == 0 {
+				return nil, errSource
+			}
+			v, ok := pick(idx[p], x.Signer)
+			if !ok {
+				return nil, ErrSigner
+			}
+			out[p] = v
 		}
-		out[p] = v
+		s.remember(x.Name, out)
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	s.remember(x.Name, out)
-	return out, nil
+	return got.(map[string]appupdates.Version), nil
+}
+
+func (s *Service) fresh(x Extra) (map[string]appupdates.Version, error) {
+	s.mu.Lock()
+	l := s.latest[x.Name]
+	ok := l != nil && l.versions != nil && s.o.Now().Sub(l.at) < indexFresh
+	s.mu.Unlock()
+	if ok {
+		return l.versions, nil
+	}
+	return s.versions(x)
+}
+
+func (s *Service) forget(name string) {
+	s.mu.Lock()
+	if l := s.latest[name]; l != nil && !l.busy {
+		l.at = time.Time{}
+	}
+	s.mu.Unlock()
 }
 
 func (s *Service) run(ctx context.Context, device string, x Extra, want string) error {
@@ -158,30 +186,47 @@ func (s *Service) run(ctx context.Context, device string, x Extra, want string) 
 }
 
 func (s *Service) install(ctx context.Context, device string, x Extra, update bool) error {
-	vs, err := s.versions(ctx, x)
+	f, err := s.read(ctx, device)
+	if err != nil {
+		return errDevice
+	}
+	if x.System && !f.has(deviceapi.FeatureSystemPackages) || x.Spoof && !f.has(deviceapi.FeatureSignatures) || !f.has(deviceapi.FeaturePackageSigners) {
+		return errUnsupported
+	}
+	vs, err := s.fresh(x)
 	if err != nil {
 		return err
 	}
-	f, err := s.read(ctx, device)
-	if err != nil {
-		return errNotReady
+	type step struct {
+		pkg, target string
 	}
-	if x.System && !f.has(deviceapi.FeatureSystemPackages) || x.Spoof && !f.has(deviceapi.FeatureSignatures) {
-		return errUnsupported
-	}
+	var steps []step
+	replaces := false
 	for _, pkg := range x.Packages {
-		v := vs[pkg]
-		target, ok := plan(f, x, pkg, v, update)
+		target, ok := plan(f, x, pkg, vs[pkg], update)
 		if !ok {
 			continue
 		}
-		if err := s.put(ctx, device, v, x.Repo, target); err != nil {
+		steps = append(steps, step{pkg, target})
+		_, installed := f.pkgs[pkg]
+		replaces = replaces || installed && target == deviceapi.TargetUser
+	}
+	if replaces && s.o.BeforeUpdate != nil {
+		if err := s.o.BeforeUpdate(ctx, device, "app:"+x.Packages[0]); err != nil {
+			return errBackup
+		}
+	}
+	for _, st := range steps {
+		if err := s.put(ctx, device, vs[st.pkg], x, st.target); err != nil {
+			if errors.Is(err, errChecksum) || errors.Is(err, errDownload) {
+				s.forget(x.Name)
+			}
 			return err
 		}
 	}
 	if x.System {
 		if f, err = s.read(ctx, device); err != nil {
-			return errNotReady
+			return errDevice
 		}
 		if pendingFor(f.sys, x.Packages) {
 			if err := s.restart(ctx, device); err != nil {
@@ -237,25 +282,28 @@ func (s *Service) spoof(ctx context.Context, device string, x Extra) error {
 		if !sig.Available {
 			return errUnsupported
 		}
-		missing := !sig.Enabled
-		chosen := []string{}
+		var missing []string
+		for _, p := range x.Packages {
+			if sp, ok := sig.Find(p); !ok || !sp.Chosen || !sp.Granted {
+				missing = append(missing, p)
+			}
+		}
+		if sig.Enabled {
+			for _, p := range missing {
+				if sig, err = c.GrantSignature(ctx, p); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		chosen := slices.Clone(x.Packages)
 		for _, p := range sig.Packages {
-			if p.Chosen {
+			if p.Chosen && installed(p) && !slices.Contains(chosen, p.Package) {
 				chosen = append(chosen, p.Package)
 			}
 		}
-		for _, p := range x.Packages {
-			if sp, ok := sig.Find(p); !ok || !sp.Chosen || !sp.Granted {
-				missing = true
-			}
-			if !slices.Contains(chosen, p) {
-				chosen = append(chosen, p)
-			}
-		}
-		if missing {
-			slices.Sort(chosen)
-			sig, err = c.SetSignatures(ctx, true, chosen)
-		}
+		slices.Sort(chosen)
+		sig, err = c.SetSignatures(ctx, true, chosen)
 		return err
 	})
 	switch {
@@ -268,6 +316,8 @@ func (s *Service) spoof(ctx context.Context, device string, x Extra) error {
 	}
 	return nil
 }
+
+func installed(p deviceapi.SignaturePackage) bool { return p.Installed == nil || *p.Installed }
 
 func (s *Service) after(ctx context.Context, device string, x Extra) {
 	on := true
@@ -282,8 +332,8 @@ func (s *Service) after(ctx context.Context, device string, x Extra) {
 	})
 }
 
-func (s *Service) put(ctx context.Context, device string, v appupdates.Version, repo, target string) error {
-	body, err := s.o.Repos.Fetch(ctx, repo, v)
+func (s *Service) put(ctx context.Context, device string, v appupdates.Version, x Extra, target string) error {
+	body, err := s.o.Repos.Fetch(ctx, x.Repo, v)
 	if err != nil {
 		return errDownload
 	}
@@ -293,9 +343,25 @@ func (s *Service) put(ctx context.Context, device string, v appupdates.Version, 
 	if err != nil {
 		return errDownload
 	}
-	if res.SHA256 != v.SHA256 || res.Size != v.Size {
+	discard := func() {
 		_ = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error { return c.Discard(ctx, upload) })
+	}
+	if res.SHA256 != v.SHA256 || res.Size != v.Size {
+		discard()
 		return errChecksum
+	}
+	var info deviceapi.PackageInfo
+	if err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+		var err error
+		info, err = c.PackageInfo(ctx, upload)
+		return err
+	}); err != nil {
+		discard()
+		return errInstall
+	}
+	if info.Package != v.Package || !slices.Contains(info.Signers, x.Signer) {
+		discard()
+		return ErrSigner
 	}
 	o, err := s.installUpload(ctx, device, deviceapi.InstallRequest{Uploads: []string{upload}, Target: target})
 	if err != nil {
@@ -310,7 +376,7 @@ func (s *Service) put(ctx context.Context, device string, v appupdates.Version, 
 func (s *Service) installUpload(ctx context.Context, device string, req deviceapi.InstallRequest) (deviceapi.PackageOutcome, error) {
 	events, cancel, err := s.o.Fleet.Subscribe(ctx, device)
 	if err != nil {
-		return deviceapi.PackageOutcome{}, errNotReady
+		return deviceapi.PackageOutcome{}, errDevice
 	}
 	defer cancel()
 	var job string
@@ -334,7 +400,7 @@ func (s *Service) installUpload(ctx context.Context, device string, req deviceap
 			return deviceapi.PackageOutcome{}, context.DeadlineExceeded
 		case ev, ok := <-events:
 			if !ok {
-				return deviceapi.PackageOutcome{}, errNotReady
+				return deviceapi.PackageOutcome{}, errDevice
 			}
 			if ev.Name != "packages.installed" && ev.Name != "packages.failed" {
 				continue
@@ -354,7 +420,7 @@ func (s *Service) installUpload(ctx context.Context, device string, req deviceap
 func (s *Service) remove(ctx context.Context, device string, x Extra) error {
 	f, err := s.read(ctx, device)
 	if err != nil {
-		return errNotReady
+		return errDevice
 	}
 	restart := false
 	err = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
@@ -382,7 +448,7 @@ func (s *Service) remove(ctx context.Context, device string, x Extra) error {
 		}
 		others := false
 		for _, p := range f.sig.Packages {
-			if p.Chosen && !slices.Contains(x.Packages, p.Package) {
+			if p.Chosen && installed(p) && !slices.Contains(x.Packages, p.Package) {
 				others = true
 			}
 		}

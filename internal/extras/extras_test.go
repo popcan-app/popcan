@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -83,7 +84,7 @@ func (r *repo) rewrite(f func(pkg string, v *rawVersion)) {
 			f(name, &v)
 			body := apkBytes(name, v.Manifest.VersionCode)
 			r.files[v.File.Name] = body
-			r.apks[digest(body)] = deviceapi.Package{Package: name, VersionCode: v.Manifest.VersionCode, VersionName: v.Manifest.VersionName}
+			r.apks[digest(body)] = deviceapi.Package{Package: name, VersionCode: v.Manifest.VersionCode, VersionName: v.Manifest.VersionName, Signers: v.Manifest.Signer.SHA256}
 			m := raw.(map[string]any)
 			m["file"] = map[string]any{"name": v.File.Name, "sha256": digest(body), "size": len(body)}
 			man := m["manifest"].(map[string]any)
@@ -105,7 +106,19 @@ func (r *repo) add(pkg string, code int64, signer string) {
 		"manifest": map[string]any{"versionCode": code, "versionName": "v" + strconv.FormatInt(code, 10), "signer": map[string]any{"sha256": []string{signer}}},
 	}
 	r.files[file] = body
-	r.apks[digest(body)] = deviceapi.Package{Package: pkg, VersionCode: code, VersionName: "v" + strconv.FormatInt(code, 10)}
+	r.apks[digest(body)] = deviceapi.Package{Package: pkg, VersionCode: code, VersionName: "v" + strconv.FormatInt(code, 10), Signers: []string{signer}}
+}
+
+func (r *repo) count(path string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, p := range r.gets {
+		if p == path {
+			n++
+		}
+	}
+	return n
 }
 
 func (r *repo) paths() []string {
@@ -154,11 +167,14 @@ type env struct {
 	microg *repo
 	aurora *repo
 	audit  *recorder
+
+	mu      sync.Mutex
+	backups []string
 }
 
 func deviceState(apks ...map[string]deviceapi.Package) deviceapitest.State {
 	st := deviceapitest.Default()
-	st.Features = append(st.Features, deviceapi.FeatureSystemPackages, deviceapi.FeatureSignatures, deviceapi.FeatureAppAccess)
+	st.Features = append(st.Features, deviceapi.FeatureSystemPackages, deviceapi.FeatureSignatures, deviceapi.FeatureAppAccess, deviceapi.FeaturePackageSigners)
 	st.System.Signatures.Available = true
 	st.System.APKs = map[string]deviceapi.Package{}
 	for _, m := range apks {
@@ -182,7 +198,12 @@ func newEnv(t *testing.T) *env {
 	e.p.SetInitial(func() deviceapitest.State { return deviceState(e.microg.apks, e.aurora.apks) })
 	e.m = fleet.New(fleet.Options{Provider: e.p, Queries: st.Q})
 	repos := appupdates.New(st.Q, srv.Client(), time.Now, func(context.Context) (map[string][]deviceapi.Package, error) { return nil, nil })
-	e.s = New(Options{Fleet: e.m, Repos: repos, Queries: st.Q, Audit: e.audit, ReadyWait: 10 * time.Second, ReadyPoll: 10 * time.Millisecond})
+	e.s = New(Options{Fleet: e.m, Repos: repos, Queries: st.Q, Audit: e.audit, ReadyWait: 10 * time.Second, ReadyPoll: 10 * time.Millisecond, BeforeUpdate: func(_ context.Context, device, what string) error {
+		e.mu.Lock()
+		e.backups = append(e.backups, device+" "+what)
+		e.mu.Unlock()
+		return nil
+	}})
 	for i := range e.s.cat {
 		switch e.s.cat[i].Name {
 		case MicroG:
@@ -475,8 +496,186 @@ func TestAuroraInstallAndUpdate(t *testing.T) {
 	if st.Update == nil || st.Update.VersionCode != 79 {
 		t.Fatalf("only the pinned signer's newest version: %+v", st)
 	}
+	fetched := e.aurora.count("/entry.json")
 	e.request(id, Aurora, WantUpdate, 1)
 	if st = e.status(id, Aurora); st.VersionCode != 79 || st.Update != nil || st.State != StateInstalled {
+		t.Fatalf("%+v", st)
+	}
+	if e.aurora.count("/entry.json") != fetched {
+		t.Fatal("an update within the index's freshness reuses the checked index")
+	}
+	if !slices.Equal(e.backups, []string{id + " app:com.aurora.store"}) {
+		t.Fatal("an update over the installed app backs up first", e.backups)
+	}
+}
+
+func TestBackupFailureUpdatesNothing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.device(true)
+	e.request(id, Aurora, WantInstall, 1)
+	if len(e.backups) != 0 {
+		t.Fatal("a first install needs no backup", e.backups)
+	}
+	e.aurora.add("com.aurora.store", 79, Catalog()[1].Signer)
+	e.p.Device(id).Update(func(st *deviceapitest.State) { maps.Copy(st.System.APKs, e.aurora.apks) })
+	e.s.forget(Aurora)
+	e.s.o.BeforeUpdate = func(context.Context, string, string) error { return errors.New("disk full") }
+	e.request(id, Aurora, WantUpdate, 1)
+	if st := e.status(id, Aurora); st.VersionCode != 77 || st.Error != "backup" {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestApkSignerIsChecked(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, extra, pkg string
+		features         bool
+		code             string
+	}{
+		{"microg", MicroG, "com.google.android.gms", true, "signer"},
+		{"aurora", Aurora, "com.aurora.store", true, "signer"},
+		{"no signers on the device", Aurora, "com.aurora.store", false, "unsupported"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			for _, r := range []*repo{e.microg, e.aurora} {
+				for sum, p := range r.apks {
+					if p.Package == c.pkg {
+						p.Signers = []string{strings.Repeat("ef", 32)}
+						r.apks[sum] = p
+					}
+				}
+			}
+			if !c.features {
+				e.p.SetInitial(func() deviceapitest.State {
+					st := deviceState(e.microg.apks, e.aurora.apks)
+					st.Features = slices.DeleteFunc(st.Features, func(f string) bool { return f == deviceapi.FeaturePackageSigners })
+					return st
+				})
+			}
+			id := e.device(true)
+			e.request(id, c.extra, WantInstall, 1)
+			if st := e.status(id, c.extra); st.Error != c.code || st.State != StateAbsent {
+				t.Fatalf("%+v", st)
+			}
+			dev := e.state(id)
+			if dev.System.Staged != 0 || dev.System.Signatures.Enabled || slices.ContainsFunc(dev.Packages, func(p deviceapi.Package) bool { return p.Package == c.pkg }) {
+				t.Fatal("nothing may be installed")
+			}
+			if c.features {
+				if ups, err := e.uploads(id); err != nil || len(ups) != 0 {
+					t.Fatal("the refused upload is discarded", ups, err)
+				}
+			}
+		})
+	}
+}
+
+func (e *env) uploads(id string) ([]deviceapi.UploadEntry, error) {
+	var out []deviceapi.UploadEntry
+	err := e.m.Do(e.t.Context(), id, func(c *deviceapi.Client) error {
+		var err error
+		out, err = c.Uploads(e.t.Context())
+		return err
+	})
+	return out, err
+}
+
+type blockingUpload struct {
+	*fleet.Manager
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b blockingUpload) Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+	<-b.release
+	return b.Manager.Upload(ctx, id, h, body)
+}
+
+func TestRequestDuringAJobIsKept(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.device(true)
+	b := blockingUpload{e.m, make(chan struct{}, 1), make(chan struct{})}
+	e.s.o.Fleet = b
+	if err := e.s.Request(t.Context(), id, MicroG, WantInstall, 1, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	<-b.started
+	if err := e.s.Request(t.Context(), id, MicroG, WantRemove, 0, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	close(b.release)
+	e.s.wg.Wait()
+	st := e.status(id, MicroG)
+	if st.State != StateAbsent || st.Want != "" || st.Error != "" {
+		t.Fatalf("the remove asked during the install must run: %+v", st)
+	}
+	if dev := e.state(id); dev.System.Staged != 2 || len(dev.System.Packages) != 0 || dev.System.Signatures.Enabled {
+		t.Fatalf("%+v", dev.System)
+	}
+}
+
+func TestStaleChosenPackages(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	stale := deviceapi.SignaturePackage{Package: "com.example.gone", Requested: true, Declared: true, Chosen: true, Granted: true}
+	e.p.SetInitial(func() deviceapitest.State {
+		st := deviceState(e.microg.apks, e.aurora.apks)
+		st.System.Signatures.Packages = []deviceapi.SignaturePackage{stale}
+		return st
+	})
+	id := e.device(true)
+	e.request(id, MicroG, WantInstall, 1)
+	if st := e.status(id, MicroG); st.State != StateInstalled || st.Error != "" {
+		t.Fatalf("an uninstalled app chosen before must not block the override: %+v", st)
+	}
+	e.request(id, MicroG, WantRemove, 0)
+	if st := e.status(id, MicroG); st.State != StateAbsent || st.Error != "" {
+		t.Fatalf("%+v", st)
+	}
+	if sig := e.state(id).System.Signatures; sig.Enabled {
+		t.Fatal("only uninstalled apps were left, so the override goes off", sig)
+	}
+}
+
+func TestDeviceErrorsEndTheRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.device(true)
+	e.p.Device(id).Handle("packages.system.list", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "internal"} })
+	e.request(id, MicroG, WantInstall, 1)
+	if st := e.status(id, MicroG); st.Error != "failed" || st.Want != "" {
+		t.Fatalf("%+v", st)
+	}
+	if n := e.microg.count("/entry.json"); n > 1 {
+		t.Fatal("the index is fetched at most once, by the status check", n)
+	}
+}
+
+type failingAudit struct{}
+
+func (failingAudit) Record(context.Context, string, string, string, int) error {
+	return errors.New("audit down")
+}
+
+func TestConsentNotRecordedKeepsNoRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.device(false)
+	e.s.o.Audit = failingAudit{}
+	if err := e.s.Request(t.Context(), id, Aurora, WantInstall, 1, "owner"); err == nil {
+		t.Fatal("want an error")
+	}
+	if st := e.status(id, Aurora); st.Want != "" || st.State == StatePending {
 		t.Fatalf("%+v", st)
 	}
 }

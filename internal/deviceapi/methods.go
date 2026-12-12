@@ -226,6 +226,22 @@ func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error
 	return out.ID, err
 }
 
+func (c *Client) PackageInfo(ctx context.Context, upload string) (PackageInfo, error) {
+	if !ValidUploadID(upload) {
+		return PackageInfo{}, ErrInvalid
+	}
+	var out PackageInfo
+	if err := c.Call(ctx, "packages.info", map[string]string{"upload": upload}, &out); err != nil {
+		return PackageInfo{}, err
+	}
+	if !ValidPackage(out.Package) {
+		return PackageInfo{}, ErrProtocol
+	}
+	out.VersionCode = max(out.VersionCode, 0)
+	out.Signers = cleanSigners(out.Signers)
+	return out, nil
+}
+
 func (c *Client) Uninstall(ctx context.Context, pkg string, keepData bool) error {
 	return c.Call(ctx, "packages.uninstall", map[string]any{"package": pkg, "keepData": keepData}, nil)
 }

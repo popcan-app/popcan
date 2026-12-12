@@ -644,6 +644,25 @@ func (s *Server) builtin() {
 		delete(s.uploads, p.Upload)
 		return map[string]string{"upload": p.Upload}, nil
 	}
+	s.handlers["packages.info"] = func(c *Call) (any, error) {
+		var p struct {
+			Upload string `json:"upload"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.uploads[p.Upload]; !ok {
+			return nil, notFound()
+		}
+		apk := s.uploadedPackage(p.Upload)
+		info := deviceapi.PackageInfo{Package: apk.Package, VersionCode: apk.VersionCode}
+		if slices.Contains(s.st.Features, deviceapi.FeaturePackageSigners) {
+			info.Signers = apk.Signers
+		}
+		return info, nil
+	}
 	s.handlers["packages.install"] = func(c *Call) (any, error) {
 		var p deviceapi.InstallRequest
 		if err := decode(c, &p); err != nil || len(p.Uploads) == 0 {

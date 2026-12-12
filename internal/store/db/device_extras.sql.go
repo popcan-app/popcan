@@ -10,7 +10,7 @@ import (
 )
 
 const deviceExtraDone = `-- name: DeviceExtraDone :exec
-UPDATE device_extras SET want = '', error = ?, updated_at = ? WHERE device = ? AND extra = ?
+UPDATE device_extras SET want = '', error = ?, updated_at = ? WHERE device = ? AND extra = ? AND seq = ?
 `
 
 type DeviceExtraDoneParams struct {
@@ -18,6 +18,7 @@ type DeviceExtraDoneParams struct {
 	UpdatedAt int64
 	Device    string
 	Extra     string
+	Seq       int64
 }
 
 func (q *Queries) DeviceExtraDone(ctx context.Context, arg DeviceExtraDoneParams) error {
@@ -26,6 +27,7 @@ func (q *Queries) DeviceExtraDone(ctx context.Context, arg DeviceExtraDoneParams
 		arg.UpdatedAt,
 		arg.Device,
 		arg.Extra,
+		arg.Seq,
 	)
 	return err
 }
@@ -40,7 +42,7 @@ func (q *Queries) DeviceExtraForget(ctx context.Context, device string) error {
 }
 
 const deviceExtraList = `-- name: DeviceExtraList :many
-SELECT device, extra, want, consent, error, updated_at FROM device_extras WHERE device = ? ORDER BY extra LIMIT 16
+SELECT device, extra, want, consent, error, updated_at, seq FROM device_extras WHERE device = ? ORDER BY extra LIMIT 16
 `
 
 func (q *Queries) DeviceExtraList(ctx context.Context, device string) ([]DeviceExtra, error) {
@@ -59,6 +61,7 @@ func (q *Queries) DeviceExtraList(ctx context.Context, device string) ([]DeviceE
 			&i.Consent,
 			&i.Error,
 			&i.UpdatedAt,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}
@@ -73,9 +76,10 @@ func (q *Queries) DeviceExtraList(ctx context.Context, device string) ([]DeviceE
 	return items, nil
 }
 
-const deviceExtraWant = `-- name: DeviceExtraWant :exec
+const deviceExtraWant = `-- name: DeviceExtraWant :one
 INSERT INTO device_extras (device, extra, want, consent, error, updated_at) VALUES (?, ?, ?, ?, '', ?)
-ON CONFLICT (device, extra) DO UPDATE SET want = excluded.want, consent = MAX(device_extras.consent, excluded.consent), error = '', updated_at = excluded.updated_at
+ON CONFLICT (device, extra) DO UPDATE SET want = excluded.want, consent = MAX(device_extras.consent, excluded.consent), error = '', updated_at = excluded.updated_at, seq = device_extras.seq + 1
+RETURNING seq
 `
 
 type DeviceExtraWantParams struct {
@@ -86,19 +90,21 @@ type DeviceExtraWantParams struct {
 	UpdatedAt int64
 }
 
-func (q *Queries) DeviceExtraWant(ctx context.Context, arg DeviceExtraWantParams) error {
-	_, err := q.db.ExecContext(ctx, deviceExtraWant,
+func (q *Queries) DeviceExtraWant(ctx context.Context, arg DeviceExtraWantParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, deviceExtraWant,
 		arg.Device,
 		arg.Extra,
 		arg.Want,
 		arg.Consent,
 		arg.UpdatedAt,
 	)
-	return err
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
 }
 
 const deviceExtraWanted = `-- name: DeviceExtraWanted :many
-SELECT device, extra, want, consent, error, updated_at FROM device_extras WHERE want != '' ORDER BY device, extra LIMIT 1024
+SELECT device, extra, want, consent, error, updated_at, seq FROM device_extras WHERE want != '' ORDER BY device, extra LIMIT 1024
 `
 
 func (q *Queries) DeviceExtraWanted(ctx context.Context) ([]DeviceExtra, error) {
@@ -117,6 +123,7 @@ func (q *Queries) DeviceExtraWanted(ctx context.Context) ([]DeviceExtra, error) 
 			&i.Consent,
 			&i.Error,
 			&i.UpdatedAt,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}

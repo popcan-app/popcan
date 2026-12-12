@@ -36,7 +36,7 @@ func (s *Service) known(name string) (map[string]appupdates.Version, bool) {
 }
 
 func (s *Service) refresh(x Extra) {
-	_, err := s.versions(s.ctx, x)
+	_, err := s.versions(x)
 	if err != nil {
 		s.mu.Lock()
 		if l := s.latest[x.Name]; l != nil {

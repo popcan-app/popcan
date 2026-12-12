@@ -193,8 +193,15 @@ function NewDeviceDialog({
   const online = servers.filter((s) => s.state === "online")
   const target = online.some((s) => s.id === server) ? server : ""
   const extrasReq = target ? {} : createRequest(extras, catalog.data, accepted)
+  const openChange = (o: boolean) => {
+    if (!o) {
+      setExtras(new Set())
+      setAccepted(false)
+    }
+    onOpenChange(o)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={openChange}>
       <DialogContent {...kitProps.dialogContent} title={t("devices.new.title")}>
         <form
           className="grid gap-3"
@@ -206,7 +213,7 @@ function NewDeviceDialog({
               : devicesCreate({ name, kind, start, ...extrasReq })
             )
               .then((d) => {
-                onOpenChange(false)
+                openChange(false)
                 onCreated(d)
               })
               .catch((err: unknown) => setError(errorText(err)))

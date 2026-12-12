@@ -54,6 +54,7 @@ export const EXTRA_ERRORS: Record<ExtraError, MessageKey> = {
   unsupported: "devices.extras.errors.unsupported",
   restart: "devices.extras.errors.restart",
   remove: "devices.extras.errors.remove",
+  backup: "devices.extras.errors.backup",
   timeout: "devices.extras.errors.timeout",
   failed: "devices.extras.errors.failed",
 }

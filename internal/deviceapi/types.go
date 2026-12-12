@@ -181,6 +181,12 @@ type Package struct {
 	Signers      []string `json:"signers,omitempty" doc:"SHA-256 digests of the signing certificates, lower-case hex"`
 }
 
+type PackageInfo struct {
+	Package     string   `json:"package"`
+	VersionCode int64    `json:"versionCode"`
+	Signers     []string `json:"signers,omitempty"`
+}
+
 type InstallRequest struct {
 	Uploads   []string `json:"uploads"`
 	Splits    string   `json:"splits,omitempty"`

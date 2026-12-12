@@ -21,9 +21,11 @@ func (h *Handler) checkExtras(ctx context.Context, names []string, consent map[s
 	return h.extras.CheckCreate(ctx, names, consent)
 }
 
-func (h *Handler) planExtras(ctx context.Context, device string, names []string, consent map[string]int) error {
+func (h *Handler) planExtras(ctx context.Context, device string, names []string, consent map[string]int) {
 	if len(names) == 0 {
-		return nil
+		return
 	}
-	return h.extras.Plan(ctx, device, names, consent)
+	if err := h.extras.Plan(ctx, device, names, consent); err != nil {
+		h.log.Warn("extras not planned for a new device", "device", device, "err", err)
+	}
 }

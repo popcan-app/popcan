@@ -4,7 +4,7 @@ HTTP operations for devices, under `/api/v1/devices`. Reads need the scope `devi
 
 ## Operations
 
-- Devices: list, get, create (optionally started; `extras` and `consent` go to `Options.Extras`, which checks them before the device exists and plans them after, see `internal/extras`; without it a create with extras is 501), update (name, resources), start, stop, restart, delete.
+- Devices: list, get, create (optionally started; `extras` and `consent` go to `Options.Extras`, which checks them before the device exists and plans them once it does, before it starts (a failed plan is logged, not answered), see `internal/extras`; without it a create with extras is 501), update (name, resources), start, stop, restart, delete.
 - Snapshots: list, create, restore, delete; the provider allows them only on stopped devices (409 otherwise).
 - State and settings: `GET state`, `PATCH settings` (rotation, locales, timezone, 24-hour clock, theme, airplane, Wi-Fi, battery, location, resets), `GET health` (events connection and hello features).
 - Displays: list, create a Popcan display, remove (display 0 cannot be removed), screenshot as PNG or JPEG (`format`, `maxSize`, `quality`). When the device cannot capture the main screen the screenshot answers 501.

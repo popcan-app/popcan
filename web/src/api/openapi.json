@@ -5635,6 +5635,7 @@
               "unsupported",
               "restart",
               "remove",
+              "backup",
               "timeout",
               "failed"
             ],

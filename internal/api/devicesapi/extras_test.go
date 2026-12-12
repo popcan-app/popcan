@@ -2,6 +2,7 @@ package devicesapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
@@ -15,6 +16,7 @@ type fakeExtras struct {
 	checked [][]string
 	planned map[string][]string
 	refuse  error
+	failing error
 }
 
 func (f *fakeExtras) CheckCreate(_ context.Context, names []string, _ map[string]int) error {
@@ -24,7 +26,7 @@ func (f *fakeExtras) CheckCreate(_ context.Context, names []string, _ map[string
 
 func (f *fakeExtras) Plan(_ context.Context, device string, names []string, _ map[string]int) error {
 	f.planned[device] = names
-	return nil
+	return f.failing
 }
 
 func TestCreateWithExtras(t *testing.T) {
@@ -46,6 +48,11 @@ func TestCreateWithExtras(t *testing.T) {
 	e.json(http.MethodPost, "/api/v1/devices", `{"name":"Plain","kind":"phone"}`, http.StatusOK, &d)
 	if len(x.checked) != 2 {
 		t.Fatal("no extras, no check", x.checked)
+	}
+	x.refuse, x.failing = nil, errors.New("database is locked")
+	e.json(http.MethodPost, "/api/v1/devices", `{"name":"Later","kind":"phone","extras":["aurora"],"consent":{"aurora":1}}`, http.StatusOK, &d)
+	if !slices.Equal(x.planned[d.ID], []string{"aurora"}) {
+		t.Fatal("a device that was created is answered as created", x.planned)
 	}
 }
 

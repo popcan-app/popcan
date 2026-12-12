@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -39,7 +41,7 @@ var (
 	ErrUnknown = errors.New("extras: unknown extra")
 	ErrConsent = errors.New("extras: consent to the current warning is required")
 	ErrOwner   = errors.New("extras: only the owner can do this")
-	ErrSigner  = errors.New("extras: the source offers no version by the pinned signer")
+	ErrSigner  = errors.New("extras: not signed by the pinned signer")
 )
 
 type Fleet interface {
@@ -60,15 +62,16 @@ type Recorder interface {
 }
 
 type Options struct {
-	Fleet     Fleet
-	Repos     Repos
-	Queries   *db.Queries
-	Audit     Recorder
-	Now       func() time.Time
-	Log       *slog.Logger
-	ReadyWait time.Duration
-	ReadyPoll time.Duration
-	Poll      time.Duration
+	Fleet        Fleet
+	Repos        Repos
+	Queries      *db.Queries
+	Audit        Recorder
+	Now          func() time.Time
+	Log          *slog.Logger
+	ReadyWait    time.Duration
+	ReadyPoll    time.Duration
+	Poll         time.Duration
+	BeforeUpdate func(ctx context.Context, device, what string) error
 }
 
 type Version struct {
@@ -93,7 +96,7 @@ type Status struct {
 	VersionCode int64          `json:"versionCode,omitempty"`
 	Update      *Version       `json:"update,omitempty" doc:"A newer version by the pinned signer, from the last check of the source"`
 	Problems    []string       `json:"problems" enum:"missing,notSystem,notPrivileged,signatureOff,notGranted,signer,systemDisabled"`
-	Error       string         `json:"error,omitempty" enum:"signer,source,download,checksum,install,signatures,unsupported,restart,remove,timeout,failed" doc:"Code of the last failed attempt"`
+	Error       string         `json:"error,omitempty" enum:"signer,source,download,checksum,install,signatures,unsupported,restart,remove,backup,timeout,failed" doc:"Code of the last failed attempt"`
 	Want        string         `json:"want,omitempty" enum:"install,update,remove"`
 	Warning     int            `json:"warning" doc:"Version of the warning the owner must accept to install or update"`
 	Consent     int            `json:"consent" doc:"Version of the warning the owner last accepted for this device"`
@@ -116,6 +119,7 @@ type Service struct {
 	mu      sync.Mutex
 	running map[string]string
 	latest  map[string]*latest
+	index   singleflight.Group
 }
 
 func New(o Options) *Service {
@@ -172,20 +176,20 @@ func (s *Service) Request(ctx context.Context, device, name, want string, consen
 	if !ok {
 		return ErrUnknown
 	}
-	if want != WantRemove {
-		if consent != x.Warning {
-			return ErrConsent
-		}
-		if s.o.Audit != nil {
-			if err := s.o.Audit.Record(ctx, actor, "extras-consent."+x.Name+".v"+strconv.Itoa(x.Warning), device, 200); err != nil {
-				return err
-			}
-		}
-	} else {
+	if want == WantRemove {
 		consent = 0
+	} else if consent != x.Warning {
+		return ErrConsent
 	}
-	if err := s.o.Queries.DeviceExtraWant(ctx, db.DeviceExtraWantParams{Device: device, Extra: name, Want: want, Consent: int64(consent), UpdatedAt: s.o.Now().Unix()}); err != nil {
+	seq, err := s.o.Queries.DeviceExtraWant(ctx, db.DeviceExtraWantParams{Device: device, Extra: name, Want: want, Consent: int64(consent), UpdatedAt: s.o.Now().Unix()})
+	if err != nil {
 		return err
+	}
+	if want != WantRemove && s.o.Audit != nil {
+		if err := s.o.Audit.Record(ctx, actor, "extras-consent."+x.Name+".v"+strconv.Itoa(x.Warning), device, 200); err != nil {
+			_ = s.finish(device, name, seq, "")
+			return err
+		}
 	}
 	s.kick(device)
 	return nil
@@ -269,9 +273,13 @@ func (s *Service) drain(device string) {
 		delete(s.running, device)
 		s.mu.Unlock()
 	}()
+	var r db.DeviceExtra
 	defer func() {
-		if r := recover(); r != nil {
-			s.o.Log.Error("extras job panicked", "device", device)
+		if p := recover(); p != nil {
+			s.o.Log.Error("extras job panicked", "device", device, "extra", r.Extra)
+			if r.Want != "" {
+				_ = s.finish(device, r.Extra, r.Seq, "failed")
+			}
 		}
 	}()
 	done := map[string]bool{}
@@ -280,10 +288,8 @@ func (s *Service) drain(device string) {
 		if err != nil {
 			return
 		}
-		key := func(r db.DeviceExtra) string {
-			return r.Extra + ":" + r.Want + ":" + strconv.FormatInt(r.UpdatedAt, 10)
-		}
-		var r db.DeviceExtra
+		key := func(r db.DeviceExtra) string { return r.Extra + ":" + strconv.FormatInt(r.Seq, 10) }
+		r = db.DeviceExtra{}
 		var x Extra
 		for _, c := range s.cat {
 			i := slices.IndexFunc(rows, func(r db.DeviceExtra) bool { return r.Extra == c.Name && r.Want != "" && !done[key(r)] })
@@ -296,24 +302,29 @@ func (s *Service) drain(device string) {
 			return
 		}
 		done[key(r)] = true
-		if d, err := s.o.Fleet.Get(s.ctx, device); err != nil || d.State != devices.Running {
+		if !s.up(device) {
 			return
 		}
 		s.setRunning(device, r.Extra+":"+r.Want)
 		err = s.run(s.ctx, device, x, r.Want)
 		s.setRunning(device, "")
-		if errors.Is(err, errNotReady) {
+		if errors.Is(err, errNotReady) || err != nil && !s.up(device) {
 			return
 		}
 		if err != nil {
 			s.o.Log.Warn("extra not applied", "device", device, "extra", x.Name, "action", r.Want, "code", errorCode(err))
 		}
-		_ = s.finish(device, r.Extra, errorCode(err))
+		_ = s.finish(device, r.Extra, r.Seq, errorCode(err))
 	}
 }
 
-func (s *Service) finish(device, extra, code string) error {
-	return s.o.Queries.DeviceExtraDone(context.WithoutCancel(s.ctx), db.DeviceExtraDoneParams{Error: code, UpdatedAt: s.o.Now().Unix(), Device: device, Extra: extra})
+func (s *Service) up(device string) bool {
+	d, err := s.o.Fleet.Get(s.ctx, device)
+	return err == nil && d.State == devices.Running
+}
+
+func (s *Service) finish(device, extra string, seq int64, code string) error {
+	return s.o.Queries.DeviceExtraDone(context.WithoutCancel(s.ctx), db.DeviceExtraDoneParams{Error: code, UpdatedAt: s.o.Now().Unix(), Device: device, Extra: extra, Seq: seq})
 }
 
 func (s *Service) busy(device string) string {

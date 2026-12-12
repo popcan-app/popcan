@@ -1,9 +1,11 @@
 import { Button, Callout, Checkbox, InspectorBox, InspectorGroup, RiskAcceptDialog } from "@popcan/ui"
 import { useId, useState } from "react"
 import {
+  devicesAppsStop,
   devicesExtras,
   devicesExtrasRemove,
   devicesExtrasRun,
+  devicesPackagesList,
   type Device,
   type ExtraCatalogEntry,
   type ExtraStatus,
@@ -101,7 +103,47 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-function ExtraCard({ s, running, onAsk }: { s: ExtraStatus; running: boolean; onAsk: (p: Pending) => void }) {
+async function stopApps(device: string): Promise<boolean> {
+  const pkgs = await devicesPackagesList({ id: device, thirdParty: true })
+  const results = await Promise.allSettled(pkgs.map((p) => devicesAppsStop({ id: device, package: p.package })))
+  return results.every((r) => r.status === "fulfilled")
+}
+
+function RestartApps({ device }: { device: string }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const run = () => {
+    setBusy(true)
+    setFailed(false)
+    stopApps(device)
+      .then((ok) => setFailed(!ok))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="flex min-w-0 items-start justify-between gap-2">
+      <p className="min-w-0 text-muted-foreground">
+        {t("devices.extras.restartApps")}
+        {failed ? <span className="block text-danger">{t("devices.extras.restartAppsFailed")}</span> : null}
+      </p>
+      <Button size="sm" variant="flat" disabled={busy} onClick={run}>
+        {t("devices.extras.restartAppsAction")}
+      </Button>
+    </div>
+  )
+}
+
+function ExtraCard({
+  s,
+  device,
+  running,
+  onAsk,
+}: {
+  s: ExtraStatus
+  device: string
+  running: boolean
+  onAsk: (p: Pending) => void
+}) {
   const a = extraActions(s, running)
   const version = s.versionName || (s.versionCode ? String(s.versionCode) : "")
   const update = s.update ? s.update.versionName || String(s.update.versionCode) : ""
@@ -148,9 +190,7 @@ function ExtraCard({ s, running, onAsk }: { s: ExtraStatus; running: boolean; on
         </ul>
       ) : null}
       {s.error && !isBusy(s) ? <p className="text-danger">{t(EXTRA_ERRORS[s.error])}</p> : null}
-      {s.name === "microg" && s.state === "installed" ? (
-        <p className="text-muted-foreground">{t("devices.extras.restartApps")}</p>
-      ) : null}
+      {s.name === "microg" && s.state === "installed" && running ? <RestartApps device={device} /> : null}
     </div>
   )
 }
@@ -190,7 +230,7 @@ export function ExtrasSection({ device, running }: { device: Device; running: bo
       <InspectorBox>
         <p className="text-muted-foreground">{t("devices.extras.hint")}</p>
         {extras.map((s) => (
-          <ExtraCard key={s.name} s={s} running={running} onAsk={setPending} />
+          <ExtraCard key={s.name} s={s} device={device.id} running={running} onAsk={setPending} />
         ))}
         {error ? <p className="text-danger">{error}</p> : null}
       </InspectorBox>

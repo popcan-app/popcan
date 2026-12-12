@@ -1425,7 +1425,7 @@ export type ExtraStatus = {
   /** Version of the warning the owner last accepted for this device */
   consent: number
   /** Code of the last failed attempt */
-  error?: "signer" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "timeout" | "failed"
+  error?: "signer" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "backup" | "timeout" | "failed"
   name: "microg" | "aurora"
   packages: ExtraPackageState[]
   problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled")[]

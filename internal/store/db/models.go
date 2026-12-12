@@ -325,6 +325,7 @@ type DeviceExtra struct {
 	Consent   int64
 	Error     string
 	UpdatedAt int64
+	Seq       int64
 }
 
 type DeviceNet struct {

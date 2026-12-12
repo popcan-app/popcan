@@ -60,7 +60,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	appupdates.Register(a.API, updates)
 	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
 	a.closers = append(a.closers, windows.Close)
-	services := extras.New(extras.Options{Fleet: m, Repos: updates, Queries: a.Store.Q, Audit: a.Audit, Now: now, Log: a.Log})
+	services := extras.New(extras.Options{Fleet: m, Repos: updates, Queries: a.Store.Q, Audit: a.Audit, Now: now, Log: a.Log, BeforeUpdate: a.backupBeforeUpdate})
 	a.closers = append(a.closers, services.Close)
 	m.OnDelete(func(ctx context.Context, id string) { _ = services.Forget(ctx, id) })
 	extras.Register(a.API, services)

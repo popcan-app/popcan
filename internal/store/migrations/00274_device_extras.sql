@@ -6,6 +6,7 @@ CREATE TABLE device_extras (
     consent INTEGER NOT NULL DEFAULT 0,
     error TEXT NOT NULL DEFAULT '',
     updated_at INTEGER NOT NULL,
+    seq INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (device, extra)
 );
 
