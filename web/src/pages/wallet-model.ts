@@ -36,6 +36,17 @@ export function paintOf(it: Pick<WalletItem, "color" | "look">): string | undefi
   return isPaint(own) ? own : undefined
 }
 
+function chosen(c?: string): boolean {
+  return Boolean(colorOf(c) || isPaint(c))
+}
+
+export function offerPaint(
+  it: Pick<WalletItem, "color" | "look">,
+  card?: Pick<WalletItem, "color" | "look">,
+): string | undefined {
+  return chosen(it.color) || !card || !chosen(card.color) ? paintOf(it) : paintOf(card)
+}
+
 export function iconSrc(it: Pick<WalletItem, "look">): string | undefined {
   return mediaSrc(it.look?.icon)
 }
@@ -225,7 +236,11 @@ export function offerState(it: WalletItem, running: ReadonlySet<string>): OfferS
 
 export type OfferBase = Omit<Offer, "icon" | "modules" | "bars">
 
-export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase {
+export function toOffer(
+  it: WalletItem,
+  running: ReadonlySet<string>,
+  card?: Pick<WalletItem, "color" | "look">,
+): OfferBase {
   const d = it.data
   return {
     id: it.id,
@@ -242,7 +257,7 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     terms: d.terms,
     code: printedNumber(it),
     image: mediaSrc(d.image),
-    paint: d.image || d.tone ? undefined : paintOf(it),
+    paint: d.image || d.tone ? undefined : offerPaint(it, card),
   }
 }
 

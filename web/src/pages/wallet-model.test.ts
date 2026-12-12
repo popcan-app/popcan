@@ -231,6 +231,13 @@ describe("codes and images from the server", () => {
     expect(toOffer(item({ kind: "offer", look }), new Set()).paint).toBe(hex("0b6e4f"))
     expect(toOffer(item({ kind: "offer", look, data: { image: `asset:${id}` } }), new Set()).paint).toBeUndefined()
     expect(toOffer(item({ kind: "offer", look, data: { tone: "warn" } }), new Set()).paint).toBeUndefined()
+    const offer = item({ kind: "offer", look })
+    expect(toOffer(offer, new Set(), item({ look })).paint).toBe(hex("0b6e4f"))
+    expect(toOffer(offer, new Set(), item({ look, color: hex("e30613") })).paint).toBe(hex("e30613"))
+    expect(toOffer(offer, new Set(), item({ look, color: "blue" })).paint).toBeUndefined()
+    expect(toOffer(item({ kind: "offer", look, color: hex("123456") }), new Set(), item({ color: "blue" })).paint).toBe(
+      hex("123456"),
+    )
   })
   test("offers across cards", () => {
     const cards = [

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -16,6 +19,8 @@ import (
 const (
 	Owner      = "wallet:apps"
 	cacheFor   = time.Hour
+	failFor    = time.Minute
+	perDevice  = 2 * time.Second
 	maxCache   = 256
 	maxDevices = 4
 	minShare   = 0.05
@@ -34,6 +39,7 @@ type Saver interface {
 
 type entry struct {
 	look wallet.WalletLook
+	err  error
 	at   time.Time
 }
 
@@ -42,6 +48,7 @@ type Service struct {
 	assets Saver
 	now    func() time.Time
 
+	group singleflight.Group
 	mu    sync.Mutex
 	cache map[string]entry
 }
@@ -51,23 +58,38 @@ func New(dev Devices, a Saver, now func() time.Time) *Service {
 }
 
 func (s *Service) Look(ctx context.Context, device, pkg string) (wallet.WalletLook, error) {
-	if l, ok := s.cached(pkg); ok {
-		return l, nil
+	if e, ok := s.cached(pkg); ok {
+		return e.look, e.err
 	}
+	v, err, _ := s.group.Do(pkg, func() (any, error) {
+		l, err := s.find(ctx, device, pkg)
+		if err == nil || ctx.Err() == nil {
+			s.keep(pkg, l, err)
+		}
+		return l, err
+	})
+	l, _ := v.(wallet.WalletLook)
+	return l, err
+}
+
+func (s *Service) find(ctx context.Context, device, pkg string) (wallet.WalletLook, error) {
+	running := s.dev.Running(ctx)
 	ids := []string{}
-	if device != "" {
+	if device != "" && slices.Contains(running, device) {
 		ids = append(ids, device)
 	}
-	for _, id := range s.dev.Running(ctx) {
+	for _, id := range running {
 		if id != device && len(ids) < maxDevices {
 			ids = append(ids, id)
 		}
 	}
 	err := ErrNoApp
 	for _, id := range ids {
+		dctx, cancel := context.WithTimeout(ctx, perDevice)
 		var l wallet.WalletLook
-		if l, err = s.read(ctx, id, pkg); err == nil {
-			s.keep(pkg, l)
+		l, err = s.read(dctx, id, pkg)
+		cancel()
+		if err == nil {
 			return l, nil
 		}
 		if ctx.Err() != nil {
@@ -102,23 +124,27 @@ func (s *Service) read(ctx context.Context, device, pkg string) (wallet.WalletLo
 	return wallet.WalletLook{Icon: a.Ref, Color: color, From: from}, nil
 }
 
-func (s *Service) cached(pkg string) (wallet.WalletLook, bool) {
+func (s *Service) cached(pkg string) (entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.cache[pkg]
-	if !ok || s.now().Sub(e.at) > cacheFor {
-		return wallet.WalletLook{}, false
+	if !ok {
+		return entry{}, false
 	}
-	return e.look, true
+	keep := cacheFor
+	if e.err != nil {
+		keep = failFor
+	}
+	return e, s.now().Sub(e.at) <= keep
 }
 
-func (s *Service) keep(pkg string, l wallet.WalletLook) {
+func (s *Service) keep(pkg string, l wallet.WalletLook, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.cache) >= maxCache {
 		clear(s.cache)
 	}
-	s.cache[pkg] = entry{look: l, at: s.now()}
+	s.cache[pkg] = entry{look: l, err: err, at: s.now()}
 }
 
 func Pick(declared []string, icon []assets.Swatch) (string, string) {

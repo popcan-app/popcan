@@ -11,6 +11,7 @@ import (
 const (
 	lookWait  = 5 * time.Second
 	LookEvery = 24 * time.Hour
+	LookRetry = time.Hour
 )
 
 type WalletLook struct {
@@ -74,11 +75,13 @@ func (s *Service) ensureLook(ctx context.Context, id string) {
 	if parseLook(r.Look).Package == r.Package {
 		return
 	}
-	if !s.lookUp(ctx, l, r) && r.Look != "" {
-		if _, err := s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{ID: r.ID}); err == nil {
-			s.touch()
-		}
+	if !s.lookUp(ctx, l, r) {
+		s.setLook(ctx, r, jsonOf(storedLook{Package: r.Package}), s.retryAt())
 	}
+}
+
+func (s *Service) retryAt() int64 {
+	return s.now().Add(LookRetry - LookEvery).Unix()
 }
 
 func (s *Service) inheritLook(ctx context.Context, r db.WalletItem) {
@@ -86,9 +89,26 @@ func (s *Service) inheritLook(ctx context.Context, r db.WalletItem) {
 	if err != nil || p.Look == r.Look {
 		return
 	}
-	if n, err := s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{Look: p.Look, LookAt: p.LookAt, ID: r.ID}); err == nil && n > 0 {
+	if n, err := s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{Look: p.Look, LookAt: p.LookAt, ID: r.ID, Package: r.Package}); err == nil && n > 0 {
 		s.touch()
 	}
+}
+
+func (s *Service) setLook(ctx context.Context, r db.WalletItem, raw string, at int64) bool {
+	n, err := s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{Look: raw, LookAt: at, ID: r.ID, Package: r.Package})
+	if err != nil || n == 0 {
+		return false
+	}
+	changed := raw != r.Look
+	if r.Kind == string(KindCard) {
+		if n, err := s.st.Q.WalletSetOfferLooks(ctx, db.WalletSetOfferLooksParams{Look: raw, LookAt: at, ParentID: r.ID}); err == nil && n > 0 {
+			changed = true
+		}
+	}
+	if changed {
+		s.touch()
+	}
+	return true
 }
 
 func (s *Service) lookUp(ctx context.Context, l Looker, r db.WalletItem) bool {
@@ -98,20 +118,7 @@ func (s *Service) lookUp(ctx context.Context, l Looker, r db.WalletItem) bool {
 	if err != nil || (look.Icon == "" && look.Color == "") {
 		return false
 	}
-	raw := jsonOf(storedLook{WalletLook: look, Package: r.Package})
-	now := s.now().Unix()
-	changed := raw != r.Look
-	if _, err := s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{Look: raw, LookAt: now, ID: r.ID}); err != nil {
-		return false
-	}
-	if r.Kind == string(KindCard) {
-		if n, err := s.st.Q.WalletSetOfferLooks(ctx, db.WalletSetOfferLooksParams{Look: raw, LookAt: now, ParentID: r.ID}); err == nil && n > 0 {
-			changed = true
-		}
-	}
-	if changed {
-		s.touch()
-	}
+	s.setLook(ctx, r, jsonOf(storedLook{WalletLook: look, Package: r.Package}), s.now().Unix())
 	return true
 }
 
@@ -137,7 +144,11 @@ func (s *Service) RefreshLooks(ctx context.Context, limit int) (int, error) {
 			done++
 			continue
 		}
-		_, _ = s.st.Q.WalletSetLook(ctx, db.WalletSetLookParams{Look: r.Look, LookAt: s.now().Unix(), ID: r.ID})
+		if lookOf(r.Look) != nil && parseLook(r.Look).Package == r.Package {
+			s.setLook(ctx, r, r.Look, s.now().Unix())
+			continue
+		}
+		s.setLook(ctx, r, jsonOf(storedLook{Package: r.Package}), s.retryAt())
 	}
 	return done, nil
 }

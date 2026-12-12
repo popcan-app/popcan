@@ -105,6 +105,23 @@ func TestLookFallsBackToTheIconAndOtherDevices(t *testing.T) {
 	}
 }
 
+func TestLookRemembersAMissingAppBriefly(t *testing.T) {
+	f := &fleet{devices: map[string]*deviceapitest.Server{"d2": device(false, nil)}, order: []string{"d2"}}
+	s, _, now := setup(t, f)
+	for range 2 {
+		if _, err := s.Look(t.Context(), "d1", "com.example.missing"); err == nil {
+			t.Fatal("a missing app has a look")
+		}
+	}
+	if !slices.Equal(f.calls, []string{"d2"}) {
+		t.Fatalf("a device that is not running was asked, or a failure was not kept: %v", f.calls)
+	}
+	*now = now.Add(2 * time.Minute)
+	if _, err := s.Look(t.Context(), "", "com.example.missing"); err == nil || len(f.calls) != 2 {
+		t.Fatalf("a failure is kept for too long: %v %v", f.calls, err)
+	}
+}
+
 func TestLookWithoutDevices(t *testing.T) {
 	s, _, _ := setup(t, &fleet{})
 	if _, err := s.Look(t.Context(), "", notes); err == nil {

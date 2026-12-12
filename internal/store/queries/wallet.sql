@@ -78,7 +78,8 @@ SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.
 SELECT CAST(data || ' ' || look AS TEXT) AS data FROM wallet_items WHERE instr(data, 'asset:') > 0 OR instr(look, 'asset:') > 0;
 
 -- name: WalletSetLook :execrows
-UPDATE wallet_items SET look = sqlc.arg(look), look_at = sqlc.arg(look_at) WHERE id = sqlc.arg(id);
+UPDATE wallet_items SET look = sqlc.arg(look), look_at = sqlc.arg(look_at)
+WHERE id = sqlc.arg(id) AND package = sqlc.arg(package);
 
 -- name: WalletSetOfferLooks :execrows
 UPDATE wallet_items SET look = sqlc.arg(look), look_at = sqlc.arg(look_at)

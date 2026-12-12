@@ -725,17 +725,24 @@ func (q *Queries) WalletSetLocal(ctx context.Context, arg WalletSetLocalParams) 
 }
 
 const walletSetLook = `-- name: WalletSetLook :execrows
-UPDATE wallet_items SET look = ?1, look_at = ?2 WHERE id = ?3
+UPDATE wallet_items SET look = ?1, look_at = ?2
+WHERE id = ?3 AND package = ?4
 `
 
 type WalletSetLookParams struct {
-	Look   string
-	LookAt int64
-	ID     string
+	Look    string
+	LookAt  int64
+	ID      string
+	Package string
 }
 
 func (q *Queries) WalletSetLook(ctx context.Context, arg WalletSetLookParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, walletSetLook, arg.Look, arg.LookAt, arg.ID)
+	result, err := q.db.ExecContext(ctx, walletSetLook,
+		arg.Look,
+		arg.LookAt,
+		arg.ID,
+		arg.Package,
+	)
 	if err != nil {
 		return 0, err
 	}

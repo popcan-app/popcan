@@ -112,6 +112,9 @@ func TestLookFollowsThePackageAndRefreshes(t *testing.T) {
 	if err != nil || gone.Item.Look != nil {
 		t.Fatalf("a look of another app stayed: %+v %v", gone.Item.Look, err)
 	}
+	if got, _ := s.Get(ctx, o.IDs["o1"]); got.Look != nil {
+		t.Fatalf("an offer kept the look of another app: %+v", got.Look)
+	}
 	if _, err := s.Upsert(ctx, agentOwner, withPackage(card("iki"), "lt.iki.app"), agent); err != nil {
 		t.Fatal(err)
 	}
@@ -139,9 +142,16 @@ func TestFailedLookIsRetriedByTheRefresh(t *testing.T) {
 	if err != nil || c.Item.Look != nil {
 		t.Fatalf("%+v %v", c.Item.Look, err)
 	}
+	if _, err := s.Upsert(ctx, agentOwner, withPackage(card("x"), "com.example.later"), agent); err != nil || f.count() != 1 {
+		t.Fatalf("a failed look was asked again on the next write: %v %v", f.calls, err)
+	}
 	f.set("com.example.later", WalletLook{Icon: shopIcon, Color: "#e30613", From: "icon"})
+	if n, err := s.RefreshLooks(ctx, 10); err != nil || n != 0 {
+		t.Fatalf("a failed look was retried at once: %d %v", n, err)
+	}
+	*now = now.Add(LookRetry + time.Minute)
 	if n, err := s.RefreshLooks(ctx, 10); err != nil || n != 1 {
-		t.Fatalf("an item without a look waited for the refresh period: %d %v", n, err)
+		t.Fatalf("a failed look waited for the refresh period: %d %v", n, err)
 	}
 	f.set("com.example.later", WalletLook{})
 	*now = now.Add(LookEvery + time.Minute)
@@ -177,5 +187,43 @@ func TestNoLookerNoLook(t *testing.T) {
 	}
 	if n, err := s.RefreshLooks(ctx, 10); n != 0 || err != nil {
 		t.Fatal(n, err)
+	}
+}
+
+func TestItemsFromBeforeLooksGetOneFromTheRefresh(t *testing.T) {
+	ctx := context.Background()
+	s, now := newSvc(t)
+	c, err := s.Upsert(ctx, agentOwner, withPackage(card("iki"), "lt.iki.app"), agent)
+	if err != nil || c.Item.Look != nil {
+		t.Fatalf("%+v %v", c.Item.Look, err)
+	}
+	s.SetLooker(&fakeLooker{looks: map[string]WalletLook{"lt.iki.app": {Icon: ikiIcon, Color: "#0b6e4f"}}})
+	*now = now.Add(time.Minute)
+	if n, err := s.RefreshLooks(ctx, 10); err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if got, _ := s.Get(ctx, c.Item.ID); got.Look == nil || got.Look.Icon != ikiIcon {
+		t.Fatalf("%+v", got.Look)
+	}
+}
+
+func TestAStaleLookDoesNotOverwriteANewerPackage(t *testing.T) {
+	ctx := context.Background()
+	s, f, _ := lookSvc(t)
+	c, err := s.Upsert(ctx, agentOwner, withPackage(card("iki"), "lt.iki.app"), agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := s.st.Q.WalletGet(ctx, c.Item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Upsert(ctx, agentOwner, withPackage(card("iki"), "com.example.shop"), agent); err != nil {
+		t.Fatal(err)
+	}
+	f.set("lt.iki.app", WalletLook{Icon: ikiIcon, Color: "#123456"})
+	s.lookUp(ctx, f, stale)
+	if got, _ := s.Get(ctx, c.Item.ID); got.Look == nil || got.Look.Icon != shopIcon {
+		t.Fatalf("a slow look of the old app won: %+v", got.Look)
 	}
 }

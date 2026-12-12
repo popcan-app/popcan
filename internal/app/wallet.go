@@ -63,6 +63,7 @@ func (l walletLauncher) LaunchApp(ctx context.Context, device, pkg string) error
 
 const (
 	walletLookEvery = 6 * time.Hour
+	walletLookFirst = 2 * time.Minute
 	walletLookBatch = 50
 )
 
@@ -93,7 +94,7 @@ func (a *App) wireWalletLooks(ctx context.Context, saver applook.Saver) {
 	w := a.Surfaces.Wallet
 	w.SetLooker(applook.New(lookFleet{m: a.Fleet}, saver, time.Now))
 	a.background(ctx, func(ctx context.Context) {
-		t := time.NewTicker(walletLookEvery)
+		t := time.NewTimer(walletLookFirst)
 		defer t.Stop()
 		for {
 			select {
@@ -103,6 +104,7 @@ func (a *App) wireWalletLooks(ctx context.Context, saver applook.Saver) {
 				if _, err := w.RefreshLooks(ctx, walletLookBatch); err != nil && ctx.Err() == nil {
 					a.Log.Warn("wallet app looks refresh failed")
 				}
+				t.Reset(walletLookEvery)
 			}
 		}
 	})

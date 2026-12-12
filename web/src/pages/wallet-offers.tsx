@@ -37,9 +37,9 @@ export function AllOffers({ onChanged }: { onChanged: () => void }) {
     () => offersByCard(cards.data?.items ?? [], offers.data?.items ?? []),
     [cards.data, offers.data],
   )
-  const items = groups.flatMap((g) => g.offers)
-  const openItem = items.find((o) => o.id === openId)
-  const open = openItem ? fullOffer(openItem, running) : null
+  const openGroup = groups.find((g) => g.offers.some((o) => o.id === openId))
+  const openItem = openGroup?.offers.find((o) => o.id === openId)
+  const open = openItem ? fullOffer(openItem, running, openGroup?.card) : null
   const settle = (id: string) =>
     setRunning((r) => {
       const next = new Set(r)
@@ -97,7 +97,7 @@ export function AllOffers({ onChanged }: { onChanged: () => void }) {
                 <OfferCard
                   {...kitProps.offerCard}
                   key={o.id}
-                  offer={fullOffer(o, running)}
+                  offer={fullOffer(o, running, card)}
                   onActivate={activate}
                   onOpen={setOpenId}
                 />
