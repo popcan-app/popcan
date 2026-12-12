@@ -516,7 +516,7 @@ Before, an agent had to call `device_ui_tree` and guess what the app sent after 
 - **Callbacks stay in the worker.** `traffic.capture(f, …)` needs a callback, which cannot cross the worker's JSON IPC, so a host function may be a trusted JS function bound to its module (`scripthost.Func.JS`) that calls the other host functions; their needs are still checked.
 - **Left for later phases:** the `sig` line of signals in the digest (85; `signals.List` gives it), lease events and an app's first-touch summary in the digest, the per-chat report level in the panel (phase J).
 
-## 87. Agents write skill drafts and apply changes that ask for no more on their own (2026-12-09)
+## 87. Agents write skill drafts and apply changes that ask for no more on their own (2026-12-09; widened by 95)
 
 Supersedes the single branch of 28 for agents; approvals stay bound to the tree hash. Before, an agent had no tool to write code at all, and a token's save went straight to main and made every function of the skill pending, which stopped its tasks and widgets mid-repair. The owner wants agents to fix and apply their own changes (workspace AUTOMATION-PLAN §0.2, §0.5, §0.7).
 
@@ -605,3 +605,12 @@ The owner asked for the sign-in in the panel: a terminal command is a poor step 
 ## 94. Device control needs no approval of its own, and the chat shows the waiting approval (2026-12-12)
 
 Asking before every tap made the agent unusable: the first lease of an app already waited for the owner, and the card was only in the Inbox while the chat showed a step that never ended. Giving the agent `devices.control` is the owner's decision about the device, so taps, typing, opening and stopping apps, web navigation on the device and leases run without a card. Approval stays for what leaves the device or changes it below the UI: `http_fetch` from the server, `sandbox_exec` and `terminal_run` with control. The chat view names the Inbox item a step waits for, the chat shows the same card, and the card names the agent that asks instead of "Built-in agent". This supersedes the device part of 64.
+
+## 95. An agent runs and applies drafts within its own rights (2026-12-12)
+
+The owner asked that an agent finish what it builds: it wrote a skill, could not run it before an approval, and stopped. What a draft can do is bounded by the needs and hosts it declares; when the agent itself holds every one of them (through the scopes the owner gave it, `skills.NeedScope`), running or applying the draft gives it nothing it could not already do with its own tools.
+
+- **Runs.** `skills_dryrun` runs the caller's draft with its own needs and hosts when the caller covers them, a new skill or function included, before any approval. Functions tagged `pays`, `sends` or `deletes` still stop before their first change. A draft that needs more falls back to the rule of 87: only what the owner approved on main.
+- **Applies.** `skills_apply` applies a draft and approves its functions, a new skill included, when the caller covers it, even when it widens main; the owner gets the notice with Keep or Revert as before. A draft that needs more than the caller holds is a proposal, as before.
+- **Opt-in review.** `agent.reviewDrafts` (off by default) sends every widening draft to the owner's review instead, as in 87. Check, tests, lints and the regression replay gate the apply either way.
+- **The owner's approval is still what a token or schedule runs on.** The functions applied this way are approved rows like any other, so tasks, widgets and the Wallet run them; the owner revokes them on the skill's page.

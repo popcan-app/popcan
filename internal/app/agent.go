@@ -124,9 +124,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
 		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
-		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
-		Traces:     a.Traces,
-		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
+		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		Traces:       a.Traces,
+		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
+		ReviewDrafts: func(ctx context.Context) bool { return a.Settings.Get(ctx, "agent.reviewDrafts") == "true" },
 	}, now)
 	if len(a.Config.ScriptWorker) > 0 {
 		wd, _ := os.Getwd()

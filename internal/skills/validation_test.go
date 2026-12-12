@@ -294,3 +294,32 @@ func TestApprovalNeedsGreenGates(t *testing.T) {
 		t.Fatalf("the override: %+v %v", sk, err)
 	}
 }
+
+func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
+	e, files := navEnv(t, "Promos")
+	ctx := t.Context()
+	w, err := e.works.Begin(work.KindRun, "agent:builtin", "run", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.works.End(w)
+	src := strings.Replace(files["index.ts"], "return Date.now() > 0", "return false", 1)
+	src = strings.Replace(src, "export const open", "export const fresh = fn({ why: \"New\" }, () => 7)\nexport const open", 1)
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.svc.Call(work.With(ctx, w), builtin, "nav#fresh", nil, skills.Hooks{RunID: "run_new", Device: "pixel-1", Draft: true})
+	if err != nil || string(out) != "7" {
+		t.Fatalf("a function the owner never approved did not run in the agent's draft: %s %v", out, err)
+	}
+	if _, err := e.svc.Call(work.With(ctx, w), agent, "nav#fresh", nil, skills.Hooks{RunID: "run_tok", Device: "pixel-1", Draft: true}); err == nil {
+		t.Fatal("a caller without the rights ran an unapproved draft")
+	}
+	shell := strings.ReplaceAll(src, `"apps:com.greenleaf.example"]`, `"apps:com.greenleaf.example", "devices.shell"]`)
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &shell}}, false, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Call(work.With(ctx, w), builtin, "nav#open", nil, skills.Hooks{RunID: "run_shell", Device: "pixel-1", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
+		t.Fatalf("a draft that needs more than the agent holds ran: %v", err)
+	}
+}

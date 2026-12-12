@@ -108,6 +108,7 @@ var Builtin = []Def{
 	{Key: "calls.keepDays", Kind: Int, Default: "90", Min: 1, Max: 3650, Group: "calls", Owner: true},
 	{Key: "calls.storageMiB", Kind: Int, Default: "2048", Min: 64, Max: 1 << 20, Group: "calls", Owner: true},
 	{Key: "agent.rules", Kind: String, Default: "", Group: "agent", Owner: true},
+	{Key: "agent.reviewDrafts", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "agent.askRisky", Kind: Enum, Default: "inbox", Options: []string{"inbox", "push", "never"}, Group: "agent", Owner: true},
 }
 

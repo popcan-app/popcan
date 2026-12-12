@@ -560,6 +560,7 @@ const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
       "agent.httpAllow",
       "agent.httpDeny",
       "sandbox.enabled",
+      "agent.reviewDrafts",
       "mcp.enabled",
     ],
   },

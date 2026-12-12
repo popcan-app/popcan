@@ -276,6 +276,7 @@ export type MessageKey =
   | "agentp.setting.agent.httpAllow"
   | "agentp.setting.agent.httpDeny"
   | "agentp.setting.agent.httpFetch"
+  | "agentp.setting.agent.reviewDrafts"
   | "agentp.setting.mcp.enabled"
   | "agentp.setting.sandbox.enabled"
   | "agentp.settingHint.agent.consent"

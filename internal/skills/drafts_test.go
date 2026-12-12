@@ -263,3 +263,39 @@ func TestApplyStaleDraft(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+func TestAgentAppliesWithinItsOwnRights(t *testing.T) {
+	e, n := shop(t)
+	ctx := t.Context()
+	src := "import { fn } from \"popcan\"\nexport const meta = { name: \"Card\", hosts: [\"api.example.com\"], needs: [\"net\", \"widgets\"] }\nexport const go = fn({ why: \"Go\", needs: [\"net\", \"widgets\"] }, () => 1)\n"
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "card", []skills.FileChange{{Path: "index.ts", Content: &src}}, false, "New"); err != nil {
+		t.Fatal(err)
+	}
+	e.review.Store(true)
+	res, err := e.svc.ApplyDraft(ctx, builtin, "Agent", "card", "")
+	if err != nil || !res.Review || res.Applied {
+		t.Fatal("the owner asked to review every change", res, err)
+	}
+	if err := e.svc.DiscardProposal(ctx, res.Apply); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "card", []skills.FileChange{{Path: "index.ts", Content: &src}}, false, "New"); err != nil {
+		t.Fatal(err)
+	}
+	e.review.Store(false)
+	res, err = e.svc.ApplyDraft(ctx, builtin, "Agent", "card", "")
+	if err != nil || !res.Applied || res.Review {
+		t.Fatal("a new skill within the agent's rights is applied", res, err)
+	}
+	sk, err := e.svc.Get(ctx, "card")
+	if err != nil || sk.Functions[0].Status != skills.StatusApproved || len(n.self) != 1 {
+		t.Fatal(sk, err, n.self)
+	}
+
+	edit(t, e, builtin, `needs: ["net", "devices"] }
+export const promos = fn({ why: "Promos", needs: ["net"]`, `needs: ["net", "devices", "devices.shell"] }
+export const promos = fn({ why: "Promos", needs: ["net", "devices.shell"]`)
+	if res, _ := e.svc.ApplyDraft(ctx, builtin, "Agent", "shop", ""); !res.Review || res.Applied {
+		t.Fatal("a need the agent does not hold goes to the owner", res)
+	}
+}

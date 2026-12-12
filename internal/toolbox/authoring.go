@@ -144,7 +144,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_apply", Scope: draftScope, Mutates: true,
-			Description: "Put your draft on main. When check and tests pass and it asks for no more (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns, it applies at once and stays approved; the owner is told and can revert. Otherwise the owner gets a review card and the draft waits.",
+			Description: "Put your draft on main, a new skill too. When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits.",
 			Schema:      obj(map[string]prop{"slug": slugProp(), "note": str("Why, for the owner", 500)}, "slug"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -229,7 +229,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true, Group: GroupSkill,
-			Description: "Run a function of your draft of a skill (main when you have no draft) for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Your draft runs only with the needs and hosts the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
+			Description: "Run a function of your draft of a skill (main when you have no draft) for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
 			Schema: obj(map[string]prop{
 				"slug":     slugProp(),
 				"function": str("Function name", 64),

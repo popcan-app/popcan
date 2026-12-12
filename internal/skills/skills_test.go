@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ type env struct {
 	devices *fake.Devices
 	widgets *widgets.Service
 	data    *agentdata.Store
+	review  *atomic.Bool
 }
 
 func newEnv(t *testing.T) env {
@@ -39,16 +41,20 @@ func newEnv(t *testing.T) env {
 	w := widgets.New(st.Q, clock)
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
+	review := &atomic.Bool{}
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{
 		Devices: d, WebContent: fake.WebContent{}, Data: data, Widgets: w,
-		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		ReviewDrafts: func(context.Context) bool { return review.Load() },
 	}, clock)
-	return env{svc: svc, devices: d, widgets: w, data: data}
+	return env{svc: svc, devices: d, widgets: w, data: data, review: review}
 }
 
 var (
 	owner = skills.Caller{Kind: "owner"}
 	agent = skills.Caller{Kind: "mcp", ID: "tok_1"}
+	// builtin holds every scope but the device shell, like the built-in agent the owner let control devices.
+	builtin = skills.Caller{Kind: "agent", ID: "builtin", Allow: func(need string) bool { return need != "devices.shell" && need != "sandbox" }}
 )
 
 func TestSeedAndTests(t *testing.T) {

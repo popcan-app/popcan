@@ -100,6 +100,29 @@ type Caller struct {
 
 func (c Caller) owner() bool { return c.Kind == "owner" }
 
+// covers says whether the caller holds every need and host of the code itself, so running or applying it gives the caller nothing new.
+func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
+	if c.owner() {
+		return true
+	}
+	if c.Allow == nil || len(meta.Hosts) > 0 && !c.Allow("net") {
+		return false
+	}
+	for _, f := range fns {
+		for _, n := range f.Needs {
+			if !c.Allow(n) {
+				return false
+			}
+		}
+	}
+	for _, n := range meta.Needs {
+		if !c.Allow(n) {
+			return false
+		}
+	}
+	return true
+}
+
 type Deps struct {
 	Devices    agenttools.Devices
 	WebContent agenttools.WebContent
@@ -114,6 +137,8 @@ type Deps struct {
 	Traffic    *traffic.Ring
 	Traces     Traces
 	ScreenText func(ctx context.Context) bool
+	// ReviewDrafts makes every draft an agent applies wait for the owner, even one within the agent's own rights.
+	ReviewDrafts func(ctx context.Context) bool
 }
 
 type Service struct {
@@ -702,8 +727,8 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 }
 
 // draftGrant runs the caller's draft of a skill (main when there is none). An agent's draft
-// runs only with what the owner already approved for that function on main: no more needs,
-// hosts or mutates than main has.
+// runs with its own needs and hosts when the agent holds all of them itself; otherwise only
+// with what the owner already approved for that function on main.
 func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (Grant, scripthost.Files, error) {
 	files, tree, draft, err := s.Working(c, slug)
 	if err != nil {
@@ -723,7 +748,7 @@ func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (
 	}
 	fn := fns[i]
 	g := Grant{Function: Function{FnSpec: fn}, Skill: Skill{Slug: slug, TreeHash: tree, Meta: meta}, Needs: fn.Needs, Hosts: meta.Hosts}
-	if c.owner() {
+	if c.covers(meta, []scripthost.FnSpec{fn}) {
 		return g, files, nil
 	}
 	approved, err := s.Authorize(ctx, c, slug, name)

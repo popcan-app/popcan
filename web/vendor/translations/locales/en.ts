@@ -261,6 +261,7 @@ const messages: Messages = {
   "agentp.setting.agent.httpAllow": "Allowed hosts",
   "agentp.setting.agent.httpDeny": "Blocked hosts",
   "agentp.setting.agent.httpFetch": "Fetch web pages",
+  "agentp.setting.agent.reviewDrafts": "Review the agent's skill changes before they apply",
   "agentp.setting.mcp.enabled": "MCP endpoint",
   "agentp.setting.sandbox.enabled": "Run code in a sandbox",
   "agentp.settingHint.agent.consent": "Needed before anything leaves this server",

@@ -261,7 +261,7 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 		return ApplyResult{}, err
 	}
 	note = truncate(strings.TrimSpace(note), 500)
-	if len(reasons) > 0 {
+	if len(reasons) > 0 && (s.reviewDrafts(ctx) || !c.covers(meta, fns)) {
 		res.Review, res.Reasons = true, reasons
 		res.Apply, err = s.propose(ctx, d, label, note, reasons)
 		return res, err
@@ -299,6 +299,10 @@ func (s *Service) failedTape(ctx context.Context, slug string) *Tape {
 		return nil
 	}
 	return t
+}
+
+func (s *Service) reviewDrafts(ctx context.Context) bool {
+	return s.deps.ReviewDrafts != nil && s.deps.ReviewDrafts(ctx)
 }
 
 func (s *Service) widens(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) ([]string, error) {
@@ -375,6 +379,9 @@ func sameJSON(a, b json.RawMessage) bool {
 func (s *Service) selfApply(ctx context.Context, d DraftRef, files scripthost.Files, meta Meta, fns []scripthost.FnSpec, label, note string) (string, error) {
 	s.mu.Lock()
 	sk, err := s.Get(ctx, d.Slug)
+	if errors.Is(err, ErrNotFound) && d.Base == "" {
+		err = nil
+	}
 	if err != nil || sk.TreeHash != d.Base {
 		s.mu.Unlock()
 		return "", ErrStale
