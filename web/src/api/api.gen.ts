@@ -455,13 +455,23 @@ export type ChatItem = {
 
 export type ChatToolCall = {
   args?: unknown
+  /** The output was longer and was cut */
+  cut?: boolean
+  /** How many images the tool returned; they are not part of the view */
+  images?: number
   name: string
+  /** The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text */
+  output?: string
   status: "ok" | "error" | "running"
   summary?: string
 }
 
 export type ChatView = {
   chat: Chat
+  /** The device the chat works with: its picked device, else the device of its latest tool call that named one */
+  device?: string
+  /** The display of that device the chat's latest call on it used, 0 by default */
+  display: number
   items: ChatItem[]
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]

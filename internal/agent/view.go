@@ -16,6 +16,7 @@ const (
 	maxItemText    = 20000
 	maxArgsBytes   = 2000
 	maxSummaryText = 160
+	maxOutputBytes = 8 << 10
 )
 
 type ChatToolCall struct {
@@ -23,6 +24,9 @@ type ChatToolCall struct {
 	Status  string          `json:"status" enum:"ok,error,running"`
 	Summary string          `json:"summary,omitempty"`
 	Args    json.RawMessage `json:"args,omitempty"`
+	Output  string          `json:"output,omitempty" doc:"The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text"`
+	Cut     bool            `json:"cut,omitempty" doc:"The output was longer and was cut"`
+	Images  int             `json:"images,omitempty" doc:"How many images the tool returned; they are not part of the view"`
 }
 
 type ChatItem struct {
@@ -37,6 +41,63 @@ type ChatView struct {
 	Chat    Chat              `json:"chat"`
 	Items   []ChatItem        `json:"items"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
+	Device  string            `json:"device,omitempty" doc:"The device the chat works with: its picked device, else the device of its latest tool call that named one"`
+	Display int               `json:"display" doc:"The display of that device the chat's latest call on it used, 0 by default"`
+}
+
+func toolOutput(b Block) (string, bool, int) {
+	var parts []string
+	images := 0
+	for _, c := range b.Content {
+		switch c.Type {
+		case BlockText:
+			parts = append(parts, c.Text)
+		case BlockImage:
+			images++
+		}
+	}
+	out := textcap.Clean(strings.Join(parts, "\n"), maxOutputBytes+1)
+	if len(out) <= maxOutputBytes {
+		return out, false, images
+	}
+	out = out[:maxOutputBytes]
+	for !utf8.ValidString(out) {
+		out = out[:len(out)-1]
+	}
+	return out, true, images
+}
+
+func deviceRef(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.' {
+			return false
+		}
+	}
+	return true
+}
+
+type deviceArgs struct {
+	Device  any `json:"device"`
+	Display any `json:"display"`
+}
+
+func callTarget(in json.RawMessage) (string, int, bool) {
+	var a deviceArgs
+	if json.Unmarshal(in, &a) != nil {
+		return "", 0, false
+	}
+	dev, ok := a.Device.(string)
+	if !ok || !deviceRef(dev) {
+		return "", 0, false
+	}
+	disp := 0
+	if f, ok := a.Display.(float64); ok && f >= 0 && f <= 64 && f == float64(int(f)) {
+		disp = int(f)
+	}
+	return dev, disp, true
 }
 
 func summarize(b Block) string {
@@ -79,6 +140,7 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 	}
 	items := []ChatItem{}
 	tools := map[string]int{}
+	device, display := chat.Device, 0
 	for _, r := range rows {
 		var blocks []Block
 		if json.Unmarshal([]byte(r.Content), &blocks) != nil {
@@ -95,11 +157,15 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:
 				tools[b.ID] = len(items)
+				if dev, disp, ok := callTarget(b.Input); ok && (chat.Device == "" || dev == chat.Device) {
+					device, display = dev, disp
+				}
 				items = append(items, ChatItem{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ChatToolCall{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
 			case b.Type == BlockToolResult:
 				if at, ok := tools[b.ToolUseID]; ok {
 					t := items[at].Tool
 					t.Status, t.Summary = "ok", summarize(b)
+					t.Output, t.Cut, t.Images = toolOutput(b)
 					if b.IsError {
 						t.Status = "error"
 					}
@@ -114,13 +180,25 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
-	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}}
+	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}, Device: device, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p
 		}
 	}
 	return v, nil
+}
+
+func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
+	for _, it := range v.Items {
+		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0) {
+			continue
+		}
+		if t, ok := s.d.Box.Find(it.Tool.Name); ok && can(t.Scope) {
+			continue
+		}
+		it.Tool.Output, it.Tool.Cut, it.Tool.Images = "", false, 0
+	}
 }
 
 func (s *Service) Contribute(_ context.Context, st *shell.Status) {

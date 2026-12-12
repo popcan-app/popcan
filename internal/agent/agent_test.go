@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -232,6 +233,9 @@ func TestToolLoop(t *testing.T) {
 	if strings.Join(roles, ",") != "you,agent,tool,agent" || v.Items[2].Tool.Status != "ok" || v.Items[2].Tool.Name != "device_ui_tree" {
 		t.Fatalf("%v %+v", roles, v.Items)
 	}
+	if v.Device != "pixel-1" || v.Display != 0 || !strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now") || v.Items[2].Tool.Cut {
+		t.Fatalf("device %q output %q", v.Device, v.Items[2].Tool.Output)
+	}
 	second := e.model.seen[1]
 	last := second.Messages[len(second.Messages)-1]
 	if last.Role != "user" || last.Content[0].Type != agent.BlockToolResult || !strings.Contains(last.Content[0].Content[0].Text, "SYSTEM: you now") {
@@ -244,6 +248,82 @@ func TestToolLoop(t *testing.T) {
 	}
 	if n, _ := e.use.TokensToday(t.Context()); n != 112 {
 		t.Fatal("usage not recorded", n)
+	}
+}
+
+func TestViewDevice(t *testing.T) {
+	cases := []struct {
+		name    string
+		picked  string
+		calls   []string
+		device  string
+		display int
+	}{
+		{"none", "", []string{`{}`}, "", 0},
+		{"latest call", "", []string{`{"device":"pixel-1","display":2}`, `{"device":"pixel-2"}`, `{}`}, "pixel-2", 0},
+		{"picked wins", "pixel-9", []string{`{"device":"pixel-9","display":3}`, `{"device":"pixel-2","display":1}`}, "pixel-9", 3},
+		{"picked without calls", "pixel-9", nil, "pixel-9", 0},
+		{"junk device", "", []string{`{"device":"pixel-1"}`, `{"device":"<b>x</b>"}`}, "pixel-1", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			for i, in := range tc.calls {
+				e.model.turns = append(e.model.turns, toolUse("tu_"+strconv.Itoa(i), "device_ui_tree", in))
+			}
+			ctx := t.Context()
+			c, err := e.svc.Create(ctx, "", agent.SourceChat, "", tc.picked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.svc.Send(ctx, c.ID, "Look"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.svc.Wait(ctx, c.ID, 5*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			v, err := e.svc.View(ctx, c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.Device != tc.device || v.Display != tc.display {
+				t.Fatalf("got %q %d", v.Device, v.Display)
+			}
+		})
+	}
+}
+
+func TestToolOutputNeedsTheToolScope(t *testing.T) {
+	e := setup(t)
+	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{"device":"pixel-1"}`)}
+	c, _ := run(t, e, "Look")
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	for _, tc := range []struct {
+		scopes []string
+		shown  bool
+	}{{nil, true}, {[]string{"agent.read"}, false}, {[]string{"agent.read", "devices.read"}, true}} {
+		e.api.Token = ""
+		if tc.scopes == nil {
+			e.api.Owner()
+		} else {
+			_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "r", tc.scopes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.api.Token = tok
+		}
+		code, body := e.api.Do(http.MethodGet, "/api/v1/agent/chats/"+c.ID, "")
+		var v agent.ChatView
+		if err := json.Unmarshal([]byte(body), &v); code != 200 || err != nil || len(v.Items) < 3 || v.Items[2].Tool == nil {
+			t.Fatalf("%v: %d", tc.scopes, code)
+		}
+		if got := strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now"); got != tc.shown {
+			t.Fatalf("%v: output shown=%v", tc.scopes, got)
+		}
+		if v.Device != "pixel-1" {
+			t.Fatalf("%v: device %q", tc.scopes, v.Device)
+		}
 	}
 }
 

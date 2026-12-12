@@ -122,8 +122,11 @@ func Register(s *api.Server, svc *Service) {
 			if err != nil {
 				return nil, errHTTP(err)
 			}
-			if p, ok := api.PrincipalFrom(ctx); ok && !p.Can("inbox.read") {
-				v.Pending = v.Pending[:0]
+			if p, ok := api.PrincipalFrom(ctx); ok {
+				if !p.Can("inbox.read") {
+					v.Pending = v.Pending[:0]
+				}
+				svc.HideOutputs(&v, p.Can)
 			}
 			return &viewOut{Body: v}, nil
 		})

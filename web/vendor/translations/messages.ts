@@ -269,6 +269,9 @@ export type MessageKey =
   | "agentp.problem.other"
   | "agentp.provider.anthropic"
   | "agentp.risky.hint"
+  | "agentp.screen.hint"
+  | "agentp.screen.open"
+  | "agentp.screen.title"
   | "agentp.secretSet"
   | "agentp.setting.agent.consent"
   | "agentp.setting.agent.dailyTokenBudget"
@@ -294,6 +297,8 @@ export type MessageKey =
   | "agentp.subtitle"
   | "agentp.title"
   | "agentp.tokensToday"
+  | "agentp.tool.cut"
+  | "agentp.tool.images"
   | "agentp.view"
   | "app.error"
   | "app.external.mail.description"
@@ -5169,7 +5174,9 @@ export interface MessageArgs {
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
+  "agentp.screen.open": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
+  "agentp.tool.images": { count: number }
   "apps.action.updateFailed": { code: string | number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }

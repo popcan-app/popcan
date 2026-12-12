@@ -1757,7 +1757,20 @@
         "additionalProperties": false,
         "properties": {
           "args": {},
+          "cut": {
+            "description": "The output was longer and was cut",
+            "type": "boolean"
+          },
+          "images": {
+            "description": "How many images the tool returned; they are not part of the view",
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
+            "type": "string"
+          },
+          "output": {
+            "description": "The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text",
             "type": "string"
           },
           "status": {
@@ -1784,6 +1797,15 @@
           "chat": {
             "$ref": "#/components/schemas/Chat"
           },
+          "device": {
+            "description": "The device the chat works with: its picked device, else the device of its latest tool call that named one",
+            "type": "string"
+          },
+          "display": {
+            "description": "The display of that device the chat's latest call on it used, 0 by default",
+            "format": "int64",
+            "type": "integer"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ChatItem"
@@ -1801,7 +1823,8 @@
         "required": [
           "chat",
           "items",
-          "pending"
+          "pending",
+          "display"
         ],
         "type": "object"
       },

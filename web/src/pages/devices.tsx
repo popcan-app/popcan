@@ -105,6 +105,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { DeviceBrowser } from "./device-browser"
 import { DeviceLogs } from "./device-logs"
+import { ScreenFrame } from "./screen-frame"
 import { allDevices, isRemote, pickDevice } from "./nodes-model"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -163,8 +164,7 @@ function Screen({ stream, label, keys }: { stream: DeviceStream; label: string; 
         stream.send(input)
       }}
     >
-      {stream.mode === "video" ? <canvas ref={stream.canvas} className="size-full object-contain" /> : null}
-      {stream.frame ? <img src={stream.frame} alt="" draggable={false} className="size-full object-contain" /> : null}
+      <ScreenFrame stream={stream} />
     </div>
   )
 }

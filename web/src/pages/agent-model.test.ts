@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { AgentStatus, ModelConnection } from "../api/api.gen"
+import type { AgentStatus, ChatToolCall, Device, ModelConnection } from "../api/api.gen"
 import {
   agentsToAdd,
   askOf,
@@ -16,7 +16,11 @@ import {
   ruleCount,
   settingMap,
   toMessages,
+  toolOutput,
+  chatScreen,
 } from "./agent-model"
+
+const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
 
 const base: AgentStatus = {
   enabled: true,
@@ -100,11 +104,36 @@ test("chat items become thread messages", () => {
       { id: "3.0", role: "agent", text: "done", at: 3 },
     ],
     (at) => `t${at}`,
+    notes,
   )
   expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent"])
   expect(m[1]?.tool?.name).toBe("devices_list")
+  expect(m[1]?.tool?.result).toBeUndefined()
   expect(m[2]?.text).toBe("")
   expect(m[3]?.time).toBe("t3")
+})
+
+const call = (tool: Partial<ChatToolCall>): ChatToolCall => ({ name: "x", status: "ok", ...tool })
+
+test("tool output goes to the result, or to the error of a failed call, with notes for cuts and images", () => {
+  const cases: [ChatToolCall, ReturnType<typeof toolOutput>][] = [
+    [call({}), {}],
+    [call({ output: '{"a":1}' }), { result: '{"a":1}' }],
+    [call({ output: "denied", status: "error" }), { error: "denied" }],
+    [call({ output: "abc", cut: true }), { result: "abc\n[cut]" }],
+    [call({ images: 2 }), { result: "[2 images]" }],
+    [call({ output: "shot", images: 1, cut: true }), { result: "shot\n[cut]\n[1 images]" }],
+    [call({ output: "<b>x</b>" }), { result: "<b>x</b>" }],
+  ]
+  for (const [tool, want] of cases) expect(toolOutput(tool, notes)).toEqual(want)
+})
+
+test("the chat screen is a device of this server's list", () => {
+  const d = { id: "d1", name: "Pixel" } as Device
+  expect(chatScreen("d1", [d])).toBe(d)
+  expect(chatScreen("d2", [d])).toBeUndefined()
+  expect(chatScreen(undefined, [d])).toBeUndefined()
+  expect(chatScreen("", [d])).toBeUndefined()
 })
 
 test("settings map and budget input", () => {
