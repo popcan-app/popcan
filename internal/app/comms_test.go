@@ -61,9 +61,9 @@ func TestBridgeCollectsCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	b := &bridge{a: a, watched: map[string]bool{}}
-	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"})
-	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k2", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Lunch at 12?"})
+	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
+	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}, true)
+	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k2", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Lunch at 12?"}, true)
 	l, err := a.Surfaces.Codes.List(ctx, codes.Access{Allowed: true})
 	if err != nil || len(l.Items) != 1 || l.Items[0].Code != "381 204" || l.Items[0].App != "com.example.bank" || l.Items[0].Device != "Phone" {
 		t.Fatalf("codes %+v %v", l, err)

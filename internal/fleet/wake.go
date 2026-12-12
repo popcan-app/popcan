@@ -70,18 +70,35 @@ func nextSlot(t time.Time, every time.Duration, off int64) time.Time {
 	return time.Unix((k+1)*sec+off, 0)
 }
 
+// schedule picks a device's next wake: the first slot of its interval, offset by a hash of its
+// id, at least half an interval after it was last up, so devices that went to sleep together
+// do not wake together.
 func (w *wakeState) schedule(id string, every time.Duration, now time.Time) time.Time {
+	off := wakeOffset(id, every)
 	if u, ok := w.up[id]; ok {
-		if u.Add(every).After(now) {
-			return u.Add(every)
+		if t := nextSlot(u.Add(every/2), every, off); t.After(now) {
+			return t
 		}
 		return now
 	}
-	return nextSlot(now, every, wakeOffset(id, every))
+	return nextSlot(now, every, off)
+}
+
+// Asleep reports whether a device is stopped and meant to stay so, from the last known state
+// without asking the provider.
+func (m *Manager) Asleep(ctx context.Context, id string) bool {
+	r, err := m.row(ctx, id)
+	if err != nil {
+		return false
+	}
+	m.mu.Lock()
+	d, ok := m.cache[id]
+	m.mu.Unlock()
+	return r.State != desiredRunning && (!ok || d.State != devices.Running)
 }
 
 // Hold keeps the wake scheduler away from a device until the returned func is called,
-// for work that stops and starts it on purpose (snapshots, restores).
+// for work that stops and starts it on purpose (snapshots, restores, image updates).
 func (m *Manager) Hold(id string) func() {
 	w := m.wake
 	w.mu.Lock()

@@ -112,6 +112,32 @@ func (q *Queries) InboxDoneBySender(ctx context.Context, arg InboxDoneBySenderPa
 	return err
 }
 
+const inboxDoneNotificationSame = `-- name: InboxDoneNotificationSame :one
+SELECT id FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at != 0 AND title = ? AND body = ?
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type InboxDoneNotificationSameParams struct {
+	DeviceID string
+	Ref      string
+	Title    string
+	Body     string
+}
+
+func (q *Queries) InboxDoneNotificationSame(ctx context.Context, arg InboxDoneNotificationSameParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, inboxDoneNotificationSame,
+		arg.DeviceID,
+		arg.Ref,
+		arg.Title,
+		arg.Body,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const inboxExpire = `-- name: InboxExpire :execrows
 UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND status = 'pending'
 `

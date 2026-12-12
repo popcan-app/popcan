@@ -38,6 +38,8 @@ func apiErr(err error) error {
 		return huma.Error503ServiceUnavailable("the device did not answer")
 	case errors.Is(err, ErrGone):
 		return huma.Error410Gone("the notification is no longer on the device")
+	case errors.Is(err, ErrNoAction):
+		return huma.Error409Conflict("the notification no longer offers this action")
 	}
 	return api.Err(err)
 }

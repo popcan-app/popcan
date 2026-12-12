@@ -57,7 +57,7 @@ import { useShellStatus } from "../shell/status"
 import { chatPath } from "./agent-model"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
-import { dayLabel, metaOf, settingsPath } from "./inbox-model"
+import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
 import { skillPath } from "./skills-model"
 import { taskPath } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
@@ -151,7 +151,15 @@ function Detail({
     setBusy(true)
     setError(undefined)
     p.then(onChanged)
-      .catch((e: unknown) => setError(e instanceof Error && e.message ? e.message : t("inbox.error")))
+      .catch((e: unknown) => {
+        const failure = deviceFailure(item.kind, e)
+        if (failure) {
+          onChanged()
+          if (failure === "noAction") setError(t("inbox.action.unavailable", { device: item.device || "…" }))
+          return
+        }
+        setError(e instanceof Error && e.message ? e.message : t("inbox.error"))
+      })
       .finally(() => setBusy(false))
   }
   const meta = metaOf(item, now)

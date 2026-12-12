@@ -1210,6 +1210,7 @@ const messages: Messages = {
   "hostingp.promo": "Promo code",
   "hostingp.refresh": "Refresh",
   "inbox.action.sent": "“{action}” sent to {device}.",
+  "inbox.action.unavailable": "The app on {device} no longer offers this on the notification.",
   "inbox.answered.verb": "chose",
   "inbox.answered.who": "You",
   "inbox.approval.allowAlways": "Allow always",

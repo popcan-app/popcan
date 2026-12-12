@@ -1225,6 +1225,7 @@ export type MessageKey =
   | "hostingp.promo"
   | "hostingp.refresh"
   | "inbox.action.sent"
+  | "inbox.action.unavailable"
   | "inbox.answered.verb"
   | "inbox.answered.who"
   | "inbox.approval.allowAlways"
@@ -5367,6 +5368,7 @@ export interface MessageArgs {
   "hostingp.plan.perYear": { price: string | number }
   "hostingp.plan.size": { size: number }
   "inbox.action.sent": { action: string | number; device: string | number }
+  "inbox.action.unavailable": { device: string | number }
   "inbox.calendar.event.deviceAsleep": { device: string | number }
   "inbox.calendar.status": { calendars: number; events: number }
   "inbox.calls.composer.from": { number: string | number }

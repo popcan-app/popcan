@@ -98,6 +98,12 @@ WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
+-- name: InboxDoneNotificationSame :one
+SELECT id FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at != 0 AND title = ? AND body = ?
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: InboxUpdateNotification :exec
 UPDATE inbox_items
 SET title = sqlc.arg(title), body = sqlc.arg(body), actions = sqlc.arg(actions), thread = sqlc.arg(thread), color = sqlc.arg(color),

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -72,6 +73,69 @@ func TestNotificationsRecent(t *testing.T) {
 		if tl.Name == "notifications_recent" {
 			t.Fatal("listed without an inbox")
 		}
+	}
+}
+
+func TestNotificationsRecentWithholdsCodes(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	in := inbox.New(st.Q, time.Now, store.NopLogger())
+	for _, n := range []inbox.Notification{
+		{DeviceID: "d1", App: "net.example.bank", Key: "code", Title: "Bank", Body: "Your verification code is 482913"},
+		{DeviceID: "d1", App: "net.example.shop", Key: "link", Title: "Shop", Body: "Sign in: https://shop.example.com/login?token=abc"},
+		{DeviceID: "d1", App: "net.example.chat", Key: "chat", Title: "Ann", Body: "Lunch at noon?"},
+	} {
+		if _, err := in.Notify(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader := toolbox.Caller{Kind: "token", ID: "tok_r", Can: scopes("inbox.read")}
+	for _, tc := range []struct {
+		name     string
+		caller   toolbox.Caller
+		codes    bool
+		withheld int
+	}{
+		{"agent codes off", reader, false, 2},
+		{"agent codes on", reader, true, 0},
+		{"no code access wired", reader, false, 2},
+		{"the owner sees everything", owner, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := toolbox.Deps{Notifications: in}
+			if tc.name != "no code access wired" {
+				deps.CodeAccess = func(context.Context, toolbox.Caller) signals.Access {
+					return signals.Access{Notifications: tc.codes}
+				}
+			}
+			box, err := toolbox.Default(deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := call(t, box, tc.caller, "notifications_recent", `{}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			withheld := 0
+			for _, x := range got["notifications"].([]any) {
+				n := x.(map[string]any)
+				if n["withheld"] == true {
+					withheld++
+					if n["title"] != "" || n["body"] != nil || n["app"] == "" {
+						t.Fatalf("withheld item shows its text: %v", n)
+					}
+				} else if n["title"] == "" {
+					t.Fatalf("%v", n)
+				}
+			}
+			if withheld != tc.withheld {
+				t.Fatalf("withheld %d", withheld)
+			}
+		})
 	}
 }
 

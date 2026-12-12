@@ -655,6 +655,14 @@ func TestStaleNotifications(t *testing.T) {
 	if it, _ := s.Get(ctx, b); !it.Stale {
 		t.Fatal("a notification the device no longer has is not marked stale")
 	}
+	post("k2", "Bob")
+	fd.Err = ErrNoAction
+	if err := s.Act(ctx, b, "Read"); !errors.Is(err, ErrNoAction) {
+		t.Fatalf("device said no such action: %v", err)
+	}
+	if it, _ := s.Get(ctx, b); it.Stale {
+		t.Fatal("a missing action marked the notification stale")
+	}
 	fd.Err = errors.New("boom")
 	if err := s.Reply(ctx, a, "yes"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("other device errors: %v", err)
@@ -686,8 +694,15 @@ func TestSeenNotifications(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c.add(tc.advance)
-			if got := s.Seen(ctx, "dev1", "k1", tc.hash); got != tc.want {
+			got := s.Seen(ctx, "dev1", "k1", tc.hash)
+			if got != tc.want {
 				t.Fatalf("got %v", got)
+			}
+			if !got {
+				if s.Seen(ctx, "dev1", "k1", tc.hash) {
+					t.Fatal("seen before it was marked")
+				}
+				s.MarkSeen(ctx, "dev1", "k1", tc.hash)
 			}
 		})
 	}
@@ -698,6 +713,68 @@ func TestSeenNotifications(t *testing.T) {
 	}
 	if s.Seen(ctx, "dev2", "k1", []byte("x")) {
 		t.Fatal("another device shares the record")
+	}
+}
+
+func TestNotificationRef(t *testing.T) {
+	long := "0|net.example.chat|1|" + strings.Repeat("x", 300) + "|10071"
+	for _, tc := range []struct {
+		name   string
+		key    string
+		hashed bool
+	}{
+		{"empty", "", false},
+		{"plain key", "0|net.example.chat|1|null|10071", false},
+		{"longer than a ref", long, true},
+		{"runs of spaces", "0|net.example.chat|1|a  b|10071", true},
+		{"a tab", "0|net.example.chat|1|a\tb|10071", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := NotificationRef(tc.key)
+			if hashed := strings.HasPrefix(got, "sha256:"); hashed != tc.hashed || (!tc.hashed && got != tc.key) {
+				t.Fatalf("got %q", got)
+			}
+			if len(got) > maxRef || got != NotificationRef(tc.key) {
+				t.Fatalf("not a stable ref: %q", got)
+			}
+		})
+	}
+	if NotificationRef(long) == NotificationRef(long+"y") {
+		t.Fatal("two keys share a ref")
+	}
+}
+
+func TestStaleLongKeys(t *testing.T) {
+	ctx := context.Background()
+	for _, key := range []string{
+		"0|net.example.chat|1|" + strings.Repeat("tag ", 80) + "|10071",
+		"0|net.example.chat|1|a  b|10071",
+	} {
+		t.Run(key[:24], func(t *testing.T) {
+			s, _ := newSvc(t)
+			fd := &FakeDevices{}
+			s.SetDevices(fd)
+			id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", Key: key, Title: "Ann", Body: "hi", Reply: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stale := func() bool { it, _ := s.Get(ctx, id); return it.Stale }
+			s.Resynced(ctx, "dev1", []string{key})
+			if stale() {
+				t.Fatal("still on the device but stale")
+			}
+			s.Removed(ctx, "dev1", key)
+			if !stale() {
+				t.Fatal("removed but not stale")
+			}
+			s.Present(ctx, "dev1", key)
+			if stale() {
+				t.Fatal("present again but stale")
+			}
+			if err := s.Reply(ctx, id, "yes"); err != nil || len(fd.Replies) != 1 || fd.Replies[0] != "dev1/"+NotificationRef(key) {
+				t.Fatalf("reply %v %v", err, fd.Replies)
+			}
+		})
 	}
 }
 

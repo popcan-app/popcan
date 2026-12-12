@@ -16,10 +16,14 @@ import (
 	"github.com/popcan-app/popcan/internal/signals"
 )
 
-var errNoAction = errors.New("app: the notification has no such action")
+var (
+	errKeyGone  = errors.New("app: the notification is not on the device")
+	errNoAction = errors.New("app: the notification has no such action")
+)
 
 const (
 	resyncEvery   = 5 * time.Minute
+	resyncFresh   = 10 * time.Minute
 	replyStart    = 3 * time.Minute
 	replyKeyWait  = 45 * time.Second
 	replyKeyPoll  = 2 * time.Second
@@ -28,12 +32,13 @@ const (
 
 type bridge struct {
 	a       *App
+	now     func() time.Time
 	mu      sync.Mutex
 	watched map[string]bool
 }
 
 func (a *App) wireBridge(ctx context.Context) {
-	b := &bridge{a: a, watched: map[string]bool{}}
+	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
@@ -82,7 +87,7 @@ func (b *bridge) event(ctx context.Context, d fleet.Device, ev deviceapi.Event) 
 		if err != nil || n.Ongoing {
 			return
 		}
-		b.post(ctx, d, n)
+		b.post(ctx, d, n, true)
 	case removedReason:
 		if key, err := deviceapi.DecodeNotificationRemoved(ev.Data); err == nil {
 			b.a.Surfaces.Inbox.Removed(ctx, d.ID, key)
@@ -108,9 +113,13 @@ func (b *bridge) resync(ctx context.Context, d fleet.Device) {
 			continue
 		}
 		keys = append(keys, n.Key)
-		b.post(ctx, d, n)
+		b.post(ctx, d, n, b.fresh(n))
 	}
 	b.a.Surfaces.Inbox.Resynced(ctx, d.ID, keys)
+}
+
+func (b *bridge) fresh(n deviceapi.Notification) bool {
+	return n.PostTime == 0 || b.now().Sub(time.UnixMilli(n.PostTime)) < resyncFresh
 }
 
 func (b *bridge) release(id string) {
@@ -125,20 +134,32 @@ func notificationHash(n deviceapi.Notification, body string) []byte {
 	for _, m := range n.Messages {
 		h.Write([]byte("\x00" + m.Sender + "\x00" + m.Text))
 	}
+	for _, a := range n.Actions {
+		h.Write([]byte("\x01" + a.Title))
+		if len(a.Inputs) > 0 {
+			h.Write([]byte("\x02"))
+		}
+	}
 	return h.Sum(nil)
 }
 
-func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notification) {
+// post hands a notification to the Inbox, codes and signals. fresh is false for one a resync
+// found that was posted long ago: it still reaches the Inbox, but not codes and signals,
+// which would take an old code or link for a new one.
+func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notification, fresh bool) {
 	body := n.BigText
 	if body == "" {
 		body = n.Text
 	}
-	if b.a.Surfaces.Inbox.Seen(ctx, d.ID, n.Key, notificationHash(n, body)) {
-		b.a.Surfaces.Inbox.Present(ctx, d.ID, n.Key)
+	ib := b.a.Surfaces.Inbox
+	hash := notificationHash(n, body)
+	if ib.Seen(ctx, d.ID, n.Key, hash) {
+		ib.Present(ctx, d.ID, n.Key)
 		return
 	}
 	b.a.Fleet.Noted(d.ID)
 	if !b.a.Notify.AppNotifications(ctx) {
+		ib.MarkSeen(ctx, d.ID, n.Key, hash)
 		return
 	}
 	in := inbox.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
@@ -152,7 +173,13 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 		}
 		in.Actions = append(in.Actions, a.Title)
 	}
-	_, _ = b.a.Surfaces.Inbox.Notify(ctx, in)
+	if _, err := ib.Notify(ctx, in); err != nil && !errors.Is(err, inbox.ErrInvalid) {
+		return
+	}
+	ib.MarkSeen(ctx, d.ID, n.Key, hash)
+	if !fresh {
+		return
+	}
 	if b.a.Surfaces.Codes != nil {
 		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
@@ -166,6 +193,7 @@ type notifyFleet interface {
 	StartReady(ctx context.Context, id string, wait time.Duration) error
 	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
 	Touch(id string)
+	Asleep(ctx context.Context, id string) bool
 }
 
 type notifyActions struct {
@@ -178,12 +206,12 @@ type notifyActions struct {
 func running(d fleet.Device) bool { return d.State == devices.Running && d.Connected && d.Ready }
 
 func (n notifyActions) Asleep(ctx context.Context, deviceID string) bool {
-	d, err := n.m.Get(ctx, deviceID)
-	return err == nil && d.State != devices.Running && d.Desired != "running"
+	return n.m.Asleep(ctx, deviceID)
 }
 
 // live runs f on a device, starting it first when it is stopped. A notification that is not
-// on a device it just started gets keyWait to show up, since apps post again after a boot.
+// on a device it just started gets keyWait to show up, since apps post again after a boot;
+// one that is there without the action answers ErrNoAction at once.
 func (n notifyActions) live(ctx context.Context, deviceID string, f func(*deviceapi.Client) error) error {
 	d, err := n.m.Get(ctx, deviceID)
 	if err != nil {
@@ -200,11 +228,13 @@ func (n notifyActions) live(ctx context.Context, deviceID string, f func(*device
 	deadline := time.Now().Add(n.keyWait)
 	for {
 		err := n.m.Do(ctx, deviceID, f)
-		if !errors.Is(err, errNoAction) || !started || time.Now().After(deadline) {
-			if errors.Is(err, errNoAction) {
-				return inbox.ErrGone
-			}
+		switch {
+		case errors.Is(err, errNoAction):
+			return inbox.ErrNoAction
+		case !errors.Is(err, errKeyGone):
 			return err
+		case !started || time.Now().After(deadline):
+			return inbox.ErrGone
 		}
 		select {
 		case <-ctx.Done():
@@ -214,27 +244,35 @@ func (n notifyActions) live(ctx context.Context, deviceID string, f func(*device
 	}
 }
 
-func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, key string, pick func(deviceapi.NotificationAction) bool) (deviceapi.NotificationAction, error) {
+func lookup(ctx context.Context, c *deviceapi.Client, ref string) (deviceapi.Notification, error) {
 	list, err := c.Notifications(ctx)
 	if err != nil {
-		return deviceapi.NotificationAction{}, err
+		return deviceapi.Notification{}, err
 	}
 	for _, x := range list {
-		if x.Key != key {
-			continue
-		}
-		for _, a := range x.Actions {
-			if pick(a) {
-				return a, nil
-			}
+		if ref != "" && inbox.NotificationRef(x.Key) == ref {
+			return x, nil
 		}
 	}
-	return deviceapi.NotificationAction{}, errNoAction
+	return deviceapi.Notification{}, errKeyGone
 }
 
-func (n notifyActions) Reply(ctx context.Context, deviceID, key, text string) error {
+func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, ref string, pick func(deviceapi.NotificationAction) bool) (string, deviceapi.NotificationAction, error) {
+	x, err := lookup(ctx, c, ref)
+	if err != nil {
+		return "", deviceapi.NotificationAction{}, err
+	}
+	for _, a := range x.Actions {
+		if pick(a) {
+			return x.Key, a, nil
+		}
+	}
+	return "", deviceapi.NotificationAction{}, errNoAction
+}
+
+func (n notifyActions) Reply(ctx context.Context, deviceID, ref, text string) error {
 	return n.live(ctx, deviceID, func(c *deviceapi.Client) error {
-		a, err := n.find(ctx, c, key, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
+		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
 		if err != nil {
 			return err
 		}
@@ -242,9 +280,9 @@ func (n notifyActions) Reply(ctx context.Context, deviceID, key, text string) er
 	})
 }
 
-func (n notifyActions) Act(ctx context.Context, deviceID, key, action string) error {
+func (n notifyActions) Act(ctx context.Context, deviceID, ref, action string) error {
 	return n.live(ctx, deviceID, func(c *deviceapi.Client) error {
-		a, err := n.find(ctx, c, key, func(a deviceapi.NotificationAction) bool { return a.Title == action })
+		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return a.Title == action })
 		if err != nil {
 			return err
 		}
@@ -252,12 +290,14 @@ func (n notifyActions) Act(ctx context.Context, deviceID, key, action string) er
 	})
 }
 
-func (n notifyActions) Open(ctx context.Context, deviceID, key, pkg string) error {
+func (n notifyActions) Open(ctx context.Context, deviceID, ref, pkg string) error {
 	o := n
 	o.keyWait = 0
 	return o.live(ctx, deviceID, func(c *deviceapi.Client) error {
-		if key != "" && c.OpenNotification(ctx, key) == nil {
-			return nil
+		if ref != "" {
+			if x, err := lookup(ctx, c, ref); err == nil && c.OpenNotification(ctx, x.Key) == nil {
+				return nil
+			}
 		}
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: pkg, NewTask: true})
 		return err

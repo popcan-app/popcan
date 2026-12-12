@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,7 @@ var (
 	ErrFull        = errors.New("inbox: too many open requests")
 	ErrUnavailable = errors.New("inbox: device actions are not connected")
 	ErrGone        = errors.New("inbox: the notification is no longer on the device")
+	ErrNoAction    = errors.New("inbox: the notification no longer offers this action")
 )
 
 type Kind string
@@ -136,12 +138,13 @@ type CallbackFunc func(ctx context.Context, r Resolution) error
 
 func (f CallbackFunc) Resolved(ctx context.Context, r Resolution) error { return f(ctx, r) }
 
-// Devices runs notification actions on devices. Reply, Act and Open start a stopped
-// device first; they answer ErrGone when the notification is no longer on it.
+// Devices runs notification actions on devices. ref is the item's NotificationRef of the
+// device's key. Reply, Act and Open start a stopped device first; they answer ErrGone when
+// the notification is no longer on it and ErrNoAction when it no longer offers the action.
 type Devices interface {
-	Reply(ctx context.Context, deviceID, key, text string) error
-	Act(ctx context.Context, deviceID, key, action string) error
-	Open(ctx context.Context, deviceID, key, pkg string) error
+	Reply(ctx context.Context, deviceID, ref, text string) error
+	Act(ctx context.Context, deviceID, ref, action string) error
+	Open(ctx context.Context, deviceID, ref, pkg string) error
 	Asleep(ctx context.Context, deviceID string) bool
 }
 
@@ -418,7 +421,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if n.Reply {
 		reply = 1
 	}
-	device, deviceID, ref := textcap.Line(n.Device, maxTitle), textcap.Line(n.DeviceID, maxRef), textcap.Line(n.Key, maxRef)
+	device, deviceID, ref := textcap.Line(n.Device, maxTitle), textcap.Line(n.DeviceID, maxRef), NotificationRef(n.Key)
 	color := textcap.Line(n.Color, 20)
 	if ref != "" {
 		prev, err := s.q.InboxOpenNotification(ctx, db.InboxOpenNotificationParams{DeviceID: deviceID, Ref: ref})
@@ -434,6 +437,13 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 				Title: title, Body: body, Actions: actions, Thread: jsonOf(merged), Color: color, Reply: reply, Device: device,
 				Reopen: reopen, Now: s.now().Unix(), ID: prev.ID,
 			})
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		done, err := s.q.InboxDoneNotificationSame(ctx, db.InboxDoneNotificationSameParams{DeviceID: deviceID, Ref: ref, Title: title, Body: body})
+		if err == nil {
+			return done, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return "", err
@@ -872,28 +882,48 @@ func (s *Service) deviceErr(ctx context.Context, id string, err error) error {
 	case errors.Is(err, ErrGone):
 		_ = s.q.InboxSetStale(ctx, db.InboxSetStaleParams{StaleAt: s.now().Unix(), ID: id})
 		return ErrGone
+	case errors.Is(err, ErrNoAction):
+		return ErrNoAction
 	}
 	return ErrUnavailable
 }
 
+// NotificationRef is how the Inbox keeps a device's notification key: the key itself when it
+// is short single-line text, a hash of it otherwise, so every match against the device's key
+// goes through the same form.
+func NotificationRef(key string) string {
+	if key == "" {
+		return ""
+	}
+	if len(key) <= maxRef && textcap.Line(key, maxRef) == key {
+		return key
+	}
+	sum := sha256.Sum256([]byte(key))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // Seen reports whether a device already showed this notification with the same content
-// (hash), and records it otherwise. Records live 7 days past the last time they were seen.
+// (hash). Records live 7 days past the last time they were seen; MarkSeen writes one.
 func (s *Service) Seen(ctx context.Context, deviceID, key string, hash []byte) bool {
 	now := s.now()
 	r, err := s.q.NotificationSeen(ctx, db.NotificationSeenParams{DeviceID: deviceID, Key: key})
-	if err == nil && bytes.Equal(r.Hash, hash) {
-		if now.Sub(time.Unix(r.SeenAt, 0)) >= seenRefresh {
-			_ = s.q.NotificationSeenPut(ctx, db.NotificationSeenPutParams{DeviceID: deviceID, Key: key, Hash: hash, SeenAt: now.Unix()})
-		}
-		return true
+	if err != nil || !bytes.Equal(r.Hash, hash) {
+		return false
 	}
-	_ = s.q.NotificationSeenPut(ctx, db.NotificationSeenPutParams{DeviceID: deviceID, Key: key, Hash: hash, SeenAt: now.Unix()})
-	return false
+	if now.Sub(time.Unix(r.SeenAt, 0)) >= seenRefresh {
+		s.MarkSeen(ctx, deviceID, key, hash)
+	}
+	return true
+}
+
+// MarkSeen records a notification's content once it has been handled.
+func (s *Service) MarkSeen(ctx context.Context, deviceID, key string, hash []byte) {
+	_ = s.q.NotificationSeenPut(ctx, db.NotificationSeenPutParams{DeviceID: deviceID, Key: key, Hash: hash, SeenAt: s.now().Unix()})
 }
 
 // Present clears the stale mark of a device's notification that showed again.
 func (s *Service) Present(ctx context.Context, deviceID, key string) {
-	_ = s.q.InboxNotificationPresent(ctx, db.InboxNotificationPresentParams{DeviceID: deviceID, Ref: key})
+	_ = s.q.InboxNotificationPresent(ctx, db.InboxNotificationPresentParams{DeviceID: deviceID, Ref: NotificationRef(key)})
 }
 
 // Removed marks a device's notification as no longer on the device; the item stays.
@@ -901,7 +931,7 @@ func (s *Service) Removed(ctx context.Context, deviceID, key string) {
 	if deviceID == "" || key == "" {
 		return
 	}
-	_, _ = s.q.InboxNotificationGone(ctx, db.InboxNotificationGoneParams{Now: s.now().Unix(), DeviceID: deviceID, Ref: key})
+	_, _ = s.q.InboxNotificationGone(ctx, db.InboxNotificationGoneParams{Now: s.now().Unix(), DeviceID: deviceID, Ref: NotificationRef(key)})
 }
 
 // Resynced marks every open notification of a device that is not among keys, the device's
@@ -914,9 +944,13 @@ func (s *Service) Resynced(ctx context.Context, deviceID string, keys []string) 
 	if err != nil {
 		return
 	}
+	on := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		on[NotificationRef(k)] = true
+	}
 	now := s.now().Unix()
 	for _, r := range rows {
-		if !slices.Contains(keys, r.Ref) {
+		if !on[r.Ref] {
 			_ = s.q.InboxSetStale(ctx, db.InboxSetStaleParams{StaleAt: now, ID: r.ID})
 		}
 	}
@@ -940,6 +974,7 @@ type RecentNotification struct {
 	Thread   []InboxMessage `json:"thread,omitempty"`
 	At       int64          `json:"at"`
 	Stale    bool           `json:"stale,omitempty"`
+	Withheld bool           `json:"withheld,omitempty"`
 }
 
 // RecentNotifications lists the newest app notifications in the Inbox, done ones included,

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 func TestNextSlot(t *testing.T) {
@@ -120,8 +122,93 @@ func TestWakeForPush(t *testing.T) {
 
 	m.WakeForPush(ctx, count)
 	next = m.WakeStatus(d.ID).Next
-	if gap := next.Sub(c.now()); gap != 15*time.Minute {
+	if gap := next.Sub(c.now()); gap <= 7*time.Minute+30*time.Second || gap > 22*time.Minute+30*time.Second {
 		t.Fatalf("next wake %v after the device was last up", gap)
+	}
+	if (next.Unix()-wakeOffset(d.ID, 15*time.Minute))%int64(15*60) != 0 {
+		t.Fatal("next wake is off the device's slot")
+	}
+}
+
+func TestWakeScheduleAfterUp(t *testing.T) {
+	every := 30 * time.Minute
+	up := time.Unix(1_700_000_000, 0)
+	for _, tc := range []struct {
+		name string
+		id   string
+		now  time.Time
+	}{
+		{"right after the stop", "dfirstdevice", up},
+		{"another device stopped together", "dseconddevice", up},
+		{"a third", "dthirddevice", up},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWakeState()
+			w.up[tc.id] = up
+			got := w.schedule(tc.id, every, tc.now)
+			if gap := got.Sub(up); gap <= every/2 || gap > every+every/2 {
+				t.Fatalf("gap %v", gap)
+			}
+			if (got.Unix()-wakeOffset(tc.id, every))%int64(every/time.Second) != 0 {
+				t.Fatal("not on the device's slot")
+			}
+		})
+	}
+	w := newWakeState()
+	w.up["dlate"] = up
+	if now := up.Add(3 * every); !w.schedule("dlate", every, now).Equal(now) {
+		t.Fatal("an overdue wake must be now")
+	}
+}
+
+type hookedProvider struct {
+	*fake.Provider
+	before func()
+}
+
+func (h hookedProvider) UpdateImage(ctx context.Context, id, ref string) (devices.ImageChange, error) {
+	if h.before != nil {
+		h.before()
+	}
+	return h.Provider.UpdateImage(ctx, id, ref)
+}
+
+func TestWakeDuringImageUpdate(t *testing.T) {
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &testClock{t: time.Unix(1_700_000_000, 0)}
+	p := fake.New(c.now)
+	h := &hookedProvider{Provider: p}
+	m := New(Options{Provider: h, Queries: st.Q, Now: c.now})
+	t.Cleanup(func() {
+		_ = m.Close()
+		_ = p.Close()
+		_ = st.Close()
+	})
+	ctx := context.Background()
+	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15)}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = m.List(ctx)
+	m.WakeForPush(ctx, nil)
+	c.add(16 * time.Minute)
+	woke := false
+	h.before = func() {
+		m.WakeForPush(ctx, nil)
+		woke = m.WakeStatus(d.ID).Active
+	}
+	p.PublishImage(fake.DefaultImage, "sha256:fake0009", true)
+	if _, err := m.UpdateImage(ctx, d.ID, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if woke {
+		t.Fatal("woke a device in the middle of its image update")
 	}
 }
 

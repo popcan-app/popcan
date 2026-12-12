@@ -35,6 +35,7 @@ func (m *Manager) UpdateImage(ctx context.Context, id string, health time.Durati
 		return ImageUpdate{}, devices.ErrState
 	}
 	defer m.updating.Delete(id)
+	defer m.Hold(id)()
 	d, err := m.Get(ctx, id)
 	if err != nil {
 		return ImageUpdate{}, err
