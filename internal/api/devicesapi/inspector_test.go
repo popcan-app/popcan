@@ -100,7 +100,7 @@ func TestPrefs(t *testing.T) {
 		})
 	}
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	want := Prefs{Mode: fleet.ModeOnDemand, IdleMinutes: 15, KeyboardMode: "passthrough", Camera: "front", CameraMode: "none"}
+	want := Prefs{Mode: fleet.ModeOnDemand, IdleMinutes: 15, KeyboardMode: "passthrough", Camera: "front", CameraMode: "none", GrantPermissions: "default"}
 	if p != want {
 		t.Fatalf("stored %+v", p)
 	}

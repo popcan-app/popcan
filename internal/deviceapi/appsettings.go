@@ -10,20 +10,23 @@ const (
 	FeatureAppEnabled     = "appEnabled"
 	FeatureAppSizes       = "appSizes"
 	FeatureAppAccess      = "appAccess"
+	PermissionDefault     = "default"
 	maxDomains            = 64
 )
 
 var (
-	PermissionGroups = []string{"contacts", "phone", "sms", "calendar", "camera", "mic", "location", "files", "notifications", "nearby"}
+	PermissionGroups = []string{"contacts", "phone", "sms", "calendar", "camera", "mic", "location", "files", "notifications", "nearby", "activity", "sensors"}
 	PermissionLevels = []string{"allow", "use", "ask", "deny"}
 	BatteryModes     = []string{"unrestricted", "optimized", "restricted"}
+	Origins          = []string{"popcan", "owner", "app"}
 )
 
 type PermissionLevel struct {
-	Group  string   `json:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby"`
+	Group  string   `json:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
 	Level  string   `json:"level" enum:"allow,use,ask,deny"`
 	Levels []string `json:"levels"`
 	Fixed  bool     `json:"fixed,omitempty"`
+	Origin string   `json:"origin,omitempty" enum:"popcan,owner,app" doc:"Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy"`
 }
 
 type AppPermissions struct {
@@ -49,6 +52,13 @@ type AppAccess struct {
 	VerifiedDomains         []string `json:"verifiedDomains"`
 	OverlayRequested        bool     `json:"overlayRequested"`
 	InstallUnknownRequested bool     `json:"installUnknownRequested"`
+	ExactAlarm              *bool    `json:"exactAlarm,omitempty" doc:"Absent on images without the permission policy"`
+	ExactAlarmRequested     bool     `json:"exactAlarmRequested,omitempty"`
+	Hibernation             *bool    `json:"hibernation,omitempty" doc:"Whether Android may take the app's permissions away and pause it when unused"`
+	FullScreen              *bool    `json:"fullScreen,omitempty"`
+	FullScreenRequested     bool     `json:"fullScreenRequested,omitempty"`
+	AllFiles                *bool    `json:"allFiles,omitempty"`
+	AllFilesRequested       bool     `json:"allFilesRequested,omitempty"`
 }
 
 type AppAccessSet struct {
@@ -57,6 +67,10 @@ type AppAccessSet struct {
 	Overlay        *bool  `json:"overlay,omitempty"`
 	InstallUnknown *bool  `json:"installUnknown,omitempty"`
 	OpenLinks      *bool  `json:"openLinks,omitempty"`
+	ExactAlarm     *bool  `json:"exactAlarm,omitempty"`
+	Hibernation    *bool  `json:"hibernation,omitempty"`
+	FullScreen     *bool  `json:"fullScreen,omitempty"`
+	AllFiles       *bool  `json:"allFiles,omitempty"`
 }
 
 func CleanPermissions(p AppPermissions, pkg string) (AppPermissions, error) {
@@ -76,7 +90,11 @@ func CleanPermissions(p AppPermissions, pkg string) (AppPermissions, error) {
 				levels = append(levels, l)
 			}
 		}
-		out.Permissions = append(out.Permissions, PermissionLevel{Group: e.Group, Level: e.Level, Levels: levels, Fixed: e.Fixed})
+		origin := ""
+		if slices.Contains(Origins, e.Origin) {
+			origin = e.Origin
+		}
+		out.Permissions = append(out.Permissions, PermissionLevel{Group: e.Group, Level: e.Level, Levels: levels, Fixed: e.Fixed, Origin: origin})
 	}
 	for _, g := range PermissionGroups {
 		if !seen[g] && slices.Contains(p.NotRequested, g) {
@@ -128,7 +146,7 @@ func (c *Client) AppPermissions(ctx context.Context, pkg string) (AppPermissions
 }
 
 func (c *Client) SetAppPermission(ctx context.Context, pkg, group, level string) (AppPermissions, error) {
-	if !ValidPackage(pkg) || !slices.Contains(PermissionGroups, group) || !slices.Contains(PermissionLevels, level) {
+	if !ValidPackage(pkg) || !slices.Contains(PermissionGroups, group) || !slices.Contains(PermissionLevels, level) && level != PermissionDefault {
 		return AppPermissions{}, ErrInvalid
 	}
 	var out AppPermissions
@@ -185,7 +203,10 @@ func (c *Client) SetAppAccess(ctx context.Context, pkg string, s AppAccessSet) (
 	if s.Battery != "" {
 		p["battery"] = s.Battery
 	}
-	for k, v := range map[string]*bool{"backgroundData": s.BackgroundData, "overlay": s.Overlay, "installUnknown": s.InstallUnknown, "openLinks": s.OpenLinks} {
+	for k, v := range map[string]*bool{
+		"backgroundData": s.BackgroundData, "overlay": s.Overlay, "installUnknown": s.InstallUnknown, "openLinks": s.OpenLinks,
+		"exactAlarm": s.ExactAlarm, "hibernation": s.Hibernation, "fullScreen": s.FullScreen, "allFiles": s.AllFiles,
+	} {
 		if v != nil {
 			p[k] = *v
 		}

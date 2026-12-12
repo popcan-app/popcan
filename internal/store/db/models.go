@@ -98,6 +98,14 @@ type AppImageScan struct {
 	FullAt   int64
 }
 
+type AppPermissionChoice struct {
+	DeviceID string
+	Package  string
+	Grp      string
+	Level    string
+	At       int64
+}
+
 type AppPolicy struct {
 	Device        string
 	Package       string
@@ -329,13 +337,14 @@ type DeviceNet struct {
 }
 
 type DevicePref struct {
-	DeviceID     string
-	Mode         string
-	IdleMinutes  int64
-	KeyboardMode string
-	Camera       string
-	CameraMode   string
-	UpdatedAt    int64
+	DeviceID         string
+	Mode             string
+	IdleMinutes      int64
+	KeyboardMode     string
+	Camera           string
+	CameraMode       string
+	UpdatedAt        int64
+	GrantPermissions string
 }
 
 type DnsDaily struct {

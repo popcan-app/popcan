@@ -41,6 +41,10 @@ func (s *Server) appSettings() {
 		Overlay        *bool  `json:"overlay"`
 		InstallUnknown *bool  `json:"installUnknown"`
 		OpenLinks      *bool  `json:"openLinks"`
+		ExactAlarm     *bool  `json:"exactAlarm"`
+		Hibernation    *bool  `json:"hibernation"`
+		FullScreen     *bool  `json:"fullScreen"`
+		AllFiles       *bool  `json:"allFiles"`
 	}
 	guard := func(feature string, f func(ref) (any, error)) Handler {
 		return func(c *Call) (any, error) {
@@ -74,11 +78,21 @@ func (s *Server) appSettings() {
 			return nil, notFound()
 		case cur.Permissions[i].Fixed:
 			return nil, rejected
-		case !slices.Contains(cur.Permissions[i].Levels, p.Level):
+		case p.Level == deviceapi.PermissionDefault && !slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy):
+			return nil, bad()
+		case p.Level != deviceapi.PermissionDefault && !slices.Contains(cur.Permissions[i].Levels, p.Level):
 			return nil, bad()
 		}
 		cur.Permissions = slices.Clone(cur.Permissions)
-		cur.Permissions[i].Level = p.Level
+		policy := slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy)
+		if p.Level == deviceapi.PermissionDefault {
+			cur.Permissions[i].Origin = "popcan"
+		} else {
+			cur.Permissions[i].Level = p.Level
+			if policy {
+				cur.Permissions[i].Origin = "owner"
+			}
+		}
 		if s.st.Permissions == nil {
 			s.st.Permissions = map[string]deviceapi.AppPermissions{}
 		}
@@ -145,10 +159,52 @@ func (s *Server) appSettings() {
 		set(&a.Overlay, p.Overlay)
 		set(&a.InstallUnknown, p.InstallUnknown)
 		set(&a.OpenLinks, p.OpenLinks)
+		if p.ExactAlarm != nil || p.Hibernation != nil || p.FullScreen != nil || p.AllFiles != nil {
+			if !slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
+				return nil, bad()
+			}
+			if p.ExactAlarm != nil && !a.ExactAlarmRequested || p.FullScreen != nil && !a.FullScreenRequested || p.AllFiles != nil && !a.AllFilesRequested {
+				return nil, rejected
+			}
+			for _, x := range []struct {
+				dst **bool
+				v   *bool
+			}{{&a.ExactAlarm, p.ExactAlarm}, {&a.Hibernation, p.Hibernation}, {&a.FullScreen, p.FullScreen}, {&a.AllFiles, p.AllFiles}} {
+				if x.v != nil {
+					v := *x.v
+					*x.dst = &v
+				}
+			}
+		}
 		if s.st.Access == nil {
 			s.st.Access = map[string]deviceapi.AppAccess{}
 		}
 		s.st.Access[p.Package] = a
 		return a, nil
 	})
+	s.handlers["permissions.policy.get"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		if s.st.Policy == nil {
+			return deviceapi.PermissionPolicy{Mode: deviceapi.PolicyAll, Special: slices.Clone(deviceapi.PermissionSpecials), Exclude: []string{}, Apps: map[string]map[string]string{}}, nil
+		}
+		return *s.st.Policy, nil
+	}
+	s.handlers["permissions.policy.set"] = func(c *Call) (any, error) {
+		var p deviceapi.PermissionPolicy
+		if err := decode(c, &p); err != nil || !p.Valid() {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		s.st.Policy = &p
+		s.st.PolicySets++
+		return p, nil
+	}
 }

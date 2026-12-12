@@ -7,8 +7,10 @@ import {
   SettingsRow,
   SpendBreakdown,
   Switch,
+  Tag,
   type SpendItem,
 } from "@popcan/ui"
+import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 import {
   devicesAppsAccess,
@@ -33,6 +35,13 @@ import {
 import type { Entry } from "../lib/apps"
 import { bytes } from "../lib/format"
 import { useQuery } from "../lib/use-query"
+
+const SPECIAL_ROWS = [
+  { key: "exactAlarm", requested: "exactAlarmRequested" },
+  { key: "hibernation", requested: undefined },
+  { key: "fullScreen", requested: "fullScreenRequested" },
+  { key: "allFiles", requested: "allFilesRequested" },
+] as const
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : t("app.error")
@@ -121,7 +130,7 @@ export function PermissionsGroup({ entry }: { entry: Entry }) {
   )
   const [error, setError] = useState<string>()
   const set = (group: Group, level: string) => {
-    if (!isLevel(level)) return
+    if (!isLevel(level) && level !== "default") return
     setError(undefined)
     devicesAppsPermissionsSet({ id: entry.device, package: entry.pkg, group }, { level })
       .then(perms.reload)
@@ -143,7 +152,28 @@ export function PermissionsGroup({ entry }: { entry: Entry }) {
       {used.map((e) => {
         const label = t(`apps.permission.${e.group}`)
         return (
-          <SettingsRow key={e.group} label={label}>
+          <SettingsRow
+            key={e.group}
+            label={label}
+            description={
+              e.origin ? (
+                <Tag size="sm" tone={e.origin === "popcan" ? "primary" : "neutral"}>
+                  {t(`apps.permissions.origin.${e.origin}`)}
+                </Tag>
+              ) : undefined
+            }
+          >
+            {e.origin === "owner" && !e.fixed ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t("apps.permissions.resetLabel", { permission: label })}
+                title={t("apps.permissions.reset")}
+                onClick={() => set(e.group, "default")}
+              >
+                <RotateCcw aria-hidden />
+              </Button>
+            ) : null}
             <LevelSelect
               {...kitProps.levelSelect}
               label={label}
@@ -223,6 +253,21 @@ export function SpecialAccessGroup({ entry }: { entry: Entry }) {
           onCheckedChange={(installUnknown) => set({ installUnknown })}
         />
       </SettingsRow>
+      {SPECIAL_ROWS.map(({ key, requested }) => {
+        const value = a?.[key]
+        if (value === undefined) return null
+        const label = t(`apps.special.${key}`)
+        return (
+          <SettingsRow key={key} label={label}>
+            <Switch
+              aria-label={label}
+              checked={value}
+              disabled={!a || (requested !== undefined && !a[requested] && !value)}
+              onCheckedChange={(on) => set({ [key]: on })}
+            />
+          </SettingsRow>
+        )
+      })}
       <SettingsRow
         label={t("apps.special.links.label")}
         description={domains.length > 0 ? domains.join(", ") : t("apps.special.links.none")}

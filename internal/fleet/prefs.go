@@ -24,6 +24,7 @@ type Prefs struct {
 	KeyboardMode string `json:"keyboardMode" enum:"device,passthrough"`
 	Camera       string `json:"camera" enum:"back,front,both"`
 	CameraMode   string `json:"cameraMode" enum:"test-card,none,file,live"`
+	Grants       string `json:"grantPermissions" enum:"default,all,off" doc:"Whether Popcan grants this device's apps their permissions: as the server's setting, always or never"`
 }
 
 type PrefsPatch struct {
@@ -32,10 +33,11 @@ type PrefsPatch struct {
 	KeyboardMode *string
 	Camera       *string
 	CameraMode   *string
+	Grants       *string
 }
 
 func DefaultPrefs() Prefs {
-	return Prefs{Mode: ModeAlwaysOn, IdleMinutes: 30, KeyboardMode: "device", Camera: "back", CameraMode: "test-card"}
+	return Prefs{Mode: ModeAlwaysOn, IdleMinutes: 30, KeyboardMode: "device", Camera: "back", CameraMode: "test-card", Grants: "default"}
 }
 
 func (p Prefs) Valid() bool {
@@ -51,6 +53,11 @@ func (p Prefs) Valid() bool {
 	}
 	switch p.CameraMode {
 	case "test-card", "none", "file", "live":
+	default:
+		return false
+	}
+	switch p.Grants {
+	case "default", "all", "off":
 	default:
 		return false
 	}
@@ -73,11 +80,14 @@ func (p Prefs) apply(x PrefsPatch) Prefs {
 	if x.CameraMode != nil {
 		p.CameraMode = *x.CameraMode
 	}
+	if x.Grants != nil {
+		p.Grants = *x.Grants
+	}
 	return p
 }
 
 func prefsOf(r db.DevicePref) Prefs {
-	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode}
+	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode, Grants: r.GrantPermissions}
 }
 
 func (m *Manager) Prefs(ctx context.Context, id string) (Prefs, error) {
@@ -105,7 +115,7 @@ func (m *Manager) SetPrefs(ctx context.Context, id string, x PrefsPatch) (Prefs,
 	}
 	err = m.q.UpsertDevicePrefs(ctx, db.UpsertDevicePrefsParams{
 		DeviceID: id, Mode: string(p.Mode), IdleMinutes: int64(p.IdleMinutes), KeyboardMode: p.KeyboardMode,
-		Camera: p.Camera, CameraMode: p.CameraMode, UpdatedAt: m.now().Unix(),
+		Camera: p.Camera, CameraMode: p.CameraMode, GrantPermissions: p.Grants, UpdatedAt: m.now().Unix(),
 	})
 	if err != nil {
 		return Prefs{}, err

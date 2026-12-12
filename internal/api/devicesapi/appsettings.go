@@ -4,13 +4,15 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type PermissionPath struct {
 	PackagePath
-	Group string `path:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby"`
+	Group string `path:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
 }
 
 func (h *Handler) registerAppSettings(s *api.Server) {
@@ -32,10 +34,13 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 		func(ctx context.Context, in *struct {
 			PermissionPath
 			Body struct {
-				Level string `json:"level" enum:"allow,use,ask,deny"`
+				Level string `json:"level" enum:"allow,use,ask,deny,default" doc:"default drops the owner's choice and lets the permission policy decide; images without the policy reject it"`
 			}
 		},
 		) (*struct{ Body deviceapi.AppPermissions }, error) {
+			if in.Body.Level == deviceapi.PermissionDefault && !h.feature(ctx, in.ID, deviceapi.FeaturePermissionPolicy) {
+				return nil, huma.Error501NotImplemented("the device image has no permission policy")
+			}
 			var out deviceapi.AppPermissions
 			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
@@ -44,6 +49,11 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			})
 			if err != nil {
 				return nil, err
+			}
+			if h.perms != nil {
+				if err := h.perms.Choose(ctx, in.ID, in.Package, in.Group, in.Body.Level); err != nil {
+					h.log.Warn("permission choice", "device", in.ID, "err", err)
+				}
 			}
 			return &struct{ Body deviceapi.AppPermissions }{Body: out}, nil
 		})

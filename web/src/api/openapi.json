@@ -3326,6 +3326,12 @@
       "DeviceAppAccess": {
         "additionalProperties": false,
         "properties": {
+          "allFiles": {
+            "type": "boolean"
+          },
+          "allFilesRequested": {
+            "type": "boolean"
+          },
           "backgroundData": {
             "type": "boolean"
           },
@@ -3336,6 +3342,23 @@
               "restricted"
             ],
             "type": "string"
+          },
+          "exactAlarm": {
+            "description": "Absent on images without the permission policy",
+            "type": "boolean"
+          },
+          "exactAlarmRequested": {
+            "type": "boolean"
+          },
+          "fullScreen": {
+            "type": "boolean"
+          },
+          "fullScreenRequested": {
+            "type": "boolean"
+          },
+          "hibernation": {
+            "description": "Whether Android may take the app's permissions away and pause it when unused",
+            "type": "boolean"
           },
           "installUnknown": {
             "type": "boolean"
@@ -3378,6 +3401,9 @@
       "DeviceAppAccessSet": {
         "additionalProperties": false,
         "properties": {
+          "allFiles": {
+            "type": "boolean"
+          },
           "backgroundData": {
             "type": "boolean"
           },
@@ -3388,6 +3414,15 @@
               "restricted"
             ],
             "type": "string"
+          },
+          "exactAlarm": {
+            "type": "boolean"
+          },
+          "fullScreen": {
+            "type": "boolean"
+          },
+          "hibernation": {
+            "type": "boolean"
           },
           "installUnknown": {
             "type": "boolean"
@@ -4175,7 +4210,9 @@
               "location",
               "files",
               "notifications",
-              "nearby"
+              "nearby",
+              "activity",
+              "sensors"
             ],
             "type": "string"
           },
@@ -4193,6 +4230,15 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "origin": {
+            "description": "Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy",
+            "enum": [
+              "popcan",
+              "owner",
+              "app"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -4226,6 +4272,15 @@
             "description": "Whether this device's app notifications reach the Inbox",
             "type": "boolean"
           },
+          "grantPermissions": {
+            "description": "Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never",
+            "enum": [
+              "default",
+              "all",
+              "off"
+            ],
+            "type": "string"
+          },
           "idleMinutes": {
             "format": "int64",
             "type": "integer"
@@ -4252,7 +4307,8 @@
           "keyboardMode",
           "camera",
           "cameraMode",
-          "forwardNotifications"
+          "forwardNotifications",
+          "grantPermissions"
         ],
         "type": "object"
       },
@@ -4278,6 +4334,14 @@
           },
           "forwardNotifications": {
             "type": "boolean"
+          },
+          "grantPermissions": {
+            "enum": [
+              "default",
+              "all",
+              "off"
+            ],
+            "type": "string"
           },
           "idleMinutes": {
             "format": "int64",
@@ -4675,11 +4739,13 @@
         "additionalProperties": false,
         "properties": {
           "level": {
+            "description": "default drops the owner's choice and lets the permission policy decide; images without the policy reject it",
             "enum": [
               "allow",
               "use",
               "ask",
-              "deny"
+              "deny",
+              "default"
             ],
             "type": "string"
           }
@@ -21681,7 +21747,9 @@
                 "location",
                 "files",
                 "notifications",
-                "nearby"
+                "nearby",
+                "activity",
+                "sensors"
               ],
               "type": "string"
             }
@@ -24536,7 +24604,7 @@
             ]
           }
         ],
-        "summary": "Change the mode, idle timeout, keyboard, camera and notification settings of a device",
+        "summary": "Change the mode, idle timeout, keyboard, camera, notification and permission settings of a device",
         "tags": [
           "Devices"
         ]

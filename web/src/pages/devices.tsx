@@ -30,6 +30,7 @@ import {
   StageControls,
   StageOverlay,
   StatusDot,
+  SegmentedRow,
   SwitchRow,
   type CameraInputStatus,
   type DeviceControl,
@@ -297,6 +298,8 @@ function isCamera(v: string): v is DevicePrefs["camera"] {
   return v === "back" || v === "front" || v === "both"
 }
 
+const GRANTS = ["default", "all", "off"] as const
+
 function CameraInput({
   device,
   running,
@@ -562,6 +565,17 @@ function Inspector({
             checked={prefs?.forwardNotifications ?? false}
             disabled={!prefs}
             onCheckedChange={(forwardNotifications) => onPrefs({ forwardNotifications })}
+          />
+          <SegmentedRow
+            label={t("devices.inputs.grantPermissions.label")}
+            aria-label={t("devices.inputs.grantPermissions.label")}
+            value={prefs?.grantPermissions ?? "default"}
+            disabled={!prefs}
+            options={GRANTS.map((g) => ({ value: g, label: t(`devices.inputs.grantPermissions.${g}`) }))}
+            onValueChange={(v) => {
+              const grantPermissions = GRANTS.find((g) => g === v)
+              if (grantPermissions) onPrefs({ grantPermissions })
+            }}
           />
           <SwitchRow
             label={t("devices.inputs.location")}

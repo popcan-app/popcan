@@ -32,6 +32,7 @@ import {
   Search,
   Settings as SettingsGlyph,
   Shield,
+  Smartphone,
   Stethoscope,
   TriangleAlert,
   Wand,
@@ -58,6 +59,7 @@ import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
 import { Nodes } from "./settings-nodes"
+import { AppsOnDevices } from "./settings-apps"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 
 type CategoryId =
@@ -70,6 +72,7 @@ type CategoryId =
   | "notify"
   | "storage"
   | "privacy"
+  | "apps"
   | "integrations"
   | "link"
   | "danger"
@@ -158,6 +161,12 @@ function categories(): Category[] {
       label: t("settings.nav.privacy.label"),
       icon: <Eye />,
       keywords: t("settings.nav.privacy.keywords"),
+    },
+    {
+      id: "apps",
+      label: t("settings.nav.apps.label"),
+      icon: <Smartphone />,
+      keywords: t("settings.nav.apps.keywords"),
     },
     {
       id: "integrations",
@@ -564,6 +573,8 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
       return <Storage s={s} />
     case "privacy":
       return <Privacy s={s} guarded={guarded} />
+    case "apps":
+      return <AppsOnDevices s={s} />
     case "integrations":
       return <Integrations />
     case "danger":

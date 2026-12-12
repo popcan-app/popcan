@@ -133,3 +133,50 @@ func FuzzCleanAppSettings(f *testing.F) {
 		}
 	})
 }
+
+func TestPermissionPolicyAgainstFake(t *testing.T) {
+	c, srv := settingsClient(t)
+	ctx := t.Context()
+	if _, err := c.PermissionPolicyVersion(ctx); deviceapi.Code(err) != "unknown_method" {
+		t.Fatal("without feature", err)
+	}
+	if _, err := c.SetAppPermission(ctx, "com.example.notes", "camera", "default"); deviceapi.Code(err) != "bad_params" {
+		t.Fatal("default without feature", err)
+	}
+	srv.Update(func(st *deviceapitest.State) { st.Features = append(st.Features, deviceapi.FeaturePermissionPolicy) })
+	if v, err := c.PermissionPolicyVersion(ctx); err != nil || v != "" {
+		t.Fatal(v, err)
+	}
+	p := deviceapi.PermissionPolicy{Version: "v1", Mode: deviceapi.PolicyAll, Special: []string{"battery"}, Apps: map[string]map[string]string{"com.example.notes": {"camera": "deny"}}}
+	if v, err := c.SetPermissionPolicy(ctx, p); err != nil || v != "v1" || srv.State().Policy.Apps["com.example.notes"]["camera"] != "deny" {
+		t.Fatal(v, err)
+	}
+	if v, err := c.PermissionPolicyVersion(ctx); err != nil || v != "v1" {
+		t.Fatal(v, err)
+	}
+	if out, err := c.SetAppPermission(ctx, "com.example.notes", "camera", "default"); err != nil || out.Permissions[0].Origin != "popcan" {
+		t.Fatal(out, err)
+	}
+	for _, bad := range []deviceapi.PermissionPolicy{
+		{Version: "v", Mode: "some"},
+		{Version: strings.Repeat("v", 300), Mode: "all"},
+		{Version: "v", Mode: "all", Special: []string{"overlay"}},
+		{Version: "v", Mode: "all", Exclude: []string{"body"}},
+		{Version: "v", Mode: "all", Apps: map[string]map[string]string{"../x": {"camera": "deny"}}},
+		{Version: "v", Mode: "all", Apps: map[string]map[string]string{"com.example.a": {"camera": "default"}}},
+	} {
+		if _, err := c.SetPermissionPolicy(ctx, bad); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Fatal(bad.Mode, err)
+		}
+	}
+}
+
+func TestCleanPermissionsOrigin(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{{"popcan", "popcan"}, {"owner", "owner"}, {"app", "app"}, {"root", ""}, {"", ""}} {
+		p := deviceapi.AppPermissions{Package: "com.example.a", Permissions: []deviceapi.PermissionLevel{{Group: "sensors", Level: "allow", Levels: []string{"allow", "deny"}, Origin: tc.in}}}
+		out, err := deviceapi.CleanPermissions(p, "com.example.a")
+		if err != nil || len(out.Permissions) != 1 || out.Permissions[0].Origin != tc.want {
+			t.Fatal(tc, out, err)
+		}
+	}
+}

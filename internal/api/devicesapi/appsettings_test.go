@@ -1,7 +1,10 @@
 package devicesapi
 
 import (
+	"context"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -70,4 +73,76 @@ func TestAppSettingsScopes(t *testing.T) {
 			t.Fatalf("%s %s: %d", c.method, c.path, code)
 		}
 	}
+}
+
+type fakePermissions struct {
+	mu      sync.Mutex
+	choices []string
+	kicks   []string
+}
+
+func (f *fakePermissions) Choose(_ context.Context, device, pkg, group, level string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.choices = append(f.choices, pkg+"/"+group+"="+level)
+	return nil
+}
+
+func (f *fakePermissions) Kick(device string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.kicks = append(f.kicks, device)
+}
+
+func TestPermissionChoices(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		policy  bool
+		group   string
+		body    string
+		code    int
+		choices string
+	}{
+		{"deny recorded", true, "camera", `{"level":"deny"}`, http.StatusOK, "com.example.notes/camera=deny"},
+		{"default recorded", true, "camera", `{"level":"default"}`, http.StatusOK, "com.example.notes/camera=default"},
+		{"default without policy", false, "camera", `{"level":"default"}`, http.StatusNotImplemented, ""},
+		{"deny without policy", false, "camera", `{"level":"deny"}`, http.StatusOK, "com.example.notes/camera=deny"},
+		{"rejected by device", true, "notifications", `{"level":"use"}`, http.StatusBadRequest, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			perms := &fakePermissions{}
+			e := newEnvWith(t, Options{MaxStreams: 1, Permissions: perms})
+			features := []string{deviceapi.FeatureAppPermissions}
+			if tc.policy {
+				features = append(features, deviceapi.FeaturePermissionPolicy)
+			}
+			withFeatures(e, features...)
+			id := e.running()
+			e.connected(id)
+			var p deviceapi.AppPermissions
+			e.json(http.MethodPut, "/api/v1/devices/"+id+"/apps/com.example.notes/permissions/"+tc.group, tc.body, tc.code, &p)
+			if got := strings.Join(perms.choices, ","); got != tc.choices {
+				t.Fatalf("choices %q", got)
+			}
+			if tc.code == http.StatusOK && tc.policy && p.Permissions[0].Origin == "" {
+				t.Fatalf("no origin %+v", p)
+			}
+		})
+	}
+}
+
+func TestGrantPermissionsPref(t *testing.T) {
+	perms := &fakePermissions{}
+	e := newEnvWith(t, Options{MaxStreams: 1, Permissions: perms})
+	id := e.running()
+	var p Prefs
+	e.json(http.MethodGet, "/api/v1/devices/"+id+"/prefs", "", http.StatusOK, &p)
+	if p.GrantPermissions != "default" {
+		t.Fatalf("default %+v", p)
+	}
+	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"grantPermissions":"off"}`, http.StatusOK, &p)
+	if p.GrantPermissions != "off" || len(perms.kicks) != 1 || perms.kicks[0] != id {
+		t.Fatalf("after %+v %v", p, perms.kicks)
+	}
+	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"grantPermissions":"some"}`, http.StatusUnprocessableEntity, nil)
 }

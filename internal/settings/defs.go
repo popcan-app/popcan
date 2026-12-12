@@ -1,6 +1,13 @@
 package settings
 
-import "github.com/popcan-app/popcan/internal/exitspeed"
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/exitspeed"
+)
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
@@ -24,6 +31,9 @@ var Builtin = []Def{
 	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices"},
 	{Key: "devices.idleSleepMinutes", Kind: Int, Default: "30", Min: 0, Max: 1440, Group: "devices"},
 	{Key: "devices.cpuBudget", Kind: Int, Default: "0", Min: 0, Max: 1024, Group: "devices"},
+	{Key: "apps.grantAll", Kind: Bool, Default: "true", Group: "apps"},
+	{Key: "apps.grantSpecial", Kind: String, Default: "exactAlarm,noHibernation,battery", Group: "apps", Check: listOf(deviceapi.PermissionSpecials)},
+	{Key: "apps.grantExclude", Kind: String, Default: "", Group: "apps", Check: listOf(deviceapi.PermissionGroups)},
 	{Key: "devices.memoryBudgetMiB", Kind: Int, Default: "0", Min: 0, Max: 1 << 20, Group: "devices"},
 	{Key: "link.enabled", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.news", Kind: Bool, Default: "true", Group: "link"},
@@ -119,5 +129,16 @@ func speedTestURL(optional bool) func(string) error {
 		}
 		_, err := exitspeed.CheckURL(v)
 		return err
+	}
+}
+
+func listOf(allowed []string) func(string) error {
+	return func(v string) error {
+		for x := range strings.SplitSeq(v, ",") {
+			if x != "" && !slices.Contains(allowed, x) {
+				return errors.New("unknown item")
+			}
+		}
+		return nil
 	}
 }

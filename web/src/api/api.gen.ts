@@ -837,8 +837,17 @@ export type DeviceApp = {
 }
 
 export type DeviceAppAccess = {
+  allFiles?: boolean
+  allFilesRequested?: boolean
   backgroundData: boolean
   battery: "unrestricted" | "optimized" | "restricted"
+  /** Absent on images without the permission policy */
+  exactAlarm?: boolean
+  exactAlarmRequested?: boolean
+  fullScreen?: boolean
+  fullScreenRequested?: boolean
+  /** Whether Android may take the app's permissions away and pause it when unused */
+  hibernation?: boolean
   installUnknown: boolean
   installUnknownRequested: boolean
   openLinks: boolean
@@ -849,8 +858,12 @@ export type DeviceAppAccess = {
 }
 
 export type DeviceAppAccessSet = {
+  allFiles?: boolean
   backgroundData?: boolean
   battery?: "unrestricted" | "optimized" | "restricted"
+  exactAlarm?: boolean
+  fullScreen?: boolean
+  hibernation?: boolean
   installUnknown?: boolean
   openLinks?: boolean
   overlay?: boolean
@@ -1074,9 +1087,11 @@ export type DevicePackage = {
 
 export type DevicePermissionLevel = {
   fixed?: boolean
-  group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby"
+  group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors"
   level: "allow" | "use" | "ask" | "deny"
   levels: string[]
+  /** Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy */
+  origin?: "popcan" | "owner" | "app"
 }
 
 export type DevicePrefs = {
@@ -1084,6 +1099,8 @@ export type DevicePrefs = {
   cameraMode: "test-card" | "none" | "file" | "live"
   /** Whether this device's app notifications reach the Inbox */
   forwardNotifications: boolean
+  /** Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never */
+  grantPermissions: "default" | "all" | "off"
   idleMinutes: number
   keyboardMode: "device" | "passthrough"
   mode: "eco" | "always-on" | "on-demand"
@@ -1093,6 +1110,7 @@ export type DevicePrefsPatch = {
   camera?: "back" | "front" | "both"
   cameraMode?: "test-card" | "none" | "file" | "live"
   forwardNotifications?: boolean
+  grantPermissions?: "default" | "all" | "off"
   idleMinutes?: number
   keyboardMode?: "device" | "passthrough"
   mode?: "eco" | "always-on" | "on-demand"
@@ -1197,7 +1215,8 @@ export type DevicesAppsLaunchResponse = {
 }
 
 export type DevicesAppsPermissionsSetRequest = {
-  level: "allow" | "use" | "ask" | "deny"
+  /** default drops the owner's choice and lets the permission policy decide; images without the policy reject it */
+  level: "allow" | "use" | "ask" | "deny" | "default"
 }
 
 export type DevicesBrowserOpenRequest = {
@@ -4457,7 +4476,7 @@ export function devicesAppsPermissions(params: { id: string; package: string }, 
 }
 
 /** Change one permission group of an app */
-export function devicesAppsPermissionsSet(params: { id: string; package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
+export function devicesAppsPermissionsSet(params: { id: string; package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
   return request<DeviceAppPermissions>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, undefined, body, options)
 }
 
@@ -4626,7 +4645,7 @@ export function devicesPrefsGet(params: { id: string }, options?: RequestOptions
   return request<DevicePrefs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, undefined, options)
 }
 
-/** Change the mode, idle timeout, keyboard, camera and notification settings of a device */
+/** Change the mode, idle timeout, keyboard, camera, notification and permission settings of a device */
 export function devicesPrefsUpdate(params: { id: string }, body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
   return request<DevicePrefs>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, body, options)
 }
