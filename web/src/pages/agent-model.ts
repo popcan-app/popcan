@@ -1,5 +1,13 @@
 import type { BackendStatus, ChatMessage } from "@popcan/ui"
-import type { AgentStatus, ChatItem, ExternalAgent, ModelConnection, Setting } from "../api/api.gen"
+import type {
+  AgentStatus,
+  ChatItem,
+  ChatToolCall,
+  Device,
+  ExternalAgent,
+  ModelConnection,
+  Setting,
+} from "../api/api.gen"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -84,18 +92,47 @@ export function agentsToAdd(agents: readonly ExternalAgent[] | undefined): Exter
   return (agents ?? []).filter((a) => !a.connected)
 }
 
-export function toMessages(items: readonly ChatItem[], time: (at: number) => string): ChatMessage[] {
+export interface OutputNotes {
+  cut: string
+  images: (count: number) => string
+}
+
+export function toolOutput(tool: ChatToolCall, notes: OutputNotes): { result?: string; error?: string } {
+  const parts: string[] = []
+  if (tool.cut) parts.push(notes.cut)
+  if (tool.images) parts.push(notes.images(tool.images))
+  parts.push(tool.output ?? "")
+  const text = parts.filter(Boolean).join("\n")
+  if (!text) return {}
+  return tool.status === "error" ? { error: text } : { result: text }
+}
+
+export function toMessages(
+  items: readonly ChatItem[],
+  time: (at: number) => string,
+  notes: OutputNotes,
+): ChatMessage[] {
   return items.map((it) => {
     if (it.role === "tool" && it.tool) {
       return {
         id: it.id,
         role: "tool",
         time: time(it.at),
-        tool: { name: it.tool.name, status: it.tool.status, summary: it.tool.summary, args: it.tool.args },
+        tool: {
+          name: it.tool.name,
+          status: it.tool.status,
+          summary: it.tool.summary,
+          args: it.tool.args,
+          ...toolOutput(it.tool, notes),
+        },
       }
     }
     return { id: it.id, role: it.role === "you" ? "you" : "agent", text: it.text ?? "", time: time(it.at) }
   })
+}
+
+export function chatScreen(device: string | undefined, devices: readonly Device[]): Device | undefined {
+  return device ? devices.find((d) => d.id === device) : undefined
 }
 
 export function settingMap(list: readonly Setting[] | undefined): Map<string, Setting> {

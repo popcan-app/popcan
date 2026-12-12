@@ -52,10 +52,13 @@ import {
   tokensRevoke,
   type AgentStatus,
   type Chat,
+  type Device,
   type ModelConnection,
   type Setting,
 } from "../api/api.gen"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
+import { useDeviceStream } from "../lib/device-stream"
+import { streamFps } from "../lib/devices-model"
 import { clock, when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -68,6 +71,7 @@ import {
   chatPath,
   chatPick,
   chatRoute,
+  chatScreen,
   MCP_SCOPE,
   MCP_SCOPES,
   mcpTokenScopes,
@@ -77,6 +81,7 @@ import {
   toMessages,
 } from "./agent-model"
 import { PromptRules, RiskySteps } from "./agent-rules"
+import { ScreenFrame } from "./screen-frame"
 import { kitProps } from "../i18n/kit.gen"
 
 type AgentTab = "chats" | "conn" | "set"
@@ -113,21 +118,57 @@ function ProblemNote({
   )
 }
 
+function ChatScreen({ device, display }: { device: Device; display: number }) {
+  const live = device.state === "running" && device.connected
+  const stream = useDeviceStream(device.id, display, live, device.features.includes("screen"), streamFps("eco"))
+  const state = !live
+    ? device.state === "running"
+      ? t("devices.status.connecting")
+      : t(`devices.status.${device.state}`)
+    : stream.status === "unsupported"
+      ? t("devices.stage.unsupported")
+      : t("devices.status.connecting")
+  return (
+    <InspectorGroup title={t("agentp.screen.title")}>
+      <button
+        type="button"
+        aria-label={t("agentp.screen.open", { name: device.name })}
+        title={t("agentp.screen.hint")}
+        onClick={() => navigate(`/devices/${encodeURIComponent(device.id)}`)}
+        style={stream.size ? { aspectRatio: `${stream.size.width} / ${stream.size.height}` } : undefined}
+        className="relative flex aspect-[9/16] max-h-[60vh] w-full min-w-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-stage outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {live && stream.status === "live" ? (
+          <ScreenFrame stream={stream} />
+        ) : (
+          <span className="px-3 text-center text-xs text-muted-foreground">{state}</span>
+        )}
+      </button>
+      <p className="text-xs text-muted-foreground">{t("agentp.screen.hint")}</p>
+    </InspectorGroup>
+  )
+}
+
 function ChatInspector({
   chat,
   toolCalls,
   agent,
   device,
+  screen,
+  display,
   onStop,
 }: {
   chat: Chat
   toolCalls: number
   agent: string
   device: string
+  screen: Device | undefined
+  display: number
   onStop: () => void
 }) {
   return (
     <>
+      {screen && <ChatScreen key={`${screen.id}:${display}`} device={screen} display={display} />}
       <InspectorGroup title={t("agent.inspector.chat.title")}>
         <KeyValueList>
           {device && <KeyValueRow label={t("agentp.chat.device")} value={device} />}
@@ -243,6 +284,11 @@ function PickChip({
   )
 }
 
+const outputNotes = () => ({
+  cut: t("agentp.tool.cut"),
+  images: (count: number) => t("agentp.tool.images", { count }),
+})
+
 interface DeviceName {
   id: string
   name: string
@@ -308,7 +354,7 @@ function Chats({
           <ChatThread
             {...kitProps.chatThread}
             className="min-h-0 flex-1"
-            messages={view.data && id ? toMessages(view.data.items, clock) : []}
+            messages={view.data && id ? toMessages(view.data.items, clock, outputNotes()) : []}
             typing={live}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
@@ -610,7 +656,7 @@ export default function AgentPage({ match }: RouteProps) {
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)
-  const devices = useQuery("agent-devices", () => devicesList())
+  const devices = useQuery("agent-devices", () => devicesList(), 10_000)
   const chats = useChats(match.params.id, status.data, setError)
   const chat = chats.view.data?.chat
   const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
@@ -646,6 +692,8 @@ export default function AgentPage({ match }: RouteProps) {
             toolCalls={toolCalls}
             agent={chatPick(connections.data, chat.connection)?.name ?? t("agentp.chat.noModel")}
             device={names.find((d) => d.id === chat.device)?.name ?? chat.device ?? ""}
+            screen={chatScreen(chats.view.data?.device, names)}
+            display={chats.view.data?.display ?? 0}
             onStop={() => chats.act(agentChatCancel({ id: chat.id }))}
           />
         ) : undefined
