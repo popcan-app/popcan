@@ -127,9 +127,10 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 			"devices.launch": {Arg: 2, Need: "apps:"}, "devices.stop": {Arg: 1, Need: "apps:"},
 			"appdata.query": {Arg: 1, Need: "appdata:"}, "appdata.summary": {Arg: 1, Need: "appdata:"},
 		},
-		Sources: []string{"codes"},
-		Sinks:   []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},
-		Actions: []string{"devices"},
+		Sources:   []string{"codes"},
+		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},
+		Actions:   []string{"devices"},
+		MetaNeeds: meta.Needs,
 	}
 	mods := s.stubModules()
 	maps.Copy(mods, dataModules(nil, agentdata.Owner{}))

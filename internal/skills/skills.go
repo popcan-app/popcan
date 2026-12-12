@@ -247,8 +247,11 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 			return Meta{}, nil, fmt.Errorf("%w: function %s", ErrInvalid, truncate(f.Name, 64))
 		}
 		for _, n := range f.Needs {
-			if !ValidNeed(n) || len(meta.Needs) > 0 && !slices.Contains(meta.Needs, n) {
-				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s", ErrInvalid, f.Name, truncate(n, 64))
+			if !ValidNeed(n) {
+				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which is not a capability; use %s, apps:<package>, appdata:<package> or stash.otp:<slug>", ErrInvalid, f.Name, truncate(n, 64), strings.Join(Needs, ", "))
+			}
+			if len(meta.Needs) > 0 && !slices.Contains(meta.Needs, n) {
+				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which the skill's meta.needs does not list", ErrInvalid, f.Name, truncate(n, 64))
 			}
 		}
 		for _, r := range f.Risk {
