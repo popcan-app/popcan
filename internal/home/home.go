@@ -9,12 +9,12 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 var ErrInvalid = errors.New("home: invalid layout")
@@ -27,6 +27,7 @@ const (
 	maxTitle     = 60
 	maxText      = 280
 	maxShort     = 40
+	maxFailing   = 64
 	sourceBudget = 2 * time.Second
 )
 
@@ -37,19 +38,13 @@ var (
 	Kinds   = []string{"stat", "list", "text", "progress", "chart", "shortcuts", "gallery", "cta"}
 	Status  = []string{"ok", "warn", "off", "error", "busy"}
 	idRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	slugRe  = regexp.MustCompile(`^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
-	refRe   = regexp.MustCompile(`^([a-z](?:[a-z0-9-]{0,38}[a-z0-9])?)#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
-	runRe   = regexp.MustCompile(`^run_[a-z2-7]{16}$`)
 )
 
-func ValidSlug(s string) bool { return slugRe.MatchString(s) && s != "types" }
+func ValidSlug(s string) bool { return widgetdef.ValidSlug(s) }
 
-func ValidRef(ref string) bool {
-	m := refRe.FindStringSubmatch(ref)
-	return m != nil && ValidSlug(m[1]) && !strings.HasSuffix(ref, "#meta")
-}
+func ValidRef(ref string) bool { return widgetdef.ValidRef(ref) }
 
-func ValidRun(id string) bool { return runRe.MatchString(id) }
+func ValidRun(id string) bool { return widgetdef.ValidRun(id) }
 
 type HomeWidgetShortcut struct {
 	ID      string `json:"id"`
@@ -109,6 +104,9 @@ type HomeWidget struct {
 	Hidden    bool           `json:"hidden"`
 	Builtin   bool           `json:"builtin"`
 	Body      HomeWidgetBody `json:"body"`
+	// Definition is a widget of the label kit's schema in the panel's form; when set, the panel renders it instead of Body.
+	Definition *widgetdef.WidgetDefinition `json:"definition,omitempty"`
+	Failing    []string                    `json:"failing,omitempty" maxItems:"64" doc:"Actions of the definition whose function's last run failed"`
 }
 
 type WidgetSource interface {
@@ -184,6 +182,22 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 	}
 	w.Hidden = false
 	w.Builtin = builtin
+	if w.Definition != nil {
+		if builtin || widgetdef.Check(w.Definition, widgetdef.View) != nil {
+			return HomeWidget{}, false
+		}
+		w.Title = textcap.Line(w.Definition.Title, maxTitle)
+		w.Body = HomeWidgetBody{Kind: "text"}
+		var failing []string
+		for _, ref := range w.Failing {
+			if len(failing) < maxFailing && ValidRef(ref) && !slices.Contains(failing, ref) {
+				failing = append(failing, ref)
+			}
+		}
+		w.Failing = failing
+		return w, w.Title != ""
+	}
+	w.Failing = nil
 	b := &w.Body
 	b.Kind = oneOf(b.Kind, Kinds, "text")
 	b.Value = textcap.Line(b.Value, maxShort)

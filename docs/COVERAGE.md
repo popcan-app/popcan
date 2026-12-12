@@ -302,6 +302,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetShortcuts.onRun | / | runs-start | done |
 | control: WidgetSummary.onClick | / | client | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
+| panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
+| panel: A widget button with fields asks for them in a form and runs the function with them (not in the design) | / | runs-start | done |
 
 ## Pages/Hosting
 

@@ -641,6 +641,7 @@ function listItem(ctx: Ctx, obj: Dict, path: string): WidgetListItemDef | undefi
   put(out, "value", str(ctx, obj, "value", path))
   put(out, "status", oneOf(ctx, obj, "status", path, widgetStatuses))
   put(out, "statusLabel", str(ctx, obj, "statusLabel", path))
+  put(out, "image", url(ctx, obj, "image", path))
   return out
 }
 

@@ -1,4 +1,5 @@
 import {
+  ActionForm,
   AddWidgetTile,
   Button,
   CountBadge,
@@ -26,11 +27,15 @@ import {
   WidgetStat,
   WidgetSummary,
   WidgetText,
+  WidgetView,
   dayOf,
   dayStart,
   type CalendarEvent,
   type EventTone,
+  type ActionOutput,
   type WidgetAccent,
+  type WidgetBlockLabels,
+  type WidgetDefinition as KitWidget,
   type WidgetSize,
   type WidgetTone,
   type ZoneOffset,
@@ -102,12 +107,17 @@ import {
   STORAGE_PATH,
   actionsOf,
   agentPath,
+  actionTarget,
+  failingLabels,
   needsLook,
   refOf,
   serverCount,
   serverView,
+  widgetOf,
   type NeedsIcon,
+  type Ref,
   type WidgetIcon,
+  type WidgetTarget,
 } from "./home-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
@@ -162,6 +172,17 @@ const toneLabels: Record<WidgetTone, string> = {
   solid: t("ui.widgetLookMenu.toneLabels.solid"),
 }
 
+const blockLabels: WidgetBlockLabels = {
+  list: kitProps.widgetList,
+  chart: kitProps.widgetChart,
+  gallery: kitProps.widgetGallery,
+  updated: kitProps.widgetUpdated.labels,
+  wallet: kitProps.walletFace,
+}
+
+type ShotView = Pick<HomeWidgetShot, "label" | "run">
+type RunTarget = Extract<WidgetTarget, { kind: "run" }>
+
 const roleKeys: Readonly<Record<string, MessageKey>> = {
   main: "home.servers.role.main",
   member: "home.servers.role.member",
@@ -184,14 +205,15 @@ function titleOf(w: HomeWidget) {
 
 interface Handlers {
   onRun: (ref: string, label: string) => void
-  onShot: (shot: HomeWidgetShot) => void
+  onShot: (shot: ShotView) => void
+  onTarget: (target: WidgetTarget) => void
 }
 
 function askForWidget() {
   navigate(agentPath(`${t("home.ask.new")} `))
 }
 
-function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Handlers) {
+function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Omit<Handlers, "onTarget">) {
   const b = w.body
   const caption = b.caption ? (w.builtin ? text(w, b.caption) : b.caption) : undefined
   const title = titleOf(w)
@@ -305,8 +327,11 @@ function Widget({
   onMove,
   onRun,
   onShot,
+  onTarget,
+  now,
 }: {
   w: HomeWidget
+  now: number
   index: number
   count: number
   arrange: boolean
@@ -359,6 +384,31 @@ function Widget({
       )}
     </WidgetLookMenu>
   )
+  const label = w.builtin || !w.by ? title : t("overview.widget.label", { title, maker: w.by })
+  const kit: KitWidget | undefined = widgetOf(w)
+  if (kit) {
+    return (
+      <WidgetView
+        {...kitProps.widgetCard}
+        widget={kit}
+        blockLabels={blockLabels}
+        tone={w.tone}
+        size={w.size}
+        maker={w.by || undefined}
+        updated={w.updatedAt ? clock(w.updatedAt) : undefined}
+        now={now}
+        aria-label={label}
+        menu={menu}
+        menuShown={arrange}
+        footer={<FailingNote names={failingNames(failingLabels(kit, w.failing))} />}
+        className="h-full"
+        onAction={(action, path) => {
+          const target = actionTarget(kit, action, path)
+          if (target) onTarget(target)
+        }}
+      />
+    )
+  }
   return (
     <WidgetCard
       {...kitProps.widgetCard}
@@ -370,7 +420,7 @@ function Widget({
       hideHeader={w.body.kind === "cta"}
       maker={w.builtin ? undefined : w.by || undefined}
       updated={w.updatedAt ? clock(w.updatedAt) : undefined}
-      aria-label={w.builtin || !w.by ? title : t("overview.widget.label", { title, maker: w.by })}
+      aria-label={label}
       menu={menu}
       menuShown={arrange}
       className="h-full"
@@ -656,7 +706,40 @@ function ShotRun({ id }: { id: string }) {
   )
 }
 
-function ShotDialog({ shot, onClose }: { shot: HomeWidgetShot | undefined; onClose: () => void }) {
+function ActionDialog({
+  target,
+  onClose,
+  onRun,
+}: {
+  target: RunTarget | undefined
+  onClose: () => void
+  onRun: (target: RunTarget, params: ActionOutput) => void
+}) {
+  return (
+    <Dialog
+      open={target !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      {target && (
+        <DialogContent {...kitProps.dialogContent} title={target.label} showClose>
+          <ActionForm
+            {...kitProps.actionForm}
+            fields={target.fields}
+            onSubmit={(output) => {
+              onClose()
+              onRun(target, output)
+            }}
+            onCancel={onClose}
+          />
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+}
+
+function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: () => void }) {
   return (
     <Dialog
       open={shot !== undefined}
@@ -685,7 +768,8 @@ export default function Page() {
   const [arrange, setArrange] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>()
-  const [shot, setShot] = useState<HomeWidgetShot>()
+  const [shot, setShot] = useState<ShotView>()
+  const [form, setForm] = useState<RunTarget>()
   const data = local && local.base === q.data ? local.value : q.data
   const items = data?.items ?? []
   const hidden = data?.hidden ?? []
@@ -719,15 +803,22 @@ export default function Page() {
     }
     q.reload()
   }
-  const run = async (ref: string, label: string) => {
-    const r = refOf(ref)
-    if (!r) return
+  const start = async (r: Ref, label: string, params?: ActionOutput) => {
     try {
-      await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget" })
+      await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget", params })
       setNotice({ ok: true, text: t("home.run.started", { name: label }) })
     } catch {
       setNotice({ ok: false, text: t("home.run.failed", { name: label }) })
     }
+  }
+  const run = (ref: string, label: string) => {
+    const r = refOf(ref)
+    if (r) void start(r, label)
+  }
+  const target = (x: WidgetTarget) => {
+    if (x.kind === "shot") setShot({ label: x.label, run: x.run })
+    else if (x.fields.length > 0) setForm(x)
+    else void start(x.ref, x.label)
   }
 
   const arrangeButton = (
@@ -810,8 +901,10 @@ export default function Page() {
                     onLook={(size, tone) => update(w.id, { size, tone })}
                     onHide={() => hide(w)}
                     onMove={(by) => move(i, by)}
-                    onRun={(ref, label) => void run(ref, label)}
+                    now={now}
+                    onRun={run}
                     onShot={setShot}
+                    onTarget={target}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
@@ -843,6 +936,11 @@ export default function Page() {
         </div>
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
+      <ActionDialog
+        target={form}
+        onClose={() => setForm(undefined)}
+        onRun={(x, params) => void start(x.ref, x.label, params)}
+      />
     </PageShell>
   )
 }

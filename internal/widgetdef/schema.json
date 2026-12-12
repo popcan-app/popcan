@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://popcan.app/schemas/widget.stored.v1.json",
+  "title": "Popcan widget definition as agents and skills write it, version 1",
+  "description": "Optional properties are omitted, never null. Strings are measured in Unicode code points. Codes are given as format and value and drawn by the server; images are asset:<sha256> references; actions are skill functions.",
+  "$ref": "#/$defs/widget",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[\\x21-\\x7E]+$",
+      "description": "Printable ASCII without spaces (U+0021 to U+007E), at most 128 characters."
+    },
+    "label": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+    "imageUrl": {
+      "type": "string",
+      "pattern": "^asset:[0-9a-f]{64}$",
+      "description": "An image saved with assets_save (or assets.save in a skill), as asset:<sha256>. Web addresses are refused."
+    },
+    "number": { "type": "number", "minimum": -1000000000000000, "maximum": 1000000000000000 },
+    "count": { "type": "number", "minimum": 0, "maximum": 1000000000000000 },
+    "integerCount": { "type": "integer", "minimum": 0, "maximum": 1000000000000000 },
+    "accent": { "enum": ["primary", "brand", "agent", "ok", "warn", "danger"] },
+    "tone": { "enum": ["plain", "tint", "solid"] },
+    "size": { "enum": ["s", "m", "l", "w"] },
+    "status": { "enum": ["ok", "busy", "warn", "error", "off"] },
+    "icon": {
+      "enum": [
+        "bell",
+        "bot",
+        "calendar",
+        "camera",
+        "car",
+        "chart",
+        "clock",
+        "coins",
+        "credit-card",
+        "gift",
+        "globe",
+        "hard-drive",
+        "heart",
+        "list-checks",
+        "map-pin",
+        "message",
+        "package",
+        "play",
+        "quote",
+        "refresh",
+        "shield",
+        "shopping-cart",
+        "sparkles",
+        "star",
+        "ticket",
+        "train",
+        "wallet",
+        "zap"
+      ]
+    },
+    "walletTone": { "enum": ["brand", "primary", "agent", "danger", "stage", "paper"] },
+    "walletColor": {
+      "enum": [
+        "green",
+        "amber",
+        "blue",
+        "yellow",
+        "violet",
+        "teal",
+        "orange",
+        "slate",
+        "pink",
+        "red",
+        "sky",
+        "emerald",
+        "indigo",
+        "purple",
+        "gold",
+        "charcoal",
+        "brown"
+      ]
+    },
+    "meterTone": { "enum": ["primary", "agent", "ok", "warn", "danger"] },
+    "buttonVariant": { "enum": ["primary", "secondary", "brand", "agent", "danger", "ghost"] },
+    "valueChartKind": { "enum": ["line", "spark", "bar"] },
+    "chartTone": { "enum": ["primary", "agent", "ok", "warn", "brand", "danger", "muted"] },
+    "fieldKind": { "enum": ["text", "number", "select", "switch"] },
+    "ring": {
+      "type": "object",
+      "properties": {
+        "value": { "$ref": "#/$defs/number" },
+        "max": { "$ref": "#/$defs/count" },
+        "label": { "$ref": "#/$defs/label" }
+      },
+      "required": ["value", "label"],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "kind": { "$ref": "#/$defs/fieldKind" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "label": { "$ref": "#/$defs/label" },
+        "description": { "$ref": "#/$defs/text" },
+        "required": { "type": "boolean" },
+        "placeholder": { "$ref": "#/$defs/label" },
+        "maxLength": { "type": "number", "minimum": 1, "maximum": 2000 },
+        "multiline": { "type": "boolean" },
+        "min": { "$ref": "#/$defs/number" },
+        "max": { "$ref": "#/$defs/number" },
+        "step": { "$ref": "#/$defs/count" },
+        "unit": { "$ref": "#/$defs/label" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": { "value": { "$ref": "#/$defs/label" }, "label": { "$ref": "#/$defs/label" } },
+            "required": ["value", "label"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["kind", "name", "label"],
+      "additionalProperties": false
+    },
+    "fields": { "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/field" } },
+    "code": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "enum": [
+            "qr",
+            "aztec",
+            "pdf417",
+            "datamatrix",
+            "code128",
+            "code39",
+            "code93",
+            "ean13",
+            "ean8",
+            "upca",
+            "upce",
+            "itf",
+            "codabar"
+          ],
+          "description": "Symbology. 2D: qr, aztec, pdf417, datamatrix. Linear: code128, code39, code93, ean13, ean8, upca, upce, itf, codabar."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "The text to encode. The server checks it for the format (digits, check digits, character set, length) and draws the code."
+        },
+        "ecLevel": { "enum": ["L", "M", "Q", "H"], "description": "QR only: error correction level, M by default." },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "QR only: version 1 to 40; 0 or absent picks the smallest that fits."
+        },
+        "label": { "$ref": "#/$defs/label", "description": "What the code is, read by screen readers." },
+        "caption": { "$ref": "#/$defs/label" }
+      },
+      "required": ["format", "value", "label"],
+      "additionalProperties": false
+    },
+    "passBody": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/label" },
+        "subtitle": { "$ref": "#/$defs/label" },
+        "tone": { "$ref": "#/$defs/walletTone" },
+        "color": { "$ref": "#/$defs/walletColor" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "number": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "revealNumber": { "type": "boolean" },
+        "balance": { "$ref": "#/$defs/label" },
+        "unit": { "$ref": "#/$defs/label" },
+        "note": { "$ref": "#/$defs/text" },
+        "stamps": {
+          "type": "object",
+          "properties": {
+            "have": { "type": "integer", "minimum": 0, "maximum": 20 },
+            "of": { "type": "integer", "minimum": 0, "maximum": 20 },
+            "label": { "$ref": "#/$defs/label" }
+          },
+          "required": ["have", "of", "label"],
+          "additionalProperties": false
+        },
+        "meter": {
+          "type": "object",
+          "properties": {
+            "value": { "$ref": "#/$defs/number" },
+            "max": { "$ref": "#/$defs/count" },
+            "label": { "$ref": "#/$defs/label" },
+            "tone": { "$ref": "#/$defs/meterTone" }
+          },
+          "required": ["value", "label"],
+          "additionalProperties": false
+        },
+        "code": { "$ref": "#/$defs/code" }
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "type": { "const": "text" }, "text": { "$ref": "#/$defs/text" } },
+          "required": ["type", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "stat" },
+            "value": { "$ref": "#/$defs/label" },
+            "unit": { "$ref": "#/$defs/label" },
+            "delta": { "$ref": "#/$defs/label" },
+            "caption": { "$ref": "#/$defs/label" },
+            "variant": { "enum": ["widget", "tile"] },
+            "ring": { "$ref": "#/$defs/ring" }
+          },
+          "required": ["type", "value"],
+          "additionalProperties": false,
+          "description": "A number with its unit; a delta and a spark chart after it make a counter."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "progress" },
+            "value": { "$ref": "#/$defs/number" },
+            "max": { "$ref": "#/$defs/count" },
+            "label": { "$ref": "#/$defs/label" },
+            "valueText": { "$ref": "#/$defs/label" },
+            "suffix": { "$ref": "#/$defs/label" },
+            "caption": { "$ref": "#/$defs/label" },
+            "variant": { "enum": ["ring", "mini"] }
+          },
+          "required": ["type", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "tier" },
+            "name": { "$ref": "#/$defs/label" },
+            "value": { "$ref": "#/$defs/number" },
+            "max": { "$ref": "#/$defs/count" },
+            "label": { "$ref": "#/$defs/label" },
+            "next": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "name", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "list" },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "#/$defs/id" },
+                  "title": { "$ref": "#/$defs/label" },
+                  "detail": { "$ref": "#/$defs/label" },
+                  "value": { "$ref": "#/$defs/label" },
+                  "status": { "$ref": "#/$defs/status" },
+                  "statusLabel": { "$ref": "#/$defs/label" },
+                  "image": { "$ref": "#/$defs/imageUrl" }
+                },
+                "required": ["id", "title"],
+                "additionalProperties": false
+              }
+            },
+            "maxItems": { "type": "integer", "minimum": 0, "maximum": 50 },
+            "empty": { "$ref": "#/$defs/label" },
+            "mono": { "type": "boolean" }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "chart" },
+            "kind": { "$ref": "#/$defs/valueChartKind" },
+            "values": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/number" } },
+            "labels": { "type": "array", "maxItems": 24, "items": { "type": "string", "maxLength": 32 } },
+            "label": { "$ref": "#/$defs/label" },
+            "bleed": { "type": "boolean" },
+            "empty": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "kind", "values", "label"],
+          "additionalProperties": false,
+          "description": "A chart; a missing label takes the widget's title."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "chart" },
+            "kind": { "const": "stacked-bar" },
+            "series": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "#/$defs/id" },
+                  "label": { "$ref": "#/$defs/label" },
+                  "tone": { "$ref": "#/$defs/chartTone" },
+                  "values": { "type": "array", "maxItems": 96, "items": { "$ref": "#/$defs/count" } }
+                },
+                "required": ["id", "label", "values"],
+                "additionalProperties": false
+              }
+            },
+            "labels": { "type": "array", "maxItems": 96, "items": { "type": "string", "maxLength": 32 } },
+            "label": { "$ref": "#/$defs/label" },
+            "empty": { "$ref": "#/$defs/label" },
+            "startLabel": { "$ref": "#/$defs/label" },
+            "endLabel": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "kind", "series", "label"],
+          "additionalProperties": false,
+          "description": "A chart; a missing label takes the widget's title."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "code" },
+            "format": {
+              "enum": [
+                "qr",
+                "aztec",
+                "pdf417",
+                "datamatrix",
+                "code128",
+                "code39",
+                "code93",
+                "ean13",
+                "ean8",
+                "upca",
+                "upce",
+                "itf",
+                "codabar"
+              ],
+              "description": "Symbology. 2D: qr, aztec, pdf417, datamatrix. Linear: code128, code39, code93, ean13, ean8, upca, upce, itf, codabar."
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3000,
+              "description": "The text to encode. The server checks it for the format (digits, check digits, character set, length) and draws the code."
+            },
+            "ecLevel": {
+              "enum": ["L", "M", "Q", "H"],
+              "description": "QR only: error correction level, M by default."
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40,
+              "description": "QR only: version 1 to 40; 0 or absent picks the smallest that fits."
+            },
+            "label": { "$ref": "#/$defs/label", "description": "What the code is, read by screen readers." },
+            "caption": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "format", "value", "label"],
+          "additionalProperties": false,
+          "description": "A QR code or barcode drawn by the server."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "image" },
+            "src": { "$ref": "#/$defs/imageUrl" },
+            "alt": { "type": "string", "maxLength": 160 }
+          },
+          "required": ["type", "src", "alt"],
+          "additionalProperties": false,
+          "description": "An image saved as an asset."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "button" },
+            "label": { "$ref": "#/$defs/label" },
+            "action": { "$ref": "#/$defs/action" },
+            "variant": { "$ref": "#/$defs/buttonVariant" },
+            "fields": { "$ref": "#/$defs/fields" }
+          },
+          "required": ["type", "label", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "row" },
+            "blocks": {
+              "type": "array",
+              "maxItems": 64,
+              "items": { "$ref": "#/$defs/block" },
+              "description": "At most 64 blocks in total, counted across nested rows; rows nest at most 3 deep. Blocks past either cap are dropped by the parser."
+            }
+          },
+          "required": ["type", "blocks"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "type": { "const": "divider" } },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "updated" },
+            "at": { "$ref": "#/$defs/integerCount" },
+            "by": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "caption" },
+            "title": { "$ref": "#/$defs/label" },
+            "detail": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "title"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "ring" },
+            "value": { "$ref": "#/$defs/number" },
+            "max": { "$ref": "#/$defs/count" },
+            "label": { "$ref": "#/$defs/label" }
+          },
+          "required": ["type", "value", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "cta" },
+            "icon": { "$ref": "#/$defs/icon" },
+            "text": { "$ref": "#/$defs/label" },
+            "label": { "$ref": "#/$defs/label" },
+            "action": { "$ref": "#/$defs/action" },
+            "fields": { "$ref": "#/$defs/fields" }
+          },
+          "required": ["type", "icon", "text", "label", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "shortcuts" },
+            "items": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "#/$defs/id" },
+                  "label": { "$ref": "#/$defs/label" },
+                  "icon": { "$ref": "#/$defs/icon" },
+                  "action": { "$ref": "#/$defs/action" },
+                  "accent": { "$ref": "#/$defs/accent" },
+                  "title": { "$ref": "#/$defs/label" }
+                },
+                "required": ["id", "label", "icon", "action"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "gallery" },
+            "items": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "#/$defs/id" },
+                  "label": { "$ref": "#/$defs/label" },
+                  "src": { "$ref": "#/$defs/imageUrl" },
+                  "failed": { "type": "boolean" },
+                  "action": { "$ref": "#/$defs/shotAction" }
+                },
+                "required": ["id", "label"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "type": { "const": "wallet" }, "pass": { "$ref": "#/$defs/passBody" } },
+          "required": ["type", "pass"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "widget": {
+      "type": "object",
+      "properties": {
+        "version": { "const": 1, "description": "Optional; 1 when given." },
+        "title": { "$ref": "#/$defs/label" },
+        "icon": { "$ref": "#/$defs/icon" },
+        "accent": { "$ref": "#/$defs/accent" },
+        "tone": { "$ref": "#/$defs/tone" },
+        "size": { "$ref": "#/$defs/size" },
+        "hideHeader": { "type": "boolean" },
+        "flush": { "type": "boolean" },
+        "mono": { "type": "boolean" },
+        "blocks": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/block" },
+          "description": "At most 64 blocks in total, counted across nested rows; rows nest at most 3 deep. Blocks past either cap are dropped by the parser."
+        }
+      },
+      "required": ["title", "blocks"],
+      "additionalProperties": false,
+      "description": "A widget: a title, card options and blocks. Its id, maker and update time are set by the server."
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "description": "The skill function the owner runs by clicking, as slug#function. A skill's widget may name only its own functions."
+    },
+    "shotAction": {
+      "type": "string",
+      "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63}|^run_[a-z2-7]{16}$",
+      "description": "A skill function to run (slug#function) or a run id (run_...) whose details open."
+    }
+  }
+}

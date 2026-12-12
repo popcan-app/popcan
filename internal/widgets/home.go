@@ -5,36 +5,48 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/home"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 const HomeSource = "agents"
+
+// View renders a widget for the panel: codes encoded, images under /media/. A block that no longer renders is left out.
+func View(w Widget) widgetdef.WidgetDefinition {
+	def := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, HideHeader: w.HideHeader, Flush: w.Flush, Mono: w.Mono, Blocks: w.Blocks}
+	if v, err := widgetdef.Render(def); err == nil {
+		return v
+	}
+	kept := widgetdef.Blocks{}
+	for _, b := range w.Blocks {
+		one := def
+		one.Blocks = widgetdef.Blocks{b}
+		if _, err := widgetdef.Render(one); err == nil {
+			kept = append(kept, b)
+		}
+	}
+	def.Blocks = kept
+	if v, err := widgetdef.Render(def); err == nil {
+		return v
+	}
+	def.Blocks = widgetdef.Blocks{}
+	return def
+}
 
 func ToHome(w Widget) (home.HomeWidget, bool) {
 	if w.Hidden || len(w.Blocks) == 0 {
 		return home.HomeWidget{}, false
 	}
-	b := w.Blocks[0]
-	body := home.HomeWidgetBody{Kind: b.Kind, Value: b.Value, Unit: b.Unit, Delta: b.Delta, Caption: b.Caption, Text: b.Text, Current: b.Current, Max: b.Max, Values: b.Values}
-	if b.Kind == "progress" && body.Caption == "" {
-		body.Caption = b.Label
-	}
-	for _, it := range b.Items {
-		body.Items = append(body.Items, home.HomeWidgetItem{ID: it.ID, Title: it.Title, Detail: it.Detail, Value: it.Value, Status: it.Status})
-	}
-	for _, sc := range b.Shortcuts {
-		body.Shortcuts = append(body.Shortcuts, home.HomeWidgetShortcut{ID: sc.ID, Label: sc.Label, Icon: sc.Icon, Accent: sc.Accent, Run: sc.Run})
-	}
-	for _, sh := range b.Shots {
-		body.Shots = append(body.Shots, home.HomeWidgetShot{ID: sh.ID, Label: sh.Label, Failed: sh.Failed, Run: sh.Run})
-	}
-	body.Action, body.Run = b.Action, b.Run
 	skill, _ := strings.CutPrefix(w.Owner, "skill:")
 	if skill == w.Owner {
 		skill = ""
 	}
+	def := View(w)
+	if len(def.Blocks) == 0 {
+		return home.HomeWidget{}, false
+	}
 	return home.HomeWidget{
 		ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Size: w.Size, Tone: w.Tone,
-		By: w.Owner, Skill: skill, UpdatedAt: w.UpdatedAt, Body: body,
+		By: w.Owner, Skill: skill, UpdatedAt: w.UpdatedAt, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
 	}, true
 }
 
@@ -55,27 +67,36 @@ func (s *Service) Home() home.WidgetSource {
 	}}
 }
 
+func refs(w home.HomeWidget) []string {
+	if w.Definition == nil {
+		return nil
+	}
+	var out []string
+	for _, a := range widgetdef.Actions(w.Definition.Blocks) {
+		if widgetdef.ValidRef(a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 func (s *Service) markFailing(ctx context.Context, ws []home.HomeWidget) {
 	if s.health == nil {
 		return
 	}
-	var refs []string
+	var all []string
 	for _, w := range ws {
-		if w.Body.Run != "" {
-			refs = append(refs, w.Body.Run)
-		}
-		for _, sc := range w.Body.Shortcuts {
-			refs = append(refs, sc.Run)
-		}
+		all = append(all, refs(w)...)
 	}
-	failing := s.health(ctx, refs)
-	if len(failing) == 0 {
+	if len(all) == 0 {
 		return
 	}
+	failing := s.health(ctx, all)
 	for i := range ws {
-		ws[i].Body.RunFailing = failing[ws[i].Body.Run]
-		for j := range ws[i].Body.Shortcuts {
-			ws[i].Body.Shortcuts[j].Failing = failing[ws[i].Body.Shortcuts[j].Run]
+		for _, r := range refs(ws[i]) {
+			if failing[r] {
+				ws[i].Failing = append(ws[i].Failing, r)
+			}
 		}
 	}
 }

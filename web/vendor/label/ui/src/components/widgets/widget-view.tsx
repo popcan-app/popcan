@@ -42,6 +42,8 @@ import type {
 } from "./schema"
 import { WalletFace, WalletStamps, type WalletFaceProps } from "./wallet-face"
 import {
+  type WidgetListProps,
+  type WidgetUpdatedProps,
   WidgetButton,
   WidgetCard,
   WidgetDivider,
@@ -55,9 +57,24 @@ import {
   WidgetUpdated,
   type WidgetCardProps,
 } from "./widget-card"
-import { WidgetChart } from "./widget-chart"
+import { WidgetChart, type WidgetChartProps } from "./widget-chart"
 import { WidgetCode } from "./widget-code"
-import { WidgetCaption, WidgetCta, WidgetGallery, WidgetRing, WidgetShortcuts } from "./widget-tiles"
+import {
+  WidgetCaption,
+  WidgetCta,
+  WidgetGallery,
+  WidgetRing,
+  WidgetShortcuts,
+  type WidgetGalleryProps,
+} from "./widget-tiles"
+
+export interface WidgetBlockLabels {
+  list?: Pick<WidgetListProps, "moreLabel" | "empty">
+  chart?: Pick<WidgetChartProps, "empty" | "categoryHeader" | "totalHeader">
+  gallery?: Pick<WidgetGalleryProps, "failedLabel">
+  updated?: WidgetUpdatedProps["labels"]
+  wallet?: Pick<WalletFaceProps, "numberLabel">
+}
 
 const icons: Record<WidgetIconName, LucideIcon> = {
   bell: Bell,
@@ -122,6 +139,7 @@ function codeNode(code: WidgetCodeDef | undefined): ReactNode {
 }
 
 interface BlockContext {
+  labels: WidgetBlockLabels
   onAction?: WidgetActionHandler
   now?: number
   revealNumbers?: boolean
@@ -129,7 +147,7 @@ interface BlockContext {
 }
 
 function Block({ block, path, context }: { block: WidgetBlock; path: string; context: BlockContext }): ReactNode {
-  const { onAction, now } = context
+  const { onAction, now, labels } = context
   switch (block.type) {
     case "text":
       return <WidgetText>{block.text}</WidgetText>
@@ -162,9 +180,10 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
     case "list":
       return (
         <WidgetList
+          {...labels.list}
           items={block.items}
           maxItems={block.maxItems}
-          empty={block.empty}
+          empty={block.empty ?? labels.list?.empty}
           mono={block.mono ?? context.mono}
         />
       )
@@ -172,23 +191,25 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
       if (block.kind === "stacked-bar")
         return (
           <WidgetChart
+            {...labels.chart}
             kind="stacked-bar"
             series={block.series}
             labels={block.labels}
             label={block.label}
-            empty={block.empty}
+            empty={block.empty ?? labels.chart?.empty}
             startLabel={block.startLabel}
             endLabel={block.endLabel}
           />
         )
       return (
         <WidgetChart
+          {...labels.chart}
           kind={block.kind}
           values={block.values}
           labels={block.labels}
           label={block.label}
           bleed={block.bleed}
-          empty={block.empty}
+          empty={block.empty ?? labels.chart?.empty}
         />
       )
     case "code":
@@ -212,7 +233,7 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
     case "divider":
       return <WidgetDivider />
     case "updated":
-      return <WidgetUpdated at={block.at} now={now} by={block.by} />
+      return <WidgetUpdated labels={labels.updated} at={block.at} now={now} by={block.by} />
     case "caption":
       return <WidgetCaption title={block.title} detail={block.detail} />
     case "ring":
@@ -240,6 +261,7 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
     case "gallery":
       return (
         <WidgetGallery
+          {...labels.gallery}
           items={block.items}
           onOpen={(id) => {
             const action = block.items.find((candidate) => candidate.id === id)?.action
@@ -248,7 +270,7 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
         />
       )
     case "wallet":
-      return <WalletPassView pass={block.pass} fill revealNumber={context.revealNumbers} />
+      return <WalletPassView {...labels.wallet} pass={block.pass} fill revealNumber={context.revealNumbers} />
     default:
       return null
   }
@@ -267,10 +289,14 @@ export interface WidgetViewProps extends Omit<WidgetCardProps, "title" | "icon" 
   now?: number
   formatUpdated?: (at: number) => string
   revealNumbers?: boolean
+  blockLabels?: WidgetBlockLabels
 }
+
+const noLabels: WidgetBlockLabels = {}
 
 function WidgetView({
   widget,
+  blockLabels = noLabels,
   onAction,
   now,
   formatUpdated,
@@ -303,7 +329,11 @@ function WidgetView({
       updated={updatedShown}
       {...props}
     >
-      <Blocks blocks={widget.blocks} path="blocks" context={{ onAction, now, revealNumbers, mono: monoShown }} />
+      <Blocks
+        blocks={widget.blocks}
+        path="blocks"
+        context={{ labels: blockLabels, onAction, now, revealNumbers, mono: monoShown }}
+      />
     </WidgetCard>
   )
 }

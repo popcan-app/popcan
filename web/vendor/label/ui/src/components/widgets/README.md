@@ -13,7 +13,8 @@ generate from.
 
 - The root carries `"version": 1`, an `id` and a `title`. Card options: `icon`, `accent`, `tone`, `size`,
   `hideHeader`, `flush`, `mono`, `maker`, `updatedAt` (epoch milliseconds).
-- `blocks` is a list discriminated by `type`: `text`, `stat` (optional `ring`), `progress`, `tier`, `list`, `chart`
+- `blocks` is a list discriminated by `type`: `text`, `stat` (optional `ring`), `progress`, `tier`, `list` (items may carry
+  an `image`, shown in place of the status dot), `chart`
   (`kind` line, spark or bar with `values`; `kind` stacked-bar with `series` of `id`, `label`, `tone` from
   `widgetChartTones` and non-negative `values`, plus `labels`, `startLabel` and `endLabel`), `code` (`kind` qr with
   `modules` as rows of `"0"`/`"1"`, or barcode with `bars`), `image`, `button`, `row` (nested `blocks`), `divider`,
@@ -97,7 +98,8 @@ Caps, exported from `parse.ts`:
 through `WidgetCard` and its blocks. `blockPath` is the path of the block in the parsed widget (`blocks.3`, or the
 shortcuts or gallery block that holds the item), so `widgetBlockAt` finds its `fields`. Card props (`tone`, `size`,
 `menu`, `loading`, `error`, ...) passed to `WidgetView` override the definition; `formatUpdated` turns `updatedAt`
-into the maker label; `now` feeds `updated` blocks; `revealNumbers` reveals numbers on embedded passes.
+into the maker label; `now` feeds `updated` blocks; `revealNumbers` reveals numbers on embedded passes; `blockLabels` (`list`, `chart`, `gallery`, `updated`, `wallet`) passes
+translated labels to the nested blocks, since the view renders them itself.
 
 `<WalletPassView pass={parsed} />` renders a pass through `WalletFace` with its code, note, stamps and meter. The
 number is masked unless `revealNumber` (prop, then the pass) is set.

@@ -1,124 +1,68 @@
 package widgets
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 var (
-	ErrInvalid   = errors.New("widgets: invalid widget")
+	ErrInvalid   = widgetdef.ErrInvalid
 	ErrNotFound  = errors.New("widgets: not found")
 	ErrForbidden = errors.New("widgets: owned by someone else")
 	ErrTooMany   = errors.New("widgets: too many widgets")
 )
 
 const (
-	MaxBlocksBytes = 64 << 10
-	MaxBlocks      = 8
-	MaxItems       = 20
-	MaxValues      = 200
-	MaxTotal       = 200
-	MaxPerOwner    = 20
+	MaxTitle    = 80
+	MaxTotal    = 200
+	MaxPerOwner = 20
 )
 
 var (
-	Accents = []string{"primary", "brand", "agent", "ok", "warn", "danger"}
-	Tones   = []string{"plain", "tint", "solid"}
-	Sizes   = []string{"s", "m", "l", "w"}
-	Icons   = []string{"", "star", "package", "bell", "camera", "cart", "chart", "clock", "calendar", "wallet", "sparkles", "code", "smartphone", "globe", "mail", "heart", "play", "zap"}
-	kinds   = []string{"stat", "chart", "list", "text", "progress", "shortcuts", "gallery", "cta"}
-	charts  = []string{"line", "spark", "bar"}
-	status  = []string{"", "ok", "warn", "off", "danger", "busy"}
+	Tones = widgetdef.Tones
+	Sizes = widgetdef.Sizes
 )
 
-type Item struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Detail      string `json:"detail,omitempty"`
-	Value       string `json:"value,omitempty"`
-	Status      string `json:"status,omitempty"`
-	StatusLabel string `json:"statusLabel,omitempty"`
-}
-
-type Shortcut struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Icon   string `json:"icon,omitempty"`
-	Accent string `json:"accent,omitempty"`
-	Run    string `json:"run"`
-}
-
-type Shot struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Failed bool   `json:"failed,omitempty"`
-	Run    string `json:"run,omitempty"`
-}
-
-type Block struct {
-	Kind      string     `json:"kind" enum:"stat,chart,list,text,progress,shortcuts,gallery,cta"`
-	Value     string     `json:"value,omitempty"`
-	Unit      string     `json:"unit,omitempty"`
-	Delta     string     `json:"delta,omitempty"`
-	Caption   string     `json:"caption,omitempty"`
-	Chart     string     `json:"chart,omitempty"`
-	Values    []float64  `json:"values,omitempty"`
-	Labels    []string   `json:"labels,omitempty"`
-	Items     []Item     `json:"items,omitempty"`
-	Text      string     `json:"text,omitempty"`
-	Current   float64    `json:"current,omitempty"`
-	Max       float64    `json:"max,omitempty"`
-	Label     string     `json:"label,omitempty"`
-	Shortcuts []Shortcut `json:"shortcuts,omitempty"`
-	Shots     []Shot     `json:"shots,omitempty"`
-	Action    string     `json:"action,omitempty"`
-	Run       string     `json:"run,omitempty"`
-}
-
 type Definition struct {
-	Title  string  `json:"title"`
-	Icon   string  `json:"icon,omitempty"`
-	Accent string  `json:"accent,omitempty"`
-	Blocks []Block `json:"blocks"`
+	Version    int              `json:"version,omitempty" minimum:"0" maximum:"1" doc:"1 when given: the label kit's widget schema version"`
+	Title      string           `json:"title" maxLength:"80"`
+	Icon       string           `json:"icon,omitempty"`
+	Accent     string           `json:"accent,omitempty"`
+	Tone       string           `json:"tone,omitempty" doc:"The first tone; the owner's layout decides afterwards"`
+	Size       string           `json:"size,omitempty" doc:"The first size; the owner's layout decides afterwards"`
+	HideHeader bool             `json:"hideHeader,omitempty"`
+	Flush      bool             `json:"flush,omitempty"`
+	Mono       bool             `json:"mono,omitempty"`
+	Blocks     widgetdef.Blocks `json:"blocks"`
 }
 
 type Widget struct {
-	ID        string  `json:"id"`
-	Owner     string  `json:"owner"`
-	Title     string  `json:"title"`
-	Icon      string  `json:"icon"`
-	Accent    string  `json:"accent" enum:"primary,brand,agent,ok,warn,danger"`
-	Blocks    []Block `json:"blocks"`
-	Size      string  `json:"size" enum:"s,m,l,w"`
-	Tone      string  `json:"tone" enum:"plain,tint,solid"`
-	Position  int64   `json:"position"`
-	Hidden    bool    `json:"hidden"`
-	CreatedAt int64   `json:"createdAt"`
-	UpdatedAt int64   `json:"updatedAt"`
-}
-
-func text(s string, n int) bool {
-	if utf8.RuneCountInString(s) > n || !utf8.ValidString(s) {
-		return false
-	}
-	for _, r := range s {
-		if r < 0x20 && r != '\n' {
-			return false
-		}
-	}
-	return true
+	ID         string           `json:"id"`
+	Owner      string           `json:"owner"`
+	Title      string           `json:"title"`
+	Icon       string           `json:"icon"`
+	Accent     string           `json:"accent" enum:"primary,brand,agent,ok,warn,danger"`
+	HideHeader bool             `json:"hideHeader,omitempty"`
+	Flush      bool             `json:"flush,omitempty"`
+	Mono       bool             `json:"mono,omitempty"`
+	Blocks     widgetdef.Blocks `json:"blocks"`
+	Size       string           `json:"size" enum:"s,m,l,w"`
+	Tone       string           `json:"tone" enum:"plain,tint,solid"`
+	Position   int64            `json:"position"`
+	Hidden     bool             `json:"hidden"`
+	CreatedAt  int64            `json:"createdAt"`
+	UpdatedAt  int64            `json:"updatedAt"`
 }
 
 func ValidID(id string) bool {
@@ -128,149 +72,131 @@ func ValidID(id string) bool {
 	return strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
 }
 
-func (b Block) valid() bool {
-	if !slices.Contains(kinds, b.Kind) {
-		return false
+func invalid(path, code string) error { return &widgetdef.Error{Path: path, Code: code} }
+
+func (d *Definition) normalize() error {
+	if d.Version != 0 && d.Version != widgetdef.Version {
+		return invalid("version", "version")
 	}
-	for _, s := range []string{b.Value, b.Unit, b.Delta, b.Caption, b.Label} {
-		if !text(s, 120) {
-			return false
+	if d.Icon != "" {
+		icon := widgetdef.LegacyIcon(d.Icon, "")
+		if icon == "" {
+			return invalid("icon", "enum")
 		}
+		d.Icon = icon
 	}
-	if !text(b.Text, 2000) || len(b.Values) > MaxValues || len(b.Labels) > MaxValues || len(b.Items) > MaxItems {
-		return false
+	if utf8.RuneCountInString(d.Title) > MaxTitle {
+		return invalid("title", "too_long")
 	}
-	if b.Chart != "" && !slices.Contains(charts, b.Chart) {
-		return false
-	}
-	for _, v := range append(slices.Clone(b.Values), b.Current, b.Max) {
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return false
-		}
-	}
-	for _, l := range b.Labels {
-		if !text(l, 40) {
-			return false
-		}
-	}
-	for _, it := range b.Items {
-		if !text(it.ID, 40) || it.ID == "" || !text(it.Title, 120) || !text(it.Detail, 200) || !text(it.Value, 60) || !text(it.StatusLabel, 40) || !slices.Contains(status, it.Status) {
-			return false
-		}
-	}
-	if len(b.Shortcuts) > MaxItems || len(b.Shots) > MaxItems || !text(b.Action, 40) || (b.Run != "" && !home.ValidRef(b.Run)) {
-		return false
-	}
-	for _, sc := range b.Shortcuts {
-		if !text(sc.ID, 40) || sc.ID == "" || !text(sc.Label, 40) || sc.Label == "" || !home.ValidRef(sc.Run) ||
-			(sc.Icon != "" && !slices.Contains(home.Icons(), sc.Icon)) || (sc.Accent != "" && !slices.Contains(Accents, sc.Accent)) {
-			return false
-		}
-	}
-	for _, sh := range b.Shots {
-		if !text(sh.ID, 40) || sh.ID == "" || !text(sh.Label, 120) || sh.Label == "" || (sh.Run != "" && !home.ValidRun(sh.Run)) {
-			return false
-		}
-	}
-	if b.Kind == "cta" && (b.Run == "" || strings.TrimSpace(b.Action) == "") {
-		return false
-	}
-	return true
+	widgetdef.Titled(d.Blocks, d.Title)
+	return nil
 }
 
-func (b Block) refs() []string {
-	out := []string{}
-	if b.Run != "" {
-		out = append(out, b.Run)
-	}
-	for _, sc := range b.Shortcuts {
-		out = append(out, sc.Run)
-	}
-	return out
+func (d Definition) widget(id string) widgetdef.WidgetDefinition {
+	return widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: id, Title: d.Title, Icon: d.Icon, Accent: d.Accent, Tone: d.Tone, Size: d.Size, HideHeader: d.HideHeader, Flush: d.Flush, Mono: d.Mono, Blocks: d.Blocks}
 }
 
-func ownRefs(owner string, blocks []Block) error {
+// Validate checks a definition as Define does, without the asset and ownership checks.
+func (d Definition) Validate() error {
+	if err := d.normalize(); err != nil {
+		return err
+	}
+	w := d.widget("w")
+	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
+		return err
+	}
+	return widgetdef.CheckCodes(d.Blocks)
+}
+
+func ValidateBlocks(blocks widgetdef.Blocks) error {
+	if err := widgetdef.CheckBlocks(blocks); err != nil {
+		return err
+	}
+	return widgetdef.CheckCodes(blocks)
+}
+
+func ownRefs(owner string, blocks widgetdef.Blocks) error {
 	slug, ok := strings.CutPrefix(owner, "skill:")
 	if !ok {
 		return nil
 	}
-	for _, b := range blocks {
-		for _, r := range b.refs() {
-			if !strings.HasPrefix(r, slug+"#") {
-				return fmt.Errorf("%w: a skill's widget runs only its own functions", ErrInvalid)
-			}
+	for _, a := range widgetdef.Actions(blocks) {
+		if !widgetdef.ValidRun(a) && !strings.HasPrefix(a, slug+"#") {
+			return fmt.Errorf("%w: a skill's widget runs only its own functions", ErrInvalid)
 		}
 	}
 	return nil
-}
-
-func ParseBlocks(raw []byte) ([]Block, error) {
-	if len(raw) > MaxBlocksBytes {
-		return nil, fmt.Errorf("%w: too large", ErrInvalid)
-	}
-	var blocks []Block
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&blocks); err != nil {
-		return nil, fmt.Errorf("%w: blocks", ErrInvalid)
-	}
-	if err := ValidateBlocks(blocks); err != nil {
-		return nil, err
-	}
-	return blocks, nil
-}
-
-func ValidateBlocks(blocks []Block) error {
-	if len(blocks) > MaxBlocks {
-		return fmt.Errorf("%w: too many blocks", ErrInvalid)
-	}
-	for _, b := range blocks {
-		if !b.valid() {
-			return fmt.Errorf("%w: block", ErrInvalid)
-		}
-	}
-	return nil
-}
-
-func (d Definition) Validate() error {
-	if strings.TrimSpace(d.Title) == "" || !text(d.Title, 80) || !slices.Contains(Icons, d.Icon) || (d.Accent != "" && !slices.Contains(Accents, d.Accent)) {
-		return ErrInvalid
-	}
-	return ValidateBlocks(d.Blocks)
 }
 
 type Service struct {
 	q      *db.Queries
 	now    func() time.Time
 	health Health
+	assets AssetCheck
 }
 
 // Health tells which refs failed on their last run.
 type Health func(ctx context.Context, refs []string) map[string]bool
 
+// AssetCheck tells whether a stored image exists.
+type AssetCheck func(ctx context.Context, id string) bool
+
 func (s *Service) SetHealth(h Health) { s.health = h }
+
+func (s *Service) SetAssets(a AssetCheck) { s.assets = a }
 
 func New(q *db.Queries, now func() time.Time) *Service { return &Service{q: q, now: now} }
 
-func encode(blocks []Block) (string, error) {
+func encode(blocks widgetdef.Blocks) (string, error) {
 	if blocks == nil {
-		blocks = []Block{}
+		blocks = widgetdef.Blocks{}
 	}
 	b, err := json.Marshal(blocks)
-	if err != nil || len(b) > MaxBlocksBytes {
-		return "", fmt.Errorf("%w: too large", ErrInvalid)
+	if err != nil || len(b) > widgetdef.MaxBytes {
+		return "", invalid("blocks", "too_long")
 	}
 	return string(b), nil
 }
 
+func (s *Service) checkBlocks(ctx context.Context, owner string, blocks widgetdef.Blocks) error {
+	if err := widgetdef.CheckCodes(blocks); err != nil {
+		return err
+	}
+	if err := ownRefs(owner, blocks); err != nil {
+		return err
+	}
+	if s.assets != nil {
+		for _, id := range widgetdef.Assets(blocks) {
+			if !s.assets(ctx, id) {
+				return fmt.Errorf("%w: image asset:%s is not stored; save it with assets_save first", ErrInvalid, id)
+			}
+		}
+	}
+	return nil
+}
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func (s *Service) Define(ctx context.Context, owner, id string, def Definition) (Widget, error) {
-	if !ValidID(id) || owner == "" {
+	if !ValidID(id) {
+		return Widget{}, invalid("id", "invalid")
+	}
+	if owner == "" {
 		return Widget{}, ErrInvalid
 	}
-	if err := def.Validate(); err != nil {
+	if err := def.normalize(); err != nil {
 		return Widget{}, err
 	}
-	if err := ownRefs(owner, def.Blocks); err != nil {
+	w := def.widget(id)
+	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
+		return Widget{}, err
+	}
+	if err := s.checkBlocks(ctx, owner, def.Blocks); err != nil {
 		return Widget{}, err
 	}
 	if def.Accent == "" {
@@ -287,7 +213,7 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 		if cur.Owner != owner {
 			return Widget{}, ErrForbidden
 		}
-		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, Blocks: blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
+		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
 			return Widget{}, err
 		}
 	case errors.Is(err, sql.ErrNoRows):
@@ -302,7 +228,8 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 		if total >= MaxTotal || mine >= MaxPerOwner {
 			return Widget{}, ErrTooMany
 		}
-		if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, Blocks: blocks, Position: total, CreatedAt: now, UpdatedAt: now}); err != nil {
+		size, tone := cmp.Or(def.Size, "s"), cmp.Or(def.Tone, "plain")
+		if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: blocks, Size: size, Tone: tone, Position: total, CreatedAt: now, UpdatedAt: now}); err != nil {
 			return Widget{}, err
 		}
 	default:
@@ -311,13 +238,7 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	return s.Get(ctx, id)
 }
 
-func (s *Service) Update(ctx context.Context, owner, id string, blocks []Block) (Widget, error) {
-	if err := ValidateBlocks(blocks); err != nil {
-		return Widget{}, err
-	}
-	if err := ownRefs(owner, blocks); err != nil {
-		return Widget{}, err
-	}
+func (s *Service) Update(ctx context.Context, owner, id string, blocks widgetdef.Blocks) (Widget, error) {
 	cur, err := s.q.GetWidget(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Widget{}, ErrNotFound
@@ -327,6 +248,13 @@ func (s *Service) Update(ctx context.Context, owner, id string, blocks []Block) 
 	}
 	if cur.Owner != owner {
 		return Widget{}, ErrForbidden
+	}
+	widgetdef.Titled(blocks, cur.Title)
+	if err := widgetdef.CheckBlocks(blocks); err != nil {
+		return Widget{}, err
+	}
+	if err := s.checkBlocks(ctx, owner, blocks); err != nil {
+		return Widget{}, err
 	}
 	enc, err := encode(blocks)
 	if err != nil {
@@ -364,11 +292,16 @@ func (s *Service) Get(ctx context.Context, id string) (Widget, error) {
 }
 
 func fromRow(w db.Widget) Widget {
-	var blocks []Block
+	var blocks widgetdef.Blocks
 	if json.Unmarshal([]byte(w.Blocks), &blocks) != nil || blocks == nil {
-		blocks = []Block{}
+		blocks = widgetdef.Blocks{}
 	}
-	return Widget{ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Blocks: blocks, Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
+	widgetdef.Titled(blocks, w.Title)
+	return Widget{
+		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.LegacyIcon(w.Icon, ""), Accent: w.Accent,
+		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Blocks: blocks,
+		Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
+	}
 }
 
 func (s *Service) List(ctx context.Context, owner string) ([]Widget, error) {

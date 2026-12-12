@@ -206,7 +206,7 @@ func TestMemoryAndWidgetsAreIsolated(t *testing.T) {
 	if _, err := e.box.Call(ctx, b, "memory_get", json.RawMessage(`{"key":"k"}`)); err == nil {
 		t.Fatal("caller B read caller A's memory")
 	}
-	def := `{"id":"w1","definition":{"title":"T","blocks":[{"kind":"text","text":"hi"}]}}`
+	def := `{"id":"w1","definition":{"title":"T","blocks":[{"type":"text","text":"hi"}]}}`
 	if _, err := e.box.Call(ctx, a, "widget_define", json.RawMessage(def)); err != nil {
 		t.Fatal(err)
 	}
@@ -271,5 +271,31 @@ func TestPanicAndMessages(t *testing.T) {
 	}
 	if toolbox.Message(errors.New("sqlite: secret path /data/x")) != "the tool failed" {
 		t.Fatal("internal error leaked")
+	}
+}
+
+func TestWidgetTools(t *testing.T) {
+	e := setup(t, false)
+	ctx := t.Context()
+	res, err := e.box.Call(ctx, owner, "widgets_schema", nil)
+	if err != nil || !json.Valid([]byte(res.Text)) || !strings.Contains(res.Text, `asset:`) {
+		t.Fatal(err, len(res.Text))
+	}
+	_, err = e.box.Call(ctx, owner, "widget_define", json.RawMessage(`{"id":"card","definition":{"title":"Card","blocks":[{"type":"code","format":"ean13","value":"4006381333932","label":"Card"}]}}`))
+	if msg := toolbox.Message(err); !strings.Contains(msg, "blocks.0") || strings.Contains(msg, "4006381333932") {
+		t.Fatal(msg)
+	}
+	_, err = e.box.Call(ctx, owner, "widget_update", json.RawMessage(`{"id":"card","blocks":[{"type":"text","text":"x","bold":true}]}`))
+	if msg := toolbox.Message(err); !strings.Contains(msg, "unknown field") {
+		t.Fatal(msg)
+	}
+	if _, err := e.box.Call(ctx, owner, "widget_define", json.RawMessage(`{"id":"card","definition":{"title":"Card","blocks":[{"type":"code","format":"qr","value":"GL-1","label":"Card"},{"type":"stat","value":"12","delta":"+1"},{"type":"chart","kind":"spark","values":[1,2]}]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"widgets_list", "widgets_schema", "widget_define", "widget_update", "widget_remove"} {
+		tool, ok := e.box.Find(name)
+		if !ok || strings.Contains(tool.Description, "Overview") {
+			t.Errorf("%s: %q", name, tool.Description)
+		}
 	}
 }

@@ -105,7 +105,8 @@ export const remember = fn({ why: "Remember", needs: ["kv"] }, () => { kv.set("a
 export const tap = fn({ why: "Tap", needs: ["devices.control"], mutates: true }, () => { devices.tap("pixel-1", 0, 5, 6); return true })
 export const sneaky = fn({ why: "Uses kv without declaring it" }, () => kv.set("x", 1))
 export const launchOther = fn({ why: "Launch", needs: ["devices.control", "apps:com.greenleaf.example"], mutates: true }, () => devices.launch("pixel-1", 0, ["com.android", "settings"].join(".")))
-export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.define("demo", { title: "Demo", blocks: [{ kind: "text", text: "hi" }] }))
+export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.define("demo", { title: "Demo", blocks: [{ type: "text", text: "hi" }] }))
+export const badWidget = fn({ why: "Bad widget", needs: ["widgets"] }, () => widgets.update("demo", [{ type: "code", format: "ean13", value: "1", label: "Card" }]))
 `
 
 func TestReviewAndCalls(t *testing.T) {
@@ -140,6 +141,7 @@ func TestReviewAndCalls(t *testing.T) {
 		{"other app", owner, "demo#launchOther", "", "", scripthost.ErrCapability},
 		{"caller lacks scope", skills.Caller{Kind: "mcp", Allow: func(n string) bool { return n != "devices.control" }}, "demo#tap", "", "", skills.ErrDenied},
 		{"widget", agent, "demo#widget", "", "", nil},
+		{"bad widget", agent, "demo#badWidget", "", "", scripthost.ErrScript},
 		{"unknown fn", agent, "demo#nope", "", "", skills.ErrNotFound},
 		{"bad ref", agent, "../demo#x", "", "", skills.ErrInvalid},
 	}

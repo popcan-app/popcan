@@ -31,7 +31,7 @@ export const showPoints = fn(
       title: "Greenleaf points",
       icon: "star",
       accent: "ok",
-      blocks: [{ kind: "stat", value: String(points), unit: "pts", caption: "balance" }],
+      blocks: [{ type: "stat", value: String(points), unit: "pts", caption: "balance" }],
     })
     return points
   },

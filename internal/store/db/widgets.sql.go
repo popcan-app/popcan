@@ -41,7 +41,7 @@ func (q *Queries) DeleteWidget(ctx context.Context, id string) error {
 }
 
 const getWidget = `-- name: GetWidget :one
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at FROM widgets WHERE id = ?
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets WHERE id = ?
 `
 
 func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
@@ -60,24 +60,32 @@ func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
 		&i.Hidden,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.HideHeader,
+		&i.Flush,
+		&i.Mono,
 	)
 	return i, err
 }
 
 const insertWidget = `-- name: InsertWidget :exec
-INSERT INTO widgets (id, owner, title, icon, accent, blocks, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO widgets (id, owner, title, icon, accent, hide_header, flush, mono, blocks, size, tone, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertWidgetParams struct {
-	ID        string
-	Owner     string
-	Title     string
-	Icon      string
-	Accent    string
-	Blocks    string
-	Position  int64
-	CreatedAt int64
-	UpdatedAt int64
+	ID         string
+	Owner      string
+	Title      string
+	Icon       string
+	Accent     string
+	HideHeader int64
+	Flush      int64
+	Mono       int64
+	Blocks     string
+	Size       string
+	Tone       string
+	Position   int64
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) error {
@@ -87,7 +95,12 @@ func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) erro
 		arg.Title,
 		arg.Icon,
 		arg.Accent,
+		arg.HideHeader,
+		arg.Flush,
+		arg.Mono,
 		arg.Blocks,
+		arg.Size,
+		arg.Tone,
 		arg.Position,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -96,7 +109,7 @@ func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) erro
 }
 
 const listWidgets = `-- name: ListWidgets :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at FROM widgets ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
@@ -121,6 +134,9 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 			&i.Hidden,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.HideHeader,
+			&i.Flush,
+			&i.Mono,
 		); err != nil {
 			return nil, err
 		}
@@ -136,7 +152,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 }
 
 const listWidgetsByOwner = `-- name: ListWidgetsByOwner :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at FROM widgets WHERE owner = ? ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets WHERE owner = ? ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widget, error) {
@@ -161,6 +177,9 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 			&i.Hidden,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.HideHeader,
+			&i.Flush,
+			&i.Mono,
 		); err != nil {
 			return nil, err
 		}
@@ -197,17 +216,20 @@ func (q *Queries) UpdateWidgetBlocks(ctx context.Context, arg UpdateWidgetBlocks
 }
 
 const updateWidgetDefinition = `-- name: UpdateWidgetDefinition :exec
-UPDATE widgets SET title = ?, icon = ?, accent = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
+UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
 `
 
 type UpdateWidgetDefinitionParams struct {
-	Title     string
-	Icon      string
-	Accent    string
-	Blocks    string
-	UpdatedAt int64
-	ID        string
-	Owner     string
+	Title      string
+	Icon       string
+	Accent     string
+	HideHeader int64
+	Flush      int64
+	Mono       int64
+	Blocks     string
+	UpdatedAt  int64
+	ID         string
+	Owner      string
 }
 
 func (q *Queries) UpdateWidgetDefinition(ctx context.Context, arg UpdateWidgetDefinitionParams) error {
@@ -215,6 +237,9 @@ func (q *Queries) UpdateWidgetDefinition(ctx context.Context, arg UpdateWidgetDe
 		arg.Title,
 		arg.Icon,
 		arg.Accent,
+		arg.HideHeader,
+		arg.Flush,
+		arg.Mono,
 		arg.Blocks,
 		arg.UpdatedAt,
 		arg.ID,

@@ -267,26 +267,6 @@ export type BackupsPinRequest = {
   pinned: boolean
 }
 
-export type Block = {
-  action?: string
-  caption?: string
-  chart?: string
-  current?: number
-  delta?: string
-  items?: Item[]
-  kind: "stat" | "chart" | "list" | "text" | "progress" | "shortcuts" | "gallery" | "cta"
-  label?: string
-  labels?: string[]
-  max?: number
-  run?: string
-  shortcuts?: Shortcut[]
-  shots?: Shot[]
-  text?: string
-  unit?: string
-  value?: string
-  values?: number[]
-}
-
 export type Blocklist = {
   domains: number
   enabled: boolean
@@ -1658,6 +1638,9 @@ export type HomeWidget = {
   body: HomeWidgetBody
   builtin: boolean
   by: string
+  definition?: WidgetDefinition
+  /** Actions of the definition whose function's last run failed */
+  failing?: string[]
   hidden: boolean
   icon: string
   id: string
@@ -1825,15 +1808,6 @@ export type Input = {
   params?: unknown
   prompt?: string
   ref?: string
-}
-
-export type Item = {
-  detail?: string
-  id: string
-  status?: string
-  statusLabel?: string
-  title: string
-  value?: string
 }
 
 export type JoinDecideRequest = {
@@ -2965,21 +2939,6 @@ export type SetupRequest = {
   token: string
 }
 
-export type Shortcut = {
-  accent?: string
-  icon?: string
-  id: string
-  label: string
-  run: string
-}
-
-export type Shot = {
-  failed?: boolean
-  id: string
-  label: string
-  run?: string
-}
-
 export type SignInRequest = {
   password: string
 }
@@ -3842,17 +3801,42 @@ export type WebhookTest = {
 
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
-  blocks: Block[]
+  /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  blocks: ({
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+    })[]
   createdAt: number
+  flush?: boolean
   hidden: boolean
+  hideHeader?: boolean
   icon: string
   id: string
+  mono?: boolean
   owner: string
   position: number
   size: "s" | "m" | "l" | "w"
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt: number
+}
+
+export type WidgetDefinition = {
+  accent?: string
+  /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  blocks: ({
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+    })[]
+  flush?: boolean
+  hideHeader?: boolean
+  icon?: string
+  id: string
+  maker?: string
+  mono?: boolean
+  size?: string
+  title: string
+  tone?: string
+  updatedAt?: number
+  version: number
 }
 
 export type Window = {

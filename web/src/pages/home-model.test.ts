@@ -2,7 +2,11 @@ import { expect, test } from "bun:test"
 import type { HomeWidget, ServerStats } from "../api/api.gen"
 import {
   MAX_PROMPT,
+  actionFields,
+  actionTarget,
   actionsOf,
+  failingLabels,
+  widgetOf,
   agentPath,
   needsLook,
   promptOf,
@@ -135,4 +139,70 @@ test("the server count includes this server once", () => {
       servers: [server("a"), server("b"), server("c")],
     }),
   ).toBe(3)
+})
+
+const definition = {
+  version: 1,
+  id: "promos",
+  title: "Promos",
+  blocks: [
+    { type: "stat", value: "12", delta: "+3" },
+    {
+      type: "row",
+      blocks: [
+        {
+          type: "button",
+          label: "Top up",
+          action: "card#topup",
+          fields: [
+            { kind: "number", name: "amount", label: "Amount", min: 1 },
+            { kind: "select", name: "card", label: "Card", options: [{ value: "a", label: "A" }] },
+          ],
+        },
+      ],
+    },
+    { type: "shortcuts", items: [{ id: "s", label: "Claim", icon: "gift", action: "card#claim" }] },
+    { type: "gallery", items: [{ id: "g", label: "Cart", action: "run_abcdefghijklmnop" }] },
+    { type: "cta", icon: "zap", text: "Open", label: "Go", action: "https://example.com" },
+  ],
+}
+
+test("agent widgets parse their definition, built-in ones never do", () => {
+  expect(widgetOf(widget({ definition: definition as HomeWidget["definition"] }))?.blocks).toHaveLength(5)
+  expect(widgetOf(widget({ builtin: true, definition: definition as HomeWidget["definition"] }))).toBeUndefined()
+  expect(widgetOf(widget({}))).toBeUndefined()
+  expect(widgetOf(widget({ definition: { version: 2 } as unknown as HomeWidget["definition"] }))).toBeUndefined()
+})
+
+test("actions resolve to a run with its form, a shot, or nothing", () => {
+  const w = widgetOf(widget({ definition: definition as HomeWidget["definition"] }))
+  if (!w) throw new Error("no widget")
+  const run = actionTarget(w, "card#topup", "blocks.1.blocks.0")
+  expect(run?.kind === "run" && run.ref).toEqual({ slug: "card", fn: "topup" })
+  expect(run?.kind === "run" && run.fields.map((f) => f.kind)).toEqual(["number", "select"])
+  expect(actionTarget(w, "card#claim", "blocks.2")).toMatchObject({ kind: "run", label: "Claim", fields: [] })
+  expect(actionTarget(w, "run_abcdefghijklmnop", "blocks.3")).toEqual({
+    kind: "shot",
+    run: "run_abcdefghijklmnop",
+    label: "Cart",
+  })
+  expect(actionTarget(w, "https://example.com", "blocks.4")).toBeUndefined()
+  expect(actionTarget(w, "card#topup", "blocks.2")).toBeUndefined()
+  expect(actionTarget(w, "card#topup", "blocks.9")).toBeUndefined()
+})
+
+test("failing actions are named by their labels", () => {
+  const w = widgetOf(widget({ definition: definition as HomeWidget["definition"] }))
+  if (!w) throw new Error("no widget")
+  expect(failingLabels(w, ["card#claim", "card#topup", "nope#x"])).toEqual(["Top up", "Claim"])
+  expect(failingLabels(w, undefined)).toEqual([])
+})
+
+test("select fields without options are dropped", () => {
+  expect(
+    actionFields([
+      { kind: "select", name: "x", label: "X" },
+      { kind: "switch", name: "y", label: "Y" },
+    ]),
+  ).toEqual([{ kind: "switch", name: "y", label: "Y", description: undefined, required: undefined }])
 })

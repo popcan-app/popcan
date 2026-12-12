@@ -28,7 +28,7 @@ func TestReview(t *testing.T) {
 	if len(rv.Needs.Removed) != 0 || len(rv.Needs.Unchanged) != 0 || !slices.Contains(rv.Needs.Added, "kv") || !slices.Equal(rv.Hosts.Added, []string{"api.example.com"}) {
 		t.Fatalf("needs %+v hosts %+v", rv.Needs, rv.Hosts)
 	}
-	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.Functions) != 6 {
+	if len(rv.Commits) != 1 || rv.Commits[0].Message != "first" || rv.Commits[0].AuthorKind != "person" || len(rv.Functions) != 7 {
 		t.Fatalf("%+v", rv)
 	}
 	if _, err := e.svc.Reject(ctx, "demo", rv.Shown, "Owner"); !errors.Is(err, skills.ErrNoApproval) {
@@ -58,10 +58,10 @@ func TestReview(t *testing.T) {
 	for _, f := range rv.Files {
 		paths = append(paths, fmt.Sprint(f.Path, ":", f.Status, ":", len(f.Functions)))
 	}
-	if !slices.Equal(paths, []string{"index.ts:modified:6", "index.ts:added:1", "lib/a.ts:deleted:6", "lib/b.ts:added:7"}) || rv.Files[0].Before != v1 || rv.Files[0].After != v2 {
+	if !slices.Equal(paths, []string{"index.ts:modified:7", "index.ts:added:1", "lib/a.ts:deleted:7", "lib/b.ts:added:8"}) || rv.Files[0].Before != v1 || rv.Files[0].After != v2 {
 		t.Fatalf("files %v", paths)
 	}
-	if rv.Reject == nil || rv.Reject.TreeHash != approved.TreeHash || len(rv.Reject.Approved) != 6 || !slices.Equal(rv.Reject.NotApproved, []string{"shout"}) {
+	if rv.Reject == nil || rv.Reject.TreeHash != approved.TreeHash || len(rv.Reject.Approved) != 7 || !slices.Equal(rv.Reject.NotApproved, []string{"shout"}) {
 		t.Fatalf("reject %+v", rv.Reject)
 	}
 	if !slices.Equal(rv.Needs.Added, []string{"notify"}) || len(rv.Needs.Removed) != 0 || !slices.Contains(rv.Needs.Unchanged, "kv") {

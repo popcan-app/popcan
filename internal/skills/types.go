@@ -100,11 +100,43 @@ const Declarations = `declare module "popcan" {
     exec(file: string, sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
     query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
   }
+  export type WidgetIcon = "bell" | "bot" | "calendar" | "camera" | "car" | "chart" | "clock" | "coins" | "credit-card" | "gift" | "globe" | "hard-drive" | "heart" | "list-checks" | "map-pin" | "message" | "package" | "play" | "quote" | "refresh" | "shield" | "shopping-cart" | "sparkles" | "star" | "ticket" | "train" | "wallet" | "zap"
+  export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
+  /** A skill function as "slug#function". */
+  export type WidgetAction = string
+  /** An image saved with assets.save, as "asset:<sha256>". */
+  export type AssetRef = string
+  export interface WidgetField { kind: "text" | "number" | "select" | "switch"; name: string; label: string; description?: string; required?: boolean; placeholder?: string; maxLength?: number; multiline?: boolean; min?: number; max?: number; step?: number; unit?: string; options?: { value: string; label: string }[] }
+  export interface WidgetCode { format: "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar"; value: string; ecLevel?: "L" | "M" | "Q" | "H"; version?: number; label: string; caption?: string }
+  export interface WidgetRing { value: number; max?: number; label: string }
+  export interface WalletPass { id: string; name: string; subtitle?: string; tone?: "brand" | "primary" | "agent" | "danger" | "stage" | "paper"; color?: "green" | "amber" | "blue" | "yellow" | "violet" | "teal" | "orange" | "slate" | "pink" | "red" | "sky" | "emerald" | "indigo" | "purple" | "gold" | "charcoal" | "brown"; icon?: WidgetIcon; number?: string; revealNumber?: boolean; balance?: string; unit?: string; note?: string; stamps?: { have: number; of: number; label: string }; meter?: { value: number; max?: number; label: string; tone?: "primary" | "agent" | "ok" | "warn" | "danger" }; code?: WidgetCode }
+  export type WidgetBlock =
+    | { type: "text"; text: string }
+    | { type: "stat"; value: string; unit?: string; delta?: string; caption?: string; variant?: "widget" | "tile"; ring?: WidgetRing }
+    | { type: "progress"; value: number; max?: number; label: string; valueText?: string; suffix?: string; caption?: string; variant?: "ring" | "mini" }
+    | { type: "tier"; name: string; value: number; max?: number; label: string; next?: string }
+    | { type: "list"; items: { id: string; title: string; detail?: string; value?: string; status?: "ok" | "busy" | "warn" | "error" | "off"; statusLabel?: string; image?: AssetRef }[]; maxItems?: number; empty?: string; mono?: boolean }
+    | { type: "chart"; kind: "line" | "spark" | "bar"; values: number[]; labels?: string[]; label?: string; bleed?: boolean; empty?: string }
+    | { type: "chart"; kind: "stacked-bar"; series: { id: string; label: string; tone?: "primary" | "agent" | "ok" | "warn" | "brand" | "danger" | "muted"; values: number[] }[]; labels?: string[]; label?: string; empty?: string; startLabel?: string; endLabel?: string }
+    | ({ type: "code" } & WidgetCode)
+    | { type: "image"; src: AssetRef; alt: string }
+    | { type: "button"; label: string; action: WidgetAction; variant?: "primary" | "secondary" | "brand" | "agent" | "danger" | "ghost"; fields?: WidgetField[] }
+    | { type: "row"; blocks: WidgetBlock[] }
+    | { type: "divider" }
+    | { type: "updated"; at?: number; by?: string }
+    | { type: "caption"; title: string; detail?: string }
+    | ({ type: "ring" } & WidgetRing)
+    | { type: "cta"; icon: WidgetIcon; text: string; label: string; action: WidgetAction; fields?: WidgetField[] }
+    | { type: "shortcuts"; items: { id: string; label: string; icon: WidgetIcon; action: WidgetAction; accent?: WidgetAccent; title?: string }[] }
+    | { type: "gallery"; items: { id: string; label: string; src?: AssetRef; failed?: boolean; action?: WidgetAction }[] }
+    | { type: "wallet"; pass: WalletPass }
+  export interface WidgetDefinition { version?: 1; title: string; icon?: WidgetIcon; accent?: WidgetAccent; tone?: "plain" | "tint" | "solid"; size?: "s" | "m" | "l" | "w"; hideHeader?: boolean; flush?: boolean; mono?: boolean; blocks: WidgetBlock[] }
+  export interface Widget extends WidgetDefinition { id: string; owner: string; icon: WidgetIcon | ""; accent: WidgetAccent; size: "s" | "m" | "l" | "w"; tone: "plain" | "tint" | "solid"; position: number; hidden: boolean; createdAt: number; updatedAt: number }
   export const widgets: {
-    define(id: string, def: { title: string; icon?: string; accent?: string; blocks: unknown[] }): unknown
-    update(id: string, blocks: unknown[]): unknown
+    define(id: string, def: WidgetDefinition): Widget
+    update(id: string, blocks: WidgetBlock[]): Widget
     remove(id: string): void
-    list(): unknown[]
+    list(): Widget[]
   }
   export const notify: { send(title: string, body?: string): void }
   export interface Artifact { id: string; name: string; kind: "json" | "text" | "png"; sizeBytes: number; savedAt: number; runId: string; description: string }

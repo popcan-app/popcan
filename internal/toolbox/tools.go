@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -656,10 +658,23 @@ func imageTools() []Tool {
 	}
 }
 
+const widgetHelp = "Blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
+
+func widgetBlocks() prop {
+	return array("Blocks, at most 64 counted across rows", prop{
+		"type": "object", "required": []string{"type"},
+		"properties": map[string]prop{"type": enum("Block type", widgetdef.BlockTypes...)},
+	}, widgetdef.MaxBlocks)
+}
+
+func widgetID() prop {
+	return str("Widget id: lowercase letters, digits and dashes", 48)
+}
+
 func widgetTools(d Deps) []Tool {
 	return []Tool{
 		{
-			Name: "widgets_list", Scope: "widgets.read", Description: "Widgets on the Overview screen that you own.", Schema: obj(nil),
+			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their blocks as you wrote them.", Schema: obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				l, err := d.Widgets.List(ctx, c.widgetOwner())
 				if err != nil {
@@ -669,14 +684,31 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 		{
+			Name: "widgets_schema", Scope: "widgets.read", Description: "The JSON Schema of a widget definition and its blocks, as widget_define and widget_update take them.", Schema: obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+				return Result{Text: string(widgetdef.Schema())}, nil
+			},
+		},
+		{
 			Name: "widget_define", Scope: "widgets.write", Mutates: true,
-			Description: "Create or replace a widget on the Overview screen: a title and blocks (stat, chart, list, text, progress).",
+			Description: "Create or replace one of the owner's widgets: a card with a title, card options and blocks that shows numbers, counters, lists, charts, QR codes and barcodes, images and buttons that run skill functions. " + widgetHelp,
 			Schema: obj(map[string]prop{
-				"id":         str("Widget id: lowercase letters, digits and dashes", 64),
-				"definition": freeObject("{title, icon?, accent?, blocks:[...]}"),
+				"id": widgetID(),
+				"definition": object("The widget", map[string]prop{
+					"version":    integer("1 when given", 1, 1),
+					"title":      str("Title", widgets.MaxTitle),
+					"icon":       enum("Icon", widgetdef.Icons...),
+					"accent":     enum("Accent colour", widgetdef.Accents...),
+					"tone":       enum("First tone; the owner's layout decides afterwards", widgetdef.Tones...),
+					"size":       enum("First size; the owner's layout decides afterwards", widgetdef.Sizes...),
+					"hideHeader": {"type": "boolean", "description": "Hide the title row"},
+					"flush":      {"type": "boolean", "description": "No inner padding"},
+					"mono":       {"type": "boolean", "description": "Monospaced list titles"},
+					"blocks":     widgetBlocks(),
+				}, "title", "blocks"),
 			}, "id", "definition"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decode[struct {
+				in, err := decodeWidget[struct {
 					ID         string             `json:"id"`
 					Definition widgets.Definition `json:"definition"`
 				}](args)
@@ -691,12 +723,12 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you own.",
-			Schema: obj(map[string]prop{"id": str("Widget id", 64), "blocks": array("Blocks", freeObject("Block"), 16)}, "id", "blocks"),
+			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you made, keeping its title and card options. " + widgetHelp,
+			Schema: obj(map[string]prop{"id": widgetID(), "blocks": widgetBlocks()}, "id", "blocks"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decode[struct {
-					ID     string          `json:"id"`
-					Blocks []widgets.Block `json:"blocks"`
+				in, err := decodeWidget[struct {
+					ID     string           `json:"id"`
+					Blocks widgetdef.Blocks `json:"blocks"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -709,8 +741,8 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "widget_remove", Scope: "widgets.write", Mutates: true, Description: "Remove a widget you own.",
-			Schema: obj(map[string]prop{"id": str("Widget id", 64)}, "id"),
+			Name: "widget_remove", Scope: "widgets.write", Mutates: true, Description: "Remove a widget you made.",
+			Schema: obj(map[string]prop{"id": widgetID()}, "id"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					ID string `json:"id"`
@@ -722,6 +754,17 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 	}
+}
+
+func decodeWidget[T any](args json.RawMessage) (T, error) {
+	var v T
+	if err := json.Unmarshal(args, &v); err != nil {
+		if _, ok := errors.AsType[*widgetdef.Error](err); ok {
+			return v, err
+		}
+		return v, ErrArgs
+	}
+	return v, nil
 }
 
 func MemoryOwner(c Caller) agentdata.Owner {

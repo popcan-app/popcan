@@ -111,6 +111,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	ag.Widgets = widgets.New(q, now)
+	ag.Widgets.SetAssets(func(ctx context.Context, id string) bool {
+		_, err := ag.Assets.Get(ctx, id)
+		return err == nil
+	})
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
 		a.Surfaces.Home.Add(ag.Widgets.Home())

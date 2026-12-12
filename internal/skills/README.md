@@ -16,6 +16,8 @@ Problems: `Problems`/`CheckProblems` turn a refusal into structured problems (`i
 
 Images: `image.codes(img)` (need `image`) reads the QR codes and barcodes in an `Image` or base64 string through `internal/barcode` (`ecLevel` is `L`/`M`/`Q`/`H` for QR codes and a percentage for Aztec; `privacy.screenText` does not apply, as for `devices`, DECISIONS 96); `assets.save(img)` (need `widgets`) stores one through `internal/assets` under `skill:<slug>` and returns `asset:<sha256>` for widgets and Wallet items. In tests `assets.save` checks the image and returns its reference without storing it.
 
+Widgets: `widgets.define(id, def)`, `widgets.update(id, blocks)`, `widgets.remove(id)` and `widgets.list()` (need `widgets`) write the label kit's widget schema version 1 (`internal/widgetdef`, typed as `WidgetDefinition` and `WidgetBlock` in the declarations): codes as `{type: "code", format, value, label}`, images as the `asset:` references `assets.save` returns, actions as the skill's own `slug#fn`. Blocks of the earlier flat format still work. A refusal throws with the path and rule that failed.
+
 Needs: `devices`, `devices.control`, `devices.shell`, `web`, `net`, `image`, `db`, `kv`, `artifacts`, `widgets`, `notify`, `sandbox`, `keyboard`, `camera`, `mail`, `mail.send`, `sms`, `sms.send`, `codes`, `apps:<package>`, `appdata:<package>`, `stash.otp:<entry slug>`; `NeedScope` maps each to the API token scope a caller must hold (`mail` to `mail.read`, `mail.send` to `mail.write`, `sms` to `numbers.read`, `sms.send` to `numbers.write`, `appdata:<package>` to `devices.read`, `codes` to `codes.read`, `stash.otp:<entry>` to `stash.read`).
 
 ## Artifacts

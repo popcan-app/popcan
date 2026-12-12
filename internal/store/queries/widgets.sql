@@ -14,10 +14,10 @@ SELECT count(*) FROM widgets;
 SELECT count(*) FROM widgets WHERE owner = ?;
 
 -- name: InsertWidget :exec
-INSERT INTO widgets (id, owner, title, icon, accent, blocks, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO widgets (id, owner, title, icon, accent, hide_header, flush, mono, blocks, size, tone, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateWidgetDefinition :exec
-UPDATE widgets SET title = ?, icon = ?, accent = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?;
+UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?;
 
 -- name: UpdateWidgetBlocks :exec
 UPDATE widgets SET blocks = ?, updated_at = ? WHERE id = ? AND owner = ?;

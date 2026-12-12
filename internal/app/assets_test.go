@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -27,7 +28,7 @@ func TestMediaServedAndSwept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Agents.Widgets.Define(ctx, "agent", "promo", widgets.Definition{Title: "Promo", Blocks: []widgets.Block{{Kind: "text", Text: "See " + used.Ref}}}); err != nil {
+	if _, err := a.Agents.Widgets.Define(ctx, "agent", "promo", widgets.Definition{Title: "Promo", Blocks: widgetdef.Blocks{&widgetdef.Image{Src: used.Ref, Alt: "Promo"}}}); err != nil {
 		t.Fatal(err)
 	}
 	_, tok, err := a.Auth.CreateAPIToken(ctx, "reader", []string{"widgets.read"})

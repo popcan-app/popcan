@@ -1004,16 +1004,19 @@ type WebhookDelivery struct {
 }
 
 type Widget struct {
-	ID        string
-	Owner     string
-	Title     string
-	Icon      string
-	Accent    string
-	Blocks    string
-	Size      string
-	Tone      string
-	Position  int64
-	Hidden    int64
-	CreatedAt int64
-	UpdatedAt int64
+	ID         string
+	Owner      string
+	Title      string
+	Icon       string
+	Accent     string
+	Blocks     string
+	Size       string
+	Tone       string
+	Position   int64
+	Hidden     int64
+	CreatedAt  int64
+	UpdatedAt  int64
+	HideHeader int64
+	Flush      int64
+	Mono       int64
 }

@@ -487,6 +487,9 @@
                   },
                   "statusLabel": {
                     "$ref": "#/$defs/label"
+                  },
+                  "image": {
+                    "$ref": "#/$defs/imageUrl"
                   }
                 },
                 "required": ["id", "title"],

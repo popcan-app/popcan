@@ -150,6 +150,7 @@ export interface WidgetListItemDef {
   value?: string
   status?: Status
   statusLabel?: string
+  image?: string
 }
 
 export interface WidgetListBlock {

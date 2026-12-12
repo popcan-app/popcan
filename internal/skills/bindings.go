@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -73,6 +74,23 @@ func into(args []any, i int, v any) error {
 	return nil
 }
 
+func intoWidget(args []any, i int, v any) error {
+	if i >= len(args) {
+		return errArgs
+	}
+	b, err := json.Marshal(args[i])
+	if err != nil {
+		return errArgs
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		if _, ok := errors.AsType[*widgetdef.Error](err); ok {
+			return toolErr(err)
+		}
+		return errArgs
+	}
+	return nil
+}
+
 func toolErr(err error) error {
 	if err == nil {
 		return nil
@@ -81,6 +99,9 @@ func toolErr(err error) error {
 		if errors.Is(err, k) {
 			return err
 		}
+	}
+	if errors.Is(err, widgets.ErrInvalid) {
+		return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
 	}
 	for _, k := range []error{
 		agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge,
@@ -506,7 +527,7 @@ func widgetModule(svc *widgets.Service, owner string) scripthost.Module {
 				return nil, err
 			}
 			var def widgets.Definition
-			if err := into(a, 1, &def); err != nil {
+			if err := intoWidget(a, 1, &def); err != nil {
 				return nil, err
 			}
 			w, err := svc.Define(ctx, owner, id, def)
@@ -517,8 +538,8 @@ func widgetModule(svc *widgets.Service, owner string) scripthost.Module {
 			if err != nil {
 				return nil, err
 			}
-			var blocks []widgets.Block
-			if err := into(a, 1, &blocks); err != nil {
+			var blocks widgetdef.Blocks
+			if err := intoWidget(a, 1, &blocks); err != nil {
 				return nil, err
 			}
 			w, err := svc.Update(ctx, owner, id, blocks)
@@ -717,7 +738,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 				return map[string]any{"id": id}, nil
 			}},
 			"update": {Call: func(_ context.Context, a []any) (any, error) {
-				var blocks []widgets.Block
+				var blocks widgetdef.Blocks
 				if err := into(a, 1, &blocks); err != nil || widgets.ValidateBlocks(blocks) != nil {
 					return nil, errArgs
 				}

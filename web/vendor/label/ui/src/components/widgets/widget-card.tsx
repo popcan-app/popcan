@@ -377,6 +377,7 @@ export interface WidgetListItem {
   value?: string
   status?: Status
   statusLabel?: string
+  image?: string
 }
 
 export interface WidgetListProps extends Omit<ComponentProps<"div">, "children"> {
@@ -425,7 +426,19 @@ function WidgetList({
             data-slot="widget-list-item"
             className="grid min-h-8 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5"
           >
-            <StatusDot status={item.status ?? "off"} label={item.statusLabel ?? null} />
+            {item.image ? (
+              <img
+                data-slot="widget-list-image"
+                src={item.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="size-8 shrink-0 rounded-lg bg-(--wa-track) object-cover"
+              />
+            ) : (
+              <StatusDot status={item.status ?? "off"} label={item.statusLabel ?? null} />
+            )}
             <span className="grid min-w-0 leading-tight">
               <span className={cn("truncate text-xs font-medium", mono && "font-mono")} title={item.title} dir="auto">
                 {item.title}
@@ -436,9 +449,18 @@ function WidgetList({
                 </span>
               )}
             </span>
-            {item.value && (
-              <span className="max-w-24 truncate text-xs text-(--wa-muted) tabular-nums" title={item.value} dir="auto">
-                {item.value}
+            {(item.value || (item.image && item.status)) && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                {item.image && item.status && <StatusDot status={item.status} label={item.statusLabel ?? null} />}
+                {item.value && (
+                  <span
+                    className="max-w-24 truncate text-xs text-(--wa-muted) tabular-nums"
+                    title={item.value}
+                    dir="auto"
+                  >
+                    {item.value}
+                  </span>
+                )}
               </span>
             )}
           </li>
