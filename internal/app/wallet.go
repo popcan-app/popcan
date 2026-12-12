@@ -62,7 +62,7 @@ func (l walletLauncher) LaunchApp(ctx context.Context, device, pkg string) error
 }
 
 const (
-	walletLookEvery = 6 * time.Hour
+	walletLookEvery = time.Hour
 	walletLookFirst = 2 * time.Minute
 	walletLookBatch = 50
 )
