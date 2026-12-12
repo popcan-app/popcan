@@ -16,8 +16,8 @@ import (
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
-	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/wallet"
+	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
