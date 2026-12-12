@@ -34,6 +34,7 @@ type Prefs struct {
 	Camera               string     `json:"camera" enum:"back,front,both"`
 	CameraMode           string     `json:"cameraMode" enum:"test-card,none,file,live"`
 	ForwardNotifications bool       `json:"forwardNotifications" doc:"Whether this device's app notifications reach the Inbox"`
+	GrantPermissions     string     `json:"grantPermissions" enum:"default,all,off" doc:"Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never"`
 }
 
 type PrefsPatch struct {
@@ -43,6 +44,7 @@ type PrefsPatch struct {
 	Camera               *string     `json:"camera,omitempty" enum:"back,front,both"`
 	CameraMode           *string     `json:"cameraMode,omitempty" enum:"test-card,none,file,live"`
 	ForwardNotifications *bool       `json:"forwardNotifications,omitempty"`
+	GrantPermissions     *string     `json:"grantPermissions,omitempty" enum:"default,all,off" doc:"Owner only: API tokens can't change it"`
 }
 
 type Storage struct {
@@ -62,7 +64,7 @@ func (h *Handler) prefs(ctx context.Context, id string) (Prefs, error) {
 	if err != nil {
 		return Prefs{}, Err(err)
 	}
-	return Prefs{Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode, ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx, id)}, nil
+	return Prefs{Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode, ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx, id), GrantPermissions: p.Grants}, nil
 }
 
 func (h *Handler) feature(ctx context.Context, id, feature string) bool {
@@ -79,18 +81,26 @@ func (h *Handler) registerInspector(s *api.Server) {
 			}
 			return &struct{ Body Prefs }{Body: p}, nil
 		})
-	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/devices/{id}/prefs", "Change the mode, idle timeout, keyboard, camera and notification settings of a device", scopeWrite),
+	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/devices/{id}/prefs", "Change the mode, idle timeout, keyboard, camera, notification and permission settings of a device", scopeWrite),
 		func(ctx context.Context, in *struct {
 			DeviceID
 			Body PrefsPatch
 		},
 		) (*struct{ Body Prefs }, error) {
 			b := in.Body
+			if b.GrantPermissions != nil {
+				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" && p.Kind != "server" {
+					return nil, huma.Error403Forbidden("only the owner can change whether apps get their permissions")
+				}
+			}
 			if b.ForwardNotifications != nil && h.fwd == nil {
 				return nil, huma.Error501NotImplemented("notification forwarding is not wired")
 			}
-			if _, err := h.m.SetPrefs(ctx, in.ID, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode}); err != nil {
+			if _, err := h.m.SetPrefs(ctx, in.ID, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, Grants: b.GrantPermissions}); err != nil {
 				return nil, Err(err)
+			}
+			if b.GrantPermissions != nil && h.perms != nil {
+				h.perms.Kick(in.ID)
 			}
 			if b.ForwardNotifications != nil {
 				if err := h.fwd.SetDeviceForwarding(ctx, in.ID, *b.ForwardNotifications); err != nil {

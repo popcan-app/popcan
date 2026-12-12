@@ -60,6 +60,8 @@ func TestPrefs(t *testing.T) {
 		{"negative idle", PrefsPatch{IdleMinutes: new(-1)}, devices.ErrInvalid},
 		{"huge idle", PrefsPatch{IdleMinutes: new(100000)}, devices.ErrInvalid},
 		{"bad camera", PrefsPatch{Camera: new("side")}, devices.ErrInvalid},
+		{"grants", PrefsPatch{Grants: new("off")}, nil},
+		{"bad grants", PrefsPatch{Grants: new("some")}, devices.ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := m.SetPrefs(ctx, d.ID, tc.patch); !errors.Is(err, tc.want) {
@@ -68,7 +70,7 @@ func TestPrefs(t *testing.T) {
 		})
 	}
 	got, _ := m.Prefs(ctx, d.ID)
-	want := Prefs{Mode: ModeOnDemand, IdleMinutes: 5, KeyboardMode: "passthrough", Camera: "front", CameraMode: "file"}
+	want := Prefs{Mode: ModeOnDemand, IdleMinutes: 5, KeyboardMode: "passthrough", Camera: "front", CameraMode: "file", Grants: "off"}
 	if got != want {
 		t.Fatalf("stored %+v", got)
 	}

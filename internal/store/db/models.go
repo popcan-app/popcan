@@ -71,6 +71,14 @@ type ApiToken struct {
 	ExpiresAt  sql.NullInt64
 }
 
+type AppAccessChoice struct {
+	DeviceID string
+	Package  string
+	Name     string
+	Value    string
+	At       int64
+}
+
 type AppExit struct {
 	Device    string
 	Package   string
@@ -96,6 +104,14 @@ type AppImageScan struct {
 	Package  string
 	ListedAt int64
 	FullAt   int64
+}
+
+type AppPermissionChoice struct {
+	DeviceID string
+	Package  string
+	Grp      string
+	Level    string
+	At       int64
 }
 
 type AppPolicy struct {
@@ -329,13 +345,14 @@ type DeviceNet struct {
 }
 
 type DevicePref struct {
-	DeviceID     string
-	Mode         string
-	IdleMinutes  int64
-	KeyboardMode string
-	Camera       string
-	CameraMode   string
-	UpdatedAt    int64
+	DeviceID         string
+	Mode             string
+	IdleMinutes      int64
+	KeyboardMode     string
+	Camera           string
+	CameraMode       string
+	UpdatedAt        int64
+	GrantPermissions string
 }
 
 type DnsDaily struct {

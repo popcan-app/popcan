@@ -29,6 +29,12 @@ type Forwarding interface {
 	SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error
 }
 
+type Permissions interface {
+	Choose(ctx context.Context, device, pkg, group, level string, call func() error) error
+	ChooseAccess(ctx context.Context, device, pkg string, set deviceapi.AppAccessSet, call func() error) error
+	Kick(device string)
+}
+
 type BeforeUpdate func(ctx context.Context, device, what string) error
 
 type Handler struct {
@@ -43,6 +49,7 @@ type Handler struct {
 	forwarding AppForwarding
 	updates    Updates
 	browsers   Browsers
+	perms      Permissions
 }
 
 type Options struct {
@@ -56,6 +63,7 @@ type Options struct {
 	Updates       Updates
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
+	Permissions   Permissions
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, device, what string) error {
@@ -80,7 +88,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

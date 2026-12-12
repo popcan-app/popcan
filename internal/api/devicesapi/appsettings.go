@@ -4,13 +4,15 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type PermissionPath struct {
 	PackagePath
-	Group string `path:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby"`
+	Group string `path:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
 }
 
 func (h *Handler) registerAppSettings(s *api.Server) {
@@ -32,17 +34,24 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 		func(ctx context.Context, in *struct {
 			PermissionPath
 			Body struct {
-				Level string `json:"level" enum:"allow,use,ask,deny"`
+				Level string `json:"level" enum:"allow,use,ask,deny,default" doc:"default drops the owner's choice and lets the permission policy decide; images without the policy reject it"`
 			}
 		},
 		) (*struct{ Body deviceapi.AppPermissions }, error) {
+			if in.Body.Level == deviceapi.PermissionDefault && !h.feature(ctx, in.ID, deviceapi.FeaturePermissionPolicy) {
+				return nil, huma.Error501NotImplemented("the device image has no permission policy")
+			}
 			var out deviceapi.AppPermissions
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out, err = c.SetAppPermission(ctx, in.Package, in.Group, in.Body.Level)
-				return err
-			})
-			if err != nil {
+			call := func() error {
+				return h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+					var err error
+					out, err = c.SetAppPermission(ctx, in.Package, in.Group, in.Body.Level)
+					return err
+				})
+			}
+			if err := h.choose(call, func(call func() error) error {
+				return h.perms.Choose(ctx, in.ID, in.Package, in.Group, in.Body.Level, call)
+			}); err != nil {
 				return nil, err
 			}
 			return &struct{ Body deviceapi.AppPermissions }{Body: out}, nil
@@ -92,14 +101,36 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 		},
 		) (*struct{ Body deviceapi.AppAccess }, error) {
 			var out deviceapi.AppAccess
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out, err = c.SetAppAccess(ctx, in.Package, in.Body)
-				return err
-			})
-			if err != nil {
+			call := func() error {
+				return h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+					var err error
+					out, err = c.SetAppAccess(ctx, in.Package, in.Body)
+					return err
+				})
+			}
+			if err := h.choose(call, func(call func() error) error {
+				return h.perms.ChooseAccess(ctx, in.ID, in.Package, in.Body, call)
+			}); err != nil {
 				return nil, err
 			}
 			return &struct{ Body deviceapi.AppAccess }{Body: out}, nil
 		})
+}
+
+func (h *Handler) choose(call func() error, record func(func() error) error) error {
+	if h.perms == nil {
+		return call()
+	}
+	var called error
+	err := record(func() error {
+		called = call()
+		return called
+	})
+	if err != nil && called == nil {
+		h.log.Warn("permission choice", "err", err)
+	}
+	if called != nil {
+		return called
+	}
+	return Err(err)
 }

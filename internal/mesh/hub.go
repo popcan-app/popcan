@@ -1,6 +1,7 @@
 package mesh
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,15 +26,16 @@ const (
 	StateOnline     = "online"
 	StateOffline    = "offline"
 
-	maxHubConns  = 48
-	maxPerServer = 16
-	maxInFlight  = 64
-	freshFor     = 4 * time.Second
-	retryAfter   = 30 * time.Second
-	listLimit    = 45 * time.Second
-	answerLimit  = 60 * time.Second
-	slowLimit    = 15 * time.Minute
-	defaultWait  = 2 * time.Second
+	maxHubConns    = 48
+	maxPerServer   = 16
+	maxInFlight    = 64
+	maxGuardedBody = 64 << 10
+	freshFor       = 4 * time.Second
+	retryAfter     = 30 * time.Second
+	listLimit      = 45 * time.Second
+	answerLimit    = 60 * time.Second
+	slowLimit      = 15 * time.Minute
+	defaultWait    = 2 * time.Second
 )
 
 type ServerDevices struct {
@@ -314,6 +316,33 @@ func (h *Hub) get(ctx context.Context, p Peer, path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(res.Body, maxList+1))
 }
 
+func ownerFieldsAllowed(w http.ResponseWriter, r *http.Request, rt route) bool {
+	if len(rt.owner) == 0 {
+		return true
+	}
+	if p, ok := api.PrincipalFrom(r.Context()); ok && p.Kind == "owner" {
+		return true
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, maxGuardedBody+1))
+	if err != nil || len(b) > maxGuardedBody {
+		problem(w, http.StatusBadRequest, "invalid request")
+		return false
+	}
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(b, &fields)
+	for k := range fields {
+		for _, f := range rt.owner {
+			if strings.EqualFold(k, f) {
+				problem(w, http.StatusForbidden, "only the owner can change "+f)
+				return false
+			}
+		}
+	}
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	r.ContentLength = int64(len(b))
+	return true
+}
+
 func problem(w http.ResponseWriter, status int, detail string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
@@ -370,6 +399,9 @@ func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 		defer func() { <-h.flight }()
 	default:
 		problem(w, http.StatusServiceUnavailable, "too many requests to other servers")
+		return
+	}
+	if !ownerFieldsAllowed(w, r, rt) {
 		return
 	}
 	u, err := h.target(r, rt, device, peer.Key)

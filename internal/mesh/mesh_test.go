@@ -325,6 +325,41 @@ func TestHubHidesTheOwnersCredentials(t *testing.T) {
 	}
 }
 
+func TestHubKeepsOwnerFields(t *testing.T) {
+	node := peer(5, false)
+	requests := make(chan *http.Request, 4)
+	e := newHub(t, node, answers(requests, func(*http.Request) string { return httpAnswer("200 OK", "Content-Type: application/json\r\n", "{}") }))
+	path := "/api/v1/devices/" + FormatID("dabc", node.ID) + "/prefs"
+	_, writer, err := e.Auth.CreateAPIToken(t.Context(), "w", []string{"devices.read", "devices.write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, token, body string
+		want              int
+	}{
+		{"owner", e.Token, `{"grantPermissions":"all"}`, http.StatusOK},
+		{"token", writer, `{"grantPermissions":"all"}`, http.StatusForbidden},
+		{"token, other case", writer, `{"GrantPermissions":"all"}`, http.StatusForbidden},
+		{"token, other field", writer, `{"idleMinutes":20}`, http.StatusOK},
+	} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, e.Server.URL+path, strings.NewReader(c.body))
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != c.want {
+			t.Errorf("%s: %d, want %d", c.name, res.StatusCode, c.want)
+		}
+		if c.want == http.StatusOK {
+			<-requests
+		}
+	}
+}
+
 func TestHubNeedsTheOwner(t *testing.T) {
 	node := peer(5, false)
 	e := newHub(t, node, nil)

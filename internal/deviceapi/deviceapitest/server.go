@@ -61,6 +61,8 @@ type State struct {
 	Storage       *deviceapi.Storage
 	Permissions   map[string]deviceapi.AppPermissions
 	Access        map[string]deviceapi.AppAccess
+	Policy        *deviceapi.PermissionPolicy
+	PolicySets    int
 	Logs          []deviceapi.LogEntry
 	Browsers      map[int]BrowserTab
 }

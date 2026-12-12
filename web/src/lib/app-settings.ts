@@ -28,3 +28,29 @@ export function sizeTotal(s: DeviceAppSize | undefined): number {
 export function toMiB(bytes: number): number {
   return Math.round((bytes / (1 << 20)) * 10) / 10
 }
+
+export const GROUPS: readonly Group[] = [
+  "contacts",
+  "phone",
+  "sms",
+  "calendar",
+  "camera",
+  "mic",
+  "location",
+  "files",
+  "notifications",
+  "nearby",
+  "activity",
+  "sensors",
+]
+export const SPECIALS = ["exactAlarm", "noHibernation", "battery"] as const
+
+export function listOf(value: string, allowed: readonly string[]): string[] {
+  const items = new Set(value.split(",").map((s) => s.trim()))
+  return allowed.filter((a) => items.has(a))
+}
+
+export function toggled(value: string, item: string, on: boolean, allowed: readonly string[]): string {
+  const items = new Set(listOf(value, allowed))
+  return allowed.filter((a) => (a === item ? on : items.has(a))).join(",")
+}
