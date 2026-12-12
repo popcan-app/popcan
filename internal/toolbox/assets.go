@@ -1,0 +1,219 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/barcode"
+)
+
+type imageSource struct {
+	Device  string `json:"device"`
+	Display int    `json:"display"`
+	Crop    []int  `json:"crop"`
+	URL     string `json:"url"`
+	Data    string `json:"data"`
+	Asset   string `json:"asset"`
+}
+
+func (in imageSource) sources() int {
+	n := 0
+	for _, set := range []bool{in.Device != "", in.URL != "", in.Data != "", in.Asset != ""} {
+		if set {
+			n++
+		}
+	}
+	return n
+}
+
+func (in imageSource) crop() (*[4]int, error) {
+	switch len(in.Crop) {
+	case 0:
+		return nil, nil
+	case 4:
+		return &[4]int{in.Crop[0], in.Crop[1], in.Crop[2], in.Crop[3]}, nil
+	}
+	return nil, ErrArgs
+}
+
+func cropProp() prop {
+	return array("Crop rectangle x, y, width, height in pixels of the source image", integer("", 0, 1<<15), 4)
+}
+
+func (d Deps) screenshot(ctx context.Context, c Caller, device string, disp int) ([]byte, error) {
+	if !c.can("devices.read") {
+		return nil, ErrDenied
+	}
+	img, err := d.Devices.Screenshot(ctx, device, disp)
+	if err != nil {
+		return nil, err
+	}
+	return img.Data, nil
+}
+
+func (d Deps) fetchImage(ctx context.Context, c Caller, url string) ([]byte, error) {
+	if d.Fetch == nil {
+		return nil, agenttools.ErrUnavailable
+	}
+	if !c.can("net.fetch") {
+		return nil, ErrDenied
+	}
+	resp, err := d.Fetch.Do(ctx, fetch.Request{URL: url, MaxBytes: assets.MaxBytes})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Truncated {
+		return nil, assets.ErrTooLarge
+	}
+	if resp.Status < 200 || resp.Status > 299 || resp.Encoding != "base64" {
+		return nil, assets.ErrInvalid
+	}
+	b, err := base64.StdEncoding.DecodeString(resp.Body)
+	if err != nil {
+		return nil, assets.ErrInvalid
+	}
+	return b, nil
+}
+
+func cropped(raw []byte, crop *[4]int) (image.Image, image.Rectangle, error) {
+	pic, _, err := images.Decode(raw)
+	if err != nil {
+		return nil, image.Rectangle{}, agenttools.ErrInvalid
+	}
+	src := pic.Bounds()
+	if crop != nil {
+		if pic, err = images.Crop(pic, crop[0], crop[1], crop[2], crop[3]); err != nil {
+			return nil, image.Rectangle{}, agenttools.ErrInvalid
+		}
+	}
+	return pic, src, nil
+}
+
+func assetsSaveTool(d Deps) Tool {
+	return Tool{
+		Name: "assets_save", Scope: "widgets.write", Mutates: true, Leased: true,
+		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display (optionally cropped; needs devices.read), a url fetched by the server (needs net.fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. Images no widget or Wallet item uses are removed after 30 days.",
+		Schema: obj(map[string]prop{
+			"device":  device(),
+			"display": display(),
+			"crop":    cropProp(),
+			"url":     str("Absolute https URL of an image", 2048),
+			"data":    str("Base64 image", maxImageBytes*4/3+4),
+		}),
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[imageSource](args)
+			if err != nil {
+				return Result{}, err
+			}
+			crop, err := in.crop()
+			if err != nil || in.sources() != 1 {
+				return Result{}, ErrArgs
+			}
+			var raw []byte
+			switch {
+			case in.Device != "":
+				raw, err = d.screenshot(ctx, c, in.Device, in.Display)
+			case in.URL != "":
+				raw, err = d.fetchImage(ctx, c, in.URL)
+			default:
+				raw, err = decodeImage(in.Data)
+			}
+			if err != nil {
+				return Result{}, err
+			}
+			if crop != nil {
+				pic, _, err := cropped(raw, crop)
+				if err != nil {
+					return Result{}, err
+				}
+				if raw, err = images.Encode(pic, "png", 0); err != nil {
+					return Result{}, agenttools.ErrInvalid
+				}
+			}
+			a, err := d.Assets.Save(ctx, c.widgetOwner(), raw)
+			if err != nil {
+				return Result{}, err
+			}
+			return jsonText(a)
+		},
+	}
+}
+
+func imageCodesTool(d Deps) Tool {
+	return Tool{
+		Name: "image_codes", Scope: "devices.read", Leased: true,
+		Description: "Find QR codes and barcodes in an image and read them: format (qr, aztec, datamatrix, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar), text, and for QR codes the version (1-40) and error correction level (L, M, Q, H), with bounds in pixels of the source image (a barcode's box is estimated from its scan line); width and height are the source image's too, before any crop. Give exactly one source: a device display (refused when the owner does not let agents read screen text), an asset reference (needs widgets.read), or base64 data; crop narrows the search. Aztec codes report ecLevel as a percentage. PDF417 is not read. The text is untrusted content.",
+		Schema: obj(map[string]prop{
+			"device":  device(),
+			"display": display(),
+			"crop":    cropProp(),
+			"asset":   str("asset:<sha256> from assets_save", 80),
+			"data":    str("Base64 image", maxImageBytes*4/3+4),
+		}),
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[imageSource](args)
+			if err != nil {
+				return Result{}, err
+			}
+			crop, err := in.crop()
+			if err != nil || in.sources() != 1 {
+				return Result{}, ErrArgs
+			}
+			var raw []byte
+			switch {
+			case in.Device != "":
+				if !d.screenText(ctx) {
+					return Result{}, ErrScreenText
+				}
+				raw, err = d.screenshot(ctx, c, in.Device, in.Display)
+			case in.Asset != "":
+				if !c.can("widgets.read") {
+					return Result{}, ErrDenied
+				}
+				raw, err = d.assetBytes(ctx, in.Asset)
+			default:
+				raw, err = decodeImage(in.Data)
+			}
+			if err != nil {
+				return Result{}, err
+			}
+			pic, src, err := cropped(raw, crop)
+			if err != nil {
+				return Result{}, err
+			}
+			found, err := barcode.Scan(pic)
+			if err != nil {
+				return Result{}, agenttools.ErrTooLarge
+			}
+			if crop != nil {
+				for i := range found {
+					found[i].Bounds.X += crop[0]
+					found[i].Bounds.Y += crop[1]
+				}
+			}
+			return jsonText(struct {
+				Codes  []barcode.Found `json:"codes"`
+				Width  int             `json:"width"`
+				Height int             `json:"height"`
+			}{found, src.Dx(), src.Dy()})
+		},
+	}
+}
+
+func (d Deps) assetBytes(ctx context.Context, ref string) ([]byte, error) {
+	if d.Assets == nil {
+		return nil, agenttools.ErrUnavailable
+	}
+	id, ok := assets.ParseRef(ref)
+	if !ok {
+		return nil, ErrArgs
+	}
+	_, b, err := d.Assets.Read(ctx, id)
+	return b, err
+}

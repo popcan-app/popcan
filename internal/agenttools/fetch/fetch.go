@@ -43,10 +43,11 @@ func (p Policy) withDefaults() Policy {
 }
 
 type Request struct {
-	Method  string            `json:"method,omitempty"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers,omitempty"`
-	Body    string            `json:"body,omitempty"`
+	Method   string            `json:"method,omitempty"`
+	URL      string            `json:"url"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	Body     string            `json:"body,omitempty"`
+	MaxBytes int64             `json:"-"`
 }
 
 type Response struct {
@@ -159,7 +160,11 @@ func (c *Client) check(p Policy, u *url.URL) error {
 }
 
 func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
-	p := c.policy(ctx).withDefaults()
+	p := c.policy(ctx)
+	if req.MaxBytes > 0 {
+		p.MaxBytes = req.MaxBytes
+	}
+	p = p.withDefaults()
 	if len(req.URL) > 4096 || len(req.Body) > maxRequestBody || len(req.Headers) > 32 {
 		return Response{}, agenttools.ErrTooLarge
 	}

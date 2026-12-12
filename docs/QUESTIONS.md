@@ -57,3 +57,9 @@ The Support design shows where the money goes (percentages), a monthly goal with
 ## 18. SMS money limit on a service with no price yet
 
 While a money limit is set, a newly connected service sends nothing until Popcan has seen one real price for it, because SMS prices depend on the destination and Popcan invents none. The owner has to send one message with the money limit off; Zadarma and Vonage then learn the price at once, and Twilio, Plivo and Telnyx after the next price lookup. Recommended: keep this conservative rule, and later let the owner enter a per-service price ceiling in the Spending group to be used until a real price is known.
+
+## 19. Stored images and codes
+
+- **Images in backups.** Server backups hold the database and skills but not `<data>/assets`, so after a restore widget and Wallet images are missing (the sweep drops their rows). Recommended: add `assets/` as a backup part, regular files only and capped like `skills/`, with `Extract` accepting only 64-hex names below it.
+- **Wide PDF417 codes.** The label kit draws at most 177 modules a side, and the PDF417 encoder picks its own column count, so boarding passes and other long PDF417 payloads are refused. Recommended: let the kit's code block take PDF417 rows up to 600 modules wide (they are drawn three times as tall as wide), and raise `barcode.MaxModules` for `pdf417` width only.
+- **Reading PDF417.** gozxing, the only pure-Go reader in use, has no PDF417 decoder, so `image_codes` cannot read boarding passes. Recommended: leave it until a maintained Go PDF417 reader exists rather than porting ZXing's decoder.

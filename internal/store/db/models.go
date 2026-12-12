@@ -94,6 +94,17 @@ type AppUpdateSource struct {
 	Error     string
 }
 
+type Asset struct {
+	ID        string
+	Mime      string
+	Size      int64
+	Width     int64
+	Height    int64
+	Owner     string
+	CreatedAt int64
+	LastUsed  int64
+}
+
 type Audit struct {
 	ID     int64
 	At     int64

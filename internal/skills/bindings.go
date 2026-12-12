@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -84,6 +85,7 @@ func toolErr(err error) error {
 	for _, k := range []error{
 		agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge,
 		agentdata.ErrDenied, agentdata.ErrInvalid, agentdata.ErrNotFound, agentdata.ErrTooLarge, widgets.ErrForbidden, widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrTooMany,
+		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 	} {
 		if errors.Is(err, k) {
 			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
@@ -392,6 +394,7 @@ func imageModule() scripthost.Module {
 			b, err := images.Encode(r, "png", 0)
 			return base64.StdEncoding.EncodeToString(b), err
 		}),
+		"codes": op(scanCodes),
 		"compare": op(func(a []any) (any, error) {
 			x, err := decodeB64Image(a, 0)
 			if err != nil {
@@ -579,6 +582,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
+	m["assets"] = assetsModule(s.deps.Assets, owner)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark}); t != nil {
 		m["traffic"] = t
 	}
@@ -663,6 +667,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"traffic": testTrafficModule(files),
 		"http":    httpModule(fx),
 		"image":   imageModule(),
+		"assets":  testAssetsModule(),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
 		"kv": {
 			"get": {Call: func(_ context.Context, a []any) (any, error) {

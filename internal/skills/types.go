@@ -85,6 +85,10 @@ const Declarations = `declare module "popcan" {
     crop(png: string, x: number, y: number, w: number, h: number): string
     resize(png: string, w: number, h: number): string
     compare(a: string, b: string, tolerance?: number): { changed: number; box: [number, number, number, number]; hamming: number }
+    codes(img: Image | string): { format: "qr" | "aztec" | "datamatrix" | "ean13" | "ean8" | "upca" | "upce" | "code128" | "code39" | "code93" | "itf" | "codabar"; text: string; version?: number; ecLevel?: string; bounds: { x: number; y: number; w: number; h: number } }[]
+  }
+  export const assets: {
+    save(img: Image | string): string
   }
   export const kv: {
     get(key: string): unknown

@@ -61,3 +61,6 @@ UPDATE wallet_items SET data = ?, action = ?, updated_at = ? WHERE id = ?;
 
 -- name: WalletSecretIDs :many
 SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.arg(id)) AND secret_id != '';
+
+-- name: WalletAssetData :many
+SELECT data FROM wallet_items WHERE instr(data, 'asset:') > 0;

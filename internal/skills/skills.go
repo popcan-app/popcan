@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -130,6 +131,7 @@ type Deps struct {
 	HTTPPolicy func(ctx context.Context) fetch.Policy
 	Data       *agentdata.Store
 	Widgets    *widgets.Service
+	Assets     *assets.Service
 	Notify     func(ctx context.Context, owner, title, body string) error
 	Mail       Mail
 	SMS        SMS
