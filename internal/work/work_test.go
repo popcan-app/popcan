@@ -459,3 +459,30 @@ func TestTouchKeepsAnIdleWork(t *testing.T) {
 		t.Fatal("a work without an idle limit was swept")
 	}
 }
+
+func TestHoldingFindsTheOwnersWork(t *testing.T) {
+	s, _, _ := setup(t)
+	w := begin(t, s, KindMCP)
+	if err := s.Acquire(context.Background(), w, dev("d1", 1, "p.a"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		owner   string
+		device  string
+		display int
+		want    bool
+	}{
+		{"held display", "owner:o", "d1", 1, true},
+		{"other display", "owner:o", "d1", 0, false},
+		{"other device", "owner:o", "d2", 1, false},
+		{"other owner", "token:x", "d1", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := s.Holding(tc.owner, tc.device, tc.display)
+			if ok != tc.want || ok && got != w {
+				t.Fatal(ok, got)
+			}
+		})
+	}
+}

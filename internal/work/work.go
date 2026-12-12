@@ -720,6 +720,24 @@ func (s *Service) DisplayOf(w *Work, device string) (int, bool) {
 	return l.Display, ok
 }
 
+// Holding is the owner's live work that holds display on device, if any.
+func (s *Service) Holding(owner, device string, display int) (*Work, bool) {
+	s.mu.Lock()
+	ws := make([]*Work, 0, len(s.works))
+	for _, id := range sortedKeys(s.works) {
+		if w := s.works[id]; w.Owner == owner {
+			ws = append(ws, w)
+		}
+	}
+	s.mu.Unlock()
+	for _, w := range ws {
+		if n, ok := s.DisplayOf(w, device); ok && n == display {
+			return w, true
+		}
+	}
+	return nil, false
+}
+
 // Sweep ends works idle for longer than their idle limit, waiting ones too: a client
 // that still wants its place asks again within the limit.
 func (s *Service) Sweep() {

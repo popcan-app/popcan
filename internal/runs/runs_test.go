@@ -251,8 +251,8 @@ func (a appLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	}
 	if err := a.w.Acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: []string{"p.shared"}}}}, a.wait); err != nil {
 		release()
-		if _, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.ErrQueueWait
+		if q, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
 		}
 		return nil, "", nil, err
 	}
@@ -333,6 +333,9 @@ func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
 			if r1.Status != runs.StatusDone || r2.Status != tc.want || r1.Work == "" {
 				t.Fatalf("%s %s %q", r1.Status, r2.Status, r1.Work)
 			}
+			if tc.want == runs.StatusTimedOut && !strings.Contains(r2.Error, r1.Work) {
+				t.Fatalf("the timeout does not name the holder: %s", r2.Error)
+			}
 			if tc.want == runs.StatusDone && r2.StartedAt < r1.FinishedAt {
 				t.Fatal("overlap")
 			}
@@ -406,5 +409,76 @@ func TestFailureLeaseAndHealth(t *testing.T) {
 	h := svc.Health(ctx, []string{"demo#broken", "demo#ok", "demo#never"})
 	if h["demo#broken"].Status != runs.StatusFailed || h["demo#ok"].Status != runs.StatusDone || len(h) != 2 {
 		t.Fatalf("%+v", h)
+	}
+}
+
+func TestRunInsideTheHoldersWork(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		inside bool
+		want   string
+	}{
+		{"inside the work that holds the display", true, runs.StatusDone},
+		{"in a work of its own", false, runs.StatusTimedOut},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, err := store.Open(t.Context(), ":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			m := slots.NewManager(nil, time.Now)
+			m.DisplaysPresent("d", []int{0})
+			ws := work.New(work.Options{Slots: m})
+			chat, err := ws.Begin(work.KindChat, "agent:builtin", "Wallet chat", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { ws.End(chat) })
+			if err := ws.Acquire(t.Context(), chat, work.Need{Devices: []work.DeviceNeed{{Device: "d", Apps: []string{"p.shared"}}}}, time.Second); err != nil {
+				t.Fatal(err)
+			}
+			svc := runs.New(st.Q, &orderSkills{}, time.Now, runs.Config{Leases: appLeases{ws, 50 * time.Millisecond}})
+			svc.Start(t.Context())
+			t.Cleanup(func() { _ = svc.Close() })
+			req := runs.Request{Ref: "iki#refresh", Device: "d"}
+			if tc.inside {
+				req.Work = chat
+			}
+			r, _ := svc.Submit(t.Context(), req)
+			r, _ = svc.Wait(t.Context(), r.ID, 5*time.Second)
+			if r.Status != tc.want {
+				t.Fatal(r.Status, r.Error)
+			}
+			if tc.inside && (r.Work != chat.ID || chat.Ended()) {
+				t.Fatalf("the run left the chat's work: %q ended=%v", r.Work, chat.Ended())
+			}
+			if !tc.inside && (!strings.Contains(r.Error, chat.ID) || !strings.Contains(r.Error, "Wallet chat") || !strings.Contains(r.Error, "lease_release")) {
+				t.Fatalf("the timeout does not say who holds the display and what to do: %s", r.Error)
+			}
+		})
+	}
+}
+
+func TestQueueTimeoutNamesTheHolder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		q    *work.Queued
+		want []string
+	}{
+		{"no holder", &work.Queued{}, []string{"display 0 of d", "busy"}},
+		{"held", &work.Queued{HeldBy: &slots.Holder{Kind: slots.KindAgent, ID: "wk_1", Name: "Chat"}, HeldFor: "3m0s"}, []string{"agent \"Chat\"", "work wk_1 for 3m0s", "with work wk_1", "lease_release"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := runs.QueueTimeout("d", 0, tc.q)
+			if !errors.Is(err, runs.ErrQueueWait) {
+				t.Fatal(err)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Fatalf("%q lacks %q", err, w)
+				}
+			}
+		})
 	}
 }

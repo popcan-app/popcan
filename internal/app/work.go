@@ -153,8 +153,8 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	}
 	if err != nil {
 		release()
-		if _, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.ErrQueueWait
+		if q, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
 		}
 		return nil, "", nil, err
 	}

@@ -14,6 +14,7 @@ Guarantees:
 - `With` puts a work in a context; `WithTurn` puts a chat turn's. `Renew(ctx)` returns the live work and counts the call as use; when a turn's work was ended by any path but the turn's own end (a safeguard: the owner's Stop revokes the lease and does not end the work, and chat and task works have no idle limit for a sweep), it begins a fresh one with the same kind, owner, label and idle limit, keeps what was attached (the digest cursor), swaps it into the context for the rest of the turn and records `renewed`. Another ended work stays `ErrEnded`. The turn's end ends whichever work is current. `Ended` is told for each device a work gives up, so decrypt windows bound to the work close (`network.LeaseEnded`).
 - A work id is usable only by its owner (`Get` with the caller key); at most 1024 works live at once.
 - Lease events (`queued`, `granted`, `requeued`, `lost`, `ended`, `renewed`) go to the `Record` callback, which writes them to the work's trace.
+- `Holding(owner, device, display)` finds the owner's live work that holds a display, so a skill run an MCP client starts goes inside its own lease (`internal/toolbox`, DECISIONS 110).
 - `HolderOf(device, pkg)` names the work that holds an app, which tags its traffic flows.
 
 HTTP: `works-list` (`devices.read`) shows every live work with its leases, named resources and wait, and the named queue.
