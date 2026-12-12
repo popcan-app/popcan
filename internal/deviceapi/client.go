@@ -95,6 +95,8 @@ func New(ctx context.Context, rwc io.ReadWriteCloser, opt Options) (*Client, err
 
 func (c *Client) Hello() Hello { return c.hello }
 
+func (c *Client) MaxLine() int { return c.opt.MaxLine }
+
 func (c *Client) Events() <-chan Event { return c.events }
 
 func (c *Client) Dropped() uint64 { return c.dropped.Load() }

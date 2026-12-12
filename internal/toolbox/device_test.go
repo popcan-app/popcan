@@ -1,8 +1,10 @@
 package toolbox_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -87,5 +89,22 @@ func TestUITreeSaysWhenTheDeviceCutIt(t *testing.T) {
 	res, err = box.Call(t.Context(), owner, "device_ui_tree", json.RawMessage(`{"device":"pixel-1"}`))
 	if err != nil || !strings.Contains(res.Text, "window [0,80,1080,2320]") || !strings.HasSuffix(res.Text, "[more nodes omitted]\n") {
 		t.Fatalf("%v %s", err, res.Text)
+	}
+}
+
+type refusing struct{ *fake.Devices }
+
+func (refusing) Tap(context.Context, string, int, int, int) error {
+	return fmt.Errorf("%w: nothing on the display took the action", agenttools.ErrRejected)
+}
+
+func TestRefusedTapReachesTheAgent(t *testing.T) {
+	box, err := toolbox.Default(toolbox.Deps{Devices: refusing{fake.New()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = box.Call(t.Context(), owner, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`))
+	if msg := toolbox.Message(err); !strings.Contains(msg, "nothing on the display took the action") {
+		t.Fatalf("%v: %q", err, msg)
 	}
 }

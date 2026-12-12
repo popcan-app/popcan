@@ -223,7 +223,7 @@ func Message(err error) string {
 	}
 	for _, known := range []error{
 		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrExternalSchedule, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
-		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
+		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,

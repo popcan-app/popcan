@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -31,6 +33,7 @@ type appGate interface {
 const (
 	leaseWait     = 60 * time.Second
 	maxShotSide   = 4096
+	shotLineSlack = 64 << 10
 	scrollSwipeMs = 400
 	// deviceShell is the device's own HOME, recents and keyboard: every display shows it,
 	// so it is never part of a lease.
@@ -164,7 +167,8 @@ func mapDeviceErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied), errors.Is(err, agenttools.ErrLease):
+	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied), errors.Is(err, agenttools.ErrLease),
+		errors.Is(err, agenttools.ErrRejected), errors.Is(err, agenttools.ErrNotFound):
 		return err
 	case errors.Is(err, deviceapi.ErrInvalid):
 		return agenttools.ErrInvalid
@@ -215,14 +219,62 @@ func (d agentDevices) List(ctx context.Context) ([]agenttools.Device, error) {
 func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (agenttools.Image, error) {
 	var img agenttools.Image
 	err := d.guarded(ctx, id, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
-		f, err := c.Screenshot(ctx, display, maxShotSide)
+		var w, h int
+		if ds, err := c.Displays(ctx); err == nil {
+			if i := slices.IndexFunc(ds, func(s deviceapi.Display) bool { return s.ID == display }); i >= 0 {
+				w, h = ds[i].Width, ds[i].Height
+			}
+		}
+		f, err := c.Screenshot(ctx, display, shotSide(w, h, c.MaxLine()))
 		if err != nil {
 			return err
 		}
 		img = agenttools.Image{Format: "png", Data: f.PNG, Width: f.Width, Height: f.Height}
+		img = toDisplayPixels(img, w, h)
 		return nil
 	})
 	return img, err
+}
+
+func shotSide(w, h, maxLine int) int {
+	if w <= 0 || h <= 0 {
+		return maxShotSide
+	}
+	budget := float64(maxLine-shotLineSlack) * 3 / 4 / 4
+	scale := min(1, math.Sqrt(budget/float64(w*h)))
+	return max(1, min(maxShotSide, int(float64(max(w, h))*scale)))
+}
+
+func toDisplayPixels(img agenttools.Image, w, h int) agenttools.Image {
+	if w <= 0 || h <= 0 || (img.Width == w && img.Height == h) {
+		return img
+	}
+	if !sameAspect(img.Width, img.Height, w, h) {
+		if !sameAspect(img.Width, img.Height, h, w) {
+			return img
+		}
+		w, h = h, w
+	}
+	pic, _, err := images.Decode(img.Data)
+	if err != nil {
+		return img
+	}
+	if pic, err = images.Resize(pic, w, h); err != nil {
+		return img
+	}
+	data, err := images.Encode(pic, "png", 0)
+	if err != nil {
+		return img
+	}
+	return agenttools.Image{Format: "png", Data: data, Width: w, Height: h}
+}
+
+func sameAspect(w1, h1, w2, h2 int) bool {
+	if w1 <= 0 || h1 <= 0 {
+		return false
+	}
+	d := w1*h2 - w2*h1
+	return max(d, -d)*50 <= w2*h1
 }
 
 func (d agentDevices) Tap(ctx context.Context, id string, display, x, y int) error {

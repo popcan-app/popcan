@@ -14,6 +14,7 @@ const (
 	Protocol        = "popcan.device"
 	Version         = 1
 	DefaultMaxLine  = 8 << 20
+	FrameMaxLine    = 32 << 20
 	maxNameLen      = 64
 	maxErrorMessage = 256
 )

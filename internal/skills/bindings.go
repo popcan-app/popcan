@@ -94,7 +94,7 @@ func toolErr(err error) error {
 			return err
 		}
 	}
-	if errors.Is(err, widgets.ErrInvalid) {
+	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) {
 		return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
 	}
 	for _, k := range []error{
@@ -113,17 +113,36 @@ func appGranted(granted []string, pkg string) bool {
 	return slices.Contains(granted, "apps:"+pkg) || slices.Contains(granted, "apps:*") || slices.Contains(granted, "*")
 }
 
-const maxScreenshotBytes = 3 << 20
+var maxScreenshotBytes = scripthost.DefaultLimits().MaxValueBytes*3/4 - 4<<10
 
-func encodeImage(img agenttools.Image) map[string]any {
+func encodeImage(img agenttools.Image) (map[string]any, error) {
 	if len(img.Data) > maxScreenshotBytes {
-		if pic, _, err := images.Decode(img.Data); err == nil {
-			if b, err := images.Encode(pic, "jpeg", 85); err == nil {
+		pic, _, err := images.Decode(img.Data)
+		if err != nil {
+			return nil, err
+		}
+		img.Format, img.Data = "", nil
+		for _, q := range []int{85, 70, 50} {
+			if b, err := images.Encode(pic, "jpeg", q); err == nil && len(b) <= maxScreenshotBytes {
 				img.Format, img.Data = "jpeg", b
+				break
 			}
 		}
+		for side := max(img.Width, img.Height) / 2; img.Data == nil && side >= 256; side /= 2 {
+			small, err := images.Thumb(pic, side)
+			if err != nil {
+				return nil, err
+			}
+			if b, err := images.Encode(small, "jpeg", 70); err == nil && len(b) <= maxScreenshotBytes {
+				sb := small.Bounds()
+				img.Format, img.Data, img.Width, img.Height = "jpeg", b, sb.Dx(), sb.Dy()
+			}
+		}
+		if img.Data == nil {
+			return nil, agenttools.ErrTooLarge
+		}
 	}
-	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}
+	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}, nil
 }
 
 func appDataModule(a agenttools.AppData, granted []string) scripthost.Module {
@@ -202,7 +221,7 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			if err != nil {
 				return nil, err
 			}
-			return encodeImage(img), nil
+			return encodeImage(img)
 		}),
 		"tree": read(func(ctx context.Context, a []any) (any, error) {
 			id, err := str(a, 0)

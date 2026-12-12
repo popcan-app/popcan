@@ -173,8 +173,34 @@ func TestScreenshotIsInDisplayPixels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if img.Width != 1080 || img.Height != 2400 || asked != 4096 {
+	if img.Width != 1080 || img.Height != 2400 || asked != 2400 {
 		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	}
+	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = 4000, 6000 })
+	if img, err = ad.Screenshot(t.Context(), id, 0); err != nil {
+		t.Fatal(err)
+	}
+	if img.Width != 4000 || img.Height != 6000 || asked >= 4096 || asked*asked*2/3*16/3 > deviceapi.FrameMaxLine {
+		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	}
+}
+
+func TestShotSideFitsTheLine(t *testing.T) {
+	for _, tc := range []struct{ w, h, line, want int }{
+		{0, 0, deviceapi.DefaultMaxLine, maxShotSide},
+		{1080, 2400, deviceapi.FrameMaxLine, 2400},
+		{1440, 3200, deviceapi.FrameMaxLine, 3200},
+		{1080, 2400, deviceapi.DefaultMaxLine, 1862},
+		{8000, 8000, deviceapi.FrameMaxLine, 2505},
+	} {
+		got := shotSide(tc.w, tc.h, tc.line)
+		if got != tc.want {
+			t.Fatalf("%dx%d in %d: %d, want %d", tc.w, tc.h, tc.line, got, tc.want)
+		}
+		long, short := max(tc.w, tc.h), min(tc.w, tc.h)
+		if long > 0 && (got*got*short/long)*4*4/3+shotLineSlack > tc.line {
+			t.Fatalf("%dx%d: side %d overflows the line", tc.w, tc.h, got)
+		}
 	}
 }
 
@@ -218,7 +244,7 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 		}
 	}
 	err := ad.Act(t.Context(), id, 0, agenttools.Selector{Text: "Notes"}, agenttools.Action{Kind: "click"})
-	if !errors.Is(err, agenttools.ErrRejected) || !strings.Contains(err.Error(), "refused click") {
+	if !errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), "refused click") {
 		t.Fatalf("click: %v", err)
 	}
 	dev.Handle("input.swipe", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected"} })
@@ -226,8 +252,17 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 	if err := ad.Tap(t.Context(), id, 0, 1, 1); !errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatalf("tap: %v", err)
 	}
-	if err := ad.Act(t.Context(), id, 0, sel, agenttools.Action{Kind: "scroll", Direction: "left"}); !errors.Is(err, agenttools.ErrRejected) {
+	if err := ad.Act(t.Context(), id, 0, sel, agenttools.Action{Kind: "scroll", Direction: "left"}); !errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatalf("refused swipe: %v", err)
+	}
+}
+
+func TestScrollWithoutAMatchIsNotFound(t *testing.T) {
+	ad, id, dev := startedPhone(t)
+	dev.Handle("ui.act", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected"} })
+	err := ad.Act(t.Context(), id, 0, agenttools.Selector{Resource: "com.example.notes:id/none"}, agenttools.Action{Kind: "scroll", Direction: "left"})
+	if !errors.Is(err, agenttools.ErrNotFound) || errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatalf("%v", err)
 	}
 }
 

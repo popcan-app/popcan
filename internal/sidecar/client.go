@@ -203,7 +203,7 @@ func (c *Client) Dial(ctx context.Context) (*deviceapi.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	dc, err := deviceapi.New(ctx, conn, deviceapi.Options{HelloTimeout: 15 * time.Second})
+	dc, err := deviceapi.New(ctx, conn, deviceapi.Options{HelloTimeout: 15 * time.Second, MaxLine: deviceapi.FrameMaxLine})
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
