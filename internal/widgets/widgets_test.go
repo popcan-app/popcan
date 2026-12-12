@@ -252,3 +252,33 @@ func TestHomeMarksFailing(t *testing.T) {
 		t.Fatalf("%+v", ws[0])
 	}
 }
+
+func TestHomeRedrawsChangedWidgets(t *testing.T) {
+	e := apitest.New(t)
+	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(100, 0) })
+	ctx := t.Context()
+	if _, err := svc.Define(ctx, "agent", "card", def(t, `{"title":"Card","blocks":[{"type":"code","format":"qr","value":"A","label":"Card"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.Home().Widgets(ctx)
+	if err != nil || len(first) != 1 {
+		t.Fatal(err, first)
+	}
+	again, _ := svc.Home().Widgets(ctx)
+	if again[0].Definition.Blocks[0] != first[0].Definition.Blocks[0] {
+		t.Fatal("drawn again without a change")
+	}
+	if _, err := svc.Update(ctx, "agent", "card", blocks(t, `[{"type":"text","text":"changed"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	ws, _ := svc.Home().Widgets(ctx)
+	if txt, ok := ws[0].Definition.Blocks[0].(*widgetdef.Text); !ok || txt.Text != "changed" {
+		t.Fatalf("%+v", ws[0].Definition.Blocks[0])
+	}
+	if err := svc.Remove(ctx, "agent", "card"); err != nil {
+		t.Fatal(err)
+	}
+	if ws, _ := svc.Home().Widgets(ctx); len(ws) != 0 {
+		t.Fatal(ws)
+	}
+}

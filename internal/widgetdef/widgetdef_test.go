@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -131,6 +132,7 @@ var valid = []string{
 	`{"version":1,"title":"Shots","blocks":[{"type":"shortcuts","items":[{"id":"a","label":"Run","icon":"play","action":"s#run","accent":"agent","title":"Run it"}]},{"type":"gallery","items":[{"id":"g","label":"Cart","src":"asset:` + sha + `","failed":true,"action":"run_abcdefghijklmnop"}]},{"type":"ring","value":2,"label":"Two"}]}`,
 	`{"title":"Pass","blocks":[{"type":"wallet","pass":{"id":"gl","name":"Greenleaf","subtitle":"Gold","tone":"brand","color":"green","icon":"star","number":"4400 1234","balance":"18,450","unit":"pts","note":"Thanks","stamps":{"have":3,"of":10,"label":"Coffee"},"meter":{"value":40,"max":100,"label":"To gold","tone":"ok"},"code":{"format":"code128","value":"GL-4400","label":"Card"}}}]}`,
 	`{"title":"Text","blocks":[{"type":"text","text":"Milk is cheaper until Sunday."}]}`,
+	`{"title":"Empty","blocks":[{"type":"chart","kind":"spark","label":"x","values":[],"empty":"No data"},{"type":"list","items":[],"empty":"None"},{"type":"shortcuts","items":[]},{"type":"gallery","items":[]}]}`,
 }
 
 var invalid = []string{
@@ -153,6 +155,11 @@ var invalid = []string{
 	`{"title":"A","blocks":[{"type":"wallet","pass":{"id":"gl","name":"G","stamps":{"have":21,"of":3,"label":"x"}}}]}`,
 	`{"title":"A","icon":"cart","blocks":[]}`,
 	`{"title":"A","blocks":[{"type":"chart","kind":"bar","values":[1],"label":"x","labels":["` + strings.Repeat("a", 33) + `"]}]}`,
+	`{"title":"A","blocks":[{"type":"chart","kind":"spark","label":"x","empty":"No data"}]}`,
+	`{"title":"A","blocks":[{"type":"chart","kind":"stacked-bar","label":"x","series":[{"id":"a","label":"A"}]}]}`,
+	`{"title":"A","blocks":[{"type":"list"}]}`,
+	`{"title":"A","blocks":[{"type":"shortcuts"}]}`,
+	`{"title":"A","blocks":[{"type":"gallery"}]}`,
 }
 
 func stored(t *testing.T, def string) []byte {
@@ -278,6 +285,96 @@ func TestBlockCaps(t *testing.T) {
 	}
 }
 
+func nested(depth int) string {
+	return strings.Repeat(`{"type":"row","blocks":[`, depth) + `{"type":"divider"}` + strings.Repeat(`]}`, depth)
+}
+
+func TestDecoderCaps(t *testing.T) {
+	cases := []struct {
+		name, js, path, code string
+	}{
+		{"deep", `[` + nested(2000) + `]`, "blocks.0.blocks.0.blocks.0.blocks.0", "too_deep"},
+		{"many", `[` + strings.TrimSuffix(strings.Repeat(`{"type":"divider"},`, 65), ",") + `]`, "blocks", "too_many"},
+		{"many in rows", `[` + strings.TrimSuffix(strings.Repeat(`{"type":"row","blocks":[{"type":"divider"}]},`, 33), ",") + `]`, "blocks.32.blocks.0", "too_many_blocks"},
+		{"large", `[{"type":"text","text":"` + strings.Repeat(" ", widgetdef.MaxRawBytes) + `"}]`, "blocks", "too_long"},
+	}
+	for _, c := range cases {
+		start := time.Now()
+		var bs widgetdef.Blocks
+		err := json.Unmarshal([]byte(c.js), &bs)
+		var e *widgetdef.Error
+		if !errors.As(err, &e) || e.Path != c.path || e.Code != c.code {
+			t.Errorf("%s: want %s %s, got %v", c.name, c.path, c.code, err)
+		}
+		if d := time.Since(start); d > time.Second {
+			t.Errorf("%s took %v", c.name, d)
+		}
+	}
+	if _, err := widgetdef.ParseBlocks([]byte(`[` + nested(3) + `]`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDecode(t *testing.T) {
+	var def struct {
+		Title  string           `json:"title"`
+		Blocks widgetdef.Blocks `json:"blocks"`
+	}
+	cases := []struct{ js, path, code string }{
+		{`{"title":"T","blocks":[],"icons":"star"}`, "icons", "unknown_field"},
+		{`{"title":"T","blocks":[{"type":"text","text":"x","bold":true}]}`, "blocks.0", "type"},
+		{`{"title":"T","blocks":[` + nested(1000) + `]}`, "blocks.0.blocks.0.blocks.0.blocks.0", "too_deep"},
+		{`{"title":"` + strings.Repeat("x", widgetdef.MaxArgsBytes) + `","blocks":[]}`, "", "too_long"},
+	}
+	for _, c := range cases {
+		err := widgetdef.Decode([]byte(c.js), &def)
+		var e *widgetdef.Error
+		if !errors.As(err, &e) || e.Path != c.path || e.Code != c.code {
+			t.Errorf("%.60s: want %s %s, got %v", c.js, c.path, c.code, err)
+		}
+	}
+	if err := widgetdef.Decode([]byte(`{"title":"T","blocks":[{"type":"divider"}]}`), &def); err != nil || len(def.Blocks) != 1 {
+		t.Fatal(err)
+	}
+}
+
+func TestCodeBudget(t *testing.T) {
+	big := func() widgetdef.Block {
+		return &widgetdef.Code{Format: "qr", Value: "x", Version: 40, Label: "x"}
+	}
+	if err := widgetdef.CheckCodes(widgetdef.Blocks{big(), big()}); err != nil {
+		t.Fatal(err)
+	}
+	err := widgetdef.CheckCodes(widgetdef.Blocks{big(), big(), &widgetdef.Row{Blocks: widgetdef.Blocks{big()}}})
+	var e *widgetdef.Error
+	if !errors.As(err, &e) || e.Path != "blocks.2.blocks.0" || e.Code != "too_large" {
+		t.Fatal(err)
+	}
+}
+
+func TestEmptyArraysRendered(t *testing.T) {
+	w, err := widgetdef.Parse(stored(t, valid[len(valid)-1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := widgetdef.Render(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(v)
+	if strings.Count(string(raw), `"values":[]`) != 1 || strings.Count(string(raw), `"items":[]`) != 3 {
+		t.Fatal(string(raw))
+	}
+	var bs widgetdef.Blocks
+	if err := json.Unmarshal([]byte(`[{"kind":"chart"},{"kind":"shortcuts"},{"kind":"gallery"}]`), &bs); err != nil {
+		t.Fatal(err)
+	}
+	widgetdef.Titled(bs, "T")
+	if err := widgetdef.CheckBlocks(bs); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLegacy(t *testing.T) {
 	cases := []struct {
 		js    string
@@ -338,6 +435,7 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Add([]byte(`{"version":1,"id":"w","title":"T","blocks":[{"kind":"chart","values":[1e400]}]}`))
 	f.Add([]byte(`{"version":1,"id":"w","title":"T","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[{"type":"row","blocks":[]}]}]}]}]}`))
+	f.Add([]byte(`{"version":1,"id":"w","title":"T","blocks":[` + nested(500) + `]}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		w, err := widgetdef.Parse(raw)
 		if err != nil {
@@ -369,6 +467,7 @@ func FuzzParseBlocks(f *testing.F) {
 	f.Add(`[{"kind":"shortcuts","shortcuts":[{"id":"a","label":"b","icon":"cart","run":"s#f"}]}]`)
 	f.Add(`[{"type":"code","format":"ean13","value":"400638133393","label":"x"}]`)
 	f.Add(`[{"type":"row","blocks":[{"kind":"cta","text":"t","action":"a","run":"s#f"}]}]`)
+	f.Add(`[` + nested(500) + `]`)
 	f.Fuzz(func(t *testing.T, s string) {
 		bs, err := widgetdef.ParseBlocks([]byte(s))
 		if err != nil {

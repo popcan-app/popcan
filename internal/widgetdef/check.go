@@ -17,6 +17,7 @@ import (
 const (
 	Version          = 1
 	MaxBytes         = 64 << 10
+	MaxRawBytes      = 2 * MaxBytes
 	MaxIDLength      = 128
 	MaxLabelLength   = 160
 	MaxTextLength    = 2000
@@ -39,6 +40,7 @@ const (
 	MaxPassStamps    = 20
 	MaxPassNumber    = 64
 	MaxCodeValue     = barcode.MaxText2D
+	MaxCodeCells     = 1 << 16
 	MaxNumber        = 1e15
 	MediaPrefix      = "/media/"
 )
@@ -350,6 +352,9 @@ func (c *checker) ring(path string, r *Ring) {
 
 func (c *checker) list(path string, v *List) {
 	items := at(path, "items")
+	if v.Items == nil {
+		c.fail(items, "required")
+	}
 	if !c.count(items, len(v.Items), MaxListItems) {
 		return
 	}
@@ -391,6 +396,9 @@ func (c *checker) chart(path string, v *Chart) {
 		if v.Series != nil || v.StartLabel != "" || v.EndLabel != "" {
 			c.fail(path, "invalid")
 		}
+		if v.Values == nil {
+			c.fail(at(path, "values"), "required")
+		}
 		if c.count(at(path, "values"), len(v.Values), MaxChartPoints) {
 			for i, x := range v.Values {
 				c.num(idx(at(path, "values"), i), x, -MaxNumber)
@@ -423,6 +431,9 @@ func (c *checker) chart(path string, v *Chart) {
 		seen[s.ID] = true
 		c.label(at(p, "label"), s.Label, true)
 		c.enum(at(p, "tone"), s.Tone, ChartTones, false)
+		if s.Values == nil {
+			c.fail(at(p, "values"), "required")
+		}
 		if c.count(at(p, "values"), len(s.Values), MaxChartBars) {
 			for j, x := range s.Values {
 				c.num(idx(at(p, "values"), j), x, 0)
@@ -531,6 +542,9 @@ func (c *checker) fields(path string, fs []Field) {
 
 func (c *checker) shortcuts(path string, v *Shortcuts) {
 	items := at(path, "items")
+	if v.Items == nil {
+		c.fail(items, "required")
+	}
 	if !c.count(items, len(v.Items), MaxShortcuts) {
 		return
 	}
@@ -552,6 +566,9 @@ func (c *checker) shortcuts(path string, v *Shortcuts) {
 
 func (c *checker) gallery(path string, v *Gallery) {
 	items := at(path, "items")
+	if v.Items == nil {
+		c.fail(items, "required")
+	}
 	if !c.count(items, len(v.Items), MaxGalleryItems) {
 		return
 	}

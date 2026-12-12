@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -129,6 +130,9 @@ func ownRefs(owner string, blocks widgetdef.Blocks) error {
 }
 
 type Service struct {
+	mu     sync.Mutex
+	views  map[string]cachedView
+	gen    int
 	q      *db.Queries
 	now    func() time.Time
 	health Health
@@ -207,6 +211,7 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 		return Widget{}, err
 	}
 	now := s.now().Unix()
+	defer s.forget(id)
 	cur, err := s.q.GetWidget(ctx, id)
 	switch {
 	case err == nil:
@@ -260,6 +265,7 @@ func (s *Service) Update(ctx context.Context, owner, id string, blocks widgetdef
 	if err != nil {
 		return Widget{}, err
 	}
+	defer s.forget(id)
 	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Blocks: enc, UpdatedAt: s.now().Unix(), ID: id, Owner: owner}); err != nil {
 		return Widget{}, err
 	}
@@ -277,6 +283,7 @@ func (s *Service) Remove(ctx context.Context, owner, id string) error {
 	if owner != "" && cur.Owner != owner {
 		return ErrForbidden
 	}
+	s.forget(id)
 	return s.q.DeleteWidget(ctx, id)
 }
 

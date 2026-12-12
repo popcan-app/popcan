@@ -82,13 +82,7 @@ func intoWidget(args []any, i int, v any) error {
 	if err != nil {
 		return errArgs
 	}
-	if err := json.Unmarshal(b, v); err != nil {
-		if _, ok := errors.AsType[*widgetdef.Error](err); ok {
-			return toolErr(err)
-		}
-		return errArgs
-	}
-	return nil
+	return toolErr(widgetdef.Decode(b, v))
 }
 
 func toolErr(err error) error {
@@ -729,7 +723,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 					return nil, err
 				}
 				var def widgets.Definition
-				if err := into(a, 1, &def); err != nil || def.Validate() != nil {
+				if err := intoWidget(a, 1, &def); err != nil || def.Validate() != nil {
 					return nil, errArgs
 				}
 				mu.Lock()
@@ -739,7 +733,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 			}},
 			"update": {Call: func(_ context.Context, a []any) (any, error) {
 				var blocks widgetdef.Blocks
-				if err := into(a, 1, &blocks); err != nil || widgets.ValidateBlocks(blocks) != nil {
+				if err := intoWidget(a, 1, &blocks); err != nil || widgets.ValidateBlocks(blocks) != nil {
 					return nil, errArgs
 				}
 				return nil, nil

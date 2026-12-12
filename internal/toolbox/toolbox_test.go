@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -291,6 +292,15 @@ func TestWidgetTools(t *testing.T) {
 	}
 	if _, err := e.box.Call(ctx, owner, "widget_define", json.RawMessage(`{"id":"card","definition":{"title":"Card","blocks":[{"type":"code","format":"qr","value":"GL-1","label":"Card"},{"type":"stat","value":"12","delta":"+1"},{"type":"chart","kind":"spark","values":[1,2]}]}}`)); err != nil {
 		t.Fatal(err)
+	}
+	deep := strings.Repeat(`{"type":"row","blocks":[`, 20) + `{"type":"divider"}` + strings.Repeat(`]}`, 20)
+	_, err = e.box.Call(ctx, owner, "widget_update", json.RawMessage(`{"id":"card","blocks":[`+deep+`]}`))
+	if msg := toolbox.Message(err); !strings.Contains(msg, "too_deep") {
+		t.Fatal(msg)
+	}
+	_, err = e.box.Call(ctx, owner, "widget_update", json.RawMessage(`{"id":"card","blocks":[{"type":"text","text":"`+strings.Repeat(" ", widgetdef.MaxArgsBytes)+`"}]}`))
+	if msg := toolbox.Message(err); !strings.Contains(msg, "too_long") {
+		t.Fatal(msg)
 	}
 	for _, name := range []string{"widgets_list", "widgets_schema", "widget_define", "widget_update", "widget_remove"} {
 		tool, ok := e.box.Find(name)

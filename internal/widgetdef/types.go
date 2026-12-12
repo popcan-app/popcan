@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 
@@ -96,7 +95,7 @@ type Series struct {
 
 type Chart struct {
 	Kind       string    `json:"kind"`
-	Values     []float64 `json:"values,omitempty"`
+	Values     []float64 `json:"values,omitzero"`
 	Series     []Series  `json:"series,omitempty"`
 	Labels     []string  `json:"labels,omitempty"`
 	Label      string    `json:"label"`
@@ -280,45 +279,95 @@ func strict(raw []byte, v any) error {
 }
 
 func (bs *Blocks) UnmarshalJSON(raw []byte) error {
-	var items []json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return &Error{Path: "blocks", Code: "type"}
-	}
-	if items == nil {
-		*bs = nil
-		return nil
-	}
-	out := make(Blocks, 0, len(items))
-	for i, item := range items {
-		got, err := decodeBlock(item, fmt.Sprintf("blocks.%d", i))
-		if err != nil {
-			return err
-		}
-		out = append(out, got...)
+	d := &decoder{}
+	out, err := d.list(raw, "blocks", 0)
+	if err != nil {
+		return err
 	}
 	*bs = out
 	return nil
 }
 
-func decodeBlock(raw json.RawMessage, path string) ([]Block, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+type decoder struct{ blocks int }
+
+func (d *decoder) list(raw []byte, path string, depth int) (Blocks, error) {
+	if len(raw) > MaxRawBytes {
+		return nil, &Error{Path: path, Code: "too_long"}
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
 		return nil, &Error{Path: path, Code: "type"}
 	}
-	rawType, ok := fields["type"]
-	if !ok {
-		if _, legacy := fields["kind"]; legacy {
+	if items == nil {
+		return nil, nil
+	}
+	if len(items) > MaxBlocks {
+		return nil, &Error{Path: path, Code: "too_many"}
+	}
+	out := make(Blocks, 0, len(items))
+	for i, item := range items {
+		got, err := d.block(item, idx(path, i), depth)
+		if err != nil {
+			return nil, err
+		}
+		d.blocks += len(got)
+		if d.blocks > MaxBlocks {
+			return nil, &Error{Path: idx(path, i), Code: "too_many_blocks"}
+		}
+		out = append(out, got...)
+	}
+	return out, nil
+}
+
+type probe struct {
+	Type *string         `json:"type"`
+	Kind json.RawMessage `json:"kind"`
+}
+
+type rowBody struct {
+	Type   string          `json:"type"`
+	Blocks json.RawMessage `json:"blocks"`
+}
+
+func (d *decoder) block(raw json.RawMessage, path string, depth int) ([]Block, error) {
+	var p probe
+	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &p) != nil {
+		if len(raw) > 0 && raw[0] == '{' {
+			return nil, &Error{Path: path + ".type", Code: "type"}
+		}
+		return nil, &Error{Path: path, Code: "type"}
+	}
+	if p.Type == nil {
+		if p.Kind != nil {
 			return decodeLegacy(raw, path)
 		}
 		return nil, &Error{Path: path + ".type", Code: "required"}
 	}
-	var typ string
-	if json.Unmarshal(rawType, &typ) != nil {
-		return nil, &Error{Path: path + ".type", Code: "type"}
+	typ := *p.Type
+	if typ == "row" {
+		if depth >= MaxRowDepth {
+			return nil, &Error{Path: path, Code: "too_deep"}
+		}
+		var r rowBody
+		if err := strict(raw, &r); err != nil {
+			return nil, &Error{Path: path, Code: "type", Hint: jsonHint(err)}
+		}
+		if r.Blocks == nil {
+			return []Block{&Row{}}, nil
+		}
+		inner, err := d.list(r.Blocks, at(path, "blocks"), depth+1)
+		if err != nil {
+			return nil, err
+		}
+		return []Block{&Row{Blocks: inner}}, nil
 	}
 	mk, ok := factories[typ]
 	if !ok {
 		return nil, &Error{Path: path + ".type", Code: "unknown_type"}
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, &Error{Path: path, Code: "type"}
 	}
 	delete(fields, "type")
 	rest, err := json.Marshal(fields)

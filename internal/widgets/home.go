@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/home"
@@ -33,6 +34,10 @@ func View(w Widget) widgetdef.WidgetDefinition {
 }
 
 func ToHome(w Widget) (home.HomeWidget, bool) {
+	return toHome(w, View)
+}
+
+func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition) (home.HomeWidget, bool) {
 	if w.Hidden || len(w.Blocks) == 0 {
 		return home.HomeWidget{}, false
 	}
@@ -40,7 +45,7 @@ func ToHome(w Widget) (home.HomeWidget, bool) {
 	if skill == w.Owner {
 		skill = ""
 	}
-	def := View(w)
+	def := view(w)
 	if len(def.Blocks) == 0 {
 		return home.HomeWidget{}, false
 	}
@@ -50,15 +55,70 @@ func ToHome(w Widget) (home.HomeWidget, bool) {
 	}, true
 }
 
+type cachedView struct {
+	key string
+	def widgetdef.WidgetDefinition
+}
+
+func viewKey(w Widget) string {
+	return fmt.Sprintf("%d|%q|%q|%q|%t|%t|%t", w.UpdatedAt, w.Title, w.Icon, w.Accent, w.HideHeader, w.Flush, w.Mono)
+}
+
+func (s *Service) forget(id string) {
+	s.mu.Lock()
+	delete(s.views, id)
+	s.gen++
+	s.mu.Unlock()
+}
+
 func (s *Service) Home() home.WidgetSource {
 	return home.SourceFunc{ID: HomeSource, Fn: func(ctx context.Context) ([]home.HomeWidget, error) {
+		s.mu.Lock()
+		gen := s.gen
+		s.mu.Unlock()
 		list, err := s.List(ctx, "")
 		if err != nil {
 			return nil, err
 		}
+		s.mu.Lock()
+		if s.gen == gen {
+			kept := make(map[string]cachedView, len(list))
+			for _, w := range list {
+				if c, ok := s.views[w.ID]; ok && c.key == viewKey(w) {
+					kept[w.ID] = c
+				}
+			}
+			s.views = kept
+		}
+		s.mu.Unlock()
+		view := func(w Widget) widgetdef.WidgetDefinition {
+			key := viewKey(w)
+			s.mu.Lock()
+			c, ok := s.views[w.ID]
+			s.mu.Unlock()
+			if ok && c.key == key {
+				return c.def
+			}
+			def := View(w)
+			s.mu.Lock()
+			if s.gen == gen {
+				if s.views == nil {
+					s.views = map[string]cachedView{}
+				}
+				s.views[w.ID] = cachedView{key: key, def: def}
+			}
+			s.mu.Unlock()
+			return def
+		}
 		out := make([]home.HomeWidget, 0, min(len(list), home.MaxPerSource))
 		for _, w := range list {
-			if hw, ok := ToHome(w); ok && len(out) < home.MaxPerSource {
+			if len(out) == home.MaxPerSource {
+				break
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if hw, ok := toHome(w, view); ok {
 				out = append(out, hw)
 			}
 		}

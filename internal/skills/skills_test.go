@@ -109,6 +109,26 @@ export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.de
 export const badWidget = fn({ why: "Bad widget", needs: ["widgets"] }, () => widgets.update("demo", [{ type: "code", format: "ean13", value: "1", label: "Card" }]))
 `
 
+func TestWidgetArgs(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	src := `import { fn, widgets } from "popcan"
+export const meta = { name: "Strict" }
+export const typo = fn({ why: "Typo", needs: ["widgets"] }, () => widgets.define("typo", { title: "Typo", icons: "star", blocks: [] } as any))
+export const deep = fn({ why: "Deep", needs: ["widgets"] }, () => { let b: any = { type: "divider" }; for (let i = 0; i < 25; i++) b = { type: "row", blocks: [b] }; return widgets.define("deep", { title: "Deep", blocks: [b] }) })
+`
+	if _, err := e.svc.Save(ctx, "strict", scripthost.Files{"index.ts": src}, "first", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	approveAll(t, e.svc, "strict")
+	for ref, want := range map[string]string{"strict#typo": "icons: unknown_field", "strict#deep": "too_deep"} {
+		_, err := e.svc.Call(ctx, agent, ref, nil, skills.Hooks{})
+		if !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", ref, err)
+		}
+	}
+}
+
 func TestReviewAndCalls(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()

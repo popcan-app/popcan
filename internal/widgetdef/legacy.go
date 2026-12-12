@@ -128,13 +128,13 @@ func decodeLegacy(raw json.RawMessage, path string) ([]Block, error) {
 		}
 		return []Block{p}, nil
 	case "shortcuts":
-		s := &Shortcuts{}
+		s := &Shortcuts{Items: []Shortcut{}}
 		for _, sc := range b.Shortcuts[:min(len(b.Shortcuts), MaxShortcuts)] {
 			s.Items = append(s.Items, Shortcut{ID: sc.ID, Label: sc.Label, Icon: LegacyIcon(sc.Icon, "zap"), Accent: sc.Accent, Action: sc.Run})
 		}
 		return []Block{s}, nil
 	case "gallery":
-		g := &Gallery{}
+		g := &Gallery{Items: []Shot{}}
 		for _, sh := range b.Shots[:min(len(b.Shots), MaxGalleryItems)] {
 			g.Items = append(g.Items, Shot{ID: sh.ID, Label: cut(sh.Label, MaxLabelLength), Failed: sh.Failed, Action: sh.Run})
 		}
@@ -153,6 +153,9 @@ func orDash(s string) string {
 }
 
 func tail(v []float64, n int) []float64 {
+	if v == nil {
+		return []float64{}
+	}
 	if len(v) > n {
 		return v[len(v)-n:]
 	}

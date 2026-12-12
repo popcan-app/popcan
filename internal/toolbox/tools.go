@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -758,13 +757,7 @@ func widgetTools(d Deps) []Tool {
 
 func decodeWidget[T any](args json.RawMessage) (T, error) {
 	var v T
-	if err := json.Unmarshal(args, &v); err != nil {
-		if _, ok := errors.AsType[*widgetdef.Error](err); ok {
-			return v, err
-		}
-		return v, ErrArgs
-	}
-	return v, nil
+	return v, widgetdef.Decode(args, &v)
 }
 
 func MemoryOwner(c Caller) agentdata.Owner {

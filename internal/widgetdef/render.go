@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // Parse decodes a stored widget with unknown fields refused and checks it.
@@ -25,6 +26,26 @@ func Parse(raw []byte) (WidgetDefinition, error) {
 		return WidgetDefinition{}, err
 	}
 	return w, nil
+}
+
+// MaxArgsBytes caps a whole tool call or skill argument that carries a definition or blocks.
+const MaxArgsBytes = MaxRawBytes + 4<<10
+
+// Decode reads a definition or blocks from an agent, a skill or an MCP client into v: size capped, unknown fields refused.
+func Decode(raw []byte, v any) error {
+	if len(raw) > MaxArgsBytes {
+		return &Error{Path: "", Code: "too_long"}
+	}
+	if err := strict(raw, v); err != nil {
+		if e, ok := errors.AsType[*Error](err); ok {
+			return e
+		}
+		if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return &Error{Path: textcap.Line(strings.Trim(name, `"`), 48), Code: "unknown_field"}
+		}
+		return &Error{Path: "", Code: "type", Hint: jsonHint(err)}
+	}
+	return nil
 }
 
 // ParseBlocks decodes stored blocks, legacy ones converted, and checks them.
@@ -65,7 +86,7 @@ func Render(w WidgetDefinition) (WidgetDefinition, error) {
 		return WidgetDefinition{}, &Error{Path: "blocks", Code: "invalid"}
 	}
 	w.Blocks = bs
-	if err := renderBlocks("blocks", w.Blocks); err != nil {
+	if err := (&renderer{}).blocks("blocks", w.Blocks); err != nil {
 		return WidgetDefinition{}, err
 	}
 	if w.Blocks == nil {
@@ -84,12 +105,14 @@ func media(ref string) string {
 	return ref
 }
 
-func renderBlocks(path string, bs Blocks) error {
+type renderer struct{ cells int }
+
+func (r *renderer) blocks(path string, bs Blocks) error {
 	for i, b := range bs {
 		p := idx(path, i)
 		switch v := b.(type) {
 		case *Code:
-			if err := encode(p, v); err != nil {
+			if err := r.encode(p, v); err != nil {
 				return err
 			}
 		case *Image:
@@ -104,12 +127,12 @@ func renderBlocks(path string, bs Blocks) error {
 			}
 		case *Wallet:
 			if v.Pass.Code != nil {
-				if err := encode(at(p, "pass.code"), v.Pass.Code); err != nil {
+				if err := r.encode(at(p, "pass.code"), v.Pass.Code); err != nil {
 					return err
 				}
 			}
 		case *Row:
-			if err := renderBlocks(at(p, "blocks"), v.Blocks); err != nil {
+			if err := r.blocks(at(p, "blocks"), v.Blocks); err != nil {
 				return err
 			}
 		}
@@ -117,7 +140,7 @@ func renderBlocks(path string, bs Blocks) error {
 	return nil
 }
 
-func encode(path string, c *Code) error {
+func (r *renderer) encode(path string, c *Code) error {
 	code, err := barcode.Encode(barcode.Format(c.Format), c.Value, barcode.Options{ECLevel: c.ECLevel, Version: c.Version})
 	if err != nil {
 		hint := "cannot be encoded"
@@ -125,6 +148,13 @@ func encode(path string, c *Code) error {
 			hint = strings.TrimPrefix(be.Error(), "barcode: ")
 		}
 		return &Error{Path: path, Code: "code", Hint: hint}
+	}
+	r.cells += len(code.Bars)
+	for _, row := range code.Modules {
+		r.cells += len(row)
+	}
+	if r.cells > MaxCodeCells {
+		return &Error{Path: path, Code: "too_large", Hint: "the codes of one widget draw too many modules and bars"}
 	}
 	c.Kind, c.Modules, c.Bars = code.Kind(), code.Modules, code.Bars
 	c.Format, c.Value, c.ECLevel, c.Version = "", "", "", 0
@@ -137,7 +167,7 @@ func CheckCodes(bs Blocks) error {
 	if err != nil {
 		return &Error{Path: "blocks", Code: "invalid"}
 	}
-	return renderBlocks("blocks", cp)
+	return (&renderer{}).blocks("blocks", cp)
 }
 
 // Assets lists the asset ids the blocks refer to.
