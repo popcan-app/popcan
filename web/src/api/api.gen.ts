@@ -3430,6 +3430,8 @@ export type Table = {
 export type Task = {
   /** The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin) */
   agent?: string
+  /** The agent connection of the chat that saved the task; its prompt runs there */
+  agentConnection?: string
   /** The name of that agent when it saved the task */
   agentLabel?: string
   createdAt: number

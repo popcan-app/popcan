@@ -13565,6 +13565,10 @@
             "description": "The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin)",
             "type": "string"
           },
+          "agentConnection": {
+            "description": "The agent connection of the chat that saved the task; its prompt runs there",
+            "type": "string"
+          },
           "agentLabel": {
             "description": "The name of that agent when it saved the task",
             "type": "string"

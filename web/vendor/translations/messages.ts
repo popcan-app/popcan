@@ -3196,6 +3196,7 @@ export type MessageKey =
   | "tasks.detail.madeBy"
   | "tasks.detail.runNow"
   | "tasks.device.all"
+  | "tasks.edit.agentNote"
   | "tasks.edit.badParams"
   | "tasks.edit.device"
   | "tasks.edit.deviceHint"
@@ -5617,6 +5618,7 @@ export interface MessageArgs {
   "tasks.budget.tokens": { max: string | number; used: string | number }
   "tasks.budget.value": { max: string | number; used: string | number }
   "tasks.detail.madeBy": { name: string | number }
+  "tasks.edit.agentNote": { name: string | number }
   "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
   "tasks.run.failed.title": { step: string | number }

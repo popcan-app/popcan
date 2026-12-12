@@ -29,14 +29,14 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 
 ## Tasks agents make
 
-Agents schedule through their tools (`internal/toolbox`, DECISIONS 101): `AgentCreate` and `AgentUpdate` take a `Maker` (the agent's owner key, `agent:builtin`, and its name) and record them in `agent` and `agentLabel` (migration 00265); `AgentGet` and `AgentUpdate` see only the maker's own tasks.
+Agents schedule through their tools (`internal/toolbox`, DECISIONS 101): `AgentCreate` and `AgentUpdate` take a `Maker` (the agent's owner key, `agent:builtin`, its name and the chat's connection) and record them in `agent`, `agentLabel` and `agentConnection` (migration 00265); a prompt task runs on that connection while it exists, else on the default; `AgentGet` and `AgentUpdate` see only the maker's own tasks.
 
 - At most `MaxAgentTasks` (20) per agent, and a cron schedule must leave `MinAgentGap` (15 minutes) between runs (`Cron.Gap`, worked out from the minute and hour fields; an hour stands for anything that runs at most hourly), or `ErrTooOften`. Events are allowed; a task never overlaps itself anyway.
 - An agent's task never has more than the agent's scopes at the time of each run: `Access.Agent` answers them (nil while the built-in agent is off, which refuses every run, `ErrAgentDenied`), checked when the task is saved, when it is triggered and for every need when the queued run starts. Script tasks still run as caller kind `task`, so only approved functions on main run, never a draft.
-- An agent's task is never the owner's: `RunTask` gets `owner` false, so an external agent refuses it. The owner saving it in the panel makes it the owner's (clears `agent`), like a token's; a token saving it binds it to the token.
+- An agent's task is never the owner's: `RunTask` gets `owner` false, so an external agent refuses it. The owner saving it keeps it the agent's while the kind, function, parameters and prompt stay as the agent wrote them (renaming it, moving its time, turning it off); changing any of those makes it the owner's (clears `agent`), and the panel says so in the editor. A token saving it binds it to the token.
 
 ## API
 
-`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times), `tasks-zone` (the zone schedules run in and its offset now, so the panel previews times in the server's zone, not the browser's). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`, which shows a token only its own runs. A task carries `tokenId` when a token made it and `agent` and `agentLabel` when an agent did.
+`tasks.read`: `tasks-list`, `tasks-get`, `tasks-cron` (normalised expression and the next five times), `tasks-zone` (the zone schedules run in and its offset now, so the panel previews times in the server's zone, not the browser's). `tasks.write`: `tasks-create`, `tasks-update`, `tasks-enable`, `tasks-delete`. `tasks.run`: `tasks-run`. Runs of a task are listed with `runs-list?task=<id>`, which shows a token only its own runs. A task carries `tokenId` when a token made it and `agent`, `agentLabel` and `agentConnection` when an agent did.
 
 `RunTask` gets `owner`: true only for a task the owner made that ran on its own trigger or by the owner's hand. An external agent (DECISIONS 92) refuses the others.

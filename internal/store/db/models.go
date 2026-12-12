@@ -768,26 +768,27 @@ type StashHistory struct {
 }
 
 type Task struct {
-	ID         string
-	Name       string
-	Kind       string
-	Enabled    int64
-	Cron       string
-	Event      string
-	Ref        string
-	Params     string
-	Prompt     string
-	Device     string
-	Display    int64
-	NextAt     int64
-	LastAt     int64
-	LastStatus string
-	LastRunID  string
-	CreatedAt  int64
-	UpdatedAt  int64
-	TokenID    string
-	Agent      string
-	AgentLabel string
+	ID              string
+	Name            string
+	Kind            string
+	Enabled         int64
+	Cron            string
+	Event           string
+	Ref             string
+	Params          string
+	Prompt          string
+	Device          string
+	Display         int64
+	NextAt          int64
+	LastAt          int64
+	LastStatus      string
+	LastRunID       string
+	CreatedAt       int64
+	UpdatedAt       int64
+	TokenID         string
+	Agent           string
+	AgentLabel      string
+	AgentConnection string
 }
 
 type TelAccount struct {

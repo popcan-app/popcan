@@ -1,9 +1,9 @@
 -- name: InsertTask :exec
-INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateTask :execrows
-UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?
 WHERE id = ?;
 
 -- name: GetTask :one

@@ -57,7 +57,7 @@ func TestTaskTools(t *testing.T) {
 	}
 	ag := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent", Can: scopes("tasks.write")}
 	tok := toolbox.Caller{Kind: "token", ID: "tok_1", Label: "MCP client", Can: scopes("tasks.write")}
-	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code"})
+	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code", Connection: "conn_1"})
 	call := func(c toolbox.Caller, name, args string) (string, error) {
 		res, err := box.Call(ctx, c, name, json.RawMessage(args))
 		return res.Text, err
@@ -65,7 +65,7 @@ func TestTaskTools(t *testing.T) {
 
 	text, err := call(ag, "tasks_schedule", `{"name":"Offers","skill":"offers#refresh","cron":"0 8 * * *"}`)
 	var made tasks.Task
-	if err != nil || json.Unmarshal([]byte(text), &made) != nil || made.Agent != "agent:builtin" || made.AgentLabel != "Claude Code" || !made.Enabled || made.Kind != "script" {
+	if err != nil || json.Unmarshal([]byte(text), &made) != nil || made.Agent != "agent:builtin" || made.AgentLabel != "Claude Code" || made.Connection != "conn_1" || !made.Enabled || made.Kind != "script" {
 		t.Fatalf("%v %s", err, text)
 	}
 	if _, err := call(ag, "tasks_schedule", `{"name":"Morning","prompt":"Check the new offers","event":"server-started"}`); err != nil {
@@ -100,7 +100,10 @@ func TestTaskTools(t *testing.T) {
 	if _, err := call(tok, "tasks_schedule", `{"id":"`+made.ID+`","name":"Mine now","prompt":"x","event":"apk-installed"}`); !errors.Is(err, tasks.ErrNotFound) {
 		t.Errorf("a token changed the agent's schedule: %v", err)
 	}
-	if _, err := call(ag, "tasks_schedule", `{"id":"`+made.ID+`","name":"Offers","skill":"offers#refresh","cron":"30 8 * * *","enabled":false}`); err != nil {
+	if _, err := svc.SetEnabled(ctx, auth.Principal{Kind: "owner"}, made.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(ag, "tasks_schedule", `{"id":"`+made.ID+`","name":"Offers","skill":"offers#refresh","cron":"30 8 * * *"}`); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.Get(ctx, made.ID); got.Cron != "30 8 * * *" || got.Enabled || got.Agent != "agent:builtin" {
@@ -124,6 +127,10 @@ func TestTaskTools(t *testing.T) {
 		if n.who != want[i].who || n.change != want[i].change || want[i].task != "" && n.task != want[i].task {
 			t.Errorf("notice %d: %+v", i, n)
 		}
+	}
+	ext := chatref.With(t.Context(), chatref.Ref{Chat: "chat_2", Agent: "Codex", Connection: "ext_codex", External: true})
+	if _, err := box.Call(ext, ag, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrExternalSchedule) || toolbox.Message(err) == "the tool failed" {
+		t.Error("an external agent scheduled a prompt that could never run", err)
 	}
 	if _, err := box.Call(ctx, toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("tasks.read")}, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Error("scheduled without tasks.write", err)

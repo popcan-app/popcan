@@ -525,7 +525,13 @@
       "type": "object",
       "properties": {
         "version": { "const": 1, "description": "Optional; 1 when given." },
-        "title": { "$ref": "#/$defs/label" },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S",
+          "description": "At most 80 characters."
+        },
         "icon": { "$ref": "#/$defs/icon" },
         "accent": { "$ref": "#/$defs/accent" },
         "tone": { "$ref": "#/$defs/tone" },

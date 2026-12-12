@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -66,6 +67,7 @@ type Task struct {
 	TokenID    string          `json:"tokenId,omitempty" doc:"The API token that last saved the task and whose scopes limit it; empty for the owner's tasks"`
 	Agent      string          `json:"agent,omitempty" doc:"The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin)"`
 	AgentLabel string          `json:"agentLabel,omitempty" doc:"The name of that agent when it saved the task"`
+	Connection string          `json:"agentConnection,omitempty" doc:"The agent connection of the chat that saved the task; its prompt runs there"`
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 }
@@ -219,13 +221,18 @@ func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
 	return t.Unix()
 }
 
-// Maker is an agent that saves tasks through its tools: Key is its owner key (agent:builtin), Label its name.
+// Maker is an agent that saves tasks through its tools: Key is its owner key (agent:builtin), Label its name, Connection the chat's agent connection.
 type Maker struct {
-	Key   string
-	Label string
+	Key        string
+	Label      string
+	Connection string
 }
 
-type saver struct{ token, agent, label string }
+func (m Maker) saver() saver {
+	return saver{agent: m.Key, label: textcap.Line(m.Label, 120), connection: textcap.Line(m.Connection, 64)}
+}
+
+type saver struct{ token, agent, label, connection string }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task, error) {
 	token, err := tokenOf(by)
@@ -247,7 +254,7 @@ func (s *Service) AgentCreate(ctx context.Context, m Maker, in Input) (Task, err
 	if n >= MaxAgentTasks {
 		return Task{}, ErrTooMany
 	}
-	return s.create(ctx, saver{agent: m.Key, label: textcap.Line(m.Label, 120)}, in)
+	return s.create(ctx, m.saver(), in)
 }
 
 func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) {
@@ -271,7 +278,7 @@ func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) 
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
-		Agent: by.agent, AgentLabel: by.label,
+		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -292,7 +299,7 @@ func (s *Service) AgentUpdate(ctx context.Context, m Maker, id string, in Input)
 	if _, err := s.AgentGet(ctx, m, id); err != nil {
 		return Task{}, err
 	}
-	return s.update(ctx, saver{agent: m.Key, label: textcap.Line(m.Label, 120)}, id, in)
+	return s.update(ctx, m.saver(), id, in)
 }
 
 func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Task, error) {
@@ -303,11 +310,21 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	if err := s.allowed(ctx, by, in); err != nil {
 		return Task{}, err
 	}
+	if by == (saver{}) {
+		old, err := s.Get(ctx, id)
+		if err != nil {
+			return Task{}, err
+		}
+		if old.Agent != "" && sameRun(old, in) {
+			by = saver{agent: old.Agent, label: old.AgentLabel, connection: old.Connection}
+		}
+	}
 	now := s.now()
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
+		AgentConnection: by.connection,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -316,6 +333,19 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 		return Task{}, ErrNotFound
 	}
 	return s.Get(ctx, id)
+}
+
+// sameRun: the owner's edit leaves what the task runs as the agent wrote it, so the task stays the agent's.
+func sameRun(old Task, in Input) bool {
+	return old.Kind == in.Kind && old.Ref == in.Ref && old.Prompt == in.Prompt && compactJSON(old.Params) == compactJSON(in.Params)
+}
+
+func compactJSON(raw json.RawMessage) string {
+	var b bytes.Buffer
+	if json.Compact(&b, raw) != nil || b.String() == "null" {
+		return ""
+	}
+	return b.String()
 }
 
 // AgentGet returns a task the agent made; another's task is ErrNotFound.
@@ -569,7 +599,7 @@ func fromRow(r db.Task) Task {
 	t := Task{
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
 		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
-		Agent: r.Agent, AgentLabel: r.AgentLabel,
+		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.Params != "" {

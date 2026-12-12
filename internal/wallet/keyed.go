@@ -3,8 +3,11 @@ package wallet
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +27,70 @@ type Keyed struct {
 	Key       string `json:"key"`
 	ParentKey string `json:"parentKey,omitempty"`
 	WalletInput
+	sent json.RawMessage
+}
+
+func (k *Keyed) UnmarshalJSON(b []byte) error {
+	type plain Keyed
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*k = Keyed(p)
+	k.sent = append(json.RawMessage(nil), b...)
+	return nil
+}
+
+var keyedOnly = []string{"key", "parentKey", "parentId", "kind", "status", "actionRef", "actions", "package", "sourceRef", "secret"}
+
+// merged keeps the stored value of every field, and every data key, the call left out.
+func (k Keyed) merged(r db.WalletItem) (WalletInput, error) {
+	if len(k.sent) == 0 {
+		return k.WalletInput, nil
+	}
+	old := toItem(r)
+	stored, err := json.Marshal(WalletInput{
+		Title: old.Title, Subtitle: old.Subtitle, App: old.App, Color: old.Color, Number: old.Number, CodeFormat: old.CodeFormat,
+		Balance: old.Balance, Unit: old.Unit, Deadline: old.Deadline, Action: old.Action, StashSlug: old.StashSlug, Data: old.Data, Device: old.Device,
+	})
+	if err != nil {
+		return WalletInput{}, err
+	}
+	var base, sent map[string]json.RawMessage
+	if json.Unmarshal(stored, &base) != nil || json.Unmarshal(k.sent, &sent) != nil {
+		return WalletInput{}, invalid("the item is not a JSON object")
+	}
+	for name, v := range sent {
+		switch {
+		case slices.Contains(keyedOnly, name):
+		case name == "data":
+			var bd, sd map[string]json.RawMessage
+			if json.Unmarshal(base["data"], &bd) != nil || bd == nil {
+				bd = map[string]json.RawMessage{}
+			}
+			if json.Unmarshal(v, &sd) != nil {
+				return WalletInput{}, invalid("data is an object")
+			}
+			maps.Copy(bd, sd)
+			if base["data"], err = json.Marshal(bd); err != nil {
+				return WalletInput{}, err
+			}
+		default:
+			base[name] = v
+		}
+	}
+	b, err := json.Marshal(base)
+	if err != nil {
+		return WalletInput{}, err
+	}
+	var out WalletInput
+	if err := json.Unmarshal(b, &out); err != nil {
+		return WalletInput{}, invalid("the item does not fit the Wallet's fields")
+	}
+	in := k.WalletInput
+	out.Kind, out.ParentID, out.Status = in.Kind, in.ParentID, in.Status
+	out.ActionRef, out.Actions, out.Package, out.SourceRef, out.Secret = in.ActionRef, in.Actions, in.Package, in.SourceRef, in.Secret
+	return out, nil
 }
 
 type Upserted struct {
@@ -96,7 +163,11 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 	if in.Secret != nil && by.Kind != "you" && (r.SecretID != "" || *in.Secret == "") {
 		in.Secret, kept = nil, r.SecretID != ""
 	}
-	it, err := s.Update(ctx, r.ID, in.WalletInput, by)
+	m, err := in.merged(r)
+	if err != nil {
+		return Upserted{}, err
+	}
+	it, err := s.Update(ctx, r.ID, m, by)
 	return Upserted{Item: it, SecretKept: kept}, err
 }
 

@@ -3181,6 +3181,7 @@ const messages: Messages = {
   "tasks.detail.madeBy": "Made by {name}",
   "tasks.detail.runNow": "Run now",
   "tasks.device.all": "All devices",
+  "tasks.edit.agentNote": "{name} wrote what this task runs. Renaming it or changing when it runs keeps it theirs. If you change what it runs, the task becomes yours and runs with your rights.",
   "tasks.edit.badParams": "Parameters must be a JSON object.",
   "tasks.edit.device": "Device",
   "tasks.edit.deviceHint": "Leave empty to let the skill or the agent pick one.",

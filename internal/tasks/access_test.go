@@ -2,6 +2,7 @@ package tasks_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -182,10 +183,10 @@ func TestTasksAnAgentMade(t *testing.T) {
 	}}, time.Now, time.UTC)
 	ag := &fakeAgent{}
 	svc.SetAgent(ag)
-	me := tasks.Maker{Key: "agent:builtin", Label: "Claude Code"}
+	me := tasks.Maker{Key: "agent:builtin", Label: "Claude Code", Connection: "conn_1"}
 	daily := tasks.Input{Name: "Mail", Kind: "script", Enabled: true, Ref: "demo#mail", Cron: "0 8 * * *"}
 	made, err := svc.AgentCreate(ctx, me, daily)
-	if err != nil || made.Agent != "agent:builtin" || made.AgentLabel != "Claude Code" || made.TokenID != "" {
+	if err != nil || made.Agent != "agent:builtin" || made.AgentLabel != "Claude Code" || made.Connection != "conn_1" || made.TokenID != "" {
 		t.Fatalf("%v %+v", err, made)
 	}
 	for _, c := range []struct {
@@ -234,8 +235,16 @@ func TestTasksAnAgentMade(t *testing.T) {
 	if _, err := svc.AgentGet(ctx, other, made.ID); !errors.Is(err, tasks.ErrNotFound) {
 		t.Error(err)
 	}
-	mine, err := svc.Update(ctx, owner, made.ID, daily)
-	if err != nil || mine.Agent != "" || mine.AgentLabel != "" {
+	renamed := daily
+	renamed.Name, renamed.Cron = "Morning mail", "*/5 * * * *"
+	kept, err := svc.Update(ctx, owner, made.ID, renamed)
+	if err != nil || kept.Agent != "agent:builtin" || kept.AgentLabel != "Claude Code" || kept.Connection != "conn_1" || kept.Name != "Morning mail" {
+		t.Fatalf("renaming or moving the time adopted the agent's task: %v %+v", err, kept)
+	}
+	changed := daily
+	changed.Params = json.RawMessage(`{"folder":"all"}`)
+	mine, err := svc.Update(ctx, owner, made.ID, changed)
+	if err != nil || mine.Agent != "" || mine.AgentLabel != "" || mine.Connection != "" {
 		t.Fatalf("the owner's save did not make the task the owner's: %v %+v", err, mine)
 	}
 	if _, err := svc.AgentGet(ctx, me, made.ID); !errors.Is(err, tasks.ErrNotFound) {

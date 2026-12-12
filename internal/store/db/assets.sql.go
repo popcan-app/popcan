@@ -143,6 +143,38 @@ func (q *Queries) ListAssetsUnusedSince(ctx context.Context, lastUsed int64) ([]
 	return items, nil
 }
 
+const listOwnerAssetsUnusedSince = `-- name: ListOwnerAssetsUnusedSince :many
+SELECT id FROM assets WHERE owner = ? AND last_used < ? ORDER BY last_used, id
+`
+
+type ListOwnerAssetsUnusedSinceParams struct {
+	Owner    string
+	LastUsed int64
+}
+
+func (q *Queries) ListOwnerAssetsUnusedSince(ctx context.Context, arg ListOwnerAssetsUnusedSinceParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnerAssetsUnusedSince, arg.Owner, arg.LastUsed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sumAssetSize = `-- name: SumAssetSize :one
 SELECT CAST(coalesce(sum(size), 0) AS INTEGER) FROM assets
 `

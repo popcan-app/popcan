@@ -272,8 +272,11 @@ func TestToolCallsCarryTheChat(t *testing.T) {
 	c, v := run(t, e, "ask me")
 	e.owner.mu.Lock()
 	defer e.owner.mu.Unlock()
-	want := []chatref.Ref{{Chat: c.ID, Agent: "The built-in agent"}}
-	if len(e.owner.refs) != 1 || e.owner.refs[0] != want[0] {
+	want := chatref.Ref{Chat: c.ID, Agent: "The built-in agent"}
+	if len(e.owner.refs) != 1 || e.owner.refs[0].Connection == "" || e.owner.refs[0].External {
+		t.Fatalf("%+v %s", e.owner.refs, viewText(v))
+	}
+	if got := e.owner.refs[0]; got.Chat != want.Chat || got.Agent != want.Agent {
 		t.Fatalf("%+v %s", e.owner.refs, viewText(v))
 	}
 }

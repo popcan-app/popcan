@@ -91,4 +91,21 @@ func TestAgentScheduleTellsTheOwner(t *testing.T) {
 	if it := items[0]; it.TaskID != made.ID || it.Chat != "chat_1" || it.Sender != "Claude Code" || !strings.Contains(it.Body, "0 8 * * *") {
 		t.Errorf("notice: %+v", it)
 	}
+	other := chatref.With(ctx, chatref.Ref{Chat: "chat_2", Agent: "Codex"})
+	if _, err := a.Agents.Box.Call(other, caller, "tasks_remove", json.RawMessage(`{"id":"`+made.ID+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	items, _, _ = a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 10)
+	removed := false
+	for _, it := range items {
+		if strings.Contains(it.Title, "removed") {
+			removed = true
+			if it.Sender != "Codex" || !strings.HasPrefix(it.Body, "Codex removed") || it.Chat != "chat_2" {
+				t.Errorf("the removal names the wrong agent: %+v", it)
+			}
+		}
+	}
+	if !removed {
+		t.Fatalf("no removal notice: %+v", items)
+	}
 }

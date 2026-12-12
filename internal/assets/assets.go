@@ -35,9 +35,11 @@ const (
 	MaxTotal      = 5000
 	MaxTotalBytes = 2 << 30
 	KeepUnused    = 30 * 24 * time.Hour
-	Prefix        = "asset:"
-	strayAge      = time.Hour
-	jpegQuality   = 90
+	// ReclaimAfter: an owner at MaxPerOwner gets back its own images nothing references after this long.
+	ReclaimAfter = 24 * time.Hour
+	Prefix       = "asset:"
+	strayAge     = time.Hour
+	jpegQuality  = 90
 )
 
 var refPattern = regexp.MustCompile(`asset:[0-9a-f]{64}`)
@@ -184,10 +186,52 @@ func (s *Service) room(ctx context.Context, owner string, size int64) error {
 	if err != nil {
 		return err
 	}
+	if mine >= MaxPerOwner {
+		freed, err := s.reclaim(ctx, owner, mine-MaxPerOwner+1)
+		if err != nil {
+			return err
+		}
+		mine -= freed
+		total -= freed
+	}
 	if total >= MaxTotal || mine >= MaxPerOwner || used+size > MaxTotalBytes {
 		return ErrTooMany
 	}
 	return nil
+}
+
+func (s *Service) reclaim(ctx context.Context, owner string, want int64) (int64, error) {
+	ids, err := s.q.ListOwnerAssetsUnusedSince(ctx, db.ListOwnerAssetsUnusedSinceParams{Owner: owner, LastUsed: s.now().Add(-ReclaimAfter).Unix()})
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	used := map[string]bool{}
+	for _, src := range s.sources {
+		refs, err := src(ctx)
+		if err != nil {
+			return 0, err
+		}
+		for _, id := range refs {
+			used[id] = true
+		}
+	}
+	var freed int64
+	for _, id := range ids {
+		if freed >= want {
+			break
+		}
+		if used[id] {
+			continue
+		}
+		if err := s.q.DeleteAsset(ctx, id); err != nil {
+			return freed, err
+		}
+		if err := os.Remove(s.path(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return freed, err
+		}
+		freed++
+	}
+	return freed, nil
 }
 
 func (s *Service) write(id string, data []byte) error {

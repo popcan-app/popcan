@@ -119,6 +119,19 @@ func (a *App) wireAgent(ctx context.Context) error {
 		_, err := ag.Assets.Get(ctx, id)
 		return err == nil
 	})
+	ag.Widgets.SetMakers(func(ctx context.Context, owner string) string {
+		kind, id, _ := strings.Cut(owner, ":")
+		switch kind {
+		case "agent":
+			return agent.CallerLabel
+		case "token":
+			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
+				return t.Name
+			}
+			return "MCP client"
+		}
+		return widgets.MakerName(owner)
+	})
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
 		a.Surfaces.Home.Add(ag.Widgets.Home())
@@ -339,7 +352,7 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 	if a.Surfaces.Inbox == nil {
 		return
 	}
-	who := cmp.Or(t.AgentLabel, c.Label)
+	who := toolbox.TaskActor(ctx, c)
 	when := cmp.Or(t.Cron, "on "+t.Event)
 	what := t.Prompt
 	if t.Kind == tasks.KindScript {

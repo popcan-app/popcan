@@ -137,6 +137,28 @@ type Service struct {
 	now    func() time.Time
 	health Health
 	assets AssetCheck
+	makers Makers
+}
+
+// Makers names the maker of a widget from its owner key (agent:builtin, token:<id>, skill:<slug>) for the panel.
+type Makers func(ctx context.Context, owner string) string
+
+func (s *Service) SetMakers(m Makers) { s.makers = m }
+
+func (s *Service) maker(ctx context.Context, owner string) string {
+	if s.makers != nil {
+		return s.makers(ctx, owner)
+	}
+	return MakerName(owner)
+}
+
+// MakerName is a maker's name without lookups: a skill's slug, nothing for other owner keys.
+func MakerName(owner string) string {
+	slug, ok := strings.CutPrefix(owner, "skill:")
+	if !ok {
+		return ""
+	}
+	return slug
 }
 
 // Health tells which refs failed on their last run.

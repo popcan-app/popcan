@@ -24,3 +24,6 @@ DELETE FROM assets WHERE id = ?;
 
 -- name: SumAssetSize :one
 SELECT CAST(coalesce(sum(size), 0) AS INTEGER) FROM assets;
+
+-- name: ListOwnerAssetsUnusedSince :many
+SELECT id FROM assets WHERE owner = ? AND last_used < ? ORDER BY last_used, id;

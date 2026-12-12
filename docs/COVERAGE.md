@@ -633,6 +633,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
+| panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
 
 ## Pages/Usage

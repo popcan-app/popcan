@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -58,5 +59,39 @@ func TestMediaServedAndSwept(t *testing.T) {
 	sw, err := a.Agents.Assets.Sweep(ctx)
 	if err != nil || sw.Kept != 1 {
 		t.Fatalf("the widget's asset is in use: %+v %v", sw, err)
+	}
+}
+
+func TestWidgetMakersHaveNames(t *testing.T) {
+	ctx := context.Background()
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	id, _, err := a.Auth.CreateAPIToken(ctx, "Desktop assistant", []string{"widgets.write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"agent:builtin": "Built-in agent", "token:" + id: "Desktop assistant", "skill:weather": "weather"}
+	n := 0
+	for owner := range want {
+		n++
+		if _, err := a.Agents.Widgets.Define(ctx, owner, fmt.Sprint("w", n), widgets.Definition{Title: "T", Blocks: widgetdef.Blocks{&widgetdef.Divider{}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, err := a.Agents.Widgets.Home().Widgets(ctx)
+	if err != nil || len(ws) != len(want) {
+		t.Fatalf("%v %+v", err, ws)
+	}
+	got := map[string]bool{}
+	for _, w := range ws {
+		got[w.By] = true
+	}
+	for owner, name := range want {
+		if !got[name] {
+			t.Errorf("%s is not shown as %q: %+v", owner, name, ws)
+		}
 	}
 }

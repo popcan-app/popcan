@@ -268,6 +268,11 @@ function TaskEditor({
           />
         </Section>
       </div>
+      {task.agent && (
+        <p className="min-w-0 text-sm text-muted-foreground">
+          {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
+        </p>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Button variant="primary" disabled={busy || !parsed.ok || !scheduleOk} onClick={save}>
           {t("common.action.save")}
