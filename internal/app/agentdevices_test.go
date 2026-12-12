@@ -255,6 +255,23 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 	if err := ad.Act(t.Context(), id, 0, sel, agenttools.Action{Kind: "scroll", Direction: "left"}); !errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatalf("refused swipe: %v", err)
 	}
+	for _, tc := range []struct {
+		o    deviceapi.Obscured
+		want string
+	}{
+		{deviceapi.Obscured{UID: 1000, Window: "Dim Layer for - Task=42#153"}, `because the system window "Dim Layer for - Task=42#153" (uid 1000) still covered`},
+		{deviceapi.Obscured{UID: 1000}, "because a system window (uid 1000) still covered"},
+		{deviceapi.Obscured{UID: 10090, Package: "com.example.bubble", Window: "Bubble"}, "because a window of com.example.bubble (uid 10090) still covered"},
+		{deviceapi.Obscured{UID: 10090, Window: "Do this"}, "because a window of uid 10090 still covered"},
+	} {
+		dev.Handle("input.tap", func(*deviceapitest.Call) (any, error) {
+			return nil, &deviceapi.Error{Code: "rejected", Obscured: &tc.o}
+		})
+		err := ad.Tap(t.Context(), id, 0, 1, 1)
+		if !errors.Is(err, agenttools.ErrRejected) || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "nothing on the display") {
+			t.Fatalf("obscured %+v: %v", tc.o, err)
+		}
+	}
 }
 
 func TestScrollWithoutAMatchIsNotFound(t *testing.T) {

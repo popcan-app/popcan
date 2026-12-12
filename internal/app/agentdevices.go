@@ -179,9 +179,27 @@ func mapDeviceErr(err error) error {
 	case deviceapi.Code(err) == "invalid_params":
 		return agenttools.ErrInvalid
 	case deviceapi.Code(err) == "rejected":
+		if e, ok := errors.AsType[*deviceapi.Error](err); ok && e.Obscured != nil {
+			return fmt.Errorf("%w: %s", agenttools.ErrRejected, obscuredText(e.Obscured))
+		}
 		return fmt.Errorf("%w: nothing on the display took the action", agenttools.ErrRejected)
 	}
 	return errors.Join(agenttools.ErrUnavailable, err)
+}
+
+func obscuredText(o *deviceapi.Obscured) string {
+	var by string
+	switch {
+	case o.Package != "":
+		by = fmt.Sprintf("a window of %s (uid %d)", o.Package, o.UID)
+	case o.UID < 10000 && o.Window != "":
+		by = fmt.Sprintf("the system window %q (uid %d)", o.Window, o.UID)
+	case o.UID < 10000:
+		by = fmt.Sprintf("a system window (uid %d)", o.UID)
+	default:
+		by = fmt.Sprintf("a window of uid %d", o.UID)
+	}
+	return "Android dropped the touch because " + by + " still covered that point after the device waited a second; a dialog's dim fades in a fraction of a second, so a cover that stays is an overlay or a dialog that is still open: read the screen before acting again"
 }
 
 func (d agentDevices) do(ctx context.Context, id string, f func(*deviceapi.Client) error) error {

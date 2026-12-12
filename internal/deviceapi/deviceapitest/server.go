@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -357,7 +358,11 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 			if code == "" {
 				code = "internal"
 			}
-			_ = c.send(map[string]any{"id": req.ID, "ok": false, "error": map[string]string{"code": code, "message": code}})
+			e := map[string]any{"code": code, "message": code}
+			if de, ok := errors.AsType[*deviceapi.Error](err); ok && de.Obscured != nil {
+				e["obscured"] = map[string]any{"uid": de.Obscured.UID, "package": de.Obscured.Package, "window": de.Obscured.Window}
+			}
+			_ = c.send(map[string]any{"id": req.ID, "ok": false, "error": e})
 		} else {
 			if res == nil {
 				res = struct{}{}

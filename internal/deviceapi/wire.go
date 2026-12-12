@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -17,6 +18,7 @@ const (
 	FrameMaxLine    = 32 << 20
 	maxNameLen      = 64
 	maxErrorMessage = 256
+	maxWindowName   = 96
 )
 
 var (
@@ -28,8 +30,15 @@ var (
 )
 
 type Error struct {
-	Code    string
-	Message string
+	Code     string
+	Message  string
+	Obscured *Obscured
+}
+
+type Obscured struct {
+	UID     int
+	Package string
+	Window  string
 }
 
 func (e *Error) Error() string { return "deviceapi: device error " + e.Code }
@@ -61,8 +70,9 @@ type wireMessage struct {
 	OK     *bool           `json:"ok"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
+		Code     string          `json:"code"`
+		Message  string          `json:"message"`
+		Obscured json.RawMessage `json:"obscured"`
 	} `json:"error"`
 	Event string          `json:"event"`
 	Data  json.RawMessage `json:"data"`
@@ -94,15 +104,51 @@ func Decode(line []byte) (Message, error) {
 	if !m.OK {
 		code := "internal"
 		msg := ""
+		var obscured *Obscured
 		if w.Error != nil {
 			if validCode(w.Error.Code) {
 				code = w.Error.Code
 			}
 			msg = truncate(w.Error.Message, maxErrorMessage)
+			if code == "rejected" {
+				obscured = decodeObscured(w.Error.Obscured)
+			}
 		}
-		m.Err = &Error{Code: code, Message: msg}
+		m.Err = &Error{Code: code, Message: msg, Obscured: obscured}
 	}
 	return m, nil
+}
+
+func decodeObscured(raw json.RawMessage) *Obscured {
+	var o struct {
+		UID     int    `json:"uid"`
+		Package string `json:"package"`
+		Window  string `json:"window"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &o) != nil || o.UID < 0 {
+		return nil
+	}
+	out := &Obscured{UID: o.UID, Window: CleanWindowName(o.Window)}
+	if ValidPackage(o.Package) {
+		out.Package = o.Package
+	}
+	return out
+}
+
+func CleanWindowName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if b.Len() >= maxWindowName {
+			break
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune(" .,_:#=/@(){}[]-+", r):
+			b.WriteRune(r)
+		default:
+			b.WriteByte(' ')
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func nullable(r json.RawMessage) json.RawMessage {
