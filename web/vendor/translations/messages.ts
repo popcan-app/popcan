@@ -4908,6 +4908,7 @@ export type MessageKey =
   | "wallet.cards.add"
   | "wallet.cards.balance.label"
   | "wallet.cards.balance.trend"
+  | "wallet.cards.balance.value"
   | "wallet.cards.face.barcode"
   | "wallet.cards.face.stamps"
   | "wallet.cards.kind.cashback"
@@ -5920,6 +5921,7 @@ export interface MessageArgs {
   "usage.tokens.todayCaption": { tokens: string | number }
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
+  "wallet.cards.balance.value": { value: string | number }
   "wallet.cards.face.stamps": { have: string | number; total: string | number }
   "wallet.cards.logo": { name: string | number }
   "wallet.cards.readBy.device": { device: string | number }
