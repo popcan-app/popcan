@@ -1,6 +1,6 @@
 -- name: WalletInsert :exec
-INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, ext_owner, ext_key)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: WalletGet :one
 SELECT * FROM wallet_items WHERE id = ?;
@@ -64,3 +64,11 @@ SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.
 
 -- name: WalletAssetData :many
 SELECT data FROM wallet_items WHERE instr(data, 'asset:') > 0;
+
+-- name: WalletByKey :one
+SELECT * FROM wallet_items WHERE ext_owner = ? AND ext_key = ? AND ext_key != '';
+
+-- name: WalletOwnedOffers :many
+SELECT * FROM wallet_items
+WHERE kind = 'offer' AND parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != ''
+ORDER BY created_at, id;

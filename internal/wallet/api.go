@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,6 +19,9 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
+		if why, ok := strings.CutPrefix(err.Error(), ErrInvalid.Error()+": "); ok {
+			return huma.Error422UnprocessableEntity("invalid item: " + why)
+		}
 		return huma.Error422UnprocessableEntity("invalid item")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many items")

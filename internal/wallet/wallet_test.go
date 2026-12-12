@@ -40,7 +40,12 @@ func TestCreateValidate(t *testing.T) {
 	}{
 		{"unknown kind", WalletInput{Kind: "boat", Title: "x"}, ErrInvalid},
 		{"no title", WalletInput{Kind: KindOrder, Title: " "}, ErrInvalid},
-		{"bad format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "aztec"}, ErrInvalid},
+		{"bad format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "teapot"}, ErrInvalid},
+		{"aztec", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "aztec", Number: "PASS-1"}, nil},
+		{"wrong ean check digit", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean13", Number: "4006381333932"}, ErrInvalid},
+		{"letters in ean", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean8", Number: "ABCDEFG"}, ErrInvalid},
+		{"image not an asset", WalletInput{Kind: KindPromo, Title: "x", Data: WalletData{Image: "https://example.com/a.png"}}, ErrInvalid},
+		{"logo not an asset", WalletInput{Kind: KindCard, Title: "x", Data: WalletData{Logo: "asset:XYZ"}}, ErrInvalid},
 		{"non-ascii barcode", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "barcode", Number: "é"}, ErrInvalid},
 		{"offer without card", WalletInput{Kind: KindOffer, Title: "x"}, ErrInvalid},
 		{"parent on non-offer", WalletInput{Kind: KindOrder, Title: "x", ParentID: card.ID}, ErrInvalid},

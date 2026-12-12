@@ -583,6 +583,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 		m["widgets"] = w
 	}
 	m["assets"] = assetsModule(s.deps.Assets, owner)
+	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark}); t != nil {
 		m["traffic"] = t
 	}
@@ -668,6 +669,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"http":    httpModule(fx),
 		"image":   imageModule(),
 		"assets":  testAssetsModule(),
+		"wallet":  testWalletModule(),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
 		"kv": {
 			"get": {Call: func(_ context.Context, a []any) (any, error) {

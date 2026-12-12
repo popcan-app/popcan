@@ -2847,6 +2847,7 @@ export type MessageKey =
   | "skillsp.need.stashOtp"
   | "skillsp.need.subdomains"
   | "skillsp.need.traffic"
+  | "skillsp.need.wallet"
   | "skillsp.need.web"
   | "skillsp.need.widgets"
   | "skillsp.new.message"
@@ -4901,6 +4902,7 @@ export type MessageKey =
   | "wallet.cards.kind.credit"
   | "wallet.cards.kind.points"
   | "wallet.cards.kind.stamps"
+  | "wallet.cards.logo"
   | "wallet.cards.readBy.device"
   | "wallet.cards.refresh"
   | "wallet.cards.reward.label"
@@ -4969,6 +4971,7 @@ export type MessageKey =
   | "wallet.nav.gifts"
   | "wallet.nav.label"
   | "wallet.nav.monthly"
+  | "wallet.nav.offers"
   | "wallet.nav.orders"
   | "wallet.nav.passes"
   | "wallet.nav.receipts"
@@ -4987,10 +4990,22 @@ export type MessageKey =
   | "wallet.new.add"
   | "wallet.new.app"
   | "wallet.new.balance"
+  | "wallet.new.format.aztec"
   | "wallet.new.format.barcode"
+  | "wallet.new.format.codabar"
+  | "wallet.new.format.code128"
+  | "wallet.new.format.code39"
+  | "wallet.new.format.code93"
+  | "wallet.new.format.datamatrix"
+  | "wallet.new.format.ean13"
+  | "wallet.new.format.ean8"
+  | "wallet.new.format.itf"
   | "wallet.new.format.label"
   | "wallet.new.format.none"
+  | "wallet.new.format.pdf417"
   | "wallet.new.format.qr"
+  | "wallet.new.format.upca"
+  | "wallet.new.format.upce"
   | "wallet.new.kind"
   | "wallet.new.number"
   | "wallet.new.secret.hint"
@@ -5001,6 +5016,9 @@ export type MessageKey =
   | "wallet.offers.action.details"
   | "wallet.offers.action.showCode"
   | "wallet.offers.activateAll"
+  | "wallet.offers.all.empty.description"
+  | "wallet.offers.all.empty.title"
+  | "wallet.offers.all.label"
   | "wallet.offers.dialog.activate"
   | "wallet.offers.dialog.code"
   | "wallet.offers.dialog.codeQr"
@@ -5048,6 +5066,7 @@ export type MessageKey =
   | "wallet.orders.track"
   | "wallet.page.findOffers"
   | "wallet.page.findOffersLater"
+  | "wallet.page.findOffersNoCard"
   | "wallet.page.status"
   | "wallet.page.statusShort"
   | "wallet.page.subtitle"
@@ -5885,6 +5904,7 @@ export interface MessageArgs {
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
   "wallet.cards.face.stamps": { have: string | number; total: string | number }
+  "wallet.cards.logo": { name: string | number }
   "wallet.cards.readBy.device": { device: string | number }
   "wallet.cards.reward.stampsToGo": { count: number }
   "wallet.codes.found": { source: string | number }
@@ -5902,6 +5922,7 @@ export interface MessageArgs {
   "wallet.needs.days": { count: number }
   "wallet.needs.minutes": { count: string | number }
   "wallet.offers.activateAll": { count: string | number }
+  "wallet.offers.all.label": { card: string | number }
   "wallet.orders.locker.code": { number: string | number }
   "wallet.orders.locker.daysLeft": { count: number }
   "wallet.orders.locker.title": { number: string | number }

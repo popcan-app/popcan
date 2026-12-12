@@ -26,6 +26,8 @@ func NeedScope(need string) string {
 		return "data.write"
 	case need == "widgets":
 		return "widgets.write"
+	case need == "wallet":
+		return "wallet.write"
 	case need == "notify":
 		return "inbox.write"
 	case need == "sandbox":

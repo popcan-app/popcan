@@ -717,3 +717,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SubscriptionView.onKeepTrial | /wallet | wallet-act | done |
 | panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
 | panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |
+| panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
+| panel: Find new offers runs the selected card's refresh action | /wallet | wallet-act | done |
+| panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |

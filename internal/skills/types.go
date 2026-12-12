@@ -106,6 +106,73 @@ const Declarations = `declare module "popcan" {
     remove(id: string): void
     list(): unknown[]
   }
+  export type WalletKind = "card" | "offer" | "promo" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass"
+  export type CodeFormat = "none" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar"
+  export interface WalletData {
+    image?: string
+    logo?: string
+    details?: string
+    note?: string
+    fields?: { label: string; value: string; qty?: string }[]
+    lines?: { label: string; value: string; qty?: string }[]
+    total?: string
+    steps?: string[]
+    step?: number
+    progress?: number
+    tier?: string
+    tierNext?: string
+    stamps?: [number, number]
+    price?: string
+    period?: "month" | "year"
+    terms?: string[]
+    headline?: string
+    carrier?: string
+    tracking?: string
+    locker?: string
+    pickupDays?: number
+    returnDays?: number
+    warranty?: string
+    warrantyUntil?: number
+    left?: number
+    of?: number
+    trial?: boolean
+    usage?: string
+    idleDays?: number
+    spent?: string
+    yearTotal?: string
+    offerKind?: "activate" | "code" | "coupon" | "info"
+    badge?: string
+    tone?: "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
+    live?: boolean
+    found?: string
+  }
+  export interface WalletInput {
+    title: string
+    subtitle?: string
+    app?: string
+    color?: string
+    number?: string
+    codeFormat?: CodeFormat
+    balance?: string
+    unit?: string
+    status?: "active" | "done" | "later" | "expired" | "archived"
+    deadline?: number
+    action?: string
+    actionRef?: string
+    actions?: Record<string, string>
+    package?: string
+    device?: string
+    sourceRef?: string
+    secret?: string
+    data?: WalletData
+  }
+  export interface WalletItem extends WalletInput { id: string; key?: string; kind: WalletKind; parentId?: string; by: { kind: string; name?: string }; createdAt: number; updatedAt: number }
+  export const wallet: {
+    list(kind: WalletKind, opts?: { parent?: string; cursor?: string; limit?: number }): { items: WalletItem[]; next?: string }
+    upsert(item: WalletInput & { key: string; kind: WalletKind; parentId?: string; parentKey?: string }): { item: WalletItem; created: boolean; secretKept?: boolean }
+    offers(card: string, offers: (WalletInput & { key: string })[]): { card: string; added: string[]; updated: string[]; ended: string[]; ids: Record<string, string> }
+    remove(item: string): void
+  }
   export const notify: { send(title: string, body?: string): void }
   export interface Artifact { id: string; name: string; kind: "json" | "text" | "png"; sizeBytes: number; savedAt: number; runId: string; description: string }
   export const artifacts: {

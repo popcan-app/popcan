@@ -55,7 +55,7 @@ type Agents struct {
 	Box      *toolbox.Box
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "data.read", "data.write", "inbox.write"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write"}
 
 func splitList(s string) []string {
 	var out []string
@@ -110,6 +110,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err := a.wireAssets(ctx); err != nil {
 		return err
 	}
+	if a.Surfaces.Wallet != nil && ag.Assets != nil {
+		a.Surfaces.Wallet.SetAssets(ag.Assets)
+	}
 	ag.Widgets = widgets.New(q, now)
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
@@ -128,7 +131,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ring = a.Network.Ring
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
+		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
@@ -244,7 +247,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Box, err = toolbox.Default(toolbox.Deps{
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Assets: ag.Assets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {

@@ -80,7 +80,7 @@ func TestAPI(t *testing.T) {
 }
 
 func TestNeedScope(t *testing.T) {
-	for need, scope := range map[string]string{"devices": "devices.read", "apps:com.a.b": "devices.control", "net": "net.fetch", "kv": "data.write", "image": "", "made-up": "never"} {
+	for need, scope := range map[string]string{"devices": "devices.read", "apps:com.a.b": "devices.control", "net": "net.fetch", "kv": "data.write", "image": "", "wallet": "wallet.write", "made-up": "never"} {
 		if skills.NeedScope(need) != scope {
 			t.Errorf("%s", need)
 		}

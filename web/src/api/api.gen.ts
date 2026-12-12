@@ -3681,17 +3681,33 @@ export type WalletActor = {
   name?: string
 }
 
+export type WalletCode = {
+  /** Widths in modules of a linear code, bar first */
+  bars?: number[]
+  ecLevel?: string
+  format: string
+  /** Rows of 0 and 1 of a 2D code */
+  modules?: string[]
+  version?: number
+}
+
 export type WalletData = {
   badge?: string
   carrier?: string
+  /** Longer text: what the offer gives and how to use it */
+  details?: string
   fields?: WalletPair[]
   found?: string
   headline?: string
   idleDays?: number
+  /** asset:<sha256> of an offer's or promo's picture */
+  image?: string
   left?: number
   lines?: WalletPair[]
   live?: boolean
   locker?: string
+  /** asset:<sha256> of a card's logo */
+  logo?: string
   note?: string
   of?: number
   offerKind?: "activate" | "code" | "coupon" | "info" | ""
@@ -3724,7 +3740,8 @@ export type WalletInput = {
   actions?: Record<string, string>
   app?: string
   balance?: string
-  codeFormat?: "none" | "barcode" | "qr" | ""
+  /** barcode is code128 */
+  codeFormat?: "none" | "barcode" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar" | ""
   color?: string
   data: WalletData
   deadline?: number
@@ -3750,7 +3767,9 @@ export type WalletItem = {
   app?: string
   balance?: string
   by: WalletActor
-  codeFormat: "none" | "barcode" | "qr"
+  /** The number drawn in codeFormat (a QR code when codeFormat is none) */
+  code?: WalletCode
+  codeFormat: "none" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar"
   color?: string
   createdAt: number
   data: WalletData
@@ -3761,6 +3780,8 @@ export type WalletItem = {
   hasAction: boolean
   hasSecret: boolean
   id: string
+  /** The external key the agent, skill or MCP client that keeps the item gave it */
+  key?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
   number?: string
   package?: string

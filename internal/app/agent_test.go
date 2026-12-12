@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 func TestAgentPlatformWired(t *testing.T) {
@@ -32,6 +34,12 @@ func TestAgentPlatformWired(t *testing.T) {
 	st := a.agentSettings(ctx)
 	if st.Enabled || st.Consent || len(st.Scopes) != len(agentBaseScopes) {
 		t.Fatalf("agent defaults: %+v", st)
+	}
+	caller := a.Agents.Agent.Caller(st)
+	for _, tool := range []string{"wallet_list", "wallet_upsert", "wallet_offers_set", "wallet_remove"} {
+		if !slices.ContainsFunc(a.Agents.Box.List(caller), func(t toolbox.Tool) bool { return t.Name == tool }) {
+			t.Errorf("the agent cannot use %s without extra permissions", tool)
+		}
 	}
 	_ = a.Settings.Set(ctx, "agent.deviceControl", "true")
 	if st := a.agentSettings(ctx); st.Scopes[len(st.Scopes)-1] != "devices.control" {

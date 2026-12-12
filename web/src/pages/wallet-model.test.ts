@@ -4,13 +4,21 @@ import {
   actKey,
   actionRefOf,
   activatable,
+  canFindOffers,
   canOpen,
   charges,
   chargesInYear,
   colorOf,
   confirmKind,
   daysLeft,
+  drawn,
+  faceCode,
   filterOffers,
+  isLinear,
+  liveOffer,
+  logoSrc,
+  moduleMatrix,
+  offersByCard,
   monthlyTotal,
   needTone,
   needValue,
@@ -126,7 +134,9 @@ describe("cards and offers", () => {
   test("offer kind and state", () => {
     expect(offerKind(item({ kind: "offer", actions: ["activate"] }))).toBe("activate")
     expect(offerKind(item({ kind: "offer", number: "BREAD20" }))).toBe("code")
-    expect(offerKind(item({ kind: "offer", number: "123", codeFormat: "barcode" }))).toBe("coupon")
+    expect(offerKind(item({ kind: "offer", number: "123", codeFormat: "code128" }))).toBe("coupon")
+    expect(offerKind(item({ kind: "offer", number: "4006381333931", codeFormat: "ean13" }))).toBe("coupon")
+    expect(offerKind(item({ kind: "offer", number: "X", codeFormat: "aztec" }))).toBe("code")
     expect(offerKind(item({ kind: "offer" }))).toBe("info")
     expect(offerKind(item({ kind: "offer", data: { offerKind: "coupon" } }))).toBe("coupon")
     const o = item({ id: "wal_o", kind: "offer", actions: ["activate"] })
@@ -150,6 +160,65 @@ describe("cards and offers", () => {
     expect(activatable(list, new Set(["wal_a"]))).toEqual([])
     expect(offers[2]).toMatchObject({ code: "C1", tone: "primary", source: "agent", sourceDetail: "Built-in agent" })
     expect(offerFilters([])).toEqual(["all"])
+  })
+})
+
+describe("codes and images from the server", () => {
+  const id = "c".repeat(64)
+  test("modules become a boolean matrix, bars pass through", () => {
+    expect(moduleMatrix(["10", "01"])).toEqual([
+      [true, false],
+      [false, true],
+    ])
+    expect(moduleMatrix(undefined)).toEqual([])
+    expect(drawn({ format: "code128", bars: [2, 1, 1] })).toEqual({ bars: [2, 1, 1] })
+    expect(drawn({ format: "qr", modules: ["1"] })).toEqual({ modules: [[true]] })
+    expect(drawn(undefined)).toEqual({})
+    expect(drawn({ format: "qr" })).toEqual({})
+  })
+  test("the card face draws only a chosen format", () => {
+    const code = { format: "qr", modules: ["1"] }
+    expect(faceCode({ codeFormat: "none", code })).toEqual({})
+    expect(faceCode({ codeFormat: "qr", code })).toEqual({ modules: [[true]] })
+    expect(isLinear("ean8")).toBe(true)
+    expect(isLinear("datamatrix")).toBe(false)
+    expect(isLinear("none")).toBe(false)
+  })
+  test("offer images and card logos come from /media", () => {
+    expect(toOffer(item({ kind: "offer", data: { image: `asset:${id}` } }), new Set()).image).toBe(`/media/${id}`)
+    expect(
+      toOffer(item({ kind: "offer", data: { image: "https://example.com/x.png" } }), new Set()).image,
+    ).toBeUndefined()
+    expect(logoSrc(item({ data: { logo: `asset:${id}` } }))).toBe(`/media/${id}`)
+    expect(logoSrc(item({}))).toBeUndefined()
+    expect(toOffer(item({ kind: "offer", data: { details: "Long", note: "Short" } }), new Set()).details).toBe("Long")
+  })
+  test("offers across cards", () => {
+    const cards = [
+      item({ id: "wal_1", kind: "card" }),
+      item({ id: "wal_2", kind: "card" }),
+      item({ id: "wal_3", kind: "card" }),
+    ]
+    const offers = [
+      item({ id: "wal_a", kind: "offer", parentId: "wal_2" }),
+      item({ id: "wal_b", kind: "offer", parentId: "wal_1" }),
+      item({ id: "wal_c", kind: "offer", parentId: "wal_1", status: "expired" }),
+      item({ id: "wal_d", kind: "offer", parentId: "wal_9" }),
+      item({ id: "wal_e", kind: "offer", parentId: "wal_2", status: "done" }),
+    ]
+    expect(offersByCard(cards, offers).map((g) => [g.card.id, g.offers.map((o) => o.id)])).toEqual([
+      ["wal_1", ["wal_b"]],
+      ["wal_2", ["wal_a"]],
+    ])
+    expect(liveOffer({ status: "done" })).toBe(true)
+    expect(liveOffer({ status: "expired" })).toBe(false)
+    expect(liveOffer({ status: "archived" })).toBe(false)
+  })
+  test("find new offers needs a card with a refresh action", () => {
+    expect(canFindOffers(item({ kind: "card", actions: ["refresh"] }))).toBe(true)
+    expect(canFindOffers(item({ kind: "card", actions: [] }))).toBe(false)
+    expect(canFindOffers(item({ kind: "giftcard", actions: ["refresh"] }))).toBe(false)
+    expect(canFindOffers(undefined)).toBe(false)
   })
 })
 

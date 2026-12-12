@@ -1,0 +1,191 @@
+package skills
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/wallet"
+)
+
+func walletErr(err error) error {
+	for _, k := range []error{wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable} {
+		if errors.Is(err, k) {
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
+		}
+	}
+	return toolErr(err)
+}
+
+type walletListOpts struct {
+	Parent string `json:"parent"`
+	Cursor string `json:"cursor"`
+	Limit  int    `json:"limit"`
+}
+
+func walletKind(a []any) (wallet.Kind, error) {
+	k, err := str(a, 0)
+	if err != nil || !slices.Contains(wallet.Kinds, wallet.Kind(k)) {
+		return "", errArgs
+	}
+	return wallet.Kind(k), nil
+}
+
+func walletOffers(a []any) (string, []wallet.Keyed, error) {
+	card, err := str(a, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	var offers []wallet.Keyed
+	if err := into(a, 1, &offers); err != nil || len(offers) > wallet.MaxOffers {
+		return "", nil, errArgs
+	}
+	return card, offers, nil
+}
+
+func walletModule(svc *wallet.Service, slug string) scripthost.Module {
+	owner, by := "skill:"+slug, wallet.WalletActor{Kind: "skill", Name: slug}
+	unavailable := func() error { return toolErr(agenttools.ErrUnavailable) }
+	return scripthost.Module{
+		"list": {Need: "wallet", Call: func(ctx context.Context, a []any) (any, error) {
+			kind, err := walletKind(a)
+			if err != nil {
+				return nil, err
+			}
+			var o walletListOpts
+			if len(a) > 1 && a[1] != nil {
+				if err := into(a, 1, &o); err != nil {
+					return nil, err
+				}
+			}
+			if svc == nil {
+				return nil, unavailable()
+			}
+			l, err := svc.List(ctx, kind, o.Parent, o.Cursor, o.Limit)
+			if err != nil {
+				return nil, walletErr(err)
+			}
+			for i := range l.Items {
+				l.Items[i].Code = nil
+			}
+			return l, nil
+		}},
+		"upsert": {Need: "wallet", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) {
+			var in wallet.Keyed
+			if err := into(a, 0, &in); err != nil {
+				return nil, err
+			}
+			if svc == nil {
+				return nil, unavailable()
+			}
+			u, err := svc.Upsert(ctx, owner, in, by)
+			if err != nil {
+				return nil, walletErr(err)
+			}
+			u.Item.Code = nil
+			return u, nil
+		}},
+		"offers": {Need: "wallet", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) {
+			card, offers, err := walletOffers(a)
+			if err != nil {
+				return nil, err
+			}
+			if svc == nil {
+				return nil, unavailable()
+			}
+			res, err := svc.SetOffers(ctx, owner, card, offers, by)
+			return res, walletErr(err)
+		}},
+		"remove": {Need: "wallet", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) {
+			ref, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			if svc == nil {
+				return nil, unavailable()
+			}
+			return nil, walletErr(svc.Remove(ctx, owner, ref, by))
+		}},
+	}
+}
+
+func testWalletModule() scripthost.Module {
+	var mu sync.Mutex
+	items := map[string]wallet.Keyed{}
+	check := func(in wallet.Keyed) error {
+		if !wallet.ValidKey(in.Key) {
+			return fmt.Errorf("%w: bad key", scripthost.ErrScript)
+		}
+		if err := wallet.Validate(in.WalletInput); err != nil {
+			return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
+		}
+		return nil
+	}
+	view := func(in wallet.Keyed) map[string]any {
+		return map[string]any{"id": "wal_" + in.Key, "key": in.Key, "kind": in.Kind, "title": in.Title}
+	}
+	return scripthost.Module{
+		"list": {Call: func(_ context.Context, a []any) (any, error) {
+			kind, err := walletKind(a)
+			if err != nil {
+				return nil, err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out := []map[string]any{}
+			for _, k := range slices.Sorted(maps.Keys(items)) {
+				if items[k].Kind == kind {
+					out = append(out, view(items[k]))
+				}
+			}
+			return map[string]any{"items": out}, nil
+		}},
+		"upsert": {Call: func(_ context.Context, a []any) (any, error) {
+			var in wallet.Keyed
+			if err := into(a, 0, &in); err != nil {
+				return nil, err
+			}
+			if in.Kind == wallet.KindOffer && in.ParentID == "" && in.ParentKey != "" {
+				in.ParentID = "wal_" + in.ParentKey
+			}
+			if err := check(in); err != nil {
+				return nil, err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			_, had := items[in.Key]
+			items[in.Key] = in
+			return map[string]any{"item": view(in), "created": !had}, nil
+		}},
+		"offers": {Call: func(_ context.Context, a []any) (any, error) {
+			card, offers, err := walletOffers(a)
+			if err != nil {
+				return nil, err
+			}
+			ids := map[string]string{}
+			for _, o := range offers {
+				o.Kind, o.ParentID = wallet.KindOffer, "wal_"+card
+				if err := check(o); err != nil {
+					return nil, err
+				}
+				ids[o.Key] = "wal_" + o.Key
+			}
+			return map[string]any{"card": "wal_" + card, "added": []string{}, "updated": []string{}, "ended": []string{}, "ids": ids}, nil
+		}},
+		"remove": {Call: func(_ context.Context, a []any) (any, error) {
+			ref, err := str(a, 0)
+			if err != nil {
+				return nil, err
+			}
+			mu.Lock()
+			delete(items, ref)
+			mu.Unlock()
+			return nil, nil
+		}},
+	}
+}

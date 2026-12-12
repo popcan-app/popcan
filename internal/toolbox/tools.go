@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -39,6 +40,7 @@ type Deps struct {
 	Logs    agenttools.Logs
 	Fetch   *fetch.Client
 	Widgets *widgets.Service
+	Wallet  *wallet.Service
 	Assets  *assets.Service
 	Data    *agentdata.Store
 	Sandbox agenttools.Sandbox
@@ -124,6 +126,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Widgets != nil {
 		tools = append(tools, widgetTools(d)...)
+	}
+	if d.Wallet != nil {
+		tools = append(tools, walletTools(d)...)
 	}
 	if d.Data != nil {
 		tools = append(tools, memoryTools(d)...)
