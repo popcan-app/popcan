@@ -212,7 +212,7 @@ func TestSecretWriteIsOneCommit(t *testing.T) {
 	if _, err := s.Create(ctx, WalletInput{Kind: KindGiftcard, Title: "Other", Secret: new("PIN-3")}, agent); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if l, _ := s.List(ctx, KindGiftcard, "", "", 0); len(l.Items) != 1 {
+	if l, _ := s.List(ctx, KindGiftcard, "", "", 0, false); len(l.Items) != 1 {
 		t.Fatalf("a failed create left %d items", len(l.Items))
 	}
 	fl.putErr = false

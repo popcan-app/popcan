@@ -3,8 +3,10 @@ package wallet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
@@ -48,7 +50,7 @@ func TestUpsertCreatesThenUpdates(t *testing.T) {
 	if err != nil || !other.Created || other.Item.ID == first.Item.ID || other.Item.By != skillActor {
 		t.Fatalf("keys are per caller: %+v %v", other, err)
 	}
-	if l, _ := s.List(ctx, KindCard, "", "", 0); len(l.Items) != 2 {
+	if l, _ := s.List(ctx, KindCard, "", "", 0, false); len(l.Items) != 2 {
 		t.Fatalf("items %d", len(l.Items))
 	}
 }
@@ -82,6 +84,7 @@ func TestUpsertRefuses(t *testing.T) {
 		{"empty key", agentOwner, card("")},
 		{"bad key", agentOwner, card("a b")},
 		{"long key", agentOwner, card(strings.Repeat("k", 101))},
+		{"id-like key", agentOwner, card("wal_123")},
 		{"no owner", "", card("c")},
 		{"kind changes", agentOwner, wrongKind},
 		{"offer moves card", agentOwner, moved},
@@ -205,7 +208,7 @@ func TestSetOffersRefuses(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
-	if l, _ := s.List(ctx, KindOffer, "", "", 0); len(l.Items) != 0 {
+	if l, _ := s.List(ctx, KindOffer, "", "", 0, false); len(l.Items) != 0 {
 		t.Fatal("a refused call wrote offers")
 	}
 }
@@ -280,13 +283,26 @@ func TestCodes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
+		if it.Code != nil {
+			t.Fatalf("%s: the service encoded a code", c.name)
+		}
+		it = WithCode(it)
 		if it.Code == nil || it.Code.Format != c.want || (len(it.Code.Bars) > 0) != c.linear || (len(it.Code.Modules) > 0) == c.linear {
 			t.Errorf("%s: %+v", c.name, it.Code)
 		}
 	}
 	it, _ := s.Create(ctx, WalletInput{Kind: KindCard, Title: "no number", CodeFormat: "qr"}, agent)
-	if it.Code != nil {
+	if WithCode(it).Code != nil {
 		t.Fatal("a code without a number")
+	}
+	for _, k := range []Kind{KindTicket, KindOrder, KindCard} {
+		it, err := s.Create(ctx, WalletInput{Kind: k, Title: "linear", Number: "4006381333931", CodeFormat: "ean13"}, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := WithCode(it).Code; c == nil || len(c.Bars) == 0 || (len(c.QR) > 0) == (k == KindCard) {
+			t.Errorf("%s: %+v", k, c)
+		}
 	}
 }
 
@@ -301,7 +317,108 @@ func TestLegacyBarcodeRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Get(ctx, it.ID)
+	got = WithCode(got)
 	if err != nil || got.CodeFormat != "code128" || got.Code == nil || got.Code.Format != "code128" {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestSetOffersPrunesEndedOffers(t *testing.T) {
+	ctx := context.Background()
+	s, now := newSvc(t)
+	if _, err := s.Upsert(ctx, agentOwner, card("c"), agent); err != nil {
+		t.Fatal(err)
+	}
+	for day := range 60 {
+		*now = now.Add(24 * time.Hour)
+		batch := []Keyed{offer(fmt.Sprintf("d%d-a", day), "A"), offer(fmt.Sprintf("d%d-b", day), "B")}
+		if _, err := s.SetOffers(ctx, agentOwner, "c", batch, agent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.st.Q.WalletCount(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := int64(1 + 2*(int(endedKeep/(24*time.Hour))+2)); n > want {
+		t.Fatalf("%d items kept, want at most %d", n, want)
+	}
+	if l, _ := s.List(ctx, KindOffer, "", "", 200, true); len(l.Items) != 2 {
+		t.Fatalf("live offers %d", len(l.Items))
+	}
+}
+
+func TestSetOffersKeepsOwnersExpired(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	if _, err := s.Upsert(ctx, agentOwner, card("c"), agent); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.SetOffers(ctx, agentOwner, "c", []Keyed{offer("a", "A")}, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetStatus(ctx, res.IDs["a"], "expired"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetOffers(ctx, agentOwner, "c", []Keyed{offer("a", "A2")}, agent); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := s.Get(ctx, res.IDs["a"]); it.Status != "expired" || it.Title != "A2" {
+		t.Fatalf("a refresh undid the owner's expired: %+v", it)
+	}
+}
+
+func TestSetOffersChecksBeforeWriting(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	s.SetAssets(fakeAssets{})
+	if _, err := s.Upsert(ctx, agentOwner, card("c"), agent); err != nil {
+		t.Fatal(err)
+	}
+	bad := offer("b", "B")
+	bad.Data.Image = "asset:" + strings.Repeat("c", 64)
+	if _, err := s.SetOffers(ctx, agentOwner, "c", []Keyed{offer("a", "A"), bad}, agent); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if l, _ := s.List(ctx, KindOffer, "", "", 0, false); len(l.Items) != 0 {
+		t.Fatal("a refused call wrote offers")
+	}
+	empty := ""
+	withEmpty := offer("a", "A")
+	withEmpty.Secret = &empty
+	if _, err := s.SetOffers(ctx, agentOwner, "c", []Keyed{offer("a", "A")}, agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetOffers(ctx, agentOwner, "c", []Keyed{withEmpty}, agent); err != nil {
+		t.Fatalf("an empty secret on an offer without one: %v", err)
+	}
+}
+
+func TestRemoveKeepsOthersOffers(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	c, err := s.Upsert(ctx, agentOwner, card("shop"), agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetOffers(ctx, agentOwner, "shop", []Keyed{offer("a", "A")}, agent); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.Create(ctx, WalletInput{Kind: KindOffer, ParentID: c.Item.ID, Title: "Owner's"}, WalletActor{Kind: "you"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(ctx, agentOwner, "shop", agent); !errors.Is(err, ErrOwnerOnly) {
+		t.Fatalf("removed a card with the owner's offer: %v", err)
+	}
+	if _, err := s.Get(ctx, mine.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, mine.ID, WalletActor{Kind: "you"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(ctx, agentOwner, "shop", agent); err != nil {
+		t.Fatal(err)
 	}
 }

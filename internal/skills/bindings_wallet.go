@@ -52,7 +52,7 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 	owner, by := "skill:"+slug, wallet.WalletActor{Kind: "skill", Name: slug}
 	unavailable := func() error { return toolErr(agenttools.ErrUnavailable) }
 	return scripthost.Module{
-		"list": {Need: "wallet", Call: func(ctx context.Context, a []any) (any, error) {
+		"list": {Need: "wallet.read", Call: func(ctx context.Context, a []any) (any, error) {
 			kind, err := walletKind(a)
 			if err != nil {
 				return nil, err
@@ -66,12 +66,12 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			if svc == nil {
 				return nil, unavailable()
 			}
-			l, err := svc.List(ctx, kind, o.Parent, o.Cursor, o.Limit)
+			l, err := svc.List(ctx, kind, o.Parent, o.Cursor, o.Limit, false)
 			if err != nil {
 				return nil, walletErr(err)
 			}
 			for i := range l.Items {
-				l.Items[i].Code = nil
+				l.Items[i] = l.Items[i].SeenBy(owner)
 			}
 			return l, nil
 		}},
@@ -87,7 +87,7 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			if err != nil {
 				return nil, walletErr(err)
 			}
-			u.Item.Code = nil
+			u.Item = u.Item.SeenBy(owner)
 			return u, nil
 		}},
 		"offers": {Need: "wallet", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) {

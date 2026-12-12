@@ -12,6 +12,8 @@ import {
   confirmKind,
   daysLeft,
   drawn,
+  listAll,
+  squareModules,
   faceCode,
   filterOffers,
   isLinear,
@@ -175,6 +177,20 @@ describe("codes and images from the server", () => {
     expect(drawn({ format: "qr", modules: ["1"] })).toEqual({ modules: [[true]] })
     expect(drawn(undefined)).toEqual({})
     expect(drawn({ format: "qr" })).toEqual({})
+  })
+  test("tickets and orders with a linear code draw its QR in square slots", () => {
+    expect(squareModules({ format: "ean13", bars: [1, 1], qr: ["01"] })).toEqual([[false, true]])
+    expect(squareModules({ format: "qr", modules: ["1"], qr: ["0"] })).toEqual([[true]])
+    expect(squareModules(undefined)).toEqual([])
+  })
+  test("every page of a list", async () => {
+    const pages: Record<string, { items: ReturnType<typeof item>[]; next?: string }> = {
+      "": { items: [item({ id: "wal_1" })], next: "p2" },
+      p2: { items: [item({ id: "wal_2" })], next: "p3" },
+      p3: { items: [item({ id: "wal_3" })] },
+    }
+    const all = await listAll(async (cursor) => pages[cursor ?? ""] ?? { items: [] })
+    expect(all.items.map((i) => i.id)).toEqual(["wal_1", "wal_2", "wal_3"])
   })
   test("the card face draws only a chosen format", () => {
     const code = { format: "qr", modules: ["1"] }

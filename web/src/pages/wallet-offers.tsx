@@ -6,7 +6,7 @@ import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
-import { canOpen, offersByCard } from "./wallet-model"
+import { canOpen, listAll, offersByCard } from "./wallet-model"
 import { fullOffer } from "./wallet-views"
 
 const warnIcon = <TriangleExclamationPoint />
@@ -19,8 +19,12 @@ function failure(e: unknown): string {
 }
 
 export function AllOffers({ onChanged }: { onChanged: () => void }) {
-  const cards = useQuery("wallet-list:card:offers", () => walletList({ kind: "card", limit: 200 }))
-  const offers = useQuery("wallet-list:offer:all", () => walletList({ kind: "offer", limit: 200 }))
+  const cards = useQuery("wallet-list:card:offers", () =>
+    listAll((cursor) => walletList({ kind: "card", limit: 200, cursor })),
+  )
+  const offers = useQuery("wallet-list:offer:all", () =>
+    listAll((cursor) => walletList({ kind: "offer", live: true, limit: 200, cursor })),
+  )
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string>()

@@ -86,14 +86,32 @@ func TestWalletToolsCardAndOffers(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 	full, _ := svc.Get(t.Context(), res.IDs["o2"])
+	full = wallet.WithCode(full)
 	if full.Code == nil || full.Code.Format != "code128" {
 		t.Fatalf("the panel's view draws the code: %+v", full.Code)
 	}
 	if _, err := box.Call(t.Context(), a, "wallet_remove", json.RawMessage(`{"item":"greenleaf"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := svc.List(t.Context(), wallet.KindOffer, "", "", 0); len(l.Items) != 0 {
+	if l, _ := svc.List(t.Context(), wallet.KindOffer, "", "", 0, false); len(l.Items) != 0 {
 		t.Fatal("offers outlived their card")
+	}
+}
+
+func TestWalletListHidesOthersKeys(t *testing.T) {
+	box, svc := walletSetup(t)
+	if _, err := svc.Upsert(t.Context(), "skill:shop", wallet.Keyed{Key: "greenleaf", Kind: wallet.KindCard, Title: "Greenleaf"}, wallet.WalletActor{Kind: "skill", Name: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	a := walletAgent("wallet.read", "wallet.write")
+	walletCall[wallet.Upserted](t, box, a, "wallet_upsert", `{"key":"mine","kind":"card","title":"Mine"}`)
+	list := walletCall[wallet.WalletListResult](t, box, a, "wallet_list", `{"kind":"card"}`)
+	keys := map[string]string{}
+	for _, it := range list.Items {
+		keys[it.Title] = it.Key
+	}
+	if len(keys) != 2 || keys["Greenleaf"] != "" || keys["Mine"] != "mine" {
+		t.Fatalf("%v", keys)
 	}
 }
 

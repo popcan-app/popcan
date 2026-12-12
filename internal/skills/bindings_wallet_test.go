@@ -23,11 +23,15 @@ func TestWalletModule(t *testing.T) {
 	svc := wallet.New(st, func() time.Time { return time.Unix(1_800_000_000, 0) })
 	m := walletModule(svc, "shop")
 	for name, f := range m {
-		if f.Need != "wallet" || f.Mutates != (name != "list") {
+		want := "wallet"
+		if name == "list" {
+			want = "wallet.read"
+		}
+		if f.Need != want || f.Mutates != (name != "list") {
 			t.Errorf("%s: need %q mutates %v", name, f.Need, f.Mutates)
 		}
 	}
-	if !slices.Contains(Needs, "wallet") {
+	if !slices.Contains(Needs, "wallet") || !slices.Contains(Needs, "wallet.read") {
 		t.Fatal("wallet is not a need")
 	}
 	card := map[string]any{"key": "c", "kind": "card", "title": "Shop", "number": "SHOP-1", "codeFormat": "code128"}

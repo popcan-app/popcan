@@ -63,6 +63,7 @@ import {
   orderSteps,
   promoCode,
   returnWindow,
+  squareModules,
   ticketWhen,
   toLoyaltyCard,
   toOffer,
@@ -347,7 +348,7 @@ export function OrderPane({ it, ops }: { it: WalletItem; ops: Ops }) {
           locker
             ? {
                 ...locker,
-                modules: drawn(it.code).modules ?? [],
+                modules: squareModules(it.code),
                 slug: it.stashSlug || undefined,
                 code: ops.revealed[it.id],
               }
@@ -387,7 +388,7 @@ export function OrderPane({ it, ops }: { it: WalletItem; ops: Ops }) {
 export function TicketPane({ it, ops }: { it: WalletItem; ops: Ops }) {
   const [full, setFull] = useState(false)
   const when = ticketWhen(it)
-  const modules = useMemo(() => drawn(it.code).modules ?? [], [it.code])
+  const modules = useMemo(() => squareModules(it.code), [it.code])
   return (
     <Pane>
       <TicketView

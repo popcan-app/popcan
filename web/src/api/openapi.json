@@ -14603,6 +14603,13 @@
             },
             "type": "array"
           },
+          "qr": {
+            "description": "A ticket's or order's linear number as a QR code, for faces that draw only 2D codes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
@@ -36642,6 +36649,16 @@
               "maximum": 200,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Leave out expired and archived items",
+            "explode": false,
+            "in": "query",
+            "name": "live",
+            "schema": {
+              "description": "Leave out expired and archived items",
+              "type": "boolean"
             }
           }
         ],

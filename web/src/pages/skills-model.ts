@@ -455,6 +455,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   "sms.send": "skillsp.need.smsSend",
   codes: "skillsp.need.codes",
   traffic: "skillsp.need.traffic",
+  "wallet.read": "skillsp.need.walletRead",
   wallet: "skillsp.need.wallet",
 }
 

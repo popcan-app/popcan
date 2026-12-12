@@ -6,15 +6,19 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const MaxOffers = 100
+const (
+	MaxOffers = 100
+	endedKeep = 14 * 24 * time.Hour
+)
 
 var keyRe = regexp.MustCompile(`^[A-Za-z0-9_.:@/-]{1,100}$`)
 
-func ValidKey(k string) bool { return keyRe.MatchString(k) }
+func ValidKey(k string) bool { return keyRe.MatchString(k) && !strings.HasPrefix(k, "wal_") }
 
 type Keyed struct {
 	Key       string `json:"key"`
@@ -56,7 +60,7 @@ func (s *Service) Resolve(ctx context.Context, owner, ref string) (db.WalletItem
 
 func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletActor) (Upserted, error) {
 	if owner == "" || !ValidKey(in.Key) {
-		return Upserted{}, invalid("key is 1 to 100 of A-Z a-z 0-9 _ . : @ / -")
+		return Upserted{}, invalid("key is 1 to 100 of A-Z a-z 0-9 _ . : @ / - and does not start with wal_")
 	}
 	if in.ParentKey != "" {
 		if in.ParentID != "" {
@@ -84,13 +88,13 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 	}
 	if in.Status == "" {
 		in.Status = r.Status
-		if r.Status == "expired" {
+		if r.Status == "expired" && r.EndedAt > 0 {
 			in.Status = "active"
 		}
 	}
 	kept := false
-	if in.Secret != nil && r.SecretID != "" && by.Kind != "you" {
-		in.Secret, kept = nil, true
+	if in.Secret != nil && by.Kind != "you" && (r.SecretID != "" || *in.Secret == "") {
+		in.Secret, kept = nil, r.SecretID != ""
 	}
 	it, err := s.Update(ctx, r.ID, in.WalletInput, by)
 	return Upserted{Item: it, SecretKept: kept}, err
@@ -118,7 +122,11 @@ func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Ke
 			return OffersResult{}, invalid("every offer needs its own key")
 		}
 		seen[o.Key] = true
-		if err := Validate(o.WalletInput); err != nil {
+		cl, err := normalize(o.WalletInput)
+		if err != nil {
+			return OffersResult{}, err
+		}
+		if err := s.checkAssets(ctx, cl.data); err != nil {
 			return OffersResult{}, err
 		}
 		if r, err := s.byKey(ctx, owner, o.Key); err == nil && (r.Kind != string(KindOffer) || r.ParentID != c.ID) {
@@ -148,12 +156,13 @@ func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Ke
 		if seen[r.ExtKey] || (r.Status != "active" && r.Status != "later") {
 			continue
 		}
-		if err := s.SetStatus(ctx, r.ID, "expired"); err != nil {
+		if _, err := s.st.Q.WalletEndOffer(ctx, db.WalletEndOfferParams{At: s.now().Unix(), ID: r.ID}); err != nil {
 			return res, err
 		}
 		res.Ended = append(res.Ended, r.ID)
 	}
-	return res, nil
+	_, err = s.st.Q.WalletPruneEnded(ctx, db.WalletPruneEndedParams{ParentID: c.ID, ExtOwner: owner, Before: s.now().Add(-endedKeep).Unix()})
+	return res, err
 }
 
 func (s *Service) Remove(ctx context.Context, owner, ref string, by WalletActor) error {
@@ -163,6 +172,15 @@ func (s *Service) Remove(ctx context.Context, owner, ref string, by WalletActor)
 	}
 	if r.ExtOwner != owner || r.ExtKey == "" {
 		return ErrNotFound
+	}
+	if by.Kind != "you" {
+		n, err := s.st.Q.WalletForeignChildren(ctx, db.WalletForeignChildrenParams{ParentID: r.ID, ExtOwner: owner})
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrOwnerOnly
+		}
 	}
 	return s.Delete(ctx, r.ID, by)
 }

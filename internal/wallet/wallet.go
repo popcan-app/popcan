@@ -140,17 +140,18 @@ type WalletActor struct {
 }
 
 type WalletItem struct {
-	ID         string            `json:"id"`
-	Kind       Kind              `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
-	ParentID   string            `json:"parentId,omitempty"`
-	Title      string            `json:"title"`
-	Subtitle   string            `json:"subtitle,omitempty"`
-	App        string            `json:"app,omitempty"`
-	Color      string            `json:"color,omitempty"`
-	Number     string            `json:"number,omitempty"`
-	CodeFormat string            `json:"codeFormat" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar"`
-	Code       *WalletCode       `json:"code,omitempty" doc:"The number drawn in codeFormat (a QR code when codeFormat is none)"`
-	Key        string            `json:"key,omitempty" doc:"The external key the agent, skill or MCP client that keeps the item gave it"`
+	ID         string      `json:"id"`
+	Kind       Kind        `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
+	ParentID   string      `json:"parentId,omitempty"`
+	Title      string      `json:"title"`
+	Subtitle   string      `json:"subtitle,omitempty"`
+	App        string      `json:"app,omitempty"`
+	Color      string      `json:"color,omitempty"`
+	Number     string      `json:"number,omitempty"`
+	CodeFormat string      `json:"codeFormat" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar"`
+	Code       *WalletCode `json:"code,omitempty" doc:"The number drawn in codeFormat (a QR code when codeFormat is none)"`
+	Key        string      `json:"key,omitempty" doc:"The external key the agent, skill or MCP client that keeps the item gave it"`
+	owner      string
 	Balance    string            `json:"balance,omitempty"`
 	Unit       string            `json:"unit,omitempty"`
 	Status     string            `json:"status" enum:"active,done,later,expired,archived"`
@@ -569,20 +570,44 @@ func toItem(r db.WalletItem) WalletItem {
 		Action: r.Action, HasAction: r.ActionRef != "", StashSlug: r.StashSlug, By: WalletActor{Kind: r.ByKind, Name: r.ByName},
 		Device: r.Device, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
-		Key: r.ExtKey,
+		Key: r.ExtKey, owner: r.ExtOwner,
 	}
 	if it.CodeFormat == legacyBarcode {
 		it.CodeFormat = string(barcode.Code128)
 	}
 	_ = json.Unmarshal([]byte(r.Data), &it.Data)
-	it.Code = drawCode(it.CodeFormat, it.Number)
 	return it
+}
+
+func (it WalletItem) SeenBy(owner string) WalletItem {
+	it.Code = nil
+	if owner == "" || it.owner != owner {
+		it.Key = ""
+	}
+	return it
+}
+
+func WithCode(it WalletItem) WalletItem {
+	it.Code = drawCode(it.CodeFormat, it.Number)
+	if it.Code != nil && len(it.Code.Bars) > 0 && (it.Kind == KindTicket || it.Kind == KindOrder) {
+		if q := drawCode(string(barcode.QR), it.Number); q != nil {
+			it.Code.QR = q.Modules
+		}
+	}
+	return it
+}
+
+func withCodes(items []WalletItem) {
+	for i := range items {
+		items[i] = WithCode(items[i])
+	}
 }
 
 type WalletCode struct {
 	Format  string   `json:"format"`
 	Modules []string `json:"modules,omitempty" doc:"Rows of 0 and 1 of a 2D code"`
 	Bars    []int    `json:"bars,omitempty" doc:"Widths in modules of a linear code, bar first"`
+	QR      []string `json:"qr,omitempty" doc:"A ticket's or order's linear number as a QR code, for faces that draw only 2D codes"`
 	Version int      `json:"version,omitempty"`
 	ECLevel string   `json:"ecLevel,omitempty"`
 }
@@ -790,7 +815,7 @@ type WalletListResult struct {
 	Next  string       `json:"next,omitempty"`
 }
 
-func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, limit int) (WalletListResult, error) {
+func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, limit int, live bool) (WalletListResult, error) {
 	if !slices.Contains(Kinds, kind) {
 		return WalletListResult{}, ErrInvalid
 	}
@@ -802,7 +827,11 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 		c.ID = "\U0010FFFF"
 	}
 	lim := page.Limit(limit)
-	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), ParentID: parent, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	alive := int64(0)
+	if live {
+		alive = 1
+	}
+	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), ParentID: parent, Live: alive, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
 	if err != nil {
 		return WalletListResult{}, err
 	}

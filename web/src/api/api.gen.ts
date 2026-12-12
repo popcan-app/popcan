@@ -3688,6 +3688,8 @@ export type WalletCode = {
   format: string
   /** Rows of 0 and 1 of a 2D code */
   modules?: string[]
+  /** A ticket's or order's linear number as a QR code, for faces that draw only 2D codes */
+  qr?: string[]
   version?: number
 }
 
@@ -5870,8 +5872,8 @@ export function walletGet(params: { id: string }, options?: RequestOptions): Pro
 }
 
 /** List items of one kind, newest first */
-export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number }, options?: RequestOptions): Promise<WalletListResult> {
-  return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit }, undefined, options)
+export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number; live?: boolean }, options?: RequestOptions): Promise<WalletListResult> {
+  return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit, "live": params.live }, undefined, options)
 }
 
 /** Open the item's app on the device it came from (owner session only) */

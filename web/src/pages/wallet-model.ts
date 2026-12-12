@@ -145,6 +145,22 @@ export function drawn(code: WalletCode | undefined): Drawn {
   return code.modules?.length ? { modules: moduleMatrix(code.modules) } : {}
 }
 
+export function squareModules(code: WalletCode | undefined): boolean[][] {
+  return drawn(code).modules ?? moduleMatrix(code?.qr)
+}
+
+export interface Page {
+  items: WalletItem[]
+  next?: string
+}
+
+export async function listAll(list: (cursor?: string) => Promise<Page>, cursor?: string): Promise<Page> {
+  const page = await list(cursor)
+  if (!page.next) return { items: page.items }
+  const rest = await listAll(list, page.next)
+  return { items: [...page.items, ...rest.items] }
+}
+
 export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
   return it.codeFormat === "none" ? {} : drawn(it.code)
 }

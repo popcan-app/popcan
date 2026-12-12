@@ -78,6 +78,7 @@ import {
   rowDescription,
   selectedFromQuery,
   canFindOffers,
+  listAll,
   logoSrc,
   toLoyaltyCard,
   type Kind,
@@ -233,7 +234,9 @@ function Detail({
     kind === "card" || kind === "subscription" ? walletTxList({ id, limit: 100 }) : Promise.resolve([]),
   )
   const offers = useQuery(`wallet-offers:${id}:${kind ?? ""}`, () =>
-    kind === "card" ? walletList({ kind: "offer", parent: id, limit: 200 }) : Promise.resolve(undefined),
+    kind === "card"
+      ? listAll((cursor) => walletList({ kind: "offer", parent: id, live: true, limit: 200, cursor }))
+      : Promise.resolve(undefined),
   )
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()

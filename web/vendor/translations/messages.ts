@@ -2848,6 +2848,7 @@ export type MessageKey =
   | "skillsp.need.subdomains"
   | "skillsp.need.traffic"
   | "skillsp.need.wallet"
+  | "skillsp.need.walletRead"
   | "skillsp.need.web"
   | "skillsp.need.widgets"
   | "skillsp.new.message"
