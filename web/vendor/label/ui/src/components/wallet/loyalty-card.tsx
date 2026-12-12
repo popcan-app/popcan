@@ -20,6 +20,7 @@ export interface LoyaltyCard {
   note?: string
   tier?: string
   color?: AppColor
+  paint?: string
   tone?: WalletTone
   logo?: ReactNode
   number?: string
@@ -67,6 +68,7 @@ function LoyaltyCardFace({
       name={card.name}
       subtitle={card.tier ? `${card.kind} · ${card.tier}` : card.kind}
       color={card.color}
+      paint={card.paint}
       tone={card.tone}
       logo={card.logo}
       balance={card.balance}

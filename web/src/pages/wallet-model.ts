@@ -1,5 +1,6 @@
 import {
   appColors,
+  isPaint,
   type ActorKind,
   type AppColor,
   type LoyaltyCard,
@@ -26,6 +27,17 @@ const appColorSet = new Set<string>(appColors)
 
 export function colorOf(c?: string): AppColor | undefined {
   return c && appColorSet.has(c) ? (c as AppColor) : undefined
+}
+
+export function paintOf(it: Pick<WalletItem, "color" | "look">): string | undefined {
+  if (colorOf(it.color)) return undefined
+  if (isPaint(it.color)) return it.color
+  const own = it.look?.color
+  return isPaint(own) ? own : undefined
+}
+
+export function iconSrc(it: Pick<WalletItem, "look">): string | undefined {
+  return mediaSrc(it.look?.icon)
 }
 
 export function actorKind(k: string): ActorKind {
@@ -175,8 +187,8 @@ export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
   return it.codeFormat === "none" ? {} : drawn(it.code)
 }
 
-export function logoSrc(it: WalletItem): string | undefined {
-  return mediaSrc(it.data.logo)
+export function logoSrc(it: Pick<WalletItem, "data" | "look">): string | undefined {
+  return mediaSrc(it.data.logo) ?? iconSrc(it)
 }
 
 export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
@@ -191,6 +203,7 @@ export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
     note: d.note ? d.note.split("\n")[0] : undefined,
     tier: d.tier || undefined,
     color: colorOf(it.color),
+    paint: paintOf(it),
     number: printedNumber(it),
     stamps,
   }
@@ -229,6 +242,7 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     terms: d.terms,
     code: printedNumber(it),
     image: mediaSrc(d.image),
+    paint: d.image || d.tone ? undefined : paintOf(it),
   }
 }
 

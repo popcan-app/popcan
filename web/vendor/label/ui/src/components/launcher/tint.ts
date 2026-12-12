@@ -63,6 +63,25 @@ export function appInk(color: AppColor): "light" | "dark" {
   return darkInk.has(color) ? "dark" : "light"
 }
 
+const darkInkGain = 1.5
+
+const paintPattern = /^#[0-9a-f]{6}$/i
+
+export function isPaint(value: string | undefined): value is string {
+  return value !== undefined && paintPattern.test(value)
+}
+
+function channel(hex: string, at: number): number {
+  const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+export function paintInk(paint: string): "light" | "dark" {
+  if (!isPaint(paint)) return "light"
+  const l = 0.2126 * channel(paint, 1) + 0.7152 * channel(paint, 3) + 0.0722 * channel(paint, 5)
+  return (l + 0.05) / 0.05 >= darkInkGain * (1.05 / (l + 0.05)) ? "dark" : "light"
+}
+
 function isCombining(code: number): boolean {
   return (
     (code >= 0x300 && code <= 0x36f) ||

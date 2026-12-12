@@ -17,6 +17,7 @@ import {
   faceCode,
   filterOffers,
   hasCode,
+  iconSrc,
   isLinear,
   liveOffer,
   logoSrc,
@@ -31,6 +32,7 @@ import {
   orderLocker,
   orderSteps,
   parcelSource,
+  paintOf,
   parseMoney,
   printedNumber,
   returnWindow,
@@ -45,6 +47,7 @@ import {
   withoutReveal,
 } from "./wallet-model"
 
+const hex = (digits: string) => `#${digits}`
 const NOW_S = 1_800_000_000
 const NOW = NOW_S * 1000
 const DAY = 86_400
@@ -210,6 +213,24 @@ describe("codes and images from the server", () => {
     expect(logoSrc(item({ data: { logo: `asset:${id}` } }))).toBe(`/media/${id}`)
     expect(logoSrc(item({}))).toBeUndefined()
     expect(toOffer(item({ kind: "offer", data: { details: "Long", note: "Short" } }), new Set()).details).toBe("Long")
+  })
+  test("the app's look: its icon under a logo, its colour under the agent's", () => {
+    const icon = "b".repeat(64)
+    const look = { icon: `asset:${icon}`, color: hex("0b6e4f"), from: "theme" as const }
+    expect(logoSrc(item({ look }))).toBe(`/media/${icon}`)
+    expect(iconSrc(item({ look }))).toBe(`/media/${icon}`)
+    expect(logoSrc(item({ look, data: { logo: `asset:${id}` } }))).toBe(`/media/${id}`)
+    expect(iconSrc(item({ look: { icon: "https://example.com/x.png" } }))).toBeUndefined()
+    expect(paintOf(item({ look }))).toBe(hex("0b6e4f"))
+    expect(paintOf(item({ look, color: "blue" }))).toBeUndefined()
+    expect(paintOf(item({ look, color: hex("e30613") }))).toBe(hex("e30613"))
+    expect(paintOf(item({ look, color: "nonsense" }))).toBe(hex("0b6e4f"))
+    expect(paintOf(item({ look: { color: "url(x)" } }))).toBeUndefined()
+    expect(toLoyaltyCard(item({ look })).paint).toBe(hex("0b6e4f"))
+    expect(toLoyaltyCard(item({ look, color: "blue" }))).toMatchObject({ color: "blue", paint: undefined })
+    expect(toOffer(item({ kind: "offer", look }), new Set()).paint).toBe(hex("0b6e4f"))
+    expect(toOffer(item({ kind: "offer", look, data: { image: `asset:${id}` } }), new Set()).paint).toBeUndefined()
+    expect(toOffer(item({ kind: "offer", look, data: { tone: "warn" } }), new Set()).paint).toBeUndefined()
   })
   test("offers across cards", () => {
     const cards = [
