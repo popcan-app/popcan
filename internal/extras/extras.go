@@ -50,6 +50,7 @@ type Fleet interface {
 	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
 	Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
 	Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error)
+	Hold(id string) func()
 }
 
 type Repos interface {
@@ -273,6 +274,7 @@ func (s *Service) drain(device string) {
 		delete(s.running, device)
 		s.mu.Unlock()
 	}()
+	defer s.o.Fleet.Hold(device)()
 	var r db.DeviceExtra
 	defer func() {
 		if p := recover(); p != nil {

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,6 +168,7 @@ type env struct {
 	microg *repo
 	aurora *repo
 	audit  *recorder
+	skew   atomic.Int64
 
 	mu      sync.Mutex
 	backups []string
@@ -196,7 +198,7 @@ func newEnv(t *testing.T) *env {
 	srv := httptest.NewTLSServer(mux)
 	e.p = fake.New(func() time.Time { return time.Unix(1_700_000_000, 0) })
 	e.p.SetInitial(func() deviceapitest.State { return deviceState(e.microg.apks, e.aurora.apks) })
-	e.m = fleet.New(fleet.Options{Provider: e.p, Queries: st.Q})
+	e.m = fleet.New(fleet.Options{Provider: e.p, Queries: st.Q, Now: func() time.Time { return time.Now().Add(time.Duration(e.skew.Load())) }})
 	repos := appupdates.New(st.Q, srv.Client(), time.Now, func(context.Context) (map[string][]deviceapi.Package, error) { return nil, nil })
 	e.s = New(Options{Fleet: e.m, Repos: repos, Queries: st.Q, Audit: e.audit, ReadyWait: 10 * time.Second, ReadyPoll: 10 * time.Millisecond, BeforeUpdate: func(_ context.Context, device, what string) error {
 		e.mu.Lock()
@@ -621,6 +623,49 @@ func TestRequestDuringAJobIsKept(t *testing.T) {
 	}
 	if dev := e.state(id); dev.System.Staged != 2 || len(dev.System.Packages) != 0 || dev.System.Signatures.Enabled {
 		t.Fatalf("%+v", dev.System)
+	}
+}
+
+func TestWakeWindowWaitsForAJob(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	id := e.device(false)
+	if _, err := e.m.SetPrefs(ctx, id, fleet.PrefsPatch{Mode: new(fleet.ModeEco), WakeForPush: new(fleet.WakeEvery15), WakeMinutes: new(1)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.List(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.m.WakeForPush(ctx, nil)
+	e.skew.Add(int64(16 * time.Minute))
+	e.m.WakeForPush(ctx, nil)
+	if err := e.s.waitReady(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	e.m.WakeForPush(ctx, nil)
+	if !e.m.WakeStatus(id).Active {
+		t.Fatal("no wake window")
+	}
+	b := blockingUpload{e.m, make(chan struct{}, 1), make(chan struct{})}
+	e.s.o.Fleet = b
+	if err := e.s.Request(ctx, id, MicroG, WantInstall, 1, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	<-b.started
+	e.skew.Add(int64(5 * time.Minute))
+	e.m.WakeForPush(ctx, nil)
+	if d, err := e.m.Get(ctx, id); err != nil || d.State != devices.Running {
+		t.Fatalf("the wake window stopped the device during a job: %+v %v", d, err)
+	}
+	close(b.release)
+	e.s.wg.Wait()
+	if st := e.status(id, MicroG); st.State != StateInstalled || st.Want != "" {
+		t.Fatalf("%+v", st)
+	}
+	e.m.WakeForPush(ctx, nil)
+	if d, err := e.m.Get(ctx, id); err != nil || d.State != devices.Stopped {
+		t.Fatalf("the window must close once the job ends: %+v %v", d, err)
 	}
 }
 
