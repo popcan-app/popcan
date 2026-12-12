@@ -2,6 +2,7 @@ package scripthost
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ function helper() { devices.tap("d", 0, 1, 2) }`, want: []string{"error 4: read 
 		"missing need":           {body: `export const read = fn({}, () => codes.wait())`, want: []string{`error 3: read calls codes.wait, which needs "codes"`}},
 		"host outside meta":      {body: "export const read = fn({}, () => [http.fetch(\"https://evil.example.net/\"), http.fetch(`https://a.cdn.example.com/${1}`), http.fetch(`https://other.example.org/${1}`)])", want: []string{"error 3: read calls http.fetch on evil.example.net", "error 3: read calls http.fetch on other.example.org"}},
 		"host built at run time": {body: `export const read = fn({}, (p: { u: string }) => http.fetch(p.u))`, want: []string{"warning 3: read calls http.fetch on an address built at run time"}},
-		"package outside needs":  {body: `export const tap = fn({}, () => { devices.launch("d", 0, "com.other.app"); checkpoint("x", { app: "y" }) })`, want: []string{`error 3: tap opens com.other.app, which is not in its needs; add "apps:com.other.app"`}},
+		"package outside needs":  {body: `export const tap = fn({}, () => { devices.launch("d", 0, "com.other.app"); checkpoint("x", { app: "y" }) })`, want: []string{`error 3: tap calls devices.launch, which needs "apps:com.other.app"; add it to needs`}},
 		"action without checkpoint": {body: `export const tap = fn({}, () => {
   devices.launch("d", 0, "com.example.app")
   devices.tap("d", 0, 1, 1)
@@ -103,6 +104,96 @@ import { warn } from "popcan"`, want: []string{"error 3: a sign-in code, passwor
 			}
 			if len(got) != len(c.want) && !c.none {
 				t.Errorf("got %d problems, want %d: %q", len(got), len(c.want), got)
+			}
+		})
+	}
+}
+
+func TestAnalyzeImports(t *testing.T) {
+	spec := lintSpec()
+	spec.Modules["wallet"] = map[string]LintHost{"upsert": {Need: "wallet", Mutates: true}}
+	spec.Functions = append(spec.Functions, LintFn{Name: "refresh", Needs: []string{"devices"}, Mutates: true})
+	const lib = `import { devices, wallet } from "popcan"
+export function stop() {
+  devices.tap("d", 0, 1, 1)
+}
+export const save = () => wallet.upsert({})
+export function quiet() { return devices.tree("d") }
+export function unused() { wallet.upsert({}) }
+function inner() { save() }
+export { inner as viaInner }
+`
+	cases := map[string]struct {
+		files Files
+		want  []string
+	}{
+		"named imports": {Files{
+			"index.ts": `import { fn } from "popcan"
+import { stop, save, quiet } from "./lib"
+export const refresh = fn({}, () => { quiet(); stop(); save() })`,
+			"lib.ts": lib,
+		}, []string{`index.ts:3 error refresh calls devices.tap (lib.ts:3) and wallet.upsert (lib.ts:5), which need "devices.control", "wallet"; add them to needs`}},
+		"same file call first": {Files{
+			"index.ts": `import { fn, codes } from "popcan"
+import * as L from "./lib"
+export const refresh = fn({}, () => {
+  L.viaInner()
+  codes.wait()
+})`,
+			"lib.ts": lib,
+		}, []string{`index.ts:5 error refresh calls codes.wait and wallet.upsert (lib.ts:5), which need "codes", "wallet"; add them to needs`}},
+		"only what is used": {Files{
+			"index.ts": `import { fn } from "popcan"
+import { quiet } from "./lib"
+export const refresh = fn({}, () => quiet())`,
+			"lib.ts": lib,
+		}, nil},
+		"re-exports and folders": {Files{
+			"index.ts": `import { fn } from "popcan"
+import { stop, launch } from "./lib"
+export const refresh = fn({}, () => { stop(); launch() })`,
+			"lib/index.ts": `export { stop } from "./a"
+export * from "./b"`,
+			"lib/a.ts": `import { devices } from "popcan"
+export const stop = () => devices.text("d", 0, "x")`,
+			"lib/b.ts": `import { devices } from "popcan"
+export function launch() { devices.launch("d", 0, "com.other.app") }`,
+		}, []string{`index.ts:3 error refresh calls devices.text (lib/a.ts:2) and devices.launch (lib/b.ts:2), which need "devices.control", "apps:com.other.app"; add them to needs`}},
+		"cycle": {Files{
+			"index.ts": `import { fn } from "popcan"
+import { ping } from "./a"
+export const refresh = fn({}, () => ping(3))
+export function back(n: number) { return n }`,
+			"a.ts": `import { back } from "./index"
+import { pong } from "./b"
+export function ping(n: number): number { return n > 0 ? pong(n - 1) : back(n) }`,
+			"b.ts": `import { codes } from "popcan"
+import { ping } from "./a"
+export function pong(n: number): number { codes.wait(); return ping(n) }`,
+		}, []string{`index.ts:3 error refresh calls codes.wait (b.ts:3), which needs "codes"; add it to needs`}},
+		"mutating call in a helper file": {Files{
+			"index.ts": `import { fn } from "popcan"
+import { save } from "./lib"
+export const read = fn({}, () => save())`,
+			"lib.ts": lib,
+		}, []string{
+			`index.ts:3 error read calls wallet.upsert (lib.ts:5), which needs "wallet"; add it to needs`,
+			`lib.ts:5 error read calls wallet.upsert, which changes things; add mutates: true to its spec`,
+		}},
+	}
+	h := New(nil, nil)
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			ps, err := h.Analyze(context.Background(), c.files, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, p := range ps {
+				got = append(got, p.File+":"+strconv.Itoa(p.Line)+" "+p.Severity+" "+p.Message)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("\n got %q\nwant %q", got, c.want)
 			}
 		})
 	}

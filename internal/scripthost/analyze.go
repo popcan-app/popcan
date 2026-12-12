@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dop251/goja/ast"
@@ -55,25 +57,59 @@ func Granted(granted []string, need string) bool {
 }
 
 func (h *Host) Analyze(ctx context.Context, files Files, spec LintSpec) ([]Problem, error) {
-	var out []Problem
+	l := &linter{spec: spec, files: map[string]*analyzer{}, seen: map[string]bool{}, summaries: map[ast.Node]*summary{}}
+	var names []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if checkFile(name) && Lintable(name, files[name]) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
 		if ctx.Err() != nil {
 			return nil, ErrTimeout
-		}
-		if !checkFile(name) || !Lintable(name, files[name]) {
-			continue
 		}
 		js, _, err := h.compiler.compile(name, files[name])
 		if err != nil {
 			return nil, err
 		}
-		found, err := analyzeFile(name, js, spec)
+		a, err := l.parse(name, js, names)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, found...)
+		l.files[name] = a
 	}
-	return SortProblems(out), nil
+	for _, name := range names {
+		if ctx.Err() != nil {
+			return nil, ErrTimeout
+		}
+		if err := l.files[name].analyze(); err != nil {
+			return nil, err
+		}
+	}
+	return SortProblems(l.out), nil
+}
+
+type linter struct {
+	spec      LintSpec
+	files     map[string]*analyzer
+	summaries map[ast.Node]*summary
+	seen      map[string]bool
+	out       []Problem
+}
+
+type hostCall struct {
+	call *ast.CallExpression
+	c    callee
+}
+
+type body struct {
+	a *analyzer
+	n ast.Node
+}
+
+type summary struct {
+	calls []hostCall
+	refs  []body
 }
 
 type callee struct {
@@ -89,6 +125,7 @@ func (c callee) full() string {
 }
 
 type analyzer struct {
+	l       *linter
 	name    string
 	prog    *ast.Program
 	spec    LintSpec
@@ -96,35 +133,41 @@ type analyzer struct {
 	popcan  map[string]bool
 	helpers map[string]ast.Node
 	fns     map[string]ast.Node
+	imports map[string]string
+	exports map[string]ast.Expression
+	stars   []string
 	tainted map[string]bool
 	objects map[string]bool
-	seen    map[string]bool
-	out     []Problem
 }
 
-func analyzeFile(name, js string, spec LintSpec) ([]Problem, error) {
+func (l *linter) parse(name, js string, names []string) (*analyzer, error) {
 	prog, err := parser.ParseFile(nil, name, js, 0)
 	if err != nil {
 		return nil, &CompileError{File: name, Messages: []string{ProblemMessage(err.Error())}}
 	}
 	a := &analyzer{
-		name: name, prog: prog, spec: spec, budget: 4 * maxCheckNodes,
-		popcan: map[string]bool{}, helpers: map[string]ast.Node{}, fns: map[string]ast.Node{}, tainted: map[string]bool{}, objects: map[string]bool{}, seen: map[string]bool{},
+		l: l, name: name, prog: prog, spec: l.spec, budget: 4 * maxCheckNodes,
+		popcan: map[string]bool{}, helpers: map[string]ast.Node{}, fns: map[string]ast.Node{}, imports: map[string]string{}, exports: map[string]ast.Expression{},
+		tainted: map[string]bool{}, objects: map[string]bool{},
 	}
-	a.collect()
+	a.collect(names)
+	return a, nil
+}
+
+func (a *analyzer) analyze() error {
 	if !a.forbidden() || !a.taint() {
-		return nil, ErrTooLarge
+		return ErrTooLarge
 	}
-	for _, f := range spec.Functions {
+	for _, f := range a.spec.Functions {
 		impl, ok := a.fns[f.Name]
 		if !ok {
 			continue
 		}
 		if !a.function(f, impl) {
-			return nil, ErrTooLarge
+			return ErrTooLarge
 		}
 	}
-	return a.out, nil
+	return nil
 }
 
 var fileType = reflect.TypeFor[*file.File]()
@@ -168,19 +211,24 @@ func (a *analyzer) inspect(root any, f func(ast.Node) bool) bool {
 	return walk(reflect.ValueOf(root))
 }
 
-func (a *analyzer) report(n ast.Node, severity, msg string) {
+func (a *analyzer) position(n ast.Node) (int, int) {
 	line, col := 1, 1
 	if a.prog.File != nil {
 		p := a.prog.File.Position(int(n.Idx0()))
 		line, col = max(p.Line, 1), max(p.Column, 1)
 	}
+	return line, col
+}
+
+func (a *analyzer) report(n ast.Node, severity, msg string) {
+	line, col := a.position(n)
 	p := Problem{File: a.name, Line: line, Column: col, Severity: severity, Message: ProblemMessage(msg)}
-	key := fmt.Sprintf("%d:%d:%s", p.Line, p.Column, p.Message)
-	if a.seen[key] || len(a.out) >= MaxProblems {
+	key := fmt.Sprintf("%s:%d:%d:%s", p.File, p.Line, p.Column, p.Message)
+	if a.l.seen[key] || len(a.l.out) >= MaxProblems {
 		return
 	}
-	a.seen[key] = true
-	a.out = append(a.out, p)
+	a.l.seen[key] = true
+	a.l.out = append(a.l.out, p)
 }
 
 func isModule(spec LintSpec, name string) bool {
@@ -255,8 +303,93 @@ func stringArg(args []ast.Expression, i int) (string, bool) {
 	return "", false
 }
 
-func (a *analyzer) collect() {
+func calls(e ast.Expression, name string) (*ast.CallExpression, bool) {
+	c, ok := e.(*ast.CallExpression)
+	if !ok {
+		return nil, false
+	}
+	id, ok := c.Callee.(*ast.Identifier)
+	return c, ok && id.Name.String() == name
+}
+
+func resolveImport(spec, from string, names []string) (string, bool) {
+	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
+		return "", false
+	}
+	clean, err := CleanPath(path.Join(path.Dir(from), spec))
+	if err != nil {
+		return "", false
+	}
+	for _, c := range []string{clean, clean + ".ts", clean + ".js", clean + "/index.ts"} {
+		if slices.Contains(names, c) {
+			return c, true
+		}
+	}
+	return "", false
+}
+
+func (a *analyzer) required(e ast.Expression, names []string) (string, bool) {
+	if c, ok := calls(e, "__toESM"); ok && len(c.ArgumentList) > 0 {
+		e = c.ArgumentList[0]
+	}
+	c, ok := calls(e, "require")
+	if !ok {
+		return "", false
+	}
+	s, ok := stringArg(c.ArgumentList, 0)
+	if !ok {
+		return "", false
+	}
+	return resolveImport(s, a.name, names)
+}
+
+func (a *analyzer) exported(st ast.Statement, names []string) {
+	es, ok := st.(*ast.ExpressionStatement)
+	if !ok {
+		return
+	}
+	if c, ok := calls(es.Expression, "__reExport"); ok && len(c.ArgumentList) > 1 {
+		if file, ok := a.required(c.ArgumentList[1], names); ok {
+			a.stars = append(a.stars, file)
+		}
+		return
+	}
+	c, ok := calls(es.Expression, "__export")
+	if !ok || len(c.ArgumentList) < 2 {
+		return
+	}
+	obj, ok := c.ArgumentList[1].(*ast.ObjectLiteral)
+	if !ok {
+		return
+	}
+	for _, p := range obj.Value {
+		pk, ok := p.(*ast.PropertyKeyed)
+		if !ok {
+			continue
+		}
+		var key string
+		switch k := pk.Key.(type) {
+		case *ast.StringLiteral:
+			key = k.Value.String()
+		case *ast.Identifier:
+			key = k.Name.String()
+		default:
+			continue
+		}
+		if fl, ok := pk.Value.(*ast.ArrowFunctionLiteral); ok {
+			if eb, ok := fl.Body.(*ast.ExpressionBody); ok {
+				a.exports[key] = eb.Expression
+			}
+		}
+	}
+}
+
+func (a *analyzer) collect(names []string) {
 	bind := func(name string, init ast.Expression) {
+		if file, ok := a.required(init, names); ok {
+			a.imports[name] = file
+			return
+		}
 		switch v := init.(type) {
 		case *ast.CallExpression:
 			if id, ok := v.Callee.(*ast.Identifier); ok && id.Name.String() == "require" {
@@ -273,6 +406,7 @@ func (a *analyzer) collect() {
 		}
 	}
 	for _, st := range a.prog.Body {
+		a.exported(st, names)
 		var list []*ast.Binding
 		switch s := st.(type) {
 		case *ast.VariableStatement:
@@ -509,23 +643,95 @@ func (a *analyzer) taint() bool {
 	})
 }
 
-func (a *analyzer) reachable(impl ast.Node) []ast.Node {
-	bodies := []ast.Node{impl}
-	seen := map[ast.Node]bool{impl: true}
-	for i := 0; i < len(bodies) && i < 200; i++ {
-		a.inspect(bodies[i], func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpression); ok {
-				if c := a.callee(call.Callee); c.local {
-					if h, ok := a.helpers[c.name]; ok && !seen[h] {
-						seen[h] = true
-						bodies = append(bodies, h)
+const maxReachable = 500
+
+func (a *analyzer) local(name string) (ast.Node, bool) {
+	if h, ok := a.helpers[name]; ok {
+		return h, true
+	}
+	h, ok := a.fns[name]
+	return h, ok
+}
+
+func (l *linter) export(file, sym string, depth int) (body, bool) {
+	a, ok := l.files[file]
+	if !ok || depth > 8 {
+		return body{}, false
+	}
+	switch e := a.exports[sym].(type) {
+	case *ast.Identifier:
+		if h, ok := a.local(e.Name.String()); ok {
+			return body{a, h}, true
+		}
+	case *ast.DotExpression:
+		if id, ok := e.Left.(*ast.Identifier); ok {
+			if from, ok := a.imports[id.Name.String()]; ok {
+				return l.export(from, e.Identifier.Name.String(), depth+1)
+			}
+		}
+	case nil:
+		for _, star := range a.stars {
+			if b, ok := l.export(star, sym, depth+1); ok {
+				return b, true
+			}
+		}
+	}
+	return body{}, false
+}
+
+func (a *analyzer) summarize(n ast.Node) (*summary, bool) {
+	if s, ok := a.l.summaries[n]; ok {
+		return s, true
+	}
+	s := &summary{}
+	ok := a.inspect(n, func(m ast.Node) bool {
+		switch v := m.(type) {
+		case *ast.CallExpression:
+			c := a.callee(v.Callee)
+			if c.mod != "" {
+				s.calls = append(s.calls, hostCall{v, c})
+			}
+			if c.local {
+				if h, ok := a.helpers[c.name]; ok {
+					s.refs = append(s.refs, body{a, h})
+				}
+			}
+		case *ast.DotExpression:
+			if id, ok := v.Left.(*ast.Identifier); ok {
+				if file, ok := a.imports[id.Name.String()]; ok {
+					if b, ok := a.l.export(file, v.Identifier.Name.String(), 0); ok {
+						s.refs = append(s.refs, b)
 					}
 				}
 			}
-			return true
-		})
+		}
+		return true
+	})
+	if !ok {
+		return nil, false
 	}
-	return bodies
+	a.l.summaries[n] = s
+	return s, true
+}
+
+func (a *analyzer) reachable(impl ast.Node) ([]body, []*summary, bool) {
+	bodies := []body{{a, impl}}
+	var sums []*summary
+	seen := map[ast.Node]bool{impl: true}
+	for i := 0; i < len(bodies); i++ {
+		s, ok := bodies[i].a.summarize(bodies[i].n)
+		if !ok {
+			return nil, nil, false
+		}
+		sums = append(sums, s)
+		for _, r := range s.refs {
+			if !seen[r.n] && len(bodies) < maxReachable {
+				seen[r.n] = true
+				bodies = append(bodies, r)
+			}
+		}
+	}
+	return bodies, sums, true
 }
 
 func (a *analyzer) host(u string) (string, bool) {
@@ -536,39 +742,88 @@ func (a *analyzer) host(u string) (string, bool) {
 	return p.Hostname(), true
 }
 
+type missingNeed struct {
+	a    *analyzer
+	call *ast.CallExpression
+	name string
+	need string
+}
+
 func (a *analyzer) function(f LintFn, impl ast.Node) bool {
-	for _, body := range a.reachable(impl) {
-		ok := a.inspect(body, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpression)
-			if !ok {
-				return true
-			}
-			c := a.callee(call.Callee)
-			if c.mod == "" {
-				return true
-			}
+	bodies, sums, ok := a.reachable(impl)
+	if !ok {
+		return false
+	}
+	var missing []missingNeed
+	for i, b := range bodies {
+		for _, hc := range sums[i].calls {
+			c, call := hc.c, hc.call
 			h, known := a.spec.Modules[c.mod][c.name]
 			if known && h.Mutates && !f.Mutates {
-				a.report(call, SeverityError, fmt.Sprintf("%s calls %s, which changes things; add mutates: true to its spec", f.Name, c.full()))
+				b.a.report(call, SeverityError, fmt.Sprintf("%s calls %s, which changes things; add mutates: true to its spec", f.Name, c.full()))
 			}
 			if known && h.Need != "" && !Granted(f.Needs, h.Need) {
-				a.report(call, SeverityError, fmt.Sprintf("%s calls %s, which needs %q; add it to needs", f.Name, c.full(), h.Need))
+				missing = append(missing, missingNeed{b.a, call, c.full(), h.Need})
 			}
-			if i, ok := a.spec.HostArgs[c.full()]; ok {
-				a.hostArg(f, c, call, i)
+			if arg, ok := a.spec.HostArgs[c.full()]; ok {
+				b.a.hostArg(f, c, call, arg)
 			}
 			if p, ok := a.spec.Packages[c.full()]; ok {
 				if pkg, lit := stringArg(call.ArgumentList, p.Arg); lit && !Granted(f.Needs, p.Need+pkg) {
-					a.report(call, SeverityError, fmt.Sprintf("%s opens %s, which is not in its needs; add %q", f.Name, pkg, p.Need+pkg))
+					missing = append(missing, missingNeed{b.a, call, c.full(), p.Need + pkg})
 				}
 			}
-			return true
-		})
-		if !ok {
-			return false
 		}
 	}
+	a.reportNeeds(f, impl, missing)
 	return a.order(f, impl)
+}
+
+func (a *analyzer) reportNeeds(f LintFn, impl ast.Node, missing []missingNeed) {
+	if len(missing) == 0 {
+		return
+	}
+	at := impl
+	var callNames, needs []string
+	seen := map[string]bool{}
+	for _, m := range missing {
+		if at == impl && m.a == a {
+			at = m.call
+		}
+		if !slices.Contains(needs, m.need) {
+			needs = append(needs, m.need)
+		}
+		if seen[m.name] {
+			continue
+		}
+		seen[m.name] = true
+		desc := m.name
+		if m.a != a {
+			line, _ := m.a.position(m.call)
+			desc += fmt.Sprintf(" (%s:%d)", m.a.name, line)
+		}
+		callNames = append(callNames, desc)
+	}
+	const shown = 4
+	if len(callNames) > shown+1 {
+		callNames = append(callNames[:shown], fmt.Sprintf("%d more", len(callNames)-shown))
+	}
+	list := callNames[0]
+	if n := len(callNames); n > 1 {
+		list = strings.Join(callNames[:n-1], ", ") + " and " + callNames[n-1]
+	}
+	verb, pronoun := "needs", "it"
+	if len(seen) > 1 {
+		verb = "need"
+	}
+	if len(needs) > 1 {
+		pronoun = "them"
+	}
+	quoted := make([]string, len(needs))
+	for i, n := range needs {
+		quoted[i] = strconv.Quote(n)
+	}
+	a.report(at, SeverityError, fmt.Sprintf("%s calls %s, which %s %s; add %s to needs", f.Name, list, verb, strings.Join(quoted, ", "), pronoun))
 }
 
 func (a *analyzer) hostArg(f LintFn, c callee, call *ast.CallExpression, i int) {
