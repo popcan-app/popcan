@@ -170,6 +170,8 @@ var routes = []route{
 	dev(post, "/files/move", scopeFilesWrite, "files-move").slowly(),
 	dev(post, "/files/rename", scopeFilesWrite, "files-rename"),
 	dev(get, "/traffic/ca", scopeTrafficRead, "traffic-ca"),
+	dev(get, "/traffic/capture", scopeTrafficRead, "traffic-capture-device"),
+	dev(get, "/traffic/capture/{package}", scopeTrafficRead, "traffic-capture"),
 	dev(post, "/traffic/ca", scopeTrafficWrite, "traffic-ca-rotate"),
 	dev(get, "/traffic/flows", scopeTrafficRead, "traffic-flows"),
 	dev(del, "/traffic/flows", scopeTrafficWrite, "traffic-flows-clear"),

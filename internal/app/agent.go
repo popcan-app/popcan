@@ -260,7 +260,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	var agentNet toolbox.Traffic
 	if a.Network != nil {
-		agentNet = agentTraffic{Ring: a.Network.Ring, settings: a.Settings}
+		agentNet = agentTraffic{Ring: a.Network.Ring, settings: a.Settings, net: a.Network}
 	}
 	settle, _ := ag.Devices.(toolbox.Settler)
 	var asker toolbox.Asker

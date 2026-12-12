@@ -49,7 +49,7 @@ var Builtin = []Def{
 	{Key: "link.joinListen", Kind: String, Default: ":7443", Group: "link"},
 	{Key: "link.joinAddress", Kind: String, Default: "", Group: "link"},
 	{Key: "link.portal", Kind: String, Default: "https://popcan.app", Group: "link"},
-	{Key: "network.mitm", Kind: Bool, Default: "true", Group: "network"},
+	{Key: "network.mitm", Kind: Bool, Default: "true", Group: "network", Owner: true},
 	{Key: "network.speedTestDownload", Kind: String, Default: exitspeed.DefaultDownload, Group: "network", Check: speedTestURL(false)},
 	{Key: "network.speedTestUpload", Kind: String, Default: exitspeed.DefaultUpload, Group: "network", Check: speedTestURL(true)},
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},

@@ -186,6 +186,16 @@ func Default() State {
 	}
 }
 
+// BootCA is how a device lists a CA it got in POPCAN_CA_CERTS and trusts as a system CA.
+func BootCA(certPEM []byte) (deviceapi.CACert, bool) {
+	blk, _ := pem.Decode(certPEM)
+	if blk == nil {
+		return deviceapi.CACert{}, false
+	}
+	sum := sha256.Sum256(blk.Bytes)
+	return deviceapi.CACert{SHA256: hex.EncodeToString(sum[:]), Source: "boot"}, true
+}
+
 func (s *Server) Handle(method string, h Handler) {
 	s.mu.Lock()
 	s.handlers[method] = h

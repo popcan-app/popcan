@@ -31,6 +31,9 @@ func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision 
 	reason := "always"
 	for _, pkg := range pkgs {
 		mode, ok := st.decrypt[pkg]
+		if !ok && st.all && !st.never[pkg] {
+			mode, ok = traffic.Always, true
+		}
 		if !ok {
 			return traffic.Decision{Reason: "policy"}
 		}

@@ -76,6 +76,8 @@ type state struct {
 	allow   *Blocklist
 	ca      *traffic.CA
 	decrypt map[string]traffic.Mode
+	never   map[string]bool
+	all     bool
 	windows map[string]time.Time
 	pins    map[[2]string]bool
 	exitDNS map[string][]netip.Addr
@@ -202,7 +204,7 @@ func missingErr(m []string) string {
 func (p *Plane) build(s *netplan.Sidecar) (*state, error) {
 	st := &state{
 		cfg: s, ix: netplan.NewIndex(s), allow: newSuffixSet(s.DNS.Allow),
-		decrypt: map[string]traffic.Mode{}, windows: map[string]time.Time{}, pins: map[[2]string]bool{},
+		decrypt: map[string]traffic.Mode{}, never: map[string]bool{}, windows: map[string]time.Time{}, pins: map[[2]string]bool{},
 		exitDNS: map[string][]netip.Addr{}, system: readResolvConf(p.o.ResolvConf),
 	}
 	st.egress, _ = netip.ParseAddrPort(s.Egress.Addr)
@@ -223,6 +225,10 @@ func (p *Plane) build(s *netplan.Sidecar) (*state, error) {
 	}
 	for _, a := range s.Mitm.Apps {
 		st.decrypt[a.Package] = a.Mode
+	}
+	st.all = s.Mitm.Default == traffic.Always
+	for _, pkg := range s.Mitm.Never {
+		st.never[pkg] = true
 	}
 	for _, w := range s.Mitm.Windows {
 		st.windows[w.Package] = w.Until

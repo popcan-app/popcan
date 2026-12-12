@@ -99,6 +99,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Who granted each permission (Popcan, you, the device) and a tag when Android refused it (not in the design, DECISIONS 112) | /apps/:package | devices-apps-permissions | done |
 | panel: Back to Popcan's default for a permission the owner chose (not in the design) | /apps/:package | devices-apps-permissions-set | done |
 | panel: Alarms and reminders, Pause when unused, Full-screen notifications, Access all files (not in the design) | /apps/:package | devices-apps-access, devices-apps-access-set | done |
+| panel: Traffic capture of the app: the default, Always or Never, why it is not decrypted and the hosts it pins (not in the design) | /apps/:package | traffic-capture, traffic-policy-put | done |
 
 ## Pages/Backups
 
@@ -519,6 +520,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
+| panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
+| panel: running devices that capture apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | devices-list, traffic-capture-device, devices-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
 | panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |

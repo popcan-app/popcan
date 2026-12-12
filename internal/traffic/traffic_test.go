@@ -164,8 +164,41 @@ func TestPolicyModes(t *testing.T) {
 	if d := p.Decide("d1", "app.a", "x.example.com"); d.Decrypt || d.Reason != "pinned" {
 		t.Fatalf("pinned: %+v", d)
 	}
-	if got := p.Decrypting("d1"); len(got) != 1 || got[0] != "app.a" {
-		t.Fatalf("decrypting %v", got)
+}
+
+func TestPolicyDefault(t *testing.T) {
+	c := newClock()
+	p := NewPolicies(c.now, NewPinning(c.now))
+	if got := p.Get("d1", "app.a"); got.Mode != Never || !got.Default || got.Consent {
+		t.Fatalf("default off: %+v", got)
+	}
+	p.SetDefault(Always)
+	if got := p.Get("d1", "app.a"); got.Mode != Always || !got.Default || !got.Consent {
+		t.Fatalf("default on: %+v", got)
+	}
+	if d := p.Decide("d1", "app.a", "h"); !d.Decrypt || d.Reason != "always" {
+		t.Fatalf("default decrypts: %+v", d)
+	}
+	if _, err := p.Open("d1", "app.a", "L1", time.Minute); err != nil {
+		t.Fatalf("window under the default: %v", err)
+	}
+	_ = p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Never, Consent: true})
+	if d := p.Decide("d1", "app.a", "h"); d.Decrypt || d.Reason != "policy" {
+		t.Fatalf("owner's never must win: %+v", d)
+	}
+	if got := p.List("d1"); len(got) != 1 || got[0].Mode != Never || got[0].Consent || got[0].Default || len(p.Windows("d1")) != 0 {
+		t.Fatalf("never kept: %+v", got)
+	}
+	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Task})
+	if d := p.Decide("d1", "app.b", "h"); d.Decrypt || d.Reason != "consent" {
+		t.Fatalf("an explicit choice without consent wins over the default: %+v", d)
+	}
+	if err := p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Inherit}); err != nil || !p.Get("d1", "app.a").Default {
+		t.Fatal("inherit drops the app's choice")
+	}
+	p.SetDefault("sometimes")
+	if p.Default() != Never {
+		t.Fatal("unknown default is never")
 	}
 }
 
@@ -210,7 +243,7 @@ func TestTaskWindows(t *testing.T) {
 	}
 	_, _ = p.Open("d1", "app.b", "L4", 0)
 	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Never})
-	if len(p.Windows("d1")) != 0 || len(p.List("d1")) != 0 {
+	if l := p.List("d1"); len(p.Windows("d1")) != 0 || len(l) != 1 || l[0].Mode != Never {
 		t.Fatal("never must drop windows")
 	}
 }

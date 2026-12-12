@@ -43,6 +43,21 @@ func TestTrafficAPI(t *testing.T) {
 	if _, b := e.Do(http.MethodGet, base+"/policies", ""); !strings.Contains(b, `"task"`) {
 		t.Fatal(b)
 	}
+	if _, b := e.Do(http.MethodGet, base+"/capture/com.example.other", ""); !strings.Contains(b, `"state":"restart"`) || !strings.Contains(b, `"own":false`) {
+		t.Fatal("an app without a choice follows the default", b)
+	}
+	if c, _ := e.Do(http.MethodPut, base+"/policies/com.example.other", `{"mode":"never"}`); c != 204 {
+		t.Fatalf("never %d", c)
+	}
+	if _, b := e.Do(http.MethodGet, base+"/capture/com.example.other", ""); !strings.Contains(b, `"state":"owner-off"`) || !strings.Contains(b, `"own":true`) {
+		t.Fatal(b)
+	}
+	if c, _ := e.Do(http.MethodPut, base+"/policies/com.example.other", `{"mode":"default"}`); c != 204 {
+		t.Fatalf("default %d", c)
+	}
+	if _, b := e.Do(http.MethodGet, base+"/capture/com.example.other", ""); !strings.Contains(b, `"own":false`) {
+		t.Fatal(b)
+	}
 	if c, _ := e.Do(http.MethodDelete, base+"/windows/w1", ""); c != 204 {
 		t.Fatalf("close %d", c)
 	}

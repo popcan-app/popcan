@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -233,6 +234,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	var uids []deviceapi.NetUID
 	var av deviceapi.NetAvailable
 	var iso deviceapi.IsolationState
+	var cas []deviceapi.CACert
 	d.dmu.Lock()
 	seq := d.uidSeq
 	d.dmu.Unlock()
@@ -245,6 +247,11 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 		}
 		if av, err = c.NetAvailable(ctx); err != nil {
 			return err
+		}
+		if has(features, "caCerts") {
+			if l, lerr := c.CAList(ctx); lerr == nil {
+				cas = l
+			}
 		}
 		if has(features, "isolation") {
 			iso, err = c.NetIsolation(ctx)
@@ -266,6 +273,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	d.uids, d.available, d.subnets, d.extra, d.guarded = toUIDs(uids), av, iso.Subnets, iso.Extra, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
+	a.o.Network.NoteSystemCA(id, bootCA(cas, a.caSHA(ctx, id)), has(features, "caCerts"))
 	return nil
 }
 
@@ -325,12 +333,13 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 	in.Policies = n.Pol.List(id)
 	in.Windows = n.Pol.Windows(id)
 	in.Pins = n.Pins.List(id)
-	if slices.ContainsFunc(in.Policies, func(p traffic.AppPolicy) bool { return p.Consent && p.Mode != traffic.Never }) || len(in.Windows) > 0 {
+	in.Capture = n.DefaultOn(ctx, id)
+	if in.Capture || slices.ContainsFunc(in.Policies, func(p traffic.AppPolicy) bool { return p.Consent && p.Mode != traffic.Never }) || len(in.Windows) > 0 {
 		if in.CertPEM, in.KeyPEM, err = n.CAPEM(ctx, id); err != nil {
 			if dry {
 				return in, nil, err
 			}
-			in.Policies, in.Windows, soft = nil, nil, cmp.Or(soft, err)
+			in.Policies, in.Windows, in.Capture, soft = nil, nil, false, cmp.Or(soft, err)
 		}
 	}
 	var server, detected []netip.Prefix
@@ -423,6 +432,22 @@ func warnings(features []string, av deviceapi.NetAvailable, p netplan.Plan) []st
 		out = append(out, WarnExitNoDNS)
 	}
 	return out
+}
+
+func (a *Applier) caSHA(ctx context.Context, id string) string {
+	cert, _, err := a.o.Network.CAPEM(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return certSHA(cert)
+}
+
+// bootCA is sha when the device trusts that CA as a system CA, from POPCAN_CA_CERTS.
+func bootCA(list []deviceapi.CACert, sha string) string {
+	if sha != "" && slices.ContainsFunc(list, func(c deviceapi.CACert) bool { return c.Source == "boot" && strings.EqualFold(c.SHA256, sha) }) {
+		return sha
+	}
+	return ""
 }
 
 func certSHA(certPEM []byte) string {

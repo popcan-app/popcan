@@ -1,8 +1,13 @@
 package fake_test
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/traffic"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/devicestest"
@@ -58,6 +63,31 @@ func TestImagesAndUsage(t *testing.T) {
 	p.SetDataUsage("dev1", 42)
 	if n, err := p.DataUsage(ctx, "dev1"); n != 42 || err != nil {
 		t.Fatal(n, err)
+	}
+}
+
+func TestDevicesTrustTheirCAFromTheNextStart(t *testing.T) {
+	p := fake.New(nil)
+	defer p.Close()
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dev1", Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("z", 40)}); err != nil {
+		t.Fatal(err)
+	}
+	cert, _, err := traffic.NewCA("Popcan device dev1", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SetCA(func(context.Context, string) []byte { return cert })
+	for range 2 {
+		if err := p.Start(ctx, "dev1"); err != nil {
+			t.Fatal(err)
+		}
+		cas := p.Device("dev1").State().CAs
+		want, _ := deviceapitest.BootCA(cert)
+		if len(cas) != 1 || cas[0] != want {
+			t.Fatalf("%+v", cas)
+		}
+		_ = p.Stop(ctx, "dev1")
 	}
 }
 

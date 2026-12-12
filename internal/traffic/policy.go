@@ -13,6 +13,8 @@ const (
 	Never  Mode = "never"
 	Task   Mode = "task"
 	Always Mode = "always"
+	// Inherit drops an app's own choice so the default applies again; it is never stored.
+	Inherit Mode = "default"
 )
 
 const MaxWindow = 30 * time.Minute
@@ -38,6 +40,7 @@ type AppPolicy struct {
 	Package string `json:"package"`
 	Mode    Mode   `json:"mode"`
 	Consent bool   `json:"consent"`
+	Default bool   `json:"default,omitempty" doc:"No choice of its own: the default applies"`
 }
 
 type Decision struct {
@@ -52,41 +55,67 @@ type Policies struct {
 	windows map[string]Window
 	pinned  *Pinning
 	seq     int
+	def     Mode
 }
 
 type key struct{ device, pkg string }
 
 func NewPolicies(now func() time.Time, pinned *Pinning) *Policies {
-	return &Policies{now: now, apps: map[key]AppPolicy{}, windows: map[string]Window{}, pinned: pinned}
+	return &Policies{now: now, apps: map[key]AppPolicy{}, windows: map[string]Window{}, pinned: pinned, def: Never}
+}
+
+// SetDefault is the mode of every app without a choice of its own: Always or Never.
+func (p *Policies) SetDefault(m Mode) {
+	if m != Always {
+		m = Never
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.def = m
+}
+
+func (p *Policies) Default() Mode {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.def
+}
+
+func (p *Policies) effective(device, pkg string) AppPolicy {
+	if ap, ok := p.apps[key{device, pkg}]; ok {
+		return ap
+	}
+	return AppPolicy{Device: device, Package: pkg, Mode: p.def, Consent: p.def == Always, Default: true}
 }
 
 func (p *Policies) Set(ap AppPolicy) error {
-	if !ap.Mode.Valid() {
+	if !ap.Mode.Valid() && ap.Mode != Inherit {
 		return ErrMode
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	k := key{ap.Device, ap.Package}
-	if ap.Mode == Never {
+	if ap.Mode == Inherit {
 		delete(p.apps, k)
+		return nil
+	}
+	ap.Default = false
+	if ap.Mode == Never {
+		ap.Consent = false
 		for id, w := range p.windows {
 			if w.Device == ap.Device && w.Package == ap.Package {
 				delete(p.windows, id)
 			}
 		}
-		return nil
 	}
 	p.apps[k] = ap
 	return nil
 }
 
+// Get is the app's own choice, or the default marked Default.
 func (p *Policies) Get(device, pkg string) AppPolicy {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if ap, ok := p.apps[key{device, pkg}]; ok {
-		return ap
-	}
-	return AppPolicy{Device: device, Package: pkg, Mode: Never}
+	return p.effective(device, pkg)
 }
 
 func (p *Policies) List(device string) []AppPolicy {
@@ -108,8 +137,8 @@ func (p *Policies) Open(device, pkg, lease string, ttl time.Duration) (Window, e
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	ap, ok := p.apps[key{device, pkg}]
-	if !ok || ap.Mode == Never {
+	ap := p.effective(device, pkg)
+	if ap.Mode == Never {
 		return Window{}, ErrMode
 	}
 	if !ap.Consent {
@@ -170,8 +199,8 @@ func (p *Policies) expire() {
 func (p *Policies) Decide(device, pkg, host string) Decision {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	ap, ok := p.apps[key{device, pkg}]
-	if !ok || ap.Mode == Never {
+	ap := p.effective(device, pkg)
+	if ap.Mode == Never {
 		return Decision{Reason: "policy"}
 	}
 	if !ap.Consent {
@@ -190,31 +219,6 @@ func (p *Policies) Decide(device, pkg, host string) Decision {
 		}
 	}
 	return Decision{Reason: "no-window"}
-}
-
-func (p *Policies) Decrypting(device string) []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.expire()
-	set := map[string]bool{}
-	for k, ap := range p.apps {
-		if k.device == device && ap.Consent && ap.Mode == Always {
-			set[k.pkg] = true
-		}
-	}
-	for _, w := range p.windows {
-		if w.Device == device {
-			if ap, ok := p.apps[key{device, w.Package}]; ok && ap.Consent {
-				set[w.Package] = true
-			}
-		}
-	}
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func itoa(n int) string {

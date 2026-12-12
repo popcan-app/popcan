@@ -202,7 +202,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 				case <-ctx.Done():
 					return nil, ctx.Err()
 				case <-deadline.C:
-					return nil, fmt.Errorf("%w: traffic.wait: no matching flow", scripthost.ErrScript)
+					return nil, fmt.Errorf("%w: traffic.wait: no matching flow in %s; the action did not make the app send it, or the app's traffic is not captured", scripthost.ErrScript, wait)
 				case <-ch:
 				case <-tick.C:
 				}
@@ -216,6 +216,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 			part := "resp"
 			if len(a) > 2 {
 				part = optStr(a, 2)
+			}
+			if !f.Decrypted {
+				return nil, fmt.Errorf("%w: traffic.json: the flow to %s was not decrypted (the app pins its certificate there, or its traffic is not captured); read the screen instead", scripthost.ErrScript, f.Host)
 			}
 			v, ok := sketch.JSON(sketch.Decoded(f, part != "req"))
 			if !ok {

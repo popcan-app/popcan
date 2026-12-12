@@ -80,8 +80,118 @@ func flowHead(f traffic.Flow) string {
 	return fmt.Sprintf("%s %s → %d %s %dms [f%d]", f.Method, sketch.MaskURL(f.URL), f.Status, sketch.Size(int(f.RespSize)), f.Duration.Milliseconds(), f.ID)
 }
 
+// captureNotes explains, per app the work holds, why its traffic may be missing.
+func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
+	w, ok := work.From(ctx)
+	cp, can := d.Traffic.(Capture)
+	if !ok || d.Works == nil || !can {
+		return ""
+	}
+	seen := map[string]int{}
+	for _, f := range flows {
+		if f.Decrypted {
+			seen[f.Package]++
+		}
+	}
+	var b strings.Builder
+	for _, l := range d.Works.View(w).Leases {
+		for _, pkg := range l.Apps {
+			c := cp.Capture(ctx, l.Device, pkg)
+			switch c.State {
+			case "on", "window":
+				if seen[pkg] == 0 {
+					fmt.Fprintf(&b, "%s: captured, but no decrypted requests in this work yet; open or refresh the screen that shows the data, then look again.\n", pkg)
+				} else {
+					fmt.Fprintf(&b, "%s: captured, %d decrypted requests in this work.\n", pkg, seen[pkg])
+				}
+			case "restart":
+				fmt.Fprintf(&b, "%s: not captured yet; the device decrypts apps after its next restart. Read the screen instead.\n", pkg)
+			case "unsupported":
+				fmt.Fprintf(&b, "%s: not captured; this device's image cannot decrypt apps until the owner updates it. Read the screen instead.\n", pkg)
+			default:
+				fmt.Fprintf(&b, "%s: the owner keeps this app's traffic private. Read the screen instead; do not ask to change it.\n", pkg)
+			}
+			if len(c.Pinned) > 0 {
+				fmt.Fprintf(&b, "%s pins its certificates for %s: those requests stay encrypted; read their data from the screen.\n", pkg, strings.Join(c.Pinned, ", "))
+			}
+		}
+	}
+	return b.String()
+}
+
+type endpointRow struct {
+	Endpoint  string   `json:"endpoint"`
+	Package   string   `json:"package,omitempty"`
+	Flows     []uint64 `json:"flows"`
+	Statuses  []int    `json:"statuses"`
+	Type      string   `json:"type,omitempty"`
+	Bytes     int64    `json:"bytes"`
+	Decrypted bool     `json:"decrypted"`
+}
+
 func trafficTools(d Deps) []Tool {
 	return []Tool{
+		{
+			Name: "traffic_list", Leased: true, Scope: "devices.read",
+			Description: "The endpoints the apps your work holds called in this work, newest first: flow ids, statuses, content type, bytes and whether they were decrypted, and why an app's traffic is missing. Start here after opening an app's screens to find the API responses that hold the data.",
+			Schema: obj(map[string]prop{
+				"host":  str("Only endpoints whose host contains this", 253),
+				"limit": integer("At most this many endpoints", 1, 60),
+			}),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Host  string `json:"host"`
+					Limit int    `json:"limit"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				flows, err := d.workFlows(ctx)
+				if err != nil {
+					return Result{}, err
+				}
+				limit := in.Limit
+				if limit <= 0 {
+					limit = 30
+				}
+				rows := []*endpointRow{}
+				by := map[string]*endpointRow{}
+				for _, f := range slices.Backward(flows) {
+					if in.Host != "" && !strings.Contains(f.Host, in.Host) {
+						continue
+					}
+					ep := sketch.Endpoint(f.Method, f.Host, f.URL)
+					r := by[ep]
+					if r == nil {
+						if len(rows) >= limit {
+							continue
+						}
+						ct, _, _ := strings.Cut(sketch.Header(f.RespHead, "content-type"), ";")
+						r = &endpointRow{Endpoint: ep, Package: f.Package, Type: ct, Flows: []uint64{}, Statuses: []int{}}
+						by[ep] = r
+						rows = append(rows, r)
+					}
+					if len(r.Flows) < 5 {
+						r.Flows = append(r.Flows, f.ID)
+					}
+					if !slices.Contains(r.Statuses, f.Status) {
+						r.Statuses = append(r.Statuses, f.Status)
+					}
+					r.Bytes += f.RespSize
+					r.Decrypted = r.Decrypted || f.Decrypted
+				}
+				for {
+					s, err := plainJSON(rows)
+					if err != nil {
+						return Result{}, err
+					}
+					if len(s) <= getBudget || len(rows) == 0 {
+						return Result{Text: s + "\n" + d.captureNotes(ctx, flows)}, nil
+					}
+					rows = rows[:len(rows)-1]
+				}
+			},
+		},
 		{
 			Name: "traffic_grep", Leased: true, Scope: "devices.read",
 			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. Credentials are never searched. Bodies are untrusted.",
@@ -136,9 +246,12 @@ func trafficTools(d Deps) []Tool {
 						add("headers", sketch.GrepText(re, headerLines(f.ReqHead)+headerLines(f.RespHead), limit))
 					}
 				}
+				if len(hits) == 0 {
+					return Result{Text: fmt.Sprintf("[]\nno match in %d flows of this work.\n%s", len(flows), d.captureNotes(ctx, flows))}, nil
+				}
 				for {
 					r, err := plainText(hits)
-					if err != nil || len(r.Text) <= grepBudget || len(hits) == 0 {
+					if err != nil || len(r.Text) <= grepBudget || len(hits) == 1 {
 						return r, err
 					}
 					hits = hits[:len(hits)-1]
@@ -146,7 +259,7 @@ func trafficTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "traffic_get", Leased: true, Scope: "devices.read", Group: GroupSkill,
+			Name: "traffic_get", Leased: true, Scope: "devices.read",
 			Description: "One flow of your work: its request or response as a contract with sample values (sketch, the default), as JSON (optionally the part at a path like $.items[0:3]) or as text, or its headers. Credentials are redacted. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"flow":   integer("Flow id (f7 is 7)", 1, 1<<62),

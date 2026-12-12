@@ -320,7 +320,7 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow("d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	dns, _ := e.n.DNS(ctx)
@@ -356,7 +356,7 @@ func TestDecryptWindowsAndCA(t *testing.T) {
 	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow("d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.a.Apply(ctx, "d1"); err != nil {
@@ -375,6 +375,69 @@ func TestDecryptWindowsAndCA(t *testing.T) {
 	}
 	if len(e.srv().State().CAs) != 1 {
 		t.Fatal("ca added twice")
+	}
+}
+
+func TestCaptureByDefaultNeedsASystemCA(t *testing.T) {
+	uids := []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}, {UID: 10101, Packages: []string{"com.example.notes"}}}
+	e := newEnv(t, allFeatures, uids, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if m := e.sc.last().Mitm; m.Default != "" || len(m.KeyPEM) != 0 {
+		t.Fatal("capture without a system CA would break apps that ignore user CAs", m.Default)
+	}
+	cert, _, err := e.n.CAPEM(ctx, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, _ := deviceapitest.BootCA(cert)
+	e.srv().Update(func(st *deviceapitest.State) { st.CAs = append(st.CAs, boot) })
+	e.a.Connected("d1")
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	m := e.sc.last().Mitm
+	if m.Default != traffic.Always || len(m.KeyPEM) == 0 || !e.n.DefaultOn(ctx, "d1") {
+		t.Fatalf("capture with a system CA: %+v", m.Default)
+	}
+	if st, _ := e.fleet.devs["d1"].cl.NetState(ctx); !slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm && a.Decrypt == "always" }) {
+		t.Fatalf("every app is sent to the proxy: %+v", st.Apps)
+	}
+	if slices.Contains(mutating(e.srv().Calls()), "ca.add") {
+		t.Fatal("a CA the device trusts at boot is added again")
+	}
+	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.notes", Mode: traffic.Never}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if m := e.sc.last().Mitm; !slices.Equal(m.Never, []string{"com.example.notes"}) {
+		t.Fatalf("the owner's never: %+v", m.Never)
+	}
+	if st, _ := e.fleet.devs["d1"].cl.NetState(ctx); slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm }) {
+		t.Fatal("an app the owner turned off still goes to the proxy")
+	}
+	e.n.SetDefault(false)
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if m := e.sc.last().Mitm; m.Default != "" || len(m.KeyPEM) != 0 {
+		t.Fatal("the switch did not stop capture")
+	}
+}
+
+func TestCaptureOnAnImageWithoutSystemCAs(t *testing.T) {
+	features := slices.DeleteFunc(slices.Clone(allFeatures), func(f string) bool { return f == "caCerts" })
+	e := newEnv(t, features, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.n.DeviceCapture(ctx, "d1"); got != network.CaptureUnsupported {
+		t.Fatal("a device that cannot trust a system CA is promised a restart", got)
 	}
 }
 

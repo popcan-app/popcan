@@ -196,6 +196,75 @@ func TestDMAHeapFallback(t *testing.T) {
 	}
 }
 
+func TestDevicesTrustTheirCA(t *testing.T) {
+	f, hs := startFake(t)
+	ca := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+	p := provider(hs.URL, func(c *Config) {
+		c.CA = func(_ context.Context, id string) []byte {
+			if id == "dold" {
+				return nil
+			}
+			return []byte(ca)
+		}
+	})
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dca", Name: "CA", Kind: devices.Phone, SidecarToken: testToken, Identity: map[string]string{"model": "M"}}); err != nil {
+		t.Fatal(err)
+	}
+	a := f.containers["popcan-dca"]
+	if !slices.Equal(a.Config.Env, []string{"POPCAN_MODEL=M", "POPCAN_CA_CERTS=" + ca}) || a.Config.Labels[labelCA] != caSum([]byte(ca)) {
+		t.Fatal("new device without its CA", a.Config.Env)
+	}
+	id := a.ID
+	if err := p.Start(ctx, "dca"); err != nil {
+		t.Fatal(err)
+	}
+	if f.containers["popcan-dca"].ID != id {
+		t.Fatal("a device that trusts its CA was recreated")
+	}
+
+	if _, err := p.Create(ctx, devices.Spec{ID: "dold", Name: "Old", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	old := f.containers["popcan-dold"]
+	if len(old.Config.Env) != 0 {
+		t.Fatal(old.Config.Env)
+	}
+	rotated := strings.Replace(ca, "AAAA", "BBBB", 1)
+	p2 := provider(hs.URL, func(c *Config) {
+		c.Image = "ghcr.io/popcan-app/device:17"
+		c.CA = func(context.Context, string) []byte { return []byte(rotated) }
+	})
+	if err := p2.Start(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	now := f.containers["popcan-dold"]
+	if now.ID == old.ID || !slices.Contains(now.Config.Env, "POPCAN_CA_CERTS="+rotated) || now.Config.Image != old.Config.Image {
+		t.Fatal("an older device is not recreated on its own image with its CA", now.Config.Env, now.Config.Image)
+	}
+	if d, _ := p2.Get(ctx, "dold"); d.State != devices.Running {
+		t.Fatalf("%+v", d)
+	}
+	if len(untar(t, now.Archive["/run/popcan"])) != 0 {
+		t.Fatal("the recreated device must keep its token volume")
+	}
+
+	if err := p2.Stop(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	ran := now.Image
+	f.retag(now.Config.Image, "sha256:moved")
+	p3 := provider(hs.URL, func(c *Config) {
+		c.CA = func(context.Context, string) []byte { return []byte(ca) }
+	})
+	if err := p3.Start(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	if moved := f.containers["popcan-dold"]; moved.Image != ran || moved.Config.Image != ran {
+		t.Fatal("a moved tag changed the image of a device recreated for its CA", moved.Image, moved.Config.Image)
+	}
+}
+
 func TestFailures(t *testing.T) {
 	f, hs := startFake(t)
 	ctx := t.Context()

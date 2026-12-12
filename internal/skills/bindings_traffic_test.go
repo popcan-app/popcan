@@ -29,6 +29,7 @@ export const late = fn({ why: "Late", needs: ["traffic"] }, () => {
   return [r.result, r.flow.status]
 })
 export const none = fn({ why: "Nothing", needs: ["traffic"] }, () => traffic.wait({ path: "/never" }, { timeoutMs: 50 }))
+export const pinned = fn({ why: "Pinned", needs: ["traffic"] }, () => traffic.json(traffic.wait({ host: "pay.greenleaf" }, { timeoutMs: 50 })))
 `
 
 func gzipped(s string) []byte {
@@ -73,8 +74,12 @@ func TestTrafficModule(t *testing.T) {
 	if out, err := call(ctx, "late"); err != nil || out != `["clicked",201]` {
 		t.Fatalf("capture: %s %v", out, err)
 	}
-	if _, err := call(ctx, "none"); !errors.Is(err, scripthost.ErrScript) {
+	if _, err := call(ctx, "none"); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "not captured") {
 		t.Fatalf("wait timeout: %v", err)
+	}
+	ring.Add(traffic.Flow{Work: w.ID, Method: "GET", URL: "https://pay.greenleaf.example/", Host: "pay.greenleaf.example", Status: 0})
+	if _, err := call(ctx, "pinned"); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "not decrypted") {
+		t.Fatalf("a pinned flow: %v", err)
 	}
 	if _, err := call(t.Context(), "list"); !errors.Is(err, scripthost.ErrScript) {
 		t.Fatalf("no work: %v", err)
