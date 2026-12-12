@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 func TestToolOutput(t *testing.T) {
@@ -24,6 +26,10 @@ func TestToolOutput(t *testing.T) {
 		{"html stays text", Block{Content: []Block{{Type: BlockText, Text: "<img src=x onerror=alert(1)>"}}}, "<img src=x onerror=alert(1)>", false, 0},
 		{"exact cap", Block{Content: []Block{{Type: BlockText, Text: strings.Repeat("a", maxOutputBytes)}}}, strings.Repeat("a", maxOutputBytes), false, 0},
 		{"cut ascii", Block{Content: []Block{{Type: BlockText, Text: strings.Repeat("a", maxOutputBytes+50)}}}, strings.Repeat("a", maxOutputBytes), true, 0},
+		{"leading newlines past the cap", Block{Content: []Block{{Type: BlockText, Text: "\n\n" + strings.Repeat("a", maxOutputBytes) + "TAIL"}}}, strings.Repeat("a", maxOutputBytes), true, 0},
+		{"trailing spaces at the cap", Block{Content: []Block{{Type: BlockText, Text: strings.Repeat("a", maxOutputBytes-2) + "   TAIL"}}}, strings.Repeat("a", maxOutputBytes-2) + "  ", true, 0},
+		{"trailing spaces only", Block{Content: []Block{{Type: BlockText, Text: strings.Repeat("a", maxOutputBytes) + "    "}}}, strings.Repeat("a", maxOutputBytes), false, 0},
+		{"dropped controls do not hide a cut", Block{Content: []Block{{Type: BlockText, Text: strings.Repeat("\x00", 100) + strings.Repeat("a", maxOutputBytes) + "TAIL"}}}, strings.Repeat("a", maxOutputBytes), true, 0},
 		{"cut multibyte", Block{Content: []Block{{Type: BlockText, Text: long}}}, strings.Repeat("é", maxOutputBytes/2), true, 0},
 	}
 	for _, tc := range cases {
@@ -89,9 +95,12 @@ func FuzzToolOutput(f *testing.F) {
 		for range min(max(images, 0), 4) {
 			b.Content = append(b.Content, Block{Type: BlockImage})
 		}
-		out, _, _ := toolOutput(b)
+		out, cut, _ := toolOutput(b)
 		if len(out) > maxOutputBytes || !utf8.ValidString(out) {
 			t.Fatal("output over the cap or not UTF-8")
+		}
+		if full := textcap.Clean(text, utf8.RuneCountInString(text)); !cut && out != full {
+			t.Fatal("output lost its end without a cut")
 		}
 	})
 }

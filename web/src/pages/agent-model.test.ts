@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { toolJson } from "@popcan/ui"
 import type { AgentStatus, ChatToolCall, Device, ModelConnection } from "../api/api.gen"
 import {
   agentsToAdd,
@@ -120,12 +121,20 @@ test("tool output goes to the result, or to the error of a failed call, with not
     [call({}), {}],
     [call({ output: '{"a":1}' }), { result: '{"a":1}' }],
     [call({ output: "denied", status: "error" }), { error: "denied" }],
-    [call({ output: "abc", cut: true }), { result: "abc\n[cut]" }],
+    [call({ output: "abc", cut: true }), { result: "[cut]\nabc" }],
     [call({ images: 2 }), { result: "[2 images]" }],
-    [call({ output: "shot", images: 1, cut: true }), { result: "shot\n[cut]\n[1 images]" }],
+    [call({ output: "shot", images: 1, cut: true }), { result: "[cut]\n[1 images]\nshot" }],
     [call({ output: "<b>x</b>" }), { result: "<b>x</b>" }],
   ]
   for (const [tool, want] of cases) expect(toolOutput(tool, notes)).toEqual(want)
+})
+
+test("the cut and images notes survive the kit's clipping of a full 8 KiB output", () => {
+  for (const output of ["a".repeat(8192), `{"a":"${"b".repeat(8184)}"}`]) {
+    const { result } = toolOutput(call({ output, cut: true, images: 3 }), notes)
+    const shown = toolJson(result).text
+    expect(shown.startsWith("[cut]\n[3 images]\n")).toBe(true)
+  }
 })
 
 test("the chat screen is a device of this server's list", () => {

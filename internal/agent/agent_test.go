@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -295,7 +296,7 @@ func TestViewDevice(t *testing.T) {
 
 func TestToolOutputNeedsTheToolScope(t *testing.T) {
 	e := setup(t)
-	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{"device":"pixel-1"}`)}
+	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{"device":"pixel-1"}`), toolUse("tu_2", "made_up_tool", `{}`)}
 	c, _ := run(t, e, "Look")
 	agent.Register(e.api.API, e.svc)
 	e.api.Start()
@@ -323,6 +324,10 @@ func TestToolOutputNeedsTheToolScope(t *testing.T) {
 		}
 		if v.Device != "pixel-1" {
 			t.Fatalf("%v: device %q", tc.scopes, v.Device)
+		}
+		unknown := slices.IndexFunc(v.Items, func(it agent.ChatItem) bool { return it.Tool != nil && it.Tool.Name == "made_up_tool" })
+		if unknown < 0 || (v.Items[unknown].Tool.Output != "") != (tc.scopes == nil) {
+			t.Fatalf("%v: unknown tool output %d", tc.scopes, unknown)
 		}
 	}
 }

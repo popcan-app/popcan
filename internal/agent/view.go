@@ -56,7 +56,8 @@ func toolOutput(b Block) (string, bool, int) {
 			images++
 		}
 	}
-	out := textcap.Clean(strings.Join(parts, "\n"), maxOutputBytes+1)
+	joined := strings.Join(parts, "\n")
+	out := textcap.Clean(joined, utf8.RuneCountInString(joined))
 	if len(out) <= maxOutputBytes {
 		return out, false, images
 	}
@@ -194,7 +195,7 @@ func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
 		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0) {
 			continue
 		}
-		if t, ok := s.d.Box.Find(it.Tool.Name); ok && can(t.Scope) {
+		if t, ok := s.d.Box.Find(it.Tool.Name); (ok && can(t.Scope)) || (!ok && can("*")) {
 			continue
 		}
 		it.Tool.Output, it.Tool.Cut, it.Tool.Images = "", false, 0

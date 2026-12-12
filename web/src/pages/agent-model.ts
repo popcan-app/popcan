@@ -98,9 +98,10 @@ export interface OutputNotes {
 }
 
 export function toolOutput(tool: ChatToolCall, notes: OutputNotes): { result?: string; error?: string } {
-  const parts = [tool.output ?? ""]
+  const parts: string[] = []
   if (tool.cut) parts.push(notes.cut)
   if (tool.images) parts.push(notes.images(tool.images))
+  parts.push(tool.output ?? "")
   const text = parts.filter(Boolean).join("\n")
   if (!text) return {}
   return tool.status === "error" ? { error: text } : { result: text }

@@ -121,10 +121,13 @@ function ProblemNote({
 function ChatScreen({ device, display }: { device: Device; display: number }) {
   const live = device.state === "running" && device.connected
   const stream = useDeviceStream(device.id, display, live, device.features.includes("screen"), streamFps("eco"))
-  const state =
-    device.state === "running" && !device.connected
+  const state = !live
+    ? device.state === "running"
       ? t("devices.status.connecting")
       : t(`devices.status.${device.state}`)
+    : stream.status === "unsupported"
+      ? t("devices.stage.unsupported")
+      : t("devices.status.connecting")
   return (
     <InspectorGroup title={t("agentp.screen.title")}>
       <button
