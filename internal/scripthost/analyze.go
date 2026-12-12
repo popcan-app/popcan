@@ -37,7 +37,8 @@ type LintPackage struct {
 
 // LintSpec is what Analyze checks the code against: the described functions, the host
 // modules' needs, the allowed hosts, which arguments name a host or a package, which
-// modules give secrets, where secrets must not go and which modules act on a screen.
+// modules give secrets, where secrets must not go, which modules act on a screen and
+// the skill's meta.needs, if it lists any.
 type LintSpec struct {
 	Functions []LintFn                       `json:"functions"`
 	Modules   map[string]map[string]LintHost `json:"modules"`
@@ -48,6 +49,7 @@ type LintSpec struct {
 	Sinks     []string                       `json:"sinks"`
 	Actions   []string                       `json:"actions"`
 	Strict    []string                       `json:"strict,omitempty"`
+	MetaNeeds []string                       `json:"metaNeeds,omitempty"`
 }
 
 var credentialName = regexp.MustCompile(`(?i)^(password|passwd|passcode|pin|otp|secret|client_?secret|token|access_?token|refresh_?token|id_?token|auth_?token|api_?key|cookie|set-cookie|authorization)$`)
@@ -57,7 +59,7 @@ func Granted(granted []string, need string) bool {
 }
 
 func (h *Host) Analyze(ctx context.Context, files Files, spec LintSpec) ([]Problem, error) {
-	l := &linter{spec: spec, files: map[string]*analyzer{}, seen: map[string]bool{}, summaries: map[ast.Node]*summary{}}
+	l := &linter{spec: spec, files: map[string]*analyzer{}, seen: map[string]bool{}, summaries: map[ast.Node]*summary{}, resolved: map[symbol]resolved{}}
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if checkFile(name) && Lintable(name, files[name]) {
@@ -93,6 +95,8 @@ type linter struct {
 	spec      LintSpec
 	files     map[string]*analyzer
 	summaries map[ast.Node]*summary
+	resolved  map[symbol]resolved
+	steps     int
 	seen      map[string]bool
 	out       []Problem
 }
@@ -125,19 +129,20 @@ func (c callee) full() string {
 }
 
 type analyzer struct {
-	l       *linter
-	name    string
-	prog    *ast.Program
-	spec    LintSpec
-	budget  int
-	popcan  map[string]bool
-	helpers map[string]ast.Node
-	fns     map[string]ast.Node
-	imports map[string]string
-	exports map[string]ast.Expression
-	stars   []string
-	tainted map[string]bool
-	objects map[string]bool
+	l        *linter
+	name     string
+	prog     *ast.Program
+	spec     LintSpec
+	budget   int
+	popcan   map[string]bool
+	helpers  map[string]ast.Node
+	fns      map[string]ast.Node
+	imports  map[string]string
+	exports  map[string]ast.Expression
+	stars    []string
+	tainted  map[string]bool
+	objects  map[string]bool
+	literals map[string]*ast.ObjectLiteral
 }
 
 func (l *linter) parse(name, js string, names []string) (*analyzer, error) {
@@ -148,7 +153,7 @@ func (l *linter) parse(name, js string, names []string) (*analyzer, error) {
 	a := &analyzer{
 		l: l, name: name, prog: prog, spec: l.spec, budget: 4 * maxCheckNodes,
 		popcan: map[string]bool{}, helpers: map[string]ast.Node{}, fns: map[string]ast.Node{}, imports: map[string]string{}, exports: map[string]ast.Expression{},
-		tainted: map[string]bool{}, objects: map[string]bool{},
+		tainted: map[string]bool{}, objects: map[string]bool{}, literals: map[string]*ast.ObjectLiteral{},
 	}
 	a.collect(names)
 	return a, nil
@@ -349,7 +354,7 @@ func (a *analyzer) exported(st ast.Statement, names []string) {
 		return
 	}
 	if c, ok := calls(es.Expression, "__reExport"); ok && len(c.ArgumentList) > 1 {
-		if file, ok := a.required(c.ArgumentList[1], names); ok {
+		if file, ok := a.required(c.ArgumentList[1], names); ok && !slices.Contains(a.stars, file) {
 			a.stars = append(a.stars, file)
 		}
 		return
@@ -403,6 +408,8 @@ func (a *analyzer) collect(names []string) {
 			}
 		case *ast.FunctionLiteral, *ast.ArrowFunctionLiteral:
 			a.helpers[name] = v
+		case *ast.ObjectLiteral:
+			a.literals[name] = v
 		}
 	}
 	for _, st := range a.prog.Body {
@@ -645,38 +652,138 @@ func (a *analyzer) taint() bool {
 
 const maxReachable = 500
 
-func (a *analyzer) local(name string) (ast.Node, bool) {
-	if h, ok := a.helpers[name]; ok {
-		return h, true
-	}
-	h, ok := a.fns[name]
-	return h, ok
+type value struct {
+	a      *analyzer
+	n      ast.Node
+	object bool
+	ns     string
 }
 
-func (l *linter) export(file, sym string, depth int) (body, bool) {
-	a, ok := l.files[file]
-	if !ok || depth > 8 {
-		return body{}, false
+func (v value) fn() bool {
+	return v.n != nil && !v.object
+}
+
+type symbol struct{ file, sym string }
+
+type resolved struct {
+	v  value
+	ok bool
+}
+
+const (
+	maxResolveDepth = 32
+	maxResolveSteps = 4 * maxCheckNodes
+)
+
+func (a *analyzer) local(name string) (value, bool) {
+	if h, ok := a.helpers[name]; ok {
+		return value{a: a, n: h}, true
 	}
-	switch e := a.exports[sym].(type) {
+	if h, ok := a.fns[name]; ok {
+		return value{a: a, n: h}, true
+	}
+	if o, ok := a.literals[name]; ok {
+		return value{a: a, n: o, object: true}, true
+	}
+	if file, ok := a.imports[name]; ok {
+		return value{ns: file}, true
+	}
+	return value{}, false
+}
+
+func (l *linter) step() bool {
+	l.steps++
+	return l.steps <= maxResolveSteps
+}
+
+func (a *analyzer) resolve(e ast.Expression, seen map[symbol]bool, depth int) (value, bool) {
+	if depth > maxResolveDepth || !a.l.step() {
+		return value{}, false
+	}
+	switch v := e.(type) {
 	case *ast.Identifier:
-		if h, ok := a.local(e.Name.String()); ok {
-			return body{a, h}, true
-		}
+		return a.local(v.Name.String())
 	case *ast.DotExpression:
-		if id, ok := e.Left.(*ast.Identifier); ok {
-			if from, ok := a.imports[id.Name.String()]; ok {
-				return l.export(from, e.Identifier.Name.String(), depth+1)
-			}
+		left, ok := a.resolve(v.Left, seen, depth+1)
+		if !ok {
+			return value{}, false
 		}
-	case nil:
-		for _, star := range a.stars {
-			if b, ok := l.export(star, sym, depth+1); ok {
-				return b, true
+		return a.l.member(left, v.Identifier.Name.String(), seen, depth+1)
+	case *ast.ObjectLiteral:
+		return value{a: a, n: v, object: true}, true
+	case *ast.FunctionLiteral, *ast.ArrowFunctionLiteral:
+		return value{a: a, n: v}, true
+	}
+	return value{}, false
+}
+
+func (l *linter) member(v value, name string, seen map[symbol]bool, depth int) (value, bool) {
+	switch {
+	case v.ns != "":
+		return l.export(v.ns, name, seen, depth)
+	case v.object:
+		return v.a.property(v.n.(*ast.ObjectLiteral), name, seen, depth)
+	}
+	return value{}, false
+}
+
+func propertyKey(e ast.Expression) string {
+	switch k := e.(type) {
+	case *ast.StringLiteral:
+		return k.Value.String()
+	case *ast.Identifier:
+		return k.Name.String()
+	}
+	return ""
+}
+
+func (a *analyzer) property(o *ast.ObjectLiteral, name string, seen map[symbol]bool, depth int) (value, bool) {
+	for _, p := range slices.Backward(o.Value) {
+		switch p := p.(type) {
+		case *ast.PropertyShort:
+			if p.Name.Name.String() == name {
+				return a.local(name)
 			}
+		case *ast.PropertyKeyed:
+			if p.Computed || (p.Kind != ast.PropertyKindValue && p.Kind != ast.PropertyKindMethod) || propertyKey(p.Key) != name {
+				continue
+			}
+			return a.resolve(p.Value, seen, depth+1)
 		}
 	}
-	return body{}, false
+	return value{}, false
+}
+
+func (l *linter) export(file, sym string, seen map[symbol]bool, depth int) (value, bool) {
+	k := symbol{file, sym}
+	top := len(seen) == 0
+	if top {
+		if r, ok := l.resolved[k]; ok {
+			return r.v, r.ok
+		}
+	}
+	v, ok := l.lookup(k, seen, depth)
+	if top && l.steps <= maxResolveSteps {
+		l.resolved[k] = resolved{v, ok}
+	}
+	return v, ok
+}
+
+func (l *linter) lookup(k symbol, seen map[symbol]bool, depth int) (value, bool) {
+	a, ok := l.files[k.file]
+	if !ok || seen[k] || depth > maxResolveDepth || !l.step() {
+		return value{}, false
+	}
+	seen[k] = true
+	if e, ok := a.exports[k.sym]; ok {
+		return a.resolve(e, seen, depth+1)
+	}
+	for _, star := range a.stars {
+		if v, ok := l.export(star, k.sym, seen, depth+1); ok {
+			return v, true
+		}
+	}
+	return value{}, false
 }
 
 func (a *analyzer) summarize(n ast.Node) (*summary, bool) {
@@ -697,17 +804,13 @@ func (a *analyzer) summarize(n ast.Node) (*summary, bool) {
 				}
 			}
 		case *ast.DotExpression:
-			if id, ok := v.Left.(*ast.Identifier); ok {
-				if file, ok := a.imports[id.Name.String()]; ok {
-					if b, ok := a.l.export(file, v.Identifier.Name.String(), 0); ok {
-						s.refs = append(s.refs, b)
-					}
-				}
+			if r, ok := a.resolve(v, map[symbol]bool{}, 0); ok && r.fn() {
+				s.refs = append(s.refs, body{r.a, r.n})
 			}
 		}
 		return true
 	})
-	if !ok {
+	if !ok || a.l.steps > maxResolveSteps {
 		return nil, false
 	}
 	a.l.summaries[n] = s
@@ -820,10 +923,14 @@ func (a *analyzer) reportNeeds(f LintFn, impl ast.Node, missing []missingNeed) {
 		pronoun = "them"
 	}
 	quoted := make([]string, len(needs))
+	where := "needs"
 	for i, n := range needs {
 		quoted[i] = strconv.Quote(n)
+		if len(a.spec.MetaNeeds) > 0 && !slices.Contains(a.spec.MetaNeeds, n) {
+			where = "needs and meta.needs"
+		}
 	}
-	a.report(at, SeverityError, fmt.Sprintf("%s calls %s, which %s %s; add %s to needs", f.Name, list, verb, strings.Join(quoted, ", "), pronoun))
+	a.report(at, SeverityError, fmt.Sprintf("%s calls %s, which %s %s; add %s to %s", f.Name, list, verb, strings.Join(quoted, ", "), pronoun, where))
 }
 
 func (a *analyzer) hostArg(f LintFn, c callee, call *ast.CallExpression, i int) {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lintSpec() LintSpec {
@@ -126,14 +127,15 @@ export { inner as viaInner }
 	cases := map[string]struct {
 		files Files
 		want  []string
+		meta  []string
 	}{
-		"named imports": {Files{
+		"named imports": {files: Files{
 			"index.ts": `import { fn } from "popcan"
 import { stop, save, quiet } from "./lib"
 export const refresh = fn({}, () => { quiet(); stop(); save() })`,
 			"lib.ts": lib,
-		}, []string{`index.ts:3 error refresh calls devices.tap (lib.ts:3) and wallet.upsert (lib.ts:5), which need "devices.control", "wallet"; add them to needs`}},
-		"same file call first": {Files{
+		}, want: []string{`index.ts:3 error refresh calls devices.tap (lib.ts:3) and wallet.upsert (lib.ts:5), which need "devices.control", "wallet"; add them to needs`}},
+		"same file call first": {files: Files{
 			"index.ts": `import { fn, codes } from "popcan"
 import * as L from "./lib"
 export const refresh = fn({}, () => {
@@ -141,14 +143,14 @@ export const refresh = fn({}, () => {
   codes.wait()
 })`,
 			"lib.ts": lib,
-		}, []string{`index.ts:5 error refresh calls codes.wait and wallet.upsert (lib.ts:5), which need "codes", "wallet"; add them to needs`}},
-		"only what is used": {Files{
+		}, want: []string{`index.ts:5 error refresh calls codes.wait and wallet.upsert (lib.ts:5), which need "codes", "wallet"; add them to needs`}},
+		"only what is used": {files: Files{
 			"index.ts": `import { fn } from "popcan"
 import { quiet } from "./lib"
 export const refresh = fn({}, () => quiet())`,
 			"lib.ts": lib,
-		}, nil},
-		"re-exports and folders": {Files{
+		}},
+		"re-exports and folders": {files: Files{
 			"index.ts": `import { fn } from "popcan"
 import { stop, launch } from "./lib"
 export const refresh = fn({}, () => { stop(); launch() })`,
@@ -158,8 +160,8 @@ export * from "./b"`,
 export const stop = () => devices.text("d", 0, "x")`,
 			"lib/b.ts": `import { devices } from "popcan"
 export function launch() { devices.launch("d", 0, "com.other.app") }`,
-		}, []string{`index.ts:3 error refresh calls devices.text (lib/a.ts:2) and devices.launch (lib/b.ts:2), which need "devices.control", "apps:com.other.app"; add them to needs`}},
-		"cycle": {Files{
+		}, want: []string{`index.ts:3 error refresh calls devices.text (lib/a.ts:2) and devices.launch (lib/b.ts:2), which need "devices.control", "apps:com.other.app"; add them to needs`}},
+		"cycle": {files: Files{
 			"index.ts": `import { fn } from "popcan"
 import { ping } from "./a"
 export const refresh = fn({}, () => ping(3))
@@ -170,20 +172,48 @@ export function ping(n: number): number { return n > 0 ? pong(n - 1) : back(n) }
 			"b.ts": `import { codes } from "popcan"
 import { ping } from "./a"
 export function pong(n: number): number { codes.wait(); return ping(n) }`,
-		}, []string{`index.ts:3 error refresh calls codes.wait (b.ts:3), which needs "codes"; add it to needs`}},
-		"mutating call in a helper file": {Files{
+		}, want: []string{`index.ts:3 error refresh calls codes.wait (b.ts:3), which needs "codes"; add it to needs`}},
+		"mutating call in a helper file": {files: Files{
 			"index.ts": `import { fn } from "popcan"
 import { save } from "./lib"
 export const read = fn({}, () => save())`,
 			"lib.ts": lib,
-		}, []string{
+		}, want: []string{
 			`index.ts:3 error read calls wallet.upsert (lib.ts:5), which needs "wallet"; add it to needs`,
 			`lib.ts:5 error read calls wallet.upsert, which changes things; add mutates: true to its spec`,
 		}},
+		"namespace re-export": {files: Files{
+			"index.ts": `import { fn } from "popcan"
+import { ns } from "./lib"
+export const refresh = fn({}, () => ns.go())`,
+			"lib.ts": `export * as ns from "./b"`,
+			"b.ts": `import { wallet } from "popcan"
+export function go() { wallet.upsert({}) }`,
+		}, want: []string{`index.ts:3 error refresh calls wallet.upsert (b.ts:2), which needs "wallet"; add it to needs`}},
+		"exported and default objects": {files: Files{
+			"index.ts": `import { fn } from "popcan"
+import keys, { api } from "./lib"
+export const refresh = fn({}, () => { api.go(); keys.press(); api.nested.deep() })`,
+			"lib.ts": `import { wallet, codes, devices } from "popcan"
+function deep() { devices.text("d", 0, "x") }
+export const api = { go() { wallet.upsert({}) }, quiet: () => devices.tree("d"), nested: { deep } }
+export default { press: () => codes.wait() }`,
+		}, want: []string{`index.ts:3 error refresh calls wallet.upsert (lib.ts:3), codes.wait (lib.ts:4) and devices.text (lib.ts:2), which need "wallet", "codes", "devices.control"; add them to needs`}},
+		"same file object": {files: Files{
+			"index.ts": `import { fn, wallet } from "popcan"
+const api = { go() { wallet.upsert({}) }, other() { codes.wait() } }
+export const refresh = fn({}, () => api.go())`,
+		}, want: []string{`index.ts:2 error refresh calls wallet.upsert, which needs "wallet"; add it to needs`}},
+		"meta needs": {files: Files{
+			"index.ts": `import { fn, wallet, codes } from "popcan"
+export const refresh = fn({}, () => { codes.wait(); wallet.upsert({}) })`,
+		}, meta: []string{"devices", "codes"}, want: []string{`index.ts:2 error refresh calls codes.wait and wallet.upsert, which need "codes", "wallet"; add them to needs and meta.needs`}},
 	}
 	h := New(nil, nil)
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			spec := spec
+			spec.MetaNeeds = c.meta
 			ps, err := h.Analyze(context.Background(), c.files, spec)
 			if err != nil {
 				t.Fatal(err)
@@ -196,5 +226,26 @@ export const read = fn({}, () => save())`,
 				t.Errorf("\n got %q\nwant %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestAnalyzeStarExportsStayCheap(t *testing.T) {
+	spec := lintSpec()
+	spec.Functions = append(spec.Functions, LintFn{Name: "refresh"})
+	files := Files{"index.ts": `import { fn } from "popcan"
+import * as L from "./m0"
+export const refresh = fn({}, () => { L.nope1(); L.nope2(); L.nope3(); L.k9() })`}
+	for i := range 12 {
+		var b strings.Builder
+		b.WriteString("export const k" + strconv.Itoa(i) + " = 1\n")
+		for j := range 12 {
+			b.WriteString(`export * from "./m` + strconv.Itoa(j) + "\"\n")
+		}
+		files["m"+strconv.Itoa(i)+".ts"] = b.String()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := New(nil, nil).Analyze(ctx, files, spec); err != nil {
+		t.Fatal(err)
 	}
 }
