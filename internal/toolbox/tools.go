@@ -249,8 +249,8 @@ func skillTools(d Deps) []Tool {
 				if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
 					return Result{}, err
 				}
-				req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: d.displayFor(ctx, in.Device, in.Display)}
-				if req.Work, err = d.runWork(ctx, c, in.Work, req.Device, req.Display); err != nil {
+				req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device}
+				if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Device, in.Display); err != nil {
 					return Result{}, err
 				}
 				r, err := d.Runs.Submit(ctx, req)
@@ -360,34 +360,44 @@ func (d Deps) displayFor(ctx context.Context, device string, n *int) int {
 	return 0
 }
 
-// runWork is the work a skills_call run goes inside: the one named by id, else the
-// chat's or run's work in ctx when it holds display on device, else (MCP clients) the
-// caller's work that holds it, so the caller's own lease never blocks its run.
-func (d Deps) runWork(ctx context.Context, c Caller, id, device string, display int) (*work.Work, error) {
+// runWork is the work a skills_call run goes inside and its display: the one named by
+// id, else the chat's or run's work in ctx when it holds the display on device, else (MCP
+// clients) the caller's work that holds it, so the caller's own lease never blocks its
+// run. Without display the run takes the display that work holds.
+func (d Deps) runWork(ctx context.Context, c Caller, id, device string, display *int) (*work.Work, int, error) {
 	if d.Works == nil {
-		return nil, nil
+		return nil, d.displayFor(ctx, device, display), nil
 	}
 	if id != "" {
 		w, err := d.Works.Get(id, c.key())
-		if err == nil {
-			d.Works.Touch(w)
+		if err != nil {
+			return nil, 0, err
 		}
-		return w, err
+		n, holds := d.Works.DisplayOf(w, device)
+		switch {
+		case !holds:
+			n = d.displayFor(ctx, device, display)
+		case display != nil && *display != n:
+			return nil, 0, fmt.Errorf("%w: work %s holds display %d of %s, not display %d", agenttools.ErrInvalid, w.ID, n, device, *display)
+		}
+		d.Works.Touch(w)
+		return w, n, nil
 	}
+	n := d.displayFor(ctx, device, display)
 	if device == "" {
-		return nil, nil
+		return nil, n, nil
 	}
 	if w, ok := work.From(ctx); ok {
-		if n, ok := d.Works.DisplayOf(w, device); ok && n == display {
-			return w, nil
+		if x, ok := d.Works.DisplayOf(w, device); ok && x == n {
+			return w, n, nil
 		}
-		return nil, nil
+		return nil, n, nil
 	}
-	if w, ok := d.Works.Holding(c.key(), device, display); ok {
+	if w, x, ok := d.Works.Holding(c.key(), device, display); ok {
 		d.Works.Touch(w)
-		return w, nil
+		return w, x, nil
 	}
-	return nil, nil
+	return nil, n, nil
 }
 
 func deviceTools(d Deps) []Tool {

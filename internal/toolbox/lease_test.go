@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -162,15 +163,19 @@ func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
 type runLeases struct{ w *work.Service }
 
 func (l runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
-	wk, release := req.Work, func() {}
-	if wk == nil {
+	wk, acquire := req.Work, l.w.Extend
+	release, ok := func() {}, false
+	if wk != nil {
+		release, ok = l.w.Borrow(wk)
+	}
+	if !ok {
 		var err error
 		if wk, err = l.w.Begin(work.KindRun, "run", label, 0); err != nil {
 			return nil, "", nil, err
 		}
-		release = func() { l.w.End(wk) }
+		acquire, release = l.w.Acquire, func() { l.w.End(wk) }
 	}
-	if err := l.w.Acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display}}}, 50*time.Millisecond); err != nil {
+	if err := acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display}}}, 50*time.Millisecond); err != nil {
 		release()
 		if q, ok := errors.AsType[*work.Queued](err); ok {
 			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
@@ -188,18 +193,22 @@ func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
 		name   string
 		caller toolbox.Caller
 		chat   bool
+		on     int
 		args   string
 		status string
 		inside bool
 		err    error
 		says   []string
 	}{
-		{"mcp lease without work", a, false, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
-		{"mcp lease named as work", a, false, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
-		{"chat work holding the display", ag, true, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
-		{"another display", a, false, `"device":"pixel-1","display":1`, runs.StatusDone, false, nil, nil},
-		{"another caller queues", b, false, `"device":"pixel-1"`, runs.StatusTimedOut, false, nil, []string{"$W", "lease_release"}},
-		{"another caller's work", b, false, `"device":"pixel-1","work":"$W"`, "", false, work.ErrNotFound, nil},
+		{"mcp lease without work", a, false, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"mcp lease named as work", a, false, 0, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"chat work holding the display", ag, true, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"another display", a, false, 0, `"device":"pixel-1","display":1`, runs.StatusDone, false, nil, nil},
+		{"mcp lease on display 1 without display", a, false, 1, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"named work on display 1 without display", a, false, 1, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"named work on another display", a, false, 0, `"device":"pixel-1","display":1,"work":"$W"`, "", false, agenttools.ErrInvalid, nil},
+		{"another caller queues", b, false, 0, `"device":"pixel-1"`, runs.StatusTimedOut, false, nil, []string{"$W", "lease_release"}},
+		{"another caller's work", b, false, 0, `"device":"pixel-1","work":"$W"`, "", false, work.ErrNotFound, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -240,7 +249,7 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 					t.Fatal(err)
 				}
 			} else {
-				got, err := call(t, box, a, "lease_request", `{"device":"pixel-1","waitMs":1000}`)
+				got, err := call(t, box, a, "lease_request", fmt.Sprintf(`{"device":"pixel-1","display":%d,"waitMs":1000}`, tc.on))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -263,6 +272,9 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 			_ = json.Unmarshal([]byte(res.Text), &out)
 			if out.Status != tc.status || (out.Work == held.ID) != tc.inside || held.Ended() {
 				t.Fatalf("%s: %+v", res.Text, held.ID)
+			}
+			if n, ok := ws.DisplayOf(held, "pixel-1"); tc.inside && (!ok || n != tc.on) {
+				t.Fatalf("the run moved the caller's lease to display %d (held %v)", n, ok)
 			}
 			for _, s := range tc.says {
 				if s = strings.ReplaceAll(s, "$W", held.ID); !strings.Contains(out.Error, s) {
