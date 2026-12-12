@@ -44,7 +44,7 @@ type PrefsPatch struct {
 	Camera               *string     `json:"camera,omitempty" enum:"back,front,both"`
 	CameraMode           *string     `json:"cameraMode,omitempty" enum:"test-card,none,file,live"`
 	ForwardNotifications *bool       `json:"forwardNotifications,omitempty"`
-	GrantPermissions     *string     `json:"grantPermissions,omitempty" enum:"default,all,off"`
+	GrantPermissions     *string     `json:"grantPermissions,omitempty" enum:"default,all,off" doc:"Owner only: API tokens can't change it"`
 }
 
 type Storage struct {
@@ -88,6 +88,11 @@ func (h *Handler) registerInspector(s *api.Server) {
 		},
 		) (*struct{ Body Prefs }, error) {
 			b := in.Body
+			if b.GrantPermissions != nil {
+				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" && p.Kind != "server" {
+					return nil, huma.Error403Forbidden("only the owner can change whether apps get their permissions")
+				}
+			}
 			if b.ForwardNotifications != nil && h.fwd == nil {
 				return nil, huma.Error501NotImplemented("notification forwarding is not wired")
 			}

@@ -9,6 +9,148 @@ import (
 	"context"
 )
 
+const appAccessChoiceDelete = `-- name: AppAccessChoiceDelete :exec
+DELETE FROM app_access_choices WHERE device_id = ? AND package = ? AND name = ?
+`
+
+type AppAccessChoiceDeleteParams struct {
+	DeviceID string
+	Package  string
+	Name     string
+}
+
+func (q *Queries) AppAccessChoiceDelete(ctx context.Context, arg AppAccessChoiceDeleteParams) error {
+	_, err := q.db.ExecContext(ctx, appAccessChoiceDelete, arg.DeviceID, arg.Package, arg.Name)
+	return err
+}
+
+const appAccessChoiceSet = `-- name: AppAccessChoiceSet :exec
+INSERT INTO app_access_choices (device_id, package, name, value, at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (device_id, package, name) DO UPDATE SET value = excluded.value, at = excluded.at
+`
+
+type AppAccessChoiceSetParams struct {
+	DeviceID string
+	Package  string
+	Name     string
+	Value    string
+	At       int64
+}
+
+func (q *Queries) AppAccessChoiceSet(ctx context.Context, arg AppAccessChoiceSetParams) error {
+	_, err := q.db.ExecContext(ctx, appAccessChoiceSet,
+		arg.DeviceID,
+		arg.Package,
+		arg.Name,
+		arg.Value,
+		arg.At,
+	)
+	return err
+}
+
+const appAccessChoices = `-- name: AppAccessChoices :many
+SELECT package, name, value FROM app_access_choices WHERE device_id = ? ORDER BY package, name LIMIT 20000
+`
+
+type AppAccessChoicesRow struct {
+	Package string
+	Name    string
+	Value   string
+}
+
+func (q *Queries) AppAccessChoices(ctx context.Context, deviceID string) ([]AppAccessChoicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, appAccessChoices, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppAccessChoicesRow{}
+	for rows.Next() {
+		var i AppAccessChoicesRow
+		if err := rows.Scan(&i.Package, &i.Name, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const appAccessChoicesOf = `-- name: AppAccessChoicesOf :many
+SELECT name, value FROM app_access_choices WHERE device_id = ? AND package = ? ORDER BY name
+`
+
+type AppAccessChoicesOfParams struct {
+	DeviceID string
+	Package  string
+}
+
+type AppAccessChoicesOfRow struct {
+	Name  string
+	Value string
+}
+
+func (q *Queries) AppAccessChoicesOf(ctx context.Context, arg AppAccessChoicesOfParams) ([]AppAccessChoicesOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, appAccessChoicesOf, arg.DeviceID, arg.Package)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppAccessChoicesOfRow{}
+	for rows.Next() {
+		var i AppAccessChoicesOfRow
+		if err := rows.Scan(&i.Name, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const appPermissionChoice = `-- name: AppPermissionChoice :many
+SELECT level FROM app_permission_choices WHERE device_id = ? AND package = ? AND grp = ?
+`
+
+type AppPermissionChoiceParams struct {
+	DeviceID string
+	Package  string
+	Grp      string
+}
+
+func (q *Queries) AppPermissionChoice(ctx context.Context, arg AppPermissionChoiceParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, appPermissionChoice, arg.DeviceID, arg.Package, arg.Grp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var level string
+		if err := rows.Scan(&level); err != nil {
+			return nil, err
+		}
+		items = append(items, level)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const appPermissionChoiceDelete = `-- name: AppPermissionChoiceDelete :exec
 DELETE FROM app_permission_choices WHERE device_id = ? AND package = ? AND grp = ?
 `

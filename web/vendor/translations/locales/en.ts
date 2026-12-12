@@ -399,6 +399,7 @@ const messages: Messages = {
   "apps.permissions.origin.app": "Changed on the device",
   "apps.permissions.origin.owner": "Changed by you",
   "apps.permissions.origin.popcan": "Granted by Popcan",
+  "apps.permissions.refused": "Android refused it",
   "apps.permissions.reset": "Back to Popcan's default",
   "apps.permissions.resetLabel": "Return {permission} to Popcan's default",
   "apps.permissions.rowLabel": "{permission}: {level}",

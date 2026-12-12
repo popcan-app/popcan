@@ -22,10 +22,23 @@ type PermissionPolicy struct {
 	Special []string                     `json:"special"`
 	Exclude []string                     `json:"exclude"`
 	Apps    map[string]map[string]string `json:"apps"`
+	Access  map[string]AccessChoice      `json:"access"`
+}
+
+type AccessChoice struct {
+	ExactAlarm  *bool  `json:"exactAlarm,omitempty"`
+	Hibernation *bool  `json:"hibernation,omitempty"`
+	FullScreen  *bool  `json:"fullScreen,omitempty"`
+	AllFiles    *bool  `json:"allFiles,omitempty"`
+	Battery     string `json:"battery,omitempty"`
+}
+
+func (a AccessChoice) Empty() bool {
+	return a.ExactAlarm == nil && a.Hibernation == nil && a.FullScreen == nil && a.AllFiles == nil && a.Battery == ""
 }
 
 func (p PermissionPolicy) Valid() bool {
-	if len(p.Version) > maxPolicyVersion || p.Mode != PolicyAll && p.Mode != PolicyOff || len(p.Apps) > maxPolicyApps {
+	if len(p.Version) > maxPolicyVersion || p.Mode != PolicyAll && p.Mode != PolicyOff || len(p.Apps) > maxPolicyApps || len(p.Access) > maxPolicyApps {
 		return false
 	}
 	for _, x := range p.Special {
@@ -46,6 +59,11 @@ func (p PermissionPolicy) Valid() bool {
 			if !slices.Contains(PermissionGroups, g) || !slices.Contains(PermissionLevels, lv) {
 				return false
 			}
+		}
+	}
+	for pkg, a := range p.Access {
+		if !ValidPackage(pkg) || a.Battery != "" && !slices.Contains(BatteryModes, a.Battery) {
+			return false
 		}
 	}
 	return true
@@ -76,6 +94,9 @@ func (c *Client) SetPermissionPolicy(ctx context.Context, p PermissionPolicy) (s
 	}
 	if p.Apps == nil {
 		p.Apps = map[string]map[string]string{}
+	}
+	if p.Access == nil {
+		p.Access = map[string]AccessChoice{}
 	}
 	var out struct {
 		Version string `json:"version"`

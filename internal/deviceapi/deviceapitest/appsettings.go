@@ -1,6 +1,7 @@
 package deviceapitest
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -176,6 +177,9 @@ func (s *Server) appSettings() {
 				}
 			}
 		}
+		if slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
+			s.chooseAccess(p.Package, deviceapi.AccessChoice{ExactAlarm: p.ExactAlarm, Hibernation: p.Hibernation, FullScreen: p.FullScreen, AllFiles: p.AllFiles, Battery: p.Battery})
+		}
 		if s.st.Access == nil {
 			s.st.Access = map[string]deviceapi.AppAccess{}
 		}
@@ -188,10 +192,7 @@ func (s *Server) appSettings() {
 		if !slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
 			return nil, &deviceapi.Error{Code: "unknown_method"}
 		}
-		if s.st.Policy == nil {
-			return deviceapi.PermissionPolicy{Mode: deviceapi.PolicyAll, Special: slices.Clone(deviceapi.PermissionSpecials), Exclude: []string{}, Apps: map[string]map[string]string{}}, nil
-		}
-		return *s.st.Policy, nil
+		return s.policy(), nil
 	}
 	s.handlers["permissions.policy.set"] = func(c *Call) (any, error) {
 		var p deviceapi.PermissionPolicy
@@ -207,4 +208,35 @@ func (s *Server) appSettings() {
 		s.st.PolicySets++
 		return p, nil
 	}
+}
+
+func (s *Server) policy() deviceapi.PermissionPolicy {
+	if s.st.Policy == nil {
+		return deviceapi.PermissionPolicy{Mode: "none", Special: slices.Clone(deviceapi.PermissionSpecials), Exclude: []string{}, Apps: map[string]map[string]string{}, Access: map[string]deviceapi.AccessChoice{}}
+	}
+	return *s.st.Policy
+}
+
+func (s *Server) chooseAccess(pkg string, c deviceapi.AccessChoice) {
+	if c.Empty() {
+		return
+	}
+	p := s.policy()
+	access := maps.Clone(p.Access)
+	if access == nil {
+		access = map[string]deviceapi.AccessChoice{}
+	}
+	a := access[pkg]
+	for _, x := range []struct{ dst, v **bool }{{&a.ExactAlarm, &c.ExactAlarm}, {&a.Hibernation, &c.Hibernation}, {&a.FullScreen, &c.FullScreen}, {&a.AllFiles, &c.AllFiles}} {
+		if *x.v != nil {
+			v := **x.v
+			*x.dst = &v
+		}
+	}
+	if c.Battery != "" {
+		a.Battery = c.Battery
+	}
+	access[pkg] = a
+	p.Access = access
+	s.st.Policy = &p
 }

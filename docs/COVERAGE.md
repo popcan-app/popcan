@@ -96,6 +96,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
 | panel: Apps of devices of joined servers (not in the design) | /apps | servers-devices, devices-packages-list | done |
 | panel: Agents and runs that hold the app or wait for it (not in the design) | /apps/:package | works-list | done |
+| panel: Who granted each permission (Popcan, you, the device) and a tag when Android refused it (not in the design, DECISIONS 112) | /apps/:package | devices-apps-permissions | done |
+| panel: Back to Popcan's default for a permission the owner chose (not in the design) | /apps/:package | devices-apps-permissions-set | done |
+| panel: Alarms and reminders, Pause when unused, Full-screen notifications, Access all files (not in the design) | /apps/:package | devices-apps-access, devices-apps-access-set | done |
 
 ## Pages/Backups
 
@@ -222,6 +225,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices/:id | devices-browser-open, devices-browser-close | done |
 | panel: Devices of joined servers: power, snapshots, image updates, camera, apps, packages, delete (not in the design) | /devices/:id | servers-devices, devices-snapshots-list, devices-image-update, devices-camera-set, devices-packages-uninstall, devices-delete | done |
 | panel: New device on a joined server (not in the design) | /devices | servers-devices, servers-devices-create | done |
+| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
 
 ## Pages/Files
 
@@ -526,6 +530,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab | link-id-merge | done |
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
+| panel: Apps on devices: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
 
 ## Pages/Numbers
 

@@ -156,10 +156,19 @@ export function PermissionsGroup({ entry }: { entry: Entry }) {
             key={e.group}
             label={label}
             description={
-              e.origin ? (
-                <Tag size="sm" tone={e.origin === "popcan" ? "primary" : "neutral"}>
-                  {t(`apps.permissions.origin.${e.origin}`)}
-                </Tag>
+              e.origin || e.refused ? (
+                <>
+                  {e.origin ? (
+                    <Tag size="sm" tone={e.origin === "popcan" ? "primary" : "neutral"}>
+                      {t(`apps.permissions.origin.${e.origin}`)}
+                    </Tag>
+                  ) : null}
+                  {e.refused ? (
+                    <Tag size="sm" tone="warn">
+                      {t("apps.permissions.refused")}
+                    </Tag>
+                  ) : null}
+                </>
               ) : undefined
             }
           >

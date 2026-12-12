@@ -414,6 +414,7 @@ export type MessageKey =
   | "apps.permissions.origin.app"
   | "apps.permissions.origin.owner"
   | "apps.permissions.origin.popcan"
+  | "apps.permissions.refused"
   | "apps.permissions.reset"
   | "apps.permissions.resetLabel"
   | "apps.permissions.rowLabel"

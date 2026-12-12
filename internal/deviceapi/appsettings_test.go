@@ -147,8 +147,12 @@ func TestPermissionPolicyAgainstFake(t *testing.T) {
 	if v, err := c.PermissionPolicyVersion(ctx); err != nil || v != "" {
 		t.Fatal(v, err)
 	}
-	p := deviceapi.PermissionPolicy{Version: "v1", Mode: deviceapi.PolicyAll, Special: []string{"battery"}, Apps: map[string]map[string]string{"com.example.notes": {"camera": "deny"}}}
-	if v, err := c.SetPermissionPolicy(ctx, p); err != nil || v != "v1" || srv.State().Policy.Apps["com.example.notes"]["camera"] != "deny" {
+	no := false
+	p := deviceapi.PermissionPolicy{
+		Version: "v1", Mode: deviceapi.PolicyAll, Special: []string{"battery"}, Apps: map[string]map[string]string{"com.example.notes": {"camera": "deny"}},
+		Access: map[string]deviceapi.AccessChoice{"com.example.notes": {ExactAlarm: &no, Battery: "restricted"}},
+	}
+	if v, err := c.SetPermissionPolicy(ctx, p); err != nil || v != "v1" || srv.State().Policy.Apps["com.example.notes"]["camera"] != "deny" || srv.State().Policy.Access["com.example.notes"].Battery != "restricted" {
 		t.Fatal(v, err)
 	}
 	if v, err := c.PermissionPolicyVersion(ctx); err != nil || v != "v1" {
@@ -164,6 +168,9 @@ func TestPermissionPolicyAgainstFake(t *testing.T) {
 		{Version: "v", Mode: "all", Exclude: []string{"body"}},
 		{Version: "v", Mode: "all", Apps: map[string]map[string]string{"../x": {"camera": "deny"}}},
 		{Version: "v", Mode: "all", Apps: map[string]map[string]string{"com.example.a": {"camera": "default"}}},
+		{Version: "v", Mode: "all", Access: map[string]deviceapi.AccessChoice{"com.example.a": {Battery: "always"}}},
+		{Version: "v", Mode: "all", Access: map[string]deviceapi.AccessChoice{"../x": {}}},
+		{Version: "v", Mode: "none"},
 	} {
 		if _, err := c.SetPermissionPolicy(ctx, bad); !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Fatal(bad.Mode, err)
@@ -172,10 +179,13 @@ func TestPermissionPolicyAgainstFake(t *testing.T) {
 }
 
 func TestCleanPermissionsOrigin(t *testing.T) {
-	for _, tc := range []struct{ in, want string }{{"popcan", "popcan"}, {"owner", "owner"}, {"app", "app"}, {"root", ""}, {"", ""}} {
-		p := deviceapi.AppPermissions{Package: "com.example.a", Permissions: []deviceapi.PermissionLevel{{Group: "sensors", Level: "allow", Levels: []string{"allow", "deny"}, Origin: tc.in}}}
+	for _, tc := range []struct {
+		in, want string
+		refused  bool
+	}{{"popcan", "popcan", false}, {"owner", "owner", true}, {"app", "app", false}, {"root", "", true}, {"", "", false}} {
+		p := deviceapi.AppPermissions{Package: "com.example.a", Permissions: []deviceapi.PermissionLevel{{Group: "sensors", Level: "allow", Levels: []string{"allow", "deny"}, Origin: tc.in, Refused: tc.refused}}}
 		out, err := deviceapi.CleanPermissions(p, "com.example.a")
-		if err != nil || len(out.Permissions) != 1 || out.Permissions[0].Origin != tc.want {
+		if err != nil || len(out.Permissions) != 1 || out.Permissions[0].Origin != tc.want || out.Permissions[0].Refused != tc.refused {
 			t.Fatal(tc, out, err)
 		}
 	}

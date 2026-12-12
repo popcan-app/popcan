@@ -22,11 +22,12 @@ var (
 )
 
 type PermissionLevel struct {
-	Group  string   `json:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
-	Level  string   `json:"level" enum:"allow,use,ask,deny"`
-	Levels []string `json:"levels"`
-	Fixed  bool     `json:"fixed,omitempty"`
-	Origin string   `json:"origin,omitempty" enum:"popcan,owner,app" doc:"Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy"`
+	Group   string   `json:"group" enum:"contacts,phone,sms,calendar,camera,mic,location,files,notifications,nearby,activity,sensors"`
+	Level   string   `json:"level" enum:"allow,use,ask,deny"`
+	Levels  []string `json:"levels"`
+	Fixed   bool     `json:"fixed,omitempty"`
+	Origin  string   `json:"origin,omitempty" enum:"popcan,owner,app" doc:"Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy"`
+	Refused bool     `json:"refused,omitempty" doc:"Android refused a grant of the permission policy, or the owner's level couldn't be applied, for the installed version of the app"`
 }
 
 type AppPermissions struct {
@@ -94,7 +95,7 @@ func CleanPermissions(p AppPermissions, pkg string) (AppPermissions, error) {
 		if slices.Contains(Origins, e.Origin) {
 			origin = e.Origin
 		}
-		out.Permissions = append(out.Permissions, PermissionLevel{Group: e.Group, Level: e.Level, Levels: levels, Fixed: e.Fixed, Origin: origin})
+		out.Permissions = append(out.Permissions, PermissionLevel{Group: e.Group, Level: e.Level, Levels: levels, Fixed: e.Fixed, Origin: origin, Refused: e.Refused})
 	}
 	for _, g := range PermissionGroups {
 		if !seen[g] && slices.Contains(p.NotRequested, g) {

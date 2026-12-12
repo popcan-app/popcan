@@ -4239,6 +4239,10 @@
               "app"
             ],
             "type": "string"
+          },
+          "refused": {
+            "description": "Android refused a grant of the permission policy, or the owner's level couldn't be applied, for the installed version of the app",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4336,6 +4340,7 @@
             "type": "boolean"
           },
           "grantPermissions": {
+            "description": "Owner only: API tokens can't change it",
             "enum": [
               "default",
               "all",

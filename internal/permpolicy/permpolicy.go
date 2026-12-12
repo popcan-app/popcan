@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ const (
 	KeyGrantExclude = "apps.grantExclude"
 	DefaultEvery    = 30 * time.Second
 	callWait        = 30 * time.Second
-	maxChoices      = 20000
+	maxApps         = 2000
 )
 
 type Fleet interface {
@@ -38,7 +39,12 @@ type Settings interface {
 type Store interface {
 	AppPermissionChoiceSet(ctx context.Context, arg db.AppPermissionChoiceSetParams) error
 	AppPermissionChoiceDelete(ctx context.Context, arg db.AppPermissionChoiceDeleteParams) error
+	AppPermissionChoice(ctx context.Context, arg db.AppPermissionChoiceParams) ([]string, error)
 	AppPermissionChoices(ctx context.Context, deviceID string) ([]db.AppPermissionChoicesRow, error)
+	AppAccessChoiceSet(ctx context.Context, arg db.AppAccessChoiceSetParams) error
+	AppAccessChoiceDelete(ctx context.Context, arg db.AppAccessChoiceDeleteParams) error
+	AppAccessChoicesOf(ctx context.Context, arg db.AppAccessChoicesOfParams) ([]db.AppAccessChoicesOfRow, error)
+	AppAccessChoices(ctx context.Context, deviceID string) ([]db.AppAccessChoicesRow, error)
 }
 
 type Options struct {
@@ -52,12 +58,9 @@ type Options struct {
 type Applier struct {
 	o Options
 
-	mu        sync.Mutex
-	pushed    map[string]string
-	connected map[string]bool
-	kicked    map[string]bool
-	all       bool
-	signal    chan struct{}
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	signal chan struct{}
 }
 
 func New(o Options) *Applier {
@@ -67,7 +70,19 @@ func New(o Options) *Applier {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Applier{o: o, pushed: map[string]string{}, connected: map[string]bool{}, kicked: map[string]bool{}, signal: make(chan struct{}, 1)}
+	return &Applier{o: o, locks: map[string]*sync.Mutex{}, signal: make(chan struct{}, 1)}
+}
+
+func (a *Applier) lock(device string) func() {
+	a.mu.Lock()
+	m := a.locks[device]
+	if m == nil {
+		m = &sync.Mutex{}
+		a.locks[device] = m
+	}
+	a.mu.Unlock()
+	m.Lock()
+	return m.Unlock
 }
 
 type Server struct {
@@ -88,12 +103,27 @@ func List(v string, allowed []string) []string {
 	return out
 }
 
-func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow) deviceapi.PermissionPolicy {
+const (
+	accessExactAlarm  = "exactAlarm"
+	accessHibernation = "hibernation"
+	accessFullScreen  = "fullScreen"
+	accessAllFiles    = "allFiles"
+	accessBattery     = "battery"
+)
+
+func accessFields(c *deviceapi.AccessChoice) map[string]**bool {
+	return map[string]**bool{accessExactAlarm: &c.ExactAlarm, accessHibernation: &c.Hibernation, accessFullScreen: &c.FullScreen, accessAllFiles: &c.AllFiles}
+}
+
+func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow, access []db.AppAccessChoicesRow) deviceapi.PermissionPolicy {
 	mode := deviceapi.PolicyOff
 	if grants == "all" || grants != "off" && s.GrantAll {
 		mode = deviceapi.PolicyAll
 	}
-	p := deviceapi.PermissionPolicy{Mode: mode, Special: slices.Clone(s.Special), Exclude: slices.Clone(s.Exclude), Apps: map[string]map[string]string{}}
+	p := deviceapi.PermissionPolicy{
+		Mode: mode, Special: slices.Clone(s.Special), Exclude: slices.Clone(s.Exclude),
+		Apps: map[string]map[string]string{}, Access: map[string]deviceapi.AccessChoice{},
+	}
 	if p.Special == nil {
 		p.Special = []string{}
 	}
@@ -105,12 +135,30 @@ func Desired(s Server, grants string, choices []db.AppPermissionChoicesRow) devi
 			continue
 		}
 		if p.Apps[c.Package] == nil {
-			if len(p.Apps) >= 2000 {
+			if len(p.Apps) >= maxApps {
 				continue
 			}
 			p.Apps[c.Package] = map[string]string{}
 		}
 		p.Apps[c.Package][c.Grp] = c.Level
+	}
+	for _, c := range access {
+		if !deviceapi.ValidPackage(c.Package) {
+			continue
+		}
+		cur, ok := p.Access[c.Package]
+		if !ok && len(p.Access) >= maxApps {
+			continue
+		}
+		if f, ok := accessFields(&cur)[c.Name]; ok && (c.Value == "true" || c.Value == "false") {
+			v := c.Value == "true"
+			*f = &v
+		} else if c.Name == accessBattery && slices.Contains(deviceapi.BatteryModes, c.Value) {
+			cur.Battery = c.Value
+		} else {
+			continue
+		}
+		p.Access[c.Package] = cur
 	}
 	b, _ := json.Marshal(p)
 	sum := sha256.Sum256(b)
@@ -135,36 +183,117 @@ func (a *Applier) Policy(ctx context.Context, device string) (deviceapi.Permissi
 	if err != nil {
 		return deviceapi.PermissionPolicy{}, err
 	}
-	return Desired(a.server(ctx), prefs.Grants, choices), nil
+	access, err := a.o.Store.AppAccessChoices(ctx, device)
+	if err != nil {
+		return deviceapi.PermissionPolicy{}, err
+	}
+	return Desired(a.server(ctx), prefs.Grants, choices, access), nil
 }
 
-func (a *Applier) Choose(ctx context.Context, device, pkg, group, level string) error {
-	if !deviceapi.ValidPackage(pkg) || !slices.Contains(deviceapi.PermissionGroups, group) {
+func (a *Applier) Choose(ctx context.Context, device, pkg, group, level string, call func() error) error {
+	if !deviceapi.ValidPackage(pkg) || !slices.Contains(deviceapi.PermissionGroups, group) || level != deviceapi.PermissionDefault && !slices.Contains(deviceapi.PermissionLevels, level) {
 		return deviceapi.ErrInvalid
 	}
-	var err error
-	switch {
-	case level == deviceapi.PermissionDefault:
-		err = a.o.Store.AppPermissionChoiceDelete(ctx, db.AppPermissionChoiceDeleteParams{DeviceID: device, Package: pkg, Grp: group})
-	case slices.Contains(deviceapi.PermissionLevels, level):
-		err = a.o.Store.AppPermissionChoiceSet(ctx, db.AppPermissionChoiceSetParams{DeviceID: device, Package: pkg, Grp: group, Level: level, At: a.o.Now().Unix()})
-	default:
-		return deviceapi.ErrInvalid
+	defer a.lock(device)()
+	prev, err := a.o.Store.AppPermissionChoice(ctx, db.AppPermissionChoiceParams{DeviceID: device, Package: pkg, Grp: group})
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		a.Kick(device)
+	if err := a.choose(ctx, device, pkg, group, level); err != nil {
+		return err
 	}
-	return err
+	defer a.Kick(device)
+	if call == nil {
+		return nil
+	}
+	if err := call(); err != nil {
+		back := deviceapi.PermissionDefault
+		if len(prev) > 0 {
+			back = prev[0]
+		}
+		if rerr := a.choose(context.WithoutCancel(ctx), device, pkg, group, back); rerr != nil {
+			a.o.Log.Warn("permission choice not restored", "device", device, "err", rerr)
+		}
+		return err
+	}
+	return nil
 }
 
-func (a *Applier) Kick(device string) {
-	a.mu.Lock()
-	if device == "" {
-		a.all = true
-	} else {
-		a.kicked[device] = true
+func (a *Applier) choose(ctx context.Context, device, pkg, group, level string) error {
+	if level == deviceapi.PermissionDefault {
+		return a.o.Store.AppPermissionChoiceDelete(ctx, db.AppPermissionChoiceDeleteParams{DeviceID: device, Package: pkg, Grp: group})
 	}
-	a.mu.Unlock()
+	return a.o.Store.AppPermissionChoiceSet(ctx, db.AppPermissionChoiceSetParams{DeviceID: device, Package: pkg, Grp: group, Level: level, At: a.o.Now().Unix()})
+}
+
+func (a *Applier) ChooseAccess(ctx context.Context, device, pkg string, set deviceapi.AppAccessSet, call func() error) error {
+	chosen := map[string]string{}
+	c := deviceapi.AccessChoice{ExactAlarm: set.ExactAlarm, Hibernation: set.Hibernation, FullScreen: set.FullScreen, AllFiles: set.AllFiles}
+	for name, v := range accessFields(&c) {
+		if *v != nil {
+			chosen[name] = strconv.FormatBool(**v)
+		}
+	}
+	if set.Battery != "" {
+		if !slices.Contains(deviceapi.BatteryModes, set.Battery) {
+			return deviceapi.ErrInvalid
+		}
+		chosen[accessBattery] = set.Battery
+	}
+	if len(chosen) == 0 {
+		if call == nil {
+			return nil
+		}
+		return call()
+	}
+	if !deviceapi.ValidPackage(pkg) {
+		return deviceapi.ErrInvalid
+	}
+	defer a.lock(device)()
+	rows, err := a.o.Store.AppAccessChoicesOf(ctx, db.AppAccessChoicesOfParams{DeviceID: device, Package: pkg})
+	if err != nil {
+		return err
+	}
+	prev := map[string]string{}
+	for _, r := range rows {
+		prev[r.Name] = r.Value
+	}
+	if err := a.access(ctx, device, pkg, chosen, nil); err != nil {
+		return err
+	}
+	defer a.Kick(device)
+	if call == nil {
+		return nil
+	}
+	if err := call(); err != nil {
+		if rerr := a.access(context.WithoutCancel(ctx), device, pkg, chosen, prev); rerr != nil {
+			a.o.Log.Warn("access choice not restored", "device", device, "err", rerr)
+		}
+		return err
+	}
+	return nil
+}
+
+func (a *Applier) access(ctx context.Context, device, pkg string, chosen, prev map[string]string) error {
+	for name, v := range chosen {
+		if prev != nil {
+			old, ok := prev[name]
+			if !ok {
+				if err := a.o.Store.AppAccessChoiceDelete(ctx, db.AppAccessChoiceDeleteParams{DeviceID: device, Package: pkg, Name: name}); err != nil {
+					return err
+				}
+				continue
+			}
+			v = old
+		}
+		if err := a.o.Store.AppAccessChoiceSet(ctx, db.AppAccessChoiceSetParams{DeviceID: device, Package: pkg, Name: name, Value: v, At: a.o.Now().Unix()}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *Applier) Kick(string) {
 	select {
 	case a.signal <- struct{}{}:
 	default:
@@ -178,18 +307,18 @@ func (a *Applier) Setting(key, _ string) {
 }
 
 func (a *Applier) Apply(ctx context.Context, device string) (bool, error) {
+	defer a.lock(device)()
 	p, err := a.Policy(ctx, device)
 	if err != nil {
 		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
-	supported, changed := false, false
+	changed := false
 	err = a.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeaturePermissionPolicy) {
 			return nil
 		}
-		supported = true
 		v, err := c.PermissionPolicyVersion(ctx)
 		if err != nil || v == p.Version {
 			return err
@@ -198,15 +327,7 @@ func (a *Applier) Apply(ctx context.Context, device string) (bool, error) {
 		_, err = c.SetPermissionPolicy(ctx, p)
 		return err
 	})
-	if err != nil {
-		return changed, err
-	}
-	if supported {
-		a.mu.Lock()
-		a.pushed[device] = p.Version
-		a.mu.Unlock()
-	}
-	return changed, nil
+	return changed, err
 }
 
 func (a *Applier) Run(ctx context.Context, every time.Duration) {
@@ -221,20 +342,9 @@ func (a *Applier) Run(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			a.Scan(ctx)
 		case <-a.signal:
-			a.mu.Lock()
-			for id := range a.kicked {
-				delete(a.pushed, id)
-			}
-			if a.all {
-				clear(a.pushed)
-			}
-			a.all = false
-			clear(a.kicked)
-			a.mu.Unlock()
-			a.Scan(ctx)
 		}
+		a.Scan(ctx)
 	}
 }
 
@@ -243,24 +353,9 @@ func (a *Applier) Scan(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	seen := map[string]bool{}
 	for _, d := range list {
 		if !d.Connected || !slices.Contains(d.Features, deviceapi.FeaturePermissionPolicy) {
 			continue
-		}
-		seen[d.ID] = true
-		a.mu.Lock()
-		if !a.connected[d.ID] {
-			delete(a.pushed, d.ID)
-		}
-		a.connected[d.ID] = true
-		pushed, ok := a.pushed[d.ID]
-		a.mu.Unlock()
-		if ok {
-			p, err := a.Policy(ctx, d.ID)
-			if err != nil || p.Version == pushed {
-				continue
-			}
 		}
 		if changed, err := a.Apply(ctx, d.ID); err != nil {
 			a.o.Log.Warn("permission policy", "device", d.ID, "err", err)
@@ -268,12 +363,4 @@ func (a *Applier) Scan(ctx context.Context) {
 			a.o.Log.Info("permission policy pushed", "device", d.ID)
 		}
 	}
-	a.mu.Lock()
-	for id := range a.connected {
-		if !seen[id] {
-			delete(a.connected, id)
-			delete(a.pushed, id)
-		}
-	}
-	a.mu.Unlock()
 }

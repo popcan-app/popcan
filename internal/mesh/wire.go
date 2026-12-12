@@ -62,6 +62,7 @@ type route struct {
 	upgrade bool
 	slow    bool
 	answer  answer
+	owner   []string
 }
 
 func dev(method, path, scope, op string) route {
@@ -71,6 +72,8 @@ func dev(method, path, scope, op string) route {
 func (r route) upgrades() route { r.upgrade = true; return r }
 func (r route) slowly() route   { r.slow = true; return r }
 func (r route) device() route   { r.answer = answerDevice; return r }
+
+func (r route) ownerFields(f ...string) route { r.owner = f; return r }
 
 func data(method, path, scope, op string) route {
 	return route{base: appsDataPath, method: method, path: "/{package}" + path, scope: scope, op: op}
@@ -94,7 +97,7 @@ var routes = []route{
 	dev(post, "/restart", scopeWrite, "devices-restart").slowly(),
 	dev(post, "/image/update", scopeWrite, "devices-image-update").slowly(),
 	dev(get, "/prefs", scopeRead, "devices-prefs-get"),
-	dev(patch, "/prefs", scopeWrite, "devices-prefs-update"),
+	dev(patch, "/prefs", scopeWrite, "devices-prefs-update").ownerFields("grantPermissions"),
 	dev(get, "/slots", scopeRead, "slots-get"),
 	dev(post, "/slots/{display}/{action}", scopeWrite, "slots-action"),
 	dev(post, "/presence", scopeWrite, "slots-presence"),

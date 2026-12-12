@@ -71,6 +71,14 @@ type ApiToken struct {
 	ExpiresAt  sql.NullInt64
 }
 
+type AppAccessChoice struct {
+	DeviceID string
+	Package  string
+	Name     string
+	Value    string
+	At       int64
+}
+
 type AppExit struct {
 	Device    string
 	Package   string

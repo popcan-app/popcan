@@ -30,7 +30,8 @@ type Forwarding interface {
 }
 
 type Permissions interface {
-	Choose(ctx context.Context, device, pkg, group, level string) error
+	Choose(ctx context.Context, device, pkg, group, level string, call func() error) error
+	ChooseAccess(ctx context.Context, device, pkg string, set deviceapi.AppAccessSet, call func() error) error
 	Kick(device string)
 }
 

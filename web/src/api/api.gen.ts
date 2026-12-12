@@ -1092,6 +1092,8 @@ export type DevicePermissionLevel = {
   levels: string[]
   /** Who decided: Popcan's permission policy, the owner, or something on the device; absent when nobody granted the group or the image has no permission policy */
   origin?: "popcan" | "owner" | "app"
+  /** Android refused a grant of the permission policy, or the owner's level couldn't be applied, for the installed version of the app */
+  refused?: boolean
 }
 
 export type DevicePrefs = {
@@ -1110,6 +1112,7 @@ export type DevicePrefsPatch = {
   camera?: "back" | "front" | "both"
   cameraMode?: "test-card" | "none" | "file" | "live"
   forwardNotifications?: boolean
+  /** Owner only: API tokens can't change it */
   grantPermissions?: "default" | "all" | "off"
   idleMinutes?: number
   keyboardMode?: "device" | "passthrough"
