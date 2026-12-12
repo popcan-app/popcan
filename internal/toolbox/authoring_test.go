@@ -127,9 +127,9 @@ func TestAuthoringFlow(t *testing.T) {
 	weaker := strings.Replace(fixed, `n % 2 === 0`, `true`, 1)
 	body, _ = json.Marshal(map[string]any{"slug": "calc", "files": []map[string]string{{"path": "index.ts", "content": weaker}}})
 	callJSON(t, e, author, "skills_save", string(body))
-	review := callJSON(t, e, author, "skills_apply", `{"slug":"calc"}`)
-	if review["applied"] != false || review["review"] != true || !slices.Contains(review["reasons"].([]any), any(`assert "even" is removed or weaker`)) {
-		t.Fatal(review)
+	within := callJSON(t, e, author, "skills_apply", `{"slug":"calc"}`)
+	if within["applied"] != true || within["review"] != false {
+		t.Fatal("a draft within the agent's own rights applies (DECISIONS 95)", within)
 	}
 
 	other := toolbox.Caller{Kind: "token", ID: "tok_9", Can: scopes("skills.read", "skills.run", "skills.draft")}
