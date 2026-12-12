@@ -252,7 +252,7 @@ const messages: Messages = {
   "agentp.problem.key": "Connect a model or an external agent before the agent can run.",
   "agentp.problem.other": "The agent cannot reach its model provider.",
   "agentp.provider.anthropic": "Anthropic",
-  "agentp.risky.hint": "Controlling devices, fetching web pages and running code. Push works like Inbox until push channels exist. Block refuses these steps.",
+  "agentp.risky.hint": "Fetching web pages from the server, running code in the sandbox and device commands that change settings. Tapping, typing and opening apps need no approval once the agent may control devices. Push works like Inbox until push channels exist. Block refuses these steps.",
   "agentp.secretSet": "Saved. Type to replace it.",
   "agentp.setting.agent.consent": "Allow sending data to the provider",
   "agentp.setting.agent.dailyTokenBudget": "Tokens per day",

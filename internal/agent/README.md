@@ -28,7 +28,7 @@ A connection of kind `external` runs a published agent CLI in its own container 
 
 ## Rules and risky steps
 
-The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`, at most 4000 characters), then the picked device. `agent.askRisky` decides what happens when the model wants to control a device, fetch a web page, run code in the sandbox or run `terminal_run` while it may control devices: `inbox` and `push` post an approval to the Inbox and wait (push channels are not built, so both behave the same), `never` refuses. An approval that is denied, cannot be posted or is not answered within 10 minutes refuses the step; "always allow" covers that one tool. Only the owner's decision in the Inbox releases a step, never model output.
+The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`, at most 4000 characters), then the picked device. `agent.askRisky` decides what happens when the model wants to fetch a web page, run code in the sandbox or run `terminal_run` while it may control devices; tapping, typing, opening apps and leases need no approval once the owner gave `devices.control`: `inbox` and `push` post an approval to the Inbox and wait (push channels are not built, so both behave the same), `never` refuses. An approval that is denied, cannot be posted or is not answered within 10 minutes refuses the step; "always allow" covers that one tool. Only the owner's decision releases a step, never model output: in the Inbox or on the same card in the chat, whose view names the waiting item (`approval`).
 
 ## Anthropic
 

@@ -1781,6 +1781,10 @@
       "ChatView": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "description": "Inbox item of the step that waits for the owner's approval",
+            "type": "string"
+          },
           "chat": {
             "$ref": "#/components/schemas/Chat"
           },

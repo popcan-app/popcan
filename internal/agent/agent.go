@@ -133,6 +133,8 @@ type live struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	steps  []string
+	// approval is the Inbox item of the step that waits for the owner.
+	approval string
 }
 
 type Service struct {

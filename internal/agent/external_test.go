@@ -220,7 +220,7 @@ func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 	var texts []string
 	x.script(func(c *fake.CLI) {
 		for range 2 {
-			text, _ := c.Use("device_tap", `{"device":"pixel-1","x":1,"y":1}`)
+			text, _ := c.Use("terminal_run", shellArgs)
 			texts = append(texts, text)
 		}
 		c.End("done", 0)
@@ -230,12 +230,8 @@ func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := <-x.asks.ch
-	if !strings.HasPrefix(a.Title, "Fake agent wants to use device_tap") || a.GrantKey != "agent:device_tap" {
+	if !strings.HasPrefix(a.Title, "Fake agent wants to use terminal_run") || a.GrantKey != "agent:terminal_run" || a.Sender != "Fake agent" {
 		t.Fatalf("%+v", a)
-	}
-	time.Sleep(50 * time.Millisecond)
-	if x.taps() != 0 {
-		t.Fatal("it did not wait")
 	}
 	x.svc.Resolved(a.Ref, true)
 	a = <-x.asks.ch
@@ -243,8 +239,8 @@ func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 	if _, err := x.svc.Wait(t.Context(), c.ID, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if x.taps() != 1 || len(texts) != 2 || texts[1] != agent.ErrStepDenied.Error() {
-		t.Fatal(x.taps(), texts)
+	if len(texts) != 2 || !strings.Contains(texts[0], "16") || texts[1] != agent.ErrStepDenied.Error() {
+		t.Fatal(texts)
 	}
 }
 

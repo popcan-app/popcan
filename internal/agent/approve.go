@@ -25,10 +25,11 @@ const (
 	approvalRefBase = "apr_"
 )
 
-var riskyScopes = []string{"devices.control", "net.fetch", "sandbox.exec"}
+var riskyScopes = []string{"net.fetch", "sandbox.exec"}
 
 type Approval struct {
 	Ref      string
+	Sender   string
 	Title    string
 	Body     string
 	Details  string
@@ -38,7 +39,8 @@ type Approval struct {
 }
 
 type Approvals interface {
-	Request(ctx context.Context, a Approval) (allowedAlready bool, err error)
+	// Request posts the approval and returns its Inbox item, or allowedAlready when a standing grant covers it.
+	Request(ctx context.Context, a Approval) (item string, allowedAlready bool, err error)
 }
 
 func Risky(t toolbox.Tool, c toolbox.Caller) bool {
@@ -84,8 +86,8 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if chat.Source == SourceTask {
 		body = "Task: " + chat.Title
 	}
-	always, err := s.d.Approvals.Request(ctx, Approval{
-		Ref: ref, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
+	item, always, err := s.d.Approvals.Request(ctx, Approval{
+		Ref: ref, Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
 		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL,
 	})
 	if err != nil {
@@ -94,6 +96,14 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if always {
 		return nil
 	}
+	s.mu.Lock()
+	l.approval = item
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		l.approval = ""
+		s.mu.Unlock()
+	}()
 	timer := time.NewTimer(ApprovalTTL + time.Minute)
 	defer timer.Stop()
 	select {

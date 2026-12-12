@@ -84,7 +84,7 @@ type asker struct {
 	ch     chan agent.Approval
 }
 
-func (a *asker) Request(_ context.Context, r agent.Approval) (bool, error) {
+func (a *asker) Request(_ context.Context, r agent.Approval) (string, bool, error) {
 	a.mu.Lock()
 	a.asked = append(a.asked, r)
 	ch := a.ch
@@ -92,7 +92,7 @@ func (a *asker) Request(_ context.Context, r agent.Approval) (bool, error) {
 	if ch != nil {
 		ch <- r
 	}
-	return a.always, a.err
+	return "inb_" + r.Ref, a.always, a.err
 }
 
 func setup(t *testing.T) env {

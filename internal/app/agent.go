@@ -315,12 +315,16 @@ func (a *App) wireAgent(ctx context.Context) error {
 
 type agentApprovals struct{ in *inbox.Service }
 
-func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (bool, error) {
+func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, bool, error) {
+	sender := r.Sender
+	if sender == "" {
+		sender = agent.CallerLabel
+	}
 	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
-		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: agent.CallerLabel, SenderKey: "agent:" + agent.CallerID,
+		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
 		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL,
 	})
-	return t.Decision == inbox.AllowAlways, err
+	return t.ID, t.Decision == inbox.AllowAlways, err
 }
 
 const repairYes = "Repair"

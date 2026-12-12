@@ -60,6 +60,7 @@ import { clock, when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { ChatApproval } from "./agent-approval"
 import { Connections } from "./agent-connections"
 import {
   chatPick,
@@ -301,6 +302,9 @@ function Chats({
           />
         )}
         <div className="grid gap-1.5 px-4.5 pb-3.5">
+          {view.data?.approval ? (
+            <ChatApproval key={view.data.approval} item={view.data.approval} onDone={view.reload} />
+          ) : null}
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}

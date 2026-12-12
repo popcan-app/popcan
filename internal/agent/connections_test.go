@@ -169,34 +169,67 @@ func riskyEnv(t *testing.T) env {
 	return e
 }
 
+const shellArgs = `{"device":"pixel-1","command":"getprop","args":{"key":"ro.build.version.release"}}`
+
+func shellUse(id string) agent.Response { return toolUse(id, "terminal_run", shellArgs) }
+
+// shellRuns counts the shell steps that ran.
+func shellRuns(v agent.ChatView) int {
+	n := 0
+	for _, it := range v.Items {
+		if it.Tool != nil && it.Tool.Name == "terminal_run" && it.Tool.Status == "ok" {
+			n++
+		}
+	}
+	return n
+}
+
 func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 	for _, allow := range []bool{true, false} {
 		e := riskyEnv(t)
-		e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+		e.model.turns = []agent.Response{shellUse("tu_1")}
 		ctx := t.Context()
-		c, _ := e.svc.Create(ctx, "Tap", agent.SourceChat, "", "pixel-1")
-		if _, err := e.svc.Send(ctx, c.ID, "tap it"); err != nil {
+		c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "", "pixel-1")
+		if _, err := e.svc.Send(ctx, c.ID, "run it"); err != nil {
 			t.Fatal(err)
 		}
 		a := <-e.asks.ch
-		if len(e.dev.Log()) != 0 {
-			t.Fatal("the step ran before the owner answered")
-		}
-		if a.GrantKey != "agent:device_tap" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || !strings.Contains(a.Details, `"x":1`) {
+		if a.GrantKey != "agent:terminal_run" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || a.Sender == "" || !strings.Contains(a.Details, "getprop") {
 			t.Fatalf("%+v", a)
+		}
+		var v agent.ChatView
+		for end := time.Now().Add(5 * time.Second); v.Approval == ""; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the chat does not show the approval")
+			}
+			v, _ = e.svc.View(ctx, c.ID)
+		}
+		if v.Approval != "inb_"+a.Ref || shellRuns(v) != 0 {
+			t.Fatalf("%+v", v)
 		}
 		e.svc.Resolved("apr_other", true)
 		e.svc.Resolved(a.Ref, allow)
 		e.svc.Resolved(a.Ref, true)
 		_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
-		v, _ := e.svc.View(ctx, c.ID)
-		ran := len(e.dev.Log()) == 1
-		if ran != allow {
-			t.Fatalf("allow=%v ran=%v %v", allow, ran, e.dev.Log())
+		v, _ = e.svc.View(ctx, c.ID)
+		if ran := shellRuns(v) == 1; ran != allow || v.Approval != "" {
+			t.Fatalf("allow=%v ran=%v %s", allow, ran, viewText(v))
 		}
 		if !allow && !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
 			t.Fatal(viewText(v))
 		}
+	}
+}
+
+func TestDeviceStepsNeedNoApproval(t *testing.T) {
+	e := riskyEnv(t)
+	e.model.turns = []agent.Response{
+		toolUse("tu_1", "lease_request", `{"device":"pixel-1","apps":["com.example"]}`),
+		toolUse("tu_2", "device_tap", `{"device":"pixel-1","x":1,"y":1}`),
+	}
+	_, v := run(t, e, "tap")
+	if len(e.asks.asked) != 0 || len(e.dev.Log()) != 1 {
+		t.Fatalf("%v %v %s", e.asks.asked, e.dev.Log(), viewText(v))
 	}
 }
 
@@ -207,41 +240,38 @@ func viewText(v agent.ChatView) string {
 
 func TestRiskyStepModes(t *testing.T) {
 	e := riskyEnv(t)
+	e.asks.ch = nil
 	e.set.Ask = agent.AskNever
-	e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`), toolUse("tu_2", "devices_list", `{}`)}
-	_, v := run(t, e, "tap")
-	if len(e.dev.Log()) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
-		t.Fatalf("blocked mode ran or asked: %v %v", e.dev.Log(), e.asks.asked)
+	e.model.turns = []agent.Response{shellUse("tu_1"), toolUse("tu_2", "devices_list", `{}`)}
+	_, v := run(t, e, "shell")
+	if shellRuns(v) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
+		t.Fatalf("blocked mode ran or asked: %s %v", viewText(v), e.asks.asked)
 	}
 	e.set.Ask = "something else"
-	e.model.turns = []agent.Response{toolUse("tu_3", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
-	run(t, e, "tap")
-	if len(e.dev.Log()) != 0 {
+	e.model.turns = []agent.Response{shellUse("tu_3")}
+	if _, v = run(t, e, "shell"); shellRuns(v) != 0 {
 		t.Fatal("an unknown mode must block")
 	}
 	e.set.Ask = agent.AskPush
-	e.asks.ch = nil
 	e.asks.always = true
-	e.model.turns = []agent.Response{toolUse("tu_4", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
-	run(t, e, "tap")
-	if len(e.dev.Log()) != 1 || len(e.asks.asked) != 1 {
-		t.Fatalf("a standing grant must let the step run: %v", e.dev.Log())
+	e.model.turns = []agent.Response{shellUse("tu_4")}
+	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 1 {
+		t.Fatalf("a standing grant must let the step run: %s", viewText(v))
 	}
 	e.asks.always = false
 	e.asks.err = errors.New("inbox full")
-	e.model.turns = []agent.Response{toolUse("tu_5", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
-	run(t, e, "tap")
-	if len(e.dev.Log()) != 1 {
+	e.model.turns = []agent.Response{shellUse("tu_5")}
+	if _, v = run(t, e, "shell"); shellRuns(v) != 0 {
 		t.Fatal("a failed approval request must not run the step")
 	}
 }
 
 func TestRiskyStepCancel(t *testing.T) {
 	e := riskyEnv(t)
-	e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"device":"pixel-1","x":1,"y":1}`)}
+	e.model.turns = []agent.Response{shellUse("tu_1")}
 	ctx := t.Context()
-	c, _ := e.svc.Create(ctx, "Tap", agent.SourceChat, "", "")
-	_, _ = e.svc.Send(ctx, c.ID, "tap")
+	c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "", "")
+	_, _ = e.svc.Send(ctx, c.ID, "shell")
 	a := <-e.asks.ch
 	e.svc.Cancel(c.ID)
 	got, _ := e.svc.Wait(ctx, c.ID, 5*time.Second)
@@ -249,7 +279,7 @@ func TestRiskyStepCancel(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	e.svc.Resolved(a.Ref, true)
-	if len(e.dev.Log()) != 0 {
+	if v, _ := e.svc.View(ctx, c.ID); shellRuns(v) != 0 || v.Approval != "" {
 		t.Fatal("a late approval ran a step of a stopped chat")
 	}
 }

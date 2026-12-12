@@ -33,8 +33,9 @@ type ChatItem struct {
 }
 
 type ChatView struct {
-	Chat  Chat       `json:"chat"`
-	Items []ChatItem `json:"items"`
+	Chat     Chat       `json:"chat"`
+	Items    []ChatItem `json:"items"`
+	Approval string     `json:"approval,omitempty" doc:"Inbox item of the step that waits for the owner's approval"`
 }
 
 func summarize(b Block) string {
@@ -112,7 +113,13 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
-	return ChatView{Chat: chat, Items: items}, nil
+	v := ChatView{Chat: chat, Items: items}
+	s.mu.Lock()
+	if l, ok := s.live[id]; ok {
+		v.Approval = l.approval
+	}
+	s.mu.Unlock()
+	return v, nil
 }
 
 func (s *Service) Contribute(_ context.Context, st *shell.Status) {

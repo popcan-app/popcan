@@ -461,6 +461,8 @@ export type ChatToolCall = {
 }
 
 export type ChatView = {
+  /** Inbox item of the step that waits for the owner's approval */
+  approval?: string
   chat: Chat
   items: ChatItem[]
 }
