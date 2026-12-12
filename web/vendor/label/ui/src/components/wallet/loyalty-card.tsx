@@ -6,6 +6,7 @@ import { spring } from "../../motion/tokens"
 import { usePress } from "../../motion/use-press"
 import type { AppColor } from "../launcher/tint"
 import { WalletFace, WalletStamps, type WalletFaceProps, type WalletTone } from "../widgets/wallet-face"
+import type { ModuleMatrix } from "../widgets/code-matrix"
 import { WidgetCode } from "../widgets/widget-code"
 
 export const maxLoyaltyCards = 50
@@ -28,6 +29,7 @@ export interface LoyaltyCard {
 export interface LoyaltyCardFaceProps extends Omit<WalletFaceProps, "name" | "children" | "code" | "color"> {
   card: LoyaltyCard
   bars?: readonly number[]
+  modules?: ModuleMatrix
   codeLabel?: string
   stampsLabel?: (have: number, of: number) => string
 }
@@ -45,18 +47,20 @@ export const loyaltyCardFaceLabels: LoyaltyCardFaceLabels = {
 function LoyaltyCardFace({
   card,
   bars,
+  modules,
   compact = false,
   codeLabel = loyaltyCardFaceLabels.codeLabel,
   stampsLabel = loyaltyCardFaceLabels.stampsLabel,
   ...props
 }: LoyaltyCardFaceProps) {
-  const code = useMemo(
-    () =>
-      !compact && bars && bars.length > 0 ? (
-        <WidgetCode kind="barcode" bars={bars} label={codeLabel} caption={card.number} />
-      ) : undefined,
-    [bars, card.number, codeLabel, compact],
-  )
+  const code = useMemo(() => {
+    if (compact) return undefined
+    if (bars && bars.length > 0)
+      return <WidgetCode kind="barcode" bars={bars} label={codeLabel} caption={card.number} />
+    if (modules && modules.length > 0)
+      return <WidgetCode kind="qr" modules={modules} label={codeLabel} caption={card.number} className="max-w-32" />
+    return undefined
+  }, [bars, modules, card.number, codeLabel, compact])
   return (
     <WalletFace
       data-card={card.id}

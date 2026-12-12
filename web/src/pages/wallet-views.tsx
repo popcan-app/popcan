@@ -43,7 +43,6 @@ import { useMemo, useState, type ReactNode } from "react"
 import type { WalletActInput, WalletItem, WalletTx } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { code128, qr } from "../lib/codes"
 import { shortDate } from "../lib/format"
 import {
   activatable,
@@ -53,13 +52,18 @@ import {
   chargesInYear,
   colorOf,
   daysLeft,
+  drawn,
+  faceCode,
   filterOffers,
   has,
+  liveOffer,
+  logoSrc,
   offerFilters,
   orderLocker,
   orderSteps,
   promoCode,
   returnWindow,
+  squareModules,
   ticketWhen,
   toLoyaltyCard,
   toOffer,
@@ -96,8 +100,13 @@ export function Source({ it }: { it: WalletItem }) {
   )
 }
 
-function qrOf(text?: string) {
-  return text ? qr(text) : []
+function CodeView({ it, label }: { it: WalletItem; label: string }) {
+  const code = drawn(it.code)
+  return code.bars ? (
+    <WidgetCode kind="barcode" bars={code.bars} label={label} caption={it.number} />
+  ) : (
+    <WidgetCode kind="qr" modules={code.modules ?? []} label={label} caption={it.number} />
+  )
 }
 
 function SecretCode({ it, ops, label }: { it: WalletItem; ops: Ops; label: string }) {
@@ -122,14 +131,11 @@ function SecretCode({ it, ops, label }: { it: WalletItem; ops: Ops; label: strin
 
 const offerIcons: Record<OfferKind, LucideIcon> = { activate: Star, code: Percent, coupon: Receipt, info: Gift }
 
-function fullOffer(it: WalletItem, running: ReadonlySet<string>): Offer {
+export function fullOffer(it: WalletItem, running: ReadonlySet<string>): Offer {
   const base = toOffer(it, running)
   const Icon = offerIcons[base.kind]
-  return {
-    ...base,
-    icon: <Icon />,
-    modules: (base.kind === "code" || base.kind === "coupon") && base.code ? qr(base.code) : undefined,
-  }
+  const code = base.kind === "code" || base.kind === "coupon" ? drawn(it.code) : {}
+  return { ...base, icon: <Icon />, ...code }
 }
 
 const historyColumns: readonly DataTableColumn<WalletTx>[] = [
@@ -171,10 +177,20 @@ export function CardMain({
   const [filter, setFilter] = useState<OfferFilter>("all")
   const [openId, setOpenId] = useState<string | null>(null)
   const [till, setTill] = useState(false)
-  const card = useMemo(() => toLoyaltyCard(it), [it])
-  const bars = useMemo(() => (it.codeFormat === "barcode" && it.number ? code128(it.number) : undefined), [it])
-  const list = useMemo(() => offers.map((o) => fullOffer(o, running)), [offers, running])
-  const todo = activatable(offers, running)
+  const logo = logoSrc(it)
+  const card = useMemo(
+    () => ({
+      ...toLoyaltyCard(it),
+      logo: logo ? (
+        <img src={logo} alt={t("wallet.cards.logo", { name: it.app || it.title })} className="size-full object-cover" />
+      ) : undefined,
+    }),
+    [it, logo],
+  )
+  const face = useMemo(() => faceCode(it), [it])
+  const live = useMemo(() => offers.filter(liveOffer), [offers])
+  const list = useMemo(() => live.map((o) => fullOffer(o, running)), [live, running])
+  const todo = activatable(live, running)
   const shown = filterOffers(list, filter)
   const open = list.find((o) => o.id === openId) ?? null
   const openItem = offers.find((o) => o.id === openId)
@@ -182,7 +198,7 @@ export function CardMain({
   return (
     <Pane>
       <div className="mb-2 grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
-        <LoyaltyCardFace {...kitProps.loyaltyCardFace} card={card} bars={bars} />
+        <LoyaltyCardFace {...kitProps.loyaltyCardFace} card={card} bars={face.bars} modules={face.modules} />
         <div className="grid min-w-0 content-start gap-3">
           <div className="grid min-w-0 gap-0.5 text-sm">
             <span className="text-muted-foreground">{t("wallet.cards.balance.label")}</span>
@@ -305,16 +321,7 @@ export function CardMain({
       />
       <Dialog open={till} onOpenChange={setTill}>
         <DialogContent {...kitProps.dialogContent} title={t("wallet.cards.showAtTill")}>
-          {bars ? (
-            <WidgetCode kind="barcode" bars={bars} label={t("wallet.cards.face.barcode")} caption={it.number} />
-          ) : (
-            <WidgetCode
-              kind="qr"
-              modules={qrOf(it.number)}
-              label={t("wallet.cards.face.barcode")}
-              caption={it.number}
-            />
-          )}
+          <CodeView it={it} label={t("wallet.cards.face.barcode")} />
         </DialogContent>
       </Dialog>
     </Pane>
@@ -341,7 +348,7 @@ export function OrderPane({ it, ops }: { it: WalletItem; ops: Ops }) {
           locker
             ? {
                 ...locker,
-                modules: qrOf(it.number),
+                modules: squareModules(it.code),
                 slug: it.stashSlug || undefined,
                 code: ops.revealed[it.id],
               }
@@ -381,7 +388,7 @@ export function OrderPane({ it, ops }: { it: WalletItem; ops: Ops }) {
 export function TicketPane({ it, ops }: { it: WalletItem; ops: Ops }) {
   const [full, setFull] = useState(false)
   const when = ticketWhen(it)
-  const modules = useMemo(() => qrOf(it.number), [it.number])
+  const modules = useMemo(() => squareModules(it.code), [it.code])
   return (
     <Pane>
       <TicketView
@@ -417,7 +424,7 @@ export function TicketPane({ it, ops }: { it: WalletItem; ops: Ops }) {
       />
       <Dialog open={full} onOpenChange={setFull}>
         <DialogContent {...kitProps.dialogContent} title={it.title}>
-          <WidgetCode kind="qr" modules={modules} label={t("wallet.tickets.code")} caption={it.number} />
+          <CodeView it={it} label={t("wallet.tickets.code")} />
         </DialogContent>
       </Dialog>
     </Pane>
@@ -471,7 +478,7 @@ export function SubPane({ it, tx, ops }: { it: WalletItem; tx: readonly WalletTx
 export function ReceiptPane({ it, ops }: { it: WalletItem; ops: Ops }) {
   const d = it.data
   const win = returnWindow(it, ops.now)
-  const bars = useMemo(() => (it.codeFormat === "barcode" && it.number ? code128(it.number) : undefined), [it])
+  const bars = useMemo(() => faceCode(it).bars, [it])
   return (
     <Pane>
       <ReceiptView

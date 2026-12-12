@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"regexp"
@@ -13,6 +14,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/secrets"
@@ -30,6 +33,8 @@ var (
 	ErrBusy        = errors.New("wallet: action already started")
 	ErrOwnerOnly   = errors.New("wallet: owner only")
 )
+
+func invalid(why string) error { return fmt.Errorf("%w: %s", ErrInvalid, why) }
 
 type Kind string
 
@@ -63,6 +68,7 @@ const (
 	maxAmount   = 1e12
 	maxStarted  = 256
 	actWindow   = time.Minute
+	maxDetails  = 4000
 )
 
 const LocalKeepTrial = "keepTrial"
@@ -123,6 +129,9 @@ type WalletData struct {
 	Tone          string  `json:"tone,omitempty" enum:"neutral,primary,agent,ok,warn,danger,"`
 	Live          bool    `json:"live,omitempty"`
 	Found         string  `json:"found,omitempty"`
+	Image         string  `json:"image,omitempty" doc:"asset:<sha256> of an offer's or promo's picture"`
+	Logo          string  `json:"logo,omitempty" doc:"asset:<sha256> of a card's logo"`
+	Details       string  `json:"details,omitempty" doc:"Longer text: what the offer gives and how to use it"`
 }
 
 type WalletActor struct {
@@ -131,15 +140,18 @@ type WalletActor struct {
 }
 
 type WalletItem struct {
-	ID         string            `json:"id"`
-	Kind       Kind              `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
-	ParentID   string            `json:"parentId,omitempty"`
-	Title      string            `json:"title"`
-	Subtitle   string            `json:"subtitle,omitempty"`
-	App        string            `json:"app,omitempty"`
-	Color      string            `json:"color,omitempty"`
-	Number     string            `json:"number,omitempty"`
-	CodeFormat string            `json:"codeFormat" enum:"none,barcode,qr"`
+	ID         string      `json:"id"`
+	Kind       Kind        `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
+	ParentID   string      `json:"parentId,omitempty"`
+	Title      string      `json:"title"`
+	Subtitle   string      `json:"subtitle,omitempty"`
+	App        string      `json:"app,omitempty"`
+	Color      string      `json:"color,omitempty"`
+	Number     string      `json:"number,omitempty"`
+	CodeFormat string      `json:"codeFormat" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar"`
+	Code       *WalletCode `json:"code,omitempty" doc:"The number drawn in codeFormat (a QR code when codeFormat is none)"`
+	Key        string      `json:"key,omitempty" doc:"The external key the agent, skill or MCP client that keeps the item gave it"`
+	owner      string
 	Balance    string            `json:"balance,omitempty"`
 	Unit       string            `json:"unit,omitempty"`
 	Status     string            `json:"status" enum:"active,done,later,expired,archived"`
@@ -177,7 +189,7 @@ type WalletInput struct {
 	App        string     `json:"app,omitempty" maxLength:"120"`
 	Color      string     `json:"color,omitempty" maxLength:"20"`
 	Number     string     `json:"number,omitempty" maxLength:"128"`
-	CodeFormat string     `json:"codeFormat,omitempty" enum:"none,barcode,qr,"`
+	CodeFormat string     `json:"codeFormat,omitempty" enum:"none,barcode,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
 	Balance    string     `json:"balance,omitempty" maxLength:"40"`
 	Unit       string     `json:"unit,omitempty" maxLength:"20"`
 	Status     string     `json:"status,omitempty" enum:"active,done,later,expired,archived,"`
@@ -218,6 +230,7 @@ type Service struct {
 	secrets  secrets.Store
 	started  map[string]int64
 	health   func(ctx context.Context, refs []string) map[string]bool
+	assets   AssetChecker
 }
 
 func (s *Service) SetHealth(h func(ctx context.Context, refs []string) map[string]bool) {
@@ -314,7 +327,19 @@ func cleanData(d WalletData) (WalletData, error) {
 		Warranty: textcap.Line(d.Warranty, 80), WarrantyUntil: max(d.WarrantyUntil, 0), Left: amount(d.Left), Of: amount(d.Of),
 		Trial: d.Trial, TrialKept: d.TrialKept && d.Trial, Usage: textcap.Line(d.Usage, 120), IdleDays: min(max(d.IdleDays, 0), 3650),
 		Spent: textcap.Line(d.Spent, 40), YearTotal: textcap.Line(d.YearTotal, 40), Badge: textcap.Line(d.Badge, 12),
-		Live: d.Live, Found: textcap.Line(d.Found, 120),
+		Live: d.Live, Found: textcap.Line(d.Found, 120), Details: textcap.Clean(d.Details, maxDetails),
+	}
+	for _, ref := range []struct {
+		in  string
+		out *string
+	}{{d.Image, &out.Image}, {d.Logo, &out.Logo}} {
+		if ref.in == "" {
+			continue
+		}
+		if _, ok := assets.ParseRef(ref.in); !ok {
+			return WalletData{}, invalid("image and logo are asset:<sha256> references from assets_save")
+		}
+		*ref.out = ref.in
 	}
 	if out.Of > 0 && out.Left > out.Of {
 		out.Left = out.Of
@@ -335,7 +360,7 @@ func cleanData(d WalletData) (WalletData, error) {
 		out.Stamps = []int{d.Stamps[0], d.Stamps[1]}
 	}
 	if len(jsonOf(out)) > maxData {
-		return WalletData{}, ErrInvalid
+		return WalletData{}, invalid("data is larger than 16 KiB")
 	}
 	return out, nil
 }
@@ -355,7 +380,7 @@ func cleanActions(in map[string]string) (string, error) {
 	out := make(map[string]string, len(in))
 	for name, ref := range in {
 		if !slices.Contains(ActionNames, name) || !refRe.MatchString(ref) {
-			return "", ErrInvalid
+			return "", invalid("actions map names from the closed list to skill refs slug#fn")
 		}
 		out[name] = ref
 	}
@@ -381,6 +406,26 @@ func deref(p *string) string {
 	return *p
 }
 
+func codeFormat(f string) (string, error) {
+	switch f {
+	case "", "none":
+		return "none", nil
+	case legacyBarcode:
+		return string(barcode.Code128), nil
+	}
+	if !slices.Contains(barcode.Formats, barcode.Format(f)) {
+		return "", invalid("unknown codeFormat")
+	}
+	return f, nil
+}
+
+const legacyBarcode = "barcode"
+
+func Validate(in WalletInput) error {
+	_, err := normalize(in)
+	return err
+}
+
 func normalize(in WalletInput) (clean, error) {
 	c := clean{
 		title: textcap.Line(in.Title, 200), subtitle: textcap.Line(in.Subtitle, 300), app: textcap.Line(in.App, 120),
@@ -389,22 +434,25 @@ func normalize(in WalletInput) (clean, error) {
 		action: textcap.Line(in.Action, 60), ref: deref(in.ActionRef), slug: textcap.Line(in.StashSlug, 64),
 		device: textcap.Line(in.Device, 120),
 	}
-	if c.title == "" || !slices.Contains(Kinds, in.Kind) {
-		return clean{}, ErrInvalid
+	if c.title == "" {
+		return clean{}, invalid("title is empty")
+	}
+	if !slices.Contains(Kinds, in.Kind) {
+		return clean{}, invalid("unknown kind")
 	}
 	pkg, source := deref(in.Package), deref(in.SourceRef)
 	if pkg != "" && (len(pkg) > 200 || !packageRe.MatchString(pkg)) {
-		return clean{}, ErrInvalid
+		return clean{}, invalid("package is not an Android package name")
 	}
 	if source != "" && !sourceRe.MatchString(source) {
-		return clean{}, ErrInvalid
+		return clean{}, invalid("sourceRef is mail:, sms:, notification:, web: or agent: and an id")
 	}
 	if c.ref != "" && (len(c.ref) > actionRefRe || !refRe.MatchString(c.ref)) {
-		return clean{}, ErrInvalid
+		return clean{}, invalid("actionRef is slug#fn")
 	}
 	if in.Secret != nil && *in.Secret != "" {
 		if _, ok := cleanSecret(*in.Secret); !ok {
-			return clean{}, ErrInvalid
+			return clean{}, invalid("secret has control characters or is too long")
 		}
 	}
 	acts, err := cleanActions(in.Actions)
@@ -412,24 +460,19 @@ func normalize(in WalletInput) (clean, error) {
 		return clean{}, err
 	}
 	c.actions, c.pkg, c.source = acts, pkg, source
-	if c.format == "" {
-		c.format = "none"
+	if c.format, err = codeFormat(c.format); err != nil {
+		return clean{}, err
 	}
-	if c.format != "none" && c.format != "barcode" && c.format != "qr" {
-		return clean{}, ErrInvalid
-	}
-	if c.format == "barcode" {
-		for _, r := range c.number {
-			if r < 32 || r > 126 {
-				return clean{}, ErrInvalid
-			}
+	if c.format != "none" && c.number != "" {
+		if _, err := barcode.Encode(barcode.Format(c.format), c.number, barcode.Options{}); err != nil {
+			return clean{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
 	if c.status == "" {
 		c.status = "active"
 	}
 	if !slices.Contains(statuses, c.status) {
-		return clean{}, ErrInvalid
+		return clean{}, invalid("unknown status")
 	}
 	d, err := cleanData(in.Data)
 	if err != nil {
@@ -440,6 +483,10 @@ func normalize(in WalletInput) (clean, error) {
 }
 
 func (s *Service) Create(ctx context.Context, in WalletInput, by WalletActor) (WalletItem, error) {
+	return s.create(ctx, in, by, "", "")
+}
+
+func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, owner, key string) (WalletItem, error) {
 	c, err := normalize(in)
 	if err != nil {
 		return WalletItem{}, err
@@ -447,10 +494,13 @@ func (s *Service) Create(ctx context.Context, in WalletInput, by WalletActor) (W
 	if in.Kind == KindOffer {
 		p, err := s.st.Q.WalletGet(ctx, in.ParentID)
 		if err != nil || p.Kind != string(KindCard) {
-			return WalletItem{}, ErrInvalid
+			return WalletItem{}, invalid("an offer needs parentId of a card")
 		}
 	} else if in.ParentID != "" {
-		return WalletItem{}, ErrInvalid
+		return WalletItem{}, invalid("only offers have a parent")
+	}
+	if err := s.checkAssets(ctx, c.data); err != nil {
+		return WalletItem{}, err
 	}
 	if n, err := s.st.Q.WalletCount(ctx); err != nil {
 		return WalletItem{}, err
@@ -469,8 +519,9 @@ func (s *Service) Create(ctx context.Context, in WalletInput, by WalletActor) (W
 		if err := q.WalletInsert(ctx, db.WalletInsertParams{
 			ID: id, Kind: string(in.Kind), ParentID: in.ParentID, Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color,
 			Number: c.number, CodeFormat: c.format, Balance: c.balance, Unit: c.unit, Status: c.status, Deadline: in.Deadline,
-			Action: c.action, ActionRef: c.ref, StashSlug: c.slug, Data: jsonOf(c.data), ByKind: by.Kind, ByName: by.Name,
+			Action: c.action, ActionRef: c.ref, StashSlug: c.slug, Data: jsonOf(c.data), ByKind: by.Kind, ByName: textcap.Line(by.Name, 120),
 			Device: c.device, CreatedAt: now, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source,
+			ExtOwner: owner, ExtKey: key,
 		}); err != nil {
 			return err
 		}
@@ -519,9 +570,91 @@ func toItem(r db.WalletItem) WalletItem {
 		Action: r.Action, HasAction: r.ActionRef != "", StashSlug: r.StashSlug, By: WalletActor{Kind: r.ByKind, Name: r.ByName},
 		Device: r.Device, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
+		Key: r.ExtKey, owner: r.ExtOwner,
+	}
+	if it.CodeFormat == legacyBarcode {
+		it.CodeFormat = string(barcode.Code128)
 	}
 	_ = json.Unmarshal([]byte(r.Data), &it.Data)
 	return it
+}
+
+func (it WalletItem) SeenBy(owner string) WalletItem {
+	it.Code = nil
+	if owner == "" || it.owner != owner {
+		it.Key = ""
+	}
+	return it
+}
+
+func WithCode(it WalletItem) WalletItem {
+	it.Code = drawCode(it.CodeFormat, it.Number)
+	if it.Code != nil && len(it.Code.Bars) > 0 && (it.Kind == KindTicket || it.Kind == KindOrder) {
+		if q := drawCode(string(barcode.QR), it.Number); q != nil {
+			it.Code.QR = q.Modules
+		}
+	}
+	return it
+}
+
+func withCodes(items []WalletItem) {
+	for i := range items {
+		items[i] = WithCode(items[i])
+	}
+}
+
+type WalletCode struct {
+	Format  string   `json:"format"`
+	Modules []string `json:"modules,omitempty" doc:"Rows of 0 and 1 of a 2D code"`
+	Bars    []int    `json:"bars,omitempty" doc:"Widths in modules of a linear code, bar first"`
+	QR      []string `json:"qr,omitempty" doc:"A ticket's or order's linear number as a QR code, for faces that draw only 2D codes"`
+	Version int      `json:"version,omitempty"`
+	ECLevel string   `json:"ecLevel,omitempty"`
+}
+
+func drawCode(format, number string) *WalletCode {
+	if number == "" {
+		return nil
+	}
+	if format == "none" || format == "" {
+		format = string(barcode.QR)
+	}
+	c, err := barcode.Encode(barcode.Format(format), number, barcode.Options{})
+	if err != nil {
+		return nil
+	}
+	return &WalletCode{Format: string(c.Format), Modules: c.Modules, Bars: c.Bars, Version: c.Version, ECLevel: c.ECLevel}
+}
+
+type AssetChecker interface {
+	Get(ctx context.Context, id string) (assets.Asset, error)
+}
+
+func (s *Service) SetAssets(a AssetChecker) {
+	s.mu.Lock()
+	s.assets = a
+	s.mu.Unlock()
+}
+
+func (s *Service) checkAssets(ctx context.Context, d WalletData) error {
+	s.mu.RLock()
+	a := s.assets
+	s.mu.RUnlock()
+	if a == nil {
+		return nil
+	}
+	for _, ref := range []string{d.Image, d.Logo} {
+		id, ok := assets.ParseRef(ref)
+		if !ok {
+			continue
+		}
+		if _, err := a.Get(ctx, id); errors.Is(err, assets.ErrNotFound) {
+			return invalid("the image " + ref + " is not stored; save it with assets_save first")
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func actionMap(raw string) map[string]string {
@@ -569,7 +702,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 	if err != nil {
 		return WalletItem{}, err
 	}
-	if in.Secret != nil && by.Kind != "you" {
+	if in.Secret != nil && by.Kind != "you" && (r.SecretID != "" || *in.Secret == "") {
 		return WalletItem{}, ErrOwnerOnly
 	}
 	in.Kind = Kind(r.Kind)
@@ -590,6 +723,9 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 	}
 	c, err := normalize(in)
 	if err != nil {
+		return WalletItem{}, err
+	}
+	if err := s.checkAssets(ctx, c.data); err != nil {
 		return WalletItem{}, err
 	}
 	sid := r.SecretID
@@ -679,7 +815,7 @@ type WalletListResult struct {
 	Next  string       `json:"next,omitempty"`
 }
 
-func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, limit int) (WalletListResult, error) {
+func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, limit int, live bool) (WalletListResult, error) {
 	if !slices.Contains(Kinds, kind) {
 		return WalletListResult{}, ErrInvalid
 	}
@@ -691,7 +827,11 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 		c.ID = "\U0010FFFF"
 	}
 	lim := page.Limit(limit)
-	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), ParentID: parent, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	alive := int64(0)
+	if live {
+		alive = 1
+	}
+	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), ParentID: parent, Live: alive, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
 	if err != nil {
 		return WalletListResult{}, err
 	}

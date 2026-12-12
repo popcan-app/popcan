@@ -1,0 +1,186 @@
+package wallet
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	MaxOffers = 100
+	endedKeep = 14 * 24 * time.Hour
+)
+
+var keyRe = regexp.MustCompile(`^[A-Za-z0-9_.:@/-]{1,100}$`)
+
+func ValidKey(k string) bool { return keyRe.MatchString(k) && !strings.HasPrefix(k, "wal_") }
+
+type Keyed struct {
+	Key       string `json:"key"`
+	ParentKey string `json:"parentKey,omitempty"`
+	WalletInput
+}
+
+type Upserted struct {
+	Item       WalletItem `json:"item"`
+	Created    bool       `json:"created"`
+	SecretKept bool       `json:"secretKept,omitempty"`
+}
+
+type OffersResult struct {
+	Card    string            `json:"card"`
+	Added   []string          `json:"added"`
+	Updated []string          `json:"updated"`
+	Ended   []string          `json:"ended"`
+	IDs     map[string]string `json:"ids"`
+}
+
+func (s *Service) byKey(ctx context.Context, owner, key string) (db.WalletItem, error) {
+	r, err := s.st.Q.WalletByKey(ctx, db.WalletByKeyParams{ExtOwner: owner, ExtKey: key})
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *Service) Resolve(ctx context.Context, owner, ref string) (db.WalletItem, error) {
+	if strings.HasPrefix(ref, "wal_") {
+		return s.row(ctx, ref)
+	}
+	if owner == "" || !ValidKey(ref) {
+		return db.WalletItem{}, ErrNotFound
+	}
+	return s.byKey(ctx, owner, ref)
+}
+
+func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletActor) (Upserted, error) {
+	if owner == "" || !ValidKey(in.Key) {
+		return Upserted{}, invalid("key is 1 to 100 of A-Z a-z 0-9 _ . : @ / - and does not start with wal_")
+	}
+	if in.ParentKey != "" {
+		if in.ParentID != "" {
+			return Upserted{}, invalid("give parentId or parentKey, not both")
+		}
+		p, err := s.Resolve(ctx, owner, in.ParentKey)
+		if err != nil {
+			return Upserted{}, invalid("no card with that parentKey")
+		}
+		in.ParentID = p.ID
+	}
+	r, err := s.byKey(ctx, owner, in.Key)
+	if errors.Is(err, ErrNotFound) {
+		it, err := s.create(ctx, in.WalletInput, by, owner, in.Key)
+		return Upserted{Item: it, Created: err == nil}, err
+	}
+	if err != nil {
+		return Upserted{}, err
+	}
+	if in.Kind != Kind(r.Kind) {
+		return Upserted{}, invalid("the key belongs to an item of another kind")
+	}
+	if in.ParentID != r.ParentID {
+		return Upserted{}, invalid("the key belongs to an offer of another card")
+	}
+	if in.Status == "" {
+		in.Status = r.Status
+		if r.Status == "expired" && r.EndedAt > 0 {
+			in.Status = "active"
+		}
+	}
+	kept := false
+	if in.Secret != nil && by.Kind != "you" && (r.SecretID != "" || *in.Secret == "") {
+		in.Secret, kept = nil, r.SecretID != ""
+	}
+	it, err := s.Update(ctx, r.ID, in.WalletInput, by)
+	return Upserted{Item: it, SecretKept: kept}, err
+}
+
+func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Keyed, by WalletActor) (OffersResult, error) {
+	if len(offers) > MaxOffers {
+		return OffersResult{}, invalid("at most 100 offers in one call")
+	}
+	c, err := s.Resolve(ctx, owner, card)
+	if err != nil || c.Kind != string(KindCard) {
+		return OffersResult{}, invalid("no card with that id or key")
+	}
+	seen := map[string]bool{}
+	for i := range offers {
+		o := &offers[i]
+		if o.Kind != "" && o.Kind != KindOffer {
+			return OffersResult{}, invalid("every entry is an offer")
+		}
+		if o.ParentID != "" || o.ParentKey != "" {
+			return OffersResult{}, invalid("offers take their card from the call, not parentId or parentKey")
+		}
+		o.Kind, o.ParentID = KindOffer, c.ID
+		if !ValidKey(o.Key) || seen[o.Key] {
+			return OffersResult{}, invalid("every offer needs its own key")
+		}
+		seen[o.Key] = true
+		cl, err := normalize(o.WalletInput)
+		if err != nil {
+			return OffersResult{}, err
+		}
+		if err := s.checkAssets(ctx, cl.data); err != nil {
+			return OffersResult{}, err
+		}
+		if r, err := s.byKey(ctx, owner, o.Key); err == nil && (r.Kind != string(KindOffer) || r.ParentID != c.ID) {
+			return OffersResult{}, invalid("the key " + o.Key + " belongs to another item")
+		} else if err != nil && !errors.Is(err, ErrNotFound) {
+			return OffersResult{}, err
+		}
+	}
+	res := OffersResult{Card: c.ID, Added: []string{}, Updated: []string{}, Ended: []string{}, IDs: map[string]string{}}
+	for _, o := range offers {
+		u, err := s.Upsert(ctx, owner, o, by)
+		if err != nil {
+			return res, err
+		}
+		res.IDs[o.Key] = u.Item.ID
+		if u.Created {
+			res.Added = append(res.Added, u.Item.ID)
+		} else {
+			res.Updated = append(res.Updated, u.Item.ID)
+		}
+	}
+	owned, err := s.st.Q.WalletOwnedOffers(ctx, db.WalletOwnedOffersParams{ParentID: c.ID, ExtOwner: owner})
+	if err != nil {
+		return res, err
+	}
+	for _, r := range owned {
+		if seen[r.ExtKey] || (r.Status != "active" && r.Status != "later") {
+			continue
+		}
+		if _, err := s.st.Q.WalletEndOffer(ctx, db.WalletEndOfferParams{At: s.now().Unix(), ID: r.ID}); err != nil {
+			return res, err
+		}
+		res.Ended = append(res.Ended, r.ID)
+	}
+	_, err = s.st.Q.WalletPruneEnded(ctx, db.WalletPruneEndedParams{ParentID: c.ID, ExtOwner: owner, Before: s.now().Add(-endedKeep).Unix()})
+	return res, err
+}
+
+func (s *Service) Remove(ctx context.Context, owner, ref string, by WalletActor) error {
+	r, err := s.Resolve(ctx, owner, ref)
+	if err != nil {
+		return err
+	}
+	if r.ExtOwner != owner || r.ExtKey == "" {
+		return ErrNotFound
+	}
+	if by.Kind != "you" {
+		n, err := s.st.Q.WalletForeignChildren(ctx, db.WalletForeignChildrenParams{ParentID: r.ID, ExtOwner: owner})
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrOwnerOnly
+		}
+	}
+	return s.Delete(ctx, r.ID, by)
+}

@@ -24,6 +24,7 @@ import {
   Tag,
 } from "@popcan/ui"
 import {
+  BadgePercent,
   Box,
   CreditCard,
   Gift,
@@ -76,9 +77,13 @@ import {
   rowBadge,
   rowDescription,
   selectedFromQuery,
+  canFindOffers,
+  listAll,
+  logoSrc,
   toLoyaltyCard,
   type Kind,
 } from "./wallet-model"
+import { AllOffers } from "./wallet-offers"
 import {
   CardMain,
   GiftPane,
@@ -123,7 +128,50 @@ const SECTIONS: readonly { id: Kind; label: MessageKey; icon: LucideIcon }[] = [
   { id: "giftcard", label: "wallet.nav.gifts", icon: Gift },
   { id: "pass", label: "wallet.nav.passes", icon: IdCard },
   { id: "promo", label: "wallet.nav.codes", icon: Percent },
+  { id: "offer", label: "wallet.nav.offers", icon: BadgePercent },
 ]
+
+const NEW_KINDS = SECTIONS.filter((s) => s.id !== "offer")
+
+const FORMATS = [
+  "none",
+  "qr",
+  "code128",
+  "ean13",
+  "ean8",
+  "upca",
+  "upce",
+  "code39",
+  "code93",
+  "itf",
+  "codabar",
+  "aztec",
+  "datamatrix",
+  "pdf417",
+] as const satisfies readonly WalletItem["codeFormat"][]
+
+type Format = (typeof FORMATS)[number]
+
+const formatKeys: Record<Format, MessageKey> = {
+  none: "wallet.new.format.none",
+  qr: "wallet.new.format.qr",
+  code128: "wallet.new.format.code128",
+  ean13: "wallet.new.format.ean13",
+  ean8: "wallet.new.format.ean8",
+  upca: "wallet.new.format.upca",
+  upce: "wallet.new.format.upce",
+  code39: "wallet.new.format.code39",
+  code93: "wallet.new.format.code93",
+  itf: "wallet.new.format.itf",
+  codabar: "wallet.new.format.codabar",
+  aztec: "wallet.new.format.aztec",
+  datamatrix: "wallet.new.format.datamatrix",
+  pdf417: "wallet.new.format.pdf417",
+}
+
+function isFormat(v: string): v is Format {
+  return (FORMATS as readonly string[]).includes(v)
+}
 
 const warnIcon = <TriangleExclamationPoint />
 
@@ -134,6 +182,7 @@ function sectionIcon(kind: Kind): ReactNode {
 
 function errorText(e: unknown, unavailable: string): string {
   if (e instanceof ApiError && e.status === 503) return unavailable
+  if (e instanceof ApiError && e.status === 403) return t("wallet.action.unapproved")
   if (e instanceof ApiError && e.status === 409) return t("wallet.action.busy")
   if (e instanceof ApiError && e.status === 422) return t("wallet.action.missing")
   return e instanceof Error && e.message ? e.message : t("app.error")
@@ -185,7 +234,9 @@ function Detail({
     kind === "card" || kind === "subscription" ? walletTxList({ id, limit: 100 }) : Promise.resolve([]),
   )
   const offers = useQuery(`wallet-offers:${id}:${kind ?? ""}`, () =>
-    kind === "card" ? walletList({ kind: "offer", parent: id, limit: 200 }) : Promise.resolve(undefined),
+    kind === "card"
+      ? listAll((cursor) => walletList({ kind: "offer", parent: id, live: true, limit: 200, cursor }))
+      : Promise.resolve(undefined),
   )
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
@@ -372,7 +423,7 @@ function NewDialog({
   onCreated: (it: WalletItem) => void
 }) {
   const [k, setK] = useState<Kind>(kind)
-  const [format, setFormat] = useState<"none" | "barcode" | "qr">("none")
+  const [format, setFormat] = useState<Format>("none")
   const [error, setError] = useState<string>()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -405,7 +456,7 @@ function NewDialog({
             <Select value={k} onValueChange={(v) => setK(v as Kind)}>
               <SelectTrigger />
               <SelectContent>
-                {SECTIONS.map((s) => (
+                {NEW_KINDS.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {t(`wallet.kind.${s.id}`)}
                   </SelectItem>
@@ -423,12 +474,14 @@ function NewDialog({
             <Input name="number" maxLength={128} autoComplete="off" />
           </Field>
           <Field label={t("wallet.new.format.label")}>
-            <Select value={format} onValueChange={(v) => setFormat(v as typeof format)}>
+            <Select value={format} onValueChange={(v) => isFormat(v) && setFormat(v)}>
               <SelectTrigger />
               <SelectContent>
-                <SelectItem value="none">{t("wallet.new.format.none")}</SelectItem>
-                <SelectItem value="barcode">{t("wallet.new.format.barcode")}</SelectItem>
-                <SelectItem value="qr">{t("wallet.new.format.qr")}</SelectItem>
+                {FORMATS.map((f) => (
+                  <SelectItem key={f} value={f}>
+                    {t(formatKeys[f])}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -472,15 +525,53 @@ export default function WalletPage() {
   }
   const counts = summary.data?.counts ?? {}
   const monthly = monthlyTotal(subs.data?.items ?? [])
-  const cards = useMemo(() => (kind === "card" ? items.map(toLoyaltyCard) : []), [kind, items])
+  const cards = useMemo(
+    () =>
+      kind === "card"
+        ? items.map((it) => {
+            const logo = logoSrc(it)
+            return {
+              ...toLoyaltyCard(it),
+              logo: logo ? <img src={logo} alt="" className="size-full object-cover" /> : undefined,
+            }
+          })
+        : [],
+    [kind, items],
+  )
   const section = SECTIONS.find((s) => s.id === kind)
   const label = section ? t(section.label) : ""
   const pick = (k: Kind, id?: string) => {
     setKind(k)
     setSelected(id)
+    setPageNotice(undefined)
   }
+  const [pageNotice, setPageNotice] = useState<{ tone: "ok" | "danger"; text: string }>()
+  const finder = kind === "card" ? items.find((i) => i.id === current) : undefined
+  const findOffers = () => {
+    if (!finder) return
+    setPageNotice(undefined)
+    walletAct({ id: finder.id }, { action: "refresh" }).then(
+      () => {
+        setPageNotice({ tone: "ok", text: t("wallet.action.started") })
+        reload()
+      },
+      (e: unknown) => setPageNotice({ tone: "danger", text: errorText(e, t("wallet.action.unavailable")) }),
+    )
+  }
+  const canFind = canFindOffers(finder)
   const actions = (
-    <Button variant="agent" disabled title={t("wallet.page.findOffersLater")}>
+    <Button
+      variant="agent"
+      disabled={!canFind}
+      title={
+        canFind
+          ? undefined
+          : items.some(canFindOffers)
+            ? t("wallet.page.findOffersNoCard")
+            : t("wallet.page.findOffersLater")
+      }
+      onClick={findOffers}
+    >
       <Sparkles aria-hidden />
       {t("wallet.page.findOffers")}
     </Button>
@@ -523,6 +614,17 @@ export default function WalletPage() {
             </ul>
           </section>
         ) : null}
+        {pageNotice ? (
+          <div className="border-b border-border px-3.5 py-2.5">
+            {pageNotice.tone === "danger" ? (
+              <Callout tone="danger" icon={warnIcon} title={pageNotice.text} />
+            ) : (
+              <p role="status" className="text-sm text-muted-foreground">
+                {pageNotice.text}
+              </p>
+            )}
+          </div>
+        ) : null}
         <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 md:grid-cols-[18.75rem_minmax(0,1fr)]">
           <div className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto border-border bg-background p-3 md:border-e">
             <SourceList label={t("wallet.nav.label")}>
@@ -544,7 +646,7 @@ export default function WalletPage() {
                 })}
               </SourceListGroup>
             </SourceList>
-            {list.error && !list.data ? (
+            {kind === "offer" ? null : list.error && !list.data ? (
               <LoadError {...kitProps.loadError} onRetry={list.reload} />
             ) : items.length === 0 ? (
               list.loading ? null : (
@@ -608,7 +710,9 @@ export default function WalletPage() {
             )}
           </div>
           <div className="min-h-0 min-w-0 overflow-y-auto">
-            {current ? (
+            {kind === "offer" ? (
+              <AllOffers onChanged={reload} />
+            ) : current ? (
               <Detail
                 key={current}
                 id={current}

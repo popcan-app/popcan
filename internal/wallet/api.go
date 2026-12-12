@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,6 +19,9 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
+		if why, ok := strings.CutPrefix(err.Error(), ErrInvalid.Error()+": "); ok {
+			return huma.Error422UnprocessableEntity("invalid item: " + why)
+		}
 		return huma.Error422UnprocessableEntity("invalid item")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many items")
@@ -91,6 +95,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
+			withCodes(r.Needs)
 			return &struct{ Body WalletSummary }{Body: r}, nil
 		})
 	api.Register(s, op("wallet-list", http.MethodGet, "/api/v1/wallet/items", "List items of one kind, newest first", "wallet.read"),
@@ -99,12 +104,14 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			Parent string `query:"parent" maxLength:"40"`
 			Cursor string `query:"cursor" maxLength:"128"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
+			Live   bool   `query:"live" doc:"Leave out expired and archived items"`
 		},
 		) (*struct{ Body WalletListResult }, error) {
-			r, err := svc.List(ctx, Kind(in.Kind), in.Parent, in.Cursor, in.Limit)
+			r, err := svc.List(ctx, Kind(in.Kind), in.Parent, in.Cursor, in.Limit, in.Live)
 			if err != nil {
 				return nil, apiErr(err)
 			}
+			withCodes(r.Items)
 			return &struct{ Body WalletListResult }{Body: r}, nil
 		})
 	api.Register(s, op("wallet-get", http.MethodGet, "/api/v1/wallet/items/{id}", "Get an item", "wallet.read"),
@@ -113,7 +120,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &itemOut{Body: it}, nil
+			return &itemOut{Body: WithCode(it)}, nil
 		})
 	api.Register(s, op("wallet-create", http.MethodPost, "/api/v1/wallet/items", "Add an item", "wallet.write"),
 		func(ctx context.Context, in *struct{ Body WalletInput }) (*itemOut, error) {
@@ -121,7 +128,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &itemOut{Body: it}, nil
+			return &itemOut{Body: WithCode(it)}, nil
 		})
 	api.Register(s, op("wallet-update", http.MethodPut, "/api/v1/wallet/items/{id}", "Change an item", "wallet.write"),
 		func(ctx context.Context, in *struct {
@@ -133,7 +140,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &itemOut{Body: it}, nil
+			return &itemOut{Body: WithCode(it)}, nil
 		})
 	api.Register(s, op("wallet-status", http.MethodPut, "/api/v1/wallet/items/{id}/status", "Mark an item done, for later, expired or archived", "wallet.write"),
 		func(ctx context.Context, in *struct {

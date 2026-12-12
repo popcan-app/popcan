@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -38,7 +39,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic", "wallet.read", "wallet"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -132,6 +133,7 @@ type Deps struct {
 	Data       *agentdata.Store
 	Widgets    *widgets.Service
 	Assets     *assets.Service
+	Wallet     *wallet.Service
 	Notify     func(ctx context.Context, owner, title, body string) error
 	Mail       Mail
 	SMS        SMS

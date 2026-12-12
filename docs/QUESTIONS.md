@@ -64,3 +64,8 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 - **Images in backups.** Server backups hold the database and skills but not `<data>/assets`, so after a restore widget and Wallet images are missing (the sweep drops their rows). Recommended: add `assets/` as a backup part, regular files only and capped like `skills/`, with `Extract` accepting only 64-hex names below it.
 - **Wide PDF417 codes.** The label kit draws at most 177 modules a side, and the PDF417 encoder picks its own column count, so boarding passes and other long PDF417 payloads are refused. Recommended: let the kit's code block take PDF417 rows up to 600 modules wide (they are drawn three times as tall as wide), and raise `barcode.MaxModules` for `pdf417` width only.
 - **Reading PDF417.** gozxing, the only pure-Go reader in use, has no PDF417 decoder, so `image_codes` cannot read boarding passes. Recommended: leave it until a maintained Go PDF417 reader exists rather than porting ZXing's decoder.
+
+## 20. Wallet writes by agents
+
+- **Ending offers of other callers.** `wallet_offers_set` ends only the offers the same caller added, so when the owner switches a card from the built-in agent to a skill, the agent's old offers stay until they expire or the owner archives them. Recommended: keep it; a card's offers belong to whoever keeps them, and the owner sees the writer on every offer.
+- **Offers in one transaction.** A failure half way through `wallet_offers_set` leaves the offers written before it. Recommended: keep it; every offer, its images and its key are checked first, so only a database error, a Stash failure or the 5000 item cap stops a call half way, and the next refresh repairs it.

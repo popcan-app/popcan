@@ -40,7 +40,12 @@ func TestCreateValidate(t *testing.T) {
 	}{
 		{"unknown kind", WalletInput{Kind: "boat", Title: "x"}, ErrInvalid},
 		{"no title", WalletInput{Kind: KindOrder, Title: " "}, ErrInvalid},
-		{"bad format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "aztec"}, ErrInvalid},
+		{"bad format", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "teapot"}, ErrInvalid},
+		{"aztec", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "aztec", Number: "PASS-1"}, nil},
+		{"wrong ean check digit", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean13", Number: "4006381333932"}, ErrInvalid},
+		{"letters in ean", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "ean8", Number: "ABCDEFG"}, ErrInvalid},
+		{"image not an asset", WalletInput{Kind: KindPromo, Title: "x", Data: WalletData{Image: "https://example.com/a.png"}}, ErrInvalid},
+		{"logo not an asset", WalletInput{Kind: KindCard, Title: "x", Data: WalletData{Logo: "asset:XYZ"}}, ErrInvalid},
 		{"non-ascii barcode", WalletInput{Kind: KindCard, Title: "x", CodeFormat: "barcode", Number: "é"}, ErrInvalid},
 		{"offer without card", WalletInput{Kind: KindOffer, Title: "x"}, ErrInvalid},
 		{"parent on non-offer", WalletInput{Kind: KindOrder, Title: "x", ParentID: card.ID}, ErrInvalid},
@@ -60,7 +65,7 @@ func TestCreateValidate(t *testing.T) {
 	if err := s.Delete(ctx, card.ID, agent); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := s.List(ctx, KindOffer, "", "", 0); len(l.Items) != 0 {
+	if l, _ := s.List(ctx, KindOffer, "", "", 0, false); len(l.Items) != 0 {
 		t.Fatal("offers outlived their card")
 	}
 }
@@ -135,7 +140,7 @@ func TestListPaging(t *testing.T) {
 	seen := map[string]bool{}
 	cur := ""
 	for {
-		l, err := s.List(ctx, KindReceipt, "", cur, 2)
+		l, err := s.List(ctx, KindReceipt, "", cur, 2, false)
 		if err != nil {
 			t.Fatal(err)
 		}

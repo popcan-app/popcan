@@ -11,9 +11,10 @@ import {
   type StepTrackStep,
   type SubscriptionCharge,
 } from "@popcan/ui"
-import type { WalletActInput, WalletItem, WalletTx } from "../api/api.gen"
+import type { WalletActInput, WalletCode, WalletItem, WalletTx } from "../api/api.gen"
 import { t } from "../i18n"
 import { clock, shortDate } from "../lib/format"
+import { mediaSrc } from "../lib/media"
 
 export type Kind = WalletItem["kind"]
 export type Action = NonNullable<WalletItem["actions"]>[number]
@@ -111,6 +112,63 @@ export function selectedFromQuery(location: string): string | undefined {
   return id && /^wal_[A-Za-z0-9]{1,36}$/.test(id) ? id : undefined
 }
 
+export type CodeFormat = WalletItem["codeFormat"]
+
+const linearFormats: ReadonlySet<CodeFormat> = new Set([
+  "code128",
+  "code39",
+  "code93",
+  "ean13",
+  "ean8",
+  "upca",
+  "upce",
+  "itf",
+  "codabar",
+])
+
+export function isLinear(format: CodeFormat): boolean {
+  return linearFormats.has(format)
+}
+
+export function moduleMatrix(rows: readonly string[] | undefined): boolean[][] {
+  return (rows ?? []).map((row) => Array.from(row, (c) => c === "1"))
+}
+
+export interface Drawn {
+  bars?: readonly number[]
+  modules?: boolean[][]
+}
+
+export function drawn(code: WalletCode | undefined): Drawn {
+  if (!code) return {}
+  if (code.bars?.length) return { bars: code.bars }
+  return code.modules?.length ? { modules: moduleMatrix(code.modules) } : {}
+}
+
+export function squareModules(code: WalletCode | undefined): boolean[][] {
+  return drawn(code).modules ?? moduleMatrix(code?.qr)
+}
+
+export interface Page {
+  items: WalletItem[]
+  next?: string
+}
+
+export async function listAll(list: (cursor?: string) => Promise<Page>, cursor?: string): Promise<Page> {
+  const page = await list(cursor)
+  if (!page.next) return { items: page.items }
+  const rest = await listAll(list, page.next)
+  return { items: [...page.items, ...rest.items] }
+}
+
+export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
+  return it.codeFormat === "none" ? {} : drawn(it.code)
+}
+
+export function logoSrc(it: WalletItem): string | undefined {
+  return mediaSrc(it.data.logo)
+}
+
 export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
   const d = it.data
   const stamps = d.stamps?.length === 2 ? { have: d.stamps[0] ?? 0, of: d.stamps[1] ?? 0 } : undefined
@@ -131,7 +189,7 @@ export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
 export function offerKind(it: WalletItem): OfferKind {
   if (it.data.offerKind) return it.data.offerKind
   if (has(it, "activate")) return "activate"
-  if (it.number) return it.codeFormat === "barcode" ? "coupon" : "code"
+  if (it.number) return isLinear(it.codeFormat) ? "coupon" : "code"
   return "info"
 }
 
@@ -142,7 +200,7 @@ export function offerState(it: WalletItem, running: ReadonlySet<string>): OfferS
   return offerKind(it) === "info" ? "info" : "todo"
 }
 
-export type OfferBase = Omit<Offer, "icon" | "modules">
+export type OfferBase = Omit<Offer, "icon" | "modules" | "bars">
 
 export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase {
   const d = it.data
@@ -157,10 +215,36 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     tone: d.tone || "primary",
     source: actorKind(it.by.kind),
     sourceDetail: it.by.name || undefined,
-    details: d.note || undefined,
+    details: d.details || d.note || undefined,
     terms: d.terms,
     code: it.number || undefined,
+    image: mediaSrc(d.image),
   }
+}
+
+export function liveOffer(it: Pick<WalletItem, "status">): boolean {
+  return it.status !== "expired" && it.status !== "archived"
+}
+
+export interface CardOffers {
+  card: WalletItem
+  offers: WalletItem[]
+}
+
+export function offersByCard(cards: readonly WalletItem[], offers: readonly WalletItem[]): CardOffers[] {
+  const by = new Map<string, WalletItem[]>()
+  for (const o of offers) {
+    if (o.kind !== "offer" || o.status !== "active" || !o.parentId) continue
+    by.set(o.parentId, [...(by.get(o.parentId) ?? []), o])
+  }
+  return cards.flatMap((card) => {
+    const list = by.get(card.id)
+    return list ? [{ card, offers: list }] : []
+  })
+}
+
+export function canFindOffers(it: Pick<WalletItem, "kind" | "actions"> | undefined): boolean {
+  return it?.kind === "card" && has(it, "refresh")
 }
 
 export type OfferFilter = "all" | OfferKind

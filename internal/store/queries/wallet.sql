@@ -1,6 +1,6 @@
 -- name: WalletInsert :exec
-INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, ext_owner, ext_key)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: WalletGet :one
 SELECT * FROM wallet_items WHERE id = ?;
@@ -9,6 +9,7 @@ SELECT * FROM wallet_items WHERE id = ?;
 SELECT * FROM wallet_items
 WHERE kind = sqlc.arg(kind)
   AND (CAST(sqlc.arg(parent_id) AS TEXT) = '' OR parent_id = sqlc.arg(parent_id))
+  AND (CAST(sqlc.arg(live) AS INTEGER) = 0 OR status NOT IN ('expired', 'archived'))
   AND (created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(lim);
@@ -26,11 +27,22 @@ SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY
 SELECT COUNT(*) FROM wallet_items;
 
 -- name: WalletUpdate :exec
-UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?
+UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?, ended_at = 0
 WHERE id = ?;
 
 -- name: WalletSetStatus :execrows
-UPDATE wallet_items SET status = ?, updated_at = ? WHERE id = ?;
+UPDATE wallet_items SET status = ?, updated_at = ?, ended_at = 0 WHERE id = ?;
+
+-- name: WalletEndOffer :execrows
+UPDATE wallet_items SET status = 'expired', updated_at = sqlc.arg(at), ended_at = sqlc.arg(at) WHERE id = sqlc.arg(id);
+
+-- name: WalletPruneEnded :execrows
+DELETE FROM wallet_items
+WHERE kind = 'offer' AND parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != ''
+  AND status = 'expired' AND ended_at > 0 AND ended_at < sqlc.arg(before) AND secret_id = '';
+
+-- name: WalletForeignChildren :one
+SELECT COUNT(*) FROM wallet_items WHERE parent_id = sqlc.arg(parent_id) AND (ext_owner != sqlc.arg(ext_owner) OR ext_key = '');
 
 -- name: WalletDelete :execrows
 DELETE FROM wallet_items WHERE id = ?;
@@ -64,3 +76,11 @@ SELECT secret_id FROM wallet_items WHERE (id = sqlc.arg(id) OR parent_id = sqlc.
 
 -- name: WalletAssetData :many
 SELECT data FROM wallet_items WHERE instr(data, 'asset:') > 0;
+
+-- name: WalletByKey :one
+SELECT * FROM wallet_items WHERE ext_owner = ? AND ext_key = ? AND ext_key != '';
+
+-- name: WalletOwnedOffers :many
+SELECT * FROM wallet_items
+WHERE kind = 'offer' AND parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != ''
+ORDER BY created_at, id;

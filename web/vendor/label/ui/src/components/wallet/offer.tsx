@@ -32,6 +32,8 @@ export interface Offer {
   terms?: readonly string[]
   code?: string
   modules?: ModuleMatrix
+  bars?: readonly number[]
+  image?: string
 }
 
 const kindTones: Record<OfferKind, NonNullable<TagProps["tone"]>> = {
@@ -54,15 +56,17 @@ export interface OfferArtProps extends Omit<ComponentProps<"span">, "children"> 
   tone: OfferTone
   icon: ReactNode
   badge: string
+  image?: string
   size?: "card" | "dialog"
 }
 
-function OfferArt({ tone, icon, badge, size = "card", className, ...props }: OfferArtProps) {
+function OfferArt({ tone, icon, badge, image, size = "card", className, ...props }: OfferArtProps) {
   const big = size === "dialog"
   return (
     <span
       data-slot="offer-art"
       data-tone={tone}
+      data-image={image ? "" : undefined}
       aria-hidden
       className={cn(
         "squircle relative isolate grid w-full shrink-0 place-items-center overflow-hidden text-paper",
@@ -72,16 +76,30 @@ function OfferArt({ tone, icon, badge, size = "card", className, ...props }: Off
       )}
       {...props}
     >
-      <span className="absolute inset-0 -z-10 bg-linear-145 from-paper/12 to-stage/22" />
-      <span className="absolute -end-1/4 -top-1/2 -z-10 aspect-square w-3/4 rounded-full bg-paper/15" />
-      <span
-        className={cn(
-          "squircle relative grid -rotate-6 place-items-center bg-paper/18 shadow-raise",
-          big ? "size-18 rounded-3xl [&_svg]:size-9.5" : "size-14 rounded-2xl [&_svg]:size-7.5",
-        )}
-      >
-        {icon}
-      </span>
+      {image ? (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          draggable={false}
+          className="absolute inset-0 -z-10 size-full object-cover"
+        />
+      ) : (
+        <>
+          <span className="absolute inset-0 -z-10 bg-linear-145 from-paper/12 to-stage/22" />
+          <span className="absolute -end-1/4 -top-1/2 -z-10 aspect-square w-3/4 rounded-full bg-paper/15" />
+          <span
+            className={cn(
+              "squircle relative grid -rotate-6 place-items-center bg-paper/18 shadow-raise",
+              big ? "size-18 rounded-3xl [&_svg]:size-9.5" : "size-14 rounded-2xl [&_svg]:size-7.5",
+            )}
+          >
+            {icon}
+          </span>
+        </>
+      )}
       <span
         className={cn(
           "absolute start-2.5 top-2.5 max-w-[80%] truncate rounded-full bg-paper/92 font-bold tracking-tight text-paper-foreground tabular-nums",
@@ -223,7 +241,7 @@ function OfferCard({
         aria-describedby={detailsId}
         className="grid min-w-0 content-start text-start outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
-        <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} />
+        <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} />
         <span id={detailsId} className="grid min-w-0 gap-0.75 px-3 pt-2.5 pb-1">
           <span className="sr-only">{offer.badge}</span>
           <span className="flex min-w-0 items-center justify-between gap-1.5">
@@ -356,7 +374,7 @@ function OfferDialog({
           }
         >
           <div className="grid min-w-0 gap-3">
-            <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} size="dialog" />
+            <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} size="dialog" />
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Tag tone={kindTones[offer.kind]}>{kindLabels[offer.kind]}</Tag>
               <span className="min-w-0 text-xs text-muted-foreground tabular-nums">{offer.until}</span>
@@ -366,8 +384,12 @@ function OfferDialog({
             </p>
             {offer.kind !== "coupon" && offer.code && (
               <div data-slot="offer-dialog-code" className="flex min-w-0 flex-wrap items-center gap-3">
-                {offer.modules && (
-                  <WidgetCode kind="qr" modules={offer.modules} label={offerCodeLabel} className="w-28 flex-none" />
+                {offer.bars ? (
+                  <WidgetCode kind="barcode" bars={offer.bars} label={offerCodeLabel} className="w-48 flex-none" />
+                ) : (
+                  offer.modules && (
+                    <WidgetCode kind="qr" modules={offer.modules} label={offerCodeLabel} className="w-28 flex-none" />
+                  )
                 )}
                 <div className="grid min-w-0 gap-1">
                   <span className="text-xs text-muted-foreground">{codeLabel}</span>
@@ -382,9 +404,19 @@ function OfferDialog({
                 </div>
               </div>
             )}
-            {offer.kind === "coupon" && offer.modules && (
+            {offer.kind === "coupon" && (offer.bars || offer.modules) && (
               <div data-slot="offer-dialog-coupon" className="grid min-w-0 justify-items-center gap-2">
-                <WidgetCode kind="qr" modules={offer.modules} label={couponCodeLabel} className="w-40 flex-none" />
+                {offer.bars ? (
+                  <WidgetCode
+                    kind="barcode"
+                    bars={offer.bars}
+                    label={couponCodeLabel}
+                    caption={offer.code}
+                    className="w-full max-w-72"
+                  />
+                ) : (
+                  <WidgetCode kind="qr" modules={offer.modules} label={couponCodeLabel} className="w-40 flex-none" />
+                )}
                 <span className="text-center text-xs text-muted-foreground">{couponHint}</span>
               </div>
             )}

@@ -970,6 +970,9 @@ type WalletItem struct {
 	Package    string
 	SourceRef  string
 	SecretID   string
+	ExtOwner   string
+	ExtKey     string
+	EndedAt    int64
 }
 
 type WalletTx struct {

@@ -111,7 +111,7 @@ func TestNamedActionsAndKeepTrial(t *testing.T) {
 	if _, err := s.Create(ctx, WalletInput{Kind: KindSubscription, Title: "x", Data: WalletData{TrialKept: true}}, agent); err != nil {
 		t.Fatal(err)
 	}
-	l, _ := s.List(ctx, KindSubscription, "", "", 0)
+	l, _ := s.List(ctx, KindSubscription, "", "", 0, false)
 	for _, it := range l.Items {
 		if it.Data.TrialKept && !it.Data.Trial {
 			t.Fatal("kept a trial that is not one")
@@ -307,7 +307,7 @@ func TestFailingActions(t *testing.T) {
 	if !slices.Equal(got.Failing, []string{"stop"}) {
 		t.Fatalf("%+v", got.Failing)
 	}
-	list, _ := s.List(ctx, KindPass, "", "", 10)
+	list, _ := s.List(ctx, KindPass, "", "", 10, false)
 	if len(list.Items) != 1 || !slices.Equal(list.Items[0].Failing, []string{"stop"}) {
 		t.Fatalf("%+v", list.Items)
 	}
