@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/sharpen"
 )
 
 func imageBytes(args []any, i int) ([]byte, error) {
@@ -56,7 +57,7 @@ func scanCodes(a []any) (any, error) {
 	return found, nil
 }
 
-func assetsModule(svc *assets.Service, owner string) scripthost.Module {
+func assetsModule(svc *assets.Service, sh *sharpen.Service, owner string, tr *trail) scripthost.Module {
 	return scripthost.Module{
 		"save": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
 			raw, err := imageBytes(a, 0)
@@ -70,6 +71,7 @@ func assetsModule(svc *assets.Service, owner string) scripthost.Module {
 			if err != nil {
 				return nil, toolErr(err)
 			}
+			tr.sharpen(ctx, sh, owner, b64Arg(a, 0), saved)
 			return saved.Ref, nil
 		}},
 	}

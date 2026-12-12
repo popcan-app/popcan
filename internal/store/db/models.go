@@ -78,6 +78,26 @@ type AppExit struct {
 	UpdatedAt int64
 }
 
+type AppImageIndex struct {
+	Device  string
+	Package string
+	Path    string
+	Size    int64
+	Mtime   int64
+	Format  string
+	Width   int64
+	Height  int64
+	Start   int64
+	Hashes  []byte
+}
+
+type AppImageScan struct {
+	Device   string
+	Package  string
+	ListedAt int64
+	FullAt   int64
+}
+
 type AppPolicy struct {
 	Device        string
 	Package       string
@@ -95,14 +115,17 @@ type AppUpdateSource struct {
 }
 
 type Asset struct {
-	ID        string
-	Mime      string
-	Size      int64
-	Width     int64
-	Height    int64
-	Owner     string
-	CreatedAt int64
-	LastUsed  int64
+	ID                 string
+	Mime               string
+	Size               int64
+	Width              int64
+	Height             int64
+	Owner              string
+	CreatedAt          int64
+	LastUsed           int64
+	Upgrade            string
+	UpgradedFromWidth  int64
+	UpgradedFromHeight int64
 }
 
 type Audit struct {

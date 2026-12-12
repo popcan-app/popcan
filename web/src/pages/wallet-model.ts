@@ -176,7 +176,7 @@ export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
 }
 
 export function logoSrc(it: WalletItem): string | undefined {
-  return mediaSrc(it.data.logo)
+  return mediaSrc(it.data.logo, it.sharpened?.includes("logo"))
 }
 
 export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
@@ -228,7 +228,7 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     details: d.details || d.note || undefined,
     terms: d.terms,
     code: printedNumber(it),
-    image: mediaSrc(d.image),
+    image: mediaSrc(d.image, it.sharpened?.includes("image")),
   }
 }
 

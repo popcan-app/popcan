@@ -168,6 +168,7 @@ type WalletItem struct {
 	Actions      []string          `json:"actions"`
 	ActionRefs   map[string]string `json:"actionRefs"`
 	Failing      []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
+	Sharpened    []string          `json:"sharpened,omitempty" enum:"image,logo" doc:"Which of data.image and data.logo the server has since replaced with a sharper copy of the picture"`
 	Package      string            `json:"package,omitempty"`
 	SourceRef    string            `json:"sourceRef,omitempty"`
 	HasSecret    bool              `json:"hasSecret"`
@@ -253,6 +254,8 @@ func (s *Service) Changes() WalletChanges {
 }
 
 func (s *Service) touch() { s.changes.Add(1) }
+
+func (s *Service) AssetUpgraded(string) { s.touch() }
 
 func (s *Service) SetHealth(h func(ctx context.Context, refs []string) map[string]bool) {
 	s.mu.Lock()
@@ -693,6 +696,26 @@ func (s *Service) checkAssets(ctx context.Context, d WalletData) error {
 	return nil
 }
 
+func (s *Service) markSharpened(ctx context.Context, items []WalletItem) {
+	s.mu.RLock()
+	a := s.assets
+	s.mu.RUnlock()
+	if a == nil {
+		return
+	}
+	for i := range items {
+		for _, f := range []struct{ name, ref string }{{"image", items[i].Data.Image}, {"logo", items[i].Data.Logo}} {
+			id, ok := assets.ParseRef(f.ref)
+			if !ok {
+				continue
+			}
+			if got, err := a.Get(ctx, id); err == nil && got.Upgrade == assets.UpgradeDone {
+				items[i].Sharpened = append(items[i].Sharpened, f.name)
+			}
+		}
+	}
+}
+
 func actionMap(raw string) map[string]string {
 	m := map[string]string{}
 	_ = json.Unmarshal([]byte(raw), &m)
@@ -730,6 +753,7 @@ func (s *Service) Get(ctx context.Context, id string) (WalletItem, error) {
 	}
 	items := []WalletItem{toItem(r)}
 	s.markFailing(ctx, items)
+	s.markSharpened(ctx, items)
 	return items[0], nil
 }
 
@@ -884,6 +908,7 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 		res.Items = append(res.Items, toItem(r))
 	}
 	s.markFailing(ctx, res.Items)
+	s.markSharpened(ctx, res.Items)
 	return res, nil
 }
 

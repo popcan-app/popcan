@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -467,5 +468,40 @@ func TestUpsertKeepsWhatTheCallLeavesOut(t *testing.T) {
 	}
 	if o, _ := s.Get(ctx, res.IDs["o1"]); o.Data.Badge != "-25%" || o.Data.Details != "Any coffee" {
 		t.Fatalf("a re-sent offer lost its details: %+v", o.Data)
+	}
+}
+
+type upgradedAssets map[string]string
+
+func (f upgradedAssets) Get(_ context.Context, id string) (assets.Asset, error) {
+	if up, ok := f[id]; ok {
+		return assets.Asset{ID: id, Upgrade: up}, nil
+	}
+	return assets.Asset{}, assets.ErrNotFound
+}
+
+func TestSharpenedImages(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	img, logo := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	up := upgradedAssets{img: assets.UpgradePending, logo: ""}
+	s.SetAssets(up)
+	u, err := s.Upsert(ctx, agentOwner, Keyed{Key: "p", Kind: KindPromo, Title: "10%", Data: WalletData{Image: "asset:" + img, Logo: "asset:" + logo}}, agent)
+	if err != nil || u.Item.Sharpened != nil {
+		t.Fatalf("%+v %v", u, err)
+	}
+	before := s.Changes().Stamp
+	up[img] = assets.UpgradeDone
+	s.AssetUpgraded(img)
+	if s.Changes().Stamp == before {
+		t.Fatal("an upgraded picture did not change the stamp")
+	}
+	got, err := s.Get(ctx, u.Item.ID)
+	if err != nil || !slices.Equal(got.Sharpened, []string{"image"}) {
+		t.Fatalf("%+v %v", got.Sharpened, err)
+	}
+	list, err := s.List(ctx, KindPromo, "", "", 0, false)
+	if err != nil || len(list.Items) != 1 || !slices.Equal(list.Items[0].Sharpened, []string{"image"}) {
+		t.Fatalf("%+v %v", list, err)
 	}
 }

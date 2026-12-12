@@ -209,6 +209,14 @@ describe("codes and images from the server", () => {
     ).toBeUndefined()
     expect(logoSrc(item({ data: { logo: `asset:${id}` } }))).toBe(`/media/${id}`)
     expect(logoSrc(item({}))).toBeUndefined()
+    expect(
+      toOffer(
+        item({ kind: "offer", data: { image: `asset:${id}`, logo: `asset:${id}` }, sharpened: ["image"] }),
+        new Set(),
+      ).image,
+    ).toBe(`/media/${id}?v=sharp`)
+    expect(logoSrc(item({ data: { logo: `asset:${id}` }, sharpened: ["image"] }))).toBe(`/media/${id}`)
+    expect(logoSrc(item({ data: { logo: `asset:${id}` }, sharpened: ["logo"] }))).toBe(`/media/${id}?v=sharp`)
     expect(toOffer(item({ kind: "offer", data: { details: "Long", note: "Short" } }), new Set()).details).toBe("Long")
   })
   test("offers across cards", () => {

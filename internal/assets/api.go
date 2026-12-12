@@ -33,7 +33,16 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Content-Disposition", "inline")
-	h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	h.Set("ETag", `"`+a.ID+`"`)
+	etag := a.ID
+	switch a.Upgrade {
+	case UpgradePending:
+		h.Set("Cache-Control", "private, no-cache")
+	case UpgradeDone:
+		etag += "-u"
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	default:
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	h.Set("ETag", `"`+etag+`"`)
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
