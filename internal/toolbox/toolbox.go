@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -219,10 +221,14 @@ func Message(err error) string {
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid,
+		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 	} {
 		if errors.Is(err, known) {
 			return err.Error()
 		}
+	}
+	if _, ok := errors.AsType[*barcode.Error](err); ok {
+		return err.Error()
 	}
 	if errors.Is(err, ErrArgs) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err.Error()

@@ -27,3 +27,6 @@ UPDATE widgets SET size = ?, tone = ?, position = ?, hidden = ? WHERE id = ?;
 
 -- name: DeleteWidget :exec
 DELETE FROM widgets WHERE id = ?;
+
+-- name: WidgetAssetBlocks :many
+SELECT blocks FROM widgets WHERE instr(blocks, 'asset:') > 0;

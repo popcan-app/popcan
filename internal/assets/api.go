@@ -1,0 +1,39 @@
+package assets
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+)
+
+const Path = "/media/"
+
+func Register(s *api.Server, svc *Service) {
+	h := s.Raw("widgets.read", svc.serve)
+	s.Mux.Handle("GET "+Path+"{id}", h)
+	s.Mux.Handle("HEAD "+Path+"{id}", h)
+}
+
+func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
+	a, f, err := s.Open(r.Context(), r.PathValue("id"))
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("Content-Type", a.MIME)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Content-Disposition", "inline")
+	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	h.Set("ETag", `"`+a.ID+`"`)
+	http.ServeContent(w, r, "", time.Time{}, f)
+}

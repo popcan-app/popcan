@@ -10,5 +10,11 @@ export default defineConfig({
     chunkSizeWarningLimit: 4096,
     license: { fileName: ".vite/licenses.md" },
   },
-  server: { proxy: { "/api": { target: "http://localhost:8080", ws: true }, "/mcp": "http://localhost:8080" } },
+  server: {
+    proxy: {
+      "/api": { target: "http://localhost:8080", ws: true },
+      "/mcp": "http://localhost:8080",
+      "/media": "http://localhost:8080",
+    },
+  },
 })

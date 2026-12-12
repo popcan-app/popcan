@@ -1,0 +1,175 @@
+package toolbox_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/draw"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/toolbox"
+)
+
+func qrPNG(t *testing.T, text string, ec string) []byte {
+	t.Helper()
+	code, err := barcode.Encode(barcode.QR, text, barcode.Options{ECLevel: ec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const scale, quiet = 4, 16
+	side := len(code.Modules)*scale + 2*quiet
+	img := image.NewGray(image.Rect(0, 0, side, side))
+	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	for y, row := range code.Modules {
+		for x := range len(row) {
+			if row[x] == '1' {
+				draw.Draw(img, image.Rect(quiet+x*scale, quiet+y*scale, quiet+(x+1)*scale, quiet+(y+1)*scale), image.Black, image.Point{}, draw.Src)
+			}
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return b.Bytes()
+}
+
+type assetEnv struct {
+	box *toolbox.Box
+	svc *assets.Service
+	srv *httptest.Server
+}
+
+func assetSetup(t *testing.T, body []byte) assetEnv {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc, err := assets.New(filepath.Join(t.TempDir(), "assets"), st.Q, func() time.Time { return time.Unix(1000, 0) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/page" {
+			_, _ = w.Write([]byte("<html>not an image</html>"))
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	client := fetch.New(func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}, AllowPrivate: true} })
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Assets: svc, Fetch: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return assetEnv{box: box, svc: svc, srv: srv}
+}
+
+func TestAssetsSave(t *testing.T) {
+	img := qrPNG(t, "https://example.com/offer", "Q")
+	e := assetSetup(t, img)
+	b64 := base64.StdEncoding.EncodeToString(img)
+	writer := toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.write")}
+	all := toolbox.Caller{Kind: "token", ID: "a", Can: scopes("widgets.write", "devices.read", "net.fetch")}
+	cases := []struct {
+		name string
+		c    toolbox.Caller
+		args string
+		err  error
+		w, h int
+	}{
+		{"data", writer, `{"data":"` + b64 + `"}`, nil, 0, 0},
+		{"screenshot cropped", all, `{"device":"pixel-1","crop":[2,4,10,20]}`, nil, 10, 20},
+		{"url", all, `{"url":"` + e.srv.URL + `/qr.png"}`, nil, 0, 0},
+		{"screenshot needs devices.read", writer, `{"device":"pixel-1"}`, toolbox.ErrDenied, 0, 0},
+		{"url needs net.fetch", writer, `{"url":"` + e.srv.URL + `/qr.png"}`, toolbox.ErrDenied, 0, 0},
+		{"html is no image", all, `{"url":"` + e.srv.URL + `/page"}`, assets.ErrInvalid, 0, 0},
+		{"two sources", all, `{"data":"` + b64 + `","device":"pixel-1"}`, toolbox.ErrArgs, 0, 0},
+		{"no source", all, `{}`, toolbox.ErrArgs, 0, 0},
+		{"short crop", all, `{"device":"pixel-1","crop":[1,2]}`, toolbox.ErrArgs, 0, 0},
+		{"not base64", writer, `{"data":"%%%"}`, toolbox.ErrArgs, 0, 0},
+		{"base64 text", writer, `{"data":"` + base64.StdEncoding.EncodeToString([]byte("<svg/>")) + `"}`, assets.ErrInvalid, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := e.box.Call(t.Context(), tc.c, "assets_save", json.RawMessage(tc.args))
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("err %v, want %v", err, tc.err)
+			}
+			if err != nil {
+				if msg := toolbox.Message(err); msg == "the tool failed" {
+					t.Fatalf("error hidden from the agent: %v", err)
+				}
+				return
+			}
+			var a assets.Asset
+			if err := json.Unmarshal([]byte(res.Text), &a); err != nil || !strings.HasPrefix(a.Ref, "asset:") || a.MIME != "image/png" {
+				t.Fatalf("%s %v", res.Text, err)
+			}
+			if tc.w != 0 && (a.Width != tc.w || a.Height != tc.h) {
+				t.Fatalf("size %dx%d", a.Width, a.Height)
+			}
+		})
+	}
+	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "r", Can: scopes("devices.read")}, "assets_save", json.RawMessage(`{"device":"pixel-1"}`)); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatal("assets_save without widgets.write")
+	}
+}
+
+func TestImageCodes(t *testing.T) {
+	img := qrPNG(t, "LOYALTY-0042", "H")
+	e := assetSetup(t, img)
+	saved, err := e.svc.Save(t.Context(), "agent:x", img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("devices.read")}
+	b64 := base64.StdEncoding.EncodeToString(img)
+	for _, args := range []string{`{"data":"` + b64 + `"}`, `{"asset":"` + saved.Ref + `"}`, `{"data":"` + b64 + `","crop":[8,8,140,140]}`} {
+		res, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Codes []barcode.Found `json:"codes"`
+		}
+		if err := json.Unmarshal([]byte(res.Text), &out); err != nil || len(out.Codes) != 1 {
+			t.Fatalf("%s %v", res.Text, err)
+		}
+		c := out.Codes[0]
+		if c.Format != barcode.QR || c.Text != "LOYALTY-0042" || c.ECLevel != "H" || c.Version != 2 {
+			t.Fatalf("%+v", c)
+		}
+	}
+	res, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(`{"device":"pixel-1"}`))
+	if err != nil || !strings.Contains(res.Text, `"codes":[]`) {
+		t.Fatalf("%s %v", res.Text, err)
+	}
+	for args, want := range map[string]error{
+		`{"asset":"asset:` + strings.Repeat("0", 64) + `"}`: assets.ErrNotFound,
+		`{"asset":"https://example.com/x.png"}`:             toolbox.ErrArgs,
+		`{"data":"` + b64 + `","crop":[9000,9000,5,5]}`:     agenttools.ErrInvalid,
+	} {
+		if _, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(args)); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", args[:20], err, want)
+		}
+	}
+	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.write")}, "image_codes", json.RawMessage(`{"data":"`+b64+`"}`)); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatal("image_codes without devices.read")
+	}
+}

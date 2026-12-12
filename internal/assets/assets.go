@@ -1,0 +1,358 @@
+package assets
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"image"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+var (
+	ErrInvalid  = errors.New("assets: not a supported image")
+	ErrTooLarge = errors.New("assets: image too large")
+	ErrNotFound = errors.New("assets: not found")
+	ErrTooMany  = errors.New("assets: too many images stored")
+)
+
+const (
+	MaxBytes      = 8 << 20
+	MaxSide       = 4096
+	MaxPerOwner   = 500
+	MaxTotal      = 5000
+	MaxTotalBytes = 2 << 30
+	KeepUnused    = 30 * 24 * time.Hour
+	Prefix        = "asset:"
+	strayAge      = time.Hour
+	jpegQuality   = 90
+)
+
+var refPattern = regexp.MustCompile(`asset:[0-9a-f]{64}`)
+
+type Asset struct {
+	ID        string `json:"id"`
+	Ref       string `json:"ref"`
+	MIME      string `json:"mime"`
+	Size      int64  `json:"size"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type Source func(ctx context.Context) ([]string, error)
+
+type Service struct {
+	dir     string
+	q       *db.Queries
+	now     func() time.Time
+	mu      sync.Mutex
+	sources []Source
+}
+
+func New(dir string, q *db.Queries, now func() time.Time) (*Service, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	return &Service{dir: dir, q: q, now: now}, nil
+}
+
+func ValidID(id string) bool {
+	if len(id) != sha256.Size*2 {
+		return false
+	}
+	for i := range len(id) {
+		c := id[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func ParseRef(ref string) (string, bool) {
+	id, ok := strings.CutPrefix(ref, Prefix)
+	return id, ok && ValidID(id)
+}
+
+func Ref(id string) string { return Prefix + id }
+
+func Refs(text string) []string {
+	var out []string
+	for _, m := range refPattern.FindAllString(text, -1) {
+		id := m[len(Prefix):]
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func Normalize(data []byte) ([]byte, string, image.Config, error) {
+	if len(data) == 0 {
+		return nil, "", image.Config{}, ErrInvalid
+	}
+	if len(data) > MaxBytes {
+		return nil, "", image.Config{}, ErrTooLarge
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !slices.Contains([]string{"png", "jpeg", "gif", "webp"}, format) {
+		return nil, "", image.Config{}, ErrInvalid
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxSide || cfg.Height > MaxSide {
+		return nil, "", image.Config{}, ErrTooLarge
+	}
+	img, _, err := images.Decode(data)
+	if err != nil {
+		return nil, "", image.Config{}, ErrInvalid
+	}
+	out, mime := "png", "image/png"
+	if format == "jpeg" {
+		out, mime = "jpeg", "image/jpeg"
+	}
+	enc, err := images.Encode(img, out, jpegQuality)
+	if err != nil {
+		return nil, "", image.Config{}, ErrInvalid
+	}
+	if len(enc) > MaxBytes {
+		return nil, "", image.Config{}, ErrTooLarge
+	}
+	b := img.Bounds()
+	return enc, mime, image.Config{Width: b.Dx(), Height: b.Dy()}, nil
+}
+
+func (s *Service) Save(ctx context.Context, owner string, data []byte) (Asset, error) {
+	enc, mime, cfg, err := Normalize(data)
+	if err != nil {
+		return Asset{}, err
+	}
+	sum := sha256.Sum256(enc)
+	id := hex.EncodeToString(sum[:])
+	now := s.now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if row, err := s.q.GetAsset(ctx, id); err == nil {
+		if _, statErr := os.Stat(s.path(id)); statErr == nil {
+			if err := s.q.TouchAsset(ctx, db.TouchAssetParams{LastUsed: now, ID: id}); err != nil {
+				return Asset{}, err
+			}
+			return view(row), nil
+		}
+		if err := s.q.DeleteAsset(ctx, id); err != nil {
+			return Asset{}, err
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return Asset{}, err
+	}
+	if err := s.room(ctx, owner, int64(len(enc))); err != nil {
+		return Asset{}, err
+	}
+	if err := s.write(id, enc); err != nil {
+		return Asset{}, err
+	}
+	row := db.Asset{ID: id, Mime: mime, Size: int64(len(enc)), Width: int64(cfg.Width), Height: int64(cfg.Height), Owner: owner, CreatedAt: now, LastUsed: now}
+	if err := s.q.InsertAsset(ctx, db.InsertAssetParams(row)); err != nil {
+		_ = os.Remove(s.path(id))
+		return Asset{}, err
+	}
+	return view(row), nil
+}
+
+func (s *Service) room(ctx context.Context, owner string, size int64) error {
+	total, err := s.q.CountAssets(ctx)
+	if err != nil {
+		return err
+	}
+	mine, err := s.q.CountAssetsByOwner(ctx, owner)
+	if err != nil {
+		return err
+	}
+	used, err := s.q.SumAssetSize(ctx)
+	if err != nil {
+		return err
+	}
+	if total >= MaxTotal || mine >= MaxPerOwner || used+size > MaxTotalBytes {
+		return ErrTooMany
+	}
+	return nil
+}
+
+func (s *Service) write(id string, data []byte) error {
+	f, err := os.CreateTemp(s.dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), s.path(id)); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	return nil
+}
+
+func (s *Service) path(id string) string { return filepath.Join(s.dir, id) }
+
+func view(r db.Asset) Asset {
+	return Asset{ID: r.ID, Ref: Ref(r.ID), MIME: r.Mime, Size: r.Size, Width: int(r.Width), Height: int(r.Height), CreatedAt: r.CreatedAt}
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Asset, error) {
+	if !ValidID(id) {
+		return Asset{}, ErrNotFound
+	}
+	row, err := s.q.GetAsset(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Asset{}, ErrNotFound
+	}
+	if err != nil {
+		return Asset{}, err
+	}
+	return view(row), nil
+}
+
+func (s *Service) Open(ctx context.Context, id string) (Asset, *os.File, error) {
+	a, err := s.Get(ctx, id)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	f, err := os.Open(s.path(id))
+	if errors.Is(err, os.ErrNotExist) {
+		return Asset{}, nil, ErrNotFound
+	}
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	return a, f, nil
+}
+
+func (s *Service) Read(ctx context.Context, id string) (Asset, []byte, error) {
+	a, f, err := s.Open(ctx, id)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	defer f.Close()
+	b, err := readCapped(f)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	return a, b, nil
+}
+
+func readCapped(f *os.File) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > MaxBytes {
+		return nil, ErrTooLarge
+	}
+	return b, nil
+}
+
+func (s *Service) Used(src Source) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sources = append(s.sources, src)
+}
+
+type SweepResult struct {
+	Kept    int `json:"kept"`
+	Removed int `json:"removed"`
+}
+
+func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
+	s.mu.Lock()
+	sources := slices.Clone(s.sources)
+	s.mu.Unlock()
+	used := map[string]bool{}
+	for _, src := range sources {
+		ids, err := src(ctx)
+		if err != nil {
+			return SweepResult{}, err
+		}
+		for _, id := range ids {
+			used[id] = true
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	all, err := s.q.ListAssetIDs(ctx)
+	if err != nil {
+		return SweepResult{}, err
+	}
+	var res SweepResult
+	for _, id := range all {
+		_, statErr := os.Stat(s.path(id))
+		switch {
+		case errors.Is(statErr, os.ErrNotExist):
+			if err := s.q.DeleteAsset(ctx, id); err != nil {
+				return res, err
+			}
+			res.Removed++
+		case used[id]:
+			if err := s.q.TouchAsset(ctx, db.TouchAssetParams{LastUsed: now.Unix(), ID: id}); err != nil {
+				return res, err
+			}
+			res.Kept++
+		}
+	}
+	stale, err := s.q.ListAssetsUnusedSince(ctx, now.Add(-KeepUnused).Unix())
+	if err != nil {
+		return res, err
+	}
+	for _, id := range stale {
+		if used[id] {
+			continue
+		}
+		if err := s.q.DeleteAsset(ctx, id); err != nil {
+			return res, err
+		}
+		if err := os.Remove(s.path(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return res, err
+		}
+		res.Removed++
+	}
+	return res, s.dropStrays(now, all)
+}
+
+func (s *Service) dropStrays(now time.Time, ids []string) error {
+	known := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		known[id] = true
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || known[e.Name()] {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || now.Sub(info.ModTime()) < strayAge {
+			continue
+		}
+		if ValidID(e.Name()) || strings.HasPrefix(e.Name(), ".tmp-") {
+			_ = os.Remove(filepath.Join(s.dir, e.Name()))
+		}
+	}
+	return nil
+}

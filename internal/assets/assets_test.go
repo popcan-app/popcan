@@ -1,0 +1,260 @@
+package assets_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/assets"
+)
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+func pic(w, h int, c color.Color) image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.Set(x, y, c)
+		}
+	}
+	return img
+}
+
+func pngBytes(t testing.TB, img image.Image) []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func setup(t *testing.T) (*apitest.Env, *assets.Service, *clock, string) {
+	e := apitest.New(t)
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	dir := filepath.Join(t.TempDir(), "assets")
+	svc, err := assets.New(dir, e.Store.Q, c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, svc, c, dir
+}
+
+func TestSave(t *testing.T) {
+	_, svc, _, dir := setup(t)
+	ctx := t.Context()
+	red := pngBytes(t, pic(3, 2, color.RGBA{255, 0, 0, 255}))
+	var jb bytes.Buffer
+	_ = jpeg.Encode(&jb, pic(8, 8, color.RGBA{0, 0, 255, 255}), nil)
+	var gb bytes.Buffer
+	_ = gif.Encode(&gb, pic(4, 4, color.RGBA{0, 255, 0, 255}), nil)
+	polyglot := append(bytes.Clone(red), []byte("<html><script>alert(1)</script>")...)
+
+	cases := []struct {
+		name string
+		data []byte
+		mime string
+		w, h int
+		err  error
+	}{
+		{"png", red, "image/png", 3, 2, nil},
+		{"jpeg", jb.Bytes(), "image/jpeg", 8, 8, nil},
+		{"gif becomes png", gb.Bytes(), "image/png", 4, 4, nil},
+		{"trailing html is dropped", polyglot, "image/png", 3, 2, nil},
+		{"empty", nil, "", 0, 0, assets.ErrInvalid},
+		{"html", []byte("<html><body>hi</body></html>"), "", 0, 0, assets.ErrInvalid},
+		{"svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), "", 0, 0, assets.ErrInvalid},
+		{"truncated png", red[:len(red)/2], "", 0, 0, assets.ErrInvalid},
+		{"too wide", pngBytes(t, image.NewGray(image.Rect(0, 0, assets.MaxSide+1, 1))), "", 0, 0, assets.ErrTooLarge},
+		{"too many bytes", make([]byte, assets.MaxBytes+1), "", 0, 0, assets.ErrTooLarge},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, err := svc.Save(ctx, "agent:a", tc.data)
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("err %v, want %v", err, tc.err)
+			}
+			if err != nil {
+				return
+			}
+			if a.MIME != tc.mime || a.Width != tc.w || a.Height != tc.h || a.Ref != "asset:"+a.ID || !assets.ValidID(a.ID) {
+				t.Fatalf("%+v", a)
+			}
+			stored, err := os.ReadFile(filepath.Join(dir, a.ID))
+			if err != nil || int64(len(stored)) != a.Size || bytes.Contains(stored, []byte("<html")) {
+				t.Fatalf("stored %d bytes, %v", len(stored), err)
+			}
+		})
+	}
+	a1, _ := svc.Save(ctx, "agent:a", red)
+	a2, err := svc.Save(ctx, "skill:other", red)
+	if err != nil || a1.ID != a2.ID {
+		t.Fatalf("same image, two ids: %v", err)
+	}
+}
+
+func TestRefs(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	if got, ok := assets.ParseRef("asset:" + id); !ok || got != id {
+		t.Fatal("ref")
+	}
+	for _, bad := range []string{id, "asset:" + id[:63], "asset:" + strings.ToUpper(id), "asset:../" + id[3:], "asset:" + id + "0"} {
+		if _, ok := assets.ParseRef(bad); ok {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	text := `{"image":"asset:` + id + `","logo":"asset:` + id + `","x":"asset:short"}`
+	if refs := assets.Refs(text); len(refs) != 1 || refs[0] != id {
+		t.Fatalf("refs %v", refs)
+	}
+}
+
+func TestOwnerCap(t *testing.T) {
+	_, svc, _, _ := setup(t)
+	ctx := t.Context()
+	for i := range assets.MaxPerOwner {
+		if _, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(1, 1, color.RGBA{uint8(i), uint8(i >> 8), 7, 255}))); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 1, color.White))); !errors.Is(err, assets.ErrTooMany) {
+		t.Fatal(err)
+	}
+	if _, err := svc.Save(ctx, "agent:b", pngBytes(t, pic(2, 1, color.White))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSweep(t *testing.T) {
+	_, svc, c, dir := setup(t)
+	ctx := t.Context()
+	kept, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(1, 1, color.White)))
+	dropped, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(1, 1, color.Black)))
+	young, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 2, color.Black)))
+	gone, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(3, 3, color.Black)))
+	_ = os.Remove(filepath.Join(dir, gone.ID))
+	stray := filepath.Join(dir, strings.Repeat("0", 64))
+	_ = os.WriteFile(stray, []byte("x"), 0o600)
+	_ = os.Chtimes(stray, c.t.Add(-2*time.Hour), c.t.Add(-2*time.Hour))
+
+	fail := true
+	svc.Used(func(context.Context) ([]string, error) {
+		if fail {
+			return nil, errors.New("source down")
+		}
+		return assets.Refs(`{"src":"asset:` + kept.ID + `"}`), nil
+	})
+	c.t = c.t.Add(assets.KeepUnused + time.Hour)
+	if _, err := svc.Sweep(ctx); err == nil {
+		t.Fatal("a failing source must stop the sweep")
+	}
+	if _, err := svc.Get(ctx, dropped.ID); err != nil {
+		t.Fatal("removed while a source failed")
+	}
+	fail = false
+	_, _ = svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 2, color.Black)))
+	res, err := svc.Sweep(ctx)
+	if err != nil || res.Kept != 1 || res.Removed != 2 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for id, want := range map[string]error{kept.ID: nil, young.ID: nil, dropped.ID: assets.ErrNotFound, gone.ID: assets.ErrNotFound} {
+		if _, err := svc.Get(ctx, id); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", id[:6], err, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, dropped.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Error("file of a dropped asset stays")
+	}
+	if _, err := os.Stat(stray); !errors.Is(err, os.ErrNotExist) {
+		t.Error("stray file stays")
+	}
+	c.t = c.t.Add(assets.KeepUnused - time.Hour)
+	if _, err := svc.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(ctx, kept.ID); err != nil {
+		t.Fatal("a referenced asset was dropped")
+	}
+}
+
+func TestServe(t *testing.T) {
+	e, svc, _, _ := setup(t)
+	assets.Register(e.API, svc)
+	e.Start()
+	owner := e.Owner()
+	a, err := svc.Save(t.Context(), "agent:a", pngBytes(t, pic(2, 2, color.White)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, reader, _ := e.Auth.CreateAPIToken(t.Context(), "w", []string{"widgets.read"})
+	_, other, _ := e.Auth.CreateAPIToken(t.Context(), "d", []string{"devices.read"})
+	get := func(path string, auth func(*http.Request)) *http.Response {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.Server.URL+path, nil)
+		if auth != nil {
+			auth(req)
+		}
+		res, err := e.Server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res
+	}
+	bearer := func(tok string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+tok) }
+	}
+	cookie := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "popcan_session", Value: owner}) }
+	cases := []struct {
+		name string
+		path string
+		auth func(*http.Request)
+		code int
+	}{
+		{"no credentials", "/media/" + a.ID, nil, http.StatusUnauthorized},
+		{"wrong scope", "/media/" + a.ID, bearer(other), http.StatusForbidden},
+		{"token", "/media/" + a.ID, bearer(reader), http.StatusOK},
+		{"owner cookie", "/media/" + a.ID, cookie, http.StatusOK},
+		{"unknown", "/media/" + strings.Repeat("0", 64), bearer(reader), http.StatusNotFound},
+		{"not an id", "/media/..%2Fpopcan.db", bearer(reader), http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		res := get(tc.path, tc.auth)
+		if res.StatusCode != tc.code {
+			t.Errorf("%s: %d, want %d", tc.name, res.StatusCode, tc.code)
+		}
+		if res.StatusCode == http.StatusOK {
+			h := res.Header
+			if h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Security-Policy"), "default-src 'none'") || !strings.Contains(h.Get("Cache-Control"), "immutable") {
+				t.Errorf("%s: headers %v", tc.name, h)
+			}
+		}
+	}
+}
+
+func FuzzNormalize(f *testing.F) {
+	f.Add(pngBytes(f, pic(2, 2, color.White)))
+	f.Add([]byte("GIF89a"))
+	f.Add([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		out, mime, cfg, err := assets.Normalize(data)
+		if err != nil {
+			return
+		}
+		if (mime != "image/png" && mime != "image/jpeg") || len(out) > assets.MaxBytes || cfg.Width > assets.MaxSide || cfg.Height > assets.MaxSide {
+			t.Fatalf("normalized to %s %dx%d", mime, cfg.Width, cfg.Height)
+		}
+	})
+}

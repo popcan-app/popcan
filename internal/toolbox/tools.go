@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -38,6 +39,7 @@ type Deps struct {
 	Logs    agenttools.Logs
 	Fetch   *fetch.Client
 	Widgets *widgets.Service
+	Assets  *assets.Service
 	Data    *agentdata.Store
 	Sandbox agenttools.Sandbox
 	Notify  func(ctx context.Context, c Caller, title, body string) error
@@ -93,6 +95,10 @@ func Default(d Deps) (*Box, error) {
 	}
 	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)
+	tools = append(tools, imageCodesTool(d))
+	if d.Assets != nil {
+		tools = append(tools, assetsSaveTool(d))
+	}
 	if d.Fetch != nil {
 		tools = append(tools, Tool{
 			Name: "http_fetch", Scope: "net.fetch", Mutates: true,

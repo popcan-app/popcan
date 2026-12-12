@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
@@ -49,6 +50,7 @@ type Agents struct {
 	External *host.Host
 	Repairs  *repair.Service
 	Widgets  *widgets.Service
+	Assets   *assets.Service
 	Data     *agentdata.Store
 	Box      *toolbox.Box
 }
@@ -105,6 +107,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Data.Close)
 	agentdata.Register(a.API, ag.Data)
 
+	if err := a.wireAssets(ctx); err != nil {
+		return err
+	}
 	ag.Widgets = widgets.New(q, now)
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
@@ -123,7 +128,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ring = a.Network.Ring
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
+		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
@@ -239,7 +244,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Box, err = toolbox.Default(toolbox.Deps{
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Assets: ag.Assets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {

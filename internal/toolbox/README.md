@@ -1,6 +1,6 @@
 # toolbox
 
-The tools agents use, defined once for MCP (`internal/mcp`) and the built-in agent (`internal/agent`): skills (`skills_list`, `skills_call`), authoring (`skills_save`, `skills_check`, `skills_apply`, `runs_resume`; `skills_get`, `skills_test`, `skills_dryrun`, `skills_diff`, `skills_types`, `runs_list`, `runs_get` and `artifacts_get` in the skill group), `ask_owner`, devices (`devices_list`, `device_screenshot`, `device_ui_tree`, `device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_apps`, `device_launch_app`, `device_stop_app`), web content (`web_pages`, `web_page` as Markdown, text, cleaned HTML, links, images or forms, `web_navigate`), `device_logs`, app databases (`appdata_query`; `appdata_grep` and `appdata_diff` in the skill group), the closed device terminal (`terminal_catalog`, `terminal_run`), `http_fetch`, images (`image_transform`, `image_compare`), widgets (`widgets_list`, `widget_define`, `widget_update`, `widget_remove`), memory (`memory_get`, `memory_list`, `memory_set`, `memory_delete`), `inbox_post`, `sandbox_exec`, leases (`lease_request`, `lease_status`, `lease_release`), signals (`codes_wait`; `codes_list` in the skill group) and traffic (`traffic_grep`; `traffic_get` and `traffic_shape` in the `skill` group).
+The tools agents use, defined once for MCP (`internal/mcp`) and the built-in agent (`internal/agent`): skills (`skills_list`, `skills_call`), authoring (`skills_save`, `skills_check`, `skills_apply`, `runs_resume`; `skills_get`, `skills_test`, `skills_dryrun`, `skills_diff`, `skills_types`, `runs_list`, `runs_get` and `artifacts_get` in the skill group), `ask_owner`, devices (`devices_list`, `device_screenshot`, `device_ui_tree`, `device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_apps`, `device_launch_app`, `device_stop_app`), web content (`web_pages`, `web_page` as Markdown, text, cleaned HTML, links, images or forms, `web_navigate`), `device_logs`, app databases (`appdata_query`; `appdata_grep` and `appdata_diff` in the skill group), the closed device terminal (`terminal_catalog`, `terminal_run`), `http_fetch`, images (`image_transform`, `image_compare`, `image_codes`), `assets_save`, widgets (`widgets_list`, `widget_define`, `widget_update`, `widget_remove`), memory (`memory_get`, `memory_list`, `memory_set`, `memory_delete`), `inbox_post`, `sandbox_exec`, leases (`lease_request`, `lease_status`, `lease_release`), signals (`codes_wait`; `codes_list` in the skill group) and traffic (`traffic_grep`; `traffic_get` and `traffic_shape` in the `skill` group).
 
 ## Guarantees
 
@@ -17,6 +17,12 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 - `Message` turns an error into what a client may see: known contract errors pass through, everything else becomes "the tool failed" so storage paths and internals do not leak.
 
 `Deps.ScreenText` is asked on every call: when it answers false (the owner set `privacy.screenText` to no apps), `device_ui_tree` keeps classes, resource ids and bounds but drops text and descriptions, and `web_page` refuses with `ErrScreenText`.
+
+## Images and codes
+
+- `assets_save` (`widgets.write`, leased) stores an image through `internal/assets` under the caller's owner key and answers `{id, ref: "asset:<sha256>", mime, size, width, height, createdAt}`. Exactly one source: a device display (needs `devices.read` too; `crop` in device pixels), a `url` fetched through `Deps.Fetch` with the owner's `agent.httpAllow`/`agent.httpDeny` lists like `http_fetch` (needs `net.fetch` too; a body that is cut, not 2xx or text is refused) or base64 `data`. The tool exists only when `Deps.Assets` is set.
+- `image_codes` (`devices.read`, leased) reads QR codes and barcodes through `internal/barcode` from a device display, an `asset:` reference or base64 `data`, optionally cropped, and answers `{codes: [{format, text, version?, ecLevel?, bounds}], width, height}` with bounds in pixels of the source. Code text is untrusted content.
+- `assets` errors and `*barcode.Error` reach the caller as they are (`Message`).
 
 ## Authoring
 

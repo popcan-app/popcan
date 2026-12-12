@@ -245,3 +245,30 @@ func (q *Queries) UpdateWidgetLayout(ctx context.Context, arg UpdateWidgetLayout
 	)
 	return err
 }
+
+const widgetAssetBlocks = `-- name: WidgetAssetBlocks :many
+SELECT blocks FROM widgets WHERE instr(blocks, 'asset:') > 0
+`
+
+func (q *Queries) WidgetAssetBlocks(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, widgetAssetBlocks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var blocks string
+		if err := rows.Scan(&blocks); err != nil {
+			return nil, err
+		}
+		items = append(items, blocks)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

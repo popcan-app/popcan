@@ -32,6 +32,33 @@ func (q *Queries) WalletAddTx(ctx context.Context, arg WalletAddTxParams) error 
 	return err
 }
 
+const walletAssetData = `-- name: WalletAssetData :many
+SELECT data FROM wallet_items WHERE instr(data, 'asset:') > 0
+`
+
+func (q *Queries) WalletAssetData(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, walletAssetData)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		items = append(items, data)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const walletBySource = `-- name: WalletBySource :one
 SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id FROM wallet_items
 WHERE source_ref = ? AND source_ref != '' AND kind = 'order'
