@@ -528,6 +528,7 @@ func TestChatItems(t *testing.T) {
 		}
 		ids[tc.name] = tk.ID
 	}
+	c.add(time.Second)
 	q, err := s.Ask(inChat, QuestionRequest{Asker: "skills", Ref: "sap_1", Title: "Keep it?", Options: []string{"Keep", "Revert"}, Skill: "hi", Details: "+a"})
 	if err != nil {
 		t.Fatal(err)
