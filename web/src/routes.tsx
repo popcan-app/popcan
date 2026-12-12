@@ -16,16 +16,24 @@ function page(load: () => Promise<{ default: ComponentType<RouteProps> }>) {
   return lazy(load)
 }
 
+const inboxPage = page(() => import("./pages/inbox"))
+const devicesPage = page(() => import("./pages/devices"))
+const appsPage = page(() => import("./pages/apps"))
+const filesPage = page(() => import("./pages/files"))
+const agentPage = page(() => import("./pages/agent"))
+const skillsPage = page(() => import("./pages/skills"))
+const settingsPage = page(() => import("./pages/settings"))
+
 export const ROUTES: readonly Route[] = [
   { path: "/", section: "home", page: page(() => import("./pages/home")) },
-  { path: "/inbox", section: "inbox", page: page(() => import("./pages/inbox")) },
-  { path: "/inbox/:id", section: "inbox", page: page(() => import("./pages/inbox")) },
-  { path: "/devices", section: "devices", page: page(() => import("./pages/devices")) },
-  { path: "/devices/:id", section: "devices", page: page(() => import("./pages/devices")) },
-  { path: "/apps", section: "apps", page: page(() => import("./pages/apps")) },
-  { path: "/apps/:package", section: "apps", page: page(() => import("./pages/apps")) },
-  { path: "/files", section: "files", page: page(() => import("./pages/files")) },
-  { path: "/files/*", section: "files", page: page(() => import("./pages/files")) },
+  { path: "/inbox", section: "inbox", page: inboxPage },
+  { path: "/inbox/:id", section: "inbox", page: inboxPage },
+  { path: "/devices", section: "devices", page: devicesPage },
+  { path: "/devices/:id", section: "devices", page: devicesPage },
+  { path: "/apps", section: "apps", page: appsPage },
+  { path: "/apps/:package", section: "apps", page: appsPage },
+  { path: "/files", section: "files", page: filesPage },
+  { path: "/files/*", section: "files", page: filesPage },
   { path: "/internet", section: "network", page: page(() => import("./pages/network")) },
   { path: "/backups", section: "backups", page: page(() => import("./pages/backups")) },
   { path: "/mail", section: "mail", page: page(() => import("./pages/mail")) },
@@ -36,14 +44,14 @@ export const ROUTES: readonly Route[] = [
   { path: "/stash", section: "vault", page: page(() => import("./pages/vault")) },
   { path: "/apps-data", section: "data", page: page(() => import("./pages/data")) },
   { path: "/agent-data", section: "agentdata", page: page(() => import("./pages/agentdata")) },
-  { path: "/agent", section: "agent", page: page(() => import("./pages/agent")) },
-  { path: "/agent/:id", section: "agent", page: page(() => import("./pages/agent")) },
+  { path: "/agent", section: "agent", page: agentPage },
+  { path: "/agent/:id", section: "agent", page: agentPage },
   { path: "/tasks", section: "tasks", page: page(() => import("./pages/tasks")) },
-  { path: "/skills", section: "skills", page: page(() => import("./pages/skills")) },
-  { path: "/skills/*", section: "skills", page: page(() => import("./pages/skills")) },
+  { path: "/skills", section: "skills", page: skillsPage },
+  { path: "/skills/*", section: "skills", page: skillsPage },
   { path: "/usage", section: "usage", page: page(() => import("./pages/usage")) },
-  { path: "/settings", section: "settings", page: page(() => import("./pages/settings")) },
-  { path: "/settings/:tab", section: "settings", page: page(() => import("./pages/settings")) },
+  { path: "/settings", section: "settings", page: settingsPage },
+  { path: "/settings/:tab", section: "settings", page: settingsPage },
   { path: "/achievements", section: "achievements", page: page(() => import("./pages/achievements")) },
   { path: "/news", section: "news", page: page(() => import("./pages/news")) },
   { path: "/hosting", section: "hosting", page: page(() => import("./pages/hosting")) },

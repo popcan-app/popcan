@@ -212,6 +212,9 @@ func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 		if other, _ := e.svc.View(ctx, mustChat(t, e)); len(other.Pending) != 0 {
 			t.Fatalf("another chat shows the approval: %+v", other.Pending)
 		}
+		if allow {
+			pendingThroughAPI(t, e, c.ID)
+		}
 		e.svc.Resolved("apr_other", true)
 		e.asks.answered("inb_" + a.Ref)
 		e.svc.Resolved(a.Ref, allow)
@@ -223,6 +226,32 @@ func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 		}
 		if !allow && !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
 			t.Fatal(viewText(v))
+		}
+	}
+}
+
+func pendingThroughAPI(t *testing.T, e env, chat string) {
+	t.Helper()
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	defer func() { e.api.Token = "" }()
+	for _, tc := range []struct {
+		scopes []string
+		want   int
+	}{{nil, 1}, {[]string{"agent.read"}, 0}, {[]string{"agent.read", "inbox.read"}, 1}} {
+		if tc.scopes == nil {
+			e.api.Owner()
+		} else {
+			_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "r", tc.scopes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.api.Token = tok
+		}
+		code, body := e.api.Do(http.MethodGet, "/api/v1/agent/chats/"+chat, "")
+		var v agent.ChatView
+		if err := json.Unmarshal([]byte(body), &v); code != 200 || err != nil || v.Pending == nil || len(v.Pending) != tc.want {
+			t.Fatalf("%v: %d %s", tc.scopes, code, body)
 		}
 	}
 }
