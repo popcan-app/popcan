@@ -41,7 +41,7 @@ func (q *Queries) DeleteAsset(ctx context.Context, id string) error {
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, mime, size, width, height, owner, created_at, last_used, upgrade, upgraded_from_width, upgraded_from_height FROM assets WHERE id = ?
+SELECT id, mime, size, width, height, owner, created_at, last_used, upgrade, upgraded_from_width, upgraded_from_height, upgrade_matcher FROM assets WHERE id = ?
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id string) (Asset, error) {
@@ -59,6 +59,7 @@ func (q *Queries) GetAsset(ctx context.Context, id string) (Asset, error) {
 		&i.Upgrade,
 		&i.UpgradedFromWidth,
 		&i.UpgradedFromHeight,
+		&i.UpgradeMatcher,
 	)
 	return i, err
 }
@@ -176,6 +177,21 @@ func (q *Queries) ListOwnerAssetsUnusedSince(ctx context.Context, arg ListOwnerA
 		return nil, err
 	}
 	return items, nil
+}
+
+const markAssetPending = `-- name: MarkAssetPending :exec
+UPDATE assets SET upgrade = 'pending', upgrade_matcher = ?1
+WHERE id = ?2 AND (upgrade = '' OR (upgrade = 'kept' AND upgrade_matcher < ?1))
+`
+
+type MarkAssetPendingParams struct {
+	Matcher int64
+	ID      string
+}
+
+func (q *Queries) MarkAssetPending(ctx context.Context, arg MarkAssetPendingParams) error {
+	_, err := q.db.ExecContext(ctx, markAssetPending, arg.Matcher, arg.ID)
+	return err
 }
 
 const setAssetUpgrade = `-- name: SetAssetUpgrade :exec

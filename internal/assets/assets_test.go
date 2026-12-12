@@ -301,7 +301,7 @@ func TestUpgradeInPlace(t *testing.T) {
 	if _, err := svc.Upgrade(ctx, crop.ID, pngBytes(t, pic(8, 6, color.White))); !errors.Is(err, assets.ErrNotFound) {
 		t.Fatalf("an asset nobody looked up was replaced: %v", err)
 	}
-	if a, err := svc.MarkPending(ctx, crop.ID); err != nil || a.Upgrade != assets.UpgradePending {
+	if a, err := svc.MarkPending(ctx, crop.ID, 1); err != nil || a.Upgrade != assets.UpgradePending {
 		t.Fatalf("%+v %v", a, err)
 	}
 	if h := head(); h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") != `"`+crop.ID+`"` {
@@ -338,7 +338,7 @@ func TestUpgradeInPlace(t *testing.T) {
 		t.Fatalf("settling changed an upgraded asset: %+v", a)
 	}
 	other, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(5, 5, color.RGBA{0, 0, 200, 255})))
-	_, _ = svc.MarkPending(ctx, other.ID)
+	_, _ = svc.MarkPending(ctx, other.ID, 1)
 	if err := svc.SettleAll(ctx); err != nil {
 		t.Fatal(err)
 	}

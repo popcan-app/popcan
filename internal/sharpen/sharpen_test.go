@@ -136,6 +136,7 @@ type env struct {
 	assets *assets.Service
 	dev    *fakeDevice
 	q      *db.Queries
+	st     *store.Store
 	now    time.Time
 	stop   func()
 }
@@ -150,7 +151,7 @@ func setupRows(t testing.TB, dev *fakeDevice, allowed bool, maxRows int64) *env 
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{dev: dev, q: st.Q, now: time.UnixMilli(1_800_000_000_000)}
+	e := &env{dev: dev, q: st.Q, st: st, now: time.UnixMilli(1_800_000_000_000)}
 	clock := func() time.Time { return e.now }
 	a, err := assets.New(filepath.Join(t.TempDir(), "assets"), st.Q, clock)
 	if err != nil {
@@ -222,6 +223,52 @@ func TestUpgradesACropFromTheAppCache(t *testing.T) {
 	}
 }
 
+func cutout(w, h int, seed float64) *image.NRGBA {
+	src := photo(w, h, seed)
+	img := image.NewNRGBA(src.Bounds())
+	for y := range h {
+		for x := range w {
+			if math.Abs(float64(x)/float64(w)-0.5) < 0.2 && math.Abs(float64(y)/float64(h)-0.5) < 0.35 {
+				c := src.RGBAAt(x, y)
+				img.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, 255})
+			}
+		}
+	}
+	return img
+}
+
+func offerCard(pic image.Image) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 352, 278))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	xdraw.BiLinear.Scale(img, image.Rect(5, 18, 346, 210), pic, pic.Bounds(), xdraw.Over, nil)
+	for y := range 278 {
+		for x := range 352 {
+			dx, dy := float64(x-105), float64(y-264)
+			if math.Hypot(dx, dy) < 82*(1+0.07*math.Sin(10*math.Atan2(dy, dx))) {
+				img.SetRGBA(x, y, color.RGBA{185, 0, 0, 255})
+				if dy > -36 && dy < -6 && math.Abs(dx) < 60 && int(dx+82)/14%2 == 0 {
+					img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+				}
+			}
+		}
+	}
+	return img
+}
+
+func TestUpgradesAnOfferUnderAPriceBadge(t *testing.T) {
+	orig := cutout(1280, 720, 1.3)
+	dev := &fakeDevice{top: pkg}
+	dev.add("data/cache/image_manager_disk_cache/offer.0", 1_799_999_000_000, encode(t, orig, "png"), 0)
+	dev.add("data/cache/image_manager_disk_cache/other.0", 1_799_999_100_000, encode(t, cutout(1280, 720, 2.9), "png"), 0)
+	e := setup(t, dev, true)
+	if a := e.save(t, offerCard(orig)); a.Upgrade != assets.UpgradeDone || a.Width != 1280 || a.Height != 720 {
+		t.Fatalf("%+v", a)
+	}
+	if a := e.save(t, offerCard(cutout(1280, 720, 4.1))); a.Upgrade != assets.UpgradeKept {
+		t.Fatalf("another offer was upgraded: %+v", a)
+	}
+}
+
 func TestKeepsTheCropWithoutAMatch(t *testing.T) {
 	dev := &fakeDevice{top: pkg}
 	dev.add("data/cache/a.0", 1_799_999_000_000, encode(t, photo(480, 360, 2.9), "jpeg"), 0)
@@ -229,6 +276,28 @@ func TestKeepsTheCropWithoutAMatch(t *testing.T) {
 	a := e.save(t, scaled(photo(480, 360, 1.3), image.Rect(0, 0, 480, 360), 240, 180))
 	if a.Upgrade != assets.UpgradeKept || a.Width != 240 || a.UpgradedFrom != nil {
 		t.Fatalf("%+v", a)
+	}
+}
+
+func TestLooksAgainAfterAMatcherUpgrade(t *testing.T) {
+	orig := photo(480, 360, 1.3)
+	crop := scaled(orig, orig.Bounds(), 240, 180)
+	dev := &fakeDevice{top: pkg}
+	dev.add("data/cache/a.0", 1_799_999_000_000, encode(t, photo(480, 360, 2.9), "jpeg"), 0)
+	e := setup(t, dev, true)
+	if a := e.save(t, crop); a.Upgrade != assets.UpgradeKept {
+		t.Fatalf("%+v", a)
+	}
+	dev.add("data/cache/b.0", 1_799_999_001_000, encode(t, orig, "jpeg"), 0)
+	e.now = e.now.Add(time.Hour)
+	if a := e.save(t, crop); a.Upgrade != assets.UpgradeKept || dev.lists.Load() != 1 {
+		t.Fatalf("a crop kept by this matcher was looked at again: %+v, %d listings", a, dev.lists.Load())
+	}
+	if _, err := e.st.DB.Exec("UPDATE assets SET upgrade_matcher = 0"); err != nil {
+		t.Fatal(err)
+	}
+	if a := e.save(t, crop); a.Upgrade != assets.UpgradeDone || a.Width != 480 {
+		t.Fatalf("a crop kept by an older matcher was not looked at again: %+v", a)
 	}
 }
 
@@ -423,7 +492,7 @@ func TestBoundedOnALargeCache(t *testing.T) {
 	if a.Upgrade != assets.UpgradeKept {
 		t.Fatalf("%+v", a)
 	}
-	if st.Listed != 2000 || st.Hashed > sharpen.HashPerJob || st.Read > sharpen.BytesPerJob+sharpen.MaxFileBytes || dev.reads.Load() > sharpen.HashPerJob+sharpen.Verified {
+	if st.Listed != 2000 || st.Hashed > sharpen.HashPerJob || st.Read > sharpen.BytesPerJob+sharpen.MaxFileBytes || dev.reads.Load() > sharpen.HashPerJob+sharpen.Verified || st.Verified > sharpen.VerifyPerJob {
 		t.Fatalf("one look did too much: %+v, %d reads", st, dev.reads.Load())
 	}
 	if grown := int64(peak.Load()) - int64(base); grown > 96<<20 {

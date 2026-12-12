@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"math/rand/v2"
 	"testing"
 
 	xdraw "golang.org/x/image/draw"
@@ -117,6 +118,155 @@ func TestRefusesOtherPictures(t *testing.T) {
 	}
 }
 
+func offer(kind string, seed uint64) *image.NRGBA {
+	const w, h = 1280, 720
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	rng := rand.New(rand.NewPCG(seed, 7))
+	n, pw, ph := 4, 150, 230
+	if kind == "bottles" {
+		n, pw, ph = 3, 110, 420
+	}
+	for i := range n {
+		x0 := 400 + i*(480-pw)/max(n-1, 1) + rng.IntN(40) - 20
+		y0 := 150 + rng.IntN(300-ph/2+50)
+		if kind == "bottles" {
+			y0 = 100 + rng.IntN(150)
+		}
+		base := color.NRGBA{uint8(200 + rng.IntN(55)), uint8(170 + rng.IntN(80)), uint8(110 + rng.IntN(120)), 255}
+		if kind == "bottles" {
+			base = []color.NRGBA{{230, 30, 70, 255}, {40, 140, 230, 255}, {220, 60, 110, 255}, {250, 200, 40, 255}, {60, 180, 90, 255}}[rng.IntN(5)]
+		}
+		fx, fy := 0.05+rng.Float64()*0.2, 0.05+rng.Float64()*0.2
+		for y := y0; y < y0+ph; y++ {
+			for x := x0; x < x0+pw; x++ {
+				u, v := float64(x-x0)/float64(pw), float64(y-y0)/float64(ph)
+				if math.Hypot(max(0.1-u, u-0.9, 0)/0.1, max(0.06-v, v-0.94, 0)/0.06) > 1 {
+					continue
+				}
+				c := base
+				shade := 0.75 + 0.25*math.Sin(float64(x)*fx+float64(y)*fy)
+				c.R, c.G, c.B = uint8(float64(c.R)*shade), uint8(float64(c.G)*shade), uint8(float64(c.B)*shade)
+				switch {
+				case v > 0.12 && v < 0.2:
+					c = color.NRGBA{30, 60, 140, 255}
+				case v > 0.3 && v < 0.6 && int(u*14)%3 == 0 && int(v*40)%2 == 0:
+					c = color.NRGBA{40, 30, 25, 255}
+				case kind == "bottles" && v < 0.1:
+					c = color.NRGBA{250, 250, 250, 255}
+				}
+				img.SetNRGBA(x, y, c)
+			}
+		}
+	}
+	return img
+}
+
+func card(pic image.Image, w, h int, shown image.Rectangle, badge bool) (*image.RGBA, float64) {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	xdraw.BiLinear.Scale(img, shown, pic, pic.Bounds(), xdraw.Over, nil)
+	if !badge {
+		return img, 0
+	}
+	cx, cy, r := float64(w)*0.3, float64(h)*0.95, 0.265*math.Sqrt(float64(w*h))
+	covered := 0
+	for y := range h {
+		for x := range w {
+			dx, dy := float64(x)-cx, float64(y)-cy
+			if math.Hypot(dx, dy) > r*(1+0.07*math.Sin(10*math.Atan2(dy, dx))) {
+				continue
+			}
+			covered++
+			c := color.RGBA{185, 0, 0, 255}
+			if dy > -r*0.45 && dy < -r*0.05 && math.Abs(dx) < r*0.75 && int((dx+r)/(r*0.18))%2 == 0 {
+				c = color.RGBA{255, 255, 255, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	return img, float64(covered) / float64(w*h)
+}
+
+func TestMatchesUnderOverlays(t *testing.T) {
+	packs := offer("packages", 1)
+	for _, c := range []struct {
+		name  string
+		w, h  int
+		shown image.Rectangle
+		edge  bool
+		want  image.Rectangle
+	}{
+		{"fitted to the width at the top", 352, 278, image.Rect(5, 18, 346, 210), false, image.Rect(0, 0, 1280, 720)},
+		{"part of a wider card", 278, 278, image.Rect(-60, 16, 297, 217), true, image.Rect(215, 0, 1212, 720)},
+		{"centred and 4% too small", 300, 300, image.Rect(6, 66, 294, 228), false, image.Rect(0, 0, 1280, 720)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			crop, covered := card(packs, c.w, c.h, c.shown, true)
+			if covered < 0.11 || covered > 0.16 {
+				t.Fatalf("the badge covers %.2f of the crop", covered)
+			}
+			if c.edge {
+				draw.Draw(crop, image.Rect(c.w-12, 0, c.w, c.h), image.NewUniform(color.RGBA{0, 110, 60, 255}), image.Point{}, draw.Src)
+			}
+			m, ok, d := match(t, crop, packs)
+			t.Logf("score %.3f share %.3f detail %.3f distance %d region %v", m.Score, m.Share, m.Detail, d, m.Region)
+			if !ok {
+				t.Fatalf("refused with %.3f", m.Score)
+			}
+			if !near(m.Region, c.want, 40) {
+				t.Fatalf("region %v, want %v", m.Region, c.want)
+			}
+		})
+	}
+}
+
+func TestRefusesLookalikesUnderOverlays(t *testing.T) {
+	crop, _ := card(offer("packages", 1), 352, 278, image.Rect(5, 18, 346, 210), true)
+	for name, other := range map[string]image.Image{
+		"a similar product":                  offer("packages", 2),
+		"another arrangement of the product": offer("packages", 3),
+		"another product in the same layout": offer("bottles", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, ok, _ := match(t, crop, other)
+			t.Logf("score %.3f share %.3f detail %.3f", m.Score, m.Share, m.Detail)
+			if ok {
+				t.Fatalf("matched with %.3f", m.Score)
+			}
+		})
+	}
+	bottles, _ := card(offer("bottles", 1), 352, 278, image.Rect(5, 18, 346, 210), true)
+	if m, ok, _ := match(t, bottles, offer("bottles", 2)); ok {
+		t.Fatalf("other bottles matched with %.3f", m.Score)
+	}
+}
+
+func TestBoundedSearch(t *testing.T) {
+	crop, _ := card(offer("packages", 1), 352, 278, image.Rect(5, 18, 346, 210), true)
+	for _, size := range [][2]int{{352, 278}, {278, 278}, {100, 400}, {400, 100}} {
+		q, ok := NewQuery(crop, size[0], size[1])
+		if !ok {
+			t.Fatal("query refused")
+		}
+		for _, own := range []float64{0.25, 9.0 / 16, 1, 16.0 / 9, 4, 16} {
+			if n := len(q.hypotheses(own)); n > MaxHypotheses {
+				t.Errorf("crop %v, picture aspect %.2f: %d hypotheses", size, own, n)
+			}
+		}
+	}
+}
+
+func BenchmarkVerify(b *testing.B) {
+	pic := offer("packages", 1)
+	crop, _ := card(pic, 352, 278, image.Rect(5, 18, 346, 210), true)
+	q, _ := NewQuery(crop, 352, 278)
+	for b.Loop() {
+		if _, ok := q.Verify(pic); !ok {
+			b.Fatal("refused")
+		}
+	}
+}
+
 func TestHashesRoundTrip(t *testing.T) {
 	ws := Hashes(Thumb(photo(320, 240, 1), CandidateSide), 320, 240)
 	if len(ws) != 7 || ws[0].Aspect != 0 {
@@ -172,7 +322,7 @@ func TestThumbFormats(t *testing.T) {
 			nrgba.Set(x, y, c)
 		}
 	}
-	for name, img := range map[string]image.Image{"ycbcr": ycc, "gray": gray, "nrgba": nrgba, "sub": src.SubImage(src.Bounds())} {
+	for name, img := range map[string]image.Image{"ycbcr": ycc, "gray": gray, "nrgba": nrgba, "sub": src.SubImage(src.Bounds()), "generic": image.Image(struct{ image.Image }{src})} {
 		got := Thumb(img, 32)
 		if got.W != want.W || got.H != want.H {
 			t.Fatalf("%s: %dx%d", name, got.W, got.H)
@@ -180,6 +330,31 @@ func TestThumbFormats(t *testing.T) {
 		for i := range got.Pix {
 			if d := got.Pix[i] - want.Pix[i]; d > 3 || d < -3 {
 				t.Fatalf("%s: pixel %d off by %.1f", name, i, d)
+			}
+		}
+	}
+}
+
+func TestThumbTransparencyIsWhite(t *testing.T) {
+	pal := image.NewPaletted(image.Rect(0, 0, 40, 20), color.Palette{color.Transparent, color.NRGBA{0, 0, 0, 255}, color.NRGBA{0, 0, 0, 128}})
+	nrgba := image.NewNRGBA(pal.Bounds())
+	rgba := image.NewRGBA(pal.Bounds())
+	for y := range 20 {
+		for x := range 40 {
+			pal.SetColorIndex(x, y, uint8(x/14))
+			nrgba.Set(x, y, pal.At(x, y))
+			rgba.Set(x, y, pal.At(x, y))
+		}
+	}
+	want := Thumb(nrgba, 40)
+	if want.Pix[0] != 255 || want.Pix[39] > 130 || want.Pix[39] < 125 {
+		t.Fatalf("nrgba %v", want.Pix[:40])
+	}
+	for name, img := range map[string]image.Image{"paletted": pal, "rgba": rgba, "generic": image.Image(struct{ image.Image }{pal})} {
+		got := Thumb(img, 40)
+		for i := range got.Pix {
+			if d := got.Pix[i] - want.Pix[i]; d > 1 || d < -1 {
+				t.Fatalf("%s: pixel %d is %.1f, want %.1f", name, i, got.Pix[i], want.Pix[i])
 			}
 		}
 	}

@@ -48,7 +48,6 @@ const (
 	UpgradePending = "pending"
 	UpgradeDone    = "upgraded"
 	UpgradeKept    = "kept"
-	upgradeUntried = ""
 )
 
 type Size struct {
@@ -67,6 +66,7 @@ type Asset struct {
 	Upgrade      string `json:"upgrade,omitempty" enum:",pending,upgraded,kept"`
 	UpgradedFrom *Size  `json:"upgradedFrom,omitempty"`
 	Owner        string `json:"-"`
+	Matcher      int    `json:"-"`
 }
 
 type Source func(ctx context.Context) ([]string, error)
@@ -271,17 +271,17 @@ func (s *Service) write(id string, data []byte) error {
 func (s *Service) path(id string) string { return filepath.Join(s.dir, id) }
 
 func view(r db.Asset) Asset {
-	a := Asset{ID: r.ID, Ref: Ref(r.ID), MIME: r.Mime, Size: r.Size, Width: int(r.Width), Height: int(r.Height), CreatedAt: r.CreatedAt, Upgrade: r.Upgrade, Owner: r.Owner}
+	a := Asset{ID: r.ID, Ref: Ref(r.ID), MIME: r.Mime, Size: r.Size, Width: int(r.Width), Height: int(r.Height), CreatedAt: r.CreatedAt, Upgrade: r.Upgrade, Owner: r.Owner, Matcher: int(r.UpgradeMatcher)}
 	if r.Upgrade == UpgradeDone {
 		a.UpgradedFrom = &Size{Width: int(r.UpgradedFromWidth), Height: int(r.UpgradedFromHeight)}
 	}
 	return a
 }
 
-func (s *Service) MarkPending(ctx context.Context, id string) (Asset, error) {
+func (s *Service) MarkPending(ctx context.Context, id string, matcher int) (Asset, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.q.SetAssetUpgrade(ctx, db.SetAssetUpgradeParams{State: UpgradePending, ID: id, FromState: upgradeUntried}); err != nil {
+	if err := s.q.MarkAssetPending(ctx, db.MarkAssetPendingParams{Matcher: int64(matcher), ID: id}); err != nil {
 		return Asset{}, err
 	}
 	return s.Get(ctx, id)

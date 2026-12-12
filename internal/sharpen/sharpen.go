@@ -31,7 +31,8 @@ const (
 	HashPerJob    = 150
 	BytesPerJob   = 48 << 20
 	JobTime       = 20 * time.Second
-	Verified      = 4
+	Verified      = 8
+	VerifyPerJob  = 16
 	FullEvery     = 24 * time.Hour
 	listSlack     = time.Minute
 	minGain       = 1.2
@@ -63,7 +64,7 @@ type Device interface {
 
 type Assets interface {
 	Read(ctx context.Context, id string) (assets.Asset, []byte, error)
-	MarkPending(ctx context.Context, id string) (assets.Asset, error)
+	MarkPending(ctx context.Context, id string, matcher int) (assets.Asset, error)
 	Upgrade(ctx context.Context, id string, data []byte) (assets.Asset, error)
 	Settle(ctx context.Context, id string) error
 	SettleAll(ctx context.Context) error
@@ -186,7 +187,7 @@ func (s *Service) handle(ctx context.Context, r request) {
 }
 
 func (s *Service) Request(ctx context.Context, j Job, saved assets.Asset) assets.Asset {
-	if min(j.Width, j.Height) < minCropSide || saved.Upgrade != "" || saved.Owner != j.Owner {
+	if min(j.Width, j.Height) < minCropSide || !retry(saved) || saved.Owner != j.Owner {
 		return saved
 	}
 	tctx, cancel := context.WithTimeout(ctx, time.Second)
@@ -196,7 +197,7 @@ func (s *Service) Request(ctx context.Context, j Job, saved assets.Asset) assets
 		return saved
 	}
 	r := request{Job: j, pkg: pkg, done: make(chan struct{})}
-	pending, err := s.o.Assets.MarkPending(ctx, j.Asset)
+	pending, err := s.o.Assets.MarkPending(ctx, j.Asset, imgmatch.Version)
 	if err != nil || pending.Upgrade != assets.UpgradePending {
 		return saved
 	}
@@ -220,6 +221,10 @@ func (s *Service) Request(ctx context.Context, j Job, saved assets.Asset) assets
 		return a
 	}
 	return pending
+}
+
+func retry(a assets.Asset) bool {
+	return a.Upgrade == "" || a.Upgrade == assets.UpgradeKept && a.Matcher < imgmatch.Version
 }
 
 type candidate struct {
@@ -284,6 +289,7 @@ func (s *Service) process(ctx context.Context, r request) error {
 		known = append(known, candidate{row: row, hashes: ws})
 	}
 	var b best
+	verified := 0
 	dist := make([]int, len(known))
 	px := make([]int, len(known))
 	for i, c := range known {
@@ -301,6 +307,7 @@ func (s *Service) process(ctx context.Context, r request) error {
 		if err != nil {
 			continue
 		}
+		verified++
 		s.count(func(st *Stats) { st.Verified++ })
 		if m, ok := q.Verify(img); ok {
 			b.consider(c.Path, c.Format, data, img, m)
@@ -322,7 +329,8 @@ func (s *Service) process(ctx context.Context, r request) error {
 			ws := imgmatch.Hashes(imgmatch.Thumb(img, imgmatch.CandidateSide), img.Bounds().Dx(), img.Bounds().Dy())
 			hashes = imgmatch.EncodeHashes(ws)
 			s.count(func(st *Stats) { st.Hashed++ })
-			if q.Distance(ws) <= imgmatch.MaxDistance {
+			if q.Distance(ws) <= imgmatch.MaxDistance && verified < VerifyPerJob {
+				verified++
 				s.count(func(st *Stats) { st.Verified++ })
 				if m, ok := q.Verify(img); ok {
 					b.consider(c.row.Path, c.row.Format, data, img, m)

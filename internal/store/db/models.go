@@ -126,6 +126,7 @@ type Asset struct {
 	Upgrade            string
 	UpgradedFromWidth  int64
 	UpgradedFromHeight int64
+	UpgradeMatcher     int64
 }
 
 type Audit struct {

@@ -1,23 +1,47 @@
 package imgmatch
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"math"
 	"math/bits"
 	"slices"
 )
 
 const (
+	Version       = 1
 	CropSide      = 64
+	MidSide       = 32
 	CandidateSide = 256
-	MinScore      = 0.9
+	MinScore      = 0.75
 	MinCoverage   = 0.5
+	Tolerance     = 16
 	MaxDistance   = 16
 	minContrast   = 6
 	minGain       = 1e-3
 	maxWindows    = 8
+	fitRounds     = 3
+	minAlpha      = 0.6
+	maxAlpha      = 1.6
+	sweepLow      = 0.8
+	sweepHigh     = 1.6
+	sweepRatio    = 1.1
+	sweepScales   = 16
+	sweepStep     = 0.125
+	sweepSteps    = 16
+	seedsKept     = 3
+	seedOverlap   = 0.7
+	climbMoves    = 6
+	midTolerance  = 24
+	MaxHypotheses = 8 + sweepScales*(sweepSteps+1)*(sweepSteps+1)
+)
+
+var (
+	midSteps  = []float64{0.04, 0.02}
+	fineSteps = []float64{0.01, 0.005}
 )
 
 var ErrHashes = errors.New("imgmatch: malformed hashes")
@@ -85,7 +109,10 @@ func Thumb(img image.Image, side int) Grey {
 	case *image.RGBA:
 		for y := range sh {
 			p := m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):]
-			row(y, func(x int) float32 { return luma(p[4*x], p[4*x+1], p[4*x+2]) })
+			row(y, func(x int) float32 {
+				w := 255 - p[4*x+3]
+				return luma(p[4*x]+w, p[4*x+1]+w, p[4*x+2]+w)
+			})
 		}
 	case *image.NRGBA:
 		for y := range sh {
@@ -95,12 +122,23 @@ func Thumb(img image.Image, side int) Grey {
 				return luma(p[4*x], p[4*x+1], p[4*x+2])*a + 255*(1-a)
 			})
 		}
+	case *image.Paletted:
+		lum := make([]float32, len(m.Palette))
+		for i, c := range m.Palette {
+			lum[i] = overWhite(c)
+		}
+		for y := range sh {
+			p := m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):]
+			row(y, func(x int) float32 {
+				if int(p[x]) < len(lum) {
+					return lum[p[x]]
+				}
+				return 255
+			})
+		}
 	default:
 		for y := range sh {
-			row(y, func(x int) float32 {
-				r, g, bl, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
-				return luma(uint8(r>>8), uint8(g>>8), uint8(bl>>8))
-			})
+			row(y, func(x int) float32 { return overWhite(img.At(b.Min.X+x, b.Min.Y+y)) })
 		}
 	}
 	for i := range sum {
@@ -109,6 +147,12 @@ func Thumb(img image.Image, side int) Grey {
 		}
 	}
 	return Grey{W: w, H: h, Pix: sum}
+}
+
+func overWhite(c color.Color) float32 {
+	r, g, b, a := c.RGBA()
+	w := 0xffff - a
+	return luma(uint8((r+w)>>8), uint8((g+w)>>8), uint8((b+w)>>8))
 }
 
 func luma(r, g, b uint8) float32 { return 0.299*float32(r) + 0.587*float32(g) + 0.114*float32(b) }
@@ -192,6 +236,7 @@ func DecodeHashes(b []byte) ([]Window, error) {
 
 type Query struct {
 	grey   Grey
+	mid    Grey
 	aspect float64
 	full   uint64
 	box    Rect
@@ -204,7 +249,7 @@ func NewQuery(crop image.Image, w, h int) (Query, bool) {
 	if g.W < 8 || g.H < 8 || w <= 0 || h <= 0 || contrast(g.Pix) < minContrast {
 		return Query{}, false
 	}
-	q := Query{grey: g, aspect: float64(w) / float64(h), full: g.dhash(whole)}
+	q := Query{grey: g, mid: Thumb(crop, MidSide), aspect: float64(w) / float64(h), full: g.dhash(whole)}
 	if box, ok := content(g); ok {
 		q.box, q.boxed = box, true
 		q.inner = g.dhash(box)
@@ -280,10 +325,17 @@ func Plausible(w, h, cw, ch int) bool {
 
 type Match struct {
 	Score  float64
+	Share  float64
+	Detail float64
 	Region image.Rectangle
 }
 
-type mapping struct{ ox, oy, sx, sy float64 }
+type mapping struct{ x, y, w, h float64 }
+
+func (m mapping) around(k, dx, dy, step float64) mapping {
+	w, h := m.w*(1+k*step), m.h*(1+k*step)
+	return mapping{m.x + (m.w-w)/2 + dx*step*w, m.y + (m.h-h)/2 + dy*step*h, w, h}
+}
 
 func (q Query) Verify(cand image.Image) (Match, bool) {
 	b := cand.Bounds()
@@ -291,91 +343,297 @@ func (q Query) Verify(cand image.Image) (Match, bool) {
 	if W <= 0 || H <= 0 {
 		return Match{}, false
 	}
-	g := Thumb(cand, CandidateSide)
-	cw, ch := float64(q.grey.W), float64(q.grey.H)
 	own := float64(W) / float64(H)
-	starts := []mapping{{0, 0, 1 / cw, 1 / ch}}
-	c := centre(own, q.aspect)
-	starts = append(starts, mapping{c.X0, c.Y0, (c.X1 - c.X0) / cw, (c.Y1 - c.Y0) / ch})
-	if q.boxed {
-		bw, bh := (q.box.X1-q.box.X0)*cw, (q.box.Y1-q.box.Y0)*ch
-		sx, sy := 1/bw, 1/bh
-		starts = append(starts, mapping{-q.box.X0 * cw * sx, -q.box.Y0 * ch * sy, sx, sy})
-	}
-	best, bestM := -1.0, mapping{}
-	for _, m := range starts {
-		for _, step := range []float64{0.04, 0.015} {
-			m2, s := q.refine(g, m, step)
-			if s > best+minGain {
-				best, bestM = s, m2
-			}
-			m = m2
+	fine := newScorer(q.grey, Thumb(cand, CandidateSide), Tolerance)
+	mid := fine.with(q.mid, midTolerance)
+	best, bestM := fit{score: -1}, mapping{}
+	for _, m := range q.seeds(mid, own) {
+		f := mid.eval(m)
+		for _, step := range midSteps {
+			m, f = mid.climb(m, f, step)
+		}
+		f = fine.eval(m)
+		for _, step := range fineSteps {
+			m, f = fine.climb(m, f, step)
+		}
+		if f.score > best.score+minGain {
+			best, bestM = f, m
 		}
 	}
-	if best < MinScore {
-		return Match{Score: best}, false
+	got := Match{Score: max(best.score, 0), Share: best.share, Detail: best.detail}
+	if best.score < MinScore {
+		return got, false
 	}
-	r := image.Rect(
-		int(math.Floor(bestM.ox*float64(W))), int(math.Floor(bestM.oy*float64(H))),
-		int(math.Ceil((bestM.ox+cw*bestM.sx)*float64(W))), int(math.Ceil((bestM.oy+ch*bestM.sy)*float64(H))),
+	got.Region = image.Rect(
+		int(math.Floor(bestM.x*float64(W))), int(math.Floor(bestM.y*float64(H))),
+		int(math.Ceil((bestM.x+bestM.w)*float64(W))), int(math.Ceil((bestM.y+bestM.h)*float64(H))),
 	).Intersect(image.Rect(0, 0, W, H)).Add(b.Min)
-	if r.Empty() {
-		return Match{Score: best}, false
+	if got.Region.Empty() {
+		return got, false
 	}
-	return Match{Score: best, Region: r}, true
+	return got, true
 }
 
-func (q Query) refine(g Grey, m mapping, step float64) (mapping, float64) {
-	best, bestM := q.ncc(g, m), m
-	steps := []float64{-2, -1, 0, 1, 2}
-	cw, ch := float64(q.grey.W), float64(q.grey.H)
-	for _, k := range steps {
-		scale := 1 + k*step
-		sx, sy := m.sx*scale, m.sy*scale
-		cx, cy := m.ox+cw*m.sx/2, m.oy+ch*m.sy/2
-		for _, dy := range steps {
-			for _, dx := range steps {
-				t := mapping{cx - cw*sx/2 + dx*step*cw*sx, cy - ch*sy/2 + dy*step*ch*sy, sx, sy}
-				if s := q.ncc(g, t); s > best+minGain {
-					best, bestM = s, t
+func (q Query) hypotheses(own float64) []mapping {
+	r := own / q.aspect
+	hyps := []mapping{{0, 0, 1, 1}}
+	if q.boxed {
+		w, h := 1/(q.box.X1-q.box.X0), 1/(q.box.Y1-q.box.Y0)
+		hyps = append(hyps, mapping{-q.box.X0 * w, -q.box.Y0 * h, w, h})
+	}
+	for _, k := range []float64{min(1, r), max(1, r)} {
+		w, h := 1/k, r/k
+		for _, at := range []float64{0, 0.5, 1} {
+			hyps = append(hyps, mapping{(1 - w) * at, (1 - h) * at, w, h})
+		}
+	}
+	lo, hi := sweepLow*min(1, r), sweepHigh*max(1, r)
+	ratio := max(sweepRatio, math.Pow(hi/lo, 1/float64(sweepScales-1)))
+	for k := lo; k <= hi*1.0001; k *= ratio {
+		pw, ph := k, k/r
+		for _, py := range steps(0.5-ph, 0.5) {
+			for _, px := range steps(0.5-pw, 0.5) {
+				hyps = append(hyps, mapping{-px / pw, -py / ph, 1 / pw, 1 / ph})
+			}
+		}
+	}
+	return hyps
+}
+
+func (q Query) seeds(s *scorer, own float64) []mapping {
+	hyps := q.hypotheses(own)
+	type hit struct {
+		m mapping
+		f fit
+	}
+	hits := make([]hit, 0, len(hyps))
+	for _, m := range hyps {
+		if f := s.eval(m); f.score > 0 {
+			hits = append(hits, hit{m, f})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(math.Round(b.f.score/minGain), math.Round(a.f.score/minGain)) })
+	var out []mapping
+	for _, h := range hits {
+		if len(out) == seedsKept {
+			break
+		}
+		if !slices.ContainsFunc(out, func(o mapping) bool { return overlap(o, h.m) > seedOverlap }) {
+			out = append(out, h.m)
+		}
+	}
+	return out
+}
+
+func steps(from, to float64) []float64 {
+	n := min(sweepSteps, int(math.Ceil((to-from)/sweepStep)))
+	out := make([]float64, 0, n+1)
+	for i := range n + 1 {
+		out = append(out, from+(to-from)*float64(i)/float64(max(n, 1)))
+	}
+	return out
+}
+
+func overlap(a, b mapping) float64 {
+	iw := min(a.x+a.w, b.x+b.w) - max(a.x, b.x)
+	ih := min(a.y+a.h, b.y+b.h) - max(a.y, b.y)
+	if iw <= 0 || ih <= 0 {
+		return 0
+	}
+	in := iw * ih
+	return in / (a.w*a.h + b.w*b.h - in)
+}
+
+func (s *scorer) climb(m mapping, f fit, step float64) (mapping, fit) {
+	unit := []float64{-1, 0, 1}
+	for range climbMoves {
+		best, bestM := f, m
+		for _, k := range unit {
+			for _, dy := range unit {
+				for _, dx := range unit {
+					if k == 0 && dx == 0 && dy == 0 {
+						continue
+					}
+					t := m.around(k, dx, dy, step)
+					if g := s.eval(t); g.score > best.score+minGain {
+						best, bestM = g, t
+					}
 				}
 			}
 		}
+		if bestM == m {
+			break
+		}
+		m, f = bestM, best
 	}
-	return bestM, best
+	return m, f
 }
 
-func (q Query) ncc(g Grey, m mapping) float64 {
-	var n, sa, sb, saa, sbb, sab float64
-	gw, gh := float64(g.W), float64(g.H)
-	for v := range q.grey.H {
-		y := m.oy + (float64(v)+0.5)*m.sy
-		if y < 0 || y >= 1 {
+type sat struct {
+	w int
+	s []float64
+}
+
+func newSat(g Grey) sat {
+	w, h := g.W+1, g.H+1
+	s := make([]float64, w*h)
+	for y := 1; y < h; y++ {
+		var row float64
+		for x := 1; x < w; x++ {
+			row += float64(g.at(x-1, y-1))
+			s[y*w+x] = s[(y-1)*w+x] + row
+		}
+	}
+	return sat{w, s}
+}
+
+type edge struct {
+	i int
+	f float64
+}
+
+func edgeAt(v float64, n int) edge {
+	v = min(max(v, 0), float64(n))
+	i := min(int(v), n-1)
+	return edge{i, v - float64(i)}
+}
+
+func (t sat) at(x, y edge) float64 {
+	p := t.s[y.i*t.w+x.i:]
+	q := t.s[(y.i+1)*t.w+x.i:]
+	top := p[0] + (p[1]-p[0])*x.f
+	bot := q[0] + (q[1]-q[0])*x.f
+	return top + (bot-top)*y.f
+}
+
+type span struct {
+	lo, hi edge
+	size   float64
+	u      int
+}
+
+type scorer struct {
+	tol        float64
+	q          Grey
+	t          sat
+	gw, gh     int
+	a, c       []float64
+	in         []bool
+	cols, rows []span
+}
+
+func newScorer(q, g Grey, tol float64) *scorer {
+	s := &scorer{t: newSat(g), gw: g.W, gh: g.H}
+	return s.with(q, tol)
+}
+
+func (s *scorer) with(q Grey, tol float64) *scorer {
+	n := len(q.Pix)
+	return &scorer{
+		tol: tol, q: q, t: s.t, gw: s.gw, gh: s.gh,
+		a: make([]float64, 0, n), c: make([]float64, 0, n), in: make([]bool, n),
+		cols: make([]span, 0, q.W), rows: make([]span, 0, q.H),
+	}
+}
+
+func spans(out []span, n int, from, size float64, cells int) []span {
+	out = out[:0]
+	half := max(size*float64(cells), 1) / 2
+	for u := range n {
+		p := from + (float64(u)+0.5)*size
+		if p < 0 || p >= 1 {
 			continue
 		}
-		for u := range q.grey.W {
-			x := m.ox + (float64(u)+0.5)*m.sx
-			if x < 0 || x >= 1 {
-				continue
-			}
-			a := float64(q.grey.at(u, v))
-			c := float64(g.sample(x*gw, y*gh))
-			n++
-			sa += a
-			sb += c
-			saa += a * a
-			sbb += c * c
-			sab += a * c
+		c := p * float64(cells)
+		lo, hi := edgeAt(c-half, cells), edgeAt(c+half, cells)
+		w := float64(hi.i-lo.i) + hi.f - lo.f
+		if w <= 1e-9 {
+			continue
+		}
+		out = append(out, span{lo, hi, w, u})
+	}
+	return out
+}
+
+type fit struct{ score, share, detail, r float64 }
+
+func (s *scorer) eval(m mapping) fit {
+	s.cols = spans(s.cols, s.q.W, m.x, m.w/float64(s.q.W), s.gw)
+	s.rows = spans(s.rows, s.q.H, m.y, m.h/float64(s.q.H), s.gh)
+	n := len(s.cols) * len(s.rows)
+	if n < 2 || float64(n) < MinCoverage*float64(len(s.q.Pix)) {
+		return fit{score: -1}
+	}
+	a, c := s.a[:0], s.c[:0]
+	for _, r := range s.rows {
+		for _, col := range s.cols {
+			a = append(a, float64(s.q.Pix[r.u*s.q.W+col.u]))
+			sum := s.t.at(col.hi, r.hi) - s.t.at(col.lo, r.hi) - s.t.at(col.hi, r.lo) + s.t.at(col.lo, r.lo)
+			c = append(c, sum/(col.size*r.size))
 		}
 	}
-	if n < MinCoverage*float64(len(q.grey.Pix)) {
-		return -1
+	s.a, s.c = a, c
+	in := s.in[:n]
+	for i := range in {
+		in[i] = true
 	}
-	va, vb := saa-sa*sa/n, sbb-sb*sb/n
-	if va <= 0 || vb <= 0 {
-		return -1
+	alpha, beta, _, ok := regress(a, c, in)
+	if !ok {
+		return fit{score: -1}
 	}
-	return (sab - sa*sb/n) / math.Sqrt(va*vb)
+	for range fitRounds {
+		alpha = min(max(alpha, minAlpha), maxAlpha)
+		for i := range in {
+			d := a[i] - alpha*c[i] - beta
+			in[i] = d <= s.tol && d >= -s.tol
+		}
+		if alpha, beta, _, ok = regress(a, c, in); !ok {
+			return fit{score: 0}
+		}
+	}
+	_, _, r, _ := regress(a, c, in)
+	var mean float64
+	for _, v := range c {
+		mean += v
+	}
+	mean /= float64(n)
+	var total, kept float64
+	inliers := 0
+	for i, v := range c {
+		d := (v - mean) * (v - mean)
+		total += d
+		if in[i] {
+			kept += d
+			inliers++
+		}
+	}
+	f := fit{share: float64(inliers) / float64(n), detail: kept / max(total, 1e-9), r: r}
+	f.score = min(f.share, f.detail) * max(r, 0)
+	return f
+}
+
+func regress(a, c []float64, in []bool) (alpha, beta, r float64, ok bool) {
+	var k, sa, sc, saa, scc, sac float64
+	for i := range a {
+		if !in[i] {
+			continue
+		}
+		k++
+		sa += a[i]
+		sc += c[i]
+		saa += a[i] * a[i]
+		scc += c[i] * c[i]
+		sac += a[i] * c[i]
+	}
+	if k < 2 {
+		return 0, 0, 0, false
+	}
+	va, vc, cov := saa-sa*sa/k, scc-sc*sc/k, sac-sa*sc/k
+	if va <= 1e-9 || vc <= 1e-9 {
+		return 0, 0, 0, false
+	}
+	alpha = cov / vc
+	return alpha, (sa - alpha*sc) / k, cov / math.Sqrt(va*vc), true
 }
 
 func Rank(dist []int, pixels []int, k int) []int {
