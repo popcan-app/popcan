@@ -23,6 +23,16 @@ type ring struct {
 
 func (r *ring) Visible(context.Context) bool { return r.visible }
 
+func (r *ring) Capture(_ context.Context, _, pkg string) toolbox.AppCapture {
+	switch pkg {
+	case "com.example.bank":
+		return toolbox.AppCapture{State: "owner-off"}
+	case "com.example.shop":
+		return toolbox.AppCapture{State: "on", Pinned: []string{"pay.example"}}
+	}
+	return toolbox.AppCapture{State: "restart"}
+}
+
 type settle struct{}
 
 func (settle) Settle(context.Context, string, int) time.Duration { return 420 * time.Millisecond }
@@ -106,7 +116,7 @@ func TestTrafficTools(t *testing.T) {
 	if err != nil || !strings.Contains(out, `"jsonPath":"$.order.number"`) || strings.Contains(out, "x.example") {
 		t.Fatalf("grep: %v %s", err, out)
 	}
-	if out, _ := text(t, box, ctx, owner, "traffic_grep", `{"pattern":"secret|abc"}`); out != "[]" {
+	if out, _ := text(t, box, ctx, owner, "traffic_grep", `{"pattern":"secret|abc"}`); !strings.HasPrefix(out, "[]\nno match in 2 flows") {
 		t.Fatalf("credentials searched: %s", out)
 	}
 	out, err = text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(mine)+`}`)
@@ -126,6 +136,39 @@ func TestTrafficTools(t *testing.T) {
 	}
 }
 
+func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
+	box, ws, r := observeBox(t)
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	if err := ws.Use(ctx, "pixel-1", 0, []string{"com.example.shop", "com.example.bank", "lt.example.app"}, nil, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"7", "8"} {
+		r.Add(traffic.Flow{
+			Work: w.ID, Package: "com.example.shop", Method: "GET", URL: "https://api.shop.example/v1/coupons/" + id, Host: "api.shop.example", Decrypted: true, Status: 200,
+			RespHead: map[string]string{"Content-Type": "application/json; charset=utf-8"}, RespBody: []byte(`{"coupons":[]}`), RespSize: 14,
+		})
+	}
+	r.Add(traffic.Flow{Work: w.ID, Package: "com.example.shop", Method: "GET", URL: "https://pay.example/", Host: "pay.example", Status: 0})
+	out, err := text(t, box, ctx, owner, "traffic_list", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("%q missing:\n%s", want, out)
+		}
+	}
+	if out, _ := text(t, box, ctx, owner, "traffic_list", `{"host":"pay."}`); strings.Contains(out, "coupons") {
+		t.Fatal(out)
+	}
+	out, _ = text(t, box, ctx, owner, "traffic_grep", `{"pattern":"balance"}`)
+	if !strings.Contains(out, "no match in 3 flows") || !strings.Contains(out, "Read the screen instead") {
+		t.Fatal(out)
+	}
+}
+
 func itoa(n uint64) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestTrafficToolGroups(t *testing.T) {
@@ -138,10 +181,10 @@ func TestTrafficToolGroups(t *testing.T) {
 		}
 		return strings.Join(n, ",")
 	}
-	if l := names(); !strings.Contains(l, "traffic_grep") || strings.Contains(l, "traffic_get") || strings.Contains(l, "traffic_shape") {
+	if l := names(); !strings.Contains(l, "traffic_grep") || !strings.Contains(l, "traffic_list") || !strings.Contains(l, "traffic_get") || strings.Contains(l, "traffic_shape") {
 		t.Fatalf("base set: %s", l)
 	}
-	if l := names(toolbox.GroupSkill); !strings.Contains(l, "traffic_get") || !strings.Contains(l, "traffic_shape") {
+	if l := names(toolbox.GroupSkill); !strings.Contains(l, "traffic_shape") {
 		t.Fatalf("skill group: %s", l)
 	}
 }

@@ -18,6 +18,19 @@ type Traffic interface {
 	Get(id uint64) (traffic.Flow, bool)
 }
 
+// Capture says whether an app's traffic is captured on a device, so a traffic tool that
+// finds nothing can tell an agent why. A Traffic may implement it.
+type Capture interface {
+	Capture(ctx context.Context, device, pkg string) AppCapture
+}
+
+// AppCapture mirrors network.Capture: State is on, window, owner-off, default-off,
+// no-consent or restart; Pinned lists hosts the app refused our certificate for.
+type AppCapture struct {
+	State  string
+	Pinned []string
+}
+
 // Settler waits until a display is quiet after an action and says how long it took.
 type Settler interface {
 	Settle(ctx context.Context, device string, display int) time.Duration

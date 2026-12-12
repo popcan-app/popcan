@@ -117,6 +117,8 @@ export type AppExit = {
 
 export type AppPolicy = {
   consent: boolean
+  /** No choice of its own: the default applies */
+  default?: boolean
   device: string
   mode: string
   package: string
@@ -401,6 +403,18 @@ export type CallsOverview = {
   trunks: SipTrunk[]
   unheard: number
   users: SipUser[]
+}
+
+export type Capture = {
+  default: "never" | "always"
+  mode: "never" | "task" | "always"
+  /** The owner chose the mode for this app; otherwise the default applies */
+  own: boolean
+  package: string
+  /** Hosts the app refused our certificate for; their traffic passes through undecrypted */
+  pinned: string[]
+  /** on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA */
+  state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart"
 }
 
 export type CeremonyOutBody = {
@@ -3529,8 +3543,10 @@ export type TraceSummary = {
 }
 
 export type TrafficPolicyPutRequest = {
-  consent: boolean
-  mode: "never" | "task" | "always"
+  /** The owner agrees to decrypting this app; needed for task and always */
+  consent?: boolean
+  /** default drops the app's own choice so the device default (capture on, setting network.mitm) applies */
+  mode: "default" | "never" | "task" | "always"
 }
 
 export type TrafficWindowOpenRequest = {
@@ -5824,6 +5840,11 @@ export function trafficCa(params: { id: string }, options?: RequestOptions): Pro
 /** Replace the device's interception CA */
 export function trafficCaRotate(params: { id: string }, options?: RequestOptions): Promise<CA> {
   return request<CA>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+}
+
+/** Whether an app's traffic is captured and decrypted, and why */
+export function trafficCapture(params: { id: string; package: string }, options?: RequestOptions): Promise<Capture> {
+  return request<Capture>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/capture/${encodeURIComponent(String(params.package))}`, undefined, undefined, options)
 }
 
 /** One connection with its captured bodies */

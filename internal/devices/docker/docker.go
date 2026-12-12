@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,9 @@ const (
 	labelSnapshot = "app.popcan.snapshot"
 	labelDMAHeap  = "app.popcan.dmaheap"
 	labelImage    = "app.popcan.image"
+	labelCA       = "app.popcan.ca"
+
+	envCA = "POPCAN_CA_CERTS"
 
 	roleAndroid  = "android"
 	roleSidecar  = "sidecar"
@@ -63,6 +67,9 @@ type Config struct {
 	Self         string
 	SidecarPort  int
 	Log          *slog.Logger
+	// CA is the device's own CA certificate (PEM), which the device trusts as a system
+	// CA through POPCAN_CA_CERTS; nil or empty leaves the trust store alone.
+	CA func(ctx context.Context, device string) []byte
 }
 
 type Provider struct {
@@ -155,6 +162,7 @@ type meta struct {
 	Identity map[string]string
 	Res      devices.Resources
 	DMAHeap  bool
+	CA       []byte
 }
 
 func (m meta) labels(role string) map[string]string {
@@ -168,8 +176,23 @@ func (m meta) labels(role string) map[string]string {
 		if !m.DMAHeap {
 			l[labelDMAHeap] = "off"
 		}
+		if len(m.CA) > 0 {
+			l[labelCA] = caSum(m.CA)
+		}
 	}
 	return l
+}
+
+func caSum(pem []byte) string {
+	h := sha256.Sum256(pem)
+	return hex.EncodeToString(h[:])
+}
+
+func (c Config) ca(ctx context.Context, id string) []byte {
+	if c.CA == nil {
+		return nil
+	}
+	return c.CA(ctx, id)
 }
 
 func metaFrom(ci containerInfo) meta {
@@ -178,6 +201,13 @@ func metaFrom(ci containerInfo) meta {
 	m.Created, _ = time.Parse(time.RFC3339, l[labelCreated])
 	_ = json.Unmarshal([]byte(l[labelIdentity]), &m.Identity)
 	m.Res = devices.Resources{CPUMillis: int(ci.HostConfig.NanoCpus / 1e6), MemoryMiB: int(ci.HostConfig.Memory >> 20)}
+	if l[labelCA] != "" {
+		for _, kv := range ci.Config.Env {
+			if v, ok := strings.CutPrefix(kv, envCA+"="); ok {
+				m.CA = []byte(v)
+			}
+		}
+	}
 	return m
 }
 
@@ -207,6 +237,9 @@ func (p *Provider) binder(c Config) (int, error) {
 
 func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid)}
+	if len(m.CA) > 0 {
+		cc.Env = append(cc.Env, envCA+"="+string(m.CA))
+	}
 	hc := &cc.HostConfig
 	hc.NetworkMode = c.Network
 	hc.CapDrop = []string{"ALL"}
@@ -485,7 +518,7 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 	if err := p.ensureNetwork(ctx, c, e); err != nil {
 		return devices.Device{}, err
 	}
-	m := meta{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Created: p.now().UTC().Truncate(time.Second), Identity: spec.Identity, Res: spec.Resources, DMAHeap: true}
+	m := meta{ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Created: p.now().UTC().Truncate(time.Second), Identity: spec.Identity, Res: spec.Resources, DMAHeap: true, CA: c.ca(ctx, spec.ID)}
 	if m.Identity == nil {
 		m.Identity = map[string]string{}
 	}
@@ -637,6 +670,9 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 		}
 	}
 	if !a.State.Running {
+		if a, err = p.trustCA(ctx, c, e, a); err != nil {
+			return err
+		}
 		a.Name = androidName(id)
 		if err := p.connectUplink(ctx, c, e, a); err != nil {
 			return err
@@ -672,6 +708,23 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 		return mapErr(e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(sidecarName(id))+"/restart", url.Values{"t": {"2"}}, nil, nil))
 	}
 	return mapErr(p.startContainer(ctx, e, sidecarName(id)))
+}
+
+// trustCA recreates a stopped device whose container lacks its current CA, on the image
+// it runs, so the device boots trusting it as a system CA. Volumes are kept.
+func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a containerInfo) (containerInfo, error) {
+	m := metaFrom(a)
+	want := c.ca(ctx, m.ID)
+	if len(want) == 0 || a.Config.Labels[labelCA] == caSum(want) {
+		return a, nil
+	}
+	m.CA = want
+	c.Image = a.Config.Image
+	if err := p.recreate(ctx, c, e, m, a); err != nil {
+		return a, err
+	}
+	c.Log.Info("device trusts its CA from the next boot", "device", m.ID)
+	return p.inspect(ctx, e, androidName(m.ID))
 }
 
 func (p *Provider) recreate(ctx context.Context, c Config, e *engine, m meta, a containerInfo) error {

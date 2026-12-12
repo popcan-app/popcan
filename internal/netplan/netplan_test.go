@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -731,6 +732,54 @@ func TestCompileMitmMaterial(t *testing.T) {
 	in.CertPEM, in.KeyPEM = nil, nil
 	if _, err = Compile(in); err != nil {
 		t.Fatalf("a device without a CA cannot be compiled: %v", err)
+	}
+}
+
+func TestCompileCaptureByDefault(t *testing.T) {
+	in := input()
+	in.Policies = append(in.Policies, traffic.AppPolicy{Device: "d1", Package: "com.example.video", Mode: traffic.Never})
+	in.Capture = true
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := p.Sidecar.Mitm
+	if m.Default != traffic.Always || !slices.Equal(m.Never, []string{"com.example.chat", "com.example.video"}) || len(p.CAPEM) == 0 {
+		t.Fatalf("default capture: %+v", m)
+	}
+	for pkg, want := range map[string]string{"com.example.bank": "always", "com.example.suite.a": "always", "com.example.shop": "window", "com.example.video": "", "com.example.chat": ""} {
+		c := choice(p, pkg)
+		got := ""
+		if c.Decrypt != nil {
+			got = *c.Decrypt
+		}
+		if got != want || *c.Mitm != (want != "") {
+			t.Fatalf("%s: decrypt %q mitm %v, want %q", pkg, got, *c.Mitm, want)
+		}
+	}
+	raw, err := json.Marshal(p.Sidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(raw); err != nil {
+		t.Fatalf("a capture plan must decode: %v", err)
+	}
+	in.Policies = nil
+	in.CertPEM, in.KeyPEM = nil, nil
+	if _, err := Compile(in); err == nil {
+		t.Fatal("capture without a CA compiled")
+	}
+	bad := p.Sidecar
+	bad.Mitm.Default = traffic.Task
+	if bad.Validate() == nil {
+		t.Fatal("default other than always")
+	}
+	bad = p.Sidecar
+	bad.Mitm.Default, bad.Mitm.Never = "", []string{"com.example.video"}
+	bad.Mitm.CertPEM, bad.Mitm.KeyPEM = nil, nil
+	bad.Mitm.Apps, bad.Mitm.Windows = nil, nil
+	if bad.Validate() == nil {
+		t.Fatal("never list without a default")
 	}
 }
 

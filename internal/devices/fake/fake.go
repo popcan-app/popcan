@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -42,6 +43,7 @@ type Provider struct {
 	images  map[string]string
 	broken  map[string]bool
 	usage   map[string]int64
+	ca      func(ctx context.Context, device string) []byte
 }
 
 const (
@@ -59,6 +61,14 @@ func New(now func() time.Time) *Provider {
 func (p *Provider) SetInitial(f func() deviceapitest.State) {
 	p.mu.Lock()
 	p.initial = f
+	p.mu.Unlock()
+}
+
+// SetCA gives each device the CA it trusts as a system CA from its next start, like
+// POPCAN_CA_CERTS on the Docker provider.
+func (p *Provider) SetCA(f func(ctx context.Context, device string) []byte) {
+	p.mu.Lock()
+	p.ca = f
 	p.mu.Unlock()
 }
 
@@ -157,7 +167,7 @@ func (p *Provider) List(context.Context) ([]devices.Device, error) {
 	return out, nil
 }
 
-func (p *Provider) Start(_ context.Context, id string) error {
+func (p *Provider) Start(ctx context.Context, id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d, err := p.get(id)
@@ -170,6 +180,12 @@ func (p *Provider) Start(_ context.Context, id string) error {
 	if p.broken[d.d.ImageID] {
 		d.d.State = devices.Failed
 		return devices.ErrUnavailable
+	}
+	if p.ca != nil {
+		d.data.CAs = slices.DeleteFunc(d.data.CAs, func(c deviceapi.CACert) bool { return c.Source == "boot" })
+		if c, ok := deviceapitest.BootCA(p.ca(ctx, id)); ok {
+			d.data.CAs = append(d.data.CAs, c)
+		}
 	}
 	d.dev = deviceapitest.New(d.data)
 	dev := d.dev

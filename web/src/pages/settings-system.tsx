@@ -106,6 +106,12 @@ export function Network({ s }: { s: Settings }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("settings.network.traffic.title")}>
+        <SettingsRow
+          label={t("settings.network.capture.label")}
+          description={t("settings.network.capture.description")}
+        >
+          <Toggle s={s} k="network.mitm" label={t("settings.network.capture.label")} />
+        </SettingsRow>
         <SettingsRow label={t("settings.network.routing.label")} description={t("settings.panel.network.routing")}>
           <Button size="sm" onClick={() => navigate("/internet")}>
             {t("settings.network.routing.open")}

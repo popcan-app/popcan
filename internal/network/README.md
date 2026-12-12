@@ -6,6 +6,15 @@ the server issued, holds that app on that device (`ErrLease` otherwise); `LeaseE
 when it gives up the device. `Watch` tells the fleet and
 `internal/netapply` when something a device's network plan depends on changed (`""` for every device).
 
+Capture is on by default (DECISIONS 117): `Pol`'s default is `always` for every app without a row of its own, and
+`SetDefault` (the owner's switch `network.mitm`, default on) turns it off or on again for every device. A row is the
+owner's choice and always wins: `never` is stored too, and `SetPolicy` with mode `default` (`traffic.Inherit`) deletes
+the row. The default only reaches a device once it trusts its CA as a system CA (`NoteSystemCA`, from `ca.list`
+entries of source `boot`, i.e. `POPCAN_CA_CERTS`; `SystemCA` compares it with the current CA, so a rotated CA waits for
+the next boot), because apps that ignore user CAs would fail every connection otherwise; `DefaultOn` combines both.
+`Capture(device, package)` says what happens to one app now: its mode, whether it is the owner's own, the default, a
+state (`on`, `window`, `owner-off`, `default-off`, `no-consent`, `restart`) and the hosts it pinned.
+
 ## Internet page state
 
 - DNS settings (`network_config` `dns`), the "filter system lookups too" switch (`dnsAll`), `AllowDomain` (idempotent,

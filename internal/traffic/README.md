@@ -1,7 +1,9 @@
 # traffic
 
 Server-side core of the device network proxy: the per-device CA and leaf cache, the
-ClientHello reader, decrypt policies (`never`, `task`, `always`) with task windows tied
+ClientHello reader, decrypt policies (`never`, `task`, `always`; an app without one gets the default of
+`SetDefault`, `never` here and `always` as `internal/network` sets it, DECISIONS 117; `Inherit` drops an app's own
+choice and an explicit `never` is kept, so it beats the default) with task windows tied
 to slot leases, pinning evidence from client TLS alerts, and the flow ring the Internet
 page reads. A flow carries the work that held its app (`Flow.Work`, set by the server at ingest, never taken from
 the sidecar); `FlowFilter.Work` lists one work's flows; `Ring.OfWork` returns a work's flows after a sequence number (`Ring.Seq`), oldest first, with bodies. It has no I/O of its own; the sidecar listener and the API use it.

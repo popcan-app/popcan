@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,10 +71,63 @@ func TestService(t *testing.T) {
 	}
 	_ = s.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Never})
 	s3, _ := New(ctx, st.Q, time.Now)
-	if len(s3.Pol.List("d1")) != 0 {
-		t.Fatal("never not persisted")
+	if l := s3.Pol.List("d1"); len(l) != 1 || l[0].Mode != traffic.Never || l[0].Consent {
+		t.Fatal("never not persisted", l)
+	}
+	if c := s3.Capture(ctx, "d1", "com.example.shop"); c.State != CaptureOwner || !c.Own {
+		t.Fatalf("owner's never: %+v", c)
+	}
+	if err := s.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Inherit}); err != nil {
+		t.Fatal(err)
+	}
+	s4, _ := New(ctx, st.Q, time.Now)
+	if got := s4.Pol.Get("d1", "com.example.shop"); !got.Default || got.Mode != traffic.Always || len(s4.Pol.List("d1")) != 0 {
+		t.Fatalf("inherit: %+v", got)
 	}
 	if len(changes) < 4 {
 		t.Fatalf("changes %v", changes)
+	}
+}
+
+func TestCaptureDefault(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	s, err := New(ctx, st.Q, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changes []string
+	s.Watch(func(d string) { changes = append(changes, d) })
+	if c := s.Capture(ctx, "d1", "lt.example.app"); c.State != CaptureRestart || c.Own || c.Mode != traffic.Always {
+		t.Fatalf("default before the device trusts the CA: %+v", c)
+	}
+	ca, err := s.CA(ctx, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()))
+	if !s.DefaultOn(ctx, "d1") || s.Capture(ctx, "d1", "lt.example.app").State != CaptureOn {
+		t.Fatal("default with a system CA")
+	}
+	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()))
+	if len(changes) != 1 || changes[0] != "d1" {
+		t.Fatalf("the same CA must not re-plan: %v", changes)
+	}
+	if _, err := s.RotateCA(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if s.DefaultOn(ctx, "d1") {
+		t.Fatal("a rotated CA is not the one the device trusts")
+	}
+	s.SetDefault(false)
+	if c := s.Capture(ctx, "d1", "lt.example.app"); c.State != CaptureGlobal || c.Default != traffic.Never {
+		t.Fatalf("switched off: %+v", c)
+	}
+	if changes[len(changes)-1] != "" {
+		t.Fatal("the switch re-plans every device")
 	}
 }

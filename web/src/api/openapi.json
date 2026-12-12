@@ -435,6 +435,10 @@
           "consent": {
             "type": "boolean"
           },
+          "default": {
+            "description": "No choice of its own: the default applies",
+            "type": "boolean"
+          },
           "device": {
             "type": "string"
           },
@@ -1540,6 +1544,61 @@
           "live",
           "missed",
           "unheard"
+        ],
+        "type": "object"
+      },
+      "Capture": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "enum": [
+              "never",
+              "always"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "never",
+              "task",
+              "always"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "The owner chose the mode for this app; otherwise the default applies",
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          },
+          "pinned": {
+            "description": "Hosts the app refused our certificate for; their traffic passes through undecrypted",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA",
+            "enum": [
+              "on",
+              "window",
+              "owner-off",
+              "default-off",
+              "no-consent",
+              "restart"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "mode",
+          "own",
+          "default",
+          "state",
+          "pinned"
         ],
         "type": "object"
       },
@@ -13917,10 +13976,13 @@
         "additionalProperties": false,
         "properties": {
           "consent": {
+            "description": "The owner agrees to decrypting this app; needed for task and always",
             "type": "boolean"
           },
           "mode": {
+            "description": "default drops the app's own choice so the device default (capture on, setting network.mitm) applies",
             "enum": [
+              "default",
               "never",
               "task",
               "always"
@@ -13929,8 +13991,7 @@
           }
         },
         "required": [
-          "mode",
-          "consent"
+          "mode"
         ],
         "type": "object"
       },
@@ -25422,6 +25483,67 @@
           }
         ],
         "summary": "Replace the device's interception CA",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/traffic/capture/{package}": {
+      "get": {
+        "operationId": "traffic-capture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capture"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "traffic.read"
+            ]
+          }
+        ],
+        "summary": "Whether an app's traffic is captured and decrypted, and why",
         "tags": [
           "Traffic"
         ]

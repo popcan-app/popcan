@@ -663,6 +663,38 @@ func TestDecrypt(t *testing.T) {
 	}
 }
 
+func TestDecryptByDefault(t *testing.T) {
+	cert, key, err := traffic.NewCA("Popcan test CA", func() time.Time { return noon })
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig()
+	cfg.Mitm = netplan.Mitm{
+		CertPEM: cert, KeyPEM: key, Default: traffic.Always, Never: []string{"com.example.bank"},
+		Apps: []netplan.Decrypt{{Package: "com.example.shop", Mode: traffic.Task}},
+		Pins: []netplan.Pin{{Package: "com.example.free", Host: "pinned.example"}},
+	}
+	w := newWorld(t, cfg)
+	st := w.p.cur.Load()
+	pk := func(uid int) []string { p, _ := st.ix.Packages(uid); return p }
+	for _, c := range []struct {
+		uid    int
+		host   string
+		want   bool
+		reason string
+	}{
+		{uidFree, "a.example", true, "always"},
+		{uidFree, "pinned.example", false, "pinned"},
+		{uidShop, "a.example", false, "no-window"},
+		{uidBank, "a.example", false, "policy"},
+		{-1, "a.example", false, "uid"},
+	} {
+		if d := w.p.decrypt(st, pk(c.uid), c.host); d.Decrypt != c.want || d.Reason != c.reason {
+			t.Fatalf("%+v: %+v", c, d)
+		}
+	}
+}
+
 func st2(t *testing.T) *state {
 	t.Helper()
 	cfg := testConfig()

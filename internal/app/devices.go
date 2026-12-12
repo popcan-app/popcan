@@ -30,7 +30,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 	var p devices.Provider
 	switch a.Settings.Get(ctx, "devices.provider") {
 	case "fake":
-		p = fake.New(now)
+		fp := fake.New(now)
+		fp.SetCA(a.deviceCA)
+		p = fp
 	default:
 		self := ""
 		if _, err := os.Stat("/.dockerenv"); err == nil {
@@ -45,6 +47,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 				Uplink:       a.Settings.Get(ctx, "devices.uplinkNetwork"),
 				Self:         self,
 				Log:          a.Log,
+				CA:           a.deviceCA,
 			}
 		}, now)
 	}

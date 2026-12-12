@@ -244,6 +244,15 @@ const Declarations = `declare module "popcan" {
   }
   export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; ms: number }
   export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[] }
+  /**
+   * The decoded HTTP traffic of the apps this run holds (need "traffic"). Every app's traffic is captured unless the
+   * owner turned it off, so read data from the app's own API responses rather than its screen: make the taps that make
+   * the app send the request (it signs in itself; never copy its tokens), then read the response, e.g.
+   * const { flow } = traffic.capture(() => devices.tap(...), { host: "api.shop.example", path: "/v1/coupons" })
+   * and traffic.json(flow, Coupons). For more pages, take m = traffic.mark(), scroll, then traffic.wait(filter, { since: m })
+   * or collect them with traffic.since(m, filter). A path with {id} matches by template. json throws
+   * when the flow was not decrypted (the app pins its certificate for that host): read that part from the screen.
+   */
   export const traffic: {
     mark(): number
     since(mark: number, filter?: FlowFilter): Flow[]

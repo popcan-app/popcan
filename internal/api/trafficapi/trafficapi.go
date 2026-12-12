@@ -57,13 +57,21 @@ func Register(s *api.Server, n *network.Service) {
 			}
 			return &struct{ Body []traffic.AppPolicy }{Body: out}, nil
 		})
+	api.Register(s, op("traffic-capture", http.MethodGet, "/capture/{package}", "Whether an app's traffic is captured and decrypted, and why", "traffic.read"),
+		func(ctx context.Context, in *struct {
+			ID      string `path:"id" maxLength:"64"`
+			Package string `path:"package" maxLength:"255"`
+		},
+		) (*struct{ Body network.Capture }, error) {
+			return &struct{ Body network.Capture }{Body: n.Capture(ctx, in.ID, in.Package)}, nil
+		})
 	api.Register(s, op("traffic-policy-put", http.MethodPut, "/policies/{package}", "Set when an app's TLS is decrypted", "traffic.write"),
 		func(ctx context.Context, in *struct {
 			ID      string `path:"id" maxLength:"64"`
 			Package string `path:"package" maxLength:"255"`
 			Body    struct {
-				Mode    string `json:"mode" enum:"never,task,always"`
-				Consent bool   `json:"consent"`
+				Mode    string `json:"mode" enum:"default,never,task,always" doc:"default drops the app's own choice so the device default (capture on, setting network.mitm) applies"`
+				Consent bool   `json:"consent,omitempty" doc:"The owner agrees to decrypting this app; needed for task and always"`
 			}
 		},
 		) (*struct{}, error) {

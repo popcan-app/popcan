@@ -144,11 +144,13 @@ type Decrypt struct {
 }
 
 type Mitm struct {
-	CertPEM []byte    `json:"certPem,omitempty"`
-	KeyPEM  []byte    `json:"keyPem,omitempty"`
-	Apps    []Decrypt `json:"apps"`
-	Windows []Window  `json:"windows"`
-	Pins    []Pin     `json:"pins"`
+	CertPEM []byte       `json:"certPem,omitempty"`
+	KeyPEM  []byte       `json:"keyPem,omitempty"`
+	Default traffic.Mode `json:"default,omitempty"`
+	Never   []string     `json:"never,omitempty"`
+	Apps    []Decrypt    `json:"apps"`
+	Windows []Window     `json:"windows"`
+	Pins    []Pin        `json:"pins"`
 }
 
 var (
@@ -387,10 +389,13 @@ func validCA(certPEM, keyPEM []byte) bool {
 }
 
 func (m *Mitm) validate() error {
-	if len(m.Apps) > MaxAppExits || len(m.Windows) > MaxWindows || len(m.Pins) > MaxPins {
+	if len(m.Apps) > MaxAppExits || len(m.Never) > MaxAppExits || len(m.Windows) > MaxWindows || len(m.Pins) > MaxPins {
 		return ErrConfig
 	}
-	if len(m.Apps) > 0 || len(m.Windows) > 0 {
+	if (m.Default != "" && m.Default != traffic.Always) || (m.Default == "" && len(m.Never) > 0) {
+		return ErrConfig
+	}
+	if len(m.Apps) > 0 || len(m.Windows) > 0 || m.Default != "" {
 		if !validCA(m.CertPEM, m.KeyPEM) {
 			return ErrConfig
 		}
@@ -403,6 +408,13 @@ func (m *Mitm) validate() error {
 			return ErrConfig
 		}
 		seen[a.Package] = true
+	}
+	clear(seen)
+	for _, pkg := range m.Never {
+		if !deviceapi.ValidPackage(pkg) || seen[pkg] {
+			return ErrConfig
+		}
+		seen[pkg] = true
 	}
 	clear(seen)
 	for _, w := range m.Windows {

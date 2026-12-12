@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/blocklist"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
@@ -167,4 +168,61 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 		}
 	}
 	t.Fatal("the plan never reached the sidecar", rec.Applied, rec.Error, err)
+}
+
+func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
+	db := filepath.Join(cfg.DataDir, "popcan.db")
+	a, err := Build(ctx, cfg, db, store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.Settings.Set(ctx, "devices.provider", "fake")
+	a.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = Build(ctx, cfg, db, store.NopLogger()); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	captured := func() (int, bool) {
+		var st deviceapi.NetState
+		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+			var err error
+			st, err = c.NetState(ctx)
+			return err
+		}); err != nil || len(st.Apps) == 0 {
+			return 0, false
+		}
+		for _, app := range st.Apps {
+			if !app.Mitm || app.Decrypt != "always" {
+				return len(st.Apps), false
+			}
+		}
+		return len(st.Apps), true
+	}
+	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if n, ok := captured(); ok && a.Network.Capture(ctx, d.ID, "lt.example.app").State == network.CaptureOn {
+			if err := a.Settings.Set(ctx, "network.mitm", "false"); err != nil {
+				t.Fatal(err)
+			}
+			for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				if _, on := captured(); !on && a.Network.Capture(ctx, d.ID, "lt.example.app").State == network.CaptureGlobal {
+					return
+				}
+			}
+			t.Fatalf("the switch did not stop capturing %d apps", n)
+		}
+	}
+	n, _ := captured()
+	t.Fatal("the fake device never captured every app", n, a.Network.Capture(ctx, d.ID, "lt.example.app"))
 }

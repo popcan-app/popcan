@@ -36,7 +36,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
 - **mitm** (`Listeners.Mitm`, 7312): ports 80 and 443 of apps with `mitm`, through `internal/mitm.Proxy`, one proxy per
   connection so its hooks know the connection's uid and name, which comes from the same sniff as the tcp listener (so
   plain HTTP `Host` matches domain rules) or the route listener's cache. It decrypts only when every package of the uid has a
-  decrypt policy, the host is not pinned (pushed pins and two client TLS alerts in ten minutes) and each package is
+  decrypt policy, or none of its own while `Mitm.Default` is `always` and it is not in `Mitm.Never`, the host is not pinned (pushed pins and two client TLS alerts in ten minutes) and each package is
   `always` or `task` with a window whose `Until` is still ahead; otherwise it splices. The upstream follows the same
   `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
   memory.

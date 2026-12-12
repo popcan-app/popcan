@@ -96,6 +96,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
 | panel: Apps of devices of joined servers (not in the design) | /apps | servers-devices, devices-packages-list | done |
 | panel: Agents and runs that hold the app or wait for it (not in the design) | /apps/:package | works-list | done |
+| panel: Traffic capture of the app: the default, Always or Never, why it is not decrypted and the hosts it pins (not in the design) | /apps/:package | traffic-capture, traffic-policy-put | done |
 
 ## Pages/Backups
 
@@ -513,6 +514,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
+| panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
 | panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |

@@ -42,6 +42,8 @@ type Input struct {
 	Exits      []Exit
 	AppExits   map[string]string
 	Policies   []traffic.AppPolicy
+	// Capture decrypts every app without a choice of its own in Policies.
+	Capture    bool
 	Windows    []traffic.Window
 	Pins       []traffic.Pin
 	UIDs       []UID
@@ -129,10 +131,18 @@ func Compile(in Input) (Plan, error) {
 	for _, a := range s.Mitm.Apps {
 		modes[a.Package] = a.Mode
 	}
+	never := map[string]bool{}
+	for _, pkg := range s.Mitm.Never {
+		never[pkg] = true
+	}
 	choice := func(pkgs []string, route string) deviceapi.NetAppChoice {
 		mode := traffic.Never
 		for _, pkg := range pkgs {
-			if m, ok := modes[pkg]; ok && (mode == traffic.Never || m == traffic.Always) {
+			m, ok := modes[pkg]
+			if !ok && s.Mitm.Default == traffic.Always && !never[pkg] {
+				m, ok = traffic.Always, true
+			}
+			if ok && (mode == traffic.Never || m == traffic.Always) {
 				mode = m
 			}
 		}
@@ -351,12 +361,27 @@ func compileDNS(in Input) DNS {
 func compileMitm(in Input) (Mitm, []MitmWindow) {
 	m := Mitm{Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
 	modes := map[string]traffic.Mode{}
+	off := map[string]bool{}
 	for _, ap := range in.Policies {
-		if ap.Device == in.Device && ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
+		if ap.Device != in.Device || ap.Default {
+			continue
+		}
+		if ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
 			if cur, ok := modes[ap.Package]; !ok || cur == traffic.Task {
 				modes[ap.Package] = ap.Mode
 			}
+		} else {
+			off[ap.Package] = true
 		}
+	}
+	if in.Capture {
+		m.Default = traffic.Always
+		for pkg := range off {
+			if _, on := modes[pkg]; !on && deviceapi.ValidPackage(pkg) && len(m.Never) < MaxAppExits {
+				m.Never = append(m.Never, pkg)
+			}
+		}
+		slices.Sort(m.Never)
 	}
 	for pkg, mode := range modes {
 		m.Apps = append(m.Apps, Decrypt{Package: pkg, Mode: mode})
@@ -390,7 +415,7 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 		}
 	}
 	slices.SortFunc(m.Pins, func(a, b Pin) int { return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host)) })
-	if len(m.Apps) > 0 || len(m.Windows) > 0 {
+	if len(m.Apps) > 0 || len(m.Windows) > 0 || m.Default != "" {
 		m.CertPEM, m.KeyPEM = in.CertPEM, in.KeyPEM
 	}
 	return m, windows

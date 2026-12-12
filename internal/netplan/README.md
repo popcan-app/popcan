@@ -28,7 +28,7 @@ the egress listener on the server's management-network address, not a device por
 ## Compile
 
 `Compile(Input) (Plan, error)` turns the server's state for one device (DNS settings, safety, rules, exits, per-app exit
-choices, decrypt policies with consent, open windows, pinned hosts, the device's uid map, its CA, its egress address and
+choices, decrypt policies with consent, whether every other app is captured (`Input.Capture`), open windows, pinned hosts, the device's uid map, its CA, its egress address and
 token, the subnets the sidecar must never dial, the sidecar's API port, block list hashes and the device's features)
 into:
 
@@ -40,6 +40,11 @@ into:
   has the `dnsSteering` feature and `available.dns`), the isolation ports (the four listeners and the API port), the CA
   to add and the windows to open (none without `mitmWindows`, and none for a package that has no uid yet);
 - the sidecar config `Sidecar`, which the server sends with `PUT /v1/net`.
+
+With `Input.Capture` every package without a policy of its own is decrypted `always`: its `net.apps.set` choice has
+`mitm` and `decrypt:"always"`, and the sidecar config carries `Mitm.Default: "always"` and `Mitm.Never`, the packages
+whose own policy is `never` or lacks consent, so the owner's choice wins in the sidecar too. Both fields are omitted
+without capture, and the CA goes out whenever something is decrypted.
 
 Guarantees:
 

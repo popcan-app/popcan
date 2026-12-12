@@ -351,6 +351,19 @@ export type MessageKey =
   | "apps.extras.agents.description"
   | "apps.extras.agents.label"
   | "apps.extras.agents.switchLabel"
+  | "apps.extras.capture.always"
+  | "apps.extras.capture.defaultOff"
+  | "apps.extras.capture.defaultOn"
+  | "apps.extras.capture.label"
+  | "apps.extras.capture.never"
+  | "apps.extras.capture.noConsent"
+  | "apps.extras.capture.on"
+  | "apps.extras.capture.ownerOff"
+  | "apps.extras.capture.pinned"
+  | "apps.extras.capture.restart"
+  | "apps.extras.capture.selectLabel"
+  | "apps.extras.capture.task"
+  | "apps.extras.capture.window"
   | "apps.extras.contacts.description"
   | "apps.extras.contacts.everyone"
   | "apps.extras.contacts.favourites"
@@ -2397,6 +2410,8 @@ export type MessageKey =
   | "settings.nav.updates.keywords"
   | "settings.nav.updates.label"
   | "settings.network.address.title"
+  | "settings.network.capture.description"
+  | "settings.network.capture.label"
   | "settings.network.certificate.description"
   | "settings.network.certificate.label"
   | "settings.network.certificate.valid"
@@ -5209,6 +5224,8 @@ export interface MessageArgs {
   "apps.contacts.picked": { count: number }
   "apps.detail.tag.version": { version: string | number }
   "apps.extras.agents.switchLabel": { name: string | number }
+  "apps.extras.capture.pinned": { hosts: string | number }
+  "apps.extras.capture.selectLabel": { name: string | number }
   "apps.extras.forward.switchLabel": { name: string | number }
   "apps.extras.traffic.exitLabel": { name: string | number }
   "apps.holders.kind": { kind: "chat" | "mcp" | "run" | "task" | (string & {}) }
