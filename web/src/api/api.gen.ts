@@ -461,10 +461,10 @@ export type ChatToolCall = {
 }
 
 export type ChatView = {
-  /** Inbox item of the step that waits for the owner's approval */
-  approval?: string
   chat: Chat
   items: ChatItem[]
+  /** Approvals and questions of this chat that wait for the owner, oldest first */
+  pending: InboxItem[]
 }
 
 export type CheckOut = {
@@ -1764,6 +1764,8 @@ export type InboxItem = {
   answer?: string
   body: string
   canAlways: boolean
+  /** Agent chat the request was made in */
+  chat?: string
   color?: string
   createdAt: number
   details?: string
@@ -1778,6 +1780,8 @@ export type InboxItem = {
   reply: boolean
   sender: string
   senderKey: string
+  /** Skill a change card is about */
+  skill?: string
   source: "app" | "agent" | "system"
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string

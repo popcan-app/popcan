@@ -37,6 +37,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/apps-data", section: "data", page: page(() => import("./pages/data")) },
   { path: "/agent-data", section: "agentdata", page: page(() => import("./pages/agentdata")) },
   { path: "/agent", section: "agent", page: page(() => import("./pages/agent")) },
+  { path: "/agent/:id", section: "agent", page: page(() => import("./pages/agent")) },
   { path: "/tasks", section: "tasks", page: page(() => import("./pages/tasks")) },
   { path: "/skills", section: "skills", page: page(() => import("./pages/skills")) },
   { path: "/skills/*", section: "skills", page: page(() => import("./pages/skills")) },

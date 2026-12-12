@@ -20,7 +20,7 @@ import {
   type PromptAnswer,
   type ThreadMessage,
 } from "@popcan/ui"
-import { Bell, Bot, CheckCheck, KeyRound, Settings, ShieldAlert } from "lucide-react"
+import { Bell, Bot, CheckCheck, KeyRound, Code, MessageSquare, Settings, ShieldAlert } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   inboxAction,
@@ -42,9 +42,11 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { chatPath } from "./agent-model"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { dayLabel, metaOf, settingsPath } from "./inbox-model"
+import { skillPath } from "./skills-model"
 import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | "needs" | "app" | "agent"
@@ -266,6 +268,22 @@ function Detail({
         onDone={item.status === "pending" ? undefined : () => run(inboxDone({ id: item.id }).then(onDone))}
       />
       {body}
+      {item.chat || item.skill ? (
+        <div className="flex min-w-0 flex-wrap gap-2">
+          {item.chat ? (
+            <Button onClick={() => navigate(chatPath(item.chat))}>
+              <MessageSquare aria-hidden />
+              {t("inbox.openChat")}
+            </Button>
+          ) : null}
+          {item.skill ? (
+            <Button onClick={() => navigate(skillPath(item.skill ?? ""))}>
+              <Code aria-hidden />
+              {t("inbox.openSkill")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {item.actions.length > 0 ? (
         <div className="flex min-w-0 flex-wrap gap-2">
           {item.actions.map((a) => (

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -66,6 +67,9 @@ const (
 	maxThreadText = 2000
 	maxAnswer     = 2000
 	maxRef        = 200
+	maxChatID     = 64
+	maxSlug       = 64
+	maxChatItems  = 20
 	defaultTTL    = 10 * time.Minute
 	maxTTL        = 24 * time.Hour
 )
@@ -102,6 +106,8 @@ type InboxItem struct {
 	ExpiresAt int64          `json:"expiresAt,omitempty"`
 	Unread    bool           `json:"unread"`
 	NeedsYou  bool           `json:"needsYou"`
+	Chat      string         `json:"chat,omitempty" doc:"Agent chat the request was made in"`
+	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
 }
 
 type Resolution struct {
@@ -138,6 +144,8 @@ type ApprovalRequest struct {
 	Details   string
 	GrantKey  string
 	TTL       time.Duration
+	// Chat is the agent chat that asks; empty takes it from the context (chatref).
+	Chat string
 }
 
 type Ticket struct {
@@ -158,6 +166,9 @@ type QuestionRequest struct {
 	Options   []string
 	AllowText bool
 	TTL       time.Duration
+	// Chat is the agent chat that asks; empty takes it from the context (chatref).
+	Chat  string
+	Skill string
 }
 
 type Notification struct {
@@ -287,6 +298,16 @@ func (s *Service) pendingFull(ctx context.Context) bool {
 	return n >= maxPending
 }
 
+func chatOf(ctx context.Context, given string) string {
+	if given == "" {
+		given = chatref.Chat(ctx)
+	}
+	if len(given) > maxChatID {
+		return ""
+	}
+	return textcap.Line(given, maxChatID)
+}
+
 func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticket, error) {
 	title := textcap.Line(r.Title, maxTitle)
 	if title == "" || r.Asker == "" || len(r.Ref) > maxRef {
@@ -309,7 +330,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), DeviceID: textcap.Line(r.DeviceID, maxRef),
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
 		Details: textcap.Clean(r.Details, maxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
-		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(),
+		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -340,7 +361,8 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 		ID: id, Kind: string(KindQuestion), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
 		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
 		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
-		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(),
+		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
+		Skill: textcap.Line(r.Skill, maxSlug),
 	})
 	return id, err
 }
@@ -482,7 +504,7 @@ func toItem(r db.InboxItem) InboxItem {
 	it := InboxItem{
 		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task, Device: r.Device,
 		DeviceID: r.DeviceID, Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
-		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0,
+		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill,
 		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{},
 	}
 	if it.Kind == KindQuestion && r.Details == questionText {
@@ -548,6 +570,37 @@ func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
 		return InboxItem{}, err
 	}
 	return toItem(r), nil
+}
+
+// PendingForChat lists the approvals and questions of one agent chat that wait for the owner, oldest first.
+func (s *Service) PendingForChat(ctx context.Context, chat string) ([]InboxItem, error) {
+	out := []InboxItem{}
+	if chat == "" || len(chat) > maxChatID {
+		return out, nil
+	}
+	rows, err := s.q.InboxPendingForChat(ctx, db.InboxPendingForChatParams{Chat: chat, Limit: maxChatItems})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out = append(out, toItem(r))
+	}
+	return out, nil
+}
+
+// SetChat links an item to the chat that started after it, such as a repair the owner agreed to; an item keeps its first chat.
+func (s *Service) SetChat(ctx context.Context, id, chat string) error {
+	if chat == "" || len(chat) > maxChatID {
+		return ErrInvalid
+	}
+	n, err := s.q.InboxSetChat(ctx, db.InboxSetChatParams{Chat: chat, ID: id})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Question is the status and answer of a question, for the asker that put it with ref.
@@ -666,6 +719,26 @@ func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) {
 	if err := cb.Resolved(ctx, res); err != nil {
 		s.log.Warn("inbox callback failed", "item", r.ID, "asker", r.Asker)
 	}
+}
+
+// Withdraw expires a pending approval or question whose asker stopped waiting, so it no longer asks the owner.
+func (s *Service) Withdraw(ctx context.Context, id string) error {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	n, err := s.q.InboxExpire(ctx, db.InboxExpireParams{AnsweredAt: s.now().Unix(), ID: id})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotPending
+	}
+	s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
+	return nil
 }
 
 func (s *Service) Reply(ctx context.Context, id, text string) error {

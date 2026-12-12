@@ -128,3 +128,15 @@ export function parseBudget(text: string): number | undefined {
   const n = Number(s)
   return n <= 2 ** 30 ? n : undefined
 }
+
+const NEW_CHAT = "new"
+
+export function chatRoute(param: string | undefined): string | undefined {
+  if (!param) return undefined
+  return param === NEW_CHAT ? "" : param
+}
+
+export function chatPath(id: string | undefined): string {
+  if (id === undefined) return "/agent"
+  return `/agent/${id === "" ? NEW_CHAT : encodeURIComponent(id)}`
+}

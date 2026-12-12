@@ -1,6 +1,6 @@
 -- name: InboxInsert :exec
-INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: InboxGet :one
 SELECT * FROM inbox_items WHERE id = ?;
@@ -106,3 +106,9 @@ SET title = sqlc.arg(title), body = sqlc.arg(body), actions = sqlc.arg(actions),
     read_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE read_at END,
     answered_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE answered_at END
 WHERE id = sqlc.arg(id);
+
+-- name: InboxPendingForChat :many
+SELECT * FROM inbox_items WHERE chat = ? AND status = 'pending' AND done_at = 0 ORDER BY created_at, id LIMIT ?;
+
+-- name: InboxSetChat :execrows
+UPDATE inbox_items SET chat = ? WHERE id = ? AND chat = '';

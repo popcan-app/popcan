@@ -557,3 +557,12 @@ export function commitsOf(
     pushed: mirrored ? c.pushed : undefined,
   }))
 }
+
+export function skillPath(slug: string | undefined): string {
+  return slug ? `/skills/${encodeURIComponent(slug)}` : "/skills"
+}
+
+export function skillRoute(rest: string | undefined): string | undefined {
+  const slug = rest?.split("/")[0]
+  return slug && SLUG.test(slug) ? slug : undefined
+}

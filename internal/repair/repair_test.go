@@ -294,13 +294,14 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		if len(got) != 1 || got[0] != r.ID || len(b.works.List()) != 0 {
 			t.Fatalf("asked %v, works %+v", got, b.works.List())
 		}
-		if err := b.rep.Answer(t.Context(), r.ID, true); err != nil {
-			t.Fatal(err)
+		started, err := b.rep.Answer(t.Context(), r.ID, true)
+		if err != nil || started.Chat == "" || started.Status != repair.StatusRunning {
+			t.Fatal(started, err)
 		}
-		if rep := b.repaired(); rep.Status != repair.StatusFixed {
+		if rep := b.repaired(); rep.Status != repair.StatusFixed || rep.Chat != started.Chat {
 			t.Fatalf("%+v", rep)
 		}
-		if err := b.rep.Answer(t.Context(), r.ID, true); !errors.Is(err, repair.ErrNotFailed) {
+		if _, err := b.rep.Answer(t.Context(), r.ID, true); !errors.Is(err, repair.ErrNotFailed) {
 			t.Fatalf("answered twice: %v", err)
 		}
 	})

@@ -374,6 +374,8 @@ type InboxItem struct {
 	ReadAt     int64
 	DoneAt     int64
 	AnsweredAt int64
+	Chat       string
+	Skill      string
 }
 
 type InboxMute struct {

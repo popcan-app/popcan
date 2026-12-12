@@ -263,6 +263,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	if a.Surfaces.Inbox != nil {
 		deps.Approvals = agentApprovals{a.Surfaces.Inbox}
+		deps.Inbox = a.Surfaces.Inbox
 	}
 	ext := a.externalAgents()
 	deps.External = ext
@@ -301,7 +302,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Repairs = repair.New(rd)
 	if a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.OnResolved(repair.Asker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
-			return ag.Repairs.Answer(ctx, r.Ref, r.Answer == repairYes)
+			rep, err := ag.Repairs.Answer(ctx, r.Ref, r.Answer == repairYes)
+			if err == nil && rep.Chat != "" {
+				_ = a.Surfaces.Inbox.SetChat(ctx, r.ItemID, rep.Chat)
+			}
+			return err
 		}))
 	}
 	ag.Repairs.Start(ctx)
@@ -323,10 +328,12 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 	}
 	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
-		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL,
+		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
 	})
 	return t.ID, t.Decision == inbox.AllowAlways, err
 }
+
+func (x agentApprovals) Withdraw(ctx context.Context, item string) { _ = x.in.Withdraw(ctx, item) }
 
 const repairYes = "Repair"
 

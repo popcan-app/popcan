@@ -76,8 +76,10 @@ import {
 import { ApiError } from "../api/request"
 import { t, tOr } from "../i18n"
 import { when } from "../lib/format"
+import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { RepairButton, RunTraceSheet, SkillHealth } from "./automation"
@@ -116,6 +118,8 @@ import {
   validSlug,
   type Checked,
   type Edits,
+  skillPath,
+  skillRoute,
 } from "./skills-model"
 import { RemoteDialog } from "./skills-remote"
 import { ReviewPane } from "./skills-review"
@@ -692,10 +696,12 @@ function SkillEditor({
   )
 }
 
-export default function SkillsPage() {
+const setSlug = (next: string | undefined) => navigate(skillPath(next))
+
+export default function SkillsPage({ match }: RouteProps) {
   const now = useNow(30_000)
   const list = useQuery("skills", () => skillsList(), 30_000)
-  const [slug, setSlug] = useState<string>()
+  const slug = skillRoute(match.params["*"])
   const skills = list.data ?? []
   const skill = skills.find((s) => s.slug === slug) ?? skills[0]
   const files = useQuery(`skills-files:${skill?.slug ?? ""}:${skill?.commit ?? ""}`, () =>

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/audit"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -47,22 +48,32 @@ func patchText(diff []skills.FileDiff) string {
 	return b.String()
 }
 
+// asking names who asks: the agent of the chat the call came from, else the caller's own label.
+func asking(ctx context.Context, label string) string {
+	if r, ok := chatref.From(ctx); ok && r.Agent != "" {
+		return r.Agent
+	}
+	return label
+}
+
 func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	if n.audit != nil {
 		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", a.Slug, http.StatusOK)
 	}
+	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + a.Actor,
-		Title: a.Caller + " changed the skill " + a.Slug, Body: noteText(a.Note, nil), Details: patchText(diff),
-		Options: []string{answerKeep, answerRevert}, TTL: cardTTL,
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
+		Title: who + " changed the skill " + a.Slug, Body: noteText(a.Note, nil), Details: patchText(diff),
+		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
 
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
+	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: a.Caller, SenderKey: "agent:" + a.Actor,
-		Title: a.Caller + " proposes a change to the skill " + a.Slug, Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
-		Options: []string{answerReview, answerDrop}, TTL: cardTTL,
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
+		Title: who + " proposes a change to the skill " + a.Slug, Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
+		Options: []string{answerReview, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
 
@@ -84,14 +95,22 @@ func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolutio
 
 type ownerAsk struct{ in *inbox.Service }
 
-func askRef(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
+func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
+
+// askRef ties a question to the caller and, inside an agent chat, to that chat, so another chat cannot read its answer.
+func askRef(ctx context.Context, c toolbox.Caller) string {
+	if chat := chatref.Chat(ctx); chat != "" {
+		return askerKey(c) + "@" + chat
+	}
+	return askerKey(c)
+}
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, question string, options []string) (string, error) {
 	if o.in == nil {
 		return "", errors.New("toolbox: the Inbox is not available")
 	}
 	return o.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: toolboxAsker, Ref: askRef(c), Sender: c.Label, SenderKey: "agent:" + askRef(c),
+		Asker: toolboxAsker, Ref: askRef(ctx, c), Sender: asking(ctx, c.Label), SenderKey: "agent:" + askerKey(c),
 		Title: question, Options: options, AllowText: len(options) == 0, TTL: time.Hour,
 	})
 }
@@ -100,7 +119,7 @@ func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string) (stri
 	if o.in == nil {
 		return "", "", toolbox.ErrQuestion
 	}
-	status, answer, err := o.in.Question(ctx, id, toolboxAsker, askRef(c))
+	status, answer, err := o.in.Question(ctx, id, toolboxAsker, askRef(ctx, c))
 	if errors.Is(err, inbox.ErrNotFound) {
 		return "", "", toolbox.ErrQuestion
 	}

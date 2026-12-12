@@ -13,7 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -102,8 +104,10 @@ type Deps struct {
 	Providers func(c ModelConnection, apiKey string) (Provider, error)
 	Secrets   secrets.Store
 	Approvals Approvals
-	Usage     UsageRecorder
-	Now       func() time.Time
+	// Inbox lists the approvals and questions a chat waits on; nil shows none.
+	Inbox Pending
+	Usage UsageRecorder
+	Now   func() time.Time
 	// Work opens the work a chat's device calls lease under; done releases it.
 	Work func(ctx context.Context, c Chat) (context.Context, func())
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
@@ -133,8 +137,10 @@ type live struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	steps  []string
-	// approval is the Inbox item of the step that waits for the owner.
-	approval string
+}
+
+type Pending interface {
+	PendingForChat(ctx context.Context, chat string) ([]inbox.InboxItem, error)
 }
 
 type Service struct {
@@ -554,6 +560,7 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 // perform runs one tool call: the step shown live, the owner's approval, then the tool with its scope, lease and skill checks.
 // The error is only the run's own end; everything the agent should read is a failed result.
 func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
+	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name})
 	j.s.step(j.l, name)
 	if slices.Contains(skillWork, name) {
 		j.skill.Store(true)

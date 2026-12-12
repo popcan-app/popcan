@@ -3,7 +3,9 @@ import type { AgentStatus, ModelConnection } from "../api/api.gen"
 import {
   agentsToAdd,
   askOf,
+  chatPath,
   chatPick,
+  chatRoute,
   connStatus,
   draftProblem,
   emptyDraft,
@@ -172,4 +174,18 @@ test("model names and agents to add", () => {
   }
   expect(agentsToAdd([a, { ...a, id: "b", connected: false }]).map((x) => x.id)).toEqual(["b"])
   expect(agentsToAdd(undefined)).toEqual([])
+})
+
+test("chat routes", () => {
+  const cases: [string | undefined, string, string | undefined][] = [
+    [undefined, "/agent", undefined],
+    ["", "/agent/new", ""],
+    ["chat_1", "/agent/chat_1", "chat_1"],
+    ["a b/c", "/agent/a%20b%2Fc", "a b/c"],
+  ]
+  for (const [id, path, back] of cases) {
+    expect(chatPath(id)).toBe(path)
+    const param = path.split("/")[2]
+    expect(chatRoute(param === undefined ? undefined : decodeURIComponent(param))).toBe(back)
+  }
 })

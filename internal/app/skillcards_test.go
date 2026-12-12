@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/audit"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -43,12 +44,16 @@ func TestSkillCards(t *testing.T) {
 	if _, _, err := sk.SaveDraft(ctx, agent, "Built-in agent", "hi", []skills.FileChange{{Path: "index.ts", Content: &body}}, false, "Two"); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := sk.ApplyDraft(ctx, agent, "Built-in agent", "hi", "returns two"); err != nil || !res.Applied {
+	inChat := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Agent: "Claude Code"})
+	if res, err := sk.ApplyDraft(inChat, agent, "Built-in agent", "hi", "returns two"); err != nil || !res.Applied {
 		t.Fatal(res, err)
 	}
 	items, _, _ := in.List(ctx, inbox.FilterAll, "", 10)
 	if len(items) != 1 || items[0].Kind != inbox.KindQuestion || !strings.Contains(items[0].Details, "+export const hi = fn({ why: \"Hi\" }, () => 2)") || items[0].Options[1] != answerRevert {
 		t.Fatalf("%+v", items)
+	}
+	if it := items[0]; it.Chat != "chat_1" || it.Skill != "hi" || it.Sender != "Claude Code" || it.Title != "Claude Code changed the skill hi" {
+		t.Fatalf("the card names the chat's agent and links the chat and skill: %+v", it)
 	}
 	if rows, _ := log.List(ctx, 0, 10); len(rows) != 1 || rows[0].Action != "skills-self-apply" || rows[0].Actor != "agent:agent-builtin" {
 		t.Fatalf("audit %+v", rows)
@@ -72,5 +77,31 @@ func TestSkillCards(t *testing.T) {
 	}
 	if _, _, err := q.Answer(ctx, toolbox.Caller{Kind: "token", ID: "tok_2"}, id); !errors.Is(err, toolbox.ErrQuestion) {
 		t.Fatal(err)
+	}
+
+	builtin := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent"}
+	chatA := chatref.With(ctx, chatref.Ref{Chat: "chat_a", Agent: "Claude Code"})
+	chatB := chatref.With(ctx, chatref.Ref{Chat: "chat_b", Agent: "The built-in agent"})
+	qa, err := q.Ask(chatA, builtin, "Which card?", []string{"Gold", "Silver"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, _ := in.Get(ctx, qa)
+	if asked.Chat != "chat_a" || asked.Sender != "Claude Code" || asked.SenderKey != "agent:agent:builtin" {
+		t.Fatalf("%+v", asked)
+	}
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		ok   bool
+	}{
+		{"same chat", chatA, true},
+		{"another chat", chatB, false},
+		{"no chat", ctx, false},
+	} {
+		_, _, err := q.Answer(tc.ctx, builtin, qa)
+		if (err == nil) != tc.ok || !tc.ok && !errors.Is(err, toolbox.ErrQuestion) {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
 	}
 }

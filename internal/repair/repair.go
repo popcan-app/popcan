@@ -195,28 +195,28 @@ func (s *Service) finished(r runs.SkillRun) {
 	}
 }
 
-// Answer starts the repair the owner agreed to in the Inbox.
-func (s *Service) Answer(ctx context.Context, runID string, yes bool) error {
+// Answer starts the repair the owner agreed to in the Inbox; the repair it returns names its chat.
+func (s *Service) Answer(ctx context.Context, runID string, yes bool) (Repair, error) {
 	r, err := s.d.Runs.Get(ctx, runID)
 	if err != nil {
-		return err
+		return Repair{}, err
 	}
 	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: r.Skill, CreatedAt: s.d.Now().Add(-window).Unix()})
 	if err != nil {
-		return err
+		return Repair{}, err
 	}
 	for _, row := range rows {
 		if row.Run != runID || row.Status != StatusAsked {
 			continue
 		}
-		s.close(ctx, Repair{ID: row.ID, Run: runID, Status: StatusDeclined}, "")
+		declined := Repair{ID: row.ID, Run: runID, Status: StatusDeclined}
+		s.close(ctx, declined, "")
 		if !yes || r.Failure == nil {
-			return nil
+			return declined, nil
 		}
-		_, err = s.start(agent.AsOwner(s.base), r, nil)
-		return err
+		return s.start(agent.AsOwner(s.base), r, nil)
 	}
-	return ErrNotFailed
+	return Repair{}, ErrNotFailed
 }
 
 // ownersRun is true for the owner's own tasks and Wallet passes. A task an API token made or started runs as that token.

@@ -1781,10 +1781,6 @@
       "ChatView": {
         "additionalProperties": false,
         "properties": {
-          "approval": {
-            "description": "Inbox item of the step that waits for the owner's approval",
-            "type": "string"
-          },
           "chat": {
             "$ref": "#/components/schemas/Chat"
           },
@@ -1793,11 +1789,19 @@
               "$ref": "#/components/schemas/ChatItem"
             },
             "type": "array"
+          },
+          "pending": {
+            "description": "Approvals and questions of this chat that wait for the owner, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            },
+            "type": "array"
           }
         },
         "required": [
           "chat",
-          "items"
+          "items",
+          "pending"
         ],
         "type": "object"
       },
@@ -6954,6 +6958,10 @@
           "canAlways": {
             "type": "boolean"
           },
+          "chat": {
+            "description": "Agent chat the request was made in",
+            "type": "string"
+          },
           "color": {
             "type": "string"
           },
@@ -7006,6 +7014,10 @@
             "type": "string"
           },
           "senderKey": {
+            "type": "string"
+          },
+          "skill": {
+            "description": "Skill a change card is about",
             "type": "string"
           },
           "source": {
