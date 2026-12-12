@@ -22,6 +22,13 @@ The device manager of `popcan server`. It keeps the `devices` table (migration `
 - `Device.Ready` is the device's `ready` flag: from the events connection's hello (images without the flag count as ready) and set by the `device.ready` event; calls to apps, packages, contacts, calendar and display launches before it are held by the device for up to 60 s.
 - `Device.Connected` and `Device.Features` come from the events connection's hello; callers gate optional device features on them.
 
+## Sleep and wake
+
+- `Touch` and `Watch` record use; `SleepIdle` stops a running eco or on-demand device after `IdleMinutes` without viewers, leases or input.
+- `WakeForPush` (DECISIONS 114) starts a stopped eco or on-demand device on its `wakeForPush` schedule (`off`, `every15`, `every30` by default, `every60`; migration `00273_device_wake.sql`) so its apps receive what arrived while it slept, and stops it again once it was ready for `wakeMinutes` (default 3) and no notification came for 30 s (`Noted`), at most twice `wakeMinutes`, or 5 minutes after the start when it never got ready. Every wake falls on a slot of the interval offset by a hash of the device's id: for a device first seen stopped the next slot, after that the first slot at least half an interval after it was last up, so devices that stopped together do not wake together. It never wakes a device that is leased or held (`Hold`, taken by backups and image updates while they stop and start it), and a window ends without a stop when someone watches, leases or uses the device, which then sleeps by `SleepIdle`. `SleepIdle` leaves a device in an open window alone. Schedules and windows live in memory: after a restart the first pass only schedules. `WakeStatus` reports the open window, the next wake and the last window's end and notification count.
+- `Asleep` answers from the cached provider state and the desired state, without a provider call (the Inbox asks it for every listed notification).
+- `StartReady` starts a device and waits until it is connected and ready (3 minutes by default), as image updates do.
+
 ## Tests
 
-`go test ./internal/fleet/` runs against `devices/fake` and an in-memory store: lifecycle, invalid input, missing containers, snapshots, pool bounds and reuse, event fan-out with a slow subscriber, uploads, resuming desired state, reviving a half-started device, checking sidecars and the reconnect event.
+`go test ./internal/fleet/` runs against `devices/fake` and an in-memory store: lifecycle, invalid input, missing containers, snapshots, pool bounds and reuse, event fan-out with a slow subscriber, uploads, resuming desired state, reviving a half-started device, checking sidecars and the reconnect event, idle sleep, and wake windows on a controllable clock (schedule, leases and holds, quiet and hard ends, use that keeps the device up, slots after a stop, no wake during an image update).

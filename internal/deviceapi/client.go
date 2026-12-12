@@ -20,7 +20,10 @@ type Hello struct {
 	Ready    *bool    `json:"ready,omitempty"`
 }
 
-const EventDeviceReady = "device.ready"
+const (
+	EventDeviceReady       = "device.ready"
+	EventNotificationReady = "notification.ready"
+)
 
 func (h Hello) IsReady() bool { return h.Ready == nil || *h.Ready }
 

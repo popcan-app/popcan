@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { metaOf, settingsPath, settingsTab } from "./inbox-model"
+import { ApiError } from "../api/request"
+import { deviceFailure, metaOf, settingsPath, settingsTab } from "./inbox-model"
 
 test("the settings button opens a tab the settings page has", async () => {
   const page = await Bun.file(new URL("./settings.tsx", import.meta.url)).text()
@@ -35,4 +36,15 @@ test("metaOf keeps hostile text as plain text", () => {
   const sender = "\u202eevil<script>alert(1)</script>" + "x".repeat(5000)
   const out = metaOf({ sender, createdAt: 0 }, 0)
   expect(out.startsWith(sender)).toBe(true)
+})
+
+test("deviceFailure tells a notification gone from the device from an action it dropped", () => {
+  const cases: [Parameters<typeof deviceFailure>[0], unknown, ReturnType<typeof deviceFailure>][] = [
+    ["notification", new ApiError(410, "gone"), "gone"],
+    ["notification", new ApiError(409, "conflict"), "noAction"],
+    ["notification", new ApiError(503, "unavailable"), undefined],
+    ["notification", new Error("network"), undefined],
+    ["approval", new ApiError(409, "not pending"), undefined],
+  ]
+  for (const [kind, e, want] of cases) expect(deviceFailure(kind, e)).toBe(want)
 })

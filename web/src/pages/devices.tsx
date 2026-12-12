@@ -106,6 +106,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { DeviceBrowser } from "./device-browser"
 import { DeviceLogs } from "./device-logs"
+import { WakeInput } from "./device-wake"
 import { ScreenFrame } from "./screen-frame"
 import { allDevices, isRemote, pickDevice } from "./nodes-model"
 import { kitProps } from "../i18n/kit.gen"
@@ -585,6 +586,7 @@ function Inspector({
           />
         </InspectorBox>
       </InspectorGroup>
+      <WakeInput prefs={prefs} onPrefs={onPrefs} />
       <InspectorGroup>
         <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
       </InspectorGroup>
@@ -765,8 +767,10 @@ export default function DevicesPage({ match }: RouteProps) {
     device && live ? devicesDisplaysList({ id: device.id }) : Promise.resolve([]),
   )
   const display = pickDisplay(displays.data, chosenDisplay)
-  const prefs = useQuery(`device-prefs:${device?.id ?? ""}`, () =>
-    device ? devicesPrefsGet({ id: device.id }) : Promise.resolve(undefined),
+  const prefs = useQuery(
+    `device-prefs:${device?.id ?? ""}`,
+    () => (device ? devicesPrefsGet({ id: device.id }) : Promise.resolve(undefined)),
+    30_000,
   )
   const slots = useQuery(
     `device-slots:${device?.id ?? ""}:${live}`,

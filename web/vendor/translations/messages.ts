@@ -351,6 +351,21 @@ export type MessageKey =
   | "apps.extras.agents.description"
   | "apps.extras.agents.label"
   | "apps.extras.agents.switchLabel"
+  | "apps.extras.capture.always"
+  | "apps.extras.capture.defaultOff"
+  | "apps.extras.capture.defaultOffChoice"
+  | "apps.extras.capture.defaultOn"
+  | "apps.extras.capture.label"
+  | "apps.extras.capture.never"
+  | "apps.extras.capture.noConsent"
+  | "apps.extras.capture.on"
+  | "apps.extras.capture.ownerOff"
+  | "apps.extras.capture.pinned"
+  | "apps.extras.capture.restart"
+  | "apps.extras.capture.selectLabel"
+  | "apps.extras.capture.task"
+  | "apps.extras.capture.unsupported"
+  | "apps.extras.capture.window"
   | "apps.extras.contacts.description"
   | "apps.extras.contacts.everyone"
   | "apps.extras.contacts.favourites"
@@ -986,6 +1001,58 @@ export type MessageKey =
   | "devices.display.popcan"
   | "devices.empty.description"
   | "devices.empty.title"
+  | "devices.extras.accept"
+  | "devices.extras.acceptNeeded"
+  | "devices.extras.aurora.gives"
+  | "devices.extras.aurora.removeWarning"
+  | "devices.extras.aurora.warning"
+  | "devices.extras.details"
+  | "devices.extras.errors.backup"
+  | "devices.extras.errors.checksum"
+  | "devices.extras.errors.download"
+  | "devices.extras.errors.failed"
+  | "devices.extras.errors.install"
+  | "devices.extras.errors.remove"
+  | "devices.extras.errors.restart"
+  | "devices.extras.errors.signatures"
+  | "devices.extras.errors.signer"
+  | "devices.extras.errors.source"
+  | "devices.extras.errors.timeout"
+  | "devices.extras.errors.unsupported"
+  | "devices.extras.hint"
+  | "devices.extras.install"
+  | "devices.extras.installTitle"
+  | "devices.extras.microg.gives"
+  | "devices.extras.microg.removeWarning"
+  | "devices.extras.microg.warning"
+  | "devices.extras.new.hint"
+  | "devices.extras.new.joinedServer"
+  | "devices.extras.new.title"
+  | "devices.extras.problems.missing"
+  | "devices.extras.problems.notGranted"
+  | "devices.extras.problems.notPrivileged"
+  | "devices.extras.problems.notSystem"
+  | "devices.extras.problems.signatureOff"
+  | "devices.extras.problems.signer"
+  | "devices.extras.problems.systemDisabled"
+  | "devices.extras.remove"
+  | "devices.extras.removeAccept"
+  | "devices.extras.removeTitle"
+  | "devices.extras.restartApps"
+  | "devices.extras.restartAppsAction"
+  | "devices.extras.restartAppsFailed"
+  | "devices.extras.risksTitle"
+  | "devices.extras.state.absent"
+  | "devices.extras.state.broken"
+  | "devices.extras.state.installed"
+  | "devices.extras.state.installing"
+  | "devices.extras.state.needsRestart"
+  | "devices.extras.state.pending"
+  | "devices.extras.state.removing"
+  | "devices.extras.state.unknown"
+  | "devices.extras.title"
+  | "devices.extras.update"
+  | "devices.extras.updateTitle"
   | "devices.image.current"
   | "devices.image.rolledBack"
   | "devices.image.update"
@@ -1076,6 +1143,19 @@ export type MessageKey =
   | "devices.storage.used"
   | "devices.tabs.label"
   | "devices.tabs.remote"
+  | "devices.wake.active"
+  | "devices.wake.alwaysOn"
+  | "devices.wake.description"
+  | "devices.wake.interval.every15"
+  | "devices.wake.interval.every30"
+  | "devices.wake.interval.every60"
+  | "devices.wake.interval.label"
+  | "devices.wake.interval.off"
+  | "devices.wake.last"
+  | "devices.wake.minutes.label"
+  | "devices.wake.minutes.value"
+  | "devices.wake.next"
+  | "devices.wake.title"
   | "files.access.askFirst"
   | "files.access.readWrite"
   | "files.access.skillsOnly"
@@ -1228,6 +1308,7 @@ export type MessageKey =
   | "hostingp.promo"
   | "hostingp.refresh"
   | "inbox.action.sent"
+  | "inbox.action.unavailable"
   | "inbox.answered.verb"
   | "inbox.answered.who"
   | "inbox.approval.allowAlways"
@@ -1573,6 +1654,8 @@ export type MessageKey =
   | "inbox.mail.title"
   | "inbox.mail.write"
   | "inbox.markAllRead"
+  | "inbox.open.app"
+  | "inbox.open.notification"
   | "inbox.openChat"
   | "inbox.openSkill"
   | "inbox.openTask"
@@ -1593,10 +1676,13 @@ export type MessageKey =
   | "inbox.prefs.revoke"
   | "inbox.prefs.since"
   | "inbox.prefs.unmute"
+  | "inbox.reply.asleepNote"
   | "inbox.reply.label"
   | "inbox.reply.note"
   | "inbox.reply.placeholder"
   | "inbox.settings"
+  | "inbox.stale.note"
+  | "inbox.starting"
   | "inbox.status"
   | "inbox.subtitle"
   | "inbox.thread.label"
@@ -2425,6 +2511,12 @@ export type MessageKey =
   | "settings.nav.updates.keywords"
   | "settings.nav.updates.label"
   | "settings.network.address.title"
+  | "settings.network.capture.description"
+  | "settings.network.capture.label"
+  | "settings.network.capture.pending"
+  | "settings.network.capture.pendingDescription"
+  | "settings.network.capture.restartLabel"
+  | "settings.network.capture.unsupported"
   | "settings.network.certificate.description"
   | "settings.network.certificate.label"
   | "settings.network.certificate.valid"
@@ -5237,6 +5329,8 @@ export interface MessageArgs {
   "apps.contacts.picked": { count: number }
   "apps.detail.tag.version": { version: string | number }
   "apps.extras.agents.switchLabel": { name: string | number }
+  "apps.extras.capture.pinned": { hosts: string | number }
+  "apps.extras.capture.selectLabel": { name: string | number }
   "apps.extras.forward.switchLabel": { name: string | number }
   "apps.extras.traffic.exitLabel": { name: string | number }
   "apps.holders.kind": { kind: "chat" | "mcp" | "run" | "task" | (string & {}) }
@@ -5325,6 +5419,11 @@ export interface MessageArgs {
   "devices.details.imageValue": { version: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
+  "devices.extras.installTitle": { name: string | number }
+  "devices.extras.removeTitle": { name: string | number }
+  "devices.extras.state.installed": { version: string | number }
+  "devices.extras.update": { version: string | number }
+  "devices.extras.updateTitle": { name: string | number }
   "devices.image.rolledBack": { from: string | number }
   "devices.image.updated": { from: string | number; to: string | number }
   "devices.launcher.label": { name: string | number }
@@ -5339,6 +5438,9 @@ export interface MessageArgs {
   "devices.storage.usage": { total: string | number; used: string | number }
   "devices.storage.used": { size: string | number }
   "devices.tabs.remote": { name: string | number; server: string | number }
+  "devices.wake.last": { count: number; time: string | number }
+  "devices.wake.minutes.value": { minutes: string | number }
+  "devices.wake.next": { time: string | number }
   "files.list.asleep.title": { name: string | number }
   "files.newFolder.location": { where: string | number }
   "files.page.status": { count: number; total: string | number; used: string | number }
@@ -5375,6 +5477,7 @@ export interface MessageArgs {
   "hostingp.plan.perYear": { price: string | number }
   "hostingp.plan.size": { size: number }
   "inbox.action.sent": { action: string | number; device: string | number }
+  "inbox.action.unavailable": { device: string | number }
   "inbox.calendar.event.deviceAsleep": { device: string | number }
   "inbox.calendar.status": { calendars: number; events: number }
   "inbox.calls.composer.from": { number: string | number }
@@ -5416,8 +5519,11 @@ export interface MessageArgs {
   "inbox.mail.sync.check.every": { minutes: number }
   "inbox.mail.sync.keep.days": { days: number }
   "inbox.prefs.since": { date: string | number }
+  "inbox.reply.asleepNote": { device: string | number }
   "inbox.reply.note": { device: string | number }
   "inbox.reply.placeholder": { app: string | number }
+  "inbox.stale.note": { device: string | number }
+  "inbox.starting": { device: string | number }
   "inbox.status": { needs: number; unread: number }
   "inbox.thread.label": { app: string | number }
   "internet.dns.blocking.allow.count": { count: number }
@@ -5523,6 +5629,9 @@ export interface MessageArgs {
   "settings.appearance.unit.px": { value: string | number }
   "settings.integrations.webhooks.events": { failures: number }
   "settings.nav.emptyBody": { query: string | number }
+  "settings.network.capture.pending": { name: string | number }
+  "settings.network.capture.restartLabel": { name: string | number }
+  "settings.network.capture.unsupported": { name: string | number }
   "settings.network.certificate.valid": { count: number }
   "settings.network.egress.reach.value": { count: number }
   "settings.network.routing.description": { dns: string | number; rules: number; vpn: number }

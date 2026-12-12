@@ -35,7 +35,11 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrFull):
 		return huma.Error429TooManyRequests("too many open requests")
 	case errors.Is(err, ErrUnavailable):
-		return huma.Error503ServiceUnavailable("device actions are not connected yet")
+		return huma.Error503ServiceUnavailable("the device did not answer")
+	case errors.Is(err, ErrGone):
+		return huma.Error410Gone("the notification is no longer on the device")
+	case errors.Is(err, ErrNoAction):
+		return huma.Error409Conflict("the notification no longer offers this action")
 	}
 	return api.Err(err)
 }
@@ -140,6 +144,13 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			return &struct{}{}, apiErr(svc.Act(ctx, in.ID, in.Body.Action))
+		})
+	api.Register(s, op("inbox-open", http.MethodPost, "/api/v1/inbox/{id}/open", "Open the notification, or its app when it is gone, on its device (owner session only)", "inbox.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Open(ctx, in.ID))
 		})
 	api.Register(s, op("inbox-mute", http.MethodPost, "/api/v1/inbox/{id}/mute", "Mute the sender of an item", "inbox.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {

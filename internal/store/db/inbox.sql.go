@@ -112,6 +112,32 @@ func (q *Queries) InboxDoneBySender(ctx context.Context, arg InboxDoneBySenderPa
 	return err
 }
 
+const inboxDoneNotificationSame = `-- name: InboxDoneNotificationSame :one
+SELECT id FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at != 0 AND title = ? AND body = ?
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type InboxDoneNotificationSameParams struct {
+	DeviceID string
+	Ref      string
+	Title    string
+	Body     string
+}
+
+func (q *Queries) InboxDoneNotificationSame(ctx context.Context, arg InboxDoneNotificationSameParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, inboxDoneNotificationSame,
+		arg.DeviceID,
+		arg.Ref,
+		arg.Title,
+		arg.Body,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const inboxExpire = `-- name: InboxExpire :execrows
 UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND status = 'pending'
 `
@@ -130,7 +156,7 @@ func (q *Queries) InboxExpire(ctx context.Context, arg InboxExpireParams) (int64
 }
 
 const inboxExpired = `-- name: InboxExpired :many
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items WHERE status = 'pending' AND expires_at > 0 AND expires_at <= ? ORDER BY expires_at, id LIMIT ?
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items WHERE status = 'pending' AND expires_at > 0 AND expires_at <= ? ORDER BY expires_at, id LIMIT ?
 `
 
 type InboxExpiredParams struct {
@@ -178,6 +204,7 @@ func (q *Queries) InboxExpired(ctx context.Context, arg InboxExpiredParams) ([]I
 			&i.Chat,
 			&i.Skill,
 			&i.TaskID,
+			&i.StaleAt,
 		); err != nil {
 			return nil, err
 		}
@@ -193,7 +220,7 @@ func (q *Queries) InboxExpired(ctx context.Context, arg InboxExpiredParams) ([]I
 }
 
 const inboxGet = `-- name: InboxGet :one
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items WHERE id = ?
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items WHERE id = ?
 `
 
 func (q *Queries) InboxGet(ctx context.Context, id string) (InboxItem, error) {
@@ -230,6 +257,7 @@ func (q *Queries) InboxGet(ctx context.Context, id string) (InboxItem, error) {
 		&i.Chat,
 		&i.Skill,
 		&i.TaskID,
+		&i.StaleAt,
 	)
 	return i, err
 }
@@ -365,7 +393,7 @@ func (q *Queries) InboxInsert(ctx context.Context, arg InboxInsertParams) error 
 }
 
 const inboxList = `-- name: InboxList :many
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items
 WHERE done_at = 0
   AND (CAST(?1 AS TEXT) = '' OR source = ?1)
   AND (CAST(?2 AS INTEGER) = 0 OR status = 'pending' OR (reply = 1 AND answered_at = 0))
@@ -428,6 +456,7 @@ func (q *Queries) InboxList(ctx context.Context, arg InboxListParams) ([]InboxIt
 			&i.Chat,
 			&i.Skill,
 			&i.TaskID,
+			&i.StaleAt,
 		); err != nil {
 			return nil, err
 		}
@@ -565,8 +594,42 @@ func (q *Queries) InboxMutes(ctx context.Context, limit int64) ([]InboxMute, err
 	return items, nil
 }
 
+const inboxNotificationGone = `-- name: InboxNotificationGone :execrows
+UPDATE inbox_items SET stale_at = ?1
+WHERE kind = 'notification' AND device_id = ?2 AND ref = ?3 AND done_at = 0 AND stale_at = 0
+`
+
+type InboxNotificationGoneParams struct {
+	Now      int64
+	DeviceID string
+	Ref      string
+}
+
+func (q *Queries) InboxNotificationGone(ctx context.Context, arg InboxNotificationGoneParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inboxNotificationGone, arg.Now, arg.DeviceID, arg.Ref)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const inboxNotificationPresent = `-- name: InboxNotificationPresent :exec
+UPDATE inbox_items SET stale_at = 0
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0 AND stale_at != 0
+`
+
+type InboxNotificationPresentParams struct {
+	DeviceID string
+	Ref      string
+}
+
+func (q *Queries) InboxNotificationPresent(ctx context.Context, arg InboxNotificationPresentParams) error {
+	_, err := q.db.ExecContext(ctx, inboxNotificationPresent, arg.DeviceID, arg.Ref)
+	return err
+}
+
 const inboxOpen = `-- name: InboxOpen :many
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items WHERE done_at = 0 ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items WHERE done_at = 0 ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) InboxOpen(ctx context.Context, limit int64) ([]InboxItem, error) {
@@ -609,6 +672,7 @@ func (q *Queries) InboxOpen(ctx context.Context, limit int64) ([]InboxItem, erro
 			&i.Chat,
 			&i.Skill,
 			&i.TaskID,
+			&i.StaleAt,
 		); err != nil {
 			return nil, err
 		}
@@ -624,7 +688,7 @@ func (q *Queries) InboxOpen(ctx context.Context, limit int64) ([]InboxItem, erro
 }
 
 const inboxOpenNotification = `-- name: InboxOpenNotification :one
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items
 WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0
 ORDER BY created_at DESC, id DESC
 LIMIT 1
@@ -669,12 +733,53 @@ func (q *Queries) InboxOpenNotification(ctx context.Context, arg InboxOpenNotifi
 		&i.Chat,
 		&i.Skill,
 		&i.TaskID,
+		&i.StaleAt,
 	)
 	return i, err
 }
 
+const inboxOpenNotificationRefs = `-- name: InboxOpenNotificationRefs :many
+SELECT id, ref FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND done_at = 0 AND stale_at = 0 AND ref != ''
+ORDER BY created_at DESC, id DESC
+LIMIT ?
+`
+
+type InboxOpenNotificationRefsParams struct {
+	DeviceID string
+	Limit    int64
+}
+
+type InboxOpenNotificationRefsRow struct {
+	ID  string
+	Ref string
+}
+
+func (q *Queries) InboxOpenNotificationRefs(ctx context.Context, arg InboxOpenNotificationRefsParams) ([]InboxOpenNotificationRefsRow, error) {
+	rows, err := q.db.QueryContext(ctx, inboxOpenNotificationRefs, arg.DeviceID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxOpenNotificationRefsRow{}
+	for rows.Next() {
+		var i InboxOpenNotificationRefsRow
+		if err := rows.Scan(&i.ID, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inboxPendingForChat = `-- name: InboxPendingForChat :many
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id FROM inbox_items WHERE chat = ? AND status = 'pending' AND done_at = 0 ORDER BY created_at, id LIMIT ?
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items WHERE chat = ? AND status = 'pending' AND done_at = 0 ORDER BY created_at, id LIMIT ?
 `
 
 type InboxPendingForChatParams struct {
@@ -722,6 +827,7 @@ func (q *Queries) InboxPendingForChat(ctx context.Context, arg InboxPendingForCh
 			&i.Chat,
 			&i.Skill,
 			&i.TaskID,
+			&i.StaleAt,
 		); err != nil {
 			return nil, err
 		}
@@ -745,6 +851,83 @@ DELETE FROM inbox_items WHERE id IN (
 func (q *Queries) InboxPrune(ctx context.Context, limit int64) error {
 	_, err := q.db.ExecContext(ctx, inboxPrune, limit)
 	return err
+}
+
+const inboxRecentNotifications = `-- name: InboxRecentNotifications :many
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at FROM inbox_items
+WHERE kind = 'notification'
+  AND (CAST(?1 AS TEXT) = '' OR sender_key = ?1)
+  AND (CAST(?2 AS TEXT) = '' OR device_id = ?2)
+  AND created_at >= ?3
+ORDER BY created_at DESC, id DESC
+LIMIT ?4
+`
+
+type InboxRecentNotificationsParams struct {
+	SenderKey string
+	DeviceID  string
+	Since     int64
+	Lim       int64
+}
+
+func (q *Queries) InboxRecentNotifications(ctx context.Context, arg InboxRecentNotificationsParams) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, inboxRecentNotifications,
+		arg.SenderKey,
+		arg.DeviceID,
+		arg.Since,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxItem{}
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.Sender,
+			&i.SenderKey,
+			&i.Task,
+			&i.Device,
+			&i.DeviceID,
+			&i.Ref,
+			&i.Asker,
+			&i.GrantKey,
+			&i.Nonce,
+			&i.Title,
+			&i.Body,
+			&i.Details,
+			&i.Options,
+			&i.Actions,
+			&i.Thread,
+			&i.Color,
+			&i.Reply,
+			&i.Status,
+			&i.Answer,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.AnsweredAt,
+			&i.Chat,
+			&i.Skill,
+			&i.TaskID,
+			&i.StaleAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inboxRevokeGrant = `-- name: InboxRevokeGrant :exec
@@ -773,6 +956,20 @@ func (q *Queries) InboxSetChat(ctx context.Context, arg InboxSetChatParams) (int
 	return result.RowsAffected()
 }
 
+const inboxSetStale = `-- name: InboxSetStale :exec
+UPDATE inbox_items SET stale_at = ? WHERE id = ? AND stale_at = 0
+`
+
+type InboxSetStaleParams struct {
+	StaleAt int64
+	ID      string
+}
+
+func (q *Queries) InboxSetStale(ctx context.Context, arg InboxSetStaleParams) error {
+	_, err := q.db.ExecContext(ctx, inboxSetStale, arg.StaleAt, arg.ID)
+	return err
+}
+
 const inboxUnmute = `-- name: InboxUnmute :exec
 DELETE FROM inbox_mutes WHERE sender_key = ?
 `
@@ -797,7 +994,8 @@ SET title = ?1, body = ?2, actions = ?3, thread = ?4, color = ?5,
     reply = ?6, device = ?7,
     created_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN ?9 ELSE created_at END,
     read_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN 0 ELSE read_at END,
-    answered_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN 0 ELSE answered_at END
+    answered_at = CASE WHEN CAST(?8 AS INTEGER) = 1 THEN 0 ELSE answered_at END,
+    stale_at = 0
 WHERE id = ?10
 `
 
@@ -826,6 +1024,61 @@ func (q *Queries) InboxUpdateNotification(ctx context.Context, arg InboxUpdateNo
 		arg.Reopen,
 		arg.Now,
 		arg.ID,
+	)
+	return err
+}
+
+const notificationSeen = `-- name: NotificationSeen :one
+SELECT hash, seen_at FROM notification_seen WHERE device_id = ? AND key = ?
+`
+
+type NotificationSeenParams struct {
+	DeviceID string
+	Key      string
+}
+
+type NotificationSeenRow struct {
+	Hash   []byte
+	SeenAt int64
+}
+
+func (q *Queries) NotificationSeen(ctx context.Context, arg NotificationSeenParams) (NotificationSeenRow, error) {
+	row := q.db.QueryRowContext(ctx, notificationSeen, arg.DeviceID, arg.Key)
+	var i NotificationSeenRow
+	err := row.Scan(&i.Hash, &i.SeenAt)
+	return i, err
+}
+
+const notificationSeenPrune = `-- name: NotificationSeenPrune :execrows
+DELETE FROM notification_seen WHERE seen_at < ?
+`
+
+func (q *Queries) NotificationSeenPrune(ctx context.Context, seenAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, notificationSeenPrune, seenAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const notificationSeenPut = `-- name: NotificationSeenPut :exec
+INSERT INTO notification_seen (device_id, key, hash, seen_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (device_id, key) DO UPDATE SET hash = excluded.hash, seen_at = excluded.seen_at
+`
+
+type NotificationSeenPutParams struct {
+	DeviceID string
+	Key      string
+	Hash     []byte
+	SeenAt   int64
+}
+
+func (q *Queries) NotificationSeenPut(ctx context.Context, arg NotificationSeenPutParams) error {
+	_, err := q.db.ExecContext(ctx, notificationSeenPut,
+		arg.DeviceID,
+		arg.Key,
+		arg.Hash,
+		arg.SeenAt,
 	)
 	return err
 }

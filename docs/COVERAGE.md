@@ -226,6 +226,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Devices of joined servers: power, snapshots, image updates, camera, apps, packages, delete (not in the design) | /devices/:id | servers-devices, devices-snapshots-list, devices-image-update, devices-camera-set, devices-packages-uninstall, devices-delete | done |
 | panel: New device on a joined server (not in the design) | /devices | servers-devices, servers-devices-create | done |
 | panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
+| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
 
 ## Pages/Files
 
@@ -346,6 +347,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
 | panel: Open task on a notice of a schedule an agent made, changed or removed (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
+| panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail
 

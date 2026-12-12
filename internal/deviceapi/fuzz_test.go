@@ -77,6 +77,16 @@ func FuzzDecodeNotification(f *testing.F) {
 	})
 }
 
+func FuzzDecodeNotificationRemoved(f *testing.F) {
+	f.Add([]byte(`{"key":"0|app.example|1|null|10123","reason":2}`))
+	f.Add([]byte(`{"key":""}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if k, err := deviceapi.DecodeNotificationRemoved(data); err == nil && (k == "" || len(k) > 1024) {
+			t.Fatalf("accepted key %q", k)
+		}
+	})
+}
+
 func FuzzToJPEG(f *testing.F) {
 	f.Add(deviceapitest.Frame(4, 4, 1))
 	f.Add([]byte("\x89PNG\r\n\x1a\n"))

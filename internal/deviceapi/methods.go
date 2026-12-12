@@ -405,6 +405,19 @@ func DecodeNotification(data []byte) (Notification, error) {
 	return n, nil
 }
 
+const maxNotificationKey = 1024
+
+// DecodeNotificationRemoved reads the key of a notification.removed event.
+func DecodeNotificationRemoved(data []byte) (string, error) {
+	var r struct {
+		Key string `json:"key"`
+	}
+	if len(data) > 4096 || json.Unmarshal(data, &r) != nil || r.Key == "" || len(r.Key) > maxNotificationKey {
+		return "", ErrProtocol
+	}
+	return r.Key, nil
+}
+
 func DecodePackageOutcome(data []byte) (PackageOutcome, error) {
 	var o PackageOutcome
 	if len(data) > 1<<20 || json.Unmarshal(data, &o) != nil || o.ID == "" {

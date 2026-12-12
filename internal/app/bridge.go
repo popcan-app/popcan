@@ -16,18 +16,30 @@ import (
 	"github.com/popcan-app/popcan/internal/signals"
 )
 
-var errNoAction = errors.New("app: the notification has no such action")
+var (
+	errKeyGone  = errors.New("app: the notification is not on the device")
+	errNoAction = errors.New("app: the notification has no such action")
+)
+
+const (
+	resyncEvery   = 5 * time.Minute
+	resyncFresh   = 10 * time.Minute
+	replyStart    = 3 * time.Minute
+	replyKeyWait  = 45 * time.Second
+	replyKeyPoll  = 2 * time.Second
+	removedReason = "notification.removed"
+)
 
 type bridge struct {
 	a       *App
+	now     func() time.Time
 	mu      sync.Mutex
 	watched map[string]bool
-	seen    map[string][32]byte
 }
 
 func (a *App) wireBridge(ctx context.Context) {
-	b := &bridge{a: a, watched: map[string]bool{}, seen: map[string][32]byte{}}
-	a.Surfaces.Inbox.SetDevices(notifyActions{a.Fleet})
+	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
+	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
 	_ = ctx
@@ -49,17 +61,65 @@ func (b *bridge) ensure(ctx context.Context, d fleet.Device) {
 	go func() {
 		defer b.release(d.ID)
 		defer stop()
-		for ev := range ch {
-			if ev.Name != "notification.posted" {
-				continue
-			}
-			n, err := deviceapi.DecodeNotification(ev.Data)
-			if err != nil || n.Ongoing {
-				continue
-			}
-			b.post(ctx, d, n)
-		}
+		b.watch(ctx, d, ch, time.Tick(resyncEvery))
 	}()
+}
+
+func (b *bridge) watch(ctx context.Context, d fleet.Device, ch <-chan deviceapi.Event, tick <-chan time.Time) {
+	b.resync(ctx, d)
+	for {
+		select {
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			b.event(ctx, d, ev)
+		case <-tick:
+			b.resync(ctx, d)
+		}
+	}
+}
+
+func (b *bridge) event(ctx context.Context, d fleet.Device, ev deviceapi.Event) {
+	switch ev.Name {
+	case "notification.posted":
+		n, err := deviceapi.DecodeNotification(ev.Data)
+		if err != nil || n.Ongoing {
+			return
+		}
+		b.post(ctx, d, n, true)
+	case removedReason:
+		if key, err := deviceapi.DecodeNotificationRemoved(ev.Data); err == nil {
+			b.a.Surfaces.Inbox.Removed(ctx, d.ID, key)
+		}
+	case fleet.EventReconnected, deviceapi.EventDeviceReady, deviceapi.EventNotificationReady:
+		b.resync(ctx, d)
+	}
+}
+
+func (b *bridge) resync(ctx context.Context, d fleet.Device) {
+	var list []deviceapi.Notification
+	err := b.a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		var err error
+		list, err = c.Notifications(ctx)
+		return err
+	})
+	if err != nil {
+		return
+	}
+	keys := make([]string, 0, len(list))
+	for _, n := range list {
+		if n.Key == "" || n.Ongoing {
+			continue
+		}
+		keys = append(keys, n.Key)
+		b.post(ctx, d, n, b.fresh(n))
+	}
+	b.a.Surfaces.Inbox.Resynced(ctx, d.ID, keys)
+}
+
+func (b *bridge) fresh(n deviceapi.Notification) bool {
+	return n.PostTime == 0 || b.now().Sub(time.UnixMilli(n.PostTime)) < resyncFresh
 }
 
 func (b *bridge) release(id string) {
@@ -68,30 +128,38 @@ func (b *bridge) release(id string) {
 	b.mu.Unlock()
 }
 
-func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notification) {
-	body := n.BigText
-	if body == "" {
-		body = n.Text
-	}
+func notificationHash(n deviceapi.Notification, body string) []byte {
 	h := sha256.New()
 	h.Write([]byte(n.Title + "\x00" + body))
 	for _, m := range n.Messages {
 		h.Write([]byte("\x00" + m.Sender + "\x00" + m.Text))
 	}
-	var sum [32]byte
-	h.Sum(sum[:0])
-	k := d.ID + "\x00" + n.Key
-	b.mu.Lock()
-	if b.seen[k] == sum {
-		b.mu.Unlock()
+	for _, a := range n.Actions {
+		h.Write([]byte("\x01" + a.Title))
+		if len(a.Inputs) > 0 {
+			h.Write([]byte("\x02"))
+		}
+	}
+	return h.Sum(nil)
+}
+
+// post hands a notification to the Inbox, codes and signals. fresh is false for one a resync
+// found that was posted long ago: it still reaches the Inbox, but not codes and signals,
+// which would take an old code or link for a new one.
+func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notification, fresh bool) {
+	body := n.BigText
+	if body == "" {
+		body = n.Text
+	}
+	ib := b.a.Surfaces.Inbox
+	hash := notificationHash(n, body)
+	if ib.Seen(ctx, d.ID, n.Key, hash) {
+		ib.Present(ctx, d.ID, n.Key)
 		return
 	}
-	if len(b.seen) > 4096 {
-		clear(b.seen)
-	}
-	b.seen[k] = sum
-	b.mu.Unlock()
+	b.a.Fleet.Noted(d.ID)
 	if !b.a.Notify.AppNotifications(ctx) {
+		ib.MarkSeen(ctx, d.ID, n.Key, hash)
 		return
 	}
 	in := inbox.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
@@ -105,7 +173,13 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 		}
 		in.Actions = append(in.Actions, a.Title)
 	}
-	_, _ = b.a.Surfaces.Inbox.Notify(ctx, in)
+	if _, err := ib.Notify(ctx, in); err != nil && !errors.Is(err, inbox.ErrInvalid) {
+		return
+	}
+	ib.MarkSeen(ctx, d.ID, n.Key, hash)
+	if !fresh {
+		return
+	}
 	if b.a.Surfaces.Codes != nil {
 		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{DeviceID: d.ID, Device: d.Name, App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
@@ -114,29 +188,91 @@ func (b *bridge) post(ctx context.Context, d fleet.Device, n deviceapi.Notificat
 	}
 }
 
-type notifyActions struct{ m *fleet.Manager }
-
-func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, key string, pick func(deviceapi.NotificationAction) bool) (deviceapi.NotificationAction, error) {
-	list, err := c.Notifications(ctx)
-	if err != nil {
-		return deviceapi.NotificationAction{}, err
-	}
-	for _, x := range list {
-		if x.Key != key {
-			continue
-		}
-		for _, a := range x.Actions {
-			if pick(a) {
-				return a, nil
-			}
-		}
-	}
-	return deviceapi.NotificationAction{}, errNoAction
+type notifyFleet interface {
+	Get(ctx context.Context, id string) (fleet.Device, error)
+	StartReady(ctx context.Context, id string, wait time.Duration) error
+	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Touch(id string)
+	Asleep(ctx context.Context, id string) bool
 }
 
-func (n notifyActions) Reply(ctx context.Context, deviceID, key, text string) error {
-	return n.m.Do(ctx, deviceID, func(c *deviceapi.Client) error {
-		a, err := n.find(ctx, c, key, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
+type notifyActions struct {
+	m       notifyFleet
+	start   time.Duration
+	keyWait time.Duration
+	poll    time.Duration
+}
+
+func running(d fleet.Device) bool { return d.State == devices.Running && d.Connected && d.Ready }
+
+func (n notifyActions) Asleep(ctx context.Context, deviceID string) bool {
+	return n.m.Asleep(ctx, deviceID)
+}
+
+// live runs f on a device, starting it first when it is stopped. A notification that is not
+// on a device it just started gets keyWait to show up, since apps post again after a boot;
+// one that is there without the action answers ErrNoAction at once.
+func (n notifyActions) live(ctx context.Context, deviceID string, f func(*deviceapi.Client) error) error {
+	d, err := n.m.Get(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+	n.m.Touch(deviceID)
+	started := false
+	if !running(d) {
+		if err := n.m.StartReady(ctx, deviceID, n.start); err != nil {
+			return err
+		}
+		started = true
+	}
+	deadline := time.Now().Add(n.keyWait)
+	for {
+		err := n.m.Do(ctx, deviceID, f)
+		switch {
+		case errors.Is(err, errNoAction):
+			return inbox.ErrNoAction
+		case !errors.Is(err, errKeyGone):
+			return err
+		case !started || time.Now().After(deadline):
+			return inbox.ErrGone
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(n.poll):
+		}
+	}
+}
+
+func lookup(ctx context.Context, c *deviceapi.Client, ref string) (deviceapi.Notification, error) {
+	list, err := c.Notifications(ctx)
+	if err != nil {
+		return deviceapi.Notification{}, err
+	}
+	for _, x := range list {
+		if ref != "" && inbox.NotificationRef(x.Key) == ref {
+			return x, nil
+		}
+	}
+	return deviceapi.Notification{}, errKeyGone
+}
+
+func (n notifyActions) find(ctx context.Context, c *deviceapi.Client, ref string, pick func(deviceapi.NotificationAction) bool) (string, deviceapi.NotificationAction, error) {
+	x, err := lookup(ctx, c, ref)
+	if err != nil {
+		return "", deviceapi.NotificationAction{}, err
+	}
+	for _, a := range x.Actions {
+		if pick(a) {
+			return x.Key, a, nil
+		}
+	}
+	return "", deviceapi.NotificationAction{}, errNoAction
+}
+
+func (n notifyActions) Reply(ctx context.Context, deviceID, ref, text string) error {
+	return n.live(ctx, deviceID, func(c *deviceapi.Client) error {
+		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return len(a.Inputs) > 0 })
 		if err != nil {
 			return err
 		}
@@ -144,13 +280,27 @@ func (n notifyActions) Reply(ctx context.Context, deviceID, key, text string) er
 	})
 }
 
-func (n notifyActions) Act(ctx context.Context, deviceID, key, action string) error {
-	return n.m.Do(ctx, deviceID, func(c *deviceapi.Client) error {
-		a, err := n.find(ctx, c, key, func(a deviceapi.NotificationAction) bool { return a.Title == action })
+func (n notifyActions) Act(ctx context.Context, deviceID, ref, action string) error {
+	return n.live(ctx, deviceID, func(c *deviceapi.Client) error {
+		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return a.Title == action })
 		if err != nil {
 			return err
 		}
 		return c.NotificationAction(ctx, key, a.Index, nil)
+	})
+}
+
+func (n notifyActions) Open(ctx context.Context, deviceID, ref, pkg string) error {
+	o := n
+	o.keyWait = 0
+	return o.live(ctx, deviceID, func(c *deviceapi.Client) error {
+		if ref != "" {
+			if x, err := lookup(ctx, c, ref); err == nil && c.OpenNotification(ctx, x.Key) == nil {
+				return nil
+			}
+		}
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: pkg, NewTask: true})
+		return err
 	})
 }
 
@@ -162,6 +312,7 @@ type snapshotFleet interface {
 	CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error)
 	RestoreSnapshot(ctx context.Context, id, snap string) error
 	DeleteSnapshot(ctx context.Context, id, snap string) error
+	Hold(id string) func()
 }
 
 type snapshots struct {
@@ -191,6 +342,7 @@ func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.Back
 }
 
 func (s snapshots) stopped(ctx context.Context, id string, f func() error) error {
+	defer s.m.Hold(id)()
 	d, err := s.m.Get(ctx, id)
 	if err != nil {
 		return err

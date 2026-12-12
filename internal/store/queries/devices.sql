@@ -30,8 +30,8 @@ UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL;
 SELECT * FROM device_prefs WHERE device_id = ?;
 
 -- name: UpsertDevicePrefs :exec
-INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, grant_permissions, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, grant_permissions, wake_for_push, wake_minutes, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (device_id) DO UPDATE SET
   mode = excluded.mode,
   idle_minutes = excluded.idle_minutes,
@@ -39,6 +39,8 @@ ON CONFLICT (device_id) DO UPDATE SET
   camera = excluded.camera,
   camera_mode = excluded.camera_mode,
   grant_permissions = excluded.grant_permissions,
+  wake_for_push = excluded.wake_for_push,
+  wake_minutes = excluded.wake_minutes,
   updated_at = excluded.updated_at;
 
 -- name: ListDevicePrefs :many
