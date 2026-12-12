@@ -240,11 +240,81 @@ type pending struct {
 
 type ctxKey struct{}
 
-func With(ctx context.Context, w *Work) context.Context { return context.WithValue(ctx, ctxKey{}, w) }
+type seat struct {
+	mu   sync.Mutex
+	w    *Work
+	turn bool
+}
+
+func (st *seat) get() *Work {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.w
+}
+
+func With(ctx context.Context, w *Work) context.Context {
+	return context.WithValue(ctx, ctxKey{}, &seat{w: w})
+}
+
+// WithTurn puts w in ctx for a chat's turn: when w ends before the turn does, Renew
+// replaces it with a fresh work for the rest of the turn.
+func WithTurn(ctx context.Context, w *Work) context.Context {
+	return context.WithValue(ctx, ctxKey{}, &seat{w: w, turn: true})
+}
 
 func From(ctx context.Context) (*Work, bool) {
-	w, ok := ctx.Value(ctxKey{}).(*Work)
-	return w, ok && w != nil
+	st, ok := ctx.Value(ctxKey{}).(*seat)
+	if !ok || st == nil {
+		return nil, false
+	}
+	w := st.get()
+	return w, w != nil
+}
+
+func (w *Work) Ended() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.ended
+}
+
+// Renew returns the live work in ctx and counts the call as use. A turn's work that
+// ended is replaced by a fresh one with the same kind, owner, label and idle limit;
+// another ended work is ErrEnded.
+func (s *Service) Renew(ctx context.Context) (*Work, error) {
+	st, ok := ctx.Value(ctxKey{}).(*seat)
+	if !ok || st == nil {
+		return nil, ErrNoLease
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.w == nil {
+		return nil, ErrNoLease
+	}
+	if !st.w.Ended() {
+		s.Touch(st.w)
+		return st.w, nil
+	}
+	if !st.turn {
+		return nil, ErrEnded
+	}
+	old := st.w
+	w, err := s.Begin(old.Kind, old.Owner, old.Label, old.Idle)
+	if err != nil {
+		return nil, err
+	}
+	old.mu.Lock()
+	w.attached = old.attached
+	old.mu.Unlock()
+	st.w = w
+	s.record(w.ID, "lease", map[string]string{"event": "renewed", "from": old.ID})
+	return w, nil
+}
+
+// Touch counts a call made under w as use, so Sweep leaves it alone.
+func (s *Service) Touch(w *Work) {
+	w.mu.Lock()
+	w.lastUsed = s.o.Now()
+	w.mu.Unlock()
 }
 
 // Begin opens a work. owner is the caller key (kind:id) allowed to name it later; idle,

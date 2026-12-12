@@ -25,10 +25,14 @@ func (c Caller) workKind() work.Kind {
 	return work.KindMCP
 }
 
-// inWork runs a leased tool inside the caller's work: the one in ctx (a chat or a run),
-// the one named by "work", or a work for this call alone.
+// inWork runs a leased tool inside the caller's work: the one in ctx (a chat or a run;
+// a chat's turn gets a fresh one when its work ended), the one named by "work", or a
+// work for this call alone.
 func (b *Box) inWork(ctx context.Context, c Caller, args json.RawMessage) (context.Context, func(), error) {
 	if _, ok := work.From(ctx); ok {
+		if _, err := b.works.Renew(ctx); err != nil {
+			return nil, nil, err
+		}
 		return ctx, func() {}, nil
 	}
 	var in struct {
@@ -40,6 +44,7 @@ func (b *Box) inWork(ctx context.Context, c Caller, args json.RawMessage) (conte
 		if err != nil {
 			return nil, nil, err
 		}
+		b.works.Touch(w)
 		return work.With(ctx, w), func() {}, nil
 	}
 	w, err := b.works.Begin(c.workKind(), c.key(), c.Label, 0)
@@ -50,11 +55,15 @@ func (b *Box) inWork(ctx context.Context, c Caller, args json.RawMessage) (conte
 }
 
 func (b *Box) callerWork(ctx context.Context, c Caller, id string, create bool) (*work.Work, error) {
-	if w, ok := work.From(ctx); ok {
-		return w, nil
+	if _, ok := work.From(ctx); ok {
+		return b.works.Renew(ctx)
 	}
 	if id != "" {
-		return b.works.Get(id, c.key())
+		w, err := b.works.Get(id, c.key())
+		if err == nil {
+			b.works.Touch(w)
+		}
+		return w, err
 	}
 	if !create {
 		return nil, work.ErrNotFound

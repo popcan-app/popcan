@@ -244,14 +244,14 @@ func authoringTools(d Deps) []Tool {
 					Function string          `json:"function"`
 					Params   json.RawMessage `json:"params"`
 					Device   string          `json:"device"`
-					Display  int             `json:"display"`
+					Display  *int            `json:"display"`
 					Tape     string          `json:"tape"`
 				}](args)
 				if err != nil {
 					return Result{}, err
 				}
 				sc := c.Skills()
-				req := runs.Request{Ref: in.Slug + "#" + in.Function, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: in.Display, Draft: true, DryRun: true}
+				req := runs.Request{Ref: in.Slug + "#" + in.Function, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: d.displayFor(ctx, in.Device, in.Display), Draft: true, DryRun: true}
 				if w, ok := work.From(ctx); ok {
 					req.Work = w
 				}

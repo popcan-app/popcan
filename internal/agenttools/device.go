@@ -6,13 +6,14 @@ import (
 )
 
 var (
-	ErrUnavailable = errors.New("agenttools: devices unavailable")
+	ErrUnavailable = errors.New("agenttools: unavailable")
 	ErrUnsupported = errors.New("agenttools: operation unsupported")
 	ErrNotFound    = errors.New("agenttools: not found")
 	ErrInvalid     = errors.New("agenttools: invalid request")
 	ErrDenied      = errors.New("agenttools: denied by policy")
 	ErrTooLarge    = errors.New("agenttools: limit exceeded")
 	ErrLease       = errors.New("agenttools: no lease on the device")
+	ErrRejected    = errors.New("agenttools: refused on the device")
 )
 
 type Device struct {
@@ -62,6 +63,7 @@ type UINode struct {
 	Focused   bool     `json:"focused,omitempty"`
 	Checked   bool     `json:"checked,omitempty"`
 	Children  []UINode `json:"children,omitempty"`
+	Truncated bool     `json:"truncated,omitempty"`
 }
 
 type App struct {

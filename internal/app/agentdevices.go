@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -27,7 +29,9 @@ type appGate interface {
 }
 
 const (
-	leaseWait = 60 * time.Second
+	leaseWait     = 60 * time.Second
+	maxShotSide   = 4096
+	scrollSwipeMs = 400
 	// deviceShell is the device's own HOME, recents and keyboard: every display shows it,
 	// so it is never part of a lease.
 	deviceShell = "app.popcan.device"
@@ -170,6 +174,8 @@ func mapDeviceErr(err error) error {
 		return agenttools.ErrNotFound
 	case deviceapi.Code(err) == "invalid_params":
 		return agenttools.ErrInvalid
+	case deviceapi.Code(err) == "rejected":
+		return fmt.Errorf("%w: nothing on the display took the action", agenttools.ErrRejected)
 	}
 	return errors.Join(agenttools.ErrUnavailable, err)
 }
@@ -209,7 +215,7 @@ func (d agentDevices) List(ctx context.Context) ([]agenttools.Device, error) {
 func (d agentDevices) Screenshot(ctx context.Context, id string, display int) (agenttools.Image, error) {
 	var img agenttools.Image
 	err := d.guarded(ctx, id, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
-		f, err := c.Screenshot(ctx, display, 1280)
+		f, err := c.Screenshot(ctx, display, maxShotSide)
 		if err != nil {
 			return err
 		}
@@ -261,16 +267,34 @@ func (d agentDevices) UITree(ctx context.Context, id string, display int) (agent
 		if err != nil {
 			return err
 		}
-		for _, w := range t.Windows {
+		wins := slices.Clone(t.Windows)
+		slices.SortStableFunc(wins, func(a, b deviceapi.Window) int { return windowRank(a) - windowRank(b) })
+		for _, w := range wins {
 			win := agenttools.UINode{Class: "window", Text: w.Title, Package: w.Package, Focused: w.Focused}
+			if len(w.Bounds) == 4 {
+				copy(win.Bounds[:], w.Bounds)
+			}
 			for _, n := range w.Nodes {
 				win.Children = append(win.Children, toUINode(n, 0))
 			}
 			root.Children = append(root.Children, win)
 		}
+		root.Truncated = t.Truncated
 		return nil
 	})
 	return root, err
+}
+
+func windowRank(w deviceapi.Window) int {
+	switch {
+	case w.Type == "application" && w.Focused:
+		return 0
+	case w.Type == "application":
+		return 1
+	case w.Type == "system":
+		return 3
+	}
+	return 2
 }
 
 var agentActs = map[string]string{"click": "click", "longClick": "longClick", "setText": "setText", "focus": "focus"}
@@ -292,13 +316,66 @@ func (d agentDevices) Act(ctx context.Context, id string, display int, sel agent
 		return agenttools.ErrInvalid
 	}
 	err := d.guarded(ctx, id, display, "act", true, nil, func(c *deviceapi.Client) error {
+		if act.Kind == "scroll" && (act.Direction == "left" || act.Direction == "right") {
+			return scrollBySwipe(ctx, c, req, act.Direction)
+		}
 		_, err := c.Act(ctx, req)
+		if act.Kind == "scroll" && deviceapi.Code(err) == "rejected" {
+			return scrollBySwipe(ctx, c, req, cmp.Or(act.Direction, "down"))
+		}
+		if deviceapi.Code(err) == "rejected" {
+			return fmt.Errorf("%w: the element refused %s", agenttools.ErrRejected, act.Kind)
+		}
 		return err
 	})
 	if act.Kind != "setText" {
 		return err
 	}
 	return d.noteTyped(ctx, act.Text, err)
+}
+
+func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRequest, direction string) error {
+	matches, err := c.Find(ctx, req.Selector, 1)
+	if err != nil {
+		return err
+	}
+	if len(matches) == 0 || len(matches[0].Bounds) != 4 {
+		return agenttools.ErrNotFound
+	}
+	sw, ok := scrollSwipe(*req.Display, [4]int(matches[0].Bounds), direction)
+	if !ok {
+		return fmt.Errorf("%w: the element refused scroll", agenttools.ErrRejected)
+	}
+	if err := c.Swipe(ctx, sw); err != nil {
+		if deviceapi.Code(err) == "rejected" {
+			return fmt.Errorf("%w: the element refused scroll", agenttools.ErrRejected)
+		}
+		return err
+	}
+	return nil
+}
+
+func scrollSwipe(display int, b [4]int, direction string) (deviceapi.Swipe, bool) {
+	w, h := b[2]-b[0], b[3]-b[1]
+	if w <= 1 || h <= 1 {
+		return deviceapi.Swipe{}, false
+	}
+	cx, cy := b[0]+w/2, b[1]+h/2
+	dx, dy := w*35/100, h*35/100
+	s := deviceapi.Swipe{Display: display, MS: scrollSwipeMs, Wait: true}
+	switch direction {
+	case "down":
+		s.X1, s.Y1, s.X2, s.Y2 = cx, cy+dy, cx, cy-dy
+	case "up":
+		s.X1, s.Y1, s.X2, s.Y2 = cx, cy-dy, cx, cy+dy
+	case "right":
+		s.X1, s.Y1, s.X2, s.Y2 = cx+dx, cy, cx-dx, cy
+	case "left":
+		s.X1, s.Y1, s.X2, s.Y2 = cx-dx, cy, cx+dx, cy
+	default:
+		return deviceapi.Swipe{}, false
+	}
+	return s, true
 }
 
 func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg string) error {

@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +134,130 @@ func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
 	}
 	if !slices.Contains(dev.Calls(), "ui.watch") {
 		t.Fatalf("ui.watch never called: %v", dev.Calls())
+	}
+}
+
+func startedPhone(t *testing.T) (agentDevices, string, *deviceapitest.Server) {
+	t.Helper()
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := fake.New(time.Now)
+	m := fleet.New(fleet.Options{Provider: p, Queries: st.Q, Now: time.Now})
+	t.Cleanup(func() { _ = m.Close(); _ = p.Close(); _ = st.Close() })
+	d, err := m.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	return agentDevices{m: m}, d.ID, p.Device(d.ID)
+}
+
+func TestScreenshotIsInDisplayPixels(t *testing.T) {
+	ad, id, dev := startedPhone(t)
+	var asked int
+	h := dev.Handler("display.screenshot")
+	dev.Handle("display.screenshot", func(c *deviceapitest.Call) (any, error) {
+		var p struct {
+			MaxSize int `json:"maxSize"`
+		}
+		_ = json.Unmarshal(c.Params, &p)
+		asked = p.MaxSize
+		return h(c)
+	})
+	img, err := ad.Screenshot(t.Context(), id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Width != 1080 || img.Height != 2400 || asked != 4096 {
+		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
+	}
+}
+
+func TestScrollFallsBackToASwipe(t *testing.T) {
+	ad, id, dev := startedPhone(t)
+	yes := true
+	dev.Update(func(s *deviceapitest.State) {
+		s.Windows[0].Nodes = append(s.Windows[0].Nodes, deviceapi.Node{Ref: "w1:1", Role: "list", Class: "android.widget.FrameLayout", ID: "com.example.notes:id/offers", Bounds: []int{0, 1000, 1000, 1400}, Visible: &yes})
+	})
+	var swipes []deviceapi.Swipe
+	dev.Handle("input.swipe", func(c *deviceapitest.Call) (any, error) {
+		var s deviceapi.Swipe
+		_ = json.Unmarshal(c.Params, &s)
+		swipes = append(swipes, s)
+		return nil, nil
+	})
+	acts := 0
+	dev.Handle("ui.act", func(*deviceapitest.Call) (any, error) {
+		acts++
+		return nil, &deviceapi.Error{Code: "rejected"}
+	})
+	sel := agenttools.Selector{Resource: "com.example.notes:id/offers"}
+	for _, tc := range []struct {
+		dir  string
+		want deviceapi.Swipe
+		acts int
+	}{
+		{"down", deviceapi.Swipe{X1: 500, Y1: 1340, X2: 500, Y2: 1060}, 1},
+		{"", deviceapi.Swipe{X1: 500, Y1: 1340, X2: 500, Y2: 1060}, 1},
+		{"up", deviceapi.Swipe{X1: 500, Y1: 1060, X2: 500, Y2: 1340}, 1},
+		{"right", deviceapi.Swipe{X1: 850, Y1: 1200, X2: 150, Y2: 1200}, 0},
+		{"left", deviceapi.Swipe{X1: 150, Y1: 1200, X2: 850, Y2: 1200}, 0},
+	} {
+		swipes, acts = nil, 0
+		if err := ad.Act(t.Context(), id, 0, sel, agenttools.Action{Kind: "scroll", Direction: tc.dir}); err != nil {
+			t.Fatalf("%q: %v", tc.dir, err)
+		}
+		tc.want.MS, tc.want.Wait = scrollSwipeMs, true
+		if len(swipes) != 1 || swipes[0] != tc.want || acts != tc.acts {
+			t.Fatalf("%q: swipes %+v, %d accessibility tries", tc.dir, swipes, acts)
+		}
+	}
+	err := ad.Act(t.Context(), id, 0, agenttools.Selector{Text: "Notes"}, agenttools.Action{Kind: "click"})
+	if !errors.Is(err, agenttools.ErrRejected) || !strings.Contains(err.Error(), "refused click") {
+		t.Fatalf("click: %v", err)
+	}
+	dev.Handle("input.swipe", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected"} })
+	dev.Handle("input.tap", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected"} })
+	if err := ad.Tap(t.Context(), id, 0, 1, 1); !errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatalf("tap: %v", err)
+	}
+	if err := ad.Act(t.Context(), id, 0, sel, agenttools.Action{Kind: "scroll", Direction: "left"}); !errors.Is(err, agenttools.ErrRejected) {
+		t.Fatalf("refused swipe: %v", err)
+	}
+}
+
+func TestUITreeOrdersWindowsWithTheirBounds(t *testing.T) {
+	ad, id, dev := startedPhone(t)
+	dev.Update(func(s *deviceapitest.State) {
+		app := s.Windows[0]
+		s.Windows = []deviceapi.Window{
+			{WindowID: 7, Display: 0, Type: "system", Bounds: []int{0, 0, 1080, 80}, Package: "com.android.systemui", Nodes: []deviceapi.Node{{Ref: "w7:0", Class: "android.view.View", Bounds: []int{0, 0, 1080, 80}}}},
+			{WindowID: 8, Display: 0, Type: "application", Bounds: []int{0, 0, 1080, 2400}, Package: "com.example.other"},
+			app,
+			{WindowID: 9, Display: 0, Type: "input_method", Bounds: []int{0, 1600, 1080, 2400}, Package: "app.popcan.device"},
+		}
+		s.Windows[2].Bounds = []int{0, 80, 1080, 2320}
+	})
+	dev.Handle("ui.tree", func(*deviceapitest.Call) (any, error) {
+		return map[string]any{"windows": dev.State().Windows, "truncated": true}, nil
+	})
+	root, err := ad.UITree(t.Context(), id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, w := range root.Children {
+		order = append(order, w.Package)
+	}
+	if !slices.Equal(order, []string{"app.popcan.device", "com.example.other", "app.popcan.device", "com.android.systemui"}) || !root.Children[0].Focused {
+		t.Fatalf("order %v", order)
+	}
+	if root.Children[0].Bounds != [4]int{0, 80, 1080, 2320} || root.Children[3].Bounds != [4]int{0, 0, 1080, 80} || !root.Truncated {
+		t.Fatalf("%+v", root)
 	}
 }

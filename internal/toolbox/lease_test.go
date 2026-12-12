@@ -117,3 +117,40 @@ func TestLeaseMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
+	box, ws, dev := leaseBox(t)
+	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Chat", Can: scopes("devices.read", "devices.control")}
+	w, err := ws.Begin(work.KindChat, "agent:builtin", "Chat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := work.WithTurn(t.Context(), w)
+	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	ws.End(w)
+	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":2,"y":2}`)); err != nil {
+		t.Fatalf("the turn's next call failed: %v", err)
+	}
+	cur, ok := work.From(ctx)
+	if !ok || cur == w || cur.Ended() {
+		t.Fatal("no fresh work for the turn")
+	}
+	res, err := box.Call(ctx, agent, "lease_status", nil)
+	if err != nil || !strings.Contains(res.Text, cur.ID) {
+		t.Fatalf("status: %v %s", err, res.Text)
+	}
+	if len(dev.Log()) != 2 {
+		t.Fatal(dev.Log())
+	}
+	ws.End(cur)
+	run, err := ws.Begin(work.KindRun, "agent:builtin", "run", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws.End(run)
+	if _, err := box.Call(work.With(t.Context(), run), agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`)); !errors.Is(err, work.ErrEnded) {
+		t.Fatalf("an ended run went on: %v", err)
+	}
+}

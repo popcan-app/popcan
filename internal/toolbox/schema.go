@@ -46,5 +46,7 @@ func array(desc string, items prop, maxItems int) prop {
 	return prop{"type": "array", "description": desc, "items": items, "maxItems": maxItems}
 }
 
-func device() prop  { return str("Device id from devices_list", 64) }
-func display() prop { return integer("Display id, 0 is the main display", 0, 64) }
+func device() prop { return str("Device id from devices_list", 64) }
+func display() prop {
+	return integer("Display id, 0 is the main display; without it the display your work holds on the device, else 0", 0, 64)
+}

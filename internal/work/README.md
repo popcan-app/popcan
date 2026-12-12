@@ -10,9 +10,10 @@ Guarantees:
 - Waits are bounded by the caller: after `wait` the answer is `*Queued` (what it waits for, its position, who holds it and for how long, retry after 15 s) and the place in the queue is kept; a request the wait already covers picks it up, a larger one replaces it.
 - `Atomic(ctx, device, on)` starts or ends a section of the work's lease on device that a higher work's preemption waits for, at most the lease's `AtomicMax`; the owner's Stop still revokes at once.
 - A paused lease (the owner took over or paused) waits in `Use`; a revoked, preempted or lost lease is released and the error returned; the next call asks again.
-- `End` releases everything and drops the place in every queue; `Sweep` ends works idle for longer than their `Idle` (chats and explicit MCP leases: 2 minutes), also while they wait, since every ask counts as use. `Ended` is told for each device a work gives up, so decrypt windows bound to the work close (`network.LeaseEnded`).
+- `End` releases everything and drops the place in every queue; `Sweep` ends works idle for longer than their `Idle` (explicit MCP leases: 2 minutes; chats, tasks and runs have none and end with their turn or run), also while they wait, since every ask counts as use, and so does `Touch`, which the toolbox calls for every tool call made under a work.
+- `With` puts a work in a context; `WithTurn` puts a chat turn's. `Renew(ctx)` returns the live work and counts the call as use; when a turn's work ended anyway (the owner's Stop, a sweep), it begins a fresh one with the same kind, owner, label and idle limit, keeps what was attached (the digest cursor), swaps it into the context for the rest of the turn and records `renewed`. Another ended work stays `ErrEnded`. The turn's end ends whichever work is current. `Ended` is told for each device a work gives up, so decrypt windows bound to the work close (`network.LeaseEnded`).
 - A work id is usable only by its owner (`Get` with the caller key); at most 1024 works live at once.
-- Lease events (`queued`, `granted`, `requeued`, `lost`, `ended`) go to the `Record` callback, which writes them to the work's trace.
+- Lease events (`queued`, `granted`, `requeued`, `lost`, `ended`, `renewed`) go to the `Record` callback, which writes them to the work's trace.
 - `HolderOf(device, pkg)` names the work that holds an app, which tags its traffic flows.
 
 HTTP: `works-list` (`devices.read`) shows every live work with its leases, named resources and wait, and the named queue.

@@ -373,3 +373,89 @@ func TestAtomicSectionIsNotPreempted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTurnRenewsAnEndedWork(t *testing.T) {
+	s, r, _ := setup(t)
+	ctx := context.Background()
+	w, err := s.Begin(KindChat, "agent:a", "chat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Attached(func() any { return "cursor" })
+	tctx := WithTurn(ctx, w)
+	if got, err := s.Renew(tctx); err != nil || got != w {
+		t.Fatalf("live work: %v %v", got, err)
+	}
+	s.End(w)
+	fresh, err := s.Renew(tctx)
+	if err != nil || fresh == w || fresh.Kind != KindChat || fresh.Owner != "agent:a" || fresh.Label != "chat" || fresh.Ended() {
+		t.Fatalf("renewed: %+v %v", fresh, err)
+	}
+	t.Cleanup(func() { s.End(fresh) })
+	if cur, ok := From(tctx); !ok || cur != fresh {
+		t.Fatal("the turn does not see the fresh work")
+	}
+	if again, err := s.Renew(tctx); err != nil || again != fresh {
+		t.Fatal("a second call renewed again")
+	}
+	if fresh.Attached(func() any { return "new" }) != "cursor" {
+		t.Fatal("the fresh work lost what was attached")
+	}
+	if err := s.Use(tctx, "d1", 1, nil, nil, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	renewed := slices.Contains(r.events, fresh.ID+":renewed")
+	r.mu.Unlock()
+	if !renewed {
+		t.Fatal("no renewed event")
+	}
+
+	run, err := s.Begin(KindRun, "agent:a", "run", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rctx := With(ctx, run)
+	s.End(run)
+	if _, err := s.Renew(rctx); !errors.Is(err, ErrEnded) {
+		t.Fatalf("a run's ended work was renewed: %v", err)
+	}
+	if _, err := s.Renew(ctx); !errors.Is(err, ErrNoLease) {
+		t.Fatal(err)
+	}
+}
+
+func TestTouchKeepsAnIdleWork(t *testing.T) {
+	m := slots.NewManager(noDisplays{}, time.Now)
+	now := time.Unix(1000, 0)
+	var mu sync.Mutex
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+	s := New(Options{Slots: m, Now: clock})
+	w, err := s.Begin(KindMCP, "token:a", "client", DefaultIdle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := s.Begin(KindChat, "agent:a", "chat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.End(chat) })
+	advance(DefaultIdle - time.Second)
+	s.Touch(w)
+	advance(DefaultIdle - time.Second)
+	s.Sweep()
+	if w.Ended() {
+		t.Fatal("a touched work was swept")
+	}
+	advance(DefaultIdle)
+	s.Sweep()
+	if !w.Ended() {
+		t.Fatal("an idle work survived")
+	}
+	advance(time.Hour)
+	s.Sweep()
+	if chat.Ended() {
+		t.Fatal("a work without an idle limit was swept")
+	}
+}

@@ -24,6 +24,22 @@ func TestUnwired(t *testing.T) {
 	}
 }
 
+func TestUnwiredSaysWhatIsMissing(t *testing.T) {
+	_, sandbox := agenttools.SandboxOr(nil).Exec(t.Context(), agenttools.ExecRequest{})
+	_, logs := agenttools.LogsOr(nil).Read(t.Context(), "a", agenttools.LogQuery{})
+	_, data := agenttools.AppDataOr(nil).Summary(t.Context(), "a", "b")
+	_, web := agenttools.WebContentOr(nil).Pages(t.Context(), "a", nil)
+	_, devices := agenttools.DevicesOr(nil).List(t.Context())
+	for want, err := range map[string]error{"sandbox": sandbox, "logs": logs, "app data": data, "web content": web, "devices": devices} {
+		if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v", want, err)
+		}
+		if want != "devices" && strings.Contains(err.Error(), "devices") {
+			t.Fatalf("%s says devices: %v", want, err)
+		}
+	}
+}
+
 func TestValidPackage(t *testing.T) {
 	for in, want := range map[string]bool{
 		"com.example.app": true, "a.b_1": true, "a": false, "a..b": false, "1a.b": false,

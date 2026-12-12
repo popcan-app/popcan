@@ -110,14 +110,19 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	if c.Source == agent.SourceTask {
 		kind = work.KindTask
 	}
-	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, work.DefaultIdle)
+	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, 0)
 	if err != nil {
 		return ctx, func() {}
 	}
 	if m, ok := digest.ParseMode(c.Observe); ok {
 		digest.Of(w).SetMode(m)
 	}
-	return work.With(ctx, w), func() { a.Works.End(w) }
+	wctx := work.WithTurn(ctx, w)
+	return wctx, func() {
+		if cur, ok := work.From(wctx); ok {
+			a.Works.End(cur)
+		}
+	}
 }
 
 type runLeases struct {

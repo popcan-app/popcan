@@ -86,7 +86,7 @@ func webTools(d Deps) []Tool {
 					in.MaxBytes = defaultPageBytes
 				}
 				in.MaxBytes = min(in.MaxBytes, maxPageBytes)
-				p, err := web.Page(ctx, in.Device, in.Display, in.PageOptions)
+				p, err := web.Page(ctx, in.Device, d.displayFor(ctx, in.Device, in.Display), in.PageOptions)
 				if err != nil {
 					return Result{}, err
 				}
@@ -109,7 +109,7 @@ func webTools(d Deps) []Tool {
 				if !agenttools.ValidNavigateURL(in.URL) {
 					return Result{}, agenttools.ErrInvalid
 				}
-				n, err := web.Navigate(ctx, in.Device, in.Display, in.Page, in.URL)
+				n, err := web.Navigate(ctx, in.Device, d.displayFor(ctx, in.Device, in.Display), in.Page, in.URL)
 				if err != nil {
 					return Result{}, err
 				}

@@ -69,7 +69,8 @@ func Encode(img image.Image, format string, quality int) ([]byte, error) {
 func Crop(img image.Image, x, y, w, h int) (image.Image, error) {
 	r := image.Rect(x, y, x+w, y+h).Intersect(img.Bounds())
 	if w <= 0 || h <= 0 || r.Empty() {
-		return nil, fmt.Errorf("%w: crop outside the image", agenttools.ErrInvalid)
+		b := img.Bounds()
+		return nil, fmt.Errorf("%w: crop [%d,%d,%d,%d] is outside the %dx%d image", agenttools.ErrInvalid, x, y, w, h, b.Dx(), b.Dy())
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
 	draw.Draw(dst, dst.Bounds(), img, r.Min, draw.Src)

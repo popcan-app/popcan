@@ -182,6 +182,8 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 		}
 		defer done()
 		ctx = wctx
+	} else if _, ok := work.From(ctx); ok && b.works != nil {
+		_, _ = b.works.Renew(ctx)
 	}
 	res, err = t.Call(ctx, c, args)
 	if q, ok := errors.AsType[*work.Queued](err); ok {

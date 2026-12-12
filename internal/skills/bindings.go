@@ -113,7 +113,16 @@ func appGranted(granted []string, pkg string) bool {
 	return slices.Contains(granted, "apps:"+pkg) || slices.Contains(granted, "apps:*") || slices.Contains(granted, "*")
 }
 
+const maxScreenshotBytes = 3 << 20
+
 func encodeImage(img agenttools.Image) map[string]any {
+	if len(img.Data) > maxScreenshotBytes {
+		if pic, _, err := images.Decode(img.Data); err == nil {
+			if b, err := images.Encode(pic, "jpeg", 85); err == nil {
+				img.Format, img.Data = "jpeg", b
+			}
+		}
+	}
 	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}
 }
 

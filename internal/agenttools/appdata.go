@@ -52,23 +52,23 @@ type AppData interface {
 
 func AppDataOr(a AppData) AppData {
 	if a == nil {
-		return unavailable{}
+		return unavailable{errNoAppData}
 	}
 	return a
 }
 
-func (unavailable) Query(context.Context, string, string, string, string, []any, int) (AppRows, error) {
-	return AppRows{}, ErrUnavailable
+func (u unavailable) Query(context.Context, string, string, string, string, []any, int) (AppRows, error) {
+	return AppRows{}, u.err
 }
 
-func (unavailable) Summary(context.Context, string, string) (string, error) {
-	return "", ErrUnavailable
+func (u unavailable) Summary(context.Context, string, string) (string, error) {
+	return "", u.err
 }
 
-func (unavailable) Grep(context.Context, string, string, string, string) ([]AppHit, error) {
-	return nil, ErrUnavailable
+func (u unavailable) Grep(context.Context, string, string, string, string) ([]AppHit, error) {
+	return nil, u.err
 }
 
-func (unavailable) Diff(context.Context, string, string, string) (AppDiff, error) {
-	return AppDiff{}, ErrUnavailable
+func (u unavailable) Diff(context.Context, string, string, string) (AppDiff, error) {
+	return AppDiff{}, u.err
 }

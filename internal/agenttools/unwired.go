@@ -2,84 +2,93 @@ package agenttools
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 )
 
-type unavailable struct{}
+type unavailable struct{ err error }
+
+var (
+	errNoDevices = fmt.Errorf("%w: no devices are wired to the agent tools", ErrUnavailable)
+	errNoWeb     = fmt.Errorf("%w: no web content is wired to the agent tools", ErrUnavailable)
+	errNoLogs    = fmt.Errorf("%w: no device logs are wired to the agent tools", ErrUnavailable)
+	errNoSandbox = fmt.Errorf("%w: no sandbox backend is set up", ErrUnavailable)
+	errNoAppData = fmt.Errorf("%w: app data is not wired to the agent tools", ErrUnavailable)
+)
 
 func DevicesOr(d Devices) Devices {
 	if d == nil {
-		return unavailable{}
+		return unavailable{errNoDevices}
 	}
 	return d
 }
 
 func WebContentOr(w WebContent) WebContent {
 	if w == nil {
-		return unavailable{}
+		return unavailable{errNoWeb}
 	}
 	return w
 }
 
 func LogsOr(l Logs) Logs {
 	if l == nil {
-		return unavailable{}
+		return unavailable{errNoLogs}
 	}
 	return l
 }
 
 func SandboxOr(s Sandbox) Sandbox {
 	if s == nil {
-		return unavailable{}
+		return unavailable{errNoSandbox}
 	}
 	return s
 }
 
-func (unavailable) List(context.Context) ([]Device, error) { return nil, ErrUnavailable }
-func (unavailable) Screenshot(context.Context, string, int) (Image, error) {
-	return Image{}, ErrUnavailable
+func (u unavailable) List(context.Context) ([]Device, error) { return nil, u.err }
+func (u unavailable) Screenshot(context.Context, string, int) (Image, error) {
+	return Image{}, u.err
 }
-func (unavailable) Tap(context.Context, string, int, int, int) error { return ErrUnavailable }
-func (unavailable) Swipe(context.Context, string, int, int, int, int, int, int) error {
-	return ErrUnavailable
+func (u unavailable) Tap(context.Context, string, int, int, int) error { return u.err }
+func (u unavailable) Swipe(context.Context, string, int, int, int, int, int, int) error {
+	return u.err
 }
-func (unavailable) Key(context.Context, string, int, string) error  { return ErrUnavailable }
-func (unavailable) Text(context.Context, string, int, string) error { return ErrUnavailable }
-func (unavailable) UITree(context.Context, string, int) (UINode, error) {
-	return UINode{}, ErrUnavailable
-}
-
-func (unavailable) Act(context.Context, string, int, Selector, Action) error { return ErrUnavailable }
-
-func (unavailable) LaunchApp(context.Context, string, int, string) error { return ErrUnavailable }
-
-func (unavailable) StopApp(context.Context, string, string) error { return ErrUnavailable }
-
-func (unavailable) Apps(context.Context, string) ([]App, error) { return nil, ErrUnavailable }
-
-func (unavailable) Shell(context.Context, string, Command) (CommandResult, error) {
-	return CommandResult{}, ErrUnavailable
+func (u unavailable) Key(context.Context, string, int, string) error  { return u.err }
+func (u unavailable) Text(context.Context, string, int, string) error { return u.err }
+func (u unavailable) UITree(context.Context, string, int) (UINode, error) {
+	return UINode{}, u.err
 }
 
-func (unavailable) Page(context.Context, string, int, PageOptions) (Page, error) {
-	return Page{}, ErrUnavailable
+func (u unavailable) Act(context.Context, string, int, Selector, Action) error { return u.err }
+
+func (u unavailable) LaunchApp(context.Context, string, int, string) error { return u.err }
+
+func (u unavailable) StopApp(context.Context, string, string) error { return u.err }
+
+func (u unavailable) Apps(context.Context, string) ([]App, error) { return nil, u.err }
+
+func (u unavailable) Shell(context.Context, string, Command) (CommandResult, error) {
+	return CommandResult{}, u.err
 }
 
-func (unavailable) Pages(context.Context, string, *int) ([]WebPage, error) {
-	return nil, ErrUnavailable
+func (u unavailable) Page(context.Context, string, int, PageOptions) (Page, error) {
+	return Page{}, u.err
 }
 
-func (unavailable) Navigate(context.Context, string, int, string, string) (Navigation, error) {
-	return Navigation{}, ErrUnavailable
+func (u unavailable) Pages(context.Context, string, *int) ([]WebPage, error) {
+	return nil, u.err
 }
 
-func (unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
-	return LogResult{}, ErrUnavailable
+func (u unavailable) Navigate(context.Context, string, int, string, string) (Navigation, error) {
+	return Navigation{}, u.err
 }
 
-func (unavailable) Exec(context.Context, ExecRequest) (ExecResult, error) {
-	return ExecResult{}, ErrUnavailable
+func (u unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
+	return LogResult{}, u.err
+}
+
+func (u unavailable) Exec(context.Context, ExecRequest) (ExecResult, error) {
+	return ExecResult{}, u.err
 }
 
 func ValidPackage(pkg string) bool {
