@@ -218,8 +218,8 @@ func TestTasksAnAgentMade(t *testing.T) {
 	if got.Allow("mail") {
 		t.Error("a queued run kept a scope the agent lost")
 	}
-	if n := svc.Fire(ctx, "server-started"); n != 1 || ag.owner {
-		t.Errorf("an agent's prompt ran as the owner's: %d %v", n, ag.owner)
+	if n := svc.Fire(ctx, "server-started"); n != 1 || !ag.owner {
+		t.Errorf("a run no token started was marked as a token's: %d %v", n, ag.owner)
 	}
 	on = false
 	if _, err := svc.RunNow(ctx, owner, made.ID); !errors.Is(err, tasks.ErrAgentDenied) {

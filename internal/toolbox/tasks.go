@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/auth"
@@ -14,8 +13,6 @@ import (
 
 // TaskNotice tells the owner that a caller other than the owner scheduled, changed or removed a task.
 type TaskNotice func(ctx context.Context, c Caller, t tasks.Task, change string)
-
-var ErrExternalSchedule = errors.New("toolbox: an external agent's chats cannot schedule prompts; only the owner's own chats run on an external agent, so schedule an approved skill function instead")
 
 const (
 	TaskAdded   = "added"
@@ -117,7 +114,7 @@ func taskTools(d Deps) []Tool {
 		},
 		{
 			Name: "tasks_schedule", Scope: "tasks.write", Mutates: true,
-			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat at that time), and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. The owner is told about each one and can change or remove it; the owner approves each prompt first, and a chat with an external agent can schedule only skill functions.",
+			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it.",
 			Schema: obj(map[string]prop{
 				"id":      str("A schedule you made, to change it", 40),
 				"name":    str("What the schedule does, one line", 120),
@@ -141,9 +138,6 @@ func taskTools(d Deps) []Tool {
 				in, err := a.input()
 				if err != nil {
 					return Result{}, err
-				}
-				if r, ok := chatref.From(ctx); ok && r.External && c.Kind == "agent" && in.Kind == tasks.KindAgent {
-					return Result{}, ErrExternalSchedule
 				}
 				change := TaskAdded
 				var t tasks.Task

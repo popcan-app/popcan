@@ -20,6 +20,7 @@ const (
 	AskInbox        = "inbox"
 	AskPush         = "push"
 	AskNever        = "never"
+	AskBlock        = "block"
 	ApprovalTTL     = 10 * time.Minute
 	ApprovalAsker   = "agent"
 	approvalRefBase = "apr_"
@@ -87,7 +88,11 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if !ok || !caller.Can(t.Scope) || !Risky(t, caller, args) {
 		return nil
 	}
-	if st.Ask != AskInbox && st.Ask != AskPush {
+	switch st.Ask {
+	case AskNever:
+		return nil
+	case AskInbox, AskPush:
+	default:
 		return ErrStepBlocked
 	}
 	if s.d.Approvals == nil {

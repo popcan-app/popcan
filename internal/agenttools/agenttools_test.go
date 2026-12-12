@@ -19,9 +19,6 @@ func TestUnwired(t *testing.T) {
 	if _, err := agenttools.WebContentOr(nil).Page(t.Context(), "a", 0, agenttools.PageOptions{}); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := agenttools.SandboxOr(nil).Exec(t.Context(), agenttools.ExecRequest{}); !errors.Is(err, agenttools.ErrUnavailable) {
-		t.Fatal(err)
-	}
 }
 
 func TestUnwiredSaysWhatIsMissing(t *testing.T) {

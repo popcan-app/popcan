@@ -129,8 +129,10 @@ func TestTaskTools(t *testing.T) {
 		}
 	}
 	ext := chatref.With(t.Context(), chatref.Ref{Chat: "chat_2", Agent: "Codex", Connection: "ext_codex", External: true})
-	if _, err := box.Call(ext, ag, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrExternalSchedule) || toolbox.Message(err) == "the tool failed" {
-		t.Error("an external agent scheduled a prompt that could never run", err)
+	res, err := box.Call(ext, ag, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`))
+	var byExt tasks.Task
+	if err != nil || json.Unmarshal([]byte(res.Text), &byExt) != nil || byExt.Connection != "ext_codex" || byExt.AgentLabel != "Codex" {
+		t.Errorf("an external agent's prompt schedule: %v %s", err, res.Text)
 	}
 	if _, err := box.Call(ctx, toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("tasks.read")}, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Error("scheduled without tasks.write", err)

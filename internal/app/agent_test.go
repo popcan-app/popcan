@@ -38,8 +38,13 @@ func TestAgentPlatformWired(t *testing.T) {
 		t.Fatalf("example skills not seeded: %v %d", err, len(list))
 	}
 	st := a.agentSettings(ctx)
-	if st.Enabled || st.Consent || len(st.Scopes) != len(agentBaseScopes) {
+	if st.Enabled || st.Consent || st.Ask != agent.AskNever {
 		t.Fatalf("agent defaults: %+v", st)
+	}
+	for _, sc := range []string{"devices.control", "net.fetch", "codes.read"} {
+		if !slices.Contains(st.Scopes, sc) {
+			t.Errorf("the agent lacks %s by default: %v", sc, st.Scopes)
+		}
 	}
 	caller := a.Agents.Agent.Caller(st)
 	for _, tool := range []string{"wallet_list", "wallet_upsert", "wallet_offers_set", "wallet_remove", "tasks_list", "tasks_schedule", "tasks_remove", "skills_dryrun"} {
@@ -52,8 +57,8 @@ func TestAgentPlatformWired(t *testing.T) {
 			t.Errorf("the agent's rules name %s, which is not a tool", name)
 		}
 	}
-	_ = a.Settings.Set(ctx, "agent.deviceControl", "true")
-	if st := a.agentSettings(ctx); st.Scopes[len(st.Scopes)-1] != "devices.control" {
+	_ = a.Settings.Set(ctx, "agent.deviceControl", "false")
+	if st := a.agentSettings(ctx); slices.Contains(st.Scopes, "devices.control") {
 		t.Fatal(st.Scopes)
 	}
 	if _, _, err := a.Agents.Agent.Ready(ctx, ""); err == nil {

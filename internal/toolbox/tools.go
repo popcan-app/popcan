@@ -75,7 +75,6 @@ func Default(d Deps) (*Box, error) {
 	d.Devices = agenttools.DevicesOr(d.Devices)
 	d.Web = agenttools.WebContentOr(d.Web)
 	d.Logs = agenttools.LogsOr(d.Logs)
-	d.Sandbox = agenttools.SandboxOr(d.Sandbox)
 	if d.Wait <= 0 {
 		d.Wait = 2 * time.Minute
 	}
@@ -157,25 +156,27 @@ func Default(d Deps) (*Box, error) {
 			},
 		})
 	}
-	tools = append(tools, Tool{
-		Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,
-		Description: "Run a command in an isolated container with no access to the server or devices. Off unless the owner turned the sandbox on.",
-		Schema: obj(map[string]prop{
-			"argv":      array("Program and arguments", str("", 4096), 64),
-			"timeoutMs": integer("Timeout in milliseconds", 0, 120000),
-		}, "argv"),
-		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
-			req, err := decode[agenttools.ExecRequest](args)
-			if err != nil {
-				return Result{}, err
-			}
-			out, err := d.Sandbox.Exec(ctx, req)
-			if err != nil {
-				return Result{}, err
-			}
-			return jsonText(out)
-		},
-	})
+	if d.Sandbox != nil {
+		tools = append(tools, Tool{
+			Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,
+			Description: "Run a command in an isolated container with no access to the server or devices. Refused while the owner keeps the sandbox off.",
+			Schema: obj(map[string]prop{
+				"argv":      array("Program and arguments", str("", 4096), 64),
+				"timeoutMs": integer("Timeout in milliseconds", 0, 120000),
+			}, "argv"),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				req, err := decode[agenttools.ExecRequest](args)
+				if err != nil {
+					return Result{}, err
+				}
+				out, err := d.Sandbox.Exec(ctx, req)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(out)
+			},
+		})
+	}
 	b, err := New(tools...)
 	if err != nil {
 		return nil, err

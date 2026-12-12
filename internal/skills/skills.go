@@ -707,6 +707,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods := s.modules(slug, g.Needs, g.Hosts)
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), device: h.Device, display: h.Display}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
+	if h.DryRun {
+		s.dryWrites(mods, slug)
+	}
 	st := s.newRun(ctx, g, ref, h, params)
 	st.wrap(mods)
 	env := scripthost.Env{

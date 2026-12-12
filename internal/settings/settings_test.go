@@ -107,6 +107,30 @@ func TestProtectionsAreOwnerOnly(t *testing.T) {
 	}
 }
 
+func TestAgentsMayWorkByDefault(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := New(st.Q, time.Now, Builtin)
+	for k, want := range map[string]string{
+		"agent.deviceControl": "true", "agent.httpFetch": "true", "agent.httpAllow": "*", "agent.httpDeny": "",
+		"mail.agentCodes": "true", "agent.askRisky": "never",
+	} {
+		if got := s.Get(ctx, k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if err := s.Set(ctx, "agent.deviceControl", "false"); err != nil || s.Get(ctx, "agent.deviceControl") != "false" {
+		t.Fatal("a saved value must win over the default", err)
+	}
+	if err := s.Set(ctx, "agent.askRisky", "block"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFailedReadIsNotRemembered(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")

@@ -129,13 +129,16 @@ export function RiskySteps({
               .catch((err: unknown) => setError(errText(err)))
           }}
         >
+          <SegmentedControlItem value="never" disabled={!setting}>
+            {t("agent.risky.never")}
+          </SegmentedControlItem>
           <SegmentedControlItem value="inbox" disabled={!setting}>
             {t("agent.risky.inbox")}
           </SegmentedControlItem>
           <SegmentedControlItem value="push" disabled={!setting}>
             {t("agent.risky.push")}
           </SegmentedControlItem>
-          <SegmentedControlItem value="never" disabled={!setting}>
+          <SegmentedControlItem value="block" disabled={!setting}>
             {t("agent.risky.block")}
           </SegmentedControlItem>
         </SegmentedControl>

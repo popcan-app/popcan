@@ -487,7 +487,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 			err = ErrUnavailable
 			break
 		}
-		runID, err = a.RunTask(ctx, t, caller.ID == t.ID && t.Agent == "")
+		runID, err = a.RunTask(ctx, t, caller.ID == t.ID)
 	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
