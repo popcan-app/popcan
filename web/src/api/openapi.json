@@ -4878,6 +4878,27 @@
       "Devices-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "consent": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Warning version the owner accepted, per extra",
+            "maxProperties": 2,
+            "type": "object"
+          },
+          "extras": {
+            "description": "Services to install once the device runs (owner only)",
+            "items": {
+              "enum": [
+                "microg",
+                "aurora"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
           "identity": {
             "additionalProperties": {
               "type": "string"
@@ -5600,6 +5621,251 @@
           "pickModel",
           "models",
           "connected"
+        ],
+        "type": "object"
+      },
+      "ExtraCatalogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "microg",
+              "aurora"
+            ],
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "repo": {
+            "description": "The F-Droid repository Popcan downloads from",
+            "type": "string"
+          },
+          "signer": {
+            "description": "SHA-256 of the only signing certificate Popcan accepts",
+            "type": "string"
+          },
+          "system": {
+            "description": "Installed as a privileged system app, with the signature override",
+            "type": "boolean"
+          },
+          "warning": {
+            "description": "Version of the warning the owner must accept",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "repo",
+          "packages",
+          "signer",
+          "system",
+          "warning"
+        ],
+        "type": "object"
+      },
+      "ExtraOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "extras": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraStatus"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Current warning version of every extra",
+            "type": "object"
+          }
+        },
+        "required": [
+          "extras",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "ExtraPackageState": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          },
+          "system": {
+            "description": "State of the package as a user system package",
+            "enum": [
+              "pending-install",
+              "active",
+              "pending-remove"
+            ],
+            "type": "string"
+          },
+          "updatedOnData": {
+            "type": "boolean"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "ExtraRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "install",
+              "update"
+            ],
+            "type": "string"
+          },
+          "consent": {
+            "description": "Version of the warning the owner accepted",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "consent"
+        ],
+        "type": "object"
+      },
+      "ExtraStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "description": "Version of the warning the owner last accepted for this device",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Code of the last failed attempt",
+            "enum": [
+              "signer",
+              "source",
+              "download",
+              "checksum",
+              "install",
+              "signatures",
+              "unsupported",
+              "restart",
+              "remove",
+              "backup",
+              "timeout",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "microg",
+              "aurora"
+            ],
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraPackageState"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "enum": [
+                "missing",
+                "notSystem",
+                "notPrivileged",
+                "signatureOff",
+                "notGranted",
+                "signer",
+                "systemDisabled"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "unknown",
+              "absent",
+              "pending",
+              "installing",
+              "removing",
+              "installed",
+              "needsRestart",
+              "broken"
+            ],
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/ExtraVersion",
+            "description": "A newer version by the pinned signer, from the last check of the source"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          },
+          "want": {
+            "enum": [
+              "install",
+              "update",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "warning": {
+            "description": "Version of the warning the owner must accept to install or update",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "packages",
+          "problems",
+          "warning",
+          "consent"
+        ],
+        "type": "object"
+      },
+      "ExtraVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionCode"
         ],
         "type": "object"
       },
@@ -22936,6 +23202,200 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/extras": {
+      "get": {
+        "operationId": "devices-extras",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "State of microG and Aurora Store on a device",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/extras/{name}": {
+      "delete": {
+        "operationId": "devices-extras-remove",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "microg",
+                "aurora"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Remove microG or Aurora Store (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "post": {
+        "operationId": "devices-extras-run",
+        "parameters": [
+          {
+            "description": "Device id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Device id",
+              "pattern": "^[a-z][a-z0-9]{1,31}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "microg",
+                "aurora"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraStatus"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install or update microG or Aurora Store (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/files": {
       "delete": {
         "operationId": "files-delete",
@@ -26400,6 +26860,50 @@
           }
         ],
         "summary": "Find elements by selector",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/extras": {
+      "get": {
+        "operationId": "extras-catalog",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExtraCatalogEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "The services a device can get from outside Popcan",
         "tags": [
           "Devices"
         ]

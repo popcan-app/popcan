@@ -211,7 +211,7 @@ func cleanSigners(in []string) []string {
 }
 
 func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error) {
-	if len(req.Uploads) == 0 || len(req.Uploads) > 64 {
+	if len(req.Uploads) == 0 || len(req.Uploads) > 64 || !ValidTarget(req.Target) {
 		return "", ErrInvalid
 	}
 	for _, id := range req.Uploads {
@@ -224,6 +224,22 @@ func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error
 	}
 	err := c.Call(ctx, "packages.install", req, &out)
 	return out.ID, err
+}
+
+func (c *Client) PackageInfo(ctx context.Context, upload string) (PackageInfo, error) {
+	if !ValidUploadID(upload) {
+		return PackageInfo{}, ErrInvalid
+	}
+	var out PackageInfo
+	if err := c.Call(ctx, "packages.info", map[string]string{"upload": upload}, &out); err != nil {
+		return PackageInfo{}, err
+	}
+	if !ValidPackage(out.Package) {
+		return PackageInfo{}, ErrProtocol
+	}
+	out.VersionCode = max(out.VersionCode, 0)
+	out.Signers = cleanSigners(out.Signers)
+	return out, nil
 }
 
 func (c *Client) Uninstall(ctx context.Context, pkg string, keepData bool) error {

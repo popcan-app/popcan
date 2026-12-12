@@ -50,6 +50,7 @@ type Handler struct {
 	updates    Updates
 	browsers   Browsers
 	perms      Permissions
+	extras     Extras
 }
 
 type Options struct {
@@ -64,6 +65,7 @@ type Options struct {
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
+	Extras        Extras
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, device, what string) error {
@@ -88,7 +90,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, extras: o.Extras, perms: o.Permissions}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

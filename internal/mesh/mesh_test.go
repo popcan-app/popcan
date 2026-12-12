@@ -368,6 +368,10 @@ func TestHubNeedsTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, writer, err := e.Auth.CreateAPIToken(t.Context(), "w", []string{"devices.read", "devices.write"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		method, path string
 		h            http.Header
@@ -379,6 +383,8 @@ func TestHubNeedsTheOwner(t *testing.T) {
 		{http.MethodPost, "/stop", http.Header{"Authorization": {"Bearer " + reader}}, 403},
 		{http.MethodGet, "/displays/0/video", http.Header{"Authorization": {"Bearer " + reader}}, 403},
 		{http.MethodGet, "/displays/0/video", http.Header{"Authorization": {"Bearer " + e.Token}}, 426},
+		{http.MethodPost, "/extras/microg", http.Header{"Authorization": {"Bearer " + writer}}, 403},
+		{http.MethodDelete, "/extras/aurora", http.Header{"Authorization": {"Bearer " + writer}}, 403},
 		{http.MethodGet, "/state", http.Header{"Authorization": {"Bearer " + reader}}, 503},
 	} {
 		if res := e.raw(t, c.method, base+c.path, c.h); res.StatusCode != c.want {

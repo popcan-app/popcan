@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/browsers"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/extras"
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
 
@@ -63,7 +64,13 @@ func (a *App) wireDevices(ctx context.Context) error {
 	perms := permpolicy.New(permpolicy.Options{Fleet: m, Settings: a.Settings, Store: a.Store.Q, Now: now, Log: a.Log})
 	a.Settings.Subscribe(perms.Setting)
 	a.background(ctx, func(ctx context.Context) { perms.Run(ctx, permpolicy.DefaultEvery) })
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms}
+	services := extras.New(extras.Options{Fleet: m, Repos: updates, Queries: a.Store.Q, Audit: a.Audit, Now: now, Log: a.Log, BeforeUpdate: a.backupBeforeUpdate})
+	a.closers = append(a.closers, services.Close)
+	m.OnDelete(func(ctx context.Context, id string) { _ = services.Forget(ctx, id) })
+	extras.Register(a.API, services)
+	extras.Register(a.Node.API, services)
+	a.background(ctx, services.Run)
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Extras: services, Permissions: perms}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox

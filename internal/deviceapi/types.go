@@ -181,12 +181,19 @@ type Package struct {
 	Signers      []string `json:"signers,omitempty" doc:"SHA-256 digests of the signing certificates, lower-case hex"`
 }
 
+type PackageInfo struct {
+	Package     string   `json:"package"`
+	VersionCode int64    `json:"versionCode"`
+	Signers     []string `json:"signers,omitempty"`
+}
+
 type InstallRequest struct {
 	Uploads   []string `json:"uploads"`
 	Splits    string   `json:"splits,omitempty"`
 	Replace   *bool    `json:"replace,omitempty"`
 	Grant     *bool    `json:"grant,omitempty"`
 	Downgrade bool     `json:"downgrade,omitempty"`
+	Target    string   `json:"target,omitempty"`
 }
 
 type UploadEntry struct {
@@ -199,12 +206,15 @@ type UploadEntry struct {
 }
 
 type PackageOutcome struct {
-	ID          string `json:"id"`
-	Package     string `json:"package,omitempty"`
-	VersionCode int64  `json:"versionCode,omitempty"`
-	VersionName string `json:"versionName,omitempty"`
-	Code        string `json:"code,omitempty"`
-	Installed   bool   `json:"installed,omitempty"`
+	ID             string `json:"id"`
+	Package        string `json:"package,omitempty"`
+	VersionCode    int64  `json:"versionCode,omitempty"`
+	VersionName    string `json:"versionName,omitempty"`
+	Code           string `json:"code,omitempty"`
+	Installed      bool   `json:"installed,omitempty"`
+	Target         string `json:"target,omitempty"`
+	SystemID       string `json:"systemId,omitempty"`
+	RebootRequired bool   `json:"rebootRequired,omitempty"`
 }
 
 type NotificationInput struct {

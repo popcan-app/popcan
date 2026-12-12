@@ -334,6 +334,16 @@ type DeviceCa struct {
 	CreatedAt int64
 }
 
+type DeviceExtra struct {
+	Device    string
+	Extra     string
+	Want      string
+	Consent   int64
+	Error     string
+	UpdatedAt int64
+	Seq       int64
+}
+
 type DeviceNet struct {
 	Device     string
 	Token      string

@@ -65,6 +65,7 @@ type State struct {
 	PolicySets    int
 	Logs          []deviceapi.LogEntry
 	Browsers      map[int]BrowserTab
+	System        SystemState
 }
 
 type PeerPipe struct {
@@ -97,6 +98,7 @@ type Server struct {
 	conns       map[*conn]struct{}
 	calls       []string
 	uploads     map[string]deviceapi.UploadEntry
+	sums        map[string]string
 	frame       int
 	next        int
 	browserTask int
@@ -125,7 +127,7 @@ func (c *conn) send(v any) error {
 }
 
 func New(st State) *Server {
-	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, sockets: map[string]func(net.Conn){}, files: newStorage(), apps: newAppData(), book: newContactBook(), next: 1}
+	s := &Server{st: st, handlers: map[string]Handler{}, conns: map[*conn]struct{}{}, uploads: map[string]deviceapi.UploadEntry{}, sums: map[string]string{}, sockets: map[string]func(net.Conn){}, files: newStorage(), apps: newAppData(), book: newContactBook(), next: 1}
 	for _, d := range st.Displays {
 		s.next = max(s.next, d.ID+1)
 	}
@@ -137,6 +139,8 @@ func New(st State) *Server {
 	s.netHandlers()
 	s.logHandlers()
 	s.browserHandlers()
+	s.systemHandlers()
+	s.boot()
 	return s
 }
 
@@ -376,10 +380,12 @@ func (s *Server) ServeUpload(rwc io.ReadWriteCloser) {
 	if err != nil || n != h.Size {
 		return
 	}
+	digest := hex.EncodeToString(sum.Sum(nil))
 	s.mu.Lock()
 	s.uploads[h.ID] = deviceapi.UploadEntry{ID: h.ID, Name: h.Name, Size: h.Size, Complete: true}
+	s.sums[h.ID] = digest
 	s.mu.Unlock()
-	_, _ = fmt.Fprintf(rwc, `{"ok":true,"id":%q,"size":%d,"sha256":%q}`+"\n", h.ID, h.Size, hex.EncodeToString(sum.Sum(nil)))
+	_, _ = fmt.Fprintf(rwc, `{"ok":true,"id":%q,"size":%d,"sha256":%q}`+"\n", h.ID, h.Size, digest)
 }
 
 func bad() error      { return &deviceapi.Error{Code: "bad_params"} }
@@ -640,6 +646,25 @@ func (s *Server) builtin() {
 		delete(s.uploads, p.Upload)
 		return map[string]string{"upload": p.Upload}, nil
 	}
+	s.handlers["packages.info"] = func(c *Call) (any, error) {
+		var p struct {
+			Upload string `json:"upload"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.uploads[p.Upload]; !ok {
+			return nil, notFound()
+		}
+		apk := s.uploadedPackage(p.Upload)
+		info := deviceapi.PackageInfo{Package: apk.Package, VersionCode: apk.VersionCode}
+		if slices.Contains(s.st.Features, deviceapi.FeaturePackageSigners) {
+			info.Signers = apk.Signers
+		}
+		return info, nil
+	}
 	s.handlers["packages.install"] = func(c *Call) (any, error) {
 		var p deviceapi.InstallRequest
 		if err := decode(c, &p); err != nil || len(p.Uploads) == 0 {
@@ -648,27 +673,28 @@ func (s *Server) builtin() {
 		id := p.Uploads[0]
 		s.mu.Lock()
 		u, ok := s.uploads[id]
+		apk := s.uploadedPackage(id)
 		if ok {
 			delete(s.uploads, id)
+			delete(s.sums, id)
 		}
 		s.mu.Unlock()
 		if !ok {
 			return nil, notFound()
 		}
-		pkg := "com.example." + strings.Map(func(r rune) rune {
-			if r >= 'a' && r <= 'z' {
-				return r
-			}
-			return -1
-		}, strings.ToLower(u.ID))
+		if p.Target == deviceapi.TargetSystem {
+			return s.stageSystem(c, id, apk)
+		}
+		pkg := apk.Package
 		c.After(func() {
 			s.mu.Lock()
 			s.st.Packages = slices.DeleteFunc(s.st.Packages, func(x deviceapi.Package) bool { return x.Package == pkg })
-			s.st.Packages = append(s.st.Packages, deviceapi.Package{Package: pkg, VersionName: "1.0", VersionCode: 1, Enabled: true})
+			s.st.Packages = append(s.st.Packages, apk)
 			s.st.Apps = append(slices.DeleteFunc(s.st.Apps, func(x deviceapi.App) bool { return x.Package == pkg }), deviceapi.App{Package: pkg, Activity: pkg + ".Main", Label: u.Name})
+			s.markUpdatedOnData(pkg)
 			s.mu.Unlock()
 			s.netInstallPackage(pkg)
-			s.Emit("packages.installed", map[string]any{"id": id, "package": pkg, "format": "apk", "versionCode": 1, "versionName": "1.0", "splits": []string{}, "ms": 10})
+			s.Emit("packages.installed", map[string]any{"id": id, "package": pkg, "format": "apk", "versionCode": apk.VersionCode, "versionName": apk.VersionName, "splits": []string{}, "ms": 10})
 		})
 		return map[string]any{"id": id, "queued": 0}, nil
 	}

@@ -65,6 +65,7 @@ import {
   devicesState,
   devicesStop,
   devicesStorage,
+  extrasCatalog,
   serversDevices,
   serversDevicesCreate,
   slotsAction,
@@ -76,6 +77,8 @@ import {
   type DevicePrefsPatch,
 } from "../api/api.gen"
 import { t } from "../i18n"
+import { createRequest, type ExtraName } from "../lib/extras"
+import { ExtrasPicker, ExtrasSection } from "./device-extras"
 import {
   gesture,
   KEY_BACK,
@@ -186,10 +189,21 @@ function NewDeviceDialog({
   const [start, setStart] = useState(true)
   const [server, setServer] = useState("")
   const [error, setError] = useState<string>()
+  const [extras, setExtras] = useState<ReadonlySet<ExtraName>>(new Set())
+  const [accepted, setAccepted] = useState(false)
+  const catalog = useQuery(`extras-catalog:${open}`, () => (open ? extrasCatalog() : Promise.resolve([])))
   const online = servers.filter((s) => s.state === "online")
   const target = online.some((s) => s.id === server) ? server : ""
+  const extrasReq = target ? {} : createRequest(extras, catalog.data, accepted)
+  const openChange = (o: boolean) => {
+    if (!o) {
+      setExtras(new Set())
+      setAccepted(false)
+    }
+    onOpenChange(o)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={openChange}>
       <DialogContent {...kitProps.dialogContent} title={t("devices.new.title")}>
         <form
           className="grid gap-3"
@@ -198,10 +212,10 @@ function NewDeviceDialog({
             const name = formText(e.currentTarget, "name").trim()
             ;(target
               ? serversDevicesCreate({ server: target, name, kind, start })
-              : devicesCreate({ name, kind, start })
+              : devicesCreate({ name, kind, start, ...extrasReq })
             )
               .then((d) => {
-                onOpenChange(false)
+                openChange(false)
                 onCreated(d)
               })
               .catch((err: unknown) => setError(errorText(err)))
@@ -235,8 +249,19 @@ function NewDeviceDialog({
             </Select>
           </Field>
           <SwitchRow label={t("devices.new.start")} checked={start} onCheckedChange={setStart} />
+          {target ? (
+            <p className="text-muted-foreground">{t("devices.extras.new.joinedServer")}</p>
+          ) : (
+            <ExtrasPicker
+              catalog={catalog.data}
+              selected={extras}
+              accepted={accepted}
+              onSelected={setExtras}
+              onAccepted={setAccepted}
+            />
+          )}
           {error ? <p className="text-danger">{error}</p> : null}
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={extrasReq === undefined}>
             {t("devices.new.create")}
           </Button>
         </form>
@@ -691,6 +716,7 @@ function Inspector({
           </InspectorBox>
         </InspectorGroup>
       ) : null}
+      <ExtrasSection device={device} running={running} />
       <InspectorGroup title={t("devices.logs.title")}>
         <InspectorBox>
           <DeviceLogs device={device} running={running} />
