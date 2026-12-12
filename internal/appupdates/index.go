@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	MaxIndexBytes   = 64 << 20
+	MaxIndexBytes   = 128 << 20
 	MaxEntryBytes   = 64 << 10
 	MaxPackages     = 50_000
 	maxVersions     = 200

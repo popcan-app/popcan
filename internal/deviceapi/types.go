@@ -187,6 +187,7 @@ type InstallRequest struct {
 	Replace   *bool    `json:"replace,omitempty"`
 	Grant     *bool    `json:"grant,omitempty"`
 	Downgrade bool     `json:"downgrade,omitempty"`
+	Target    string   `json:"target,omitempty"`
 }
 
 type UploadEntry struct {
@@ -199,12 +200,15 @@ type UploadEntry struct {
 }
 
 type PackageOutcome struct {
-	ID          string `json:"id"`
-	Package     string `json:"package,omitempty"`
-	VersionCode int64  `json:"versionCode,omitempty"`
-	VersionName string `json:"versionName,omitempty"`
-	Code        string `json:"code,omitempty"`
-	Installed   bool   `json:"installed,omitempty"`
+	ID             string `json:"id"`
+	Package        string `json:"package,omitempty"`
+	VersionCode    int64  `json:"versionCode,omitempty"`
+	VersionName    string `json:"versionName,omitempty"`
+	Code           string `json:"code,omitempty"`
+	Installed      bool   `json:"installed,omitempty"`
+	Target         string `json:"target,omitempty"`
+	SystemID       string `json:"systemId,omitempty"`
+	RebootRequired bool   `json:"rebootRequired,omitempty"`
 }
 
 type NotificationInput struct {

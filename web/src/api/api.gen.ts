@@ -1215,6 +1215,10 @@ export type DevicesCameraSetRequest = {
 }
 
 export type DevicesCreateRequest = {
+  /** Warning version the owner accepted, per extra */
+  consent?: Record<string, number>
+  /** Services to install once the device runs (owner only) */
+  extras?: ("microg" | "aurora")[]
   identity?: Record<string, string>
   kind: "phone" | "tablet"
   name: string
@@ -1380,6 +1384,64 @@ export type ExternalAgent = {
   termsUrl: string
   vendor: string
   version: string
+}
+
+export type ExtraCatalogEntry = {
+  name: "microg" | "aurora"
+  packages: string[]
+  /** The F-Droid repository Popcan downloads from */
+  repo: string
+  /** SHA-256 of the only signing certificate Popcan accepts */
+  signer: string
+  /** Installed as a privileged system app, with the signature override */
+  system: boolean
+  /** Version of the warning the owner must accept */
+  warning: number
+}
+
+export type ExtraOverview = {
+  extras: ExtraStatus[]
+  /** Current warning version of every extra */
+  warnings: Record<string, number>
+}
+
+export type ExtraPackageState = {
+  installed: boolean
+  package: string
+  /** State of the package as a user system package */
+  system?: "pending-install" | "active" | "pending-remove"
+  updatedOnData?: boolean
+  versionCode?: number
+  versionName?: string
+}
+
+export type ExtraRequestBody = {
+  action: "install" | "update"
+  /** Version of the warning the owner accepted */
+  consent: number
+}
+
+export type ExtraStatus = {
+  /** Version of the warning the owner last accepted for this device */
+  consent: number
+  /** Code of the last failed attempt */
+  error?: "signer" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "timeout" | "failed"
+  name: "microg" | "aurora"
+  packages: ExtraPackageState[]
+  problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled")[]
+  state: "unknown" | "absent" | "pending" | "installing" | "removing" | "installed" | "needsRestart" | "broken"
+  /** A newer version by the pinned signer, from the last check of the source */
+  update?: ExtraVersion
+  versionCode?: number
+  versionName?: string
+  want?: "install" | "update" | "remove"
+  /** Version of the warning the owner must accept to install or update */
+  warning: number
+}
+
+export type ExtraVersion = {
+  versionCode: number
+  versionName?: string
 }
 
 export type Failure = {
@@ -4536,6 +4598,21 @@ export function devicesDisplaysRemove(params: { id: string; display: number }, o
   return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
 }
 
+/** State of microG and Aurora Store on a device */
+export function devicesExtras(params: { id: string }, options?: RequestOptions): Promise<ExtraOverview> {
+  return request<ExtraOverview>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras`, undefined, undefined, options)
+}
+
+/** Remove microG or Aurora Store (owner only) */
+export function devicesExtrasRemove(params: { id: string; name: "microg" | "aurora" }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Install or update microG or Aurora Store (owner only) */
+export function devicesExtrasRun(params: { id: string; name: "microg" | "aurora" }, body: ExtraRequestBody, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras/${encodeURIComponent(String(params.name))}`, undefined, body, options)
+}
+
 /** Get a device */
 export function devicesGet(params: { id: string }, options?: RequestOptions): Promise<Device> {
   return request<Device>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
@@ -4704,6 +4781,11 @@ export function devicesUiTree(params: { id: string; display?: number; compact?: 
 /** Rename a device or change its resources */
 export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest, options?: RequestOptions): Promise<Device> {
   return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** The services a device can get from outside Popcan */
+export function extrasCatalog(options?: RequestOptions): Promise<ExtraCatalogEntry[]> {
+  return request<ExtraCatalogEntry[]>("GET", `/api/v1/extras`, undefined, undefined, options)
 }
 
 /** Download files and folders as one ZIP archive */

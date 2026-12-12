@@ -1,0 +1,187 @@
+{
+  "packages": {
+    "com.android.vending": {
+      "metadata": {
+        "name": {
+          "en-US": "microG Companion"
+        }
+      },
+      "versions": {
+        "3f1bde2f72bca746fbb53b61a32c2a85fcb026f886ee96d6fe9a05de9a6c6d5b": {
+          "added": 1794490523000,
+          "file": {
+            "name": "/com.android.vending-84022636.apk",
+            "sha256": "3f1bde2f72bca746fbb53b61a32c2a85fcb026f886ee96d6fe9a05de9a6c6d5b",
+            "size": 4212484
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.POST_NOTIFICATIONS"
+              },
+              {
+                "maxSdkVersion": 22,
+                "name": "android.permission.GET_ACCOUNTS"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 19,
+              "targetSdkVersion": 29
+            },
+            "versionCode": 84022636,
+            "versionName": "0.3.18.40226"
+          }
+        },
+        "9b8616011cc8f026bcbbe094df850794abb9d6d9f23214d7a8f8c4d1033ea012": {
+          "added": 1790678408000,
+          "file": {
+            "name": "/com.android.vending-84022634.apk",
+            "sha256": "9b8616011cc8f026bcbbe094df850794abb9d6d9f23214d7a8f8c4d1033ea012",
+            "size": 4210169
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.POST_NOTIFICATIONS"
+              },
+              {
+                "maxSdkVersion": 22,
+                "name": "android.permission.GET_ACCOUNTS"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 19,
+              "targetSdkVersion": 29
+            },
+            "versionCode": 84022634,
+            "versionName": "0.3.17.40226"
+          }
+        }
+      }
+    },
+    "com.google.android.gms": {
+      "metadata": {
+        "name": {
+          "en-US": "microG Services"
+        }
+      },
+      "versions": {
+        "1094fa60ace2367ac52bd08d1bd4f33fa8144ba930e355121b28234b8ebbf382": {
+          "added": 1794490572000,
+          "file": {
+            "name": "/com.google.android.gms-252432036.apk",
+            "sha256": "1094fa60ace2367ac52bd08d1bd4f33fa8144ba930e355121b28234b8ebbf382",
+            "size": 108520063
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"]
+            },
+            "usesPermission": [
+              {
+                "name": "com.google.android.gms.locationsharingreporter.periodic.STATUS_UPDATE"
+              },
+              {
+                "name": "com.google.android.gms.auth.permission.GOOGLE_ACCOUNT_CHANGE"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 19,
+              "targetSdkVersion": 29
+            },
+            "versionCode": 252432036,
+            "versionName": "0.3.18.252432"
+          }
+        },
+        "e5e6cba078bdec812b5450599350e5c1a12c8b7438da5bf77123af170f8c1a35": {
+          "added": 1790678408000,
+          "file": {
+            "name": "/com.google.android.gms-252432034.apk",
+            "sha256": "e5e6cba078bdec812b5450599350e5c1a12c8b7438da5bf77123af170f8c1a35",
+            "size": 108113833
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"]
+            },
+            "usesPermission": [
+              {
+                "name": "com.google.android.gms.locationsharingreporter.periodic.STATUS_UPDATE"
+              },
+              {
+                "name": "com.google.android.gms.auth.permission.GOOGLE_ACCOUNT_CHANGE"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 19,
+              "targetSdkVersion": 29
+            },
+            "versionCode": 252432034,
+            "versionName": "0.3.17.252432"
+          }
+        }
+      }
+    },
+    "com.google.android.gsf": {
+      "metadata": {
+        "name": {
+          "en-US": "microG Services Framework Proxy"
+        }
+      },
+      "versions": {
+        "86891b174301f06a1c84187b545a0a2a57044c6b768f3e84e865908743349692": {
+          "added": 1454847296000,
+          "file": {
+            "name": "/com.google.android.gsf-8.apk",
+            "sha256": "86891b174301f06a1c84187b545a0a2a57044c6b768f3e84e865908743349692",
+            "size": 21872
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"]
+            },
+            "usesPermission": [
+              {
+                "name": "com.google.android.c2dm.permission.RECEIVE"
+              },
+              {
+                "name": "com.google.android.c2dm.permission.SEND"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 10,
+              "targetSdkVersion": 23
+            },
+            "versionCode": 8,
+            "versionName": "v0.1.0"
+          }
+        }
+      }
+    }
+  },
+  "repo": {
+    "address": "https://repo.microg.org/fdroid/repo",
+    "name": {
+      "en-US": "microG F-Droid repo"
+    },
+    "timestamp": 1794490658000
+  }
+}

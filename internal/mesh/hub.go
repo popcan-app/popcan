@@ -336,6 +336,10 @@ func (h *Hub) target(r *http.Request, rt route, device string, key relay.Endpoin
 }
 
 func (h *Hub) proxy(w http.ResponseWriter, r *http.Request, rt route) {
+	if p, _ := api.PrincipalFrom(r.Context()); rt.owner && p.Kind != "owner" {
+		problem(w, http.StatusForbidden, "only the owner's own session can do this")
+		return
+	}
 	device, server, ok := ParseID(r.PathValue("id"))
 	if !ok {
 		problem(w, http.StatusNotFound, "device not found")

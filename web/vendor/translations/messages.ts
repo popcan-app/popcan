@@ -974,6 +974,55 @@ export type MessageKey =
   | "devices.display.popcan"
   | "devices.empty.description"
   | "devices.empty.title"
+  | "devices.extras.accept"
+  | "devices.extras.acceptNeeded"
+  | "devices.extras.aurora.gives"
+  | "devices.extras.aurora.removeWarning"
+  | "devices.extras.aurora.warning"
+  | "devices.extras.details"
+  | "devices.extras.errors.checksum"
+  | "devices.extras.errors.download"
+  | "devices.extras.errors.failed"
+  | "devices.extras.errors.install"
+  | "devices.extras.errors.remove"
+  | "devices.extras.errors.restart"
+  | "devices.extras.errors.signatures"
+  | "devices.extras.errors.signer"
+  | "devices.extras.errors.source"
+  | "devices.extras.errors.timeout"
+  | "devices.extras.errors.unsupported"
+  | "devices.extras.hint"
+  | "devices.extras.install"
+  | "devices.extras.installTitle"
+  | "devices.extras.microg.gives"
+  | "devices.extras.microg.removeWarning"
+  | "devices.extras.microg.warning"
+  | "devices.extras.new.hint"
+  | "devices.extras.new.joinedServer"
+  | "devices.extras.new.title"
+  | "devices.extras.problems.missing"
+  | "devices.extras.problems.notGranted"
+  | "devices.extras.problems.notPrivileged"
+  | "devices.extras.problems.notSystem"
+  | "devices.extras.problems.signatureOff"
+  | "devices.extras.problems.signer"
+  | "devices.extras.problems.systemDisabled"
+  | "devices.extras.remove"
+  | "devices.extras.removeAccept"
+  | "devices.extras.removeTitle"
+  | "devices.extras.restartApps"
+  | "devices.extras.risksTitle"
+  | "devices.extras.state.absent"
+  | "devices.extras.state.broken"
+  | "devices.extras.state.installed"
+  | "devices.extras.state.installing"
+  | "devices.extras.state.needsRestart"
+  | "devices.extras.state.pending"
+  | "devices.extras.state.removing"
+  | "devices.extras.state.unknown"
+  | "devices.extras.title"
+  | "devices.extras.update"
+  | "devices.extras.updateTitle"
   | "devices.image.current"
   | "devices.image.rolledBack"
   | "devices.image.update"
@@ -5296,6 +5345,11 @@ export interface MessageArgs {
   "devices.details.imageValue": { version: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
+  "devices.extras.installTitle": { name: string | number }
+  "devices.extras.removeTitle": { name: string | number }
+  "devices.extras.state.installed": { version: string | number }
+  "devices.extras.update": { version: string | number }
+  "devices.extras.updateTitle": { name: string | number }
   "devices.image.rolledBack": { from: string | number }
   "devices.image.updated": { from: string | number; to: string | number }
   "devices.launcher.label": { name: string | number }

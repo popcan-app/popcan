@@ -61,6 +61,7 @@ type route struct {
 	op      string
 	upgrade bool
 	slow    bool
+	owner   bool
 	answer  answer
 }
 
@@ -68,9 +69,10 @@ func dev(method, path, scope, op string) route {
 	return route{base: devicesPath, method: method, path: path, scope: scope, op: op}
 }
 
-func (r route) upgrades() route { r.upgrade = true; return r }
-func (r route) slowly() route   { r.slow = true; return r }
-func (r route) device() route   { r.answer = answerDevice; return r }
+func (r route) upgrades() route  { r.upgrade = true; return r }
+func (r route) slowly() route    { r.slow = true; return r }
+func (r route) device() route    { r.answer = answerDevice; return r }
+func (r route) ownerOnly() route { r.owner = true; return r }
 
 func data(method, path, scope, op string) route {
 	return route{base: appsDataPath, method: method, path: "/{package}" + path, scope: scope, op: op}
@@ -118,6 +120,9 @@ var routes = []route{
 	dev(get, "/logs", scopeRead, "devices-logs"),
 	dev(post, "/displays/{display}/browser", scopeWrite, "devices-browser-open"),
 	dev(del, "/displays/{display}/browser", scopeWrite, "devices-browser-close"),
+	dev(get, "/extras", scopeRead, "devices-extras"),
+	dev(post, "/extras/{name}", scopeWrite, "devices-extras-run").ownerOnly(),
+	dev(del, "/extras/{name}", scopeWrite, "devices-extras-remove").ownerOnly(),
 	dev(get, "/apps", scopeRead, "devices-apps-list"),
 	dev(get, "/apps/running", scopeRead, "devices-apps-running"),
 	dev(get, app+"/icon", scopeRead, "devices-apps-icon"),

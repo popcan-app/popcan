@@ -48,9 +48,14 @@ func (h *Handler) registerDevices(s *api.Server) {
 				Resources devices.Resources `json:"resources,omitzero"`
 				Identity  map[string]string `json:"identity,omitempty" maxProperties:"32"`
 				Start     bool              `json:"start,omitempty"`
+				Extras    []string          `json:"extras,omitempty" maxItems:"2" enum:"microg,aurora" doc:"Services to install once the device runs (owner only)"`
+				Consent   map[string]int    `json:"consent,omitempty" maxProperties:"2" doc:"Warning version the owner accepted, per extra"`
 			}
 		},
 		) (*DeviceBody, error) {
+			if err := h.checkExtras(ctx, in.Body.Extras, in.Body.Consent); err != nil {
+				return nil, err
+			}
 			d, err := h.m.Create(ctx, fleet.CreateInput{Name: in.Body.Name, Kind: in.Body.Kind, Resources: in.Body.Resources, Identity: in.Body.Identity})
 			if err != nil {
 				return nil, Err(err)
@@ -62,6 +67,9 @@ func (h *Handler) registerDevices(s *api.Server) {
 				if d, err = h.m.Get(ctx, d.ID); err != nil {
 					return nil, Err(err)
 				}
+			}
+			if err := h.planExtras(ctx, d.ID, in.Body.Extras, in.Body.Consent); err != nil {
+				return nil, err
 			}
 			return &DeviceBody{Body: d}, nil
 		})

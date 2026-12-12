@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/browsers"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/extras"
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
 
@@ -59,7 +60,13 @@ func (a *App) wireDevices(ctx context.Context) error {
 	appupdates.Register(a.API, updates)
 	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
 	a.closers = append(a.closers, windows.Close)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows}
+	services := extras.New(extras.Options{Fleet: m, Repos: updates, Queries: a.Store.Q, Audit: a.Audit, Now: now, Log: a.Log})
+	a.closers = append(a.closers, services.Close)
+	m.OnDelete(func(ctx context.Context, id string) { _ = services.Forget(ctx, id) })
+	extras.Register(a.API, services)
+	extras.Register(a.Node.API, services)
+	a.background(ctx, services.Run)
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Extras: services}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox

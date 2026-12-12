@@ -211,7 +211,7 @@ func cleanSigners(in []string) []string {
 }
 
 func (c *Client) Install(ctx context.Context, req InstallRequest) (string, error) {
-	if len(req.Uploads) == 0 || len(req.Uploads) > 64 {
+	if len(req.Uploads) == 0 || len(req.Uploads) > 64 || !ValidTarget(req.Target) {
 		return "", ErrInvalid
 	}
 	for _, id := range req.Uploads {

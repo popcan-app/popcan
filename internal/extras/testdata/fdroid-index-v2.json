@@ -1,0 +1,252 @@
+{
+  "packages": {
+    "com.aurora.store": {
+      "metadata": {
+        "name": {
+          "en-US": "Aurora Store"
+        }
+      },
+      "versions": {
+        "925f1ab362c0dab909df1329599fdcbe7b8f1191b07da4f5b270091416296c1d": {
+          "added": 1796412425585,
+          "file": {
+            "ipfsCIDv1": "bafybeifjtkgxmi77pjf4xdftjp7zh7s62irtqduv5cod3v56bn37yicta4",
+            "name": "/com.aurora.store_77.apk",
+            "sha256": "925f1ab362c0dab909df1329599fdcbe7b8f1191b07da4f5b270091416296c1d",
+            "size": 9950822
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.FOREGROUND_SERVICE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 23,
+              "targetSdkVersion": 37
+            },
+            "versionCode": 77,
+            "versionName": "4.8.5"
+          }
+        },
+        "fd9c75d90d0f4a7c132b9b4a5a2cf1992a45e03b8d8ff988b7dcfbc0db2c4d11": {
+          "added": 1785492883879,
+          "file": {
+            "ipfsCIDv1": "bafybeih2cvdzgb6lp2qx7ot5zazdudylwla7hcczlrmorfifskaku5u55q",
+            "name": "/com.aurora.store_76.apk",
+            "sha256": "fd9c75d90d0f4a7c132b9b4a5a2cf1992a45e03b8d8ff988b7dcfbc0db2c4d11",
+            "size": 9360088
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.ACCESS_NETWORK_STATE"
+              },
+              {
+                "name": "android.permission.FOREGROUND_SERVICE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 23,
+              "targetSdkVersion": 37
+            },
+            "versionCode": 76,
+            "versionName": "4.8.4"
+          }
+        }
+      }
+    },
+    "org.fdroid.fdroid": {
+      "metadata": {
+        "name": {
+          "af": "F-Droid",
+          "ar": "\u0627\u0641-\u062f\u0631\u0648\u064a\u062f",
+          "az": "F-Droid",
+          "be": "F-Droid",
+          "bg": "F-Droid",
+          "bn": "\u098f\u09ab-\u09a1\u09cd\u09b0\u09af\u09bc\u09c7\u09a1",
+          "ca": "F-Droid",
+          "cs": "F-Droid",
+          "cy": "F-Droid",
+          "da": "F-Droid",
+          "de": "F-Droid",
+          "el": "F-Droid",
+          "en-GB": "F-Droid",
+          "en-US": "F-Droid",
+          "eo": "F-Droid",
+          "es": "F-Droid",
+          "es-AR": "F-Droid",
+          "es-MX": "F-Droid",
+          "et": "F-Droid",
+          "eu": "F-Droid",
+          "fa": "\u0627\u0641\u200c\u062f\u0631\u0648\u06cc\u062f",
+          "fi": "F-Droid",
+          "fil": "F-Droid",
+          "fr": "F-Droid",
+          "ga": "F-Droid",
+          "gd": "F-Droid",
+          "gl": "F-Droid",
+          "he": "F-Droid\u200e",
+          "hi": "\u090f\u092b\u0921\u094d\u0930\u093e\u092f\u0921",
+          "hr": "F-Droid",
+          "hu": "F-Droid",
+          "id": "F-Droid",
+          "is": "F-Droid",
+          "it": "F-Droid",
+          "ja": "F-Droid",
+          "kab": "F-Droid",
+          "kn": "\u0c8e\u0cab\u0ccd-\u0ca1\u0ccd\u0cb0\u0cbe\u0caf\u0ccd\u0ca1\u0ccd",
+          "ko": "F-Droid",
+          "lt": "F-Droid",
+          "lv": "F-Droid",
+          "mr": "\u090f\u092b-\u0921\u094d\u0930\u0949\u0908\u0921",
+          "my": "F-Droid",
+          "nb": "F-Droid",
+          "nl": "F-Droid",
+          "nn": "F-Droid",
+          "pa": "\u0a10\u0a2b\u0a21\u0a30\u0a3e\u0a07\u0a21",
+          "pa-PK": "\u0627\u06cc\u0641\u200c\u0688\u0631\u0648\u0626\u06cc\u0688",
+          "pl": "F-Droid",
+          "pt": "F-Droid",
+          "pt-BR": "F-Droid",
+          "pt-PT": "F-Droid",
+          "ro": "F-Droid",
+          "ru": "F-Droid",
+          "sc": "F-Droid",
+          "si": "\u0d91\u0dc6\u0dca-\u0da9\u0dca\u200d\u0dbb\u0ddc\u0dba\u0dd2\u0da9\u0dca",
+          "sk": "F-Droid",
+          "sl": "F-Droid",
+          "sq": "F-Droid",
+          "sr": "F-Droid",
+          "sv": "F-Droid",
+          "sw": "F-Droid",
+          "ta": "\u0b8e\u0b83\u0baa\u0bcd-\u0b9f\u0bbf\u0bb0\u0bbe\u0baf\u0bcd\u0b9f\u0bc1",
+          "te": "F-Droid",
+          "tr": "F-Droid",
+          "tzm": "F-Droid",
+          "uk": "F-Droid",
+          "vi": "F-Droid",
+          "yue": "F-Droid",
+          "zh-CN": "F-Droid",
+          "zh-Hant-HK": "F-Droid",
+          "zh-TW": "F-Droid"
+        }
+      },
+      "versions": {
+        "19d51fad482239f6df6a99120e34513667e9a86d136dafdc4a211a68c3327b52": {
+          "added": 1791814260868,
+          "file": {
+            "ipfsCIDv1": "bafybeie6jgl5ihuodxvtgu7ne6v6iyegmppxe4rcv6oheg57bvzhiynk3y",
+            "name": "/org.fdroid.fdroid_2000052.apk",
+            "sha256": "19d51fad482239f6df6a99120e34513667e9a86d136dafdc4a211a68c3327b52",
+            "size": 12569951
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.ACCESS_WIFI_STATE"
+              },
+              {
+                "name": "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+              },
+              {
+                "name": "android.permission.CHANGE_NETWORK_STATE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 37
+            },
+            "versionCode": 2000052,
+            "versionName": "2.0.2"
+          }
+        },
+        "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959": {
+          "added": 1793985223464,
+          "file": {
+            "ipfsCIDv1": "bafybeihc6n3zoc6x4cnmyf3tlcetwspyt75wywl2hqvpc3phzvhryair4u",
+            "name": "/org.fdroid.fdroid_2000053.apk",
+            "sha256": "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959",
+            "size": 12774751
+          },
+          "manifest": {
+            "signer": {
+              "sha256": ["43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.ACCESS_WIFI_STATE"
+              },
+              {
+                "name": "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+              },
+              {
+                "name": "android.permission.CHANGE_NETWORK_STATE"
+              }
+            ],
+            "usesSdk": {
+              "minSdkVersion": 24,
+              "targetSdkVersion": 37
+            },
+            "versionCode": 2000053,
+            "versionName": "2.0.3"
+          }
+        }
+      }
+    }
+  },
+  "repo": {
+    "address": "https://f-droid.org/repo",
+    "name": {
+      "ar": "F-Droid",
+      "ba": "F-Droid",
+      "ca": "F-Droid",
+      "cs": "F-Droid",
+      "de": "F-Droid",
+      "en-GB": "F-Droid",
+      "en-US": "F-Droid",
+      "es": "F-Droid",
+      "fa": "\u0627\u0641\u200c\u062f\u0631\u0648\u06cc\u062f",
+      "fr": "F-Droid",
+      "ga": "F-Droid",
+      "id": "F-Droid",
+      "ja": "F-Droid",
+      "ko": "F-Droid",
+      "lt": "F-Droid",
+      "lv": "F-Droid",
+      "pl": "F-Droid",
+      "pt-BR": "F-Droid",
+      "ru": "F-Droid",
+      "sq": "F-Droid",
+      "sr": "F-Droid",
+      "sv": "F-Droid",
+      "sw": "F-Droid",
+      "ta": "\u0b8e\u0b83\u0baa\u0bcd-\u0b9f\u0bbf\u0bb0\u0bbe\u0baf\u0bcd\u0b9f\u0bc1",
+      "tr": "F-Droid",
+      "ug": "F-Droid",
+      "uk": "F-Droid",
+      "yue": "F-Droid",
+      "zh-CN": "F-Droid",
+      "zh-TW": "F-Droid"
+    },
+    "timestamp": 1796923526231
+  }
+}
