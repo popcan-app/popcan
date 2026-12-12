@@ -1778,6 +1778,8 @@ export type InboxItem = {
   source: "app" | "agent" | "system"
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string
+  /** Scheduled task a notice is about */
+  taskId?: string
   thread: InboxMessage[]
   title: string
   unread: boolean
@@ -3426,6 +3428,10 @@ export type Table = {
 }
 
 export type Task = {
+  /** The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin) */
+  agent?: string
+  /** The name of that agent when it saved the task */
+  agentLabel?: string
   createdAt: number
   cron?: string
   device?: string

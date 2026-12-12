@@ -387,6 +387,7 @@ type InboxItem struct {
 	AnsweredAt int64
 	Chat       string
 	Skill      string
+	TaskID     string
 }
 
 type InboxMute struct {
@@ -785,6 +786,8 @@ type Task struct {
 	CreatedAt  int64
 	UpdatedAt  int64
 	TokenID    string
+	Agent      string
+	AgentLabel string
 }
 
 type TelAccount struct {

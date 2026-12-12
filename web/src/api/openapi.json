@@ -6988,6 +6988,10 @@
           "task": {
             "type": "string"
           },
+          "taskId": {
+            "description": "Scheduled task a notice is about",
+            "type": "string"
+          },
           "thread": {
             "items": {
               "$ref": "#/components/schemas/InboxMessage"
@@ -13557,6 +13561,14 @@
       "Task": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "description": "The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin)",
+            "type": "string"
+          },
+          "agentLabel": {
+            "description": "The name of that agent when it saved the task",
+            "type": "string"
+          },
           "createdAt": {
             "format": "int64",
             "type": "integer"

@@ -1,6 +1,6 @@
 -- name: InboxInsert :exec
-INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill, task_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: InboxGet :one
 SELECT * FROM inbox_items WHERE id = ?;

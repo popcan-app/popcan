@@ -19,8 +19,9 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
-	"github.com/popcan-app/popcan/internal/widgetdef"
+	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/wallet"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -57,6 +58,8 @@ type Deps struct {
 
 	ScreenText func(ctx context.Context) bool
 	Owner      Asker
+	Tasks      *tasks.Service
+	TaskNotice TaskNotice
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -101,6 +104,9 @@ func Default(d Deps) (*Box, error) {
 	tools = append(tools, imageCodesTool(d))
 	if d.Assets != nil {
 		tools = append(tools, assetsSaveTool(d))
+	}
+	if d.Tasks != nil {
+		tools = append(tools, taskTools(d)...)
 	}
 	if d.Fetch != nil {
 		tools = append(tools, Tool{

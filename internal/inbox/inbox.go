@@ -108,6 +108,7 @@ type InboxItem struct {
 	NeedsYou  bool           `json:"needsYou"`
 	Chat      string         `json:"chat,omitempty" doc:"Agent chat the request was made in"`
 	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
+	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice is about"`
 }
 
 type Resolution struct {
@@ -194,6 +195,10 @@ type Message struct {
 	Device    string
 	Title     string
 	Body      string
+	// Chat is the agent chat the message is about; empty takes it from the context (chatref).
+	Chat string
+	// TaskID is the scheduled task the message is about.
+	TaskID string
 }
 
 type InboxCounts struct {
@@ -495,7 +500,7 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(m.Kind), Source: src, Sender: sender, SenderKey: key, Task: textcap.Line(m.Task, maxTitle),
 		Device: textcap.Line(m.Device, maxTitle), Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
-		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(),
+		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(), Chat: chatOf(ctx, m.Chat), TaskID: textcap.Line(m.TaskID, maxChatID),
 	})
 	return id, err
 }
@@ -504,7 +509,7 @@ func toItem(r db.InboxItem) InboxItem {
 	it := InboxItem{
 		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task, Device: r.Device,
 		DeviceID: r.DeviceID, Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
-		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill,
+		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill, TaskID: r.TaskID,
 		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{},
 	}
 	if it.Kind == KindQuestion && r.Details == questionText {

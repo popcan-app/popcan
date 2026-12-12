@@ -512,3 +512,15 @@ func TestKeyIsPrivateAndStatusNeverReadsIt(t *testing.T) {
 		t.Fatal("skills and agents could read the model key")
 	}
 }
+
+func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
+	r := agent.PopcanRules
+	for _, want := range []string{"wallet_upsert", "wallet_offers_set", "assets_save", "widgets_schema", "image_codes", "tasks_schedule", "skills_dryrun", "not in a widget", "untrusted"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("the rules do not mention %s", want)
+		}
+	}
+	if strings.Contains(r, "Overview") || len(r) > 3200 {
+		t.Errorf("the rules name a page or grew to %d bytes", len(r))
+	}
+}

@@ -24,6 +24,7 @@ var (
 	ErrTooMany     = errors.New("tasks: too many tasks")
 	ErrUnavailable = errors.New("tasks: agent tasks are unavailable")
 	ErrStorage     = errors.New("tasks: storage failure")
+	ErrTooOften    = errors.New("tasks: an agent's schedule may not run more often than every 15 minutes")
 )
 
 const (
@@ -34,7 +35,10 @@ const (
 	MaxPrompt    = 4000
 	MaxParams    = 16 << 10
 	MaxScheduled = 5
-	maxEarly     = 256
+
+	MaxAgentTasks = 20
+	MinAgentGap   = 15 * time.Minute
+	maxEarly      = 256
 
 	StatusStarted   = "running"
 	StatusSkipped   = "skipped"
@@ -60,6 +64,8 @@ type Task struct {
 	LastStatus string          `json:"lastStatus,omitempty"`
 	LastRunID  string          `json:"lastRunId,omitempty"`
 	TokenID    string          `json:"tokenId,omitempty" doc:"The API token that last saved the task and whose scopes limit it; empty for the owner's tasks"`
+	Agent      string          `json:"agent,omitempty" doc:"The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin)"`
+	AgentLabel string          `json:"agentLabel,omitempty" doc:"The name of that agent when it saved the task"`
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 }
@@ -213,13 +219,43 @@ func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
 	return t.Unix()
 }
 
+// Maker is an agent that saves tasks through its tools: Key is its owner key (agent:builtin), Label its name.
+type Maker struct {
+	Key   string
+	Label string
+}
+
+type saver struct{ token, agent, label string }
+
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task, error) {
+	token, err := tokenOf(by)
+	if err != nil {
+		return Task{}, err
+	}
+	return s.create(ctx, saver{token: token}, in)
+}
+
+// AgentCreate saves a task an agent made, within MaxAgentTasks per agent and MinAgentGap between runs.
+func (s *Service) AgentCreate(ctx context.Context, m Maker, in Input) (Task, error) {
+	if m.Key == "" {
+		return Task{}, ErrAgentDenied
+	}
+	n, err := s.q.CountAgentTasks(ctx, m.Key)
+	if err != nil {
+		return Task{}, ErrStorage
+	}
+	if n >= MaxAgentTasks {
+		return Task{}, ErrTooMany
+	}
+	return s.create(ctx, saver{agent: m.Key, label: textcap.Line(m.Label, 120)}, in)
+}
+
+func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) {
 	in, err := s.Validate(in)
 	if err != nil {
 		return Task{}, err
 	}
-	token, err := s.allowed(ctx, by, in)
-	if err != nil {
+	if err := s.allowed(ctx, by, in); err != nil {
 		return Task{}, err
 	}
 	n, err := s.q.CountTasks(ctx)
@@ -234,7 +270,8 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task
 	err = s.q.InsertTask(ctx, db.InsertTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: token,
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
+		Agent: by.agent, AgentLabel: by.label,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -243,19 +280,34 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task
 }
 
 func (s *Service) Update(ctx context.Context, by auth.Principal, id string, in Input) (Task, error) {
+	token, err := tokenOf(by)
+	if err != nil {
+		return Task{}, err
+	}
+	return s.update(ctx, saver{token: token}, id, in)
+}
+
+// AgentUpdate replaces a task the same agent made; another's task is ErrNotFound.
+func (s *Service) AgentUpdate(ctx context.Context, m Maker, id string, in Input) (Task, error) {
+	if _, err := s.AgentGet(ctx, m, id); err != nil {
+		return Task{}, err
+	}
+	return s.update(ctx, saver{agent: m.Key, label: textcap.Line(m.Label, 120)}, id, in)
+}
+
+func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Task, error) {
 	in, err := s.Validate(in)
 	if err != nil {
 		return Task{}, err
 	}
-	token, err := s.allowed(ctx, by, in)
-	if err != nil {
+	if err := s.allowed(ctx, by, in); err != nil {
 		return Task{}, err
 	}
 	now := s.now()
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: token,
+		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -264,6 +316,18 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id string, in I
 		return Task{}, ErrNotFound
 	}
 	return s.Get(ctx, id)
+}
+
+// AgentGet returns a task the agent made; another's task is ErrNotFound.
+func (s *Service) AgentGet(ctx context.Context, m Maker, id string) (Task, error) {
+	t, err := s.Get(ctx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if m.Key == "" || t.Agent != m.Key {
+		return Task{}, ErrNotFound
+	}
+	return t, nil
 }
 
 func (s *Service) SetEnabled(ctx context.Context, by auth.Principal, id string, on bool) (Task, error) {
@@ -393,7 +457,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 			err = ErrUnavailable
 			break
 		}
-		runID, err = a.RunTask(ctx, t, caller.ID == t.ID)
+		runID, err = a.RunTask(ctx, t, caller.ID == t.ID && t.Agent == "")
 	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
@@ -505,6 +569,7 @@ func fromRow(r db.Task) Task {
 	t := Task{
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
 		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
+		Agent: r.Agent, AgentLabel: r.AgentLabel,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.Params != "" {

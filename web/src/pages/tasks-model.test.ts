@@ -5,9 +5,13 @@ import {
   budgetOf,
   describeSchedule,
   fromCron,
+  madeBy,
   parseParams,
+  rowSchedule,
   runOfSkill,
   scheduleOf,
+  taskPath,
+  taskRoute,
   taskStatus,
   took,
   zoneLabel,
@@ -180,4 +184,23 @@ test("budgetOf sums the task's rows and clamps bad numbers", () => {
     dailyBudget: -1,
   }
   expect(budgetOf(report, "t1")).toEqual({ taskCost: 430_000, taskTokens: 1215, tokensToday: 1500, dailyBudget: 0 })
+})
+
+test("a task route selects only a well-formed id", () => {
+  expect(taskPath("task_ab-1")).toBe("/tasks/task_ab-1")
+  expect(taskPath(undefined)).toBe("/tasks")
+  expect(taskRoute("task_ab-1")).toBe("task_ab-1")
+  expect(taskRoute("../x")).toBeUndefined()
+  expect(taskRoute("x".repeat(41))).toBeUndefined()
+  expect(taskRoute(undefined)).toBeUndefined()
+})
+
+test("tasks an agent made name it", () => {
+  expect(madeBy({})).toBeUndefined()
+  expect(madeBy({ agent: "agent:builtin", agentLabel: "Claude Code" })).toBe("Claude Code")
+  expect(madeBy({ agent: "agent:builtin" })).toBe("An agent")
+  expect(rowSchedule("Daily at 08:00", { agent: "agent:builtin", agentLabel: "Claude Code" })).toBe(
+    "Daily at 08:00 · by Claude Code",
+  )
+  expect(rowSchedule("Daily at 08:00", {})).toBe("Daily at 08:00")
 })

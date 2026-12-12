@@ -209,3 +209,27 @@ func (c Cron) NextN(after time.Time, n int) []time.Time {
 	}
 	return out
 }
+
+// Gap is the shortest time between two runs; an hour stands for any schedule that runs at most once an hour.
+func (c Cron) Gap() time.Duration {
+	var mins []int
+	for m := range 60 {
+		if c.minute&(1<<m) != 0 {
+			mins = append(mins, m)
+		}
+	}
+	if len(mins) < 2 {
+		return time.Hour
+	}
+	gap := 60
+	for i := 1; i < len(mins); i++ {
+		gap = min(gap, mins[i]-mins[i-1])
+	}
+	for h := range 24 {
+		if c.hour&(1<<h) != 0 && c.hour&(1<<((h+1)%24)) != 0 {
+			gap = min(gap, 60-mins[len(mins)-1]+mins[0])
+			break
+		}
+	}
+	return time.Duration(gap) * time.Minute
+}

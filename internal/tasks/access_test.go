@@ -163,3 +163,114 @@ func TestTaskAccessClosedWithoutWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTasksAnAgentMade(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := t.Context()
+	scopes := []string{"mail.read", "tasks.write"}
+	on := true
+	fr := &fakeRuns{}
+	svc := tasks.New(st.Q, fr, tasks.Access{Skills: fakeAccess{}, Agent: func(context.Context) []string {
+		if !on {
+			return nil
+		}
+		return scopes
+	}}, time.Now, time.UTC)
+	ag := &fakeAgent{}
+	svc.SetAgent(ag)
+	me := tasks.Maker{Key: "agent:builtin", Label: "Claude Code"}
+	daily := tasks.Input{Name: "Mail", Kind: "script", Enabled: true, Ref: "demo#mail", Cron: "0 8 * * *"}
+	made, err := svc.AgentCreate(ctx, me, daily)
+	if err != nil || made.Agent != "agent:builtin" || made.AgentLabel != "Claude Code" || made.TokenID != "" {
+		t.Fatalf("%v %+v", err, made)
+	}
+	for _, c := range []struct {
+		name string
+		in   tasks.Input
+		want error
+	}{
+		{"a need it lacks", tasks.Input{Name: "SMS", Kind: "script", Ref: "demo#sms", Cron: "@daily"}, tasks.ErrAgentDenied},
+		{"every 5 minutes", tasks.Input{Name: "Often", Kind: "script", Ref: "demo#mail", Cron: "*/5 * * * *"}, tasks.ErrTooOften},
+		{"two minutes apart", tasks.Input{Name: "Pair", Kind: "script", Ref: "demo#mail", Cron: "0,2 9 * * *"}, tasks.ErrTooOften},
+		{"across the hour", tasks.Input{Name: "Edge", Kind: "script", Ref: "demo#mail", Cron: "0,50 9-10 * * *"}, tasks.ErrTooOften},
+		{"every 15 minutes", tasks.Input{Name: "Quarter", Kind: "script", Ref: "demo#mail", Cron: "*/15 * * * *"}, nil},
+		{"a prompt", tasks.Input{Name: "Ask", Kind: "agent", Enabled: true, Prompt: "Check the offers", Event: "server-started"}, nil},
+	} {
+		if _, err := svc.AgentCreate(ctx, me, c.in); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+
+	fr.got = nil
+	if _, err := svc.RunNow(ctx, owner, made.ID); err != nil || len(fr.got) != 1 {
+		t.Fatal(err)
+	}
+	got := fr.got[0].Caller
+	if got.Kind != "task" || got.ID != made.ID || !got.Allow("mail") || got.Allow("sms") || !got.Allow("image") {
+		t.Errorf("the run is not limited to the agent's scopes: %+v", got)
+	}
+	scopes = []string{"tasks.write"}
+	if got.Allow("mail") {
+		t.Error("a queued run kept a scope the agent lost")
+	}
+	if n := svc.Fire(ctx, "server-started"); n != 1 || ag.owner {
+		t.Errorf("an agent's prompt ran as the owner's: %d %v", n, ag.owner)
+	}
+	on = false
+	if _, err := svc.RunNow(ctx, owner, made.ID); !errors.Is(err, tasks.ErrAgentDenied) {
+		t.Errorf("a task ran while its agent was off: %v", err)
+	}
+	on = true
+	scopes = []string{"mail.read"}
+
+	other := tasks.Maker{Key: "agent:other"}
+	if _, err := svc.AgentUpdate(ctx, other, made.ID, daily); !errors.Is(err, tasks.ErrNotFound) {
+		t.Errorf("another agent changed the task: %v", err)
+	}
+	if _, err := svc.AgentGet(ctx, other, made.ID); !errors.Is(err, tasks.ErrNotFound) {
+		t.Error(err)
+	}
+	mine, err := svc.Update(ctx, owner, made.ID, daily)
+	if err != nil || mine.Agent != "" || mine.AgentLabel != "" {
+		t.Fatalf("the owner's save did not make the task the owner's: %v %+v", err, mine)
+	}
+	if _, err := svc.AgentGet(ctx, me, made.ID); !errors.Is(err, tasks.ErrNotFound) {
+		t.Error("the agent still owns a task the owner saved")
+	}
+
+	for i := range tasks.MaxAgentTasks {
+		if _, err := svc.AgentCreate(ctx, other, tasks.Input{Name: "N", Kind: "agent", Prompt: "x", Event: "apk-installed"}); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := svc.AgentCreate(ctx, other, tasks.Input{Name: "N", Kind: "agent", Prompt: "x", Event: "apk-installed"}); !errors.Is(err, tasks.ErrTooMany) {
+		t.Errorf("more than %d schedules: %v", tasks.MaxAgentTasks, err)
+	}
+	if _, err := svc.AgentCreate(ctx, me, tasks.Input{Name: "N", Kind: "agent", Prompt: "x", Event: "apk-installed"}); err != nil {
+		t.Errorf("the cap is per agent: %v", err)
+	}
+	if _, err := svc.AgentCreate(ctx, tasks.Maker{}, daily); !errors.Is(err, tasks.ErrAgentDenied) {
+		t.Error(err)
+	}
+}
+
+func TestCronGap(t *testing.T) {
+	for expr, want := range map[string]time.Duration{
+		"0 8 * * *":       time.Hour,
+		"*/15 * * * *":    15 * time.Minute,
+		"*/5 * * * *":     5 * time.Minute,
+		"0,50 9 * * *":    50 * time.Minute,
+		"0,50 9,10 * * *": 10 * time.Minute,
+		"0,50 0,23 * * *": 10 * time.Minute,
+		"@hourly":         time.Hour,
+	} {
+		c, err := tasks.ParseCron(expr)
+		if err != nil || c.Gap() != want {
+			t.Errorf("%s: %v %v", expr, c.Gap(), err)
+		}
+	}
+}

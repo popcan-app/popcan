@@ -43,10 +43,14 @@ func (f *fakeRuns) Active() ([]runs.SkillRun, []runs.SkillRun) {
 	return f.running, nil
 }
 
-type fakeAgent struct{ n int }
+type fakeAgent struct {
+	n     int
+	owner bool
+}
 
-func (a *fakeAgent) RunTask(context.Context, tasks.Task, bool) (string, error) {
+func (a *fakeAgent) RunTask(_ context.Context, _ tasks.Task, owner bool) (string, error) {
 	a.n++
+	a.owner = owner
 	return "chat_1", nil
 }
 

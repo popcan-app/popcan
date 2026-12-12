@@ -23,6 +23,7 @@ const filesPage = page(() => import("./pages/files"))
 const agentPage = page(() => import("./pages/agent"))
 const skillsPage = page(() => import("./pages/skills"))
 const settingsPage = page(() => import("./pages/settings"))
+const tasksPage = page(() => import("./pages/tasks"))
 
 export const ROUTES: readonly Route[] = [
   { path: "/", section: "home", page: page(() => import("./pages/home")) },
@@ -46,7 +47,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/agent-data", section: "agentdata", page: page(() => import("./pages/agentdata")) },
   { path: "/agent", section: "agent", page: agentPage },
   { path: "/agent/:id", section: "agent", page: agentPage },
-  { path: "/tasks", section: "tasks", page: page(() => import("./pages/tasks")) },
+  { path: "/tasks", section: "tasks", page: tasksPage },
+  { path: "/tasks/:id", section: "tasks", page: tasksPage },
   { path: "/skills", section: "skills", page: skillsPage },
   { path: "/skills/*", section: "skills", page: skillsPage },
   { path: "/usage", section: "usage", page: page(() => import("./pages/usage")) },

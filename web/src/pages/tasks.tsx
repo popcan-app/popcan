@@ -36,7 +36,7 @@ import {
   type ScheduleEvent,
   type TaskKind,
 } from "@popcan/ui"
-import { ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
+import { Bot, ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
   agentChatCancel,
@@ -59,6 +59,7 @@ import {
 import { t } from "../i18n"
 import { formText } from "../lib/form"
 import { when } from "../lib/format"
+import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -67,10 +68,14 @@ import {
   budgetOf,
   describeSchedule,
   eventLabel,
+  madeBy,
   parseParams,
+  rowSchedule,
   runOfChat,
   runOfSkill,
   scheduleOf,
+  taskPath,
+  taskRoute,
   taskStatus,
   took,
   zoneLabel,
@@ -78,6 +83,7 @@ import {
   type TaskBudget,
 } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
+import type { RouteProps } from "../routes"
 
 type Filter = "all" | TaskKind
 
@@ -475,10 +481,12 @@ function NewTaskDialog({
 
 const listIcon = <ListChecks aria-hidden />
 
-export default function TasksPage() {
+const setSelectedId = (id: string | undefined) => navigate(taskPath(id))
+
+export default function TasksPage({ match }: RouteProps) {
   const now = useNow(15_000)
   const [filter, setFilter] = useState<Filter>("all")
-  const [selectedId, setSelectedId] = useState<string>()
+  const selectedId = taskRoute(match.params.id)
   const [runId, setRunId] = useState<string>()
   const [newOpen, setNewOpen] = useState(false)
   const [actionError, setActionError] = useState<string>()
@@ -577,7 +585,7 @@ export default function TasksPage() {
                     {...kitProps.taskRow}
                     name={x.name}
                     kind={x.kind}
-                    schedule={describeSchedule(scheduleOf(x))}
+                    schedule={rowSchedule(describeSchedule(scheduleOf(x)), x)}
                     next={x.nextAt ? when(x.nextAt, now) : undefined}
                     status={taskStatus(x.lastStatus)}
                     enabled={x.enabled}
@@ -599,11 +607,23 @@ export default function TasksPage() {
               kind={task.kind}
               status={taskStatus(task.lastStatus)}
               tags={
-                task.device ? (
-                  <Tag>
-                    <Smartphone aria-hidden />
-                    <span className="min-w-0 truncate">{task.device}</span>
-                  </Tag>
+                task.device || task.agent ? (
+                  <>
+                    {task.agent ? (
+                      <Tag>
+                        <Bot aria-hidden />
+                        <span className="min-w-0 truncate">
+                          {t("tasks.detail.madeBy", { name: madeBy(task) ?? "" })}
+                        </span>
+                      </Tag>
+                    ) : null}
+                    {task.device ? (
+                      <Tag>
+                        <Smartphone aria-hidden />
+                        <span className="min-w-0 truncate">{task.device}</span>
+                      </Tag>
+                    ) : null}
+                  </>
                 ) : undefined
               }
               actions={

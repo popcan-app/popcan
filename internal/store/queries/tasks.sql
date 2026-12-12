@@ -1,9 +1,9 @@
 -- name: InsertTask :exec
-INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateTask :execrows
-UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?
 WHERE id = ?;
 
 -- name: GetTask :one
@@ -14,6 +14,9 @@ SELECT * FROM tasks ORDER BY created_at, id;
 
 -- name: CountTasks :one
 SELECT COUNT(*) FROM tasks;
+
+-- name: CountAgentTasks :one
+SELECT COUNT(*) FROM tasks WHERE agent = ?;
 
 -- name: DeleteTask :execrows
 DELETE FROM tasks WHERE id = ?;
