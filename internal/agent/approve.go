@@ -46,11 +46,29 @@ type Approvals interface {
 	Withdraw(ctx context.Context, item string)
 }
 
-func Risky(t toolbox.Tool, c toolbox.Caller) bool {
+func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
 	if slices.Contains(riskyScopes, t.Scope) {
 		return true
 	}
-	return t.Name == "terminal_run" && c.Can("devices.control")
+	can := func(scope string) bool { return c.Can != nil && c.Can(scope) }
+	switch t.Name {
+	case "terminal_run":
+		return can("devices.control")
+	case "assets_save":
+		return can("net.fetch") && argSet(args, "url")
+	case "tasks_schedule":
+		return argSet(args, "prompt")
+	}
+	return false
+}
+
+func argSet(args json.RawMessage, name string) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) != nil {
+		return true
+	}
+	v, ok := m[name]
+	return ok && string(v) != "null" && string(v) != `""`
 }
 
 func (s *Service) Resolved(ref string, allowed bool) {
@@ -66,7 +84,7 @@ func (s *Service) Resolved(ref string, allowed bool) {
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
-	if !ok || !caller.Can(t.Scope) || !Risky(t, caller) {
+	if !ok || !caller.Can(t.Scope) || !Risky(t, caller, args) {
 		return nil
 	}
 	if st.Ask != AskInbox && st.Ask != AskPush {

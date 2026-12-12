@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
@@ -219,13 +220,14 @@ func Message(err error) string {
 		}
 	}
 	for _, known := range []error{
-		ErrUnknownTool, ErrDenied, ErrTrafficHidden, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
+		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrExternalSchedule, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,
+		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron,
 	} {
 		if errors.Is(err, known) {
 			return err.Error()

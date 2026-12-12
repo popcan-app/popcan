@@ -20,7 +20,7 @@ import {
   type PromptAnswer,
   type ThreadMessage,
 } from "@popcan/ui"
-import { Bell, Bot, CheckCheck, KeyRound, Code, MessageSquare, Settings, ShieldAlert } from "lucide-react"
+import { Bell, Bot, CheckCheck, KeyRound, Code, ListChecks, MessageSquare, Settings, ShieldAlert } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   inboxAction,
@@ -47,6 +47,7 @@ import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { dayLabel, metaOf, settingsPath } from "./inbox-model"
 import { skillPath } from "./skills-model"
+import { taskPath } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
 
 type Filter = "all" | "needs" | "app" | "agent"
@@ -268,8 +269,14 @@ function Detail({
         onDone={item.status === "pending" ? undefined : () => run(inboxDone({ id: item.id }).then(onDone))}
       />
       {body}
-      {item.chat || item.skill ? (
+      {item.chat || item.skill || item.taskId ? (
         <div className="flex min-w-0 flex-wrap gap-2">
+          {item.taskId ? (
+            <Button onClick={() => navigate(taskPath(item.taskId))}>
+              <ListChecks aria-hidden />
+              {t("inbox.openTask")}
+            </Button>
+          ) : null}
           {item.chat ? (
             <Button onClick={() => navigate(chatPath(item.chat))}>
               <MessageSquare aria-hidden />

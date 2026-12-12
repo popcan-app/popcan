@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -12,6 +14,8 @@ import (
 var (
 	ErrDenied  = errors.New("tasks: the token lacks a scope this task needs")
 	ErrNoToken = errors.New("tasks: the token that made this task is gone")
+	// ErrAgentDenied: the agent that made the task is off or lacks a scope it needs.
+	ErrAgentDenied = errors.New("tasks: the agent lacks a scope this task needs")
 )
 
 const scopeAgent = "agent.chat"
@@ -27,6 +31,8 @@ type Tokens interface {
 type Access struct {
 	Skills Skills
 	Tokens Tokens
+	// Agent answers the scopes the built-in agent holds now, nil while it is off.
+	Agent func(ctx context.Context) []string
 }
 
 func tokenOf(by auth.Principal) (string, error) {
@@ -47,10 +53,13 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 			tokens = append(tokens, id)
 		}
 	}
-	if len(tokens) == 0 {
+	if len(tokens) == 0 && t.Agent == "" {
 		return c, nil
 	}
-	if s.access.Skills == nil || s.access.Tokens == nil {
+	if t.Agent != "" && s.agentScopes(ctx) == nil {
+		return c, ErrAgentDenied
+	}
+	if len(tokens) > 0 && s.access.Tokens == nil || t.Kind == KindScript && s.access.Skills == nil {
 		return c, ErrDenied
 	}
 	for _, id := range tokens {
@@ -73,27 +82,48 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 				return false
 			}
 		}
-		return true
+		if t.Agent == "" {
+			return true
+		}
+		sc := skills.NeedScope(need)
+		return sc == "" || slices.Contains(s.agentScopes(live), sc)
 	}
 	slug, fn, err := skills.ParseRef(t.Ref)
 	if err != nil {
 		return c, ErrInvalid
 	}
 	_, err = s.access.Skills.Authorize(ctx, c, slug, fn)
+	if t.Agent != "" && errors.Is(err, skills.ErrDenied) {
+		return c, fmt.Errorf("%w: %w", ErrAgentDenied, err)
+	}
 	return c, err
 }
 
-func (s *Service) allowed(ctx context.Context, by auth.Principal, in Input) (string, error) {
-	token, err := tokenOf(by)
-	if err != nil {
-		return "", err
+func (s *Service) agentScopes(ctx context.Context) []string {
+	if s.access.Agent == nil {
+		return nil
 	}
-	_, err = s.caller(ctx, Task{Kind: in.Kind, Ref: in.Ref, TokenID: token}, "")
-	return token, err
+	return s.access.Agent(ctx)
+}
+
+func (s *Service) allowed(ctx context.Context, by saver, in Input) error {
+	if by.agent != "" && in.Cron != "" {
+		c, err := ParseCron(in.Cron)
+		if err != nil {
+			return err
+		}
+		if c.Gap() < MinAgentGap {
+			return ErrTooOften
+		}
+	}
+	_, err := s.caller(ctx, Task{Kind: in.Kind, Ref: in.Ref, TokenID: by.token, Agent: by.agent}, "")
+	return err
 }
 
 func refusal(err error) string {
 	switch {
+	case errors.Is(err, ErrAgentDenied):
+		return "the agent that made it is turned off or lacks a scope it needs"
 	case errors.Is(err, ErrNoToken):
 		return "the API token that made it was revoked or has expired"
 	case errors.Is(err, ErrDenied), errors.Is(err, skills.ErrDenied):

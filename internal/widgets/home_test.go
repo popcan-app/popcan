@@ -31,7 +31,7 @@ func TestToHome(t *testing.T) {
 	}
 	for _, c := range cases {
 		hw, ok := ToHome(c.w)
-		if ok != c.ok || (ok && (len(hw.Definition.Blocks) != c.blocks || hw.ID != c.w.ID || hw.By != c.w.Owner)) {
+		if ok != c.ok || (ok && (len(hw.Definition.Blocks) != c.blocks || hw.ID != c.w.ID || hw.By != MakerName(c.w.Owner))) {
 			t.Errorf("%s: %+v %v", c.name, hw, ok)
 		}
 	}
@@ -41,7 +41,26 @@ func TestToHome(t *testing.T) {
 	if hw.Skill != "greenleaf" || code.Kind != "qr" || len(code.Modules) != 21 || code.Value != "" || img.Src != "/media/"+sha {
 		t.Fatalf("%+v %+v %+v", hw, code, img)
 	}
-	if hw, _ = ToHome(Widget{ID: "w7", Title: "T", Owner: "agent", Blocks: bs(`[{"type":"divider"}]`)}); hw.Skill != "" {
-		t.Fatal(hw.Skill)
+	if hw, _ = ToHome(Widget{ID: "w7", Title: "T", Owner: "agent:builtin", Blocks: bs(`[{"type":"divider"}]`)}); hw.Skill != "" || hw.By != "" {
+		t.Fatalf("an owner key reached the panel: %+v", hw)
+	}
+	if got := MakerName("skill:weather"); got != "weather" {
+		t.Fatal(got)
+	}
+}
+
+func TestSchemaTitleCapIsTheStoresCap(t *testing.T) {
+	var s struct {
+		Defs map[string]struct {
+			Properties map[string]struct {
+				MaxLength int `json:"maxLength"`
+			} `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(widgetdef.Schema(), &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Defs["widget"].Properties["title"].MaxLength; got != MaxTitle {
+		t.Fatalf("widgets_schema caps the title at %d, the store at %d", got, MaxTitle)
 	}
 }

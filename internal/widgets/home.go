@@ -34,10 +34,10 @@ func View(w Widget) widgetdef.WidgetDefinition {
 }
 
 func ToHome(w Widget) (home.HomeWidget, bool) {
-	return toHome(w, View)
+	return toHome(w, View, MakerName(w.Owner))
 }
 
-func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition) (home.HomeWidget, bool) {
+func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (home.HomeWidget, bool) {
 	if w.Hidden || len(w.Blocks) == 0 {
 		return home.HomeWidget{}, false
 	}
@@ -51,7 +51,7 @@ func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition) (home.HomeWi
 	}
 	return home.HomeWidget{
 		ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Size: w.Size, Tone: w.Tone,
-		By: w.Owner, Skill: skill, UpdatedAt: w.UpdatedAt, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
+		By: by, Skill: skill, UpdatedAt: w.UpdatedAt, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
 	}, true
 }
 
@@ -118,7 +118,7 @@ func (s *Service) Home() home.WidgetSource {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			if hw, ok := toHome(w, view); ok {
+			if hw, ok := toHome(w, view, s.maker(ctx, w.Owner)); ok {
 				out = append(out, hw)
 			}
 		}

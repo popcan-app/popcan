@@ -3,8 +3,10 @@ package chatref
 import "context"
 
 type Ref struct {
-	Chat  string
-	Agent string
+	Chat       string
+	Agent      string
+	Connection string
+	External   bool
 }
 
 type key struct{}

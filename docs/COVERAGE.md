@@ -339,6 +339,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | done |
 | control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
 | panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
+| panel: Open task on a notice of a schedule an agent made, changed or removed (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
 
 ## Pages/Mail
@@ -630,6 +631,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
+| panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
+| panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
+| panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
 
 ## Pages/Usage

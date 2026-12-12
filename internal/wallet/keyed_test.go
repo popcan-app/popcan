@@ -2,6 +2,7 @@ package wallet
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -420,5 +421,51 @@ func TestRemoveKeepsOthersOffers(t *testing.T) {
 	}
 	if err := s.Remove(ctx, agentOwner, "shop", agent); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func keyedJSON(t *testing.T, s string) Keyed {
+	t.Helper()
+	var k Keyed
+	if err := json.Unmarshal([]byte(s), &k); err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func TestUpsertKeepsWhatTheCallLeavesOut(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	if _, err := s.Upsert(ctx, agentOwner, keyedJSON(t, `{"key":"iki","kind":"card","title":"IKI","number":"4006381333931","codeFormat":"ean13","balance":"10","app":"IKI","data":{"tier":"Gold","progress":40}}`), agent); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Upsert(ctx, agentOwner, keyedJSON(t, `{"key":"iki","kind":"card","title":"IKI","balance":"12.40","data":{"progress":55}}`), agent)
+	it := u.Item
+	if err != nil || it.Balance != "12.40" || it.Number != "4006381333931" || it.CodeFormat != "ean13" || it.App != "IKI" || it.Data.Tier != "Gold" || it.Data.Progress != 55 {
+		t.Fatalf("a balance refresh lost fields: %+v %v", it, err)
+	}
+	if WithCode(it).Code == nil {
+		t.Fatal("the card lost its code")
+	}
+	u, err = s.Upsert(ctx, agentOwner, keyedJSON(t, `{"key":"iki","kind":"card","title":"IKI","app":"","data":{"tier":""}}`), agent)
+	if it := u.Item; err != nil || it.App != "" || it.Data.Tier != "" || it.Data.Progress != 55 || it.Number == "" {
+		t.Fatalf("an empty value clears only that field: %+v %v", it, err)
+	}
+	var offers []Keyed
+	if err := json.Unmarshal([]byte(`[{"key":"o1","title":"Coffee","data":{"badge":"-20%","details":"Any coffee"}}]`), &offers); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.SetOffers(ctx, agentOwner, "iki", offers, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`[{"key":"o1","title":"Coffee","data":{"badge":"-25%"}}]`), &offers); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetOffers(ctx, agentOwner, "iki", offers, agent); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := s.Get(ctx, res.IDs["o1"]); o.Data.Badge != "-25%" || o.Data.Details != "Any coffee" {
+		t.Fatalf("a re-sent offer lost its details: %+v", o.Data)
 	}
 }

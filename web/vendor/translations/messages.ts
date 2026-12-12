@@ -1558,6 +1558,7 @@ export type MessageKey =
   | "inbox.markAllRead"
   | "inbox.openChat"
   | "inbox.openSkill"
+  | "inbox.openTask"
   | "inbox.option.discard"
   | "inbox.option.keep"
   | "inbox.option.leave"
@@ -3192,8 +3193,10 @@ export type MessageKey =
   | "tasks.detail.empty.description"
   | "tasks.detail.empty.title"
   | "tasks.detail.enabled"
+  | "tasks.detail.madeBy"
   | "tasks.detail.runNow"
   | "tasks.device.all"
+  | "tasks.edit.agentNote"
   | "tasks.edit.badParams"
   | "tasks.edit.device"
   | "tasks.edit.deviceHint"
@@ -3206,6 +3209,8 @@ export type MessageKey =
   | "tasks.list.empty.description"
   | "tasks.list.empty.title"
   | "tasks.list.label"
+  | "tasks.list.scheduleBy"
+  | "tasks.madeBy.agent"
   | "tasks.new.create"
   | "tasks.new.kind"
   | "tasks.new.kindAgent"
@@ -5612,6 +5617,9 @@ export interface MessageArgs {
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
   "tasks.budget.value": { max: string | number; used: string | number }
+  "tasks.detail.madeBy": { name: string | number }
+  "tasks.edit.agentNote": { name: string | number }
+  "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
   "tasks.run.failed.title": { step: string | number }
   "tasks.run.title": { id: string | number }

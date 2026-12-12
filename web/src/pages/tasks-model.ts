@@ -1,5 +1,5 @@
 import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type { Chat, SkillRun, UsageReport } from "../api/api.gen"
+import type { Chat, SkillRun, Task, UsageReport } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -243,4 +243,24 @@ export function budgetOf(
     dailyBudget: Math.max(0, report.dailyBudget),
   }
   return out
+}
+
+const TASK_ID = /^[A-Za-z0-9_-]{1,40}$/
+
+export function taskPath(id: string | undefined): string {
+  return id ? `/tasks/${encodeURIComponent(id)}` : "/tasks"
+}
+
+export function taskRoute(param: string | undefined): string | undefined {
+  return param && TASK_ID.test(param) ? param : undefined
+}
+
+export function madeBy(task: Pick<Task, "agent" | "agentLabel">): string | undefined {
+  if (!task.agent) return undefined
+  return task.agentLabel || t("tasks.madeBy.agent")
+}
+
+export function rowSchedule(schedule: string, task: Pick<Task, "agent" | "agentLabel">): string {
+  const name = madeBy(task)
+  return name ? t("tasks.list.scheduleBy", { schedule, name }) : schedule
 }

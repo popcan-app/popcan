@@ -138,6 +138,39 @@ func TestOwnerCap(t *testing.T) {
 	}
 }
 
+func TestOwnerCapReclaimsOldUnusedImages(t *testing.T) {
+	_, svc, c, _ := setup(t)
+	ctx := t.Context()
+	var first []assets.Asset
+	for i := range assets.MaxPerOwner {
+		a, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(1, 1, color.RGBA{uint8(i), uint8(i >> 8), 7, 255})))
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		first = append(first, a)
+	}
+	svc.Used(func(context.Context) ([]string, error) { return []string{first[0].ID}, nil })
+	if _, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 1, color.White))); !errors.Is(err, assets.ErrTooMany) {
+		t.Fatalf("an image saved today must stay: %v", err)
+	}
+	c.t = c.t.Add(assets.ReclaimAfter + time.Minute)
+	if _, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 1, color.White))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(ctx, first[0].ID); err != nil {
+		t.Fatal("a referenced image was reclaimed")
+	}
+	gone := 0
+	for _, a := range first[1:] {
+		if _, err := svc.Get(ctx, a.ID); errors.Is(err, assets.ErrNotFound) {
+			gone++
+		}
+	}
+	if gone != 1 {
+		t.Fatalf("reclaimed %d images, want 1", gone)
+	}
+}
+
 func TestSweep(t *testing.T) {
 	_, svc, c, dir := setup(t)
 	ctx := t.Context()

@@ -228,8 +228,8 @@ func authoringTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true, Group: GroupSkill,
-			Description: "Run a function of your draft of a skill (main when you have no draft) for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
+			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true,
+			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
 			Schema: obj(map[string]prop{
 				"slug":     slugProp(),
 				"function": str("Function name", 64),

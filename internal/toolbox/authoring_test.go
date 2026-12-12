@@ -64,7 +64,7 @@ func TestAuthoringGroups(t *testing.T) {
 		return out
 	}
 	base := names()
-	for _, n := range []string{"skills_save", "skills_check", "skills_apply", "runs_resume"} {
+	for _, n := range []string{"skills_save", "skills_check", "skills_apply", "skills_dryrun", "runs_resume"} {
 		if !slices.Contains(base, n) {
 			t.Fatalf("%s is in the base set: %v", n, base)
 		}

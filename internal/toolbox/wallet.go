@@ -160,7 +160,7 @@ func walletTools(d Deps) []Tool {
 		},
 		{
 			Name: "wallet_upsert", Scope: "wallet.write", Mutates: true,
-			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item; fields you send replace the stored ones, a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set.",
+			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields and data keys you send replace the stored ones, those you leave out keep their stored values (send an empty value to clear one), and a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set.",
 			Schema:      obj(upsertProps, "key", "kind", "title"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[wallet.Keyed](args)
@@ -177,7 +177,7 @@ func walletTools(d Deps) []Tool {
 		},
 		{
 			Name: "wallet_offers_set", Scope: "wallet.write", Mutates: true,
-			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated, and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give each offer an image from assets_save when the app shows one.",
+			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed.",
 			Schema: obj(map[string]prop{
 				"card":   walletRef(),
 				"offers": array("Every offer the app shows now", object("An offer", offerProps, "key", "title"), wallet.MaxOffers),

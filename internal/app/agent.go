@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
@@ -55,7 +56,7 @@ type Agents struct {
 	Box      *toolbox.Box
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write"}
 
 func splitList(s string) []string {
 	var out []string
@@ -117,6 +118,19 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Widgets.SetAssets(func(ctx context.Context, id string) bool {
 		_, err := ag.Assets.Get(ctx, id)
 		return err == nil
+	})
+	ag.Widgets.SetMakers(func(ctx context.Context, owner string) string {
+		kind, id, _ := strings.Cut(owner, ":")
+		switch kind {
+		case "agent":
+			return agent.CallerLabel
+		case "token":
+			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
+				return t.Name
+			}
+			return "MCP client"
+		}
+		return widgets.MakerName(owner)
 	})
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
@@ -204,7 +218,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	a.Shell.Add(ag.Runs)
 
-	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth}, now, time.Local)
+	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)
 	tasks.Register(a.API, ag.Tasks)
 	a.Shell.Add(ag.Tasks)
 	ag.Runs.OnFinish(func(r runs.SkillRun) {
@@ -257,6 +271,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)
 		},
+		Tasks: ag.Tasks, TaskNotice: a.taskNotice,
 	})
 	if err != nil {
 		return err
@@ -323,6 +338,47 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
 	return nil
+}
+
+func (a *App) agentScopes(ctx context.Context) []string {
+	st := a.agentSettings(ctx)
+	if !st.Enabled {
+		return nil
+	}
+	return st.Scopes
+}
+
+func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, change string) {
+	if a.Surfaces.Inbox == nil {
+		return
+	}
+	who := toolbox.TaskActor(ctx, c)
+	when := cmp.Or(t.Cron, "on "+t.Event)
+	what := t.Prompt
+	if t.Kind == tasks.KindScript {
+		what = t.Ref
+	}
+	var title, body string
+	switch change {
+	case toolbox.TaskRemoved:
+		title = "A schedule was removed: " + t.Name
+		body = who + " removed this schedule (" + when + ")."
+	case toolbox.TaskChanged:
+		title = "A schedule was changed: " + t.Name
+		body = who + " changed this schedule. It runs " + when + ": " + what
+	default:
+		title = "A new schedule: " + t.Name
+		body = who + " scheduled this to run " + when + ": " + what + "\nYou can change or remove it in Tasks."
+	}
+	key := "schedules:agent:" + agent.CallerID
+	if c.Kind == "token" {
+		key = "schedules:token:" + c.ID
+	}
+	m := inbox.Message{Kind: inbox.KindInfo, Source: "agent", Sender: who, SenderKey: key, Task: t.Name, Title: title, Body: body}
+	if change != toolbox.TaskRemoved {
+		m.TaskID = t.ID
+	}
+	_, _ = a.Surfaces.Inbox.Post(ctx, m)
 }
 
 type agentApprovals struct{ in *inbox.Service }
