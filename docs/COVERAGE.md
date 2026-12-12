@@ -728,3 +728,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
 | panel: Find new offers runs the selected card's refresh action | /wallet | wallet-act | done |
 | panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |
+| panel: The Wallet, an open item and the Offers view reload when an agent or skill writes (not in the design) | /wallet | wallet-changes, wallet-summary, wallet-list, wallet-get, wallet-tx-list | done |
+| panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
+| panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |

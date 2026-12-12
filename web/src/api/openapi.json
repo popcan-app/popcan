@@ -14465,6 +14465,19 @@
         ],
         "type": "object"
       },
+      "WalletChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "stamp": {
+            "description": "Changes whenever an item, an offer or a transaction is written",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stamp"
+        ],
+        "type": "object"
+      },
       "WalletCode": {
         "additionalProperties": false,
         "properties": {
@@ -14697,6 +14710,11 @@
             "maxLength": 40,
             "type": "string"
           },
+          "balanceValue": {
+            "description": "The balance's money value, for example €3.35",
+            "maxLength": 40,
+            "type": "string"
+          },
           "codeFormat": {
             "description": "barcode is code128",
             "enum": [
@@ -14717,6 +14735,11 @@
               "codabar",
               ""
             ],
+            "type": "string"
+          },
+          "codeValue": {
+            "description": "What the code encodes when it differs from the number; never printed",
+            "maxLength": 1024,
             "type": "string"
           },
           "color": {
@@ -14750,6 +14773,7 @@
             "type": "string"
           },
           "number": {
+            "description": "What is printed on the card: the card or coupon number",
             "maxLength": 128,
             "type": "string"
           },
@@ -14831,12 +14855,16 @@
           "balance": {
             "type": "string"
           },
+          "balanceValue": {
+            "description": "The balance's money value, for example €3.35",
+            "type": "string"
+          },
           "by": {
             "$ref": "#/components/schemas/WalletActor"
           },
           "code": {
             "$ref": "#/components/schemas/WalletCode",
-            "description": "The number drawn in codeFormat (a QR code when codeFormat is none)"
+            "description": "codeValue, or else the number, drawn in codeFormat (a QR code when codeFormat is none)"
           },
           "codeFormat": {
             "enum": [
@@ -14855,6 +14883,10 @@
               "itf",
               "codabar"
             ],
+            "type": "string"
+          },
+          "codeValue": {
+            "description": "What the code encodes when it differs from the number, for example a time-stamped QR payload",
             "type": "string"
           },
           "color": {
@@ -14909,6 +14941,7 @@
             "type": "string"
           },
           "number": {
+            "description": "What is printed on the card: the card or coupon number",
             "type": "string"
           },
           "package": {
@@ -36606,6 +36639,47 @@
           }
         ],
         "summary": "Counts per kind and what needs action, soonest first",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/changes": {
+      "get": {
+        "operationId": "wallet-changes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletChanges"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "A stamp that changes whenever the Wallet is written; the panel polls it to refresh",
         "tags": [
           "Wallet"
         ]

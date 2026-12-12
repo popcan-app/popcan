@@ -4892,6 +4892,7 @@ const messages: Messages = {
   "wallet.cards.add": "Add a card",
   "wallet.cards.balance.label": "Balance",
   "wallet.cards.balance.trend": "Balance over the last weeks",
+  "wallet.cards.balance.value": "Worth {value}",
   "wallet.cards.face.barcode": "Card barcode",
   "wallet.cards.face.stamps": "{have} of {total} stamps",
   "wallet.cards.kind.cashback": "Cashback",

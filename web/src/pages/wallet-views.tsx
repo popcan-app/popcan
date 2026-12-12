@@ -56,11 +56,13 @@ import {
   faceCode,
   filterOffers,
   has,
+  hasCode,
   liveOffer,
   logoSrc,
   offerFilters,
   orderLocker,
   orderSteps,
+  printedNumber,
   promoCode,
   returnWindow,
   squareModules,
@@ -103,9 +105,9 @@ export function Source({ it }: { it: WalletItem }) {
 function CodeView({ it, label }: { it: WalletItem; label: string }) {
   const code = drawn(it.code)
   return code.bars ? (
-    <WidgetCode kind="barcode" bars={code.bars} label={label} caption={it.number} />
+    <WidgetCode kind="barcode" bars={code.bars} label={label} caption={printedNumber(it)} />
   ) : (
-    <WidgetCode kind="qr" modules={code.modules ?? []} label={label} caption={it.number} />
+    <WidgetCode kind="qr" modules={code.modules ?? []} label={label} caption={printedNumber(it)} />
   )
 }
 
@@ -205,6 +207,11 @@ export function CardMain({
             <b className="text-[1.375rem] font-semibold tracking-tight tabular-nums" dir="auto">
               {it.balance} <small className="text-sm font-medium text-muted-foreground">{it.unit}</small>
             </b>
+            {it.balanceValue ? (
+              <span className="text-muted-foreground tabular-nums" dir="auto">
+                {t("wallet.cards.balance.value", { value: it.balanceValue })}
+              </span>
+            ) : null}
           </div>
           {d.progress ? (
             <div className="grid min-w-0 gap-0.5 text-sm">
@@ -240,7 +247,7 @@ export function CardMain({
                 {t("wallet.cards.refresh")}
               </Button>
             ) : null}
-            {it.number ? (
+            {hasCode(it) ? (
               <Button onClick={() => setTill(true)}>
                 <Eye aria-hidden />
                 {t("wallet.cards.showAtTill")}
@@ -405,7 +412,7 @@ export function TicketPane({ it, ops }: { it: WalletItem; ops: Ops }) {
         modules={modules}
         actions={
           <>
-            {it.number ? (
+            {hasCode(it) ? (
               <Button variant="primary" onClick={() => setFull(true)}>
                 <Eye aria-hidden />
                 {t("wallet.tickets.fullScreen")}
@@ -487,7 +494,7 @@ export function ReceiptPane({ it, ops }: { it: WalletItem; ops: Ops }) {
         appName={it.app || undefined}
         color={colorOf(it.color)}
         date={shortDate(it.createdAt)}
-        number={it.number ?? ""}
+        number={printedNumber(it) ?? ""}
         lines={(d.lines ?? []).map((l, i) => ({ id: String(i), name: l.label, price: l.value }))}
         total={d.total ?? ""}
         bars={bars}
@@ -514,7 +521,7 @@ export function GiftPane({ it, ops }: { it: WalletItem; ops: Ops }) {
       <GiftCardView
         {...kitProps.giftCardView}
         name={it.app || it.title}
-        number={it.number || undefined}
+        number={printedNumber(it)}
         color={colorOf(it.color)}
         balance={[it.balance, it.unit].filter(Boolean).join(" ")}
         total={d.total ?? ""}

@@ -71,7 +71,7 @@ function OfferArt({ tone, icon, badge, image, size = "card", className, ...props
       className={cn(
         "squircle relative isolate grid w-full shrink-0 place-items-center overflow-hidden text-paper",
         big ? "aspect-[16/7] rounded-2xl" : "aspect-[2/1]",
-        artTones[tone],
+        image ? "bg-paper" : artTones[tone],
         className,
       )}
       {...props}
@@ -84,7 +84,7 @@ function OfferArt({ tone, icon, badge, image, size = "card", className, ...props
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
-          className="absolute inset-0 -z-10 size-full object-cover"
+          className="absolute inset-0 -z-10 size-full object-contain"
         />
       ) : (
         <>

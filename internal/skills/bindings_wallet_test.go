@@ -34,13 +34,13 @@ func TestWalletModule(t *testing.T) {
 	if !slices.Contains(Needs, "wallet") || !slices.Contains(Needs, "wallet.read") {
 		t.Fatal("wallet is not a need")
 	}
-	card := map[string]any{"key": "c", "kind": "card", "title": "Shop", "number": "SHOP-1", "codeFormat": "code128"}
+	card := map[string]any{"key": "c", "kind": "card", "title": "Shop", "number": "SHOP-1", "codeValue": "SHOP-1|20261212", "codeFormat": "code128", "balanceValue": "€2.00"}
 	out, err := m["upsert"].Call(ctx, []any{card})
 	if err != nil {
 		t.Fatal(err)
 	}
 	u := out.(wallet.Upserted)
-	if !u.Created || u.Item.By != (wallet.WalletActor{Kind: "skill", Name: "shop"}) || u.Item.Code != nil {
+	if !u.Created || u.Item.By != (wallet.WalletActor{Kind: "skill", Name: "shop"}) || u.Item.Code != nil || u.Item.CodeValue != "SHOP-1|20261212" || u.Item.BalanceValue != "€2.00" {
 		t.Fatalf("%+v", u)
 	}
 	offers := []any{map[string]any{"key": "o", "title": "2 for 1"}}

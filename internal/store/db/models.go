@@ -948,35 +948,37 @@ type VpnExit struct {
 }
 
 type WalletItem struct {
-	ID         string
-	Kind       string
-	ParentID   string
-	Title      string
-	Subtitle   string
-	App        string
-	Color      string
-	Number     string
-	CodeFormat string
-	Balance    string
-	Unit       string
-	Status     string
-	Deadline   int64
-	Action     string
-	ActionRef  string
-	StashSlug  string
-	Data       string
-	ByKind     string
-	ByName     string
-	Device     string
-	CreatedAt  int64
-	UpdatedAt  int64
-	Actions    string
-	Package    string
-	SourceRef  string
-	SecretID   string
-	ExtOwner   string
-	ExtKey     string
-	EndedAt    int64
+	ID           string
+	Kind         string
+	ParentID     string
+	Title        string
+	Subtitle     string
+	App          string
+	Color        string
+	Number       string
+	CodeFormat   string
+	Balance      string
+	Unit         string
+	Status       string
+	Deadline     int64
+	Action       string
+	ActionRef    string
+	StashSlug    string
+	Data         string
+	ByKind       string
+	ByName       string
+	Device       string
+	CreatedAt    int64
+	UpdatedAt    int64
+	Actions      string
+	Package      string
+	SourceRef    string
+	SecretID     string
+	ExtOwner     string
+	ExtKey       string
+	EndedAt      int64
+	CodeValue    string
+	BalanceValue string
 }
 
 type WalletTx struct {

@@ -183,10 +183,15 @@ const Declarations = `declare module "popcan" {
     subtitle?: string
     app?: string
     color?: string
+    /** What is printed under the code: the card or coupon number. */
     number?: string
+    /** What the code encodes when it is not the printed number, for example a time-stamped QR payload; never printed. */
+    codeValue?: string
     codeFormat?: CodeFormat
     balance?: string
     unit?: string
+    /** The balance's money value, for example "€3.35". */
+    balanceValue?: string
     status?: "active" | "done" | "later" | "expired" | "archived"
     deadline?: number
     action?: string
