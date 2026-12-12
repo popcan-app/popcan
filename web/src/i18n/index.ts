@@ -23,7 +23,7 @@ export function t(key: MessageKey, values?: Values): string {
   if (!values && !/[{}'<#]/.test(source)) return source
   let fmt = cache.get(key)
   if (!fmt) {
-    fmt = new IntlMessageFormat(source, locale)
+    fmt = new IntlMessageFormat(source, locale, undefined, { ignoreTag: true })
     cache.set(key, fmt)
   }
   const out = fmt.format(values)
