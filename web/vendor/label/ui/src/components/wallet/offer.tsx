@@ -71,7 +71,7 @@ function OfferArt({ tone, icon, badge, image, size = "card", className, ...props
       className={cn(
         "squircle relative isolate grid w-full shrink-0 place-items-center overflow-hidden text-paper",
         big ? "aspect-[16/7] rounded-2xl" : "aspect-[2/1]",
-        artTones[tone],
+        image ? "bg-paper" : artTones[tone],
         className,
       )}
       {...props}
@@ -84,7 +84,7 @@ function OfferArt({ tone, icon, badge, image, size = "card", className, ...props
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
-          className="absolute inset-0 -z-10 size-full object-cover"
+          className="absolute inset-0 -z-10 size-full object-contain"
         />
       ) : (
         <>
@@ -382,7 +382,7 @@ function OfferDialog({
             <p className="min-w-0 [overflow-wrap:anywhere]" dir="auto">
               {offer.details ?? offer.text}
             </p>
-            {offer.kind !== "coupon" && offer.code && (
+            {offer.kind !== "coupon" && (offer.code || offer.bars || offer.modules) && (
               <div data-slot="offer-dialog-code" className="flex min-w-0 flex-wrap items-center gap-3">
                 {offer.bars ? (
                   <WidgetCode kind="barcode" bars={offer.bars} label={offerCodeLabel} className="w-48 flex-none" />
@@ -391,17 +391,19 @@ function OfferDialog({
                     <WidgetCode kind="qr" modules={offer.modules} label={offerCodeLabel} className="w-28 flex-none" />
                   )
                 )}
-                <div className="grid min-w-0 gap-1">
-                  <span className="text-xs text-muted-foreground">{codeLabel}</span>
-                  <span className="flex min-w-0 items-center gap-1">
-                    <code className="min-w-0 truncate font-mono text-base" dir="ltr" title={offer.code}>
-                      {offer.code}
-                    </code>
-                    {onCopy && (
-                      <CopyButton copyLabel={copyLabel(offer.code)} onClick={() => onCopy(offer.code ?? "")} />
-                    )}
-                  </span>
-                </div>
+                {offer.code && (
+                  <div className="grid min-w-0 gap-1">
+                    <span className="text-xs text-muted-foreground">{codeLabel}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <code className="min-w-0 truncate font-mono text-base" dir="ltr" title={offer.code}>
+                        {offer.code}
+                      </code>
+                      {onCopy && (
+                        <CopyButton copyLabel={copyLabel(offer.code)} onClick={() => onCopy(offer.code ?? "")} />
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
             {offer.kind === "coupon" && (offer.bars || offer.modules) && (

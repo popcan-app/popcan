@@ -10,7 +10,10 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -63,6 +66,7 @@ const (
 	keepTx      = 200
 	maxNeeds    = 20
 	maxNumber   = 128
+	maxCode     = 1024
 	actionRefRe = 200
 	maxSecret   = 256
 	maxAmount   = 1e12
@@ -140,37 +144,39 @@ type WalletActor struct {
 }
 
 type WalletItem struct {
-	ID         string      `json:"id"`
-	Kind       Kind        `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
-	ParentID   string      `json:"parentId,omitempty"`
-	Title      string      `json:"title"`
-	Subtitle   string      `json:"subtitle,omitempty"`
-	App        string      `json:"app,omitempty"`
-	Color      string      `json:"color,omitempty"`
-	Number     string      `json:"number,omitempty"`
-	CodeFormat string      `json:"codeFormat" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar"`
-	Code       *WalletCode `json:"code,omitempty" doc:"The number drawn in codeFormat (a QR code when codeFormat is none)"`
-	Key        string      `json:"key,omitempty" doc:"The external key the agent, skill or MCP client that keeps the item gave it"`
-	owner      string
-	Balance    string            `json:"balance,omitempty"`
-	Unit       string            `json:"unit,omitempty"`
-	Status     string            `json:"status" enum:"active,done,later,expired,archived"`
-	Deadline   int64             `json:"deadline,omitempty"`
-	Action     string            `json:"action,omitempty"`
-	HasAction  bool              `json:"hasAction"`
-	ActionRef  string            `json:"actionRef,omitempty"`
-	Actions    []string          `json:"actions"`
-	ActionRefs map[string]string `json:"actionRefs"`
-	Failing    []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
-	Package    string            `json:"package,omitempty"`
-	SourceRef  string            `json:"sourceRef,omitempty"`
-	HasSecret  bool              `json:"hasSecret"`
-	StashSlug  string            `json:"stashSlug,omitempty"`
-	Data       WalletData        `json:"data"`
-	By         WalletActor       `json:"by"`
-	Device     string            `json:"device,omitempty"`
-	CreatedAt  int64             `json:"createdAt"`
-	UpdatedAt  int64             `json:"updatedAt"`
+	ID           string      `json:"id"`
+	Kind         Kind        `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
+	ParentID     string      `json:"parentId,omitempty"`
+	Title        string      `json:"title"`
+	Subtitle     string      `json:"subtitle,omitempty"`
+	App          string      `json:"app,omitempty"`
+	Color        string      `json:"color,omitempty"`
+	Number       string      `json:"number,omitempty" doc:"What is printed on the card: the card or coupon number"`
+	CodeValue    string      `json:"codeValue,omitempty" doc:"What the code encodes when it differs from the number, for example a time-stamped QR payload"`
+	CodeFormat   string      `json:"codeFormat" enum:"none,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar"`
+	Code         *WalletCode `json:"code,omitempty" doc:"codeValue, or else the number, drawn in codeFormat (a QR code when codeFormat is none)"`
+	Key          string      `json:"key,omitempty" doc:"The external key the agent, skill or MCP client that keeps the item gave it"`
+	owner        string
+	Balance      string            `json:"balance,omitempty"`
+	Unit         string            `json:"unit,omitempty"`
+	BalanceValue string            `json:"balanceValue,omitempty" doc:"The balance's money value, for example €3.35"`
+	Status       string            `json:"status" enum:"active,done,later,expired,archived"`
+	Deadline     int64             `json:"deadline,omitempty"`
+	Action       string            `json:"action,omitempty"`
+	HasAction    bool              `json:"hasAction"`
+	ActionRef    string            `json:"actionRef,omitempty"`
+	Actions      []string          `json:"actions"`
+	ActionRefs   map[string]string `json:"actionRefs"`
+	Failing      []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
+	Package      string            `json:"package,omitempty"`
+	SourceRef    string            `json:"sourceRef,omitempty"`
+	HasSecret    bool              `json:"hasSecret"`
+	StashSlug    string            `json:"stashSlug,omitempty"`
+	Data         WalletData        `json:"data"`
+	By           WalletActor       `json:"by"`
+	Device       string            `json:"device,omitempty"`
+	CreatedAt    int64             `json:"createdAt"`
+	UpdatedAt    int64             `json:"updatedAt"`
 }
 
 type WalletTx struct {
@@ -182,23 +188,25 @@ type WalletTx struct {
 }
 
 type WalletInput struct {
-	Kind       Kind       `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
-	ParentID   string     `json:"parentId,omitempty" maxLength:"40"`
-	Title      string     `json:"title" maxLength:"200"`
-	Subtitle   string     `json:"subtitle,omitempty" maxLength:"300"`
-	App        string     `json:"app,omitempty" maxLength:"120"`
-	Color      string     `json:"color,omitempty" maxLength:"20"`
-	Number     string     `json:"number,omitempty" maxLength:"128"`
-	CodeFormat string     `json:"codeFormat,omitempty" enum:"none,barcode,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
-	Balance    string     `json:"balance,omitempty" maxLength:"40"`
-	Unit       string     `json:"unit,omitempty" maxLength:"20"`
-	Status     string     `json:"status,omitempty" enum:"active,done,later,expired,archived,"`
-	Deadline   int64      `json:"deadline,omitempty" minimum:"0"`
-	Action     string     `json:"action,omitempty" maxLength:"60"`
-	ActionRef  *string    `json:"actionRef,omitempty" maxLength:"200"`
-	StashSlug  string     `json:"stashSlug,omitempty" maxLength:"64"`
-	Data       WalletData `json:"data"`
-	Device     string     `json:"device,omitempty" maxLength:"120"`
+	Kind         Kind       `json:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer"`
+	ParentID     string     `json:"parentId,omitempty" maxLength:"40"`
+	Title        string     `json:"title" maxLength:"200"`
+	Subtitle     string     `json:"subtitle,omitempty" maxLength:"300"`
+	App          string     `json:"app,omitempty" maxLength:"120"`
+	Color        string     `json:"color,omitempty" maxLength:"20"`
+	Number       string     `json:"number,omitempty" maxLength:"128" doc:"What is printed on the card: the card or coupon number"`
+	CodeValue    string     `json:"codeValue,omitempty" maxLength:"1024" doc:"What the code encodes when it differs from the number; never printed"`
+	CodeFormat   string     `json:"codeFormat,omitempty" enum:"none,barcode,qr,aztec,pdf417,datamatrix,code128,code39,code93,ean13,ean8,upca,upce,itf,codabar," doc:"barcode is code128"`
+	Balance      string     `json:"balance,omitempty" maxLength:"40"`
+	Unit         string     `json:"unit,omitempty" maxLength:"20"`
+	BalanceValue string     `json:"balanceValue,omitempty" maxLength:"40" doc:"The balance's money value, for example €3.35"`
+	Status       string     `json:"status,omitempty" enum:"active,done,later,expired,archived,"`
+	Deadline     int64      `json:"deadline,omitempty" minimum:"0"`
+	Action       string     `json:"action,omitempty" maxLength:"60"`
+	ActionRef    *string    `json:"actionRef,omitempty" maxLength:"200"`
+	StashSlug    string     `json:"stashSlug,omitempty" maxLength:"64"`
+	Data         WalletData `json:"data"`
+	Device       string     `json:"device,omitempty" maxLength:"120"`
 
 	Actions   map[string]string `json:"actions,omitempty" maxProperties:"11"`
 	Package   *string           `json:"package,omitempty" maxLength:"200"`
@@ -231,7 +239,20 @@ type Service struct {
 	started  map[string]int64
 	health   func(ctx context.Context, refs []string) map[string]bool
 	assets   AssetChecker
+
+	boot    string
+	changes atomic.Int64
 }
+
+type WalletChanges struct {
+	Stamp string `json:"stamp" doc:"Changes whenever an item, an offer or a transaction is written"`
+}
+
+func (s *Service) Changes() WalletChanges {
+	return WalletChanges{Stamp: s.boot + "-" + strconv.FormatInt(s.changes.Load(), 10)}
+}
+
+func (s *Service) touch() { s.changes.Add(1) }
 
 func (s *Service) SetHealth(h func(ctx context.Context, refs []string) map[string]bool) {
 	s.mu.Lock()
@@ -266,7 +287,7 @@ func (s *Service) markFailing(ctx context.Context, items []WalletItem) {
 }
 
 func New(st *store.Store, now func() time.Time) *Service {
-	return &Service{st: st, now: now, started: map[string]int64{}}
+	return &Service{st: st, now: now, started: map[string]int64{}, boot: ids.New("")}
 }
 
 func (s *Service) SetRunner(r ActionRunner) {
@@ -372,7 +393,7 @@ func jsonOf(v any) string {
 
 type clean struct {
 	title, subtitle, app, color, number, format, balance, unit, status, action, ref, slug, device string
-	actions, pkg, source                                                                          string
+	actions, pkg, source, codeValue, balanceValue                                                 string
 	data                                                                                          WalletData
 }
 
@@ -432,10 +453,16 @@ func normalize(in WalletInput) (clean, error) {
 		color: textcap.Line(in.Color, 20), number: textcap.Line(in.Number, maxNumber), format: in.CodeFormat,
 		balance: textcap.Line(in.Balance, 40), unit: textcap.Line(in.Unit, 20), status: in.Status,
 		action: textcap.Line(in.Action, 60), ref: deref(in.ActionRef), slug: textcap.Line(in.StashSlug, 64),
-		device: textcap.Line(in.Device, 120),
+		device: textcap.Line(in.Device, 120), balanceValue: textcap.Line(in.BalanceValue, 40),
 	}
 	if c.title == "" {
 		return clean{}, invalid("title is empty")
+	}
+	if strings.TrimSpace(in.CodeValue) != "" {
+		if !textcap.Valid(in.CodeValue, maxCode) {
+			return clean{}, invalid("codeValue is longer than 1024 characters or not UTF-8 text")
+		}
+		c.codeValue = in.CodeValue
 	}
 	if !slices.Contains(Kinds, in.Kind) {
 		return clean{}, invalid("unknown kind")
@@ -463,8 +490,8 @@ func normalize(in WalletInput) (clean, error) {
 	if c.format, err = codeFormat(c.format); err != nil {
 		return clean{}, err
 	}
-	if c.format != "none" && c.number != "" {
-		if _, err := barcode.Encode(barcode.Format(c.format), c.number, barcode.Options{}); err != nil {
+	if payload := encoded(c.codeValue, c.number); c.format != "none" && payload != "" {
+		if _, err := barcode.Encode(barcode.Format(c.format), payload, barcode.Options{}); err != nil {
 			return clean{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
@@ -521,7 +548,7 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 			Number: c.number, CodeFormat: c.format, Balance: c.balance, Unit: c.unit, Status: c.status, Deadline: in.Deadline,
 			Action: c.action, ActionRef: c.ref, StashSlug: c.slug, Data: jsonOf(c.data), ByKind: by.Kind, ByName: textcap.Line(by.Name, 120),
 			Device: c.device, CreatedAt: now, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source,
-			ExtOwner: owner, ExtKey: key,
+			ExtOwner: owner, ExtKey: key, CodeValue: c.codeValue, BalanceValue: c.balanceValue,
 		}); err != nil {
 			return err
 		}
@@ -535,6 +562,7 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 		s.unseal(ctx, sid)
 		return WalletItem{}, err
 	}
+	s.touch()
 	return s.Get(ctx, id)
 }
 
@@ -570,7 +598,7 @@ func toItem(r db.WalletItem) WalletItem {
 		Action: r.Action, HasAction: r.ActionRef != "", StashSlug: r.StashSlug, By: WalletActor{Kind: r.ByKind, Name: r.ByName},
 		Device: r.Device, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
-		Key: r.ExtKey, owner: r.ExtOwner,
+		Key: r.ExtKey, owner: r.ExtOwner, CodeValue: r.CodeValue, BalanceValue: r.BalanceValue,
 	}
 	if it.CodeFormat == legacyBarcode {
 		it.CodeFormat = string(barcode.Code128)
@@ -588,13 +616,21 @@ func (it WalletItem) SeenBy(owner string) WalletItem {
 }
 
 func WithCode(it WalletItem) WalletItem {
-	it.Code = drawCode(it.CodeFormat, it.Number)
+	payload := encoded(it.CodeValue, it.Number)
+	it.Code = drawCode(it.CodeFormat, payload)
 	if it.Code != nil && len(it.Code.Bars) > 0 && (it.Kind == KindTicket || it.Kind == KindOrder) {
-		if q := drawCode(string(barcode.QR), it.Number); q != nil {
+		if q := drawCode(string(barcode.QR), payload); q != nil {
 			it.Code.QR = q.Modules
 		}
 	}
 	return it
+}
+
+func encoded(codeValue, number string) string {
+	if codeValue != "" {
+		return codeValue
+	}
+	return number
 }
 
 func withCodes(items []WalletItem) {
@@ -744,6 +780,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 			Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color, Number: c.number, CodeFormat: c.format, Balance: c.balance,
 			Unit: c.unit, Status: c.status, Deadline: in.Deadline, Action: c.action, ActionRef: c.ref, StashSlug: c.slug,
 			Data: jsonOf(c.data), Device: c.device, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source, ID: id,
+			CodeValue: c.codeValue, BalanceValue: c.balanceValue,
 		}); err != nil {
 			return err
 		}
@@ -762,6 +799,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 	if sid != r.SecretID {
 		s.unseal(ctx, r.SecretID)
 	}
+	s.touch()
 	return s.Get(ctx, id)
 }
 
@@ -776,6 +814,7 @@ func (s *Service) SetStatus(ctx context.Context, id, status string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
+	s.touch()
 	return nil
 }
 
@@ -804,6 +843,7 @@ func (s *Service) Delete(ctx context.Context, id string, by WalletActor) error {
 	if err != nil {
 		return err
 	}
+	s.touch()
 	for _, sid := range sealed {
 		s.unseal(ctx, sid)
 	}
@@ -895,6 +935,7 @@ func (s *Service) AddTx(ctx context.Context, id string, tx WalletTx) error {
 	if at <= 0 {
 		at = s.now().Unix()
 	}
+	defer s.touch()
 	return s.st.Tx(ctx, func(q *db.Queries) error {
 		if err := q.WalletAddTx(ctx, db.WalletAddTxParams{ItemID: id, At: at, Kind: textcap.Line(tx.Kind, 40), What: what, Amount: textcap.Line(tx.Amount, 40)}); err != nil {
 			return err
@@ -999,6 +1040,7 @@ func (s *Service) keepTrial(ctx context.Context, r db.WalletItem) error {
 	}
 	it.Data.TrialKept = true
 	_, err := s.st.Q.WalletSetLocal(ctx, db.WalletSetLocalParams{Data: jsonOf(it.Data), Action: "", UpdatedAt: s.now().Unix(), ID: r.ID})
+	s.touch()
 	return err
 }
 

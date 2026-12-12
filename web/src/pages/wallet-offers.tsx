@@ -6,6 +6,7 @@ import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
+import { useWalletChanges } from "./wallet-changes"
 import { canOpen, listAll, offersByCard } from "./wallet-model"
 import { fullOffer } from "./wallet-views"
 
@@ -25,6 +26,10 @@ export function AllOffers({ onChanged }: { onChanged: () => void }) {
   const offers = useQuery("wallet-list:offer:all", () =>
     listAll((cursor) => walletList({ kind: "offer", live: true, limit: 200, cursor })),
   )
+  useWalletChanges(() => {
+    cards.reload()
+    offers.reload()
+  })
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string>()

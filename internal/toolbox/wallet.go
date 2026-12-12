@@ -6,10 +6,11 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/wallet"
 )
 
-func WalletActor(c Caller) wallet.WalletActor {
+func WalletActor(ctx context.Context, c Caller) wallet.WalletActor {
 	switch c.Kind {
 	case "owner":
 		return wallet.WalletActor{Kind: "you"}
@@ -17,6 +18,9 @@ func WalletActor(c Caller) wallet.WalletActor {
 		return wallet.WalletActor{Kind: "mcp", Name: c.ID}
 	case "skill":
 		return wallet.WalletActor{Kind: "skill", Name: c.ID}
+	}
+	if r, ok := chatref.From(ctx); ok && r.External && r.Agent != "" {
+		return wallet.WalletActor{Kind: "agent", Name: r.Agent}
 	}
 	return wallet.WalletActor{Kind: "agent", Name: c.Label}
 }
@@ -95,25 +99,27 @@ func walletDataProp() prop {
 
 func walletItemProps() map[string]prop {
 	return map[string]prop{
-		"kind":       {"type": "string", "description": "card (loyalty card), offer (a card's promotion), promo (promo code), order, ticket, subscription, receipt, giftcard or pass", "enum": walletKinds()},
-		"title":      str("Title", 200),
-		"subtitle":   str("Subtitle; for an offer the short text under its title", 300),
-		"app":        str("App or store name", 120),
-		"color":      str("Colour name", 20),
-		"number":     str("Card, coupon or ticket number; drawn as codeFormat", 128),
-		"codeFormat": {"type": "string", "description": "How the number is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen. barcode is code128", "enum": append(codeFormats(), "barcode")},
-		"balance":    str("Balance", 40),
-		"unit":       str("Unit of the balance", 20),
-		"status":     enum("Status; leave it out on refreshes so the owner's choice stays", "active", "done", "later", "expired", "archived"),
-		"deadline":   integer("Unix seconds: an offer's or promo's end, a ticket's start, an order's arrival", 0, 1<<40),
-		"action":     str("What the owner should do before the deadline", 60),
-		"actionRef":  str("Skill function slug#fn the primary action runs", 200),
-		"actions":    freeObject("Action names (activate, cancel, cancelTrial, checkout, extend, redeem, refresh, return, stop, topUp, track) to skill functions slug#fn; refresh on a card is what Find new offers runs"),
-		"package":    str("Android package of the app", 200),
-		"device":     str("Device id the item was read on", 120),
-		"sourceRef":  str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
-		"secret":     str("A PIN or entry code, sealed in Stash; an item that already has one keeps it", 256),
-		"data":       walletDataProp(),
+		"kind":         {"type": "string", "description": "card (loyalty card), offer (a card's promotion), promo (promo code), order, ticket, subscription, receipt, giftcard or pass", "enum": walletKinds()},
+		"title":        str("Title", 200),
+		"subtitle":     str("Subtitle; for an offer the short text under its title", 300),
+		"app":          str("App or store name", 120),
+		"color":        str("Colour name", 20),
+		"number":       str("The card, coupon or ticket number printed under the code, as the app shows it; drawn as codeFormat when codeValue is empty", 128),
+		"codeValue":    str("What the QR code or barcode encodes when it is not the printed number, for example a time-stamped QR payload from image_codes; never printed. Send an empty value to draw the number again", 1024),
+		"codeFormat":   {"type": "string", "description": "How codeValue, or else the number, is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen. barcode is code128", "enum": append(codeFormats(), "barcode")},
+		"balance":      str("Balance", 40),
+		"unit":         str("Unit of the balance", 20),
+		"balanceValue": str("The balance's money value when the app shows one, for example €3.35", 40),
+		"status":       enum("Status; leave it out on refreshes so the owner's choice stays", "active", "done", "later", "expired", "archived"),
+		"deadline":     integer("Unix seconds: an offer's or promo's end, a ticket's start, an order's arrival", 0, 1<<40),
+		"action":       str("What the owner should do before the deadline", 60),
+		"actionRef":    str("Skill function slug#fn the primary action runs", 200),
+		"actions":      freeObject("Action names (activate, cancel, cancelTrial, checkout, extend, redeem, refresh, return, stop, topUp, track) to skill functions slug#fn; refresh on a card is what Find new offers runs"),
+		"package":      str("Android package of the app", 200),
+		"device":       str("Device id the item was read on", 120),
+		"sourceRef":    str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
+		"secret":       str("A PIN or entry code, sealed in Stash; an item that already has one keeps it", 256),
+		"data":         walletDataProp(),
 	}
 }
 
@@ -167,7 +173,7 @@ func walletTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				u, err := d.Wallet.Upsert(ctx, c.widgetOwner(), in, WalletActor(c))
+				u, err := d.Wallet.Upsert(ctx, c.widgetOwner(), in, WalletActor(ctx, c))
 				if err != nil {
 					return Result{}, err
 				}
@@ -190,7 +196,7 @@ func walletTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				res, err := d.Wallet.SetOffers(ctx, c.widgetOwner(), in.Card, in.Offers, WalletActor(c))
+				res, err := d.Wallet.SetOffers(ctx, c.widgetOwner(), in.Card, in.Offers, WalletActor(ctx, c))
 				if err != nil {
 					return Result{}, err
 				}
@@ -211,7 +217,7 @@ func walletTools(d Deps) []Tool {
 				if strings.TrimSpace(in.Item) == "" {
 					return Result{}, ErrArgs
 				}
-				return Result{Text: `{"ok":true}`}, d.Wallet.Remove(ctx, c.widgetOwner(), in.Item, WalletActor(c))
+				return Result{Text: `{"ok":true}`}, d.Wallet.Remove(ctx, c.widgetOwner(), in.Item, WalletActor(ctx, c))
 			},
 		},
 	}

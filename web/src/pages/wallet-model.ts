@@ -161,6 +161,16 @@ export async function listAll(list: (cursor?: string) => Promise<Page>, cursor?:
   return { items: [...page.items, ...rest.items] }
 }
 
+export const PRINTED_MAX = 40
+
+export function printedNumber(it: Pick<WalletItem, "number">): string | undefined {
+  return it.number && it.number.length <= PRINTED_MAX ? it.number : undefined
+}
+
+export function hasCode(it: Pick<WalletItem, "number" | "codeValue">): boolean {
+  return Boolean(it.codeValue || it.number)
+}
+
 export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
   return it.codeFormat === "none" ? {} : drawn(it.code)
 }
@@ -181,7 +191,7 @@ export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
     note: d.note ? d.note.split("\n")[0] : undefined,
     tier: d.tier || undefined,
     color: colorOf(it.color),
-    number: it.number || undefined,
+    number: printedNumber(it),
     stamps,
   }
 }
@@ -189,7 +199,7 @@ export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
 export function offerKind(it: WalletItem): OfferKind {
   if (it.data.offerKind) return it.data.offerKind
   if (has(it, "activate")) return "activate"
-  if (it.number) return isLinear(it.codeFormat) ? "coupon" : "code"
+  if (hasCode(it)) return isLinear(it.codeFormat) ? "coupon" : "code"
   return "info"
 }
 
@@ -217,7 +227,7 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     sourceDetail: it.by.name || undefined,
     details: d.details || d.note || undefined,
     terms: d.terms,
-    code: it.number || undefined,
+    code: printedNumber(it),
     image: mediaSrc(d.image),
   }
 }
@@ -440,7 +450,11 @@ export function rowDescription(it: WalletItem): string {
     case "promo":
       return it.subtitle || it.title
   }
-  return [it.app, it.balance && `${it.balance} ${it.unit ?? ""}`.trim()].filter(Boolean).join(" · ") || ""
+  return (
+    [it.app, it.balance && `${it.balance} ${it.unit ?? ""}`.trim(), it.balance && it.balanceValue]
+      .filter(Boolean)
+      .join(" · ") || ""
+  )
 }
 
 export function parcelSource(messageId: string): string | undefined {

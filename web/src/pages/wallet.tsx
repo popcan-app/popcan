@@ -83,6 +83,7 @@ import {
   toLoyaltyCard,
   type Kind,
 } from "./wallet-model"
+import { useWalletChanges } from "./wallet-changes"
 import { AllOffers } from "./wallet-offers"
 import {
   CardMain,
@@ -252,6 +253,11 @@ function Detail({
       for (const h of live) clearTimeout(h)
     }
   }, [])
+  useWalletChanges(() => {
+    item.reload()
+    tx.reload()
+    offers.reload()
+  })
   const changed = () => {
     item.reload()
     offers.reload()
@@ -523,6 +529,7 @@ export default function WalletPage() {
     list.reload()
     subs.reload()
   }
+  useWalletChanges(reload)
   const counts = summary.data?.counts ?? {}
   const monthly = monthlyTotal(subs.data?.items ?? [])
   const cards = useMemo(

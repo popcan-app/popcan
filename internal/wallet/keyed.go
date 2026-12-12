@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
@@ -51,7 +52,7 @@ func (k Keyed) merged(r db.WalletItem) (WalletInput, error) {
 	old := toItem(r)
 	stored, err := json.Marshal(WalletInput{
 		Title: old.Title, Subtitle: old.Subtitle, App: old.App, Color: old.Color, Number: old.Number, CodeFormat: old.CodeFormat,
-		Balance: old.Balance, Unit: old.Unit, Deadline: old.Deadline, Action: old.Action, StashSlug: old.StashSlug, Data: old.Data, Device: old.Device,
+		CodeValue: old.CodeValue, BalanceValue: old.BalanceValue, Balance: old.Balance, Unit: old.Unit, Deadline: old.Deadline, Action: old.Action, StashSlug: old.StashSlug, Data: old.Data, Device: old.Device,
 	})
 	if err != nil {
 		return WalletInput{}, err
@@ -168,7 +169,17 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 		return Upserted{}, err
 	}
 	it, err := s.Update(ctx, r.ID, m, by)
-	return Upserted{Item: it, SecretKept: kept}, err
+	if err != nil {
+		return Upserted{}, err
+	}
+	if name := textcap.Line(by.Name, 120); by.Kind != it.By.Kind || name != it.By.Name {
+		if _, err := s.st.Q.WalletSetBy(ctx, db.WalletSetByParams{ByKind: by.Kind, ByName: name, ID: r.ID}); err != nil {
+			return Upserted{}, err
+		}
+		s.touch()
+		it.By = WalletActor{Kind: by.Kind, Name: name}
+	}
+	return Upserted{Item: it, SecretKept: kept}, nil
 }
 
 func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Keyed, by WalletActor) (OffersResult, error) {
@@ -232,7 +243,10 @@ func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Ke
 		}
 		res.Ended = append(res.Ended, r.ID)
 	}
-	_, err = s.st.Q.WalletPruneEnded(ctx, db.WalletPruneEndedParams{ParentID: c.ID, ExtOwner: owner, Before: s.now().Add(-endedKeep).Unix()})
+	pruned, err := s.st.Q.WalletPruneEnded(ctx, db.WalletPruneEndedParams{ParentID: c.ID, ExtOwner: owner, Before: s.now().Add(-endedKeep).Unix()})
+	if len(res.Ended) > 0 || pruned > 0 {
+		s.touch()
+	}
 	return res, err
 }
 

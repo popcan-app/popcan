@@ -16,6 +16,7 @@ import {
   squareModules,
   faceCode,
   filterOffers,
+  hasCode,
   isLinear,
   liveOffer,
   logoSrc,
@@ -31,6 +32,7 @@ import {
   orderSteps,
   parcelSource,
   parseMoney,
+  printedNumber,
   returnWindow,
   rowBadge,
   rowDescription,
@@ -343,5 +345,40 @@ describe("actions", () => {
     expect(withoutReveal(shown, "wal_1")).toEqual({ wal_2: "PIN-2" })
     expect(shown).toEqual({ wal_1: "PIN-1", wal_2: "PIN-2" })
     expect(withoutReveal(shown, "wal_9")).toBe(shown)
+  })
+})
+
+describe("printed number and code value", () => {
+  const payload = "IKI|9440012345678|20261212T081500Z|5f3a9c1e7b2d4a60"
+
+  test("the number is printed, the code value never", () => {
+    const it = item({ kind: "card", number: "9440012345678", codeValue: payload })
+    expect(printedNumber(it)).toBe("9440012345678")
+    expect(toLoyaltyCard(it).number).toBe("9440012345678")
+  })
+
+  test("a long payload kept in the number is not printed", () => {
+    const it = item({ kind: "card", number: payload })
+    expect(printedNumber(it)).toBeUndefined()
+    expect(toLoyaltyCard(it).number).toBeUndefined()
+    expect(hasCode(it)).toBe(true)
+  })
+
+  test("a code value alone still has a code to show", () => {
+    expect(hasCode(item({ codeValue: payload }))).toBe(true)
+    expect(hasCode(item({}))).toBe(false)
+    expect(offerKind(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }))).toBe("code")
+  })
+
+  test("an offer prints its number only when it is short", () => {
+    expect(toOffer(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }), new Set()).code).toBeUndefined()
+    expect(toOffer(item({ kind: "offer", number: "SAVE10" }), new Set()).code).toBe("SAVE10")
+    expect(toOffer(item({ kind: "offer", number: payload }), new Set()).code).toBeUndefined()
+  })
+
+  test("a card row shows the balance's money value", () => {
+    const it = item({ kind: "card", app: "IKI", balance: "335", unit: "points", balanceValue: "€3.35" })
+    expect(rowDescription(it)).toBe("IKI · 335 points · €3.35")
+    expect(rowDescription(item({ kind: "card", app: "IKI", balanceValue: "€3.35" }))).toBe("IKI")
   })
 })

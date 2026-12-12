@@ -98,6 +98,10 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			withCodes(r.Needs)
 			return &struct{ Body WalletSummary }{Body: r}, nil
 		})
+	api.Register(s, op("wallet-changes", http.MethodGet, "/api/v1/wallet/changes", "A stamp that changes whenever the Wallet is written; the panel polls it to refresh", "wallet.read"),
+		func(_ context.Context, _ *struct{}) (*struct{ Body WalletChanges }, error) {
+			return &struct{ Body WalletChanges }{Body: svc.Changes()}, nil
+		})
 	api.Register(s, op("wallet-list", http.MethodGet, "/api/v1/wallet/items", "List items of one kind, newest first", "wallet.read"),
 		func(ctx context.Context, in *struct {
 			Kind   string `query:"kind" enum:"card,order,ticket,subscription,receipt,giftcard,pass,promo,offer" required:"true"`

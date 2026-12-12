@@ -1,6 +1,7 @@
 package toolbox_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -140,18 +142,41 @@ func TestWalletToolsRefuse(t *testing.T) {
 }
 
 func TestWalletActor(t *testing.T) {
+	ext := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code", Connection: "ext_claude", External: true})
+	builtin := chatref.With(t.Context(), chatref.Ref{Chat: "chat_2", Agent: "The built-in agent", Connection: "conn_1"})
+	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent"}
 	cases := []struct {
+		ctx  context.Context
 		c    toolbox.Caller
 		want wallet.WalletActor
 	}{
-		{toolbox.Caller{Kind: "owner", ID: "owner"}, wallet.WalletActor{Kind: "you"}},
-		{toolbox.Caller{Kind: "token", ID: "tok_1"}, wallet.WalletActor{Kind: "mcp", Name: "tok_1"}},
-		{toolbox.Caller{Kind: "agent", ID: "agent", Label: "Claude"}, wallet.WalletActor{Kind: "agent", Name: "Claude"}},
-		{toolbox.Caller{Kind: "skill", ID: "shop"}, wallet.WalletActor{Kind: "skill", Name: "shop"}},
+		{t.Context(), toolbox.Caller{Kind: "owner", ID: "owner"}, wallet.WalletActor{Kind: "you"}},
+		{t.Context(), toolbox.Caller{Kind: "token", ID: "tok_1"}, wallet.WalletActor{Kind: "mcp", Name: "tok_1"}},
+		{t.Context(), agent, wallet.WalletActor{Kind: "agent", Name: "Built-in agent"}},
+		{builtin, agent, wallet.WalletActor{Kind: "agent", Name: "Built-in agent"}},
+		{ext, agent, wallet.WalletActor{Kind: "agent", Name: "Claude Code"}},
+		{ext, toolbox.Caller{Kind: "skill", ID: "shop"}, wallet.WalletActor{Kind: "skill", Name: "shop"}},
 	}
 	for _, c := range cases {
-		if got := toolbox.WalletActor(c.c); got != c.want {
+		if got := toolbox.WalletActor(c.ctx, c.c); got != c.want {
 			t.Errorf("%+v: %+v", c.c, got)
 		}
+	}
+}
+
+func TestWalletUpsertByExternalAgent(t *testing.T) {
+	box, _ := walletSetup(t)
+	a := walletAgent("wallet.read", "wallet.write")
+	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Agent: "Claude Code", Connection: "ext_claude", External: true})
+	res, err := box.Call(ctx, a, "wallet_upsert", json.RawMessage(`{"key":"iki","kind":"card","title":"IKI","number":"9440012345678","codeValue":"IKI|9440012345678|20261212","codeFormat":"qr","balance":"335","balanceValue":"€3.35"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var up wallet.Upserted
+	if err := json.Unmarshal([]byte(res.Text), &up); err != nil {
+		t.Fatal(err)
+	}
+	if up.Item.By.Name != "Claude Code" || up.Item.CodeValue != "IKI|9440012345678|20261212" || up.Item.BalanceValue != "€3.35" {
+		t.Fatalf("%+v", up.Item)
 	}
 }

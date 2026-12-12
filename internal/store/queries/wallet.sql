@@ -1,6 +1,6 @@
 -- name: WalletInsert :exec
-INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, ext_owner, ext_key)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO wallet_items (id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, action, action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, ext_owner, ext_key, code_value, balance_value)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: WalletGet :one
 SELECT * FROM wallet_items WHERE id = ?;
@@ -27,7 +27,7 @@ SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY
 SELECT COUNT(*) FROM wallet_items;
 
 -- name: WalletUpdate :exec
-UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?, ended_at = 0
+UPDATE wallet_items SET title = ?, subtitle = ?, app = ?, color = ?, number = ?, code_format = ?, balance = ?, unit = ?, status = ?, deadline = ?, action = ?, action_ref = ?, stash_slug = ?, data = ?, device = ?, updated_at = ?, actions = ?, package = ?, source_ref = ?, code_value = ?, balance_value = ?, ended_at = 0
 WHERE id = ?;
 
 -- name: WalletSetStatus :execrows
@@ -84,3 +84,6 @@ SELECT * FROM wallet_items WHERE ext_owner = ? AND ext_key = ? AND ext_key != ''
 SELECT * FROM wallet_items
 WHERE kind = 'offer' AND parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != ''
 ORDER BY created_at, id;
+
+-- name: WalletSetBy :execrows
+UPDATE wallet_items SET by_kind = ?, by_name = ? WHERE id = ?;

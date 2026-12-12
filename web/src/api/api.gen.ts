@@ -3658,6 +3658,11 @@ export type WalletActor = {
   name?: string
 }
 
+export type WalletChanges = {
+  /** Changes whenever an item, an offer or a transaction is written */
+  stamp: string
+}
+
 export type WalletCode = {
   /** Widths in modules of a linear code, bar first */
   bars?: number[]
@@ -3719,13 +3724,18 @@ export type WalletInput = {
   actions?: Record<string, string>
   app?: string
   balance?: string
+  /** The balance's money value, for example €3.35 */
+  balanceValue?: string
   /** barcode is code128 */
   codeFormat?: "none" | "barcode" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar" | ""
+  /** What the code encodes when it differs from the number; never printed */
+  codeValue?: string
   color?: string
   data: WalletData
   deadline?: number
   device?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  /** What is printed on the card: the card or coupon number */
   number?: string
   package?: string
   parentId?: string
@@ -3745,10 +3755,14 @@ export type WalletItem = {
   actions: string[]
   app?: string
   balance?: string
+  /** The balance's money value, for example €3.35 */
+  balanceValue?: string
   by: WalletActor
-  /** The number drawn in codeFormat (a QR code when codeFormat is none) */
+  /** codeValue, or else the number, drawn in codeFormat (a QR code when codeFormat is none) */
   code?: WalletCode
   codeFormat: "none" | "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar"
+  /** What the code encodes when it differs from the number, for example a time-stamped QR payload */
+  codeValue?: string
   color?: string
   createdAt: number
   data: WalletData
@@ -3762,6 +3776,7 @@ export type WalletItem = {
   /** The external key the agent, skill or MCP client that keeps the item gave it */
   key?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  /** What is printed on the card: the card or coupon number */
   number?: string
   package?: string
   parentId?: string
@@ -5856,6 +5871,11 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
 /** Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */
 export function walletAct(params: { id: string }, body: WalletActInput, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/act`, undefined, body, options)
+}
+
+/** A stamp that changes whenever the Wallet is written; the panel polls it to refresh */
+export function walletChanges(options?: RequestOptions): Promise<WalletChanges> {
+  return request<WalletChanges>("GET", `/api/v1/wallet/changes`, undefined, undefined, options)
 }
 
 /** Add an item */
