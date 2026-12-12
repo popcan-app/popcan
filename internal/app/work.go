@@ -120,7 +120,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	wctx := work.WithTurn(ctx, w)
 	return wctx, func() {
 		if cur, ok := work.From(wctx); ok {
-			a.Works.End(cur)
+			a.Works.Finish(cur)
 		}
 	}
 }
@@ -139,22 +139,26 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	if req.TaskID != "" {
 		kind = work.KindTask
 	}
-	w, release := req.Work, func() {}
-	if w == nil {
+	w, acquire := req.Work, r.works.Extend
+	release, ok := func() {}, false
+	if w != nil {
+		release, ok = r.works.Borrow(w)
+	}
+	if !ok {
 		var err error
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
 		}
-		release = func() { r.works.End(w) }
+		acquire, release = r.works.Acquire, func() { r.works.End(w) }
 	}
 	var err error
 	if req.Device != "" {
-		err = r.works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{r.need(ctx, req)}}, runLeaseWait)
+		err = acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{r.need(ctx, req)}}, runLeaseWait)
 	}
 	if err != nil {
 		release()
-		if _, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.ErrQueueWait
+		if q, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
 		}
 		return nil, "", nil, err
 	}

@@ -459,3 +459,99 @@ func TestTouchKeepsAnIdleWork(t *testing.T) {
 		t.Fatal("a work without an idle limit was swept")
 	}
 }
+
+func TestHoldingFindsTheOwnersWork(t *testing.T) {
+	s, _, _ := setup(t)
+	w := begin(t, s, KindMCP)
+	if err := s.Acquire(context.Background(), w, dev("d1", 1, "p.a"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	one, zero := 1, 0
+	for _, tc := range []struct {
+		name    string
+		owner   string
+		device  string
+		display *int
+		want    bool
+	}{
+		{"held display", "owner:o", "d1", &one, true},
+		{"any display", "owner:o", "d1", nil, true},
+		{"other display", "owner:o", "d1", &zero, false},
+		{"other device", "owner:o", "d2", nil, false},
+		{"other owner", "token:x", "d1", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, n, ok := s.Holding(tc.owner, tc.device, tc.display)
+			if ok != tc.want || ok && (got != w || n != 1) {
+				t.Fatal(ok, got, n)
+			}
+		})
+	}
+}
+
+func TestExtendKeepsTheOwnersLease(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cancel bool
+	}{
+		{"timeout", false},
+		{"cancelled", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := setup(t)
+			w := begin(t, s, KindChat)
+			if err := s.Acquire(context.Background(), w, dev("d1", 0), time.Second); err != nil {
+				t.Fatal(err)
+			}
+			other := begin(t, s, KindMCP)
+			if err := s.Acquire(context.Background(), other, dev("d1", 1, "p.x"), time.Second); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			if tc.cancel {
+				time.AfterFunc(20*time.Millisecond, cancel)
+			} else {
+				defer cancel()
+			}
+			if err := s.Extend(ctx, w, dev("d1", 0, "p.x"), 50*time.Millisecond); err == nil {
+				t.Fatal("granted an app another work holds")
+			}
+			if n, ok := s.DisplayOf(w, "d1"); !ok || n != 0 {
+				t.Fatal("the work lost its display", n, ok)
+			}
+			s.mu.Lock()
+			_, waiting := s.waits[w.ID]
+			s.mu.Unlock()
+			if waiting {
+				t.Fatal("the work is still queued for the app")
+			}
+		})
+	}
+}
+
+func TestFinishWaitsForBorrows(t *testing.T) {
+	s, _, _ := setup(t)
+	w := begin(t, s, KindChat)
+	if err := s.Acquire(context.Background(), w, dev("d1", 0), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	release, ok := s.Borrow(w)
+	if !ok {
+		t.Fatal("not borrowed")
+	}
+	s.Finish(w)
+	if w.Ended() {
+		t.Fatal("ended under a borrowed run")
+	}
+	if err := s.Use(With(context.Background(), w), "d1", 0, nil, nil, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Borrow(w); ok {
+		t.Fatal("borrowed a finished work")
+	}
+	release()
+	release()
+	if !w.Ended() {
+		t.Fatal("not ended after the last borrow")
+	}
+}

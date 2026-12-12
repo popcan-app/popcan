@@ -224,19 +224,21 @@ func skillTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_call", Scope: "skills.run", Mutates: true,
-			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel.",
+			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel. When your work holds the device's display, the run uses that lease instead of queueing behind it.",
 			Schema: obj(map[string]prop{
 				"ref":     str("slug#function from skills_list", 120),
 				"params":  anyValue("Parameters for the function"),
 				"device":  device(),
 				"display": display(),
+				"work":    str("Work id from lease_request to run inside; without it the run uses the work of yours that holds the display, else a lease of its own", 80),
 			}, "ref"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Ref     string          `json:"ref"`
 					Params  json.RawMessage `json:"params"`
 					Device  string          `json:"device"`
-					Display int             `json:"display"`
+					Display *int            `json:"display"`
+					Work    string          `json:"work"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -249,7 +251,11 @@ func skillTools(d Deps) []Tool {
 				if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
 					return Result{}, err
 				}
-				r, err := d.Runs.Submit(ctx, runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: in.Display})
+				req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device}
+				if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Device, in.Display); err != nil {
+					return Result{}, err
+				}
+				r, err := d.Runs.Submit(ctx, req)
 				if err != nil {
 					return Result{}, err
 				}
@@ -260,9 +266,10 @@ func skillTools(d Deps) []Tool {
 				return jsonText(struct {
 					Run    string          `json:"run"`
 					Status string          `json:"status"`
+					Work   string          `json:"work,omitempty"`
 					Result json.RawMessage `json:"result,omitempty"`
 					Error  string          `json:"error,omitempty"`
-				}{r.ID, r.Status, r.Result, r.Error})
+				}{r.ID, r.Status, r.Work, r.Result, r.Error})
 			},
 		},
 	}
@@ -353,6 +360,46 @@ func (d Deps) displayFor(ctx context.Context, device string, n *int) int {
 		}
 	}
 	return 0
+}
+
+// runWork is the work a skills_call run goes inside and its display: the one named by
+// id, else the chat's or run's work in ctx when it holds the display on device, else (MCP
+// clients) the caller's work that holds it, so the caller's own lease never blocks its
+// run. Without display the run takes the display that work holds.
+func (d Deps) runWork(ctx context.Context, c Caller, id, device string, display *int) (*work.Work, int, error) {
+	if d.Works == nil {
+		return nil, d.displayFor(ctx, device, display), nil
+	}
+	if id != "" {
+		w, err := d.Works.Get(id, c.key())
+		if err != nil {
+			return nil, 0, err
+		}
+		n, holds := d.Works.DisplayOf(w, device)
+		switch {
+		case !holds:
+			n = d.displayFor(ctx, device, display)
+		case display != nil && *display != n:
+			return nil, 0, fmt.Errorf("%w: work %s holds display %d of %s, not display %d", agenttools.ErrInvalid, w.ID, n, device, *display)
+		}
+		d.Works.Touch(w)
+		return w, n, nil
+	}
+	n := d.displayFor(ctx, device, display)
+	if device == "" {
+		return nil, n, nil
+	}
+	if w, ok := work.From(ctx); ok {
+		if x, ok := d.Works.DisplayOf(w, device); ok && x == n {
+			return w, n, nil
+		}
+		return nil, n, nil
+	}
+	if w, x, ok := d.Works.Holding(c.key(), device, display); ok {
+		d.Works.Touch(w)
+		return w, x, nil
+	}
+	return nil, n, nil
 }
 
 func deviceTools(d Deps) []Tool {

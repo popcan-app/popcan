@@ -193,6 +193,8 @@ type Work struct {
 	lastUsed time.Time
 	ended    bool
 	attached any
+	borrows  int
+	endLater bool
 }
 
 // Attached is the value kept with the work for its caller (what the caller was shown
@@ -718,6 +720,87 @@ func (s *Service) DisplayOf(w *Work, device string) (int, bool) {
 	}
 	l, ok := h.Lease()
 	return l.Display, ok
+}
+
+// Holding is the owner's live work that holds a display on device (display, when set),
+// and the display it holds.
+func (s *Service) Holding(owner, device string, display *int) (*Work, int, bool) {
+	s.mu.Lock()
+	ws := make([]*Work, 0, len(s.works))
+	for _, id := range sortedKeys(s.works) {
+		if w := s.works[id]; w.Owner == owner {
+			ws = append(ws, w)
+		}
+	}
+	s.mu.Unlock()
+	for _, w := range ws {
+		if n, ok := s.DisplayOf(w, device); ok && (display == nil || n == *display) {
+			return w, n, true
+		}
+	}
+	return nil, 0, false
+}
+
+// Borrow keeps w alive for a run that goes inside it: Finish on w then waits for the
+// returned release. ok is false when w already ended.
+func (s *Service) Borrow(w *Work) (release func(), ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.ended || w.endLater {
+		return nil, false
+	}
+	w.borrows++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			w.mu.Lock()
+			w.borrows--
+			end := w.borrows == 0 && w.endLater
+			w.mu.Unlock()
+			if end {
+				s.End(w)
+			}
+		})
+	}, true
+}
+
+// Finish ends w, or, while runs borrow it, once the last of them returns it.
+func (s *Service) Finish(w *Work) {
+	w.mu.Lock()
+	if w.borrows > 0 {
+		w.endLater = true
+		w.mu.Unlock()
+		return
+	}
+	w.mu.Unlock()
+	s.End(w)
+}
+
+// Extend is Acquire for a borrowed work: when need is not granted within wait or ctx
+// ends, the wait is dropped and the work queues again for what it held or waited for
+// before, so a failed extension never takes away its owner's lease.
+func (s *Service) Extend(ctx context.Context, w *Work, need Need, wait time.Duration) error {
+	s.mu.Lock()
+	p := s.waits[w.ID]
+	s.mu.Unlock()
+	w.mu.Lock()
+	before := w.holding()
+	w.mu.Unlock()
+	if p != nil {
+		before = p.need
+	}
+	err := s.Acquire(ctx, w, need, wait)
+	if err == nil || errors.Is(err, ErrEnded) {
+		return err
+	}
+	s.drop(w)
+	if before.empty() || w.Ended() {
+		return err
+	}
+	if p, jerr := s.join(w, before); jerr == nil && p != nil {
+		_ = s.await(context.WithoutCancel(ctx), w, p, 0)
+	}
+	return err
 }
 
 // Sweep ends works idle for longer than their idle limit, waiting ones too: a client

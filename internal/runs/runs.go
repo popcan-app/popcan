@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -97,6 +98,19 @@ type Caller interface {
 // counts against the script's timeout. ErrQueueWait means the wait ran out.
 type Leases interface {
 	Hold(ctx context.Context, req Request, label string) (context.Context, string, func(), error)
+}
+
+// QueueTimeout is ErrQueueWait with who holds the run's display and how to go on.
+func QueueTimeout(device string, display int, q *work.Queued) error {
+	if q == nil || q.HeldBy == nil {
+		return fmt.Errorf("%w: display %d of %s is busy; call again later", ErrQueueWait, display, device)
+	}
+	held := ""
+	if q.HeldFor != "" {
+		held = " for " + q.HeldFor
+	}
+	return fmt.Errorf("%w: display %d of %s is held by %s %q (work %s%s); when that work is yours, call skills_call inside it (from the same chat, or with work %s), or release it with lease_release and call again; otherwise call again later",
+		ErrQueueWait, display, device, q.HeldBy.Kind, textcap.Line(q.HeldBy.Name, 80), q.HeldBy.ID, held, q.HeldBy.ID)
 }
 
 type Config struct {

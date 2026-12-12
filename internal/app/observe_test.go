@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/digest"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -48,5 +49,28 @@ func TestChatWorkLastsTheWholeTurn(t *testing.T) {
 func TestAgentTrafficVisibleWithoutSettings(t *testing.T) {
 	if !(agentTraffic{Ring: traffic.NewRing(1)}).Visible(t.Context()) {
 		t.Fatal("hidden by default")
+	}
+}
+
+func TestARunBorrowedFromATurnOutlivesIt(t *testing.T) {
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent("pixel-1", []int{0})
+	a := &App{Works: work.New(work.Options{Slots: m})}
+	ctx, done := a.chatWork(context.Background(), agent.Chat{Title: "c"})
+	w, _ := work.From(ctx)
+	if err := a.Works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{{Device: "pixel-1"}}}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	rctx, id, release, err := runLeases{works: a.Works}.Hold(context.Background(), runs.Request{Device: "pixel-1", Work: w}, "run")
+	if err != nil || id != w.ID {
+		t.Fatal(id, err)
+	}
+	done()
+	if err := a.Works.Use(rctx, "pixel-1", 0, nil, nil, time.Second); err != nil {
+		t.Fatalf("the run lost its lease with the turn: %v", err)
+	}
+	release()
+	if !w.Ended() {
+		t.Fatal("the turn's work outlived its last run")
 	}
 }

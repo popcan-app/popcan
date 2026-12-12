@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -152,5 +157,130 @@ func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
 	ws.End(run)
 	if _, err := box.Call(work.With(t.Context(), run), agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`)); !errors.Is(err, work.ErrEnded) {
 		t.Fatalf("an ended run went on: %v", err)
+	}
+}
+
+type runLeases struct{ w *work.Service }
+
+func (l runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
+	wk, acquire := req.Work, l.w.Extend
+	release, ok := func() {}, false
+	if wk != nil {
+		release, ok = l.w.Borrow(wk)
+	}
+	if !ok {
+		var err error
+		if wk, err = l.w.Begin(work.KindRun, "run", label, 0); err != nil {
+			return nil, "", nil, err
+		}
+		acquire, release = l.w.Acquire, func() { l.w.End(wk) }
+	}
+	if err := acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display}}}, 50*time.Millisecond); err != nil {
+		release()
+		if q, ok := errors.AsType[*work.Queued](err); ok {
+			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
+		}
+		return nil, "", nil, err
+	}
+	return work.With(ctx, wk), wk.ID, release, nil
+}
+
+func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
+	a := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "A", Can: scopes("devices.control", "skills.run")}
+	b := toolbox.Caller{Kind: "token", ID: "tok_b", Label: "B", Can: scopes("devices.control", "skills.run")}
+	ag := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Agent", Can: scopes("devices.control", "skills.run")}
+	for _, tc := range []struct {
+		name   string
+		caller toolbox.Caller
+		chat   bool
+		on     int
+		args   string
+		status string
+		inside bool
+		err    error
+		says   []string
+	}{
+		{"mcp lease without work", a, false, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"mcp lease named as work", a, false, 0, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"chat work holding the display", ag, true, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"another display", a, false, 0, `"device":"pixel-1","display":1`, runs.StatusDone, false, nil, nil},
+		{"mcp lease on display 1 without display", a, false, 1, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
+		{"named work on display 1 without display", a, false, 1, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"named work on another display", a, false, 0, `"device":"pixel-1","display":1,"work":"$W"`, "", false, agenttools.ErrInvalid, nil},
+		{"another caller queues", b, false, 0, `"device":"pixel-1"`, runs.StatusTimedOut, false, nil, []string{"$W", "lease_release"}},
+		{"another caller's work", b, false, 0, `"device":"pixel-1","work":"$W"`, "", false, work.ErrNotFound, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			st, err := store.Open(ctx, ":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			m := slots.NewManager(nil, time.Now)
+			m.DisplaysPresent("pixel-1", []int{0, 1})
+			ws := work.New(work.Options{Slots: m})
+			sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{}, time.Now)
+			if _, err := sk.Save(ctx, "iki", scripthost.Files{"index.ts": `import { fn } from "popcan"
+export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != nil {
+				t.Fatal(err)
+			}
+			rv, err := sk.Review(ctx, "iki")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := sk.Approve(ctx, "iki", []string{"refresh"}, rv.Shown); err != nil {
+				t.Fatal(err)
+			}
+			rs := runs.New(st.Q, sk, time.Now, runs.Config{Leases: runLeases{ws}})
+			rs.Start(ctx)
+			t.Cleanup(func() { _ = rs.Close() })
+			box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Works: ws, Devices: fake.New(), Wait: 5 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var held *work.Work
+			if tc.chat {
+				if held, err = ws.Begin(work.KindChat, "agent:builtin", "Chat", 0); err != nil {
+					t.Fatal(err)
+				}
+				ctx = work.WithTurn(ctx, held)
+				if err := ws.Acquire(ctx, held, work.Need{Devices: []work.DeviceNeed{{Device: "pixel-1"}}}, time.Second); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				got, err := call(t, box, a, "lease_request", fmt.Sprintf(`{"device":"pixel-1","display":%d,"waitMs":1000}`, tc.on))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if held, err = ws.Get(got["id"].(string), "token:tok_a"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			args := strings.ReplaceAll(`{"ref":"iki#refresh",`+tc.args+`}`, "$W", held.ID)
+			res, err := box.Call(ctx, tc.caller, "skills_call", json.RawMessage(args))
+			if tc.err != nil {
+				if !errors.Is(err, tc.err) {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out struct{ Status, Work, Error string }
+			_ = json.Unmarshal([]byte(res.Text), &out)
+			if out.Status != tc.status || (out.Work == held.ID) != tc.inside || held.Ended() {
+				t.Fatalf("%s: %+v", res.Text, held.ID)
+			}
+			if n, ok := ws.DisplayOf(held, "pixel-1"); tc.inside && (!ok || n != tc.on) {
+				t.Fatalf("the run moved the caller's lease to display %d (held %v)", n, ok)
+			}
+			for _, s := range tc.says {
+				if s = strings.ReplaceAll(s, "$W", held.ID); !strings.Contains(out.Error, s) {
+					t.Fatalf("%q lacks %q", out.Error, s)
+				}
+			}
+		})
 	}
 }
