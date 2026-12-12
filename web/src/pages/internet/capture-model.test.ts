@@ -6,6 +6,7 @@ import {
   captureChoices,
   captureNote,
   capturePinned,
+  deviceCaptureNote,
   isCaptureChoice,
 } from "./capture-model"
 
@@ -25,7 +26,7 @@ describe("capture model", () => {
     expect(captureChoices(cap())[0]).toEqual(["default", "apps.extras.capture.defaultOn"])
     expect(captureChoices(cap({ default: "never", mode: "never", state: "default-off" }))[0]).toEqual([
       "default",
-      "apps.extras.capture.defaultOff",
+      "apps.extras.capture.defaultOffChoice",
     ])
   })
 
@@ -45,6 +46,14 @@ describe("capture model", () => {
     expect(captureNote(cap({ own: true, mode: "never", state: "owner-off" }))).toBe("apps.extras.capture.ownerOff")
     expect(capturePinned(cap({ pinned: ["a.example", "b.example"] }))).toBe("a.example, b.example")
     expect(capturePinned(cap({ state: "owner-off", pinned: ["a.example"] }))).toBeUndefined()
+    expect(captureNote(cap({ state: "unsupported" }))).toBe("apps.extras.capture.unsupported")
+  })
+
+  test("devices that need a restart or an image update", () => {
+    expect(deviceCaptureNote("restart")).toEqual({ key: "settings.network.capture.pending", restart: true })
+    expect(deviceCaptureNote("unsupported")).toEqual({ key: "settings.network.capture.unsupported", restart: false })
+    expect(deviceCaptureNote("on")).toBeUndefined()
+    expect(deviceCaptureNote("default-off")).toBeUndefined()
   })
 
   test("what is sent", () => {

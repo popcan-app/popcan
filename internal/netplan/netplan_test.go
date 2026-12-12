@@ -783,6 +783,33 @@ func TestCompileCaptureByDefault(t *testing.T) {
 	}
 }
 
+func TestCaptureLimits(t *testing.T) {
+	in := input()
+	in.Windows = append(in.Windows, traffic.Window{Device: "d1", Package: "com.example.video", Until: in.Now.Add(5 * time.Minute)})
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(p.Sidecar.Mitm.Windows, func(w Window) bool { return w.Package == "com.example.video" }) {
+		t.Fatal("a window of an app without a choice opened while the default is not in effect")
+	}
+	in.Capture = true
+	if p, err = Compile(in); err != nil || !slices.ContainsFunc(p.Sidecar.Mitm.Windows, func(w Window) bool { return w.Package == "com.example.video" }) {
+		t.Fatal("a window of an app without a choice under the default", err)
+	}
+	in.Windows = nil
+	for i := range MaxAppExits {
+		in.Policies = append(in.Policies, traffic.AppPolicy{Device: "d1", Package: fmt.Sprintf("com.example.n%d", i), Mode: traffic.Never})
+	}
+	if p, err = Compile(in); err != nil {
+		t.Fatal(err)
+	}
+	m := p.Sidecar.Mitm
+	if m.Default != "" || len(m.Never) != 0 || choice(p, "com.example.video").Decrypt != nil {
+		t.Fatalf("over the cap the owner's nevers must not be dropped: default %q, %d nevers", m.Default, len(m.Never))
+	}
+}
+
 func TestSidecarNeverPrintsSecrets(t *testing.T) {
 	p, err := Compile(input())
 	if err != nil {

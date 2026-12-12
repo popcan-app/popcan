@@ -159,7 +159,7 @@ func TestWindowForAnAppThatIsNotInstalled(t *testing.T) {
 		if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: p, Mode: traffic.Task, Consent: true}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.n.OpenWindow("d1", p, "lease1", 10*time.Minute); err != nil {
+		if _, err := e.n.OpenWindow(t.Context(), "d1", p, "lease1", 10*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}

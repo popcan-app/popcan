@@ -248,6 +248,21 @@ func TestDevicesTrustTheirCA(t *testing.T) {
 	if len(untar(t, now.Archive["/run/popcan"])) != 0 {
 		t.Fatal("the recreated device must keep its token volume")
 	}
+
+	if err := p2.Stop(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	ran := now.Image
+	f.retag(now.Config.Image, "sha256:moved")
+	p3 := provider(hs.URL, func(c *Config) {
+		c.CA = func(context.Context, string) []byte { return []byte(ca) }
+	})
+	if err := p3.Start(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	if moved := f.containers["popcan-dold"]; moved.Image != ran || moved.Config.Image != ran {
+		t.Fatal("a moved tag changed the image of a device recreated for its CA", moved.Image, moved.Config.Image)
+	}
 }
 
 func TestFailures(t *testing.T) {

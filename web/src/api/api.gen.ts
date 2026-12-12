@@ -413,8 +413,8 @@ export type Capture = {
   package: string
   /** Hosts the app refused our certificate for; their traffic passes through undecrypted */
   pinned: string[]
-  /** on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA */
-  state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart"
+  /** on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps */
+  state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart" | "unsupported"
 }
 
 export type CeremonyOutBody = {
@@ -941,6 +941,11 @@ export type DeviceCamera = {
   open: boolean
   source: string
   width?: number
+}
+
+export type DeviceCapture = {
+  /** on: apps without a choice of their own are decrypted; default-off: capture is off (setting network.mitm); restart: the device decrypts them after its next restart, when it trusts its current CA as a system CA (it was created before, or the CA was rotated); unsupported: the device's image cannot trust a system CA, update it */
+  state: "on" | "default-off" | "restart" | "unsupported"
 }
 
 export type DeviceDeviceState = {
@@ -5845,6 +5850,11 @@ export function trafficCaRotate(params: { id: string }, options?: RequestOptions
 /** Whether an app's traffic is captured and decrypted, and why */
 export function trafficCapture(params: { id: string; package: string }, options?: RequestOptions): Promise<Capture> {
   return request<Capture>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/capture/${encodeURIComponent(String(params.package))}`, undefined, undefined, options)
+}
+
+/** Whether the device decrypts apps without a choice of their own, or needs a restart first */
+export function trafficCaptureDevice(params: { id: string }, options?: RequestOptions): Promise<DeviceCapture> {
+  return request<DeviceCapture>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/capture`, undefined, undefined, options)
 }
 
 /** One connection with its captured bodies */

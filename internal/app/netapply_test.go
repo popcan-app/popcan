@@ -217,6 +217,9 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 			}
 			for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 				if _, on := captured(); !on && a.Network.Capture(ctx, d.ID, "lt.example.app").State == network.CaptureGlobal {
+					if a.deviceCA(ctx, d.ID) != nil {
+						t.Fatal("devices are made to trust the CA while capture is off")
+					}
 					return
 				}
 			}

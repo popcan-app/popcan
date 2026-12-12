@@ -353,6 +353,7 @@ export type MessageKey =
   | "apps.extras.agents.switchLabel"
   | "apps.extras.capture.always"
   | "apps.extras.capture.defaultOff"
+  | "apps.extras.capture.defaultOffChoice"
   | "apps.extras.capture.defaultOn"
   | "apps.extras.capture.label"
   | "apps.extras.capture.never"
@@ -363,6 +364,7 @@ export type MessageKey =
   | "apps.extras.capture.restart"
   | "apps.extras.capture.selectLabel"
   | "apps.extras.capture.task"
+  | "apps.extras.capture.unsupported"
   | "apps.extras.capture.window"
   | "apps.extras.contacts.description"
   | "apps.extras.contacts.everyone"
@@ -2412,6 +2414,10 @@ export type MessageKey =
   | "settings.network.address.title"
   | "settings.network.capture.description"
   | "settings.network.capture.label"
+  | "settings.network.capture.pending"
+  | "settings.network.capture.pendingDescription"
+  | "settings.network.capture.restartLabel"
+  | "settings.network.capture.unsupported"
   | "settings.network.certificate.description"
   | "settings.network.certificate.label"
   | "settings.network.certificate.valid"
@@ -5511,6 +5517,9 @@ export interface MessageArgs {
   "settings.appearance.unit.px": { value: string | number }
   "settings.integrations.webhooks.events": { failures: number }
   "settings.nav.emptyBody": { query: string | number }
+  "settings.network.capture.pending": { name: string | number }
+  "settings.network.capture.restartLabel": { name: string | number }
+  "settings.network.capture.unsupported": { name: string | number }
   "settings.network.certificate.valid": { count: number }
   "settings.network.egress.reach.value": { count: number }
   "settings.network.routing.description": { dns: string | number; rules: number; vpn: number }

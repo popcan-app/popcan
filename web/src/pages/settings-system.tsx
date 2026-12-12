@@ -25,6 +25,7 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { InboxSettings } from "./inbox-settings"
+import { CaptureDevices } from "./internet/capture-devices"
 import { Ddns } from "./settings-ddns"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
@@ -112,6 +113,7 @@ export function Network({ s }: { s: Settings }) {
         >
           <Toggle s={s} k="network.mitm" label={t("settings.network.capture.label")} />
         </SettingsRow>
+        {s.get("network.mitm") === "true" ? <CaptureDevices /> : null}
         <SettingsRow label={t("settings.network.routing.label")} description={t("settings.panel.network.routing")}>
           <Button size="sm" onClick={() => navigate("/internet")}>
             {t("settings.network.routing.open")}

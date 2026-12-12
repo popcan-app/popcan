@@ -106,6 +106,8 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 				}
 			case "restart":
 				fmt.Fprintf(&b, "%s: not captured yet; the device decrypts apps after its next restart. Read the screen instead.\n", pkg)
+			case "unsupported":
+				fmt.Fprintf(&b, "%s: not captured; this device's image cannot decrypt apps until the owner updates it. Read the screen instead.\n", pkg)
 			default:
 				fmt.Fprintf(&b, "%s: the owner keeps this app's traffic private. Read the screen instead; do not ask to change it.\n", pkg)
 			}

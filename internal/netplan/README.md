@@ -44,7 +44,9 @@ into:
 With `Input.Capture` every package without a policy of its own is decrypted `always`: its `net.apps.set` choice has
 `mitm` and `decrypt:"always"`, and the sidecar config carries `Mitm.Default: "always"` and `Mitm.Never`, the packages
 whose own policy is `never` or lacks consent, so the owner's choice wins in the sidecar too. Both fields are omitted
-without capture, and the CA goes out whenever something is decrypted.
+without capture, and the CA goes out whenever something is decrypted. When the `never` list would exceed
+`MaxAppExits` the device falls back to no default rather than drop an owner's choice. A task window of a package
+without a policy of its own is left out unless capture is on, since nothing would decrypt it.
 
 Guarantees:
 

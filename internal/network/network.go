@@ -17,6 +17,7 @@ import (
 var (
 	ErrPackage = errors.New("network: invalid package name")
 	ErrLease   = errors.New("network: the lease does not hold that app")
+	ErrRestart = errors.New("network: the device decrypts apps without a choice of their own only after its next restart")
 )
 
 var pkgRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
@@ -36,12 +37,17 @@ type Service struct {
 	np       *plane
 	sec      secrets.Store
 	check    ExitValidator
-	systemCA map[string]string
+	systemCA map[string]caTrust
+}
+
+type caTrust struct {
+	sha         string
+	unsupported bool
 }
 
 func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {
 	pins := traffic.NewPinning(now)
-	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), cas: map[string]*traffic.CA{}, np: newPlane(), systemCA: map[string]string{}}
+	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), cas: map[string]*traffic.CA{}, np: newPlane(), systemCA: map[string]caTrust{}}
 	s.Pol.SetDefault(traffic.Always)
 	rows, err := q.ListTrafficPolicies(ctx)
 	if err != nil {
@@ -139,9 +145,12 @@ func (s *Service) SetPolicy(ctx context.Context, ap traffic.AppPolicy) error {
 	return nil
 }
 
-func (s *Service) OpenWindow(device, pkg, lease string, ttl time.Duration) (traffic.Window, error) {
+func (s *Service) OpenWindow(ctx context.Context, device, pkg, lease string, ttl time.Duration) (traffic.Window, error) {
 	if lease != "" && (s.Holds == nil || !s.Holds(device, pkg, lease)) {
 		return traffic.Window{}, ErrLease
+	}
+	if ap := s.Pol.Get(device, pkg); ap.Default && ap.Mode == traffic.Always && !s.SystemCA(ctx, device) {
+		return traffic.Window{}, ErrRestart
 	}
 	w, err := s.Pol.Open(device, pkg, lease, ttl)
 	if err == nil {
@@ -170,7 +179,7 @@ func (s *Service) LeaseEnded(device, lease string) {
 }
 
 // SetDefault switches capture for every app without a choice of its own (setting
-// traffic.captureAll) and re-plans every device.
+// network.mitm) and re-plans every device.
 func (s *Service) SetDefault(on bool) {
 	m := traffic.Never
 	if on {
@@ -184,13 +193,15 @@ func (s *Service) SetDefault(on bool) {
 }
 
 // NoteSystemCA records the fingerprint of the device CA the device trusts as a system CA
-// (from POPCAN_CA_CERTS at boot); empty when it trusts none of ours.
-func (s *Service) NoteSystemCA(device, sha string) {
+// (from POPCAN_CA_CERTS at boot), empty when it trusts none of ours; supported is false
+// when its image cannot trust one (no feature caCerts), so a restart would not help.
+func (s *Service) NoteSystemCA(device, sha string, supported bool) {
+	now := caTrust{sha: sha, unsupported: !supported}
 	s.mu.Lock()
 	was := s.systemCA[device]
-	s.systemCA[device] = sha
+	s.systemCA[device] = now
 	s.mu.Unlock()
-	if was != sha {
+	if was != now {
 		s.changed(device)
 	}
 }
@@ -199,7 +210,7 @@ func (s *Service) NoteSystemCA(device, sha string) {
 // default capture needs: apps that ignore user CAs would fail every connection otherwise.
 func (s *Service) SystemCA(ctx context.Context, device string) bool {
 	s.mu.Lock()
-	sha := s.systemCA[device]
+	sha := s.systemCA[device].sha
 	s.mu.Unlock()
 	if sha == "" {
 		return false
@@ -213,13 +224,36 @@ func (s *Service) DefaultOn(ctx context.Context, device string) bool {
 	return s.Pol.Default() == traffic.Always && s.SystemCA(ctx, device)
 }
 
+func (s *Service) unsupported(device string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.systemCA[device].unsupported
+}
+
+// DeviceCapture is the default's state on device: CaptureOn, CaptureGlobal,
+// CaptureRestart (a restart makes the device trust its current CA, after it was created
+// before the default or the CA was rotated) or CaptureUnsupported.
+func (s *Service) DeviceCapture(ctx context.Context, device string) string {
+	switch {
+	case s.Pol.Default() != traffic.Always:
+		return CaptureGlobal
+	case s.SystemCA(ctx, device):
+		return CaptureOn
+	case s.unsupported(device):
+		return CaptureUnsupported
+	default:
+		return CaptureRestart
+	}
+}
+
 const (
-	CaptureOn      = "on"
-	CaptureWindow  = "window"
-	CaptureOwner   = "owner-off"
-	CaptureGlobal  = "default-off"
-	CaptureConsent = "no-consent"
-	CaptureRestart = "restart"
+	CaptureOn          = "on"
+	CaptureWindow      = "window"
+	CaptureOwner       = "owner-off"
+	CaptureGlobal      = "default-off"
+	CaptureConsent     = "no-consent"
+	CaptureRestart     = "restart"
+	CaptureUnsupported = "unsupported"
 )
 
 // Capture is what happens to an app's TLS on a device, for the panel and for agents.
@@ -228,7 +262,7 @@ type Capture struct {
 	Mode    traffic.Mode `json:"mode" enum:"never,task,always"`
 	Own     bool         `json:"own" doc:"The owner chose the mode for this app; otherwise the default applies"`
 	Default traffic.Mode `json:"default" enum:"never,always"`
-	State   string       `json:"state" enum:"on,window,owner-off,default-off,no-consent,restart" doc:"on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA"`
+	State   string       `json:"state" enum:"on,window,owner-off,default-off,no-consent,restart,unsupported" doc:"on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps"`
 	Pinned  []string     `json:"pinned" doc:"Hosts the app refused our certificate for; their traffic passes through undecrypted"`
 }
 
@@ -249,6 +283,9 @@ func (s *Service) Capture(ctx context.Context, device, pkg string) Capture {
 		c.State = CaptureConsent
 	case ap.Default && !s.SystemCA(ctx, device):
 		c.State = CaptureRestart
+		if s.unsupported(device) {
+			c.State = CaptureUnsupported
+		}
 	case ap.Mode == traffic.Task:
 		c.State = CaptureWindow
 	default:

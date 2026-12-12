@@ -44,6 +44,10 @@ func text(p sketch.Part) (string, bool) {
 
 func caOut(ca *traffic.CA) CA { return CA{PEM: string(ca.CertPEM()), Fingerprint: ca.Fingerprint()} }
 
+type DeviceCapture struct {
+	State string `json:"state" enum:"on,default-off,restart,unsupported" doc:"on: apps without a choice of their own are decrypted; default-off: capture is off (setting network.mitm); restart: the device decrypts them after its next restart, when it trusts its current CA as a system CA (it was created before, or the CA was rotated); unsupported: the device's image cannot trust a system CA, update it"`
+}
+
 func Register(s *api.Server, n *network.Service) {
 	tags := []string{"Traffic"}
 	op := func(id, method, path, summary, scope string) huma.Operation {
@@ -56,6 +60,10 @@ func Register(s *api.Server, n *network.Service) {
 				out = []traffic.AppPolicy{}
 			}
 			return &struct{ Body []traffic.AppPolicy }{Body: out}, nil
+		})
+	api.Register(s, op("traffic-capture-device", http.MethodGet, "/capture", "Whether the device decrypts apps without a choice of their own, or needs a restart first", "traffic.read"),
+		func(ctx context.Context, in *devicePath) (*struct{ Body DeviceCapture }, error) {
+			return &struct{ Body DeviceCapture }{Body: DeviceCapture{State: n.DeviceCapture(ctx, in.ID)}}, nil
 		})
 	api.Register(s, op("traffic-capture", http.MethodGet, "/capture/{package}", "Whether an app's traffic is captured and decrypted, and why", "traffic.read"),
 		func(ctx context.Context, in *struct {
@@ -90,7 +98,7 @@ func Register(s *api.Server, n *network.Service) {
 			return &struct{ Body []traffic.Window }{Body: out}, nil
 		})
 	api.Register(s, op("traffic-window-open", http.MethodPost, "/windows", "Decrypt an app's TLS for a while", "traffic.write"),
-		func(_ context.Context, in *struct {
+		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body struct {
 				Package string `json:"package" maxLength:"255"`
@@ -99,13 +107,13 @@ func Register(s *api.Server, n *network.Service) {
 			}
 		},
 		) (*struct{ Body traffic.Window }, error) {
-			w, err := n.OpenWindow(in.ID, in.Body.Package, in.Body.Lease, time.Duration(in.Body.Minutes)*time.Minute)
+			w, err := n.OpenWindow(ctx, in.ID, in.Body.Package, in.Body.Lease, time.Duration(in.Body.Minutes)*time.Minute)
 			switch {
 			case errors.Is(err, traffic.ErrMode):
 				return nil, huma.Error409Conflict("the app's policy does not allow decrypting")
 			case errors.Is(err, traffic.ErrConsent):
 				return nil, huma.Error409Conflict("the owner has not consented for this app")
-			case errors.Is(err, network.ErrLease):
+			case errors.Is(err, network.ErrRestart), errors.Is(err, network.ErrLease):
 				return nil, huma.Error409Conflict(err.Error())
 			case err != nil:
 				return nil, api.Err(err)

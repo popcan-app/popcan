@@ -27,7 +27,7 @@ func (a *App) wireNetwork(ctx context.Context) error {
 }
 
 func (a *App) deviceCA(ctx context.Context, device string) []byte {
-	if a.Network == nil {
+	if a.Network == nil || !a.Settings.Bool(ctx, "network.mitm") {
 		return nil
 	}
 	cert, _, err := a.Network.CAPEM(ctx, device)

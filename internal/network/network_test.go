@@ -42,16 +42,16 @@ func TestService(t *testing.T) {
 	if err := s.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.OpenWindow("d1", "com.example.shop", "L1", time.Minute); !errors.Is(err, ErrLease) {
+	if _, err := s.OpenWindow(ctx, "d1", "com.example.shop", "L1", time.Minute); !errors.Is(err, ErrLease) {
 		t.Fatal("a lease the server did not issue opened a window", err)
 	}
 	s.Holds = func(device, pkg, lease string) bool {
 		return device == "d1" && pkg == "com.example.shop" && lease == "L1"
 	}
-	if _, err := s.OpenWindow("d1", "com.example.shop", "L2", time.Minute); !errors.Is(err, ErrLease) {
+	if _, err := s.OpenWindow(ctx, "d1", "com.example.shop", "L2", time.Minute); !errors.Is(err, ErrLease) {
 		t.Fatal("a lease that does not hold the app opened a window", err)
 	}
-	w, err := s.OpenWindow("d1", "com.example.shop", "L1", time.Minute)
+	w, err := s.OpenWindow(ctx, "d1", "com.example.shop", "L1", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,28 +102,41 @@ func TestCaptureDefault(t *testing.T) {
 	}
 	var changes []string
 	s.Watch(func(d string) { changes = append(changes, d) })
-	if c := s.Capture(ctx, "d1", "lt.example.app"); c.State != CaptureRestart || c.Own || c.Mode != traffic.Always {
+	if c := s.Capture(ctx, "d1", "lt.example.app"); c.State != CaptureRestart || c.Own || c.Mode != traffic.Always || s.DeviceCapture(ctx, "d1") != CaptureRestart {
 		t.Fatalf("default before the device trusts the CA: %+v", c)
+	}
+	if _, err := s.OpenWindow(ctx, "d1", "lt.example.app", "", time.Minute); !errors.Is(err, ErrRestart) {
+		t.Fatal("a window for the default before the device trusts the CA", err)
+	}
+	s.NoteSystemCA("d1", "", false)
+	if s.Capture(ctx, "d1", "lt.example.app").State != CaptureUnsupported || s.DeviceCapture(ctx, "d1") != CaptureUnsupported {
+		t.Fatal("an image without caCerts must not promise a restart")
 	}
 	ca, err := s.CA(ctx, "d1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()))
-	if !s.DefaultOn(ctx, "d1") || s.Capture(ctx, "d1", "lt.example.app").State != CaptureOn {
+	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()), true)
+	if !s.DefaultOn(ctx, "d1") || s.Capture(ctx, "d1", "lt.example.app").State != CaptureOn || s.DeviceCapture(ctx, "d1") != CaptureOn {
 		t.Fatal("default with a system CA")
 	}
-	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()))
-	if len(changes) != 1 || changes[0] != "d1" {
+	if _, err := s.OpenWindow(ctx, "d1", "lt.example.app", "", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	s.NoteSystemCA("d1", strings.ToLower(ca.Fingerprint()), true)
+	if len(changes) != 3 || changes[2] != "d1" {
 		t.Fatalf("the same CA must not re-plan: %v", changes)
 	}
 	if _, err := s.RotateCA(ctx, "d1"); err != nil {
 		t.Fatal(err)
 	}
-	if s.DefaultOn(ctx, "d1") {
+	if s.DefaultOn(ctx, "d1") || s.DeviceCapture(ctx, "d1") != CaptureRestart {
 		t.Fatal("a rotated CA is not the one the device trusts")
 	}
 	s.SetDefault(false)
+	if s.DeviceCapture(ctx, "d1") != CaptureGlobal {
+		t.Fatal("switched off device")
+	}
 	if c := s.Capture(ctx, "d1", "lt.example.app"); c.State != CaptureGlobal || c.Default != traffic.Never {
 		t.Fatalf("switched off: %+v", c)
 	}

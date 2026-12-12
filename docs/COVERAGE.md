@@ -515,6 +515,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
+| panel: running devices that capture apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | devices-list, traffic-capture-device, devices-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
 | panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |

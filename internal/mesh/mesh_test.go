@@ -325,6 +325,23 @@ func TestHubHidesTheOwnersCredentials(t *testing.T) {
 	}
 }
 
+func TestHubProxiesTrafficCapture(t *testing.T) {
+	node := peer(5, false)
+	requests := make(chan *http.Request, 2)
+	e := newHub(t, node, answers(requests, func(*http.Request) string {
+		return httpAnswer("200 OK", "Content-Type: application/json\r\n", `{"state":"on"}`)
+	}))
+	for _, rest := range []string{"/traffic/capture", "/traffic/capture/com.example.shop"} {
+		res := e.raw(t, http.MethodGet, "/api/v1/devices/"+FormatID("dabc", node.ID)+rest, http.Header{"Cookie": {"popcan_session=" + e.Token}})
+		if res.StatusCode != http.StatusOK {
+			t.Fatal(rest, res.Status)
+		}
+		if got := <-requests; got.RequestURI != "/api/v1/devices/dabc"+rest {
+			t.Fatal(got.RequestURI)
+		}
+	}
+}
+
 func TestHubNeedsTheOwner(t *testing.T) {
 	node := peer(5, false)
 	e := newHub(t, node, nil)

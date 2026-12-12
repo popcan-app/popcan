@@ -377,11 +377,14 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 	if in.Capture {
 		m.Default = traffic.Always
 		for pkg := range off {
-			if _, on := modes[pkg]; !on && deviceapi.ValidPackage(pkg) && len(m.Never) < MaxAppExits {
+			if _, on := modes[pkg]; !on && deviceapi.ValidPackage(pkg) {
 				m.Never = append(m.Never, pkg)
 			}
 		}
 		slices.Sort(m.Never)
+		if len(m.Never) > MaxAppExits {
+			m.Default, m.Never = "", nil
+		}
 	}
 	for pkg, mode := range modes {
 		m.Apps = append(m.Apps, Decrypt{Package: pkg, Mode: mode})
@@ -390,7 +393,8 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 	until := map[string]time.Time{}
 	limit := in.Now.Add(MaxWindow)
 	for _, w := range in.Windows {
-		if w.Device == in.Device && w.Until.After(in.Now) {
+		_, own := modes[w.Package]
+		if w.Device == in.Device && w.Until.After(in.Now) && (own || m.Default != "") {
 			u := w.Until
 			if u.After(limit) {
 				u = limit

@@ -11,7 +11,7 @@ device it builds `netplan.Input` from `internal/network`, the device's cached `n
 1. refuses devices that are not connected (`ErrNotConnected`) and records `unsupported` for devices without `net`;
 2. loads `net.uids`, `net.state.available`, with feature `caCerts` the device's CAs (`ca.list`, best effort: a `boot`
    entry with the CA's SHA-256 tells `network.NoteSystemCA` that the device trusts it as a system CA, which capture by
-   default needs, DECISIONS 117) and, with feature `isolation`, the container subnets from
+   default needs, DECISIONS 117; a device without `caCerts` is noted as unable to trust one, state `unsupported`) and, with feature `isolation`, the container subnets from
    `net.isolation.state` once per connection (afterwards kept current from `net.uids` and `net.changed` events; a
    `net.uids` event that arrives while the snapshot is in flight makes the next apply load again);
 3. builds the sidecar's guard from those subnets (the devices bridge, the uplink and every management network the

@@ -1,4 +1,4 @@
-import type { Capture } from "../../api/api.gen"
+import type { Capture, DeviceCapture } from "../../api/api.gen"
 import type { MessageKey } from "../../i18n"
 
 export type CaptureChoice = "default" | "always" | "task" | "never"
@@ -9,7 +9,7 @@ export function captureChoice(c: Capture): CaptureChoice {
 
 export function captureChoices(c: Capture): readonly (readonly [CaptureChoice, MessageKey])[] {
   const out: (readonly [CaptureChoice, MessageKey])[] = [
-    ["default", c.default === "always" ? "apps.extras.capture.defaultOn" : "apps.extras.capture.defaultOff"],
+    ["default", c.default === "always" ? "apps.extras.capture.defaultOn" : "apps.extras.capture.defaultOffChoice"],
     ["always", "apps.extras.capture.always"],
   ]
   if (c.own && c.mode === "task") out.push(["task", "apps.extras.capture.task"])
@@ -28,6 +28,7 @@ const NOTES: Record<Capture["state"], MessageKey> = {
   "default-off": "apps.extras.capture.defaultOff",
   "no-consent": "apps.extras.capture.noConsent",
   restart: "apps.extras.capture.restart",
+  unsupported: "apps.extras.capture.unsupported",
 }
 
 export function captureNote(c: Capture): MessageKey {
@@ -37,6 +38,17 @@ export function captureNote(c: Capture): MessageKey {
 export function capturePinned(c: Capture): string | undefined {
   const on = c.state === "on" || c.state === "window" || c.state === "restart"
   return on && c.pinned.length > 0 ? c.pinned.join(", ") : undefined
+}
+
+export type DeviceCaptureNote = {
+  key: "settings.network.capture.pending" | "settings.network.capture.unsupported"
+  restart: boolean
+}
+
+export function deviceCaptureNote(state: DeviceCapture["state"]): DeviceCaptureNote | undefined {
+  if (state === "restart") return { key: "settings.network.capture.pending", restart: true }
+  if (state === "unsupported") return { key: "settings.network.capture.unsupported", restart: false }
+  return undefined
 }
 
 export function captureBody(next: CaptureChoice): { mode: CaptureChoice; consent?: boolean } {

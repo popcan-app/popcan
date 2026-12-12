@@ -273,7 +273,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	d.uids, d.available, d.subnets, d.extra, d.guarded = toUIDs(uids), av, iso.Subnets, iso.Extra, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
-	a.o.Network.NoteSystemCA(id, bootCA(cas, a.caSHA(ctx, id)))
+	a.o.Network.NoteSystemCA(id, bootCA(cas, a.caSHA(ctx, id)), has(features, "caCerts"))
 	return nil
 }
 

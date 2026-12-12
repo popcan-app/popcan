@@ -12,8 +12,12 @@ owner's choice and always wins: `never` is stored too, and `SetPolicy` with mode
 the row. The default only reaches a device once it trusts its CA as a system CA (`NoteSystemCA`, from `ca.list`
 entries of source `boot`, i.e. `POPCAN_CA_CERTS`; `SystemCA` compares it with the current CA, so a rotated CA waits for
 the next boot), because apps that ignore user CAs would fail every connection otherwise; `DefaultOn` combines both.
+A device without feature `caCerts` is noted as unable to trust one, since a restart would not help there.
 `Capture(device, package)` says what happens to one app now: its mode, whether it is the owner's own, the default, a
-state (`on`, `window`, `owner-off`, `default-off`, `no-consent`, `restart`) and the hosts it pinned.
+state (`on`, `window`, `owner-off`, `default-off`, `no-consent`, `restart`, `unsupported`) and the hosts it pinned;
+`DeviceCapture(device)` says the same for the default on a whole device (`on`, `default-off`, `restart`,
+`unsupported`). `OpenWindow` refuses an app without a row of its own with `ErrRestart` while the default is on but
+not yet in effect on that device, since such a window would decrypt nothing.
 
 ## Internet page state
 

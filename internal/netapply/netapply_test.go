@@ -320,7 +320,7 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow("d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	dns, _ := e.n.DNS(ctx)
@@ -356,7 +356,7 @@ func TestDecryptWindowsAndCA(t *testing.T) {
 	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow("d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.a.Apply(ctx, "d1"); err != nil {
@@ -426,6 +426,18 @@ func TestCaptureByDefaultNeedsASystemCA(t *testing.T) {
 	}
 	if m := e.sc.last().Mitm; m.Default != "" || len(m.KeyPEM) != 0 {
 		t.Fatal("the switch did not stop capture")
+	}
+}
+
+func TestCaptureOnAnImageWithoutSystemCAs(t *testing.T) {
+	features := slices.DeleteFunc(slices.Clone(allFeatures), func(f string) bool { return f == "caCerts" })
+	e := newEnv(t, features, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := context.Background()
+	if err := e.a.Apply(ctx, "d1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.n.DeviceCapture(ctx, "d1"); got != network.CaptureUnsupported {
+		t.Fatal("a device that cannot trust a system CA is promised a restart", got)
 	}
 }
 

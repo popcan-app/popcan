@@ -711,7 +711,8 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 }
 
 // trustCA recreates a stopped device whose container lacks its current CA, on the image
-// it runs, so the device boots trusting it as a system CA. Volumes are kept.
+// it runs (by digest when its tag has moved since), so the device boots trusting it as a
+// system CA. Volumes are kept.
 func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a containerInfo) (containerInfo, error) {
 	m := metaFrom(a)
 	want := c.ca(ctx, m.ID)
@@ -720,6 +721,9 @@ func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a container
 	}
 	m.CA = want
 	c.Image = a.Config.Image
+	if id, err := p.imageID(ctx, e, a.Config.Image); err != nil || id != a.ImageID {
+		c.Image = a.ImageID
+	}
 	if err := p.recreate(ctx, c, e, m, a); err != nil {
 		return a, err
 	}

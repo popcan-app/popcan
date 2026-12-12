@@ -29,6 +29,8 @@ func (r *ring) Capture(_ context.Context, _, pkg string) toolbox.AppCapture {
 		return toolbox.AppCapture{State: "owner-off"}
 	case "com.example.shop":
 		return toolbox.AppCapture{State: "on", Pinned: []string{"pay.example"}}
+	case "com.example.old":
+		return toolbox.AppCapture{State: "unsupported"}
 	}
 	return toolbox.AppCapture{State: "restart"}
 }
@@ -141,7 +143,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(t.Context(), w)
-	if err := ws.Use(ctx, "pixel-1", 0, []string{"com.example.shop", "com.example.bank", "lt.example.app"}, nil, time.Second); err != nil {
+	if err := ws.Use(ctx, "pixel-1", 0, []string{"com.example.shop", "com.example.bank", "lt.example.app", "com.example.old"}, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"7", "8"} {
@@ -155,7 +157,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet"} {
+	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; this device's image cannot"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q missing:\n%s", want, out)
 		}
