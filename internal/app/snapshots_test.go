@@ -19,6 +19,15 @@ type snapFleet struct {
 	devs  map[string]*fleet.Device
 	calls []string
 	fail  string
+	held  map[string]int
+}
+
+func (f *snapFleet) Hold(id string) func() {
+	if f.held == nil {
+		f.held = map[string]int{}
+	}
+	f.held[id]++
+	return func() { f.held[id]-- }
 }
 
 func (f *snapFleet) List(context.Context) ([]fleet.Device, error) {
@@ -40,7 +49,11 @@ func (f *snapFleet) Get(_ context.Context, id string) (fleet.Device, error) {
 }
 
 func (f *snapFleet) call(op, id string) error {
-	f.calls = append(f.calls, op+" "+id)
+	name := op
+	if op != "delete" && f.held[id] == 0 {
+		name += " unheld"
+	}
+	f.calls = append(f.calls, name+" "+id)
 	if f.fail == op {
 		return errors.New(op + " failed")
 	}

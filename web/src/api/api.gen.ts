@@ -1087,6 +1087,11 @@ export type DevicePrefs = {
   idleMinutes: number
   keyboardMode: "device" | "passthrough"
   mode: "eco" | "always-on" | "on-demand"
+  wake: DeviceWakeStatus
+  /** How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept */
+  wakeForPush: "off" | "every15" | "every30" | "every60"
+  /** Minutes a device woken for notifications stays up after it is ready */
+  wakeMinutes: number
 }
 
 export type DevicePrefsPatch = {
@@ -1096,6 +1101,8 @@ export type DevicePrefsPatch = {
   idleMinutes?: number
   keyboardMode?: "device" | "passthrough"
   mode?: "eco" | "always-on" | "on-demand"
+  wakeForPush?: "off" | "every15" | "every30" | "every60"
+  wakeMinutes?: number
 }
 
 export type DeviceProcess = {
@@ -1167,6 +1174,17 @@ export type DeviceTheme = {
 export type DeviceTree = {
   truncated: boolean
   windows: DeviceWindow[]
+}
+
+export type DeviceWakeStatus = {
+  /** A wake window is open now */
+  active: boolean
+  /** Unix time the last wake window ended */
+  lastAt?: number
+  /** Notifications that arrived in the last wake window */
+  lastNotes: number
+  /** Unix time the device starts next for notifications */
+  nextAt?: number
 }
 
 export type DeviceWindow = {
@@ -1763,6 +1781,8 @@ export type InboxItem = {
   createdAt: number
   details?: string
   device?: string
+  /** The notification's device is stopped; a reply or action starts it first */
+  deviceAsleep?: boolean
   deviceId?: string
   expiresAt?: number
   id: string
@@ -1776,6 +1796,8 @@ export type InboxItem = {
   /** Skill a change card is about */
   skill?: string
   source: "app" | "agent" | "system"
+  /** The notification is no longer on the device; its actions and reply are gone */
+  stale?: boolean
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string
   /** Scheduled task a notice is about */
@@ -4626,7 +4648,7 @@ export function devicesPrefsGet(params: { id: string }, options?: RequestOptions
   return request<DevicePrefs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, undefined, options)
 }
 
-/** Change the mode, idle timeout, keyboard, camera and notification settings of a device */
+/** Change the mode, idle timeout, wake for notifications, keyboard, camera and notification settings of a device */
 export function devicesPrefsUpdate(params: { id: string }, body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
   return request<DevicePrefs>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, body, options)
 }
@@ -4839,6 +4861,11 @@ export function inboxMute(params: { id: string }, options?: RequestOptions): Pro
 /** List muted senders */
 export function inboxMutesList(options?: RequestOptions): Promise<InboxMute[]> {
   return request<InboxMute[]>("GET", `/api/v1/inbox-mutes`, undefined, undefined, options)
+}
+
+/** Open the notification, or its app when it is gone, on its device (owner session only) */
+export function inboxOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
 }
 
 /** Mark an item as read */

@@ -20,7 +20,18 @@ import {
   type PromptAnswer,
   type ThreadMessage,
 } from "@popcan/ui"
-import { Bell, Bot, CheckCheck, KeyRound, Code, ListChecks, MessageSquare, Settings, ShieldAlert } from "lucide-react"
+import {
+  AppWindow,
+  Bell,
+  Bot,
+  CheckCheck,
+  KeyRound,
+  Code,
+  ListChecks,
+  MessageSquare,
+  Settings,
+  ShieldAlert,
+} from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import {
   inboxAction,
@@ -29,6 +40,7 @@ import {
   inboxDone,
   inboxList,
   inboxMute,
+  inboxOpen,
   inboxRead,
   inboxReadAll,
   inboxReply,
@@ -240,6 +252,9 @@ function Detail({
       </>
     )
   }
+  const device = item.device || "…"
+  const onDevice = item.kind === "notification" && !!item.deviceId
+  const live = onDevice && !item.stale
   if (item.kind === "notification" && item.reply) {
     body = (
       <>
@@ -248,17 +263,21 @@ function Detail({
           label={t("inbox.thread.label", { app: item.sender })}
           messages={threadOf(item)}
         />
-        <ReplyComposer
-          {...kitProps.replyComposer}
-          label={t("inbox.reply.label")}
-          placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-          note={t("inbox.reply.note", { device: item.device || "…" })}
-          sending={busy}
-          onSend={(text) => run(inboxReply({ id: item.id }, { text }))}
-        />
+        {item.stale ? null : (
+          <ReplyComposer
+            {...kitProps.replyComposer}
+            label={t("inbox.reply.label")}
+            placeholder={t("inbox.reply.placeholder", { app: item.sender })}
+            note={item.deviceAsleep ? t("inbox.reply.asleepNote", { device }) : t("inbox.reply.note", { device })}
+            sending={busy}
+            onSend={(text) => run(inboxReply({ id: item.id }, { text }))}
+          />
+        )}
       </>
     )
   }
+  const open = () =>
+    run(inboxOpen({ id: item.id }).then(() => navigate(`/devices/${encodeURIComponent(item.deviceId ?? "")}`)))
   const mutable = item.kind !== "approval" && item.kind !== "question"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
@@ -291,7 +310,33 @@ function Detail({
           ) : null}
         </div>
       ) : null}
-      {item.actions.length > 0 ? (
+      {item.stale && onDevice ? (
+        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {t("inbox.stale.note", { device })}
+        </p>
+      ) : null}
+      {onDevice ? (
+        <div className="flex min-w-0 flex-wrap gap-2">
+          {live
+            ? item.actions.map((a) => (
+                <Button
+                  key={a}
+                  className="max-w-full"
+                  disabled={busy}
+                  onClick={() => run(inboxAction({ id: item.id }, { action: a }).then(() => setSent(a)))}
+                >
+                  <span dir="auto" className="truncate">
+                    {a}
+                  </span>
+                </Button>
+              ))
+            : null}
+          <Button disabled={busy} onClick={open}>
+            <AppWindow aria-hidden />
+            {item.stale ? t("inbox.open.app") : t("inbox.open.notification")}
+          </Button>
+        </div>
+      ) : item.actions.length > 0 ? (
         <div className="flex min-w-0 flex-wrap gap-2">
           {item.actions.map((a) => (
             <Button
@@ -307,9 +352,14 @@ function Detail({
           ))}
         </div>
       ) : null}
+      {busy && item.deviceAsleep ? (
+        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {t("inbox.starting", { device })}
+        </p>
+      ) : null}
       {sent && !error ? (
         <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {t("inbox.action.sent", { action: sent, device: item.device || "…" })}
+          {t("inbox.action.sent", { action: sent, device })}
         </p>
       ) : null}
       {error ? (

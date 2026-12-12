@@ -61,7 +61,7 @@ func TestBridgeCollectsCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	b := &bridge{a: a, watched: map[string]bool{}, seen: map[string][32]byte{}}
+	b := &bridge{a: a, watched: map[string]bool{}}
 	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"})
 	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k2", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Lunch at 12?"})
 	l, err := a.Surfaces.Codes.List(ctx, codes.Access{Allowed: true})

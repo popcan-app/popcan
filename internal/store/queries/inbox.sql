@@ -104,7 +104,8 @@ SET title = sqlc.arg(title), body = sqlc.arg(body), actions = sqlc.arg(actions),
     reply = sqlc.arg(reply), device = sqlc.arg(device),
     created_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN sqlc.arg(now) ELSE created_at END,
     read_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE read_at END,
-    answered_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE answered_at END
+    answered_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE answered_at END,
+    stale_at = 0
 WHERE id = sqlc.arg(id);
 
 -- name: InboxPendingForChat :many
@@ -112,3 +113,39 @@ SELECT * FROM inbox_items WHERE chat = ? AND status = 'pending' AND done_at = 0 
 
 -- name: InboxSetChat :execrows
 UPDATE inbox_items SET chat = ? WHERE id = ? AND chat = '';
+
+-- name: InboxNotificationPresent :exec
+UPDATE inbox_items SET stale_at = 0
+WHERE kind = 'notification' AND device_id = ? AND ref = ? AND done_at = 0 AND stale_at != 0;
+
+-- name: InboxNotificationGone :execrows
+UPDATE inbox_items SET stale_at = sqlc.arg(now)
+WHERE kind = 'notification' AND device_id = sqlc.arg(device_id) AND ref = sqlc.arg(ref) AND done_at = 0 AND stale_at = 0;
+
+-- name: InboxOpenNotificationRefs :many
+SELECT id, ref FROM inbox_items
+WHERE kind = 'notification' AND device_id = ? AND done_at = 0 AND stale_at = 0 AND ref != ''
+ORDER BY created_at DESC, id DESC
+LIMIT ?;
+
+-- name: InboxSetStale :exec
+UPDATE inbox_items SET stale_at = ? WHERE id = ? AND stale_at = 0;
+
+-- name: InboxRecentNotifications :many
+SELECT * FROM inbox_items
+WHERE kind = 'notification'
+  AND (CAST(sqlc.arg(sender_key) AS TEXT) = '' OR sender_key = sqlc.arg(sender_key))
+  AND (CAST(sqlc.arg(device_id) AS TEXT) = '' OR device_id = sqlc.arg(device_id))
+  AND created_at >= sqlc.arg(since)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: NotificationSeen :one
+SELECT hash, seen_at FROM notification_seen WHERE device_id = ? AND key = ?;
+
+-- name: NotificationSeenPut :exec
+INSERT INTO notification_seen (device_id, key, hash, seen_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (device_id, key) DO UPDATE SET hash = excluded.hash, seen_at = excluded.seen_at;
+
+-- name: NotificationSeenPrune :execrows
+DELETE FROM notification_seen WHERE seen_at < ?;

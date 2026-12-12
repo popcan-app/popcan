@@ -4244,6 +4244,24 @@
               "on-demand"
             ],
             "type": "string"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/DeviceWakeStatus"
+          },
+          "wakeForPush": {
+            "description": "How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept",
+            "enum": [
+              "off",
+              "every15",
+              "every30",
+              "every60"
+            ],
+            "type": "string"
+          },
+          "wakeMinutes": {
+            "description": "Minutes a device woken for notifications stays up after it is ready",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -4252,7 +4270,10 @@
           "keyboardMode",
           "camera",
           "cameraMode",
-          "forwardNotifications"
+          "forwardNotifications",
+          "wakeForPush",
+          "wakeMinutes",
+          "wake"
         ],
         "type": "object"
       },
@@ -4299,6 +4320,21 @@
               "on-demand"
             ],
             "type": "string"
+          },
+          "wakeForPush": {
+            "enum": [
+              "off",
+              "every15",
+              "every30",
+              "every60"
+            ],
+            "type": "string"
+          },
+          "wakeMinutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -4570,6 +4606,35 @@
         "required": [
           "windows",
           "truncated"
+        ],
+        "type": "object"
+      },
+      "DeviceWakeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "A wake window is open now",
+            "type": "boolean"
+          },
+          "lastAt": {
+            "description": "Unix time the last wake window ended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastNotes": {
+            "description": "Notifications that arrived in the last wake window",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextAt": {
+            "description": "Unix time the device starts next for notifications",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "lastNotes"
         ],
         "type": "object"
       },
@@ -6921,6 +6986,10 @@
           "device": {
             "type": "string"
           },
+          "deviceAsleep": {
+            "description": "The notification's device is stopped; a reply or action starts it first",
+            "type": "boolean"
+          },
           "deviceId": {
             "type": "string"
           },
@@ -6973,6 +7042,10 @@
               "system"
             ],
             "type": "string"
+          },
+          "stale": {
+            "description": "The notification is no longer on the device; its actions and reply are gone",
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -24536,7 +24609,7 @@
             ]
           }
         ],
-        "summary": "Change the mode, idle timeout, keyboard, camera and notification settings of a device",
+        "summary": "Change the mode, idle timeout, wake for notifications, keyboard, camera and notification settings of a device",
         "tags": [
           "Devices"
         ]
@@ -27009,6 +27082,51 @@
           }
         ],
         "summary": "Mute the sender of an item",
+        "tags": [
+          "Inbox"
+        ]
+      }
+    },
+    "/api/v1/inbox/{id}/open": {
+      "post": {
+        "operationId": "inbox-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "inbox.write"
+            ]
+          }
+        ],
+        "summary": "Open the notification, or its app when it is gone, on its device (owner session only)",
         "tags": [
           "Inbox"
         ]

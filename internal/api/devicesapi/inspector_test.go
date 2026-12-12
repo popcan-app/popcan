@@ -77,7 +77,7 @@ func TestPrefs(t *testing.T) {
 	base := "/api/v1/devices/" + id + "/prefs"
 	var p Prefs
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	if p.Mode != fleet.ModeAlwaysOn || p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" {
+	if p.Mode != fleet.ModeAlwaysOn || p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" || p.WakeForPush != fleet.WakeEvery30 || p.WakeMinutes != 3 || p.Wake.Active {
 		t.Fatalf("defaults %+v", p)
 	}
 	for _, tc := range []struct {
@@ -89,6 +89,9 @@ func TestPrefs(t *testing.T) {
 		{"keyboard passthrough", `{"keyboardMode":"passthrough"}`, http.StatusOK},
 		{"notifications off", `{"forwardNotifications":false}`, http.StatusOK},
 		{"camera", `{"camera":"front","cameraMode":"none"}`, http.StatusOK},
+		{"wake every hour for five minutes", `{"wakeForPush":"every60","wakeMinutes":5}`, http.StatusOK},
+		{"unknown wake interval", `{"wakeForPush":"every5"}`, http.StatusUnprocessableEntity},
+		{"wake window too long", `{"wakeMinutes":45}`, http.StatusUnprocessableEntity},
 		{"unknown mode", `{"mode":"turbo"}`, http.StatusUnprocessableEntity},
 		{"idle too long", `{"idleMinutes":100000}`, http.StatusUnprocessableEntity},
 		{"negative idle", `{"idleMinutes":-5}`, http.StatusUnprocessableEntity},
@@ -100,7 +103,7 @@ func TestPrefs(t *testing.T) {
 		})
 	}
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	want := Prefs{Mode: fleet.ModeOnDemand, IdleMinutes: 15, KeyboardMode: "passthrough", Camera: "front", CameraMode: "none"}
+	want := Prefs{Mode: fleet.ModeOnDemand, IdleMinutes: 15, KeyboardMode: "passthrough", Camera: "front", CameraMode: "none", WakeForPush: fleet.WakeEvery60, WakeMinutes: 5}
 	if p != want {
 		t.Fatalf("stored %+v", p)
 	}

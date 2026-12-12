@@ -24,6 +24,8 @@ type Prefs struct {
 	KeyboardMode string `json:"keyboardMode" enum:"device,passthrough"`
 	Camera       string `json:"camera" enum:"back,front,both"`
 	CameraMode   string `json:"cameraMode" enum:"test-card,none,file,live"`
+	WakeForPush  Wake   `json:"wakeForPush" enum:"off,every15,every30,every60" doc:"How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept"`
+	WakeMinutes  int    `json:"wakeMinutes" minimum:"1" maximum:"30" doc:"Minutes a device woken for notifications stays up after it is ready"`
 }
 
 type PrefsPatch struct {
@@ -32,10 +34,12 @@ type PrefsPatch struct {
 	KeyboardMode *string
 	Camera       *string
 	CameraMode   *string
+	WakeForPush  *Wake
+	WakeMinutes  *int
 }
 
 func DefaultPrefs() Prefs {
-	return Prefs{Mode: ModeAlwaysOn, IdleMinutes: 30, KeyboardMode: "device", Camera: "back", CameraMode: "test-card"}
+	return Prefs{Mode: ModeAlwaysOn, IdleMinutes: 30, KeyboardMode: "device", Camera: "back", CameraMode: "test-card", WakeForPush: WakeEvery30, WakeMinutes: 3}
 }
 
 func (p Prefs) Valid() bool {
@@ -52,6 +56,9 @@ func (p Prefs) Valid() bool {
 	switch p.CameraMode {
 	case "test-card", "none", "file", "live":
 	default:
+		return false
+	}
+	if _, ok := wakeEvery[p.WakeForPush]; !ok || p.WakeMinutes < 1 || p.WakeMinutes > 30 {
 		return false
 	}
 	return p.IdleMinutes >= 0 && p.IdleMinutes <= 1440 && (p.KeyboardMode == "device" || p.KeyboardMode == "passthrough")
@@ -73,11 +80,17 @@ func (p Prefs) apply(x PrefsPatch) Prefs {
 	if x.CameraMode != nil {
 		p.CameraMode = *x.CameraMode
 	}
+	if x.WakeForPush != nil {
+		p.WakeForPush = *x.WakeForPush
+	}
+	if x.WakeMinutes != nil {
+		p.WakeMinutes = *x.WakeMinutes
+	}
 	return p
 }
 
 func prefsOf(r db.DevicePref) Prefs {
-	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode}
+	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode, WakeForPush: Wake(r.WakeForPush), WakeMinutes: int(r.WakeMinutes)}
 }
 
 func (m *Manager) Prefs(ctx context.Context, id string) (Prefs, error) {
@@ -105,7 +118,7 @@ func (m *Manager) SetPrefs(ctx context.Context, id string, x PrefsPatch) (Prefs,
 	}
 	err = m.q.UpsertDevicePrefs(ctx, db.UpsertDevicePrefsParams{
 		DeviceID: id, Mode: string(p.Mode), IdleMinutes: int64(p.IdleMinutes), KeyboardMode: p.KeyboardMode,
-		Camera: p.Camera, CameraMode: p.CameraMode, UpdatedAt: m.now().Unix(),
+		Camera: p.Camera, CameraMode: p.CameraMode, WakeForPush: string(p.WakeForPush), WakeMinutes: int64(p.WakeMinutes), UpdatedAt: m.now().Unix(),
 	})
 	if err != nil {
 		return Prefs{}, err
@@ -171,7 +184,7 @@ func (m *Manager) SleepIdle(ctx context.Context, leases func(id string) int) []s
 		m.mu.Lock()
 		d, ok := m.cache[r.DeviceID]
 		m.mu.Unlock()
-		if !ok || d.State != devices.Running {
+		if !ok || d.State != devices.Running || m.inWindow(r.DeviceID) {
 			continue
 		}
 		m.act.Lock()

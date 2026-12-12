@@ -62,6 +62,8 @@ type Deps struct {
 	Owner      Asker
 	Tasks      *tasks.Service
 	TaskNotice TaskNotice
+	// Notifications backs notifications_recent; the tool exists only when it is set.
+	Notifications Notifications
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -94,6 +96,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Signals != nil {
 		tools = append(tools, codeTools(d)...)
+	}
+	if d.Notifications != nil {
+		tools = append(tools, notificationTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)

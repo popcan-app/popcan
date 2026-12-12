@@ -90,27 +90,30 @@ func (m *Manager) UpdateImage(ctx context.Context, id string, health time.Durati
 }
 
 func (m *Manager) healthy(ctx context.Context, id string, wait time.Duration) bool {
+	return m.StartReady(ctx, id, wait) == nil
+}
+
+// StartReady starts a device and waits until its events connection is up and the device
+// reported ready, at most wait (3 minutes when not positive); then it returns ErrNotRunning.
+func (m *Manager) StartReady(ctx context.Context, id string, wait time.Duration) error {
 	if wait <= 0 {
 		wait = 3 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	if err := m.Start(ctx, id); err != nil {
-		return false
+		return err
 	}
 	t := time.NewTicker(healthPoll)
 	defer t.Stop()
 	for {
 		m.refresh(ctx, id)
-		m.mu.Lock()
-		c, ok := m.conns[id]
-		m.mu.Unlock()
-		if ok && c.isReady() {
-			return true
+		if m.ready(id) {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return ErrNotRunning
 		case <-t.C:
 		}
 	}

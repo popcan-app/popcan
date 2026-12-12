@@ -336,6 +336,8 @@ type DevicePref struct {
 	Camera       string
 	CameraMode   string
 	UpdatedAt    int64
+	WakeForPush  string
+	WakeMinutes  int64
 }
 
 type DnsDaily struct {
@@ -412,6 +414,7 @@ type InboxItem struct {
 	Chat       string
 	Skill      string
 	TaskID     string
+	StaleAt    int64
 }
 
 type InboxMute struct {
@@ -565,6 +568,13 @@ type NetworkConfig struct {
 	Key       string
 	Value     string
 	UpdatedAt int64
+}
+
+type NotificationSeen struct {
+	DeviceID string
+	Key      string
+	Hash     []byte
+	SeenAt   int64
 }
 
 type Owner struct {

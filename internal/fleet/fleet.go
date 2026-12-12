@@ -95,6 +95,7 @@ type Manager struct {
 	revived  map[string]revival
 	checked  map[string]revival
 	reviving sync.WaitGroup
+	wake     *wakeState
 
 	hookMu   sync.Mutex
 	onDelete []func(ctx context.Context, id string)
@@ -122,7 +123,7 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}, wake: newWakeState()}
 }
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)

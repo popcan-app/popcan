@@ -68,7 +68,7 @@ func TestPrefs(t *testing.T) {
 		})
 	}
 	got, _ := m.Prefs(ctx, d.ID)
-	want := Prefs{Mode: ModeOnDemand, IdleMinutes: 5, KeyboardMode: "passthrough", Camera: "front", CameraMode: "file"}
+	want := Prefs{Mode: ModeOnDemand, IdleMinutes: 5, KeyboardMode: "passthrough", Camera: "front", CameraMode: "file", WakeForPush: WakeEvery30, WakeMinutes: 3}
 	if got != want {
 		t.Fatalf("stored %+v", got)
 	}

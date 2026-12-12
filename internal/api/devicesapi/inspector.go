@@ -34,6 +34,16 @@ type Prefs struct {
 	Camera               string     `json:"camera" enum:"back,front,both"`
 	CameraMode           string     `json:"cameraMode" enum:"test-card,none,file,live"`
 	ForwardNotifications bool       `json:"forwardNotifications" doc:"Whether this device's app notifications reach the Inbox"`
+	WakeForPush          fleet.Wake `json:"wakeForPush" enum:"off,every15,every30,every60" doc:"How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept"`
+	WakeMinutes          int        `json:"wakeMinutes" doc:"Minutes a device woken for notifications stays up after it is ready"`
+	Wake                 WakeStatus `json:"wake"`
+}
+
+type WakeStatus struct {
+	Active    bool  `json:"active" doc:"A wake window is open now"`
+	NextAt    int64 `json:"nextAt,omitempty" doc:"Unix time the device starts next for notifications"`
+	LastAt    int64 `json:"lastAt,omitempty" doc:"Unix time the last wake window ended"`
+	LastNotes int   `json:"lastNotes" doc:"Notifications that arrived in the last wake window"`
 }
 
 type PrefsPatch struct {
@@ -43,6 +53,8 @@ type PrefsPatch struct {
 	Camera               *string     `json:"camera,omitempty" enum:"back,front,both"`
 	CameraMode           *string     `json:"cameraMode,omitempty" enum:"test-card,none,file,live"`
 	ForwardNotifications *bool       `json:"forwardNotifications,omitempty"`
+	WakeForPush          *fleet.Wake `json:"wakeForPush,omitempty" enum:"off,every15,every30,every60"`
+	WakeMinutes          *int        `json:"wakeMinutes,omitempty" minimum:"1" maximum:"30"`
 }
 
 type Storage struct {
@@ -62,7 +74,18 @@ func (h *Handler) prefs(ctx context.Context, id string) (Prefs, error) {
 	if err != nil {
 		return Prefs{}, Err(err)
 	}
-	return Prefs{Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode, ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx, id)}, nil
+	w := h.m.WakeStatus(id)
+	ws := WakeStatus{Active: w.Active, LastNotes: w.LastNotes}
+	if !w.Next.IsZero() {
+		ws.NextAt = w.Next.Unix()
+	}
+	if !w.Last.IsZero() {
+		ws.LastAt = w.Last.Unix()
+	}
+	return Prefs{
+		Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode,
+		ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx, id), WakeForPush: p.WakeForPush, WakeMinutes: p.WakeMinutes, Wake: ws,
+	}, nil
 }
 
 func (h *Handler) feature(ctx context.Context, id, feature string) bool {
@@ -79,7 +102,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			}
 			return &struct{ Body Prefs }{Body: p}, nil
 		})
-	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/devices/{id}/prefs", "Change the mode, idle timeout, keyboard, camera and notification settings of a device", scopeWrite),
+	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/devices/{id}/prefs", "Change the mode, idle timeout, wake for notifications, keyboard, camera and notification settings of a device", scopeWrite),
 		func(ctx context.Context, in *struct {
 			DeviceID
 			Body PrefsPatch
@@ -89,7 +112,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			if b.ForwardNotifications != nil && h.fwd == nil {
 				return nil, huma.Error501NotImplemented("notification forwarding is not wired")
 			}
-			if _, err := h.m.SetPrefs(ctx, in.ID, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode}); err != nil {
+			if _, err := h.m.SetPrefs(ctx, in.ID, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, WakeForPush: b.WakeForPush, WakeMinutes: b.WakeMinutes}); err != nil {
 				return nil, Err(err)
 			}
 			if b.ForwardNotifications != nil {

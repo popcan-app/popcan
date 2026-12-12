@@ -1060,6 +1060,19 @@ export type MessageKey =
   | "devices.storage.used"
   | "devices.tabs.label"
   | "devices.tabs.remote"
+  | "devices.wake.active"
+  | "devices.wake.alwaysOn"
+  | "devices.wake.description"
+  | "devices.wake.interval.every15"
+  | "devices.wake.interval.every30"
+  | "devices.wake.interval.every60"
+  | "devices.wake.interval.label"
+  | "devices.wake.interval.off"
+  | "devices.wake.last"
+  | "devices.wake.minutes.label"
+  | "devices.wake.minutes.value"
+  | "devices.wake.next"
+  | "devices.wake.title"
   | "files.access.askFirst"
   | "files.access.readWrite"
   | "files.access.skillsOnly"
@@ -1557,6 +1570,8 @@ export type MessageKey =
   | "inbox.mail.title"
   | "inbox.mail.write"
   | "inbox.markAllRead"
+  | "inbox.open.app"
+  | "inbox.open.notification"
   | "inbox.openChat"
   | "inbox.openSkill"
   | "inbox.openTask"
@@ -1577,10 +1592,13 @@ export type MessageKey =
   | "inbox.prefs.revoke"
   | "inbox.prefs.since"
   | "inbox.prefs.unmute"
+  | "inbox.reply.asleepNote"
   | "inbox.reply.label"
   | "inbox.reply.note"
   | "inbox.reply.placeholder"
   | "inbox.settings"
+  | "inbox.stale.note"
+  | "inbox.starting"
   | "inbox.status"
   | "inbox.subtitle"
   | "inbox.thread.label"
@@ -5310,6 +5328,9 @@ export interface MessageArgs {
   "devices.storage.usage": { total: string | number; used: string | number }
   "devices.storage.used": { size: string | number }
   "devices.tabs.remote": { name: string | number; server: string | number }
+  "devices.wake.last": { count: number; time: string | number }
+  "devices.wake.minutes.value": { minutes: string | number }
+  "devices.wake.next": { time: string | number }
   "files.list.asleep.title": { name: string | number }
   "files.newFolder.location": { where: string | number }
   "files.page.status": { count: number; total: string | number; used: string | number }
@@ -5387,8 +5408,11 @@ export interface MessageArgs {
   "inbox.mail.sync.check.every": { minutes: number }
   "inbox.mail.sync.keep.days": { days: number }
   "inbox.prefs.since": { date: string | number }
+  "inbox.reply.asleepNote": { device: string | number }
   "inbox.reply.note": { device: string | number }
   "inbox.reply.placeholder": { app: string | number }
+  "inbox.stale.note": { device: string | number }
+  "inbox.starting": { device: string | number }
   "inbox.status": { needs: number; unread: number }
   "inbox.thread.label": { app: string | number }
   "internet.dns.blocking.allow.count": { count: number }

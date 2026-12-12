@@ -267,7 +267,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		asker = ownerAsk{a.Surfaces.Inbox}
 	}
-	ag.Box, err = toolbox.Default(toolbox.Deps{
+	box := toolbox.Deps{
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Sharpen: ag.Sharpen, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
@@ -277,7 +277,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 			return post(ctx, c.Label, title, body)
 		},
 		Tasks: ag.Tasks, TaskNotice: a.taskNotice,
-	})
+	}
+	if a.Surfaces.Inbox != nil {
+		box.Notifications = a.Surfaces.Inbox
+	}
+	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -593,5 +594,205 @@ func TestChatItems(t *testing.T) {
 	}
 	if got, _ := s.Get(ctx, ids["no chat"]); got.Chat != "chat_r" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestStaleNotifications(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	fd := &FakeDevices{Stopped: map[string]bool{"dev1": true}}
+	s.SetDevices(fd)
+	post := func(key, title string) string {
+		id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", AppLabel: "Chat", Key: key, Title: title, Body: "hi", Reply: true, Actions: []string{"Read"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b := post("k1", "Ann"), post("k2", "Bob")
+	if it, _ := s.Get(ctx, a); it.Stale || !it.Asleep {
+		t.Fatalf("fresh item on a stopped device %+v", it)
+	}
+	c.add(time.Second)
+	s.Removed(ctx, "dev1", "k1")
+	for _, tc := range []struct {
+		name string
+		call func() error
+		want error
+	}{
+		{"reply", func() error { return s.Reply(ctx, a, "yes") }, ErrGone},
+		{"action", func() error { return s.Act(ctx, a, "Read") }, ErrGone},
+		{"open launches the app", func() error { return s.Open(ctx, a) }, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	if len(fd.Replies)+len(fd.Actions) != 0 || len(fd.Opens) != 1 || fd.Opens[0] != "dev1//net.example.chat" {
+		t.Fatalf("a stale item reached the device: %+v", fd)
+	}
+	if it, _ := s.Get(ctx, a); !it.Stale || it.Asleep {
+		t.Fatalf("removed item %+v", it)
+	}
+	s.Present(ctx, "dev1", "k1")
+	if it, _ := s.Get(ctx, a); it.Stale {
+		t.Fatal("present again but still stale")
+	}
+	s.Resynced(ctx, "dev1", []string{"k1"})
+	if it, _ := s.Get(ctx, b); !it.Stale {
+		t.Fatal("missing from the device's list but not stale")
+	}
+	post("k2", "Bob")
+	if it, _ := s.Get(ctx, b); it.Stale {
+		t.Fatal("posted again but still stale")
+	}
+	fd.Err = ErrGone
+	if err := s.Act(ctx, b, "Read"); !errors.Is(err, ErrGone) {
+		t.Fatalf("device said gone: %v", err)
+	}
+	if it, _ := s.Get(ctx, b); !it.Stale {
+		t.Fatal("a notification the device no longer has is not marked stale")
+	}
+	fd.Err = errors.New("boom")
+	if err := s.Reply(ctx, a, "yes"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("other device errors: %v", err)
+	}
+	if err := s.Open(ctx, "inb_nosuch"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	msg, _ := s.Post(ctx, Message{Kind: KindMessage, Title: "note"})
+	if err := s.Open(ctx, msg); !errors.Is(err, ErrInvalid) {
+		t.Fatal("opened a message on a device")
+	}
+}
+
+func TestSeenNotifications(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	h1, h2 := []byte("one"), []byte("two")
+	for _, tc := range []struct {
+		name    string
+		advance time.Duration
+		hash    []byte
+		want    bool
+	}{
+		{"first time", 0, h1, false},
+		{"same content", time.Hour, h1, true},
+		{"changed content", 0, h2, false},
+		{"refreshed after a day keeps it", 6 * 24 * time.Hour, h2, true},
+		{"still seen within a week of the refresh", 6 * 24 * time.Hour, h2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.add(tc.advance)
+			if got := s.Seen(ctx, "dev1", "k1", tc.hash); got != tc.want {
+				t.Fatalf("got %v", got)
+			}
+		})
+	}
+	c.add(8 * 24 * time.Hour)
+	s.Sweep(ctx)
+	if s.Seen(ctx, "dev1", "k1", h2) {
+		t.Fatal("pruned after a week but still seen")
+	}
+	if s.Seen(ctx, "dev2", "k1", []byte("x")) {
+		t.Fatal("another device shares the record")
+	}
+}
+
+func TestRecentNotifications(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	for i, n := range []Notification{
+		{DeviceID: "dev1", Device: "Phone", App: "net.example.bank", AppLabel: "Bank", Key: "k1", Title: "Code", Body: "123456 is your code"},
+		{DeviceID: "dev1", Device: "Phone", App: "net.example.chat", AppLabel: "Chat", Key: "k2", Title: "Ann", Body: "hi", Reply: true},
+		{DeviceID: "dev2", Device: "Tablet", App: "net.example.bank", AppLabel: "Bank", Key: "k3", Title: "Login", Body: "new login"},
+	} {
+		c.add(time.Minute)
+		if _, err := s.Notify(ctx, n); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if _, err := s.Post(ctx, Message{Kind: KindMessage, Title: "not a notification"}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Unix(1_800_000_000, 0)
+	for _, tc := range []struct {
+		name string
+		f    RecentFilter
+		want []string
+	}{
+		{"all, newest first", RecentFilter{}, []string{"Login", "Ann", "Code"}},
+		{"one app", RecentFilter{App: "net.example.bank"}, []string{"Login", "Code"}},
+		{"one device", RecentFilter{DeviceID: "dev1"}, []string{"Ann", "Code"}},
+		{"since", RecentFilter{Since: start.Add(2 * time.Minute)}, []string{"Login", "Ann"}},
+		{"limit", RecentFilter{Limit: 1}, []string{"Login"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.RecentNotifications(ctx, tc.f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var titles []string
+			for _, n := range got {
+				titles = append(titles, n.Title)
+			}
+			if !slices.Equal(titles, tc.want) {
+				t.Fatalf("got %v", titles)
+			}
+		})
+	}
+	got, _ := s.RecentNotifications(ctx, RecentFilter{App: "net.example.chat"})
+	if len(got) != 1 || got[0].App != "net.example.chat" || got[0].AppLabel != "Chat" || got[0].Device != "Phone" || len(got[0].Thread) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAPINotificationOnDevice(t *testing.T) {
+	e := apitest.New(t)
+	s := New(e.Store.Q, time.Now, store.NopLogger())
+	fd := &FakeDevices{}
+	s.SetDevices(fd)
+	Register(e.API, s)
+	e.Start()
+	e.Owner()
+	ctx := context.Background()
+	id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", Key: "k1", Title: "Ann", Reply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tok, err := e.Auth.CreateAPIToken(ctx, "mcp", []string{"inbox.*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := e.Token
+	for _, tc := range []struct {
+		name  string
+		token string
+		path  string
+		body  string
+		setup func()
+		want  int
+	}{
+		{"a token cannot open", tok, "/open", "", nil, 403},
+		{"a token cannot reply", tok, "/reply", `{"text":"x"}`, nil, 403},
+		{"owner opens", owner, "/open", "", nil, 204},
+		{"device lost it", owner, "/reply", `{"text":"x"}`, func() { fd.Err = ErrGone }, 410},
+		{"stale replies never reach the device", owner, "/reply", `{"text":"x"}`, func() { fd.Err = nil }, 410},
+		{"stale opens the app", owner, "/open", "", nil, 204},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.setup != nil {
+				tc.setup()
+			}
+			e.Token = tc.token
+			if c, body := e.Do(http.MethodPost, "/api/v1/inbox/"+id+tc.path, tc.body); c != tc.want {
+				t.Fatalf("got %d %s", c, body)
+			}
+		})
+	}
+	if len(fd.Opens) != 2 || fd.Opens[0] != "dev1/k1/net.example.chat" || fd.Opens[1] != "dev1//net.example.chat" || len(fd.Replies) != 1 {
+		t.Fatalf("%+v", fd)
 	}
 }

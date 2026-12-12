@@ -88,7 +88,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 }
 
 const getDevicePrefs = `-- name: GetDevicePrefs :one
-SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at FROM device_prefs WHERE device_id = ?
+SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at, wake_for_push, wake_minutes FROM device_prefs WHERE device_id = ?
 `
 
 func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePref, error) {
@@ -102,12 +102,14 @@ func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePr
 		&i.Camera,
 		&i.CameraMode,
 		&i.UpdatedAt,
+		&i.WakeForPush,
+		&i.WakeMinutes,
 	)
 	return i, err
 }
 
 const listDevicePrefs = `-- name: ListDevicePrefs :many
-SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at FROM device_prefs ORDER BY device_id
+SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at, wake_for_push, wake_minutes FROM device_prefs ORDER BY device_id
 `
 
 func (q *Queries) ListDevicePrefs(ctx context.Context) ([]DevicePref, error) {
@@ -127,6 +129,8 @@ func (q *Queries) ListDevicePrefs(ctx context.Context) ([]DevicePref, error) {
 			&i.Camera,
 			&i.CameraMode,
 			&i.UpdatedAt,
+			&i.WakeForPush,
+			&i.WakeMinutes,
 		); err != nil {
 			return nil, err
 		}
@@ -246,14 +250,16 @@ func (q *Queries) SetDeviceState(ctx context.Context, arg SetDeviceStateParams) 
 }
 
 const upsertDevicePrefs = `-- name: UpsertDevicePrefs :exec
-INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, wake_for_push, wake_minutes, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (device_id) DO UPDATE SET
   mode = excluded.mode,
   idle_minutes = excluded.idle_minutes,
   keyboard_mode = excluded.keyboard_mode,
   camera = excluded.camera,
   camera_mode = excluded.camera_mode,
+  wake_for_push = excluded.wake_for_push,
+  wake_minutes = excluded.wake_minutes,
   updated_at = excluded.updated_at
 `
 
@@ -264,6 +270,8 @@ type UpsertDevicePrefsParams struct {
 	KeyboardMode string
 	Camera       string
 	CameraMode   string
+	WakeForPush  string
+	WakeMinutes  int64
 	UpdatedAt    int64
 }
 
@@ -275,6 +283,8 @@ func (q *Queries) UpsertDevicePrefs(ctx context.Context, arg UpsertDevicePrefsPa
 		arg.KeyboardMode,
 		arg.Camera,
 		arg.CameraMode,
+		arg.WakeForPush,
+		arg.WakeMinutes,
 		arg.UpdatedAt,
 	)
 	return err
