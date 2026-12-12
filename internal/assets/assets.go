@@ -44,14 +44,29 @@ const (
 
 var refPattern = regexp.MustCompile(`asset:[0-9a-f]{64}`)
 
+const (
+	UpgradePending = "pending"
+	UpgradeDone    = "upgraded"
+	UpgradeKept    = "kept"
+	upgradeUntried = ""
+)
+
+type Size struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
 type Asset struct {
-	ID        string `json:"id"`
-	Ref       string `json:"ref"`
-	MIME      string `json:"mime"`
-	Size      int64  `json:"size"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	CreatedAt int64  `json:"createdAt"`
+	ID           string `json:"id"`
+	Ref          string `json:"ref"`
+	MIME         string `json:"mime"`
+	Size         int64  `json:"size"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	CreatedAt    int64  `json:"createdAt"`
+	Upgrade      string `json:"upgrade,omitempty" enum:",pending,upgraded,kept"`
+	UpgradedFrom *Size  `json:"upgradedFrom,omitempty"`
+	Owner        string `json:"-"`
 }
 
 type Source func(ctx context.Context) ([]string, error)
@@ -62,6 +77,7 @@ type Service struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	sources []Source
+	upgrade []func(id string)
 }
 
 func New(dir string, q *db.Queries, now func() time.Time) (*Service, error) {
@@ -166,7 +182,7 @@ func (s *Service) Save(ctx context.Context, owner string, data []byte) (Asset, e
 		return Asset{}, err
 	}
 	row := db.Asset{ID: id, Mime: mime, Size: int64(len(enc)), Width: int64(cfg.Width), Height: int64(cfg.Height), Owner: owner, CreatedAt: now, LastUsed: now}
-	if err := s.q.InsertAsset(ctx, db.InsertAssetParams(row)); err != nil {
+	if err := s.q.InsertAsset(ctx, db.InsertAssetParams{ID: id, Mime: mime, Size: row.Size, Width: row.Width, Height: row.Height, Owner: owner, CreatedAt: now, LastUsed: now}); err != nil {
 		_ = os.Remove(s.path(id))
 		return Asset{}, err
 	}
@@ -255,7 +271,87 @@ func (s *Service) write(id string, data []byte) error {
 func (s *Service) path(id string) string { return filepath.Join(s.dir, id) }
 
 func view(r db.Asset) Asset {
-	return Asset{ID: r.ID, Ref: Ref(r.ID), MIME: r.Mime, Size: r.Size, Width: int(r.Width), Height: int(r.Height), CreatedAt: r.CreatedAt}
+	a := Asset{ID: r.ID, Ref: Ref(r.ID), MIME: r.Mime, Size: r.Size, Width: int(r.Width), Height: int(r.Height), CreatedAt: r.CreatedAt, Upgrade: r.Upgrade, Owner: r.Owner}
+	if r.Upgrade == UpgradeDone {
+		a.UpgradedFrom = &Size{Width: int(r.UpgradedFromWidth), Height: int(r.UpgradedFromHeight)}
+	}
+	return a
+}
+
+func (s *Service) MarkPending(ctx context.Context, id string) (Asset, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.q.SetAssetUpgrade(ctx, db.SetAssetUpgradeParams{State: UpgradePending, ID: id, FromState: upgradeUntried}); err != nil {
+		return Asset{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) Settle(ctx context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.q.SetAssetUpgrade(ctx, db.SetAssetUpgradeParams{State: UpgradeKept, ID: id, FromState: UpgradePending})
+}
+
+func (s *Service) SettleAll(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.q.SettlePendingAssets(ctx)
+}
+
+func (s *Service) OnUpgrade(f func(id string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.upgrade = append(s.upgrade, f)
+}
+
+func (s *Service) Upgrade(ctx context.Context, id string, data []byte) (Asset, error) {
+	a, hooks, err := s.upgradeLocked(ctx, id, data)
+	if err != nil {
+		return Asset{}, err
+	}
+	for _, f := range hooks {
+		f(id)
+	}
+	return a, nil
+}
+
+func (s *Service) upgradeLocked(ctx context.Context, id string, data []byte) (Asset, []func(string), error) {
+	enc, mime, cfg, err := Normalize(data)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, err := s.q.GetAsset(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Asset{}, nil, ErrNotFound
+	}
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	if row.Upgrade != UpgradePending {
+		return Asset{}, nil, ErrNotFound
+	}
+	used, err := s.q.SumAssetSize(ctx)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	if used-row.Size+int64(len(enc)) > MaxTotalBytes {
+		return Asset{}, nil, ErrTooMany
+	}
+	if err := s.write(id, enc); err != nil {
+		return Asset{}, nil, err
+	}
+	if err := s.q.UpgradeAsset(ctx, db.UpgradeAssetParams{
+		Mime: mime, Size: int64(len(enc)), Width: int64(cfg.Width), Height: int64(cfg.Height),
+		UpgradedFromWidth: row.Width, UpgradedFromHeight: row.Height, ID: id,
+	}); err != nil {
+		return Asset{}, nil, err
+	}
+	row.UpgradedFromWidth, row.UpgradedFromHeight, row.Upgrade = row.Width, row.Height, UpgradeDone
+	row.Mime, row.Size, row.Width, row.Height = mime, int64(len(enc)), int64(cfg.Width), int64(cfg.Height)
+	return view(row), slices.Clone(s.upgrade), nil
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Asset, error) {

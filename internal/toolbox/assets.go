@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/sharpen"
 )
 
 type imageSource struct {
@@ -98,7 +99,7 @@ func cropped(raw []byte, crop *[4]int) (image.Image, image.Rectangle, error) {
 func assetsSaveTool(d Deps) Tool {
 	return Tool{
 		Name: "assets_save", Scope: "widgets.write", Mutates: true, Leased: true,
-		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display at full resolution (optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
+		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display at full resolution (optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. A crop of a device's screen is looked up in the foreground app's own image cache: when the same picture is there at a higher resolution, the asset keeps its reference and holds that original instead (upgrade: upgraded, with upgradedFrom the crop's size; pending while the look goes on; kept when there was nothing better), so crop the picture as it shows and do not try to find a sharper copy yourself. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
 		Schema: obj(map[string]prop{
 			"device":  device(),
 			"display": display(),
@@ -116,12 +117,14 @@ func assetsSaveTool(d Deps) Tool {
 				return Result{}, ErrArgs
 			}
 			var raw []byte
+			var disp int
 			switch {
 			case in.Device != "":
 				if !d.screenText(ctx) {
 					return Result{}, ErrScreenText
 				}
-				raw, err = d.screenshot(ctx, c, in.Device, d.displayFor(ctx, in.Device, in.Display))
+				disp = d.displayFor(ctx, in.Device, in.Display)
+				raw, err = d.screenshot(ctx, c, in.Device, disp)
 			case in.URL != "":
 				raw, err = d.fetchImage(ctx, c, in.URL)
 			default:
@@ -130,11 +133,13 @@ func assetsSaveTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
+			var shown image.Rectangle
 			if crop != nil {
 				pic, _, err := cropped(raw, crop)
 				if err != nil {
 					return Result{}, err
 				}
+				shown = pic.Bounds()
 				if raw, err = images.Encode(pic, "png", 0); err != nil {
 					return Result{}, agenttools.ErrInvalid
 				}
@@ -142,6 +147,9 @@ func assetsSaveTool(d Deps) Tool {
 			a, err := d.Assets.Save(ctx, c.widgetOwner(), raw)
 			if err != nil {
 				return Result{}, err
+			}
+			if d.Sharpen != nil && in.Device != "" && crop != nil {
+				a = d.Sharpen.Request(ctx, sharpen.Job{Asset: a.ID, Owner: c.widgetOwner(), Device: in.Device, Display: disp, Width: shown.Dx(), Height: shown.Dy()}, a)
 			}
 			return jsonText(a)
 		},

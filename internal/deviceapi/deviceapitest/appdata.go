@@ -28,6 +28,7 @@ type appData struct {
 	files     map[string]map[string][]byte
 	immutable map[string]bool
 	queries   []string
+	mtimes    map[string]int64
 }
 
 const maxQueryLog = 1000
@@ -234,6 +235,7 @@ func (s *Server) appDataHandlers() {
 		return map[string]any{"package": p.Package, "databases": dbs}, nil
 	}
 	s.sockets["appdata"] = s.serveAppData
+	s.appImagesHandlers()
 }
 
 func (s *Server) serveAppData(conn net.Conn) {

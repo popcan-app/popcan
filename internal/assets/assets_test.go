@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +275,75 @@ func TestServe(t *testing.T) {
 				t.Errorf("%s: headers %v", tc.name, h)
 			}
 		}
+	}
+}
+
+func TestUpgradeInPlace(t *testing.T) {
+	e, svc, _, _ := setup(t)
+	assets.Register(e.API, svc)
+	e.Start()
+	ctx := t.Context()
+	_, reader, _ := e.Auth.CreateAPIToken(ctx, "w", []string{"widgets.read"})
+	crop, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(4, 3, color.RGBA{200, 10, 10, 255})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := func() http.Header {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.Server.URL+"/media/"+crop.ID, nil)
+		req.Header.Set("Authorization", "Bearer "+reader)
+		res, err := e.Server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.Header
+	}
+	if _, err := svc.Upgrade(ctx, crop.ID, pngBytes(t, pic(8, 6, color.White))); !errors.Is(err, assets.ErrNotFound) {
+		t.Fatalf("an asset nobody looked up was replaced: %v", err)
+	}
+	if a, err := svc.MarkPending(ctx, crop.ID); err != nil || a.Upgrade != assets.UpgradePending {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if h := head(); h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") != `"`+crop.ID+`"` {
+		t.Fatalf("pending headers %v", h)
+	}
+	var told []string
+	svc.OnUpgrade(func(id string) { told = append(told, id) })
+	var jb bytes.Buffer
+	_ = jpeg.Encode(&jb, pic(8, 6, color.RGBA{200, 10, 10, 255}), nil)
+	up, err := svc.Upgrade(ctx, crop.ID, jb.Bytes())
+	if !slices.Equal(told, []string{crop.ID}) {
+		t.Fatalf("upgrade hooks told %v", told)
+	}
+	if err != nil || up.ID != crop.ID || up.Width != 8 || up.MIME != "image/jpeg" || up.UpgradedFrom == nil || *up.UpgradedFrom != (assets.Size{Width: 4, Height: 3}) {
+		t.Fatalf("%+v %v", up, err)
+	}
+	got, b, err := svc.Read(ctx, crop.ID)
+	if err != nil || got.Upgrade != assets.UpgradeDone || got.Size != int64(len(b)) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if cfg, format, err := image.DecodeConfig(bytes.NewReader(b)); err != nil || format != "jpeg" || cfg.Width != 8 {
+		t.Fatalf("stored %s %v", format, err)
+	}
+	if h := head(); !strings.Contains(h.Get("Cache-Control"), "immutable") || h.Get("ETag") != `"`+crop.ID+`-u"` || h.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("upgraded headers %v", h)
+	}
+	if again, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(4, 3, color.RGBA{200, 10, 10, 255}))); err != nil || again.ID != crop.ID || again.Width != 8 {
+		t.Fatalf("saving the crop again: %+v %v", again, err)
+	}
+	if err := svc.Settle(ctx, crop.ID); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := svc.Get(ctx, crop.ID); a.Upgrade != assets.UpgradeDone {
+		t.Fatalf("settling changed an upgraded asset: %+v", a)
+	}
+	other, _ := svc.Save(ctx, "agent:a", pngBytes(t, pic(5, 5, color.RGBA{0, 0, 200, 255})))
+	_, _ = svc.MarkPending(ctx, other.ID)
+	if err := svc.SettleAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := svc.Get(ctx, other.ID); a.Upgrade != assets.UpgradeKept || a.UpgradedFrom != nil {
+		t.Fatalf("%+v", a)
 	}
 }
 

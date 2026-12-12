@@ -14954,6 +14954,17 @@
           "parentId": {
             "type": "string"
           },
+          "sharpened": {
+            "description": "Which of data.image and data.logo the server has since replaced with a sharper copy of the picture",
+            "items": {
+              "enum": [
+                "image",
+                "logo"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "sourceRef": {
             "type": "string"
           },

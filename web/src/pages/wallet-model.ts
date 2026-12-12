@@ -198,8 +198,8 @@ export function faceCode(it: Pick<WalletItem, "code" | "codeFormat">): Drawn {
   return it.codeFormat === "none" ? {} : drawn(it.code)
 }
 
-export function logoSrc(it: Pick<WalletItem, "data" | "look">): string | undefined {
-  return mediaSrc(it.data.logo) ?? iconSrc(it)
+export function logoSrc(it: Pick<WalletItem, "data" | "look" | "sharpened">): string | undefined {
+  return mediaSrc(it.data.logo, it.sharpened?.includes("logo")) ?? iconSrc(it)
 }
 
 export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
@@ -256,7 +256,7 @@ export function toOffer(
     details: d.details || d.note || undefined,
     terms: d.terms,
     code: printedNumber(it),
-    image: mediaSrc(d.image),
+    image: mediaSrc(d.image, it.sharpened?.includes("image")),
     paint: d.image || d.tone ? undefined : offerPaint(it, card),
   }
 }

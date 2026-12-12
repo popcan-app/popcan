@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -133,6 +134,7 @@ type Deps struct {
 	Data       *agentdata.Store
 	Widgets    *widgets.Service
 	Assets     *assets.Service
+	Sharpen    *sharpen.Service
 	Wallet     *wallet.Service
 	Notify     func(ctx context.Context, owner, title, body string) error
 	Mail       Mail

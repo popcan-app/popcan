@@ -16,3 +16,8 @@ test.each([
 ])("%p is served from %p", (ref, want) => {
   expect(mediaSrc(ref)).toBe(want)
 })
+
+test("a sharpened picture gets its own address", () => {
+  expect(mediaSrc(`asset:${id}`, true)).toBe(`/media/${id}?v=sharp`)
+  expect(mediaSrc(id, true)).toBeUndefined()
+})

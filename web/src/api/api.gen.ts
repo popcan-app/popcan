@@ -3782,6 +3782,8 @@ export type WalletItem = {
   number?: string
   package?: string
   parentId?: string
+  /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
+  sharpened?: ("image" | "logo")[]
   sourceRef?: string
   stashSlug?: string
   status: "active" | "done" | "later" | "expired" | "archived"

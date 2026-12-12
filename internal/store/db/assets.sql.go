@@ -41,7 +41,7 @@ func (q *Queries) DeleteAsset(ctx context.Context, id string) error {
 }
 
 const getAsset = `-- name: GetAsset :one
-SELECT id, mime, size, width, height, owner, created_at, last_used FROM assets WHERE id = ?
+SELECT id, mime, size, width, height, owner, created_at, last_used, upgrade, upgraded_from_width, upgraded_from_height FROM assets WHERE id = ?
 `
 
 func (q *Queries) GetAsset(ctx context.Context, id string) (Asset, error) {
@@ -56,6 +56,9 @@ func (q *Queries) GetAsset(ctx context.Context, id string) (Asset, error) {
 		&i.Owner,
 		&i.CreatedAt,
 		&i.LastUsed,
+		&i.Upgrade,
+		&i.UpgradedFromWidth,
+		&i.UpgradedFromHeight,
 	)
 	return i, err
 }
@@ -175,6 +178,30 @@ func (q *Queries) ListOwnerAssetsUnusedSince(ctx context.Context, arg ListOwnerA
 	return items, nil
 }
 
+const setAssetUpgrade = `-- name: SetAssetUpgrade :exec
+UPDATE assets SET upgrade = ?1 WHERE id = ?2 AND upgrade = ?3
+`
+
+type SetAssetUpgradeParams struct {
+	State     string
+	ID        string
+	FromState string
+}
+
+func (q *Queries) SetAssetUpgrade(ctx context.Context, arg SetAssetUpgradeParams) error {
+	_, err := q.db.ExecContext(ctx, setAssetUpgrade, arg.State, arg.ID, arg.FromState)
+	return err
+}
+
+const settlePendingAssets = `-- name: SettlePendingAssets :exec
+UPDATE assets SET upgrade = 'kept' WHERE upgrade = 'pending'
+`
+
+func (q *Queries) SettlePendingAssets(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, settlePendingAssets)
+	return err
+}
+
 const sumAssetSize = `-- name: SumAssetSize :one
 SELECT CAST(coalesce(sum(size), 0) AS INTEGER) FROM assets
 `
@@ -197,5 +224,32 @@ type TouchAssetParams struct {
 
 func (q *Queries) TouchAsset(ctx context.Context, arg TouchAssetParams) error {
 	_, err := q.db.ExecContext(ctx, touchAsset, arg.LastUsed, arg.ID)
+	return err
+}
+
+const upgradeAsset = `-- name: UpgradeAsset :exec
+UPDATE assets SET mime = ?, size = ?, width = ?, height = ?, upgrade = 'upgraded', upgraded_from_width = ?, upgraded_from_height = ? WHERE id = ?
+`
+
+type UpgradeAssetParams struct {
+	Mime               string
+	Size               int64
+	Width              int64
+	Height             int64
+	UpgradedFromWidth  int64
+	UpgradedFromHeight int64
+	ID                 string
+}
+
+func (q *Queries) UpgradeAsset(ctx context.Context, arg UpgradeAssetParams) error {
+	_, err := q.db.ExecContext(ctx, upgradeAsset,
+		arg.Mime,
+		arg.Size,
+		arg.Width,
+		arg.Height,
+		arg.UpgradedFromWidth,
+		arg.UpgradedFromHeight,
+		arg.ID,
+	)
 	return err
 }

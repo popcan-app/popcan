@@ -334,3 +334,33 @@ func FuzzDecodeAppQuery(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeAppImages(f *testing.F) {
+	f.Add([]byte(`{"package":"com.example.notes","images":[{"path":"data/cache/a.0","size":4096,"mtime":1,"probed":true,"format":"jpeg","width":640,"height":480,"offset":12}],"truncated":true}`))
+	f.Add([]byte(`{"images":[{"path":"data/cache/../x","size":-1},{"path":"/etc/x","probed":true,"width":-4}]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		got, err := deviceapi.DecodeAppImages(data, "com.example.notes", 100)
+		if err != nil {
+			return
+		}
+		if len(got.Images) > 100 {
+			t.Fatal("cap")
+		}
+		for _, e := range got.Images {
+			if !deviceapi.ValidAppImagePath(e.Path) || e.Size <= 0 || e.Mtime < 0 || e.Offset < 0 || e.Offset >= e.Size ||
+				(e.Probed && (e.Width <= 0 || e.Height <= 0)) || (!e.Probed && (e.Width != 0 || e.Format != "")) {
+				t.Fatalf("%+v", e)
+			}
+		}
+	})
+}
+
+func FuzzDecodeAppImage(f *testing.F) {
+	f.Add([]byte(`{"package":"com.example.notes","path":"data/cache/a.0","size":2,"data":"aGk="}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		b, err := deviceapi.DecodeAppImage(data, "com.example.notes", "data/cache/a.0")
+		if err == nil && (len(b) == 0 || len(b) > deviceapi.MaxAppImageBytes) {
+			t.Fatal(len(b))
+		}
+	})
+}
