@@ -57,13 +57,17 @@ import {
 } from "../api/api.gen"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
 import { clock, when } from "../lib/format"
+import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
+import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { ChatApproval } from "./agent-approval"
+import { ChatRequests } from "./agent-approval"
 import { Connections } from "./agent-connections"
 import {
+  chatPath,
   chatPick,
+  chatRoute,
   MCP_SCOPE,
   MCP_SCOPES,
   mcpTokenScopes,
@@ -155,16 +159,25 @@ function ChatInspector({
   )
 }
 
-function useChats(status: AgentStatus | undefined, onError: (e: string | undefined) => void) {
+const setSelected = (next: string | undefined) => navigate(chatPath(next))
+
+function useChats(
+  route: string | undefined,
+  status: AgentStatus | undefined,
+  onError: (e: string | undefined) => void,
+) {
   const list = useQuery("agent-chats", () => agentChats({ limit: 100 }), 5000)
-  const [selected, setSelected] = useState<string>()
+  const selected = chatRoute(route)
   const id = selected ?? list.data?.[0]?.id
   const running = list.data?.find((c) => c.id === id)?.status === "running"
+  const [waiting, setWaiting] = useState(false)
   const view = useQuery(
     `agent-chat:${id ?? ""}`,
     () => (id ? agentChatGet({ id }) : Promise.resolve(undefined)),
-    running ? 1500 : 0,
+    running ? 1500 : waiting ? 5000 : 0,
   )
+  const pending = (view.data?.pending.length ?? 0) > 0
+  if (pending !== waiting) setWaiting(pending)
   const reload = () => {
     list.reload()
     view.reload()
@@ -302,9 +315,7 @@ function Chats({
           />
         )}
         <div className="grid gap-1.5 px-4.5 pb-3.5">
-          {view.data?.approval ? (
-            <ChatApproval key={view.data.approval} item={view.data.approval} onDone={view.reload} />
-          ) : null}
+          {view.data && id ? <ChatRequests items={view.data.pending} onDone={view.reload} /> : null}
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
@@ -594,13 +605,13 @@ function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; on
   )
 }
 
-export default function AgentPage() {
+export default function AgentPage({ match }: RouteProps) {
   const [tab, setTab] = useState<AgentTab>("chats")
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)
   const devices = useQuery("agent-devices", () => devicesList())
-  const chats = useChats(status.data, setError)
+  const chats = useChats(match.params.id, status.data, setError)
   const chat = chats.view.data?.chat
   const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
   const s = status.data

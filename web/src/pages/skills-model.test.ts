@@ -38,6 +38,8 @@ import {
   reviewError,
   reviewFailed,
   reviewKey,
+  skillPath,
+  skillRoute,
   reviewOutdated,
   runSummary,
   showBlob,
@@ -495,4 +497,19 @@ test("gateFailure picks the reasons of an approval a gate refused", () => {
   expect(gateFailure(new ApiError(422, ""))).toBe("The checks did not pass, so the change was not approved")
   expect(gateFailure(new ApiError(409, "changed"))).toBeUndefined()
   expect(gateFailure(new Error("x"))).toBeUndefined()
+})
+
+test("skill routes", () => {
+  const cases: [string | undefined, string | undefined][] = [
+    [undefined, undefined],
+    ["", undefined],
+    ["hi", "hi"],
+    ["hi/index.ts", "hi"],
+    ["Bad Slug", undefined],
+    ["../etc", undefined],
+  ]
+  for (const [rest, slug] of cases) expect(skillRoute(rest)).toBe(slug)
+  expect(skillPath("hi")).toBe("/skills/hi")
+  expect(skillPath(undefined)).toBe("/skills")
+  expect(skillRoute(skillPath("my-skill").slice("/skills/".length))).toBe("my-skill")
 })

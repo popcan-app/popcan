@@ -122,6 +122,9 @@ func Register(s *api.Server, svc *Service) {
 			if err != nil {
 				return nil, errHTTP(err)
 			}
+			if p, ok := api.PrincipalFrom(ctx); ok && !p.Can("inbox.read") {
+				v.Pending = v.Pending[:0]
+			}
 			return &viewOut{Body: v}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-create", Method: http.MethodPost, Path: "/api/v1/agent/chats", Summary: "Start a chat, optionally with a first message", Tags: tags}, "agent.chat"),

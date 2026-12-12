@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -494,4 +495,102 @@ func withThread(n Notification, m ...InboxMessage) Notification {
 func withBody(n Notification, body string) Notification {
 	n.Body = body
 	return n
+}
+
+func TestChatItems(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	rec := &recorder{}
+	s.OnResolved("agent", rec)
+	inChat := chatref.With(ctx, chatref.Ref{Chat: "chat_a", Agent: "Claude"})
+	long := strings.Repeat("x", maxChatID+1)
+	cases := []struct {
+		name string
+		ctx  context.Context
+		req  ApprovalRequest
+		want string
+	}{
+		{"no chat", ctx, ApprovalRequest{}, ""},
+		{"from the context", inChat, ApprovalRequest{}, "chat_a"},
+		{"explicit wins", inChat, ApprovalRequest{Chat: "chat_b"}, "chat_b"},
+		{"too long is dropped", ctx, ApprovalRequest{Chat: long}, ""},
+		{"control characters", ctx, ApprovalRequest{Chat: "chat_\x07c"}, "chat_c"},
+	}
+	ids := map[string]string{}
+	for i, tc := range cases {
+		tc.req.Asker, tc.req.Ref, tc.req.Title = "agent", "r"+string(rune('0'+i)), "Step "+tc.name
+		tk, err := s.RequestApproval(tc.ctx, tc.req)
+		if err != nil {
+			t.Fatal(tc.name, err)
+		}
+		if it, _ := s.Get(ctx, tk.ID); it.Chat != tc.want {
+			t.Fatalf("%s: chat %q, want %q", tc.name, it.Chat, tc.want)
+		}
+		ids[tc.name] = tk.ID
+	}
+	q, err := s.Ask(inChat, QuestionRequest{Asker: "skills", Ref: "sap_1", Title: "Keep it?", Options: []string{"Keep", "Revert"}, Skill: "hi", Details: "+a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.add(time.Second)
+	if _, err := s.Post(inChat, Message{Kind: KindMessage, Title: "Not a request"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.PendingForChat(ctx, "chat_a")
+	if err != nil || len(list) != 2 || list[0].ID != ids["from the context"] || list[1].ID != q || list[1].Skill != "hi" || list[1].Details != "+a" {
+		t.Fatalf("%v %+v", err, list)
+	}
+	if other, _ := s.PendingForChat(ctx, "chat_b"); len(other) != 1 || other[0].ID != ids["explicit wins"] {
+		t.Fatalf("%+v", other)
+	}
+	for _, chat := range []string{"", long, "chat_none"} {
+		if got, err := s.PendingForChat(ctx, chat); err != nil || got == nil || len(got) != 0 {
+			t.Fatalf("%q: %v %+v", chat, err, got)
+		}
+	}
+	it, _ := s.Get(ctx, ids["from the context"])
+	if err := s.Decide(ctx, it.ID, it.Nonce, Deny); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, ids["explicit wins"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, ids["explicit wins"]); !errors.Is(err, ErrNotPending) {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, "inb_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if got, _ := s.Get(ctx, ids["explicit wins"]); got.Status != StatusExpired || got.NeedsYou {
+		t.Fatalf("%+v", got)
+	}
+	if len(rec.got) != 2 || rec.got[1].Decision != Expired || rec.got[1].Ref != "r2" {
+		t.Fatalf("%+v", rec.got)
+	}
+	if list, _ := s.PendingForChat(ctx, "chat_a"); len(list) != 1 || list[0].ID != q {
+		t.Fatalf("answered items leave the chat: %+v", list)
+	}
+	if list, _ := s.PendingForChat(ctx, "chat_b"); len(list) != 0 {
+		t.Fatalf("withdrawn items leave the chat: %+v", list)
+	}
+
+	if err := s.SetChat(ctx, ids["no chat"], "chat_r"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, chat string
+		want     error
+	}{
+		{ids["no chat"], "chat_s", ErrNotFound},
+		{"inb_missing", "chat_s", ErrNotFound},
+		{ids["no chat"], "", ErrInvalid},
+		{ids["no chat"], long, ErrInvalid},
+	} {
+		if err := s.SetChat(ctx, tc.id, tc.chat); !errors.Is(err, tc.want) {
+			t.Fatalf("SetChat(%q, %q) = %v, want %v", tc.id, tc.chat, err, tc.want)
+		}
+	}
+	if got, _ := s.Get(ctx, ids["no chat"]); got.Chat != "chat_r" {
+		t.Fatalf("%+v", got)
+	}
 }

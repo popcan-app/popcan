@@ -38,6 +38,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange | /agent | settings-put | done |
 | control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
+| panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 
 ## Pages/Agent data
@@ -333,6 +334,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NotificationRow.onSelect | /inbox/:id | inbox-read | done |
 | control: ReplyComposer.onSend: Reply | /inbox/:id | inbox-reply | done |
 | control: SegmentedControl.onValueChange: Filter | /inbox | inbox-list | done |
+| panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
 
 ## Pages/Mail

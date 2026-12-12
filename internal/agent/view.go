@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -33,9 +34,9 @@ type ChatItem struct {
 }
 
 type ChatView struct {
-	Chat     Chat       `json:"chat"`
-	Items    []ChatItem `json:"items"`
-	Approval string     `json:"approval,omitempty" doc:"Inbox item of the step that waits for the owner's approval"`
+	Chat    Chat              `json:"chat"`
+	Items   []ChatItem        `json:"items"`
+	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
 }
 
 func summarize(b Block) string {
@@ -113,12 +114,12 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
-	v := ChatView{Chat: chat, Items: items}
-	s.mu.Lock()
-	if l, ok := s.live[id]; ok {
-		v.Approval = l.approval
+	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}}
+	if s.d.Inbox != nil {
+		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
+			v.Pending = p
+		}
 	}
-	s.mu.Unlock()
 	return v, nil
 }
 

@@ -36,11 +36,14 @@ type Approval struct {
 	Device   string
 	GrantKey string
 	TTL      time.Duration
+	Chat     string
 }
 
 type Approvals interface {
 	// Request posts the approval and returns its Inbox item, or allowedAlready when a standing grant covers it.
 	Request(ctx context.Context, a Approval) (item string, allowedAlready bool, err error)
+	// Withdraw takes back an approval nobody waits for any more.
+	Withdraw(ctx context.Context, item string)
 }
 
 func Risky(t toolbox.Tool, c toolbox.Caller) bool {
@@ -88,7 +91,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	item, always, err := s.d.Approvals.Request(ctx, Approval{
 		Ref: ref, Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
-		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL,
+		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
 	})
 	if err != nil {
 		return ErrStepDenied
@@ -96,14 +99,6 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if always {
 		return nil
 	}
-	s.mu.Lock()
-	l.approval = item
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		l.approval = ""
-		s.mu.Unlock()
-	}()
 	timer := time.NewTimer(ApprovalTTL + time.Minute)
 	defer timer.Stop()
 	select {
@@ -115,6 +110,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	case <-timer.C:
 		return ErrStepDenied
 	case <-ctx.Done():
+		s.d.Approvals.Withdraw(context.WithoutCancel(ctx), item)
 		return ctx.Err()
 	}
 }

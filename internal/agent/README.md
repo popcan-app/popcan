@@ -11,7 +11,7 @@ The built-in agent: chats stored in SQLite, a provider interface, an Anthropic M
 - One chat runs one loop at a time, at most four chats run at once, a loop stops after 32 model calls (120 once the chat used `skills_save`, `skills_check`, `skills_apply` or `runs_resume`: then it also lists the tools of the `skill` group; `SkillMode` reads it from the history, DECISIONS 87), each tool call has a 3 minute deadline, and `Cancel` stops a loop at the next await. A panic in a loop marks the chat failed instead of crashing the server; chats left running by a restart are marked failed on start.
 - History is append-only and replayed unchanged, including provider blocks the server does not interpret (thinking, fallback), because the provider checks that earlier turns were not edited. A chat holds at most 600 messages and 24 MiB; at most 500 chats are kept and the oldest idle one goes first.
 - Token usage goes to `internal/usage` per provider and model, and per chat or task. Errors shown to users are the fixed messages of this package; provider bodies and keys never reach errors or logs.
-- `View` turns history into display items (you, agent, tool with status, a one-line summary and arguments capped at 2 KB). Model text is untrusted and shown as text only.
+- `View` turns history into display items and adds the chat's pending Inbox approvals and questions (`pending`) (you, agent, tool with status, a one-line summary and arguments capped at 2 KB). Model text is untrusted and shown as text only.
 
 ## Connections
 
@@ -28,7 +28,11 @@ A connection of kind `external` runs a published agent CLI in its own container 
 
 ## Rules and risky steps
 
-The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`, at most 4000 characters), then the picked device. `agent.askRisky` decides what happens when the model wants to fetch a web page, run code in the sandbox or run `terminal_run` while it may control devices; tapping, typing, opening apps and leases need no approval once the owner gave `devices.control`: `inbox` and `push` post an approval to the Inbox and wait (push channels are not built, so both behave the same), `never` refuses. An approval that is denied, cannot be posted or is not answered within 10 minutes refuses the step; "always allow" covers that one tool. Only the owner's decision releases a step, never model output: in the Inbox or on the same card in the chat, whose view names the waiting item (`approval`).
+The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`, at most 4000 characters), then the picked device. `agent.askRisky` decides what happens when the model wants to fetch a web page, run code in the sandbox or run `terminal_run` while it may control devices; tapping, typing, opening apps and leases need no approval once the owner gave `devices.control`: `inbox` and `push` post an approval to the Inbox and wait (push channels are not built, so both behave the same), `never` refuses. An approval that is denied, cannot be posted or is not answered within 10 minutes refuses the step; "always allow" covers that one tool. Only the owner's decision releases a step, never model output: in the Inbox or on the same card in the chat. A step whose chat is stopped withdraws its approval (`Approvals.Withdraw`).
+
+## Chats and the Inbox
+
+Every tool call runs with the chat and the name of its agent in its context (`internal/chatref`, set in `job.perform` for both engines), so the approvals and questions it causes carry the chat (DECISIONS 97). `View` lists the chat's pending ones (`pending`, from `Deps.Inbox`), oldest first; the panel answers them through the Inbox API.
 
 ## Anthropic
 
@@ -36,4 +40,4 @@ The system prompt is Popcan's fixed rules, then the owner's rules (`agent.rules`
 
 ## API
 
-`agent.read`: `agent-status`, `agent-chats`, `agent-chat-get`, `agent-connections`, `agent-externals`. Owner session only: `agent-connection-create`, `agent-connection-delete`, `agent-connection-default`, `agent-connection-test`, `agent-connection-update`, `agent-connection-reinstall`, `agent-external-add`. `agent.chat`: `agent-chat-create`, `agent-chat-send`, `agent-chat-cancel`, `agent-chat-update`, `agent-chat-delete`. Tasks of kind `agent` run through `RunTask`, which creates a chat with source `task`. `internal/repair` creates chats with source `repair`: they list the `skill` group from the first step, may take 120 steps, and stop at `RepairTokens` (400k).
+`agent.read`: `agent-status`, `agent-chats`, `agent-chat-get` (its `pending` cards also need `inbox.read`), `agent-connections`, `agent-externals`. Owner session only: `agent-connection-create`, `agent-connection-delete`, `agent-connection-default`, `agent-connection-test`, `agent-connection-update`, `agent-connection-reinstall`, `agent-external-add`. `agent.chat`: `agent-chat-create`, `agent-chat-send`, `agent-chat-cancel`, `agent-chat-update`, `agent-chat-delete`. Tasks of kind `agent` run through `RunTask`, which creates a chat with source `task`. `internal/repair` creates chats with source `repair`: they list the `skill` group from the first step, may take 120 steps, and stop at `RepairTokens` (400k).

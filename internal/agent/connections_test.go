@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -194,30 +196,85 @@ func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := <-e.asks.ch
-		if a.GrantKey != "agent:terminal_run" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || a.Sender == "" || !strings.Contains(a.Details, "getprop") {
+		if a.GrantKey != "agent:terminal_run" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || a.Sender == "" || a.Chat != c.ID || !strings.Contains(a.Details, "getprop") {
 			t.Fatalf("%+v", a)
 		}
 		var v agent.ChatView
-		for end := time.Now().Add(5 * time.Second); v.Approval == ""; time.Sleep(5 * time.Millisecond) {
+		for end := time.Now().Add(5 * time.Second); len(v.Pending) == 0; time.Sleep(5 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatal("the chat does not show the approval")
 			}
 			v, _ = e.svc.View(ctx, c.ID)
 		}
-		if v.Approval != "inb_"+a.Ref || shellRuns(v) != 0 {
+		if len(v.Pending) != 1 || v.Pending[0].ID != "inb_"+a.Ref || v.Pending[0].Kind != inbox.KindApproval || shellRuns(v) != 0 {
 			t.Fatalf("%+v", v)
 		}
+		if other, _ := e.svc.View(ctx, mustChat(t, e)); len(other.Pending) != 0 {
+			t.Fatalf("another chat shows the approval: %+v", other.Pending)
+		}
+		if allow {
+			pendingThroughAPI(t, e, c.ID)
+		}
 		e.svc.Resolved("apr_other", true)
+		e.asks.answered("inb_" + a.Ref)
 		e.svc.Resolved(a.Ref, allow)
 		e.svc.Resolved(a.Ref, true)
 		_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
 		v, _ = e.svc.View(ctx, c.ID)
-		if ran := shellRuns(v) == 1; ran != allow || v.Approval != "" {
+		if ran := shellRuns(v) == 1; ran != allow || len(v.Pending) != 0 {
 			t.Fatalf("allow=%v ran=%v %s", allow, ran, viewText(v))
 		}
 		if !allow && !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
 			t.Fatal(viewText(v))
 		}
+	}
+}
+
+func pendingThroughAPI(t *testing.T, e env, chat string) {
+	t.Helper()
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	defer func() { e.api.Token = "" }()
+	for _, tc := range []struct {
+		scopes []string
+		want   int
+	}{{nil, 1}, {[]string{"agent.read"}, 0}, {[]string{"agent.read", "inbox.read"}, 1}} {
+		if tc.scopes == nil {
+			e.api.Owner()
+		} else {
+			_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "r", tc.scopes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.api.Token = tok
+		}
+		code, body := e.api.Do(http.MethodGet, "/api/v1/agent/chats/"+chat, "")
+		var v agent.ChatView
+		if err := json.Unmarshal([]byte(body), &v); code != 200 || err != nil || v.Pending == nil || len(v.Pending) != tc.want {
+			t.Fatalf("%v: %d %s", tc.scopes, code, body)
+		}
+	}
+}
+
+func mustChat(t *testing.T, e env) string {
+	t.Helper()
+	c, err := e.svc.Create(t.Context(), "Other", agent.SourceChat, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+func TestToolCallsCarryTheChat(t *testing.T) {
+	e := setup(t)
+	e.set.Scopes = []string{"devices.read", "inbox.write"}
+	e.model.turns = []agent.Response{toolUse("tu_1", "ask_owner", `{"question":"Which account?","options":["A","B"]}`)}
+	c, v := run(t, e, "ask me")
+	e.owner.mu.Lock()
+	defer e.owner.mu.Unlock()
+	want := []chatref.Ref{{Chat: c.ID, Agent: "The built-in agent"}}
+	if len(e.owner.refs) != 1 || e.owner.refs[0] != want[0] {
+		t.Fatalf("%+v %s", e.owner.refs, viewText(v))
 	}
 }
 
@@ -279,7 +336,7 @@ func TestRiskyStepCancel(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	e.svc.Resolved(a.Ref, true)
-	if v, _ := e.svc.View(ctx, c.ID); shellRuns(v) != 0 || v.Approval != "" {
+	if v, _ := e.svc.View(ctx, c.ID); shellRuns(v) != 0 || len(v.Pending) != 0 {
 		t.Fatal("a late approval ran a step of a stopped chat")
 	}
 }
