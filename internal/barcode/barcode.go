@@ -267,6 +267,8 @@ const (
 	code39Chars  = digits + "ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%"
 	codabarChars = digits + "-$:/.+"
 	codabarGuard = "ABCD"
+	minCodabar   = 2
+	minITF       = 6
 )
 
 func only(s, set string) bool {
@@ -290,22 +292,27 @@ func checkLinear(format Format, text string) (string, error) {
 			return fail(ErrCharset, "digits, capital letters, space and -.$/+%")
 		}
 	case Codabar:
-		if len(text) >= 2 && strings.ContainsRune(codabarGuard, rune(text[0])) && strings.ContainsRune(codabarGuard, rune(text[len(text)-1])) {
-			if !only(text[1:len(text)-1], codabarChars) {
-				return fail(ErrCharset, "digits and -$:/.+ between the A-D guards")
-			}
-			return text, nil
+		guarded := len(text) >= 2 && strings.ContainsRune(codabarGuard, rune(text[0])) && strings.ContainsRune(codabarGuard, rune(text[len(text)-1]))
+		payload := text
+		if guarded {
+			payload = text[1 : len(text)-1]
 		}
-		if !only(text, codabarChars) {
+		if !only(payload, codabarChars) {
 			return fail(ErrCharset, "digits and -$:/.+, optionally between A-D guards")
+		}
+		if len(payload) < minCodabar {
+			return fail(ErrLength, "at least 2 characters")
+		}
+		if guarded {
+			return text, nil
 		}
 		return "A" + text + "A", nil
 	case ITF:
 		if !only(text, digits) {
 			return fail(ErrCharset, "digits")
 		}
-		if len(text)%2 != 0 {
-			return fail(ErrLength, "an even number of digits")
+		if len(text)%2 != 0 || len(text) < minITF {
+			return fail(ErrLength, "an even number of digits, at least 6")
 		}
 	case EAN13, EAN8, UPCA, UPCE:
 		return checkGTIN(format, text)

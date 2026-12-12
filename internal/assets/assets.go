@@ -121,6 +121,7 @@ func Normalize(data []byte) ([]byte, string, image.Config, error) {
 	out, mime := "png", "image/png"
 	if format == "jpeg" {
 		out, mime = "jpeg", "image/jpeg"
+		img = orient(img, jpegOrientation(data))
 	}
 	enc, err := images.Encode(img, out, jpegQuality)
 	if err != nil {
@@ -331,6 +332,24 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 		res.Removed++
 	}
 	return res, s.dropStrays(now, all)
+}
+
+func (s *Service) Reset() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if e.Type().IsRegular() && (ValidID(e.Name()) || strings.HasPrefix(e.Name(), ".tmp-")) {
+			if err := os.Remove(filepath.Join(s.dir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Service) dropStrays(now time.Time, ids []string) error {

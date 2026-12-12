@@ -244,7 +244,88 @@ func TestServe(t *testing.T) {
 	}
 }
 
+func exifJPEG(t testing.TB, orientation uint16, bigEndian bool) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for y := range 20 {
+		for x := range 40 {
+			c := color.RGBA{0, 0, 255, 255}
+			if x < 20 {
+				c = color.RGBA{255, 0, 0, 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var jb bytes.Buffer
+	if err := jpeg.Encode(&jb, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	tiff := []byte{'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, byte(orientation), 0, 0, 0, 0, 0, 0, 0}
+	if bigEndian {
+		tiff = []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, byte(orientation), 0, 0, 0, 0, 0, 0}
+	}
+	seg := append([]byte("Exif\x00\x00"), tiff...)
+	app1 := append([]byte{0xff, 0xe1, byte((len(seg) + 2) >> 8), byte(len(seg) + 2)}, seg...)
+	raw := jb.Bytes()
+	return append(append(append([]byte{}, raw[:2]...), app1...), raw[2:]...)
+}
+
+func TestNormalizeOrientation(t *testing.T) {
+	isRed := func(c color.Color) bool { r, _, b, _ := c.RGBA(); return r > 0xc000 && b < 0x4000 }
+	cases := []struct {
+		o      uint16
+		big    bool
+		w, h   int
+		redAt  image.Point
+		blueAt image.Point
+	}{
+		{1, false, 40, 20, image.Pt(5, 10), image.Pt(35, 10)},
+		{3, false, 40, 20, image.Pt(35, 10), image.Pt(5, 10)},
+		{6, false, 20, 40, image.Pt(10, 5), image.Pt(10, 35)},
+		{6, true, 20, 40, image.Pt(10, 5), image.Pt(10, 35)},
+		{8, false, 20, 40, image.Pt(10, 35), image.Pt(10, 5)},
+		{2, true, 40, 20, image.Pt(35, 10), image.Pt(5, 10)},
+	}
+	for _, tc := range cases {
+		out, mime, cfg, err := assets.Normalize(exifJPEG(t, tc.o, tc.big))
+		if err != nil || mime != "image/jpeg" || cfg.Width != tc.w || cfg.Height != tc.h {
+			t.Fatalf("orientation %d: %s %dx%d %v", tc.o, mime, cfg.Width, cfg.Height, err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds().Dx() != tc.w || !isRed(img.At(tc.redAt.X, tc.redAt.Y)) || isRed(img.At(tc.blueAt.X, tc.blueAt.Y)) {
+			t.Fatalf("orientation %d not applied", tc.o)
+		}
+		if bytes.Contains(out, []byte("Exif")) {
+			t.Fatalf("orientation %d: EXIF kept", tc.o)
+		}
+	}
+}
+
+func TestReset(t *testing.T) {
+	_, svc, _, dir := setup(t)
+	ctx := t.Context()
+	a, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 2, color.White)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, ".tmp-1"), []byte("x"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("x"), 0o600)
+	if err := svc.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "keep.txt" {
+		t.Fatalf("left %v", entries)
+	}
+	if _, _, err := svc.Read(ctx, a.ID); !errors.Is(err, assets.ErrNotFound) {
+		t.Fatalf("read after reset: %v", err)
+	}
+}
+
 func FuzzNormalize(f *testing.F) {
+	f.Add(exifJPEG(f, 6, false))
 	f.Add(pngBytes(f, pic(2, 2, color.White)))
 	f.Add([]byte("GIF89a"))
 	f.Add([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "))

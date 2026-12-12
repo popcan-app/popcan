@@ -30,7 +30,13 @@ func TestScreenTextOff(t *testing.T) {
 	if _, err := box.Call(t.Context(), owner, "web_page", json.RawMessage(`{"device":"pixel-1"}`)); !errors.Is(err, toolbox.ErrScreenText) {
 		t.Fatalf("web page with text off: %v", err)
 	}
+	if _, err := box.Call(t.Context(), owner, "image_codes", json.RawMessage(`{"device":"pixel-1"}`)); !errors.Is(err, toolbox.ErrScreenText) {
+		t.Fatalf("image codes of the screen with text off: %v", err)
+	}
 	allow = true
+	if _, err := box.Call(t.Context(), owner, "image_codes", json.RawMessage(`{"device":"pixel-1"}`)); err != nil {
+		t.Fatalf("image codes of the screen with text on: %v", err)
+	}
 	res, _ = box.Call(t.Context(), owner, "device_ui_tree", json.RawMessage(`{"device":"pixel-1"}`))
 	if !strings.Contains(res.Text, "Secret balance") {
 		t.Fatalf("tree with text on: %q", res.Text)

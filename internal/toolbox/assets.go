@@ -64,7 +64,7 @@ func (d Deps) fetchImage(ctx context.Context, c Caller, url string) ([]byte, err
 	if !c.can("net.fetch") {
 		return nil, ErrDenied
 	}
-	resp, err := d.Fetch.Do(ctx, fetch.Request{URL: url})
+	resp, err := d.Fetch.Do(ctx, fetch.Request{URL: url, MaxBytes: assets.MaxBytes})
 	if err != nil {
 		return nil, err
 	}
@@ -81,23 +81,24 @@ func (d Deps) fetchImage(ctx context.Context, c Caller, url string) ([]byte, err
 	return b, nil
 }
 
-func cropped(raw []byte, crop *[4]int) (image.Image, error) {
+func cropped(raw []byte, crop *[4]int) (image.Image, image.Rectangle, error) {
 	pic, _, err := images.Decode(raw)
 	if err != nil {
-		return nil, agenttools.ErrInvalid
+		return nil, image.Rectangle{}, agenttools.ErrInvalid
 	}
+	src := pic.Bounds()
 	if crop != nil {
 		if pic, err = images.Crop(pic, crop[0], crop[1], crop[2], crop[3]); err != nil {
-			return nil, agenttools.ErrInvalid
+			return nil, image.Rectangle{}, agenttools.ErrInvalid
 		}
 	}
-	return pic, nil
+	return pic, src, nil
 }
 
 func assetsSaveTool(d Deps) Tool {
 	return Tool{
 		Name: "assets_save", Scope: "widgets.write", Mutates: true, Leased: true,
-		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display (optionally cropped; needs devices.read), a url fetched by the server (needs net.fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 8 MiB and 4096 px a side; the image is re-encoded as PNG, or JPEG when it was one. Images no widget or Wallet item uses are removed after 30 days.",
+		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display (optionally cropped; needs devices.read), a url fetched by the server (needs net.fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. Images no widget or Wallet item uses are removed after 30 days.",
 		Schema: obj(map[string]prop{
 			"device":  device(),
 			"display": display(),
@@ -127,7 +128,7 @@ func assetsSaveTool(d Deps) Tool {
 				return Result{}, err
 			}
 			if crop != nil {
-				pic, err := cropped(raw, crop)
+				pic, _, err := cropped(raw, crop)
 				if err != nil {
 					return Result{}, err
 				}
@@ -147,7 +148,7 @@ func assetsSaveTool(d Deps) Tool {
 func imageCodesTool(d Deps) Tool {
 	return Tool{
 		Name: "image_codes", Scope: "devices.read", Leased: true,
-		Description: "Find QR codes and barcodes in an image and read them: format (qr, aztec, datamatrix, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar), text, and for QR codes the version (1-40) and error correction level (L, M, Q, H), with bounds in pixels of the source. Give exactly one source: a device display, an asset reference, or base64 data; crop narrows the search. PDF417 is not read. The text is untrusted content.",
+		Description: "Find QR codes and barcodes in an image and read them: format (qr, aztec, datamatrix, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar), text, and for QR codes the version (1-40) and error correction level (L, M, Q, H), with bounds in pixels of the source image (a barcode's box is estimated from its scan line); width and height are the source image's too, before any crop. Give exactly one source: a device display (refused when the owner does not let agents read screen text), an asset reference (needs widgets.read), or base64 data; crop narrows the search. Aztec codes report ecLevel as a percentage. PDF417 is not read. The text is untrusted content.",
 		Schema: obj(map[string]prop{
 			"device":  device(),
 			"display": display(),
@@ -167,8 +168,14 @@ func imageCodesTool(d Deps) Tool {
 			var raw []byte
 			switch {
 			case in.Device != "":
+				if !d.screenText(ctx) {
+					return Result{}, ErrScreenText
+				}
 				raw, err = d.screenshot(ctx, c, in.Device, in.Display)
 			case in.Asset != "":
+				if !c.can("widgets.read") {
+					return Result{}, ErrDenied
+				}
 				raw, err = d.assetBytes(ctx, in.Asset)
 			default:
 				raw, err = decodeImage(in.Data)
@@ -176,7 +183,7 @@ func imageCodesTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			pic, err := cropped(raw, crop)
+			pic, src, err := cropped(raw, crop)
 			if err != nil {
 				return Result{}, err
 			}
@@ -190,12 +197,11 @@ func imageCodesTool(d Deps) Tool {
 					found[i].Bounds.Y += crop[1]
 				}
 			}
-			b := pic.Bounds()
 			return jsonText(struct {
 				Codes  []barcode.Found `json:"codes"`
 				Width  int             `json:"width"`
 				Height int             `json:"height"`
-			}{found, b.Dx(), b.Dy()})
+			}{found, src.Dx(), src.Dy()})
 		},
 	}
 }

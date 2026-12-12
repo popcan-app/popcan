@@ -65,7 +65,10 @@ func TestRoundTrip(t *testing.T) {
 		{UPCA, "03600029145", Options{}, "036000291452"},
 		{UPCE, "0123456", Options{}, "01234565"},
 		{ITF, "12345678901231", Options{}, ""},
+		{ITF, "123456", Options{}, ""},
 		{Codabar, "40156", Options{}, ""},
+		{Codabar, "12", Options{}, ""},
+		{Codabar, "B12C", Options{}, "12"},
 		{Codabar, "A40156B", Options{}, "40156"},
 	}
 	for _, tc := range cases {
@@ -109,9 +112,6 @@ func TestQRVersions(t *testing.T) {
 			}
 			if len(code.Modules) != 17+4*v || code.Version != v || code.ECLevel != ec {
 				t.Fatalf("v%d %s: %d modules, v%d %s", v, ec, len(code.Modules), code.Version, code.ECLevel)
-			}
-			if v%13 != 1 {
-				continue
 			}
 			found, err := Scan(raster(code, 3))
 			if err != nil || len(found) != 1 || found[0].Version != v || found[0].ECLevel != ec {
@@ -193,6 +193,9 @@ func TestRefuse(t *testing.T) {
 		{UPCE, "2123456", Options{}, ErrCharset},
 		{UPCE, "01234566", Options{}, ErrCheck},
 		{ITF, "123", Options{}, ErrLength},
+		{ITF, "1234", Options{}, ErrLength},
+		{Codabar, "1", Options{}, ErrLength},
+		{Codabar, "A1B", Options{}, ErrLength},
 		{ITF, "12a4", Options{}, ErrCharset},
 		{Codabar, "12AB34", Options{}, ErrCharset},
 	}
@@ -240,6 +243,9 @@ func TestScanSeveral(t *testing.T) {
 	for _, f := range found {
 		if f.Text == "first example" && (f.Bounds.X < 10 || f.Bounds.X > 40 || f.Bounds.W < 80) {
 			t.Errorf("first qr bounds %+v", f.Bounds)
+		}
+		if f.Format == EAN13 && (f.Bounds.H < f.Bounds.W/2 || f.Bounds.Y >= 560+72*3 || f.Bounds.Y+f.Bounds.H <= 560+12*3) {
+			t.Errorf("ean13 bounds %+v", f.Bounds)
 		}
 	}
 }

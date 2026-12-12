@@ -72,9 +72,24 @@ func Scan(img image.Image) ([]Found, error) {
 		if invert && len(found) > 0 {
 			break
 		}
-		found = append(found, scanGray(gray, invert, f, r.Min)...)
+		found = append(found, scanGray(gray, invert, f, r)...)
 	}
-	return merge(found), nil
+	return merge(dropInside(found)), nil
+}
+
+func twoD(f Format) bool { return f == QR || f == Aztec || f == DataMatrix || f == PDF417 }
+
+func dropInside(found []Found) []Found {
+	return slices.DeleteFunc(found, func(c Found) bool {
+		if twoD(c.Format) {
+			return false
+		}
+		cx, cy := c.Bounds.X+c.Bounds.W/2, c.Bounds.Y+c.Bounds.H/2
+		return slices.ContainsFunc(found, func(o Found) bool {
+			b := o.Bounds
+			return twoD(o.Format) && cx >= b.X && cx < b.X+b.W && cy >= b.Y && cy < b.Y+b.H
+		})
+	})
 }
 
 func grayscale(img image.Image) (*image.Gray, float64) {
@@ -92,24 +107,31 @@ func grayscale(img image.Image) (*image.Gray, float64) {
 	return dst, f
 }
 
-func scanGray(gray *image.Gray, invert bool, f float64, origin image.Point) []Found {
+func scanGray(gray *image.Gray, invert bool, f float64, frame image.Rectangle) []Found {
 	toImage := func(p gozxing.ResultPoint) (float64, float64) {
-		return float64(origin.X) + p.GetX()/f, float64(origin.Y) + p.GetY()/f
+		return float64(frame.Min.X) + p.GetX()/f, float64(frame.Min.Y) + p.GetY()/f
 	}
 	hints := map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true}
+	base := image.NewGray(gray.Bounds())
+	copy(base.Pix, gray.Pix)
 	var out []Found
 	for _, res := range decodeMulti(gray, invert, hints) {
-		out = append(out, convert(res, toImage))
+		out = append(out, convert(res, toImage, frame))
+		blank(base, res, invert)
 	}
 	work := image.NewGray(gray.Bounds())
 	for _, reader := range readers(len(out) == 0, hints) {
-		copy(work.Pix, gray.Pix)
+		copy(work.Pix, base.Pix)
 		for range perReader {
 			res := decodeOne(reader, work, invert, hints)
 			if res == nil {
 				break
 			}
-			out = append(out, convert(res, toImage))
+			c := convert(res, toImage, frame)
+			out = append(out, c)
+			if twoD(c.Format) {
+				blank(base, res, invert)
+			}
 			if len(out) >= MaxFound || !blank(work, res, invert) {
 				break
 			}
@@ -225,7 +247,7 @@ func blank(gray *image.Gray, res *gozxing.Result, invert bool) bool {
 	return true
 }
 
-func convert(res *gozxing.Result, toImage func(gozxing.ResultPoint) (float64, float64)) Found {
+func convert(res *gozxing.Result, toImage func(gozxing.ResultPoint) (float64, float64), frame image.Rectangle) Found {
 	c := Found{Format: zxingFormats[res.GetBarcodeFormat()], Text: res.GetText()}
 	if c.Format == "" {
 		c.Format = Format(res.GetBarcodeFormat().String())
@@ -251,7 +273,26 @@ func convert(res *gozxing.Result, toImage func(gozxing.ResultPoint) (float64, fl
 		c.Version = qrVersion(c.ECLevel, len(res.GetRawBytes()))
 		c.Bounds = finderToEdges(c.Bounds, c.Version)
 	}
+	if !twoD(c.Format) {
+		c.Bounds = lineToBox(c.Bounds, frame)
+	}
 	return c
+}
+
+func lineToBox(b Bounds, frame image.Rectangle) Bounds {
+	r := image.Rect(b.X, b.Y, b.X+b.W, b.Y+b.H)
+	if b.W >= b.H {
+		pad := b.W / 3
+		r.Min.Y, r.Max.Y = r.Min.Y-pad, r.Max.Y+pad
+	} else {
+		pad := b.H / 3
+		r.Min.X, r.Max.X = r.Min.X-pad, r.Max.X+pad
+	}
+	r = r.Intersect(frame)
+	if r.Empty() {
+		return b
+	}
+	return Bounds{r.Min.X, r.Min.Y, r.Dx(), r.Dy()}
 }
 
 func qrVersion(ecLevel string, dataCodewords int) int {
