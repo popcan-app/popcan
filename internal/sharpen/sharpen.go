@@ -300,18 +300,19 @@ func (s *Service) process(ctx context.Context, r request) error {
 			break
 		}
 		c := known[i].row
+		started := s.o.Now()
 		data, img, err := s.load(ctx, r.Device, r.pkg, c)
 		if errors.Is(err, ErrGone) {
 			_ = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Device: r.Device, Package: r.pkg, Path: c.Path})
 		}
-		if err != nil {
-			continue
+		if err == nil {
+			verified++
+			s.count(func(st *Stats) { st.Verified++ })
+			if m, ok := q.Verify(img); ok {
+				b.consider(c.Path, c.Format, data, img, m)
+			}
 		}
-		verified++
-		s.count(func(st *Stats) { st.Verified++ })
-		if m, ok := q.Verify(img); ok {
-			b.consider(c.Path, c.Format, data, img, m)
-		}
+		s.o.Pause(ctx, s.o.Now().Sub(started))
 	}
 	var spent int64
 	for n, c := range fresh {

@@ -241,6 +241,44 @@ func TestRefusesLookalikesUnderOverlays(t *testing.T) {
 	}
 }
 
+func TestRefusesCropsWithMoreThanThePicture(t *testing.T) {
+	a, b := offer("packages", 1), offer("packages", 2)
+	two := func(w, h int, ra, rb, clip image.Rectangle) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(img, img.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+		xdraw.BiLinear.Scale(img, ra, a, a.Bounds(), xdraw.Over, nil)
+		xdraw.BiLinear.Scale(img.SubImage(clip).(*image.RGBA), rb, b, b.Bounds(), xdraw.Over, nil)
+		return img
+	}
+	for name, crop := range map[string]image.Image{
+		"another offer below":       two(352, 278, image.Rect(0, 0, 352, 198), image.Rect(0, 198, 352, 396), image.Rect(0, 198, 352, 278)),
+		"another offer on the side": two(278, 278, image.Rect(-314, 0, 180, 278), image.Rect(-20, 0, 474, 278), image.Rect(180, 0, 278, 278)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, ok, _ := match(t, crop, a)
+			t.Logf("score %.3f share %.3f detail %.3f", m.Score, m.Share, m.Detail)
+			if ok {
+				t.Fatalf("matched with %.3f", m.Score)
+			}
+		})
+	}
+	t.Run("another inset in the same template", func(t *testing.T) {
+		bg := photo(800, 600, 1.3)
+		inset := func(seed float64) *image.RGBA {
+			img := image.NewRGBA(bg.Bounds())
+			draw.Draw(img, img.Bounds(), bg, image.Point{}, draw.Src)
+			draw.Draw(img, image.Rect(250, 150, 550, 450), photo(300, 300, seed), image.Point{}, draw.Src)
+			return img
+		}
+		other := inset(0.4)
+		m, ok, _ := match(t, scaled(inset(2.9), bg.Bounds(), 400, 300), other)
+		t.Logf("score %.3f share %.3f detail %.3f", m.Score, m.Share, m.Detail)
+		if ok {
+			t.Fatalf("matched with %.3f", m.Score)
+		}
+	})
+}
+
 func TestBoundedSearch(t *testing.T) {
 	crop, _ := card(offer("packages", 1), 352, 278, image.Rect(5, 18, 346, 210), true)
 	for _, size := range [][2]int{{352, 278}, {278, 278}, {100, 400}, {400, 100}} {
@@ -339,18 +377,22 @@ func TestThumbTransparencyIsWhite(t *testing.T) {
 	pal := image.NewPaletted(image.Rect(0, 0, 40, 20), color.Palette{color.Transparent, color.NRGBA{0, 0, 0, 255}, color.NRGBA{0, 0, 0, 128}})
 	nrgba := image.NewNRGBA(pal.Bounds())
 	rgba := image.NewRGBA(pal.Bounds())
+	ycca := image.NewNYCbCrA(pal.Bounds(), image.YCbCrSubsampleRatio420)
 	for y := range 20 {
 		for x := range 40 {
 			pal.SetColorIndex(x, y, uint8(x/14))
 			nrgba.Set(x, y, pal.At(x, y))
 			rgba.Set(x, y, pal.At(x, y))
+			c := nrgba.NRGBAAt(x, y)
+			ycca.Y[ycca.YOffset(x, y)], ycca.Cb[ycca.COffset(x, y)], ycca.Cr[ycca.COffset(x, y)] = color.RGBToYCbCr(c.R, c.G, c.B)
+			ycca.A[ycca.AOffset(x, y)] = c.A
 		}
 	}
 	want := Thumb(nrgba, 40)
 	if want.Pix[0] != 255 || want.Pix[39] > 130 || want.Pix[39] < 125 {
 		t.Fatalf("nrgba %v", want.Pix[:40])
 	}
-	for name, img := range map[string]image.Image{"paletted": pal, "rgba": rgba, "generic": image.Image(struct{ image.Image }{pal})} {
+	for name, img := range map[string]image.Image{"paletted": pal, "rgba": rgba, "webp with alpha": ycca, "generic": image.Image(struct{ image.Image }{pal})} {
 		got := Thumb(img, 40)
 		for i := range got.Pix {
 			if d := got.Pix[i] - want.Pix[i]; d > 1 || d < -1 {

@@ -16,7 +16,7 @@ const (
 	CropSide      = 64
 	MidSide       = 32
 	CandidateSide = 256
-	MinScore      = 0.75
+	MinScore      = 0.78
 	MinCoverage   = 0.5
 	Tolerance     = 16
 	MaxDistance   = 16
@@ -36,6 +36,8 @@ const (
 	seedOverlap   = 0.7
 	climbMoves    = 6
 	midTolerance  = 24
+	straddle      = 8
+	unexplained   = 2
 	MaxHypotheses = 8 + sweepScales*(sweepSteps+1)*(sweepSteps+1)
 )
 
@@ -356,7 +358,7 @@ func (q Query) Verify(cand image.Image) (Match, bool) {
 		for _, step := range fineSteps {
 			m, f = fine.climb(m, f, step)
 		}
-		if f.score > best.score+minGain {
+		if f = fine.judge(m); f.score > best.score+minGain {
 			best, bestM = f, m
 		}
 	}
@@ -555,7 +557,7 @@ func spans(out []span, n int, from, size float64, cells int) []span {
 	return out
 }
 
-type fit struct{ score, share, detail, r float64 }
+type fit struct{ score, share, detail, r, alpha, mean, total, kept float64 }
 
 func (s *scorer) eval(m mapping) fit {
 	s.cols = spans(s.cols, s.q.W, m.x, m.w/float64(s.q.W), s.gw)
@@ -607,9 +609,135 @@ func (s *scorer) eval(m mapping) fit {
 			inliers++
 		}
 	}
-	f := fit{share: float64(inliers) / float64(n), detail: kept / max(total, 1e-9), r: r}
+	f := fit{share: float64(inliers) / float64(n), detail: kept / max(total, 1e-9), r: r, alpha: alpha, mean: mean, total: total, kept: kept}
 	f.score = min(f.share, f.detail) * max(r, 0)
 	return f
+}
+
+const (
+	uncovered = iota
+	inlier
+	outlier
+	foreign
+)
+
+func (s *scorer) judge(m mapping) fit {
+	f := s.eval(m)
+	if f.score <= 0 {
+		return f
+	}
+	W, H := s.q.W, s.q.H
+	kind := make([]uint8, W*H)
+	diff := make([]float64, W*H)
+	i := 0
+	for _, r := range s.rows {
+		for _, col := range s.cols {
+			p := r.u*W + col.u
+			kind[p] = outlier
+			if s.in[i] {
+				kind[p] = inlier
+			}
+			diff[p] = (s.c[i] - f.mean) * (s.c[i] - f.mean)
+			i++
+		}
+	}
+	level, gain := s.background(kind), min(max(f.alpha, minAlpha), maxAlpha)
+	for p, k := range kind {
+		if d := float64(s.q.Pix[p]) - level; k == uncovered && (d > s.tol || d < -s.tol) {
+			kind[p] = foreign
+			diff[p] = d * d / (gain * gain)
+		}
+	}
+	type blob struct {
+		over, size     int
+		edge           bool
+		x0, y0, x1, y1 int
+	}
+	id := make([]int, W*H)
+	var blobs []blob
+	var stack []int
+	for p0, k := range kind {
+		if id[p0] != 0 || k < outlier {
+			continue
+		}
+		bl := blob{x0: W, y0: H}
+		blobs = append(blobs, bl)
+		n := len(blobs)
+		id[p0] = n
+		stack = append(stack[:0], p0)
+		for len(stack) > 0 {
+			p := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			x, y := p%W, p/W
+			bl.size++
+			if kind[p] == outlier {
+				bl.over++
+			}
+			bl.x0, bl.y0, bl.x1, bl.y1 = min(bl.x0, x), min(bl.y0, y), max(bl.x1, x), max(bl.y1, y)
+			if x == 0 || y == 0 || x == W-1 || y == H-1 {
+				bl.edge = true
+			}
+			for _, q := range [4]int{p - 1, p + 1, p - W, p + W} {
+				if q < 0 || q >= W*H || (q == p-1 || q == p+1) && q/W != y {
+					continue
+				}
+				switch {
+				case kind[q] == uncovered:
+					bl.edge = true
+				case kind[q] >= outlier && id[q] == 0:
+					id[q] = n
+					stack = append(stack, q)
+				}
+			}
+		}
+		blobs[n-1] = bl
+	}
+	overlay := func(x, y int) bool {
+		for _, bl := range blobs {
+			if bl.over < bl.size && bl.over*straddle >= bl.size && x >= bl.x0 && x <= bl.x1 && y >= bl.y0 && y <= bl.y1 {
+				return true
+			}
+		}
+		return false
+	}
+	var lost, extra float64
+	var strays int
+	for p, k := range kind {
+		x, y := p%W, p/W
+		switch {
+		case k == foreign && !overlay(x, y):
+			strays++
+			extra += diff[p]
+		case k == outlier && !blobs[id[p]-1].edge && x > 0 && y > 0 && x < W-1 && y < H-1 &&
+			kind[p-1] >= outlier && kind[p+1] >= outlier && kind[p-W] >= outlier && kind[p+W] >= outlier:
+			lost += diff[p]
+		}
+	}
+	n := float64(len(s.rows) * len(s.cols))
+	f.share = f.share * n / (n + float64(strays))
+	f.detail = f.kept / max(f.total+unexplained*(lost+extra), 1e-9)
+	f.score = min(f.share, f.detail) * max(f.r, 0)
+	return f
+}
+
+func (s *scorer) background(kind []uint8) float64 {
+	var hist [257]int
+	for p, k := range kind {
+		if k == uncovered {
+			hist[int(min(max(s.q.Pix[p], 0), 255))+1]++
+		}
+	}
+	for v := 1; v < len(hist); v++ {
+		hist[v] += hist[v-1]
+	}
+	t := int(s.tol)
+	best, level := -1, 255
+	for v := range 256 {
+		if c := hist[min(v+t, 255)+1] - hist[max(v-t, 0)]; c > best {
+			best, level = c, v
+		}
+	}
+	return float64(level)
 }
 
 func regress(a, c []float64, in []bool) (alpha, beta, r float64, ok bool) {
