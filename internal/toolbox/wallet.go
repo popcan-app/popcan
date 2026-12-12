@@ -59,7 +59,7 @@ func walletDataProp() prop {
 	b := prop{"type": "boolean"}
 	return object("What the kind shows. Everything is optional; text is cut to its cap.", map[string]prop{
 		"image":         str("asset:<sha256> from assets_save: the picture of an offer or promo", 80),
-		"logo":          str("asset:<sha256> from assets_save: a card's logo", 80),
+		"logo":          str("asset:<sha256> from assets_save: a card's logo, only when it should differ from the app's launcher icon", 80),
 		"details":       str("Longer text: what an offer gives, how to use it", 4000),
 		"note":          str("A short note", 2000),
 		"fields":        pairsProp("Label and value pairs", 24),
@@ -103,7 +103,7 @@ func walletItemProps() map[string]prop {
 		"title":        str("Title", 200),
 		"subtitle":     str("Subtitle; for an offer the short text under its title", 300),
 		"app":          str("App or store name", 120),
-		"color":        str("Colour name", 20),
+		"color":        str("Leave it out to use the app's own colour, read from package; set it only to override: a colour name (green, amber, blue, yellow, violet, teal, orange, slate, pink, red, sky, emerald, indigo, purple, gold, charcoal, brown) or #rrggbb", 20),
 		"number":       str("The card, coupon or ticket number printed under the code, as the app shows it; drawn as codeFormat when codeValue is empty", 128),
 		"codeValue":    str("What the QR code or barcode encodes when it is not the printed number, for example a time-stamped QR payload from image_codes; never printed. Send an empty value to draw the number again", 1024),
 		"codeFormat":   {"type": "string", "description": "How codeValue, or else the number, is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen. barcode is code128", "enum": append(codeFormats(), "barcode")},
@@ -115,7 +115,7 @@ func walletItemProps() map[string]prop {
 		"action":       str("What the owner should do before the deadline", 60),
 		"actionRef":    str("Skill function slug#fn the primary action runs", 200),
 		"actions":      freeObject("Action names (activate, cancel, cancelTrial, checkout, extend, redeem, refresh, return, stop, topUp, track) to skill functions slug#fn; refresh on a card is what Find new offers runs"),
-		"package":      str("Android package of the app", 200),
+		"package":      str("Android package of the app; the card then shows the app's launcher icon and colour (an offer without one takes its card's)", 200),
 		"device":       str("Device id the item was read on", 120),
 		"sourceRef":    str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
 		"secret":       str("A PIN or entry code, sealed in Stash; an item that already has one keeps it", 256),

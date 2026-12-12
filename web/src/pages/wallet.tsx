@@ -79,6 +79,7 @@ import {
   selectedFromQuery,
   canFindOffers,
   listAll,
+  iconSrc,
   logoSrc,
   toLoyaltyCard,
   type Kind,
@@ -702,7 +703,11 @@ export default function WalletPage() {
                       <SourceListItem
                         key={it.id}
                         icon={
-                          it.app ? <AppIcon name={it.app} color={colorOf(it.color)} size="sm" /> : sectionIcon(it.kind)
+                          it.app || it.look?.icon ? (
+                            <AppIcon name={it.app || it.title} color={colorOf(it.color)} src={iconSrc(it)} size="sm" />
+                          ) : (
+                            sectionIcon(it.kind)
+                          )
                         }
                         label={it.kind === "promo" ? it.number || it.title : it.title}
                         description={rowDescription(it) || undefined}

@@ -363,6 +363,9 @@ func FuzzNormalize(f *testing.F) {
 	f.Add([]byte("GIF89a"))
 	f.Add([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "))
 	f.Fuzz(func(t *testing.T, data []byte) {
+		if sw, err := assets.Colors(data); err == nil && len(sw) > 4 {
+			t.Fatalf("%d swatches", len(sw))
+		}
 		out, mime, cfg, err := assets.Normalize(data)
 		if err != nil {
 			return

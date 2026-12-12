@@ -58,6 +58,7 @@ import {
   has,
   hasCode,
   liveOffer,
+  iconSrc,
   logoSrc,
   offerFilters,
   orderLocker,
@@ -133,11 +134,16 @@ function SecretCode({ it, ops, label }: { it: WalletItem; ops: Ops; label: strin
 
 const offerIcons: Record<OfferKind, LucideIcon> = { activate: Star, code: Percent, coupon: Receipt, info: Gift }
 
-export function fullOffer(it: WalletItem, running: ReadonlySet<string>): Offer {
-  const base = toOffer(it, running)
+export function fullOffer(it: WalletItem, running: ReadonlySet<string>, card?: WalletItem): Offer {
+  const base = toOffer(it, running, card)
   const Icon = offerIcons[base.kind]
+  const app = base.paint ? iconSrc(it) : undefined
   const code = base.kind === "code" || base.kind === "coupon" ? drawn(it.code) : {}
-  return { ...base, icon: <Icon />, ...code }
+  return {
+    ...base,
+    icon: app ? <img src={app} alt="" className="size-full rounded-[inherit] object-cover" /> : <Icon />,
+    ...code,
+  }
 }
 
 const historyColumns: readonly DataTableColumn<WalletTx>[] = [
@@ -191,7 +197,7 @@ export function CardMain({
   )
   const face = useMemo(() => faceCode(it), [it])
   const live = useMemo(() => offers.filter(liveOffer), [offers])
-  const list = useMemo(() => live.map((o) => fullOffer(o, running)), [live, running])
+  const list = useMemo(() => live.map((o) => fullOffer(o, running, it)), [live, running, it])
   const todo = activatable(live, running)
   const shown = filterOffers(list, filter)
   const open = list.find((o) => o.id === openId) ?? null

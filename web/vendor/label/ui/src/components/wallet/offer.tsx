@@ -1,6 +1,8 @@
 import { Check, Eye, Percent, RefreshCw } from "lucide-react"
 import { useId, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { isPaint, paintInk } from "../launcher/tint"
+import { paintStyle } from "../widgets/wallet-face"
 import { Button } from "../button"
 import { CopyButton } from "../data-display/copy-button"
 import { Dialog, DialogClose, DialogContent } from "../dialog"
@@ -34,6 +36,7 @@ export interface Offer {
   modules?: ModuleMatrix
   bars?: readonly number[]
   image?: string
+  paint?: string
 }
 
 const kindTones: Record<OfferKind, NonNullable<TagProps["tone"]>> = {
@@ -57,21 +60,29 @@ export interface OfferArtProps extends Omit<ComponentProps<"span">, "children"> 
   icon: ReactNode
   badge: string
   image?: string
+  paint?: string
   size?: "card" | "dialog"
 }
 
-function OfferArt({ tone, icon, badge, image, size = "card", className, ...props }: OfferArtProps) {
+function OfferArt({ tone, icon, badge, image, paint, size = "card", className, style, ...props }: OfferArtProps) {
   const big = size === "dialog"
+  const painted = !image && isPaint(paint) ? paint : undefined
   return (
     <span
       data-slot="offer-art"
-      data-tone={tone}
+      data-tone={painted ? undefined : tone}
       data-image={image ? "" : undefined}
+      data-paint={painted ? "" : undefined}
       aria-hidden
+      style={paintStyle(painted, style)}
       className={cn(
-        "squircle relative isolate grid w-full shrink-0 place-items-center overflow-hidden text-paper",
+        "squircle relative isolate grid w-full shrink-0 place-items-center overflow-hidden",
         big ? "aspect-[16/7] rounded-2xl" : "aspect-[2/1]",
-        image ? "bg-paper" : artTones[tone],
+        image
+          ? "text-paper bg-paper"
+          : painted
+            ? cn("bg-(--wf)", paintInk(painted) === "dark" ? "text-app-ink-dark" : "text-app-ink")
+            : cn("text-paper", artTones[tone]),
         className,
       )}
       {...props}
@@ -241,7 +252,7 @@ function OfferCard({
         aria-describedby={detailsId}
         className="grid min-w-0 content-start text-start outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
-        <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} />
+        <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} paint={offer.paint} />
         <span id={detailsId} className="grid min-w-0 gap-0.75 px-3 pt-2.5 pb-1">
           <span className="sr-only">{offer.badge}</span>
           <span className="flex min-w-0 items-center justify-between gap-1.5">
@@ -374,7 +385,14 @@ function OfferDialog({
           }
         >
           <div className="grid min-w-0 gap-3">
-            <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} size="dialog" />
+            <OfferArt
+              tone={offer.tone}
+              icon={offer.icon}
+              badge={offer.badge}
+              image={offer.image}
+              paint={offer.paint}
+              size="dialog"
+            />
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Tag tone={kindTones[offer.kind]}>{kindLabels[offer.kind]}</Tag>
               <span className="min-w-0 text-xs text-muted-foreground tabular-nums">{offer.until}</span>

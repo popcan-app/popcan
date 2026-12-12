@@ -14940,6 +14940,10 @@
             ],
             "type": "string"
           },
+          "look": {
+            "$ref": "#/components/schemas/WalletLook",
+            "description": "The app's icon and colour, read by the server from the item's package (an offer without one takes its card's)"
+          },
           "number": {
             "description": "What is printed on the card: the card or coupon number",
             "type": "string"
@@ -15013,6 +15017,29 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "WalletLook": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "description": "#rrggbb: the colour the app declares, else its icon's dominant colour",
+            "type": "string"
+          },
+          "from": {
+            "description": "Where color came from: the app's theme or its icon",
+            "enum": [
+              "theme",
+              "icon",
+              ""
+            ],
+            "type": "string"
+          },
+          "icon": {
+            "description": "asset:\u003csha256\u003e of the app's launcher icon",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "WalletPair": {

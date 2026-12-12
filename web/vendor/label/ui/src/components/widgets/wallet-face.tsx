@@ -1,6 +1,6 @@
-import type { ComponentProps, ReactNode } from "react"
+import type { ComponentProps, CSSProperties, ReactNode } from "react"
 import { cn } from "../../lib/utils"
-import { appInk, type AppColor } from "../launcher/tint"
+import { appInk, isPaint, paintInk, type AppColor } from "../launcher/tint"
 import { maskNumber } from "./format"
 
 const tones = {
@@ -41,6 +41,7 @@ export interface WalletFaceProps extends Omit<ComponentProps<"div">, "children" 
   subtitle?: string
   tone?: WalletTone
   color?: AppColor
+  paint?: string
   logo?: ReactNode
   number?: string
   revealNumber?: boolean
@@ -61,6 +62,10 @@ export const walletFaceLabels: WalletFaceLabels = {
   numberLabel: (last) => (last ? `Number ending in ${last}` : "Number hidden"),
 }
 
+export function paintStyle(paint: string | undefined, style?: CSSProperties): CSSProperties | undefined {
+  return isPaint(paint) ? ({ ...style, "--wf": paint } as CSSProperties) : style
+}
+
 function firstLetter(name: string): string {
   for (const char of name) {
     if (char.trim() && (char.codePointAt(0) ?? 0) >= 0x30) return char.toUpperCase()
@@ -73,6 +78,7 @@ function WalletFace({
   subtitle,
   tone = "brand",
   color,
+  paint,
   logo,
   number,
   revealNumber = false,
@@ -83,16 +89,20 @@ function WalletFace({
   fill = false,
   code,
   className,
+  style,
   children,
   ...props
 }: WalletFaceProps) {
   const masked = number && !revealNumber ? maskNumber(number) : null
   const hasBody = !compact && Boolean(children)
+  const painted = !color && isPaint(paint) ? paint : undefined
   return (
     <div
       data-slot="wallet-face"
-      data-tone={color ? undefined : tone}
+      data-tone={color || painted ? undefined : tone}
       data-color={color}
+      data-paint={painted ? "" : undefined}
+      style={paintStyle(painted, style)}
       data-compact={compact || undefined}
       className={cn(
         "squircle relative isolate flex w-full min-w-0 flex-col gap-3 overflow-hidden shadow-pass",
@@ -103,7 +113,7 @@ function WalletFace({
           : fill
             ? "h-full min-h-0 rounded-3xl p-3.5"
             : "aspect-[1.586] max-w-100 rounded-3xl p-4",
-        color ? [colors[color], inks[appInk(color)]] : tones[tone],
+        color ? [colors[color], inks[appInk(color)]] : painted ? inks[paintInk(painted)] : tones[tone],
         className,
       )}
       {...props}

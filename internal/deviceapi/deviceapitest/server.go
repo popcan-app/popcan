@@ -27,6 +27,7 @@ type State struct {
 	Displays      []deviceapi.Display
 	Windows       []deviceapi.Window
 	Apps          []deviceapi.App
+	AppColors     map[string]deviceapi.AppColors
 	Packages      []deviceapi.Package
 	Notifications []deviceapi.Notification
 	Device        deviceapi.DeviceState
@@ -587,6 +588,21 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		return map[string]any{"package": p.Package, "png": Frame(48, 48, len(p.Package))}, nil
+	}
+	s.handlers["apps.colors"] = func(c *Call) (any, error) {
+		var p struct {
+			Package string `json:"package"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.ContainsFunc(s.st.Apps, func(a deviceapi.App) bool { return a.Package == p.Package }) {
+			return nil, notFound()
+		}
+		col := s.st.AppColors[p.Package]
+		return map[string]any{"package": p.Package, "primary": col.Primary, "accent": col.Accent, "background": col.Background}, nil
 	}
 	s.appControl()
 	s.appSettings()

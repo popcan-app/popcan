@@ -3776,6 +3776,8 @@ export type WalletItem = {
   /** The external key the agent, skill or MCP client that keeps the item gave it */
   key?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
+  /** The app's icon and colour, read by the server from the item's package (an offer without one takes its card's) */
+  look?: WalletLook
   /** What is printed on the card: the card or coupon number */
   number?: string
   package?: string
@@ -3792,6 +3794,15 @@ export type WalletItem = {
 export type WalletListResult = {
   items: WalletItem[]
   next?: string
+}
+
+export type WalletLook = {
+  /** #rrggbb: the colour the app declares, else its icon's dominant colour */
+  color?: string
+  /** Where color came from: the app's theme or its icon */
+  from?: "theme" | "icon" | ""
+  /** asset:<sha256> of the app's launcher icon */
+  icon?: string
 }
 
 export type WalletPair = {

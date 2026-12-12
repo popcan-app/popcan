@@ -979,6 +979,8 @@ type WalletItem struct {
 	EndedAt      int64
 	CodeValue    string
 	BalanceValue string
+	Look         string
+	LookAt       int64
 }
 
 type WalletTx struct {

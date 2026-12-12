@@ -35,6 +35,8 @@ export {
   appColors,
   appInitial,
   appInk,
+  isPaint,
+  paintInk,
   appTone,
   appTones,
   hashName,
