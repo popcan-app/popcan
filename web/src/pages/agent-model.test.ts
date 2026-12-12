@@ -93,7 +93,9 @@ test("connection drafts name the first field that is wrong", () => {
 test("rules and the approval mode", () => {
   expect(ruleCount("one\n\n  \ntwo")).toBe(2)
   expect(askOf("never")).toBe("never")
-  expect(askOf("whatever")).toBe("inbox")
+  expect(askOf("block")).toBe("block")
+  expect(askOf("inbox")).toBe("inbox")
+  expect(askOf(undefined)).toBe("never")
 })
 
 test("chat items become thread messages", () => {

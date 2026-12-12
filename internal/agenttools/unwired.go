@@ -29,13 +29,6 @@ func LogsOr(l Logs) Logs {
 	return l
 }
 
-func SandboxOr(s Sandbox) Sandbox {
-	if s == nil {
-		return unavailable{}
-	}
-	return s
-}
-
 func (unavailable) List(context.Context) ([]Device, error) { return nil, ErrUnavailable }
 func (unavailable) Screenshot(context.Context, string, int) (Image, error) {
 	return Image{}, ErrUnavailable
@@ -76,10 +69,6 @@ func (unavailable) Navigate(context.Context, string, int, string, string) (Navig
 
 func (unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
 	return LogResult{}, ErrUnavailable
-}
-
-func (unavailable) Exec(context.Context, ExecRequest) (ExecResult, error) {
-	return ExecResult{}, ErrUnavailable
 }
 
 func ValidPackage(pkg string) bool {

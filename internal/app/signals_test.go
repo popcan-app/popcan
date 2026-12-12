@@ -83,22 +83,22 @@ func TestCodeAccessFollowsTheOwnersSettings(t *testing.T) {
 	}
 	defer a.Close()
 	can := func(s string) bool { return s == "inbox.read" }
-	if acc := a.codeAccess(ctx, false, can); acc.Mail || acc.SMS || acc.Notifications {
-		t.Fatalf("codes off by default: %+v", acc)
-	}
-	if s := a.agentSettings(ctx).Scopes; slices.Contains(s, "codes.read") {
-		t.Fatal("built-in agent has codes.read while codes are off")
-	}
-	if err := a.Settings.Set(ctx, mail.KeyAgentCodes, "true"); err != nil {
-		t.Fatal(err)
-	}
 	if acc := a.codeAccess(ctx, false, can); !acc.Mail || !acc.SMS || !acc.Notifications {
-		t.Fatalf("codes on: %+v", acc)
+		t.Fatalf("codes on by default: %+v", acc)
 	}
 	if acc := a.codeAccess(ctx, false, nil); acc.Notifications {
 		t.Fatal("notifications without inbox.read")
 	}
 	if s := a.agentSettings(ctx).Scopes; !slices.Contains(s, "codes.read") {
 		t.Fatal("built-in agent lacks codes.read")
+	}
+	if err := a.Settings.Set(ctx, mail.KeyAgentCodes, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if acc := a.codeAccess(ctx, false, can); acc.Mail || acc.SMS || acc.Notifications {
+		t.Fatalf("codes off: %+v", acc)
+	}
+	if s := a.agentSettings(ctx).Scopes; slices.Contains(s, "codes.read") {
+		t.Fatal("built-in agent has codes.read while codes are off")
 	}
 }

@@ -138,6 +138,7 @@ export type MessageKey =
   | "agent.risky.expire"
   | "agent.risky.expireValue"
   | "agent.risky.inbox"
+  | "agent.risky.never"
   | "agent.risky.push"
   | "agent.risky.title"
   | "agent.rules.popcan.subtitle"

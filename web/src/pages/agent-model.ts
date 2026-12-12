@@ -33,10 +33,10 @@ export function connStatus(c: ModelConnection): BackendStatus {
   return "connected"
 }
 
-export type Ask = "inbox" | "push" | "never"
+export type Ask = "never" | "inbox" | "push" | "block"
 
 export function askOf(value: string | undefined): Ask {
-  return value === "push" || value === "never" ? value : "inbox"
+  return value === "inbox" || value === "push" || value === "block" ? value : "never"
 }
 
 export function ruleCount(text: string): number {

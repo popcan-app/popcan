@@ -45,9 +45,9 @@ var Builtin = []Def{
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},
 	{Key: "agent.dailyTokenBudget", Kind: Int, Default: "2000000", Min: 0, Max: 1 << 30, Group: "agent"},
 	{Key: "agent.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.deviceControl", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.httpFetch", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.httpAllow", Kind: String, Default: "", Group: "agent", Owner: true},
+	{Key: "agent.deviceControl", Kind: Bool, Default: "true", Group: "agent", Owner: true},
+	{Key: "agent.httpFetch", Kind: Bool, Default: "true", Group: "agent", Owner: true},
+	{Key: "agent.httpAllow", Kind: String, Default: "*", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},
 	{Key: "mcp.enabled", Kind: Bool, Default: "true", Group: "agent"},
 	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
@@ -87,7 +87,7 @@ var Builtin = []Def{
 	{Key: "mail.remoteImages", Kind: Enum, Default: "never", Options: []string{"never", "contacts", "always"}, Group: "mail", Owner: true},
 	{Key: "mail.agentRead", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "all"}, Group: "mail", Owner: true},
 	{Key: "mail.agentSend", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "mail", Owner: true},
-	{Key: "mail.agentCodes", Kind: Bool, Default: "false", Group: "mail", Owner: true},
+	{Key: "mail.agentCodes", Kind: Bool, Default: "true", Group: "mail", Owner: true},
 	{Key: "mail.agentMailboxes", Kind: String, Default: "", Group: "mail", Owner: true},
 	{Key: "numbers.agentsReadSms", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "everything"}, Group: "numbers", Owner: true},
 	{Key: "numbers.agentsSendSms", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "numbers", Owner: true},
@@ -109,7 +109,7 @@ var Builtin = []Def{
 	{Key: "calls.storageMiB", Kind: Int, Default: "2048", Min: 64, Max: 1 << 20, Group: "calls", Owner: true},
 	{Key: "agent.rules", Kind: String, Default: "", Group: "agent", Owner: true},
 	{Key: "agent.reviewDrafts", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.askRisky", Kind: Enum, Default: "inbox", Options: []string{"inbox", "push", "never"}, Group: "agent", Owner: true},
+	{Key: "agent.askRisky", Kind: Enum, Default: "never", Options: []string{"never", "inbox", "push", "block"}, Group: "agent", Owner: true},
 }
 
 func speedTestURL(optional bool) func(string) error {

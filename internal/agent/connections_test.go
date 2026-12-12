@@ -301,11 +301,16 @@ func viewText(v agent.ChatView) string {
 func TestRiskyStepModes(t *testing.T) {
 	e := riskyEnv(t)
 	e.asks.ch = nil
-	e.set.Ask = agent.AskNever
+	e.set.Ask = agent.AskBlock
 	e.model.turns = []agent.Response{shellUse("tu_1"), toolUse("tu_2", "devices_list", `{}`)}
 	_, v := run(t, e, "shell")
 	if shellRuns(v) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
 		t.Fatalf("blocked mode ran or asked: %s %v", viewText(v), e.asks.asked)
+	}
+	e.set.Ask = agent.AskNever
+	e.model.turns = []agent.Response{shellUse("tu_0")}
+	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 0 {
+		t.Fatalf("never asking must run the step without a card: %s %v", viewText(v), e.asks.asked)
 	}
 	e.set.Ask = "something else"
 	e.model.turns = []agent.Response{shellUse("tu_3")}
@@ -522,6 +527,14 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 		if !strings.Contains(r, want) {
 			t.Errorf("the rules do not mention %s", want)
 		}
+	}
+	for _, want := range []string{"do it now with your tools first", "costs no tokens", "only when the refresh needs judgment", "display pixels", "traffic_grep finds nothing", "do not retry", "for the whole turn"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("the playbook lost %q", want)
+		}
+	}
+	if strings.Contains(r, "approves each prompt") || strings.Contains(r, "only the owner turns on") {
+		t.Error("the rules still say the agent waits for permissions that are on by default")
 	}
 	if strings.Contains(r, "Overview") || len(r) > 3200 {
 		t.Errorf("the rules name a page or grew to %d bytes", len(r))
