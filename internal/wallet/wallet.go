@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -452,10 +453,16 @@ func normalize(in WalletInput) (clean, error) {
 		color: textcap.Line(in.Color, 20), number: textcap.Line(in.Number, maxNumber), format: in.CodeFormat,
 		balance: textcap.Line(in.Balance, 40), unit: textcap.Line(in.Unit, 20), status: in.Status,
 		action: textcap.Line(in.Action, 60), ref: deref(in.ActionRef), slug: textcap.Line(in.StashSlug, 64),
-		device: textcap.Line(in.Device, 120), codeValue: textcap.Line(in.CodeValue, maxCode), balanceValue: textcap.Line(in.BalanceValue, 40),
+		device: textcap.Line(in.Device, 120), balanceValue: textcap.Line(in.BalanceValue, 40),
 	}
 	if c.title == "" {
 		return clean{}, invalid("title is empty")
+	}
+	if strings.TrimSpace(in.CodeValue) != "" {
+		if !textcap.Valid(in.CodeValue, maxCode) {
+			return clean{}, invalid("codeValue is longer than 1024 characters or not UTF-8 text")
+		}
+		c.codeValue = in.CodeValue
 	}
 	if !slices.Contains(Kinds, in.Kind) {
 		return clean{}, invalid("unknown kind")

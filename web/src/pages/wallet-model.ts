@@ -227,7 +227,7 @@ export function toOffer(it: WalletItem, running: ReadonlySet<string>): OfferBase
     sourceDetail: it.by.name || undefined,
     details: d.details || d.note || undefined,
     terms: d.terms,
-    code: it.number || undefined,
+    code: printedNumber(it),
     image: mediaSrc(d.image),
   }
 }

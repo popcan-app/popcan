@@ -370,6 +370,12 @@ describe("printed number and code value", () => {
     expect(offerKind(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }))).toBe("code")
   })
 
+  test("an offer prints its number only when it is short", () => {
+    expect(toOffer(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }), new Set()).code).toBeUndefined()
+    expect(toOffer(item({ kind: "offer", number: "SAVE10" }), new Set()).code).toBe("SAVE10")
+    expect(toOffer(item({ kind: "offer", number: payload }), new Set()).code).toBeUndefined()
+  })
+
   test("a card row shows the balance's money value", () => {
     const it = item({ kind: "card", app: "IKI", balance: "335", unit: "points", balanceValue: "€3.35" })
     expect(rowDescription(it)).toBe("IKI · 335 points · €3.35")

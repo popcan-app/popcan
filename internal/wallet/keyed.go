@@ -176,6 +176,7 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 		if _, err := s.st.Q.WalletSetBy(ctx, db.WalletSetByParams{ByKind: by.Kind, ByName: name, ID: r.ID}); err != nil {
 			return Upserted{}, err
 		}
+		s.touch()
 		it.By = WalletActor{Kind: by.Kind, Name: name}
 	}
 	return Upserted{Item: it, SecretKept: kept}, nil

@@ -57,10 +57,15 @@ func TestCodeValueIsCheckedNotNumber(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), secret) {
 		t.Fatalf("a bad codeValue: %v", err)
 	}
-	long := strings.Repeat("x", maxCode+50)
-	it, err := s.Create(ctx, WalletInput{Kind: KindTicket, Title: "Train", Number: "A1", CodeValue: long}, agent)
-	if err != nil || len(it.CodeValue) != maxCode {
-		t.Fatalf("codeValue is cut to its cap: %d %v", len(it.CodeValue), err)
+	long := strings.Repeat("x", maxCode+1)
+	if _, err := s.Create(ctx, WalletInput{Kind: KindTicket, Title: "Train", Number: "A1", CodeValue: long}, agent); !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), long) {
+		t.Fatalf("a codeValue over its cap is refused: %v", err)
+	}
+	for _, exact := range []string{"IKI|123\n456", "]d2\x1d0104006381333931\x1d10AB  12\t"} {
+		it, err := s.Create(ctx, WalletInput{Kind: KindTicket, Title: "Train", CodeValue: exact, CodeFormat: "qr"}, agent)
+		if err != nil || it.CodeValue != exact {
+			t.Fatalf("codeValue is kept byte for byte: %q %v", it.CodeValue, err)
+		}
 	}
 }
 
