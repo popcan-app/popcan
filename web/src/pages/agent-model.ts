@@ -8,6 +8,7 @@ import type {
   ModelConnection,
   Setting,
 } from "../api/api.gen"
+import type { MessageKey } from "../i18n"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -34,6 +35,13 @@ export function connStatus(c: ModelConnection): BackendStatus {
 }
 
 export type Ask = "never" | "inbox" | "push" | "block"
+
+export const askLabel: Record<Ask, MessageKey> = {
+  never: "agent.risky.never",
+  inbox: "agent.risky.inbox",
+  push: "agent.risky.push",
+  block: "agent.risky.block",
+}
 
 export function askOf(value: string | undefined): Ask {
   return value === "inbox" || value === "push" || value === "block" ? value : "never"

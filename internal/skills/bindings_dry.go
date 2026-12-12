@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -29,13 +30,22 @@ func swapCall(m scripthost.Module, name string, call func(ctx context.Context, a
 	}
 }
 
+const dryIDPrefix = "wal_dry_"
+
 func dryWallet(m scripthost.Module, svc *wallet.Service, owner string) {
 	var mu sync.Mutex
 	made := map[string]bool{}
-	pending := func(key string) bool {
+	pending := func(ref string) bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return made[key]
+		return made[ref]
+	}
+	record := func(key string) string {
+		id := dryIDPrefix + key
+		mu.Lock()
+		made[key], made[id] = true, true
+		mu.Unlock()
+		return id
 	}
 	swapCall(m, "upsert", func(ctx context.Context, a []any) (any, error) {
 		var in wallet.Keyed
@@ -45,26 +55,25 @@ func dryWallet(m scripthost.Module, svc *wallet.Service, owner string) {
 		if svc == nil {
 			return nil, toolErr(agenttools.ErrUnavailable)
 		}
-		if in.ParentKey != "" && pending(in.ParentKey) {
-			if !wallet.ValidKey(in.Key) || in.ParentID != "" {
+		if in.ParentKey != "" && pending(in.ParentKey) || in.ParentID != "" && pending(in.ParentID) {
+			if !wallet.ValidKey(in.Key) || in.ParentID != "" && in.ParentKey != "" {
 				return nil, fmt.Errorf("%w: bad key or parent", scripthost.ErrScript)
 			}
 			if err := wallet.Validate(in.WalletInput); err != nil {
 				return nil, walletErr(err)
 			}
-			mu.Lock()
-			made[in.Key] = true
-			mu.Unlock()
-			return wallet.Upserted{Item: wallet.WalletItem{Kind: in.Kind, Title: in.Title, Key: in.Key}, Created: true}, nil
+			parent := in.ParentID
+			if parent == "" {
+				parent = dryIDPrefix + in.ParentKey
+			}
+			return wallet.Upserted{Item: wallet.WalletItem{ID: record(in.Key), Kind: in.Kind, ParentID: parent, Title: in.Title, Key: in.Key}, Created: true}, nil
 		}
 		u, err := svc.CheckUpsert(ctx, owner, in)
 		if err != nil {
 			return nil, walletErr(err)
 		}
 		if u.Created {
-			mu.Lock()
-			made[in.Key] = true
-			mu.Unlock()
+			u.Item.ID = record(in.Key)
 		}
 		return u, nil
 	})
@@ -75,6 +84,9 @@ func dryWallet(m scripthost.Module, svc *wallet.Service, owner string) {
 		}
 		if svc == nil {
 			return nil, toolErr(agenttools.ErrUnavailable)
+		}
+		if pending(card) && !strings.HasPrefix(card, dryIDPrefix) {
+			card = dryIDPrefix + card
 		}
 		res, err := svc.CheckOffers(ctx, owner, card, offers, pending(card))
 		return res, walletErr(err)

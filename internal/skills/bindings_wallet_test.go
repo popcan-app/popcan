@@ -88,3 +88,36 @@ func TestTestWalletModule(t *testing.T) {
 		t.Fatalf("%v %v", out, err)
 	}
 }
+
+func TestDryWalletTakesTheIDOfANewCard(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := wallet.New(st, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	m := walletModule(svc, "shop")
+	dryWallet(m, svc, "skill:shop")
+	out, err := m["upsert"].Call(ctx, []any{map[string]any{"key": "c", "kind": "card", "title": "Shop", "number": "SHOP-1", "codeFormat": "code128"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.(wallet.Upserted).Item.ID
+	if id == "" {
+		t.Fatal("a new card has no id")
+	}
+	if _, err := m["offers"].Call(ctx, []any{id, []any{map[string]any{"key": "o", "title": "2 for 1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := m["upsert"].Call(ctx, []any{map[string]any{"key": "o2", "kind": "offer", "title": "Free coffee", "parentId": id}})
+	if err != nil || o.(wallet.Upserted).Item.ParentID != id {
+		t.Fatal(o, err)
+	}
+	if _, err := m["remove"].Call(ctx, []any{id}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := svc.List(ctx, wallet.KindCard, "", "", 10, false); len(l.Items) != 0 {
+		t.Fatal("a dry run wrote to the Wallet", l.Items)
+	}
+}

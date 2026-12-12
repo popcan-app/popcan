@@ -220,21 +220,28 @@ func TestExternalAgentsScheduleRunsOnItsConnection(t *testing.T) {
 	x.script(func(c *fake.CLI) { ran.Add(1); c.End("done", 0) })
 	ctx := t.Context()
 	made := tasks.Task{ID: "task_e", Name: "IKI", Prompt: "refresh", Agent: "agent:builtin", AgentLabel: "Claude Code", Connection: x.ext.ID}
-	id, err := x.svc.RunTask(ctx, made, false)
+	id, err := x.svc.RunTask(ctx, made, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v, err := x.svc.Wait(ctx, id, 10*time.Second); err != nil || ran.Load() != 1 || v.Connection != x.ext.ID {
 		t.Fatal(ran.Load(), err, v.Connection)
 	}
+	if _, err := x.svc.RunTask(ctx, made, false); !errors.Is(err, agent.ErrOwnerOnly) {
+		t.Fatal("a run a token started ran on an external agent", err)
+	}
 	gone := made
 	gone.ID, gone.Connection = "task_f", "ext_gone"
-	id, err = x.svc.RunTask(agent.AsOwner(ctx), gone, true)
+	if _, err := x.svc.RunTask(ctx, gone, true); !errors.Is(err, agent.ErrOwnerOnly) {
+		t.Fatal("an agent's schedule ran as the owner's on another external connection", err)
+	}
+	owners := tasks.Task{ID: "task_h", Name: "T", Prompt: "p", Connection: "ext_gone"}
+	id, err = x.svc.RunTask(ctx, owners, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := x.svc.Wait(ctx, id, 10*time.Second); err != nil || ran.Load() != 2 {
-		t.Fatal("a schedule whose connection is gone must run on the default one", ran.Load(), err)
+		t.Fatal("an owner's schedule whose connection is gone must run on the default one", ran.Load(), err)
 	}
 	byToken := tasks.Task{ID: "task_g", Name: "T", Prompt: "p", TokenID: "tok_a", Connection: x.ext.ID}
 	if _, err := x.svc.RunTask(ctx, byToken, false); !errors.Is(err, agent.ErrOwnerOnly) {

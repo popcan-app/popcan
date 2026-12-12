@@ -43,6 +43,7 @@ import {
   agentChats,
   runsCancel,
   runsList,
+  settingsList,
   skillsList,
   tasksCreate,
   tasksDelete,
@@ -63,6 +64,7 @@ import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { askLabel, askOf } from "./agent-model"
 import { money, tokens } from "./usage-model"
 import {
   budgetOf,
@@ -153,6 +155,7 @@ function TaskEditor({
   now,
   zone,
   budget,
+  risky,
   onSaved,
 }: {
   task: Task
@@ -160,6 +163,7 @@ function TaskEditor({
   now: number
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
+  risky?: string
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
@@ -210,7 +214,9 @@ function TaskEditor({
               />
               <KeyValueList className="mt-0.5">
                 <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
-                <KeyValueRow label={t("tasks.agent.risky")} value={t("tasks.agent.riskyValue")} />
+                {risky !== undefined && (
+                  <KeyValueRow label={t("tasks.agent.risky")} value={t(askLabel[askOf(risky)])} />
+                )}
                 {budget && (
                   <KeyValueRow
                     label={t("tasks.budget.task")}
@@ -499,6 +505,7 @@ export default function TasksPage({ match }: RouteProps) {
   const skills = useQuery("skills", () => skillsList())
   const zoneQuery = useQuery("tasks-zone", () => tasksZone(), 300_000)
   const usage = useQuery("tasks-usage", () => usageGet({ days: 1 }), 60_000)
+  const settings = useQuery("tasks-settings", () => settingsList(), 60_000)
   const zone = {
     offsetMinutes: zoneQuery.data?.offsetMinutes ?? browserOffset,
     label: zoneLabel(zoneQuery.data),
@@ -670,6 +677,7 @@ export default function TasksPage({ match }: RouteProps) {
                 now={now}
                 zone={zone}
                 budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
+                risky={settings.data?.find((x) => x.key === "agent.askRisky")?.value}
                 onSaved={list.reload}
               />
               <section className="mt-3 grid min-w-0 gap-2">

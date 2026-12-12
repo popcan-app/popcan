@@ -687,10 +687,7 @@ func toolResult(id string, res toolbox.Result, failed bool) Block {
 
 // RunTask starts an AI task. owner is false when an API token made the task or started it.
 func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string, error) {
-	if owner {
-		ctx = AsOwner(ctx)
-	}
-	ctx, conn := s.taskConnection(ctx, t)
+	ctx, conn := s.taskConnection(ctx, t, owner)
 	if err := s.Check(ctx, conn); err != nil {
 		return "", err
 	}
@@ -711,22 +708,24 @@ func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string
 	return c.ID, nil
 }
 
-// taskConnection: only the owner's chats run on an external agent, so a schedule such a chat saved runs as the owner's.
-func (s *Service) taskConnection(ctx context.Context, t tasks.Task) (context.Context, string) {
+// taskConnection: only the owner's chats run on an external agent, so a schedule such a chat saved runs as the owner's, but only on that same connection.
+func (s *Service) taskConnection(ctx context.Context, t tasks.Task, owner bool) (context.Context, string) {
+	if owner && t.Agent == "" {
+		ctx = AsOwner(ctx)
+	}
 	if t.Connection == "" {
 		return ctx, ""
 	}
-	r, err := s.d.Q.GetAgentConnection(ctx, t.Connection)
-	if err != nil {
+	octx := ctx
+	if owner && t.Agent != "" {
+		if r, err := s.d.Q.GetAgentConnection(ctx, t.Connection); err == nil && r.Kind == KindExternal {
+			octx = AsOwner(ctx)
+		}
+	}
+	if s.Check(octx, t.Connection) != nil {
 		return ctx, ""
 	}
-	if r.Kind == KindExternal && t.Agent != "" {
-		ctx = AsOwner(ctx)
-	}
-	if s.Check(ctx, t.Connection) != nil {
-		return ctx, ""
-	}
-	return ctx, t.Connection
+	return octx, t.Connection
 }
 
 // TaskPrompt is a task's first message. A prompt an agent scheduled is framed as the agent's own note, never as the owner speaking.

@@ -116,7 +116,11 @@ export function Network({ s }: { s: Settings }) {
       <SettingsGroup title={t("settings.network.egress.title")}>
         <SettingsRow
           label={t("settings.network.egress.reach.label")}
-          description={t("settings.network.egress.reach.description")}
+          description={
+            hosts.includes("*")
+              ? t("settings.network.egress.reach.anyDescription")
+              : t("settings.network.egress.reach.description")
+          }
         >
           <Muted>
             {hosts.includes("*")
