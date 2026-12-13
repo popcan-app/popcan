@@ -755,6 +755,11 @@ func TestSilentClosesPinAndRecompile(t *testing.T) {
 	if !slices.ContainsFunc(e.sc.last().Mitm.Pins, func(p netplan.Pin) bool { return p.Host == "auroraoss.com" }) {
 		t.Fatal(e.sc.last().Mitm.Pins)
 	}
+	e.n.ForgetPin("d1", "com.aurora.store", "auroraoss.com")
+	waitPut(t, e.sc, "forgetting a pin did not recompile")
+	if len(e.sc.last().Mitm.Pins) != 0 {
+		t.Fatal(e.sc.last().Mitm.Pins)
+	}
 }
 
 func waitCall(t *testing.T, e *env, from int, calls ...string) {
