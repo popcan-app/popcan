@@ -17,7 +17,7 @@ const (
 	heldAsker    = "skills-held"
 )
 
-// wireSkillApps ties skills to the apps installed on the devices (DECISIONS 128): the presence
+// wireSkillApps ties skills to the apps installed on the devices (DECISIONS 129): the presence
 // reconciler, what a paused skill hides, the owner's notices and what Delete integration removes.
 func (a *App) wireSkillApps(ctx context.Context) {
 	ag := &a.Agents

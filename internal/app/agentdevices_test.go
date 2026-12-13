@@ -259,11 +259,11 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 		o    deviceapi.Obscured
 		want string
 	}{
-		{deviceapi.Obscured{UID: 1000, Window: "Dim Layer for - Task=42#153"}, `because the system window "Dim Layer for - Task=42#153" (uid 1000) still covered`},
-		{deviceapi.Obscured{UID: 1000}, "because a system window (uid 1000) still covered"},
-		{deviceapi.Obscured{UID: 1001000, Window: "Dim Layer for - Task=7#9"}, `because the system window "Dim Layer for - Task=7#9" (uid 1001000) still covered`},
-		{deviceapi.Obscured{UID: 10090, Package: "com.example.bubble", Window: "Bubble"}, "because a window of com.example.bubble (uid 10090) covers that point; the device does not wait"},
-		{deviceapi.Obscured{UID: 10090, Window: "Do this"}, "because a window of uid 10090 covers that point; the device does not wait"},
+		{deviceapi.Obscured{UID: 1000, Window: "Dim Layer for - Task=42#153"}, `because the system window "Dim Layer for - Task=42#153" (uid 1000) covers that point`},
+		{deviceapi.Obscured{UID: 1000}, "because a system window (uid 1000) covers that point"},
+		{deviceapi.Obscured{UID: 1001000, Window: "Dim Layer for - Task=7#9"}, `because the system window "Dim Layer for - Task=7#9" (uid 1001000) covers that point`},
+		{deviceapi.Obscured{UID: 10090, Package: "com.example.bubble", Window: "Bubble"}, "because a window of com.example.bubble (uid 10090) covers that point"},
+		{deviceapi.Obscured{UID: 10090, Window: "Do this"}, "because a window of uid 10090 covers that point"},
 	} {
 		dev.Handle("input.tap", func(*deviceapitest.Call) (any, error) {
 			return nil, &deviceapi.Error{Code: "rejected", Obscured: &tc.o}

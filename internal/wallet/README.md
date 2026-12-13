@@ -25,4 +25,4 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 
 `FuzzValidate` is the fuzz target.
 
-- Paused (DECISIONS 128): with `SetPaused`, `List` marks `paused` the items whose owner key is a paused or held skill (`skill:<slug>`), or whose `package` is installed on no device; the owner's own items (`by.kind` `you`) never pause. Paused items are left out of `Summary` needs and of the agent's Wallet tools, and `RunAction` refuses them with `ErrPaused` (`409 app_missing`). `OwnerCount` and `DeleteOwner` back Delete integration.
+- Paused (DECISIONS 129): with `SetPaused`, `List` marks `paused` the items whose owner key is a paused or held skill (`skill:<slug>`), or whose `package` is installed on no device; the owner's own items (`by.kind` `you`) never pause. Paused items are left out of `Summary` needs and of the agent's Wallet tools, and `RunAction` refuses them with `ErrPaused` (`409 app_missing`). `OwnerCount` and `DeleteOwner` back Delete integration.

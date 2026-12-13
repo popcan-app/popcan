@@ -491,7 +491,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_tap", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display. The device waits about a second while a closing dialog's dim still covers the point, and taps again (waiting about a second more) when a sheet the app was closing after Back took the touch; a refusal after that says what stays over it, so read the screen instead of retrying.",
+			Name: "device_tap", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display. The touch reaches what is under a dialog's dim or another app's overlay, and the device taps again (waiting about a second more) when a sheet the app was closing after Back took it; a refusal says what is over the point, so read the screen instead of retrying.",
 			Schema: obj(with(map[string]prop{"x": integer("", 0, 1<<15), "y": integer("", 0, 1<<15)}), "device", "x", "y"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -506,7 +506,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_swipe", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another. Its first touch waits like device_tap's.",
+			Name: "device_swipe", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Swipe from one point to another. Its first touch is sent again like device_tap's.",
 			Schema: obj(with(map[string]prop{
 				"x1": integer("", 0, 1<<15), "y1": integer("", 0, 1<<15), "x2": integer("", 0, 1<<15), "y2": integer("", 0, 1<<15),
 				"durationMs": integer("", 0, 10000),

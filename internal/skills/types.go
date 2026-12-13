@@ -55,7 +55,7 @@ const Declarations = `declare module "popcan" {
     screenshot(device: string, display?: number): Image
     tree(device: string, display?: number): unknown
     apps(device: string): { package: string; label: string; system: boolean }[]
-    /** tap and swipe wait about a second while a closing dialog's dim still covers the point, and go again (waiting about a second more) when a sheet the app was closing after Back took the touch; a refusal after that names what stays over it, so read the screen instead of sleeping and retrying. */
+    /** tap and swipe reach what is under a dialog's dim or another app's overlay, and go again (waiting about a second more) when a sheet the app was closing after Back took the touch; a refusal names what is over the point, so read the screen instead of sleeping and retrying. */
     tap(device: string, display: number, x: number, y: number): void
     swipe(device: string, display: number, x1: number, y1: number, x2: number, y2: number, ms?: number): void
     key(device: string, display: number, key: string): void

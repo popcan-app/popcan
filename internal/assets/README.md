@@ -13,4 +13,4 @@ Images that agents and skills store for widgets and Wallet items, content-addres
 
 `FuzzNormalize` is the fuzz target.
 
-`OwnerAssets` counts an owner's assets and `DeleteOwner` removes the ones no other owner uses, for Delete integration (DECISIONS 128).
+`OwnerAssets` counts an owner's assets and `DeleteOwner` removes the ones no other owner uses, for Delete integration (DECISIONS 129).

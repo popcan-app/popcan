@@ -194,13 +194,13 @@ func obscuredText(o *deviceapi.Obscured) string {
 		if o.Package != "" {
 			by = fmt.Sprintf("a window of %s (uid %d)", o.Package, o.UID)
 		}
-		return "Android dropped the touch because " + by + " covers that point; the device does not wait for another app's overlay to move: read the screen before acting again"
+		return "Android dropped the touch because " + by + " covers that point: read the screen before acting again"
 	}
 	by := fmt.Sprintf("a system window (uid %d)", o.UID)
 	if o.Window != "" {
 		by = fmt.Sprintf("the system window %q (uid %d)", o.Window, o.UID)
 	}
-	return "Android dropped the touch because " + by + " still covered that point after the device waited a second; a dialog's dim fades in a fraction of a second, so a cover that stays is a dialog that is still open: read the screen before acting again"
+	return "Android dropped the touch because " + by + " covers that point: read the screen before acting again"
 }
 
 func (d agentDevices) do(ctx context.Context, id string, f func(*deviceapi.Client) error) error {
