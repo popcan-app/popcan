@@ -21,13 +21,13 @@ Copy this list into the tracking issue or the tag message and tick it off for th
    - popcan: `make link-it` (on any machine) and `go test -tags it -race -count=1 ./...` on the Docker host with `POPCAN_IT_SIDECAR_IMAGE=popcan:rc`, `POPCAN_IT_PROBE_APK` (device `make probe`) and `POPCAN_IT_APK` set, so nothing is skipped;
    - device: `IMAGE=ghcr.io/popcan-app/device:16@<digest> make it` for the device digest the release names.
 4. **Fuzzing.** Run the `CI` workflow by hand (`gh workflow run CI -f minutes=30`) and wait for the six fuzz shards; any crasher blocks the release until fixed with its input under `testdata/fuzz`.
-5. **Install on a clean VM, both architectures.** Run the `Image` workflow by hand (`gh workflow run Image`): its `install and e2e` jobs run `deploy/install.sh`, `internal/e2e` and the load test, then uninstall, on amd64 and arm64 runners. Also once by hand on a fresh VM:
+5. **Install on a clean VM, both architectures.** Run the `Image` workflow by hand (`gh workflow run Image`): its `install and e2e` jobs run `deploy/install.sh`, `internal/e2e` and the load test, then uninstall, on amd64 and arm64 runners. Also once by hand on a fresh VM (Alpine 3.24 with Podman + `zram` via `deploy/lima.yaml`, or Ubuntu 24.04):
    ```sh
-   limactl start --name popcan-vps --cpus 4 --memory 8 --disk 40 template://ubuntu-24.04
+   limactl start --yes --name popcan-vps deploy/lima.yaml
    limactl copy deploy/install.sh popcan-vps:/tmp/install.sh
-   limactl shell popcan-vps sudo POPCAN_IMAGE=popcan:rc bash /tmp/install.sh   # after docker save | docker load of popcan:rc, or a pushed tag
+   limactl shell popcan-vps sudo POPCAN_IMAGE=popcan:rc sh /tmp/install.sh   # after docker save | docker load of popcan:rc, or a pushed tag
    POPCAN_E2E_SETUP='<printed link>' go test -tags 'e2e load' -count=1 -v ./internal/e2e
-   limactl shell popcan-vps sudo bash /tmp/install.sh uninstall --purge
+   limactl shell popcan-vps sudo sh /tmp/install.sh uninstall --purge
    limactl delete -f popcan-vps
    ```
    Lima forwards the VM's port 8080 to the Mac. Open the panel in a browser once, sign in and look at the phone's screen.

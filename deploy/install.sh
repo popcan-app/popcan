@@ -1,43 +1,515 @@
-#!/usr/bin/env bash
-# Installs, upgrades or removes Popcan on a Debian or Ubuntu host: sudo bash install.sh [install|uninstall [--purge]]
-set -euo pipefail
+#!/usr/bin/env sh
+set -eu
 
 IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
+ENGINE="${POPCAN_ENGINE:-auto}"
+ZRAM_MODE="${POPCAN_ZRAM:-auto}"
+ZRAM_PERCENT="${POPCAN_ZRAM_PERCENT:-50}"
+SWAPFILE_SIZE="${POPCAN_SWAPFILE:-0}"
+SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
+SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
 UID_NONROOT=65532
 
 say() { printf 'popcan: %s\n' "$*"; }
 die() { printf 'popcan: %s\n' "$*" >&2; exit 1; }
 
-[ "$(id -u)" = 0 ] || die "run as root (sudo bash install.sh)"
+[ "$(id -u)" = 0 ] || die "run as root (sudo sh install.sh)"
 
-install_docker() {
-	command -v docker >/dev/null 2>&1 && return
-	command -v apt-get >/dev/null 2>&1 || die "Docker is missing and this is not a Debian or Ubuntu host; install Docker 24 or newer first"
-	say "installing Docker from the distribution"
+wait_socket() {
+	i=0
+	while [ "$i" -lt 15 ]; do
+		[ -S /var/run/docker.sock ] && docker info >/dev/null 2>&1 && return 0
+		i=$((i + 1))
+		sleep 2
+	done
+	return 1
+}
+
+configure_podman_common() {
+	mkdir -p /etc/containers/registries.conf.d
+	: >/etc/containers/nodocker
+	[ -f /etc/containers/registries.conf.d/popcan.conf ] || cat >/etc/containers/registries.conf.d/popcan.conf <<'CONF'
+unqualified-search-registries = ["docker.io"]
+short-name-mode = "permissive"
+CONF
+	[ -f /etc/containers/containers.conf ] || cat >/etc/containers/containers.conf <<'CONF'
+[containers]
+log_driver = "k8s-file"
+log_size_max = 10485760
+netns = "bridge"
+
+[engine]
+runtime = "crun"
+events_logger = "file"
+num_locks = 2048
+
+[network]
+network_backend = "netavark"
+firewall_driver = "nftables"
+CONF
+}
+
+setup_podman_alpine() {
+	say "installing Podman from Alpine"
+	sed -i 's|^#\(https\?://.*/community\)|\1|' /etc/apk/repositories
+	if [ -f /etc/rc.conf ]; then
+		if grep -q '^rc_cgroup_mode=' /etc/rc.conf; then
+			sed -i 's/^rc_cgroup_mode=.*/rc_cgroup_mode="unified"/' /etc/rc.conf
+		else
+			printf '\nrc_cgroup_mode="unified"\n' >> /etc/rc.conf
+		fi
+	fi
+	apk add --no-cache podman podman-openrc podman-docker crun netavark aardvark-dns iproute2 nftables e2fsprogs-extra util-linux-misc >/dev/null 2>&1 || die "installing podman failed"
+	rm -rf /var/cache/apk/*
+	addgroup -S docker >/dev/null 2>&1 || true
+	mkdir -p /etc/conf.d
+	configure_podman_common
+	cat >/etc/conf.d/podman <<'CONF'
+podman_opts="--time 0"
+podman_uri="unix:///run/podman/podman.sock"
+podman_user="root"
+CONF
+	cat >/etc/init.d/podman-sock <<'INIT'
+#!/sbin/openrc-run
+description="Configure Podman Docker-compatible socket permissions"
+depend() {
+	after podman
+}
+start() {
+	i=0
+	while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
+		i=$((i + 1))
+		sleep 1
+	done
+	[ -S /run/podman/podman.sock ] || return 1
+	chgrp docker /run/podman /run/podman/podman.sock
+	chmod 2755 /run/podman
+	chmod 0660 /run/podman/podman.sock
+	ln -sfn /run/podman/podman.sock /var/run/docker.sock
+}
+INIT
+	chmod 0755 /etc/init.d/podman-sock
+	rc-update add cgroups boot >/dev/null 2>&1 || true
+	rc-update add podman default >/dev/null 2>&1 || true
+	rc-update add podman-sock default >/dev/null 2>&1 || true
+	mkdir -p /usr/local/bin
+	cat >/usr/local/bin/docker <<'WRAP'
+#!/bin/sh
+set -eu
+out_dir=""
+if [ "${1:-}" = buildx ]; then
+	shift
+	if [ "${1:-}" = build ]; then
+		shift
+		set -- build "$@"
+	else
+		set -- buildx "$@"
+	fi
+fi
+if [ "${1:-}" = build ]; then
+	n=$#
+	i=0
+	prev=""
+	while [ "$i" -lt "$n" ]; do
+		arg="$1"
+		shift
+		i=$((i + 1))
+		if [ "$prev" = "--cache-from" ]; then
+			case "$arg" in
+			*type=*|*:*|*@*) ;;
+			*) set -- "$@" --cache-from "$arg" ;;
+			esac
+			prev=""
+			continue
+		fi
+		if [ "$prev" = "-o" ]; then
+			case "$arg" in
+			*=*)
+				case "$arg" in
+				*dest=*)
+					d="${arg#*dest=}"
+					out_dir="${d%%,*}"
+					;;
+				esac
+				set -- "$@" -o "$arg"
+				;;
+			*)
+				out_dir="$arg"
+				set -- "$@" -o "type=local,dest=$arg"
+				;;
+			esac
+			prev=""
+			continue
+		fi
+		case "$arg" in
+		--cache-from) prev="--cache-from" ;;
+		-o|--output) prev="-o" ;;
+		--load) ;;
+		*) set -- "$@" "$arg" ;;
+		esac
+	done
+	if [ "$(id -u)" != 0 ] && command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+		sudo -n /usr/bin/podman "$@"
+		if [ -n "$out_dir" ] && [ -e "$out_dir" ]; then
+			sudo -n chown -R "$(id -u):$(id -g)" "$out_dir"
+		fi
+		exit 0
+	fi
+fi
+if [ "$(id -u)" != 0 ]; then
+	exec /usr/bin/podman --url unix:///var/run/docker.sock --remote "$@"
+fi
+exec /usr/bin/podman "$@"
+WRAP
+	chmod 0755 /usr/local/bin/docker
+	rc-service cgroups start >/dev/null 2>&1 || true
+	rc-service podman start >/dev/null 2>&1 || true
+	rc-service podman-sock start >/dev/null 2>&1 || true
+	wait_socket || die "podman api did not start"
+}
+
+setup_docker_alpine() {
+	say "installing Docker from Alpine"
+	sed -i 's|^#\(https\?://.*/community\)|\1|' /etc/apk/repositories
+	if [ -f /etc/rc.conf ]; then
+		if grep -q '^rc_cgroup_mode=' /etc/rc.conf; then
+			sed -i 's/^rc_cgroup_mode=.*/rc_cgroup_mode="unified"/' /etc/rc.conf
+		else
+			printf '\nrc_cgroup_mode="unified"\n' >> /etc/rc.conf
+		fi
+	fi
+	apk add --no-cache docker docker-cli-compose iproute2 nftables e2fsprogs-extra util-linux-misc >/dev/null 2>&1 || die "installing docker failed"
+	rm -rf /var/cache/apk/*
+	rc-update add cgroups boot >/dev/null 2>&1 || true
+	rc-update add docker default >/dev/null 2>&1 || true
+	rc-service cgroups start >/dev/null 2>&1 || true
+	rc-service docker start >/dev/null 2>&1 || true
+	wait_socket || die "docker daemon did not start"
+}
+
+setup_container_engine() {
+	if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+		return
+	fi
+	if command -v apk >/dev/null 2>&1; then
+		case "$ENGINE" in
+		docker) setup_docker_alpine ;;
+		auto|podman) setup_podman_alpine ;;
+		*) die "unknown POPCAN_ENGINE=$ENGINE (expected auto, podman, or docker)" ;;
+		esac
+		return
+	fi
+	command -v apt-get >/dev/null 2>&1 || die "container runtime is missing and this host uses neither apk nor apt-get; install Docker 24+ or Podman 5+ first"
 	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+	if [ "$ENGINE" = podman ]; then
+		say "installing Podman from the distribution"
+		apt-get update -qq >/dev/null
+		apt-get install -y -qq podman podman-docker crun >/dev/null 2>&1 || die "installing podman failed"
+		configure_podman_common
+		if command -v systemctl >/dev/null 2>&1; then
+			systemctl enable --now podman.socket >/dev/null 2>&1 || true
+		fi
+		[ -S /run/podman/podman.sock ] && ln -sfn /run/podman/podman.sock /var/run/docker.sock
+		wait_socket || die "podman api did not start"
+		return
+	fi
+	say "installing Docker from the distribution"
 	apt-get update -qq >/dev/null
 	apt-get install -y -qq docker.io >/dev/null 2>&1 || die "installing docker.io failed"
-	systemctl enable --now docker >/dev/null 2>&1 || true
+	if command -v systemctl >/dev/null 2>&1; then
+		systemctl enable --now docker >/dev/null 2>&1 || true
+	fi
+	wait_socket || die "docker daemon did not start"
+}
+
+enable_alpine_psi() {
+	if [ -f /boot/limine/limine.conf ] && ! grep -q 'psi=1' /boot/limine/limine.conf; then
+		sed -i '/^[[:space:]]*cmdline:/ s/$/ psi=1/' /boot/limine/limine.conf
+	fi
+	if [ -f /etc/default/grub ] && ! grep -q 'psi=1' /etc/default/grub; then
+		sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/GRUB_CMDLINE_LINUX_DEFAULT="psi=1 /' /etc/default/grub
+		command -v grub-mkconfig >/dev/null 2>&1 && grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1 || true
+	fi
+	if [ -f /etc/update-extlinux.conf ] && ! grep -q 'psi=1' /etc/update-extlinux.conf; then
+		sed -i 's/^default_kernel_opts="/default_kernel_opts="psi=1 /' /etc/update-extlinux.conf
+		command -v update-extlinux >/dev/null 2>&1 && update-extlinux >/dev/null 2>&1 || true
+	fi
+}
+
+ensure_alpine_lts() {
+	say "installing linux-lts for built-in binder"
+	if [ -f /etc/mkinitfs/mkinitfs.conf ]; then
+		sed -i 's/ kms / /g; s/"kms /"/g; s/ kms"/"/g' /etc/mkinitfs/mkinitfs.conf
+	fi
+	if apk info -e linux-virt >/dev/null 2>&1; then
+		apk del --no-cache linux-virt >/dev/null 2>&1 || true
+	fi
+	rm -rf /boot/*-virt /boot/dtbs-virt
+	apk add --no-cache linux-lts >/dev/null 2>&1 || die "installing linux-lts failed"
+	rm -rf /var/cache/apk/*
+	[ -s /boot/vmlinuz-lts ] && [ -s /boot/initramfs-lts ] && gzip -t /boot/initramfs-lts >/dev/null 2>&1 ||
+		die "linux-lts boot image check failed (check free space on /boot)"
+	if [ -f /boot/limine/limine.conf ]; then
+		sed -i 's/vmlinuz-virt/vmlinuz-lts/g; s/initramfs-virt/initramfs-lts/g; s/^timeout: .*/timeout: 1/' /boot/limine/limine.conf
+	fi
+	if [ -f /boot/grub/grub.cfg ] && command -v grub-mkconfig >/dev/null 2>&1; then
+		grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1 || true
+	fi
+	if [ -f /etc/update-extlinux.conf ] && command -v update-extlinux >/dev/null 2>&1; then
+		sed -i 's/^default=.*/default=lts/' /etc/update-extlinux.conf
+		update-extlinux >/dev/null 2>&1 || true
+	fi
+	enable_alpine_psi
+	die "installed linux-lts for binder support; reboot the host and re-run install.sh"
 }
 
 load_modules() {
+	mkdir -p /etc/modprobe.d /etc/modules-load.d
 	cat >/etc/modprobe.d/popcan.conf <<'CONF'
 options binder_linux devices=binder,hwbinder,vndbinder
-options mac80211_hwsim radios=0
 CONF
-	printf 'binder_linux\nmac80211_hwsim\nnft_tproxy\n' >/etc/modules-load.d/popcan.conf
-	if ! modprobe binder_linux 2>/dev/null && command -v apt-get >/dev/null 2>&1; then
-		say "installing linux-modules-extra-$(uname -r) for binder"
-		DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || true
+	printf 'binder_linux\nloop\ntun\nfuse\nnf_tables\nnft_masq\nnft_tproxy\nzram\n' >/etc/modules-load.d/popcan.conf
+	if command -v rc-update >/dev/null 2>&1; then
+		rc-update add modules boot >/dev/null 2>&1 || true
+		mkdir -p /etc/local.d
+		cat >/etc/local.d/popcan-binderfs.start <<'SH'
+#!/bin/sh
+mkdir -p /dev/binderfs
+mountpoint -q /dev/binderfs || mount -t binder binder /dev/binderfs || true
+SH
+		chmod 0755 /etc/local.d/popcan-binderfs.start
+		rc-update add local default >/dev/null 2>&1 || true
 	fi
-	modprobe binder_linux 2>/dev/null || grep -qw binder /proc/devices ||
+	if ! grep -qw binder /proc/filesystems && ! grep -qw binder /proc/devices; then
+		modprobe binder_linux 2>/dev/null || true
+	fi
+	if ! grep -qw binder /proc/filesystems && ! grep -qw binder /proc/devices; then
+		if command -v apt-get >/dev/null 2>&1; then
+			say "installing linux-modules-extra-$(uname -r) for binder"
+			DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || true
+			modprobe binder_linux 2>/dev/null || true
+		elif command -v apk >/dev/null 2>&1; then
+			ensure_alpine_lts
+		fi
+	fi
+	if grep -qw binder /proc/filesystems; then
+		mkdir -p /dev/binderfs
+		mountpoint -q /dev/binderfs || mount -t binder binder /dev/binderfs || true
+	fi
+	grep -qw binder /proc/devices ||
 		die "this kernel has no binder; Android needs it (CONFIG_ANDROID_BINDER_IPC or binder_linux)"
-	modprobe mac80211_hwsim 2>/dev/null || say "mac80211_hwsim is missing: devices get Ethernet instead of the simulated Wi-Fi"
+	if [ ! -d /proc/pressure ] && command -v apk >/dev/null 2>&1; then
+		enable_alpine_psi
+		die "enabled psi=1 on the kernel command line for Android lmkd; reboot the host and re-run install.sh"
+	fi
+	for m in loop tun fuse nf_tables nft_masq; do
+		modprobe "$m" 2>/dev/null || true
+	done
 	modprobe nft_tproxy 2>/dev/null || say "nft_tproxy is missing: UDP routes are off"
+}
+
+install_popcan_memory() {
+	mkdir -p /usr/local/sbin
+	cat >/etc/popcan-memory.conf <<EOF
+POPCAN_ZRAM=$ZRAM_MODE
+POPCAN_ZRAM_PERCENT=$ZRAM_PERCENT
+POPCAN_SWAPFILE=$SWAPFILE_SIZE
+POPCAN_SWAPFILE_PATH=$SWAPFILE_PATH
+POPCAN_SWAPFILE_FORCE=$SWAPFILE_FORCE
+EOF
+	chmod 0644 /etc/popcan-memory.conf
+	cat >/usr/local/sbin/popcan-memory <<'MEM'
+#!/bin/sh
+set -eu
+[ -r /etc/popcan-memory.conf ] && . /etc/popcan-memory.conf
+ZRAM_MODE="${POPCAN_ZRAM:-auto}"
+ZRAM_PCT="${POPCAN_ZRAM_PERCENT:-50}"
+SWAP_SIZE="${POPCAN_SWAPFILE:-0}"
+SWAP_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
+SWAP_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
+if [ "${1:-start}" = stop ]; then
+	[ -f "$SWAP_PATH" ] && swapoff "$SWAP_PATH" 2>/dev/null || true
+	if [ -f /run/popcan-zram.active ]; then
+		swapoff /dev/zram0 2>/dev/null || true
+		rm -f /run/popcan-zram.active
+	fi
+	exit 0
+fi
+setup_zram() {
+	case "$ZRAM_MODE" in
+	0|off|false) return 0 ;;
+	auto)
+		if grep -q '^/dev/zram' /proc/swaps 2>/dev/null; then
+			printf 'popcan-memory: zram already active, skipping\n'
+			return 0
+		fi
+		if [ -f /sys/module/zswap/parameters/enabled ] && grep -Eq '^(Y|1)$' /sys/module/zswap/parameters/enabled; then
+			printf 'popcan-memory: zswap already active, skipping zram\n'
+			return 0
+		fi
+		;;
+	esac
+	if grep -q '^/dev/zram0[[:space:]]' /proc/swaps 2>/dev/null; then
+		return 0
+	fi
+	if [ -w /sys/module/zswap/parameters/enabled ]; then
+		echo N >/sys/module/zswap/parameters/enabled 2>/dev/null || true
+	fi
+	modprobe zram num_devices=1 2>/dev/null || true
+	if [ ! -e /sys/block/zram0/disksize ] && [ -r /sys/class/zram-control/hot_add ]; then
+		cat /sys/class/zram-control/hot_add >/dev/null 2>&1 || true
+	fi
+	[ -e /sys/block/zram0/disksize ] || return 0
+	[ "$(cat /sys/block/zram0/disksize 2>/dev/null || echo 0)" = 0 ] || echo 1 >/sys/block/zram0/reset 2>/dev/null || true
+	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
+	[ -n "$mem_kb" ] && [ "$mem_kb" -gt 0 ] || return 0
+	bytes="$((mem_kb * 1024 * ZRAM_PCT / 100))"
+	[ "$bytes" -gt 0 ] || return 0
+	if [ -w /sys/block/zram0/comp_algorithm ]; then
+		algos="$(cat /sys/block/zram0/comp_algorithm 2>/dev/null || true)"
+		case " $algos " in
+		*" zstd "*) echo zstd >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+		*" lz4 "*) echo lz4 >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+		esac
+	fi
+	echo "$bytes" >/sys/block/zram0/disksize
+	mkswap /dev/zram0 >/dev/null 2>&1
+	swapon -p 100 /dev/zram0
+	touch /run/popcan-zram.active
+	sysctl -w vm.page-cluster=0 >/dev/null 2>&1 || true
+}
+is_rotational_disk() {
+	if [ -n "${POPCAN_TEST_ROTATIONAL:-}" ]; then
+		[ "$POPCAN_TEST_ROTATIONAL" = 1 ]
+		return
+	fi
+	dir="$1"
+	src="$(df -P "$dir" 2>/dev/null | awk 'NR==2 {print $1}' || true)"
+	bdev="$(basename "$src")"
+	sysb="$(readlink -f "/sys/class/block/$bdev" 2>/dev/null || true)"
+	[ -n "$sysb" ] || return 1
+	rot=""
+	if [ -r "$sysb/queue/rotational" ]; then
+		rot="$(cat "$sysb/queue/rotational")"
+	elif [ -r "${sysb%/*}/queue/rotational" ]; then
+		rot="$(cat "${sysb%/*}/queue/rotational")"
+	fi
+	[ "$rot" = 1 ]
+}
+parse_mib() {
+	v="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+	case "$v" in
+	*g) n="${v%g}"; echo "$((n * 1024))" ;;
+	*m) echo "${v%m}" ;;
+	*) echo "$v" ;;
+	esac
+}
+setup_swapfile() {
+	case "$SWAP_SIZE" in
+	""|0|off|false) return 0 ;;
+	esac
+	grep -Fq "$SWAP_PATH" /proc/swaps 2>/dev/null && return 0
+	sdir="$(dirname "$SWAP_PATH")"
+	mkdir -p "$sdir"
+	if [ "$SWAP_FORCE" != 1 ] && is_rotational_disk "$sdir"; then
+		printf 'popcan-memory: skipping swapfile on rotational HDD (%s)\n' "$SWAP_PATH"
+		return 0
+	fi
+	mib=0
+	if [ "$SWAP_SIZE" = auto ]; then
+		mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
+		avail_kb="$(df -Pk "$sdir" | awk 'NR==2 {print $4}')"
+		if [ "${mem_kb:-0}" -lt 6291456 ] && [ "${avail_kb:-0}" -gt 8388608 ]; then
+			mib=2048
+		else
+			return 0
+		fi
+	else
+		mib="$(parse_mib "$SWAP_SIZE")"
+	fi
+	[ "${mib:-0}" -gt 0 ] || return 0
+	if [ ! -f "$SWAP_PATH" ]; then
+		: >"$SWAP_PATH"
+		chmod 0600 "$SWAP_PATH"
+		chattr +C "$SWAP_PATH" >/dev/null 2>&1 || true
+		if command -v fallocate >/dev/null 2>&1; then
+			fallocate -l "${mib}M" "$SWAP_PATH" 2>/dev/null || dd if=/dev/zero of="$SWAP_PATH" bs=1M count="$mib" status=none
+		else
+			dd if=/dev/zero of="$SWAP_PATH" bs=1M count="$mib" status=none
+		fi
+	fi
+	chmod 0600 "$SWAP_PATH"
+	mkswap "$SWAP_PATH" >/dev/null 2>&1
+	swapon -p 10 "$SWAP_PATH"
+}
+setup_zram
+setup_swapfile
+MEM
+	chmod 0755 /usr/local/sbin/popcan-memory
+	if command -v rc-update >/dev/null 2>&1; then
+		mkdir -p /etc/local.d
+		cat >/etc/local.d/popcan-memory.start <<'SH'
+#!/bin/sh
+exec /usr/local/sbin/popcan-memory start
+SH
+		chmod 0755 /etc/local.d/popcan-memory.start
+		rc-update add local default >/dev/null 2>&1 || true
+	elif command -v systemctl >/dev/null 2>&1; then
+		cat >/etc/systemd/system/popcan-memory.service <<'UNIT'
+[Unit]
+Description=Configure zram and optional swapfile for Popcan
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/popcan-memory start
+ExecStop=/usr/local/sbin/popcan-memory stop
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+		systemctl daemon-reload >/dev/null 2>&1 || true
+		systemctl enable popcan-memory.service >/dev/null 2>&1 || true
+	fi
+	/usr/local/sbin/popcan-memory start || say "zram setup skipped or failed"
+}
+
+install_cleanup_job() {
+	cron_script=""
+	if [ -d /etc/periodic/daily ]; then
+		cron_script=/etc/periodic/daily/popcan-clean
+	elif [ -d /etc/cron.daily ]; then
+		cron_script=/etc/cron.daily/popcan-clean
+	fi
+	[ -n "$cron_script" ] || return 0
+	cat >"$cron_script" <<'CLEAN'
+#!/bin/sh
+if command -v podman >/dev/null 2>&1 && [ -S /run/podman/podman.sock ]; then
+	podman image prune -f --filter until=24h >/dev/null 2>&1 || true
+elif command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ]; then
+	docker image prune -f --filter until=24h >/dev/null 2>&1 || true
+	docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
+fi
+for f in /var/log/*.log; do
+	[ -f "$f" ] || continue
+	sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"
+	if [ "$sz" -gt 10485760 ]; then
+		tail -c 1048576 "$f" >"$f.tmp" && mv "$f.tmp" "$f" || rm -f "$f.tmp"
+	fi
+done
+[ -d /var/cache/apk ] && rm -rf /var/cache/apk/*
+find /var/tmp -mindepth 1 -mtime +3 -delete >/dev/null 2>&1 || true
+CLEAN
+	chmod 0755 "$cron_script"
+	if command -v rc-update >/dev/null 2>&1; then
+		rc-update add crond default >/dev/null 2>&1 || true
+		rc-service crond start >/dev/null 2>&1 || true
+	fi
 }
 
 publish_flag() {
@@ -48,11 +520,102 @@ publish_flag() {
 	esac
 }
 
+valid_ipv4() {
+	case "$1" in
+	""|127.*|0.*|169.254.*) return 1 ;;
+	esac
+	printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
+}
+
+is_bridge_iface() {
+	case "$1" in
+	lo|docker*|podman*|br-*|veth*|cni*|virbr*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+route_src_ipv4() {
+	out="$(ip -4 route get "$1" 2>/dev/null | head -n1 || true)"
+	[ -n "$out" ] || return 1
+	dev="$(printf '%s' "$out" | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+	src="$(printf '%s' "$out" | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')"
+	is_bridge_iface "$dev" && return 1
+	valid_ipv4 "$src" || return 1
+	printf '%s' "$src"
+}
+
+detect_host_ip() {
+	if command -v ip >/dev/null 2>&1; then
+		gw="$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}' || true)"
+		if [ -n "$gw" ] && ip="$(route_src_ipv4 "$gw")"; then
+			printf '%s' "$ip"
+			return
+		fi
+		for target in 8.8.8.8 9.9.9.9 1.1.1.1 208.67.222.222 192.0.2.1; do
+			if ip="$(route_src_ipv4 "$target")"; then
+				printf '%s' "$ip"
+				return
+			fi
+		done
+		ip="$(ip -4 -o addr show scope global up 2>/dev/null | awk '
+			$2 !~ /^(lo|docker|podman|br-|veth|cni|virbr)/ {
+				split($4, a, "/")
+				if (a[1] !~ /^(127\.|0\.|169\.254\.)/) { print a[1]; exit }
+			}' || true)"
+		if valid_ipv4 "$ip"; then
+			printf '%s' "$ip"
+			return
+		fi
+	fi
+	if command -v hostname >/dev/null 2>&1; then
+		for tok in $(hostname -I 2>/dev/null || true); do
+			if valid_ipv4 "$tok"; then
+				printf '%s' "$tok"
+				return
+			fi
+		done
+	fi
+	if command -v ifconfig >/dev/null 2>&1; then
+		for tok in $(ifconfig 2>/dev/null | awk '/inet (addr:)?/ {sub("addr:", "", $2); print $2}' || true); do
+			if valid_ipv4 "$tok"; then
+				printf '%s' "$tok"
+				return
+			fi
+		done
+	fi
+	if command -v hostname >/dev/null 2>&1; then
+		for tok in $(hostname -i 2>/dev/null || true); do
+			if valid_ipv4 "$tok"; then
+				printf '%s' "$tok"
+				return
+			fi
+		done
+	fi
+	if command -v ip >/dev/null 2>&1; then
+		for target in 2001:4860:4860::8888 2620:fe::fe 2606:4700:4700::1111; do
+			out="$(ip -6 route get "$target" 2>/dev/null | head -n1 || true)"
+			[ -n "$out" ] || continue
+			dev="$(printf '%s' "$out" | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+			src="$(printf '%s' "$out" | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')"
+			is_bridge_iface "$dev" && continue
+			case "$src" in
+			""|::1|fe80:*) continue ;;
+			*:*)
+				printf '[%s]' "$src"
+				return
+				;;
+			esac
+		done
+	fi
+}
+
 setup_link() {
-	local link host
-	for _ in $(seq 1 60); do
+	link=""
+	i=0
+	while [ "$i" -lt 60 ]; do
 		link="$(docker logs "$NAME" 2>&1 | grep -Eo 'https?://[^ ]+/setup#[A-Za-z0-9_-]+' | tail -n1 || true)"
 		[ -n "$link" ] && break
+		i=$((i + 1))
 		sleep 1
 	done
 	if [ -z "$link" ]; then
@@ -65,19 +628,20 @@ setup_link() {
 	fi
 	host="${LISTEN%:*}"
 	if [ -z "$host" ] || [ "$host" = 0.0.0.0 ]; then
-		host="$(hostname -I 2>/dev/null | awk '{print $1}')"
+		host="$(detect_host_ip)"
 	fi
-	[ -n "$host" ] && link="$(printf '%s' "$link" | sed -E "s#^http://[^/]+#http://${host}:${LISTEN##*:}#")"
+	[ -n "$host" ] && link="$(printf '%s' "$link" | sed -E "s#^http://(\\[[^]]+\\]|[^/:]+)(:[0-9]+)?#http://${host}:${LISTEN##*:}#")"
 	say "open this link within 24 hours to create the owner:"
 	printf '  %s\n' "$link"
 }
 
 install() {
-	install_docker
+	setup_container_engine
 	load_modules
-	local publish gid
+	install_popcan_memory
+	install_cleanup_job
 	publish="$(publish_flag)"
-	gid="$(stat -c %g /var/run/docker.sock)"
+	gid="$(stat -Lc %g /var/run/docker.sock)"
 	mkdir -p "$DATA"
 	chown "$UID_NONROOT:$UID_NONROOT" "$DATA"
 	chmod 0700 "$DATA"
@@ -87,14 +651,14 @@ install() {
 		say "replacing the running server (data in $DATA stays)"
 		docker rm -f "$NAME" >/dev/null
 	fi
-	local tls=()
-	[ "${POPCAN_TLS:-0}" = 1 ] && tls=(-p 443:443)
-	docker run -d --name "$NAME" --restart unless-stopped \
-		-p "$publish" "${tls[@]}" \
+	set -- -d --name "$NAME" --restart unless-stopped -p "$publish"
+	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
+	docker run "$@" \
 		--group-add "$gid" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "$DATA:/data" \
 		"$IMAGE" >/dev/null
+	docker image prune -f >/dev/null 2>&1 || true
 	setup_link
 	docker exec "$NAME" popcan doctor || true
 	if ! docker image inspect "$DEVICE_IMAGE" >/dev/null 2>&1; then
@@ -104,7 +668,7 @@ install() {
 }
 
 uninstall() {
-	local purge="${1:-}"
+	purge="${1:-}"
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.agent | xargs -r docker rm -f -v >/dev/null
@@ -113,7 +677,15 @@ uninstall() {
 		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
 		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" >/dev/null 2>&1 || true
-		rm -rf "$DATA" /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf
+		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
+		if command -v systemctl >/dev/null 2>&1; then
+			systemctl disable --now popcan-memory.service >/dev/null 2>&1 || true
+		fi
+		rm -rf "$DATA" "$SWAPFILE_PATH" /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf \
+			/etc/local.d/popcan-binderfs.start /etc/local.d/popcan-memory.start \
+			/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
+			/etc/periodic/daily/popcan-clean /etc/cron.daily/popcan-clean
+		[ -f /etc/local.d/lima-memory.start ] || rm -f /usr/local/sbin/popcan-memory
 		say "removed the server, every device with its data, external agents with their sign-in, $DATA and the module settings"
 	else
 		say "removed the server and the device and agent containers; $DATA, the devices' data volumes and the agents' sign-in stay (uninstall --purge removes them)"

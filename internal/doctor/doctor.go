@@ -36,7 +36,9 @@ type Check struct {
 func Checks() []Check {
 	return []Check{
 		{ID: "binder", Run: func(p Probe) Result {
-			if p.Exists("/dev/binderfs") || p.Exists("/dev/binder") || moduleLoaded(p, "binder_linux") {
+			if p.Exists("/dev/binderfs") || p.Exists("/dev/binder") ||
+				moduleLoaded(p, "binder_linux") || moduleLoaded(p, "binder") ||
+				procHas(p, "/proc/devices", "binder") || procHas(p, "/proc/filesystems", "binder") {
 				return Result{Status: OK, Detail: "binder is available"}
 			}
 			return Result{Status: Fail, Detail: "no binder: load binder_linux (devices=binder,hwbinder,vndbinder) or mount binderfs"}
@@ -89,6 +91,20 @@ func moduleLoaded(p Probe, name string) bool {
 		}
 	}
 	return p.Exists("/sys/module/" + name)
+}
+
+func procHas(p Probe, path, name string) bool {
+	b, err := p.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && f[len(f)-1] == name {
+			return true
+		}
+	}
+	return false
 }
 
 func memAvailableKB(p Probe) int {

@@ -259,3 +259,24 @@ func checkInvariants(t *testing.T, c *Core, seed uint64, step int) {
 		t.Fatalf("seed %d step %d: %d virtual displays over budget %d", seed, step, c.virtualCount(), c.MaxDisplays)
 	}
 }
+
+func TestCloneSlotsConcurrency(t *testing.T) {
+	c := NewCore(4)
+	c.MaxClones = 1
+	d1, err := c.Submit(req(KindAgent, "a1", SurfaceAny, "com.example.app"), t0)
+	if err != nil || d1.Lease == nil || d1.Lease.CloneSlots["com.example.app"] != 0 {
+		t.Fatalf("first agent: %+v %v", d1, err)
+	}
+	d2, err := c.Submit(req(KindAgent, "a2", SurfaceAny, "com.example.app"), t0)
+	if err != nil || d2.Lease == nil || d2.Lease.CloneSlots["com.example.app"] != 1 || d2.Lease.Display == d1.Lease.Display {
+		t.Fatalf("second concurrent agent: %+v %v", d2, err)
+	}
+	d3, err := c.Submit(req(KindAgent, "a3", SurfaceAny, "com.example.app"), t0)
+	if err != nil || d3.Lease != nil || d3.Waiter == nil {
+		t.Fatalf("third agent beyond clones: %+v %v", d3, err)
+	}
+	ds, err := c.Release(d1.Lease.ID, t0.Add(time.Second))
+	if err != nil || len(ds) != 1 || ds[0].Lease.CloneSlots["com.example.app"] != 0 {
+		t.Fatalf("woke up third agent: %+v %v", ds, err)
+	}
+}

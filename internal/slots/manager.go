@@ -3,6 +3,7 @@ package slots
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -13,9 +14,15 @@ type DisplayOps interface {
 	RemoveDisplay(ctx context.Context, device string, display int) error
 }
 
+type ProfileOps interface {
+	EnsureClone(ctx context.Context, device, slotName, pkg string) (int, error)
+	FreezeApp(ctx context.Context, device, pkg string, user int, frozen bool) error
+}
+
 type Manager struct {
-	ops DisplayOps
-	now func() time.Time
+	ops      DisplayOps
+	profiles ProfileOps
+	now      func() time.Time
 
 	mu      sync.Mutex
 	devices map[string]*device
@@ -31,6 +38,12 @@ func NewManager(ops DisplayOps, now func() time.Time) *Manager {
 	return &Manager{ops: ops, now: now, devices: map[string]*device{}}
 }
 
+func (m *Manager) SetProfileOps(p ProfileOps) {
+	m.mu.Lock()
+	m.profiles = p
+	m.mu.Unlock()
+}
+
 func (m *Manager) dev(id string) *device {
 	d, ok := m.devices[id]
 	if !ok {
@@ -44,6 +57,7 @@ func (m *Manager) SetBudget(device string, p Profile) {
 	m.mu.Lock()
 	d := m.dev(device)
 	d.core.MaxDisplays = p.MaxDisplays()
+	d.core.MaxClones = p.MaxClones
 	m.deliver(device, d, d.core.Pump(m.now()))
 	m.mu.Unlock()
 }
@@ -133,11 +147,21 @@ func (h *Handle) LeaveAtomic() {
 func (h *Handle) Release() {
 	h.m.mu.Lock()
 	d := h.m.dev(h.device)
+	snap, _ := d.core.Lease(h.lease.ID)
+	profiles := h.m.profiles
 	ds, err := d.core.Release(h.lease.ID, h.m.now())
 	if err == nil {
 		h.m.deliver(h.device, d, ds)
 	}
 	h.m.mu.Unlock()
+	if err == nil && profiles != nil && snap.Display > 0 && len(snap.Apps) > 0 {
+		fctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for _, pkg := range snap.Apps {
+			user := snap.Users[pkg]
+			_ = profiles.FreezeApp(fctx, h.device, pkg, user, true)
+		}
+	}
 }
 
 // Ticket is a submitted request: granted at once or waiting in the queue.
@@ -207,7 +231,32 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 		_ = d.core.BindDisplay(placeholder, real)
 		l.Display = real
 	}
+	profiles := m.profiles
 	m.mu.Unlock()
+	if profiles != nil && len(l.CloneSlots) > 0 {
+		for _, pkg := range l.Apps {
+			slot := l.CloneSlots[pkg]
+			if slot <= 0 || l.Users[pkg] > 0 {
+				continue
+			}
+			user, err := profiles.EnsureClone(ctx, t.device, fmt.Sprintf("slot-%d", slot), pkg)
+			if err != nil {
+				m.mu.Lock()
+				d := m.dev(t.device)
+				ds, _ := d.core.Release(l.ID, m.now())
+				m.deliver(t.device, d, ds)
+				m.mu.Unlock()
+				return nil, err
+			}
+			m.mu.Lock()
+			m.dev(t.device).core.SetAppUser(l.ID, pkg, user)
+			m.mu.Unlock()
+			if l.Users == nil {
+				l.Users = map[string]int{}
+			}
+			l.Users[pkg] = user
+		}
+	}
 	return &Handle{m: m, device: t.device, lease: l}, nil
 }
 

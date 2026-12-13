@@ -196,6 +196,26 @@ func TestDMAHeapFallback(t *testing.T) {
 	}
 }
 
+func TestDMAHeapFallbackOnCreate(t *testing.T) {
+	f, hs := startFake(t)
+	f.failDMAHeapCreate = true
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dheapc", Name: "HeapCreate", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	a := f.containers["popcan-dheapc"]
+	if a.Config.Labels[labelDMAHeap] != "off" || slices.ContainsFunc(a.Config.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {
+		t.Fatal("dma_heap not dropped at create")
+	}
+	if err := p.Start(ctx, "dheapc"); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := p.Get(ctx, "dheapc"); d.State != devices.Running {
+		t.Fatalf("%+v", d)
+	}
+}
+
 func TestDevicesTrustTheirCA(t *testing.T) {
 	f, hs := startFake(t)
 	ca := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"

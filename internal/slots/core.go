@@ -3,6 +3,7 @@ package slots
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -139,14 +140,16 @@ func (r Request) display() (int, bool) {
 }
 
 type Lease struct {
-	ID         string     `json:"id"`
-	Holder     Holder     `json:"holder"`
-	Display    int        `json:"display"`
-	Apps       []string   `json:"apps,omitempty"`
-	Resources  []Resource `json:"resources,omitempty"`
-	Acquired   time.Time  `json:"acquired"`
-	Preempt    bool       `json:"preempt"`
-	PreemptAt  time.Time  `json:"preemptAt,omitzero"`
+	ID         string         `json:"id"`
+	Holder     Holder         `json:"holder"`
+	Display    int            `json:"display"`
+	Apps       []string       `json:"apps,omitempty"`
+	CloneSlots map[string]int `json:"-"`
+	Users      map[string]int `json:"-"`
+	Resources  []Resource     `json:"resources,omitempty"`
+	Acquired   time.Time      `json:"acquired"`
+	Preempt    bool           `json:"preempt"`
+	PreemptAt  time.Time      `json:"preemptAt,omitzero"`
 	AtomicMax  time.Duration
 	Paused     bool `json:"paused"`
 	Lost       bool `json:"lost"`
@@ -172,6 +175,7 @@ type Display struct {
 // method takes now. It is not safe for concurrent use; Manager serializes it.
 type Core struct {
 	MaxDisplays   int
+	MaxClones     int
 	displays      map[int]*Display
 	leases        map[string]*Lease
 	queue         []*Waiter
@@ -224,14 +228,24 @@ func (c *Core) sortedLeases() []*Lease {
 }
 
 func (c *Core) conflict(r Request, ignore string) (string, *Lease) {
+	for _, a := range r.Apps {
+		var holders []*Lease
+		for _, l := range c.sortedLeases() {
+			if l.ID == ignore {
+				continue
+			}
+			if slices.Contains(l.Apps, a) {
+				holders = append(holders, l)
+			}
+		}
+		if len(holders) > c.MaxClones {
+			first := holders[0]
+			return "app " + a + " is held by " + first.Holder.Name + " on display " + strconv.Itoa(first.Display), first
+		}
+	}
 	for _, l := range c.sortedLeases() {
 		if l.ID == ignore {
 			continue
-		}
-		for _, a := range r.Apps {
-			if slices.Contains(l.Apps, a) {
-				return "app " + a + " is held by " + l.Holder.Name + " on display " + strconv.Itoa(l.Display), l
-			}
 		}
 		for _, res := range r.Resources {
 			if res.Exclusive() && slices.Contains(l.Resources, res) {
@@ -240,6 +254,32 @@ func (c *Core) conflict(r Request, ignore string) (string, *Lease) {
 		}
 	}
 	return "", nil
+}
+
+func (c *Core) nextCloneSlot(pkg string) int {
+	used := map[int]bool{}
+	for _, l := range c.sortedLeases() {
+		if slices.Contains(l.Apps, pkg) {
+			used[l.CloneSlots[pkg]] = true
+		}
+	}
+	for i := 0; i <= c.MaxClones; i++ {
+		if !used[i] {
+			return i
+		}
+	}
+	return 0
+}
+
+func (c *Core) SetAppUser(leaseID, pkg string, user int) {
+	l, ok := c.leases[leaseID]
+	if !ok {
+		return
+	}
+	if l.Users == nil {
+		l.Users = map[string]int{}
+	}
+	l.Users[pkg] = user
 }
 
 func (c *Core) freeDisplay(now time.Time) (int, bool) {
@@ -354,6 +394,12 @@ func (c *Core) tryGrant(r Request, now time.Time) (Decision, bool) {
 		c.displays[display] = &Display{ID: display, Created: true}
 	}
 	l := &Lease{ID: c.nextID("l"), Holder: r.Holder, Display: display, Apps: slices.Clone(r.Apps), Resources: slices.Clone(r.Resources), Acquired: now, AtomicMax: r.AtomicMax}
+	if c.MaxClones > 0 && len(r.Apps) > 0 {
+		l.CloneSlots = map[string]int{}
+		for _, a := range r.Apps {
+			l.CloneSlots[a] = c.nextCloneSlot(a)
+		}
+	}
 	c.leases[l.ID] = l
 	c.displays[display].IdleSince = time.Time{}
 	return Decision{Lease: l, CreateDisplay: create}, true
@@ -477,6 +523,7 @@ func (c *Core) Lease(id string) (Lease, bool) {
 	}
 	out := *l
 	out.Apps, out.Resources = slices.Clone(l.Apps), slices.Clone(l.Resources)
+	out.CloneSlots, out.Users = maps.Clone(l.CloneSlots), maps.Clone(l.Users)
 	return out, true
 }
 
@@ -631,7 +678,10 @@ func (c *Core) Snapshot(now time.Time) Snapshot {
 	}
 	slices.SortFunc(s.Displays, func(a, b Display) int { return a.ID - b.ID })
 	for _, l := range c.sortedLeases() {
-		s.Leases = append(s.Leases, *l)
+		ll := *l
+		ll.Apps, ll.Resources = slices.Clone(l.Apps), slices.Clone(l.Resources)
+		ll.CloneSlots, ll.Users = maps.Clone(l.CloneSlots), maps.Clone(l.Users)
+		s.Leases = append(s.Leases, ll)
 	}
 	for _, w := range c.queue {
 		s.Queue = append(s.Queue, *w)

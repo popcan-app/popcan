@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -16,7 +17,7 @@ const (
 type sidecarImage struct{ ref, id string }
 
 func (i sidecarImage) runs(s containerInfo) bool {
-	return s.ImageID == i.id || s.Config.Labels[labelImage] == i.id
+	return sameImage(s.ImageID, i.id) || sameImage(s.Config.Labels[labelImage], i.id)
 }
 
 func (p *Provider) wantedSidecar(ctx context.Context, c Config, e *engine, pull bool) (sidecarImage, error) {
@@ -39,7 +40,7 @@ func (p *Provider) wantedSidecar(ctx context.Context, c Config, e *engine, pull 
 		return sidecarImage{}, devices.ErrUnavailable
 	}
 	image := sidecarImage{ref: self.Config.Image, id: self.ImageID}
-	if id, err := p.imageID(ctx, e, image.ref); err != nil || id != image.id {
+	if id, err := p.imageID(ctx, e, image.ref); err != nil || !sameImage(id, image.id) {
 		if _, err := p.imageID(ctx, e, image.id); err == nil {
 			image.ref = image.id
 		}
@@ -97,6 +98,7 @@ func (p *Provider) replaceSidecar(ctx context.Context, c Config, e *engine, m me
 	if err := p.createContainer(ctx, e, sidecarName(m.ID), p.sidecarConfig(c, image, m)); err != nil {
 		return err
 	}
+	_ = e.do(ctx, http.MethodPost, "/images/prune", filters(map[string][]string{"dangling": {"true"}}), nil, nil)
 	c.Log.Info("sidecar replaced", "device", m.ID)
 	return nil
 }

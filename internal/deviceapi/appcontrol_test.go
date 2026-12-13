@@ -49,6 +49,30 @@ func TestAppControlAgainstFake(t *testing.T) {
 		if _, err := c.Running(ctx, bad); bad != "" && !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Fatal(bad, err)
 		}
+		if _, err := c.FreezeApp(ctx, bad, 0, true); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Fatal(bad, err)
+		}
+	}
+	pids, err := c.FreezeApp(ctx, "com.example.notes", 0, true)
+	if err != nil || len(pids) != 1 || !srv.State().Frozen["com.example.notes"] {
+		t.Fatalf("freeze: %v %v %v", pids, err, srv.State().Frozen)
+	}
+	prof, err := c.EnsureProfile(ctx, "agent-1")
+	if err != nil || prof.User <= 0 || !prof.Created || prof.Name != "agent-1" {
+		t.Fatalf("ensure profile: %+v %v", prof, err)
+	}
+	if err := c.InstallProfileApp(ctx, "com.example.notes", prof.User); err != nil {
+		t.Fatalf("install profile app: %v", err)
+	}
+	if err := c.StopAppUser(ctx, "com.example.notes", prof.User); err != nil {
+		t.Fatalf("stop user: %v", err)
+	}
+	ps2, err := c.Profiles(ctx)
+	if err != nil || len(ps2) < 2 {
+		t.Fatalf("profiles: %+v %v", ps2, err)
+	}
+	if err := c.RemoveProfile(ctx, prof.User); err != nil {
+		t.Fatalf("remove profile: %v", err)
 	}
 }
 

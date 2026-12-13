@@ -39,3 +39,19 @@ func TestEvaluate(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluateBuiltinBinder(t *testing.T) {
+	p := fake{
+		paths: map[string]bool{"/var/run/docker.sock": true, "/sys/fs/cgroup/cgroup.controllers": true},
+		files: map[string]string{
+			"/proc/devices":     "Character devices:\n242 binder\n",
+			"/proc/filesystems": "nodev\tbinder\n",
+			"/proc/modules":     "nft_tproxy 1 0 - Live\n",
+			"/proc/meminfo":     "MemTotal: 1\nMemAvailable: 8388608 kB\n",
+		},
+	}
+	var buf bytes.Buffer
+	if err := Run(context.Background(), p, &buf); err != nil {
+		t.Fatalf("%v\n%s", err, buf.String())
+	}
+}

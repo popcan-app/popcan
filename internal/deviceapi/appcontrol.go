@@ -2,6 +2,11 @@ package deviceapi
 
 import "context"
 
+const (
+	FeatureProfiles  = "profiles"
+	FeatureAppFreeze = "appFreeze"
+)
+
 type Process struct {
 	Process    string   `json:"process"`
 	PID        int      `json:"pid"`
@@ -19,6 +24,75 @@ func (c *Client) appCall(ctx context.Context, method, pkg string) error {
 
 func (c *Client) StopApp(ctx context.Context, pkg string) error {
 	return c.appCall(ctx, "apps.stop", pkg)
+}
+
+func (c *Client) StopAppUser(ctx context.Context, pkg string, user int) error {
+	if !ValidPackage(pkg) || user < 0 || user > 99 {
+		return ErrInvalid
+	}
+	p := map[string]any{"package": pkg}
+	if user > 0 {
+		p["user"] = user
+	}
+	return c.Call(ctx, "apps.stop", p, nil)
+}
+
+func (c *Client) FreezeApp(ctx context.Context, pkg string, user int, frozen bool) ([]int, error) {
+	if !ValidPackage(pkg) || user < 0 || user > 99 {
+		return nil, ErrInvalid
+	}
+	p := map[string]any{"package": pkg, "frozen": frozen}
+	if user > 0 {
+		p["user"] = user
+	}
+	var out struct {
+		PIDs []int `json:"pids"`
+	}
+	err := c.Call(ctx, "apps.freeze", p, &out)
+	return capSlice(out.PIDs, 256), err
+}
+
+type AndroidProfile struct {
+	User    int    `json:"user"`
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	Running bool   `json:"running"`
+	Created bool   `json:"created,omitempty"`
+}
+
+func (c *Client) Profiles(ctx context.Context) ([]AndroidProfile, error) {
+	var out struct {
+		Profiles []AndroidProfile `json:"profiles"`
+	}
+	err := c.Call(ctx, "profiles.list", nil, &out)
+	return capSlice(out.Profiles, 64), err
+}
+
+func (c *Client) EnsureProfile(ctx context.Context, name string) (AndroidProfile, error) {
+	p := map[string]any{}
+	if name != "" {
+		if len(name) > 64 {
+			return AndroidProfile{}, ErrInvalid
+		}
+		p["name"] = name
+	}
+	var out AndroidProfile
+	err := c.Call(ctx, "profiles.ensure", p, &out)
+	return out, err
+}
+
+func (c *Client) RemoveProfile(ctx context.Context, user int) error {
+	if user <= 0 || user > 99 {
+		return ErrInvalid
+	}
+	return c.Call(ctx, "profiles.remove", map[string]int{"user": user}, nil)
+}
+
+func (c *Client) InstallProfileApp(ctx context.Context, pkg string, user int) error {
+	if !ValidPackage(pkg) || user <= 0 || user > 99 {
+		return ErrInvalid
+	}
+	return c.Call(ctx, "profiles.install", map[string]any{"package": pkg, "user": user}, nil)
 }
 
 func (c *Client) ClearAppData(ctx context.Context, pkg string) error {

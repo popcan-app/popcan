@@ -1,13 +1,13 @@
 # Install
 
-Popcan runs as one container next to the devices it starts on the same Docker host. These steps are tested end to end on a clean Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, create a phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
+Popcan runs as one container next to the devices it starts on the same Docker host. These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM and Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, create a phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
 
 ## What the host needs
 
-- Linux on amd64 or arm64 with Docker 24 or newer (the installer installs `docker.io` from the distribution on Debian and Ubuntu when Docker is missing).
-- binder in the kernel: the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds) or a kernel built with binder. Without it Android cannot start; `popcan doctor` says so.
-- Optional: `mac80211_hwsim` for the simulated Wi-Fi (devices fall back to Ethernet) and `nft_tproxy` for UDP routes.
-- About 2 GiB of memory per running phone plus 450 MiB per extra display, and about 6 GiB of disk for the device image.
+- Linux on amd64 or arm64 with Docker 24+ or Podman 5+ (on Alpine Linux, the installer sets up lightweight Podman with a Docker-compatible socket at `/var/run/docker.sock` by default; on Debian and Ubuntu, it installs `docker.io` unless `POPCAN_ENGINE=podman` is set).
+- binder in the kernel: built-in `CONFIG_ANDROID_BINDER_IPC=y` / `CONFIG_ANDROID_BINDERFS=y` (present in Alpine's `linux-lts`, which the installer switches to if running `linux-virt`) or the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds). Without binder Android cannot start; `popcan doctor` says so.
+- cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh` and `deploy/lima.yaml`), and `nft_tproxy` for UDP routes.
+- About 2 GiB of memory per running phone (plus ~450 MiB per extra active display) and ~3 GiB of disk for the device image.
 
 Nothing else on the host changes: devices run unprivileged with only the capabilities Android needs.
 
@@ -15,24 +15,28 @@ Nothing else on the host changes: devices run unprivileged with only the capabil
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/popcan-app/popcan/main/deploy/install.sh
-sudo bash install.sh
+sudo sh install.sh
 ```
 
 Read the script first; it is short. It
 
-1. installs Docker when it is missing,
-2. loads `binder_linux` (`devices=binder,hwbinder,vndbinder`), `mac80211_hwsim` (`radios=0`) and `nft_tproxy`, and keeps them across reboots in `/etc/modules-load.d/popcan.conf` and `/etc/modprobe.d/popcan.conf`,
-3. creates the data directory, owned by the image's non-root user (uid 65532),
-4. starts the container `popcan` (restart policy `unless-stopped`) with the Docker socket, the data directory at `/data` and port 8080 published,
-5. prints the one-time setup link with this host's address and runs `popcan doctor`,
-6. pulls the device image in the background, so the first phone starts sooner.
+1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode, `crun` and `netavark`, or Docker/Podman on Debian and Ubuntu),
+2. ensures binder is active (mounts `/dev/binderfs` or loads `binder_linux`) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
+3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
+4. installs a daily maintenance cron job (`popcan-clean`) that prunes dangling images after upgrades/migrations and trims oversized system logs,
+5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image in the background.
 
 Two variables change where it puts things; everything else is set in the panel:
 
-| Variable        | Default           | Meaning                                                                  |
-| --------------- | ----------------- | ------------------------------------------------------------------------ |
-| `POPCAN_DATA`   | `/var/lib/popcan` | the host directory with the database, backups and files                  |
-| `POPCAN_LISTEN` | `:8080`           | the host address the panel is published on, for example `127.0.0.1:8080` |
+| Variable               | Default                    | Meaning                                                                                            |
+| ---------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POPCAN_DATA`          | `/var/lib/popcan`          | the host directory with the database, backups and files                                            |
+| `POPCAN_LISTEN`        | `:8080`                    | the host address the panel is published on, for example `127.0.0.1:8080`                           |
+| `POPCAN_ENGINE`        | `auto`                     | `auto`, `podman` or `docker` when no active container socket exists yet                            |
+| `POPCAN_ZRAM`          | `auto`                     | `auto` (enables `zram` unless `zram` or `zswap` is already active), `1` to force, `0` to disable   |
+| `POPCAN_ZRAM_PERCENT`  | `50`                       | percentage of total RAM allocated to `/dev/zram0`                                                  |
+| `POPCAN_SWAPFILE`      | `0`                        | `0` (off), `auto` (2 GiB when RAM &lt; 6 GiB and free SSD &gt; 8 GiB), or size like `2G` / `2048M` |
+| `POPCAN_SWAPFILE_PATH` | `/var/lib/popcan-swapfile` | path for the optional disk swapfile (skipped on rotational HDDs unless `POPCAN_SWAPFILE_FORCE=1`)  |
 
 `POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 
@@ -60,6 +64,15 @@ services:
 ```
 
 Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /var/lib/popcan`, then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
+
+## macOS and lightweight Linux VMs (Lima on Alpine)
+
+On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`) Lima VM with built-in `binderfs`, `psi=1`, unified cgroup v2, `zram`, `nf_tables`/`nft_tproxy` and rootful Podman (Docker API on `/var/run/docker.sock`):
+
+```bash
+limactl start --yes --name=popcan deploy/lima.yaml
+docker context create lima-popcan --docker "host=unix://$HOME/.lima/popcan/sock/docker.sock"
+```
 
 ## Day to day
 

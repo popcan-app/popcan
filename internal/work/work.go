@@ -722,6 +722,21 @@ func (s *Service) DisplayOf(w *Work, device string) (int, bool) {
 	return l.Display, ok
 }
 
+// UserOf is the Android user id allocated for pkg on device in w's active lease.
+func (s *Service) UserOf(w *Work, device, pkg string) int {
+	w.mu.Lock()
+	h := w.leases[device]
+	w.mu.Unlock()
+	if h == nil {
+		return 0
+	}
+	l, ok := h.Lease()
+	if !ok {
+		return 0
+	}
+	return l.Users[pkg]
+}
+
 // Holding is the owner's live work that holds a display on device (display, when set),
 // and the display it holds.
 func (s *Service) Holding(owner, device string, display *int) (*Work, int, bool) {

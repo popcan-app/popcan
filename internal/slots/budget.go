@@ -10,6 +10,7 @@ type Profile struct {
 	PerStreamMilli   int
 	Streamed         int
 	ImageMax         int
+	MaxClones        int
 }
 
 func DefaultProfile(memMiB, cpuMilli int) Profile {
@@ -18,6 +19,15 @@ func DefaultProfile(memMiB, cpuMilli int) Profile {
 		BaselineMiB: 1536, PerDisplayMiB: 450,
 		CPUBaselineMilli: 1000, PerDisplayMilli: 350, PerStreamMilli: 400,
 		ImageMax: 8,
+	}
+}
+
+func HeadlessProfile(memMiB, cpuMilli, maxClones int) Profile {
+	return Profile{
+		MemLimitMiB: memMiB, CPULimitMilli: cpuMilli,
+		BaselineMiB: 1536, PerDisplayMiB: 280,
+		CPUBaselineMilli: 1000, PerDisplayMilli: 200, PerStreamMilli: 400,
+		ImageMax: 16, MaxClones: max(0, maxClones),
 	}
 }
 

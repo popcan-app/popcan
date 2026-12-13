@@ -164,6 +164,55 @@ func TestTakeOverMainDisplay(t *testing.T) {
 	}
 }
 
+type fakeProfiles struct {
+	mu      sync.Mutex
+	ensured []string
+	frozen  []string
+}
+
+func (f *fakeProfiles) EnsureClone(_ context.Context, _ string, slotName, pkg string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ensured = append(f.ensured, slotName+":"+pkg)
+	return 10 + len(f.ensured) - 1, nil
+}
+
+func (f *fakeProfiles) FreezeApp(_ context.Context, _ string, pkg string, _ int, frozen bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if frozen {
+		f.frozen = append(f.frozen, pkg)
+	}
+	return nil
+}
+
+func TestManagerConcurrentCloneProfiles(t *testing.T) {
+	ops := &fakeOps{}
+	prof := &fakeProfiles{}
+	m := NewManager(ops, (&clock{t: t0}).now)
+	m.SetProfileOps(prof)
+	m.SetBudget("d", HeadlessProfile(0, 0, 1))
+	ctx := context.Background()
+	h1, err := m.Acquire(ctx, "d", req(KindAgent, "a1", SurfaceAny, "com.example.app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, err := m.Acquire(ctx, "d", req(KindAgent, "a2", SurfaceAny, "com.example.app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l1, _ := h1.Lease()
+	l2, _ := h2.Lease()
+	if l1.Users["com.example.app"] != 0 || l2.Users["com.example.app"] != 10 {
+		t.Fatalf("users: %+v vs %+v", l1.Users, l2.Users)
+	}
+	h2.Release()
+	h1.Release()
+	if len(prof.frozen) != 2 {
+		t.Fatalf("expected freeze on virtual display release: %v", prof.frozen)
+	}
+}
+
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

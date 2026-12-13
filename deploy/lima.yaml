@@ -1,0 +1,398 @@
+minimumLimaVersion: 2.0.0
+
+cpus: 6
+memory: "12GiB"
+disk: "100GiB"
+
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+
+containerd:
+  system: false
+  user: false
+
+images:
+  - location: "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-cloudinit-r0.qcow2"
+    arch: "x86_64"
+    digest: "sha512:deaf133ef03ea58fc38abcfe11ec8847d97a7e4b30b9ec5d9df62b945eead7a59638464bd4a421caca6498fe8e4ee5d0c8e21d828c34ec529aecc88ab6f01364"
+  - location: "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-aarch64-cloudinit-r0.qcow2"
+    arch: "aarch64"
+    digest: "sha512:a30a4f096adcdc193f27f15b3b6f3e84ec42aa1bc2b98042baa36f48bd9ae9b3175b4f18b8825992eea18304ed90e92d25f74fa6584d4267a4f5bcf8d6defb0d"
+
+mounts:
+  - location: "~"
+
+hostResolver:
+  hosts:
+    host.docker.internal: host.lima.internal
+
+portForwards:
+  - guestSocket: "/var/run/docker.sock"
+    hostSocket: "{{.Dir}}/sock/docker.sock"
+
+provision:
+  - mode: system
+    script: |
+      #!/bin/sh
+      set -eux
+      if grep -q 'host\.lima\.internal' /etc/hosts && ! grep -q 'host\.docker\.internal' /etc/hosts; then
+        sed -i 's/host\.lima\.internal.*/& host.docker.internal/' /etc/hosts
+      fi
+      sed -i 's|^#\(https\?://.*/community\)|\1|' /etc/apk/repositories
+      if grep -q '^rc_cgroup_mode=' /etc/rc.conf; then
+        sed -i 's/^rc_cgroup_mode=.*/rc_cgroup_mode="unified"/' /etc/rc.conf
+      else
+        printf '\nrc_cgroup_mode="unified"\n' >> /etc/rc.conf
+      fi
+      rc-update add cgroups boot || true
+      if ! command -v podman >/dev/null 2>&1 || [ ! -f /boot/vmlinuz-lts ] || ! gzip -t /boot/initramfs-lts >/dev/null 2>&1; then
+        if [ -f /etc/mkinitfs/mkinitfs.conf ]; then
+          sed -i 's/ kms / /g; s/"kms /"/g; s/ kms"/"/g' /etc/mkinitfs/mkinitfs.conf
+        fi
+        if apk info -e linux-virt >/dev/null 2>&1; then
+          apk del --no-cache linux-virt || true
+        fi
+        rm -rf /boot/*-virt /boot/dtbs-virt
+        apk update
+        apk add --no-cache linux-lts podman podman-openrc podman-docker crun netavark aardvark-dns bash curl git iproute2 nftables iptables e2fsprogs-extra util-linux-misc
+        rm -rf /var/cache/apk/*
+        [ -s /boot/vmlinuz-lts ] && [ -s /boot/initramfs-lts ] && gzip -t /boot/initramfs-lts
+      fi
+      if [ -f /boot/limine/limine.conf ]; then
+        sed -i 's/vmlinuz-virt/vmlinuz-lts/g; s/initramfs-virt/initramfs-lts/g; s/^timeout: .*/timeout: 1/' /boot/limine/limine.conf
+        grep -q 'psi=1' /boot/limine/limine.conf || sed -i '/^[[:space:]]*cmdline:/ s/$/ psi=1/' /boot/limine/limine.conf
+      fi
+      if [ -f /etc/default/grub ] && ! grep -q 'psi=1' /etc/default/grub; then
+        sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="/GRUB_CMDLINE_LINUX_DEFAULT="psi=1 /' /etc/default/grub
+      fi
+      if [ -f /boot/grub/grub.cfg ] && command -v grub-mkconfig >/dev/null 2>&1; then
+        grub-mkconfig -o /boot/grub/grub.cfg
+      fi
+      if [ -f /etc/update-extlinux.conf ] && command -v update-extlinux >/dev/null 2>&1; then
+        sed -i 's/^default=.*/default=lts/' /etc/update-extlinux.conf
+        grep -q 'psi=1' /etc/update-extlinux.conf || sed -i 's/^default_kernel_opts="/default_kernel_opts="psi=1 /' /etc/update-extlinux.conf
+        update-extlinux
+      fi
+      sync
+      addgroup -S docker >/dev/null 2>&1 || true
+      for u in $(awk -F: '$3 >= 500 && $3 < 60000 && $1 != "nobody" {print $1}' /etc/passwd); do
+        addgroup "$u" docker || true
+      done
+      mkdir -p /etc/containers/registries.conf.d /etc/conf.d /usr/local/bin /usr/local/sbin
+      : >/etc/containers/nodocker
+      cat >/etc/containers/registries.conf.d/popcan.conf <<'CONF'
+      unqualified-search-registries = ["docker.io"]
+      short-name-mode = "permissive"
+      CONF
+      cat >/etc/containers/containers.conf <<'CONF'
+      [containers]
+      log_driver = "k8s-file"
+      log_size_max = 10485760
+      netns = "bridge"
+
+      [engine]
+      runtime = "crun"
+      events_logger = "file"
+      num_locks = 2048
+
+      [network]
+      network_backend = "netavark"
+      firewall_driver = "nftables"
+      CONF
+      cat >/etc/conf.d/podman <<'CONF'
+      podman_opts="--time 0"
+      podman_uri="unix:///run/podman/podman.sock"
+      podman_user="root"
+      CONF
+      cat >/etc/init.d/podman-sock <<'INIT'
+      #!/sbin/openrc-run
+      description="Configure Podman Docker-compatible socket permissions"
+      depend() {
+        after podman
+      }
+      start() {
+        i=0
+        while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
+          i=$((i + 1))
+          sleep 1
+        done
+        [ -S /run/podman/podman.sock ] || return 1
+        chgrp docker /run/podman /run/podman/podman.sock
+        chmod 2755 /run/podman
+        chmod 0660 /run/podman/podman.sock
+        ln -sfn /run/podman/podman.sock /var/run/docker.sock
+      }
+      INIT
+      chmod 0755 /etc/init.d/podman-sock
+      rc-update add podman default || true
+      rc-update add podman-sock default || true
+      cat >/usr/local/bin/docker <<'WRAP'
+      #!/bin/sh
+      set -eu
+      out_dir=""
+      if [ "${1:-}" = buildx ]; then
+        shift
+        if [ "${1:-}" = build ]; then
+          shift
+          set -- build "$@"
+        else
+          set -- buildx "$@"
+        fi
+      fi
+      if [ "${1:-}" = build ]; then
+        n=$#
+        i=0
+        prev=""
+        while [ "$i" -lt "$n" ]; do
+          arg="$1"
+          shift
+          i=$((i + 1))
+          if [ "$prev" = "--cache-from" ]; then
+            case "$arg" in
+              *type=*|*:*|*@*) ;;
+              *) set -- "$@" --cache-from "$arg" ;;
+            esac
+            prev=""
+            continue
+          fi
+          if [ "$prev" = "-o" ]; then
+            case "$arg" in
+              *=*)
+                case "$arg" in
+                  *dest=*)
+                    d="${arg#*dest=}"
+                    out_dir="${d%%,*}"
+                    ;;
+                esac
+                set -- "$@" -o "$arg"
+                ;;
+              *)
+                out_dir="$arg"
+                set -- "$@" -o "type=local,dest=$arg"
+                ;;
+            esac
+            prev=""
+            continue
+          fi
+          case "$arg" in
+            --cache-from) prev="--cache-from" ;;
+            -o|--output) prev="-o" ;;
+            --load) ;;
+            *) set -- "$@" "$arg" ;;
+          esac
+        done
+        if [ "$(id -u)" != 0 ] && command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+          sudo -n /usr/bin/podman "$@"
+          if [ -n "$out_dir" ] && [ -e "$out_dir" ]; then
+            sudo -n chown -R "$(id -u):$(id -g)" "$out_dir"
+          fi
+          exit 0
+        fi
+      fi
+      if [ "$(id -u)" != 0 ]; then
+        exec /usr/bin/podman --url unix:///var/run/docker.sock --remote "$@"
+      fi
+      exec /usr/bin/podman "$@"
+      WRAP
+      chmod 0755 /usr/local/bin/docker
+      mkdir -p /etc/modules-load.d /etc/local.d /etc/periodic/daily
+      printf 'binfmt_misc\nloop\ntun\nfuse\nnf_tables\nnft_masq\nnft_tproxy\nzram\n' >/etc/modules-load.d/lima-popcan.conf
+      rc-update add modules boot || true
+      cat >/etc/local.d/lima-popcan.start <<'SH'
+      #!/bin/sh
+      for m in binfmt_misc loop tun fuse nf_tables nft_masq nft_tproxy zram; do
+        modprobe "$m" 2>/dev/null || true
+      done
+      mkdir -p /dev/binderfs
+      mountpoint -q /dev/binderfs || mount -t binder binder /dev/binderfs || true
+      SH
+      chmod 0755 /etc/local.d/lima-popcan.start
+      cat >/usr/local/sbin/popcan-memory <<'MEM'
+      #!/bin/sh
+      set -eu
+      [ -r /etc/popcan-memory.conf ] && . /etc/popcan-memory.conf
+      ZRAM_MODE="${POPCAN_ZRAM:-auto}"
+      ZRAM_PCT="${POPCAN_ZRAM_PERCENT:-50}"
+      SWAP_SIZE="${POPCAN_SWAPFILE:-0}"
+      SWAP_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
+      SWAP_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
+      if [ "${1:-start}" = stop ]; then
+        [ -f "$SWAP_PATH" ] && swapoff "$SWAP_PATH" 2>/dev/null || true
+        if [ -f /run/popcan-zram.active ]; then
+          swapoff /dev/zram0 2>/dev/null || true
+          rm -f /run/popcan-zram.active
+        fi
+        exit 0
+      fi
+      setup_zram() {
+        case "$ZRAM_MODE" in
+          0|off|false) return 0 ;;
+          auto)
+            if grep -q '^/dev/zram' /proc/swaps 2>/dev/null; then
+              printf 'popcan-memory: zram already active, skipping\n'
+              return 0
+            fi
+            if [ -f /sys/module/zswap/parameters/enabled ] && grep -Eq '^(Y|1)$' /sys/module/zswap/parameters/enabled; then
+              printf 'popcan-memory: zswap already active, skipping zram\n'
+              return 0
+            fi
+            ;;
+        esac
+        if grep -q '^/dev/zram0[[:space:]]' /proc/swaps 2>/dev/null; then
+          return 0
+        fi
+        if [ -w /sys/module/zswap/parameters/enabled ]; then
+          echo N >/sys/module/zswap/parameters/enabled 2>/dev/null || true
+        fi
+        modprobe zram num_devices=1 2>/dev/null || true
+        if [ ! -e /sys/block/zram0/disksize ] && [ -r /sys/class/zram-control/hot_add ]; then
+          cat /sys/class/zram-control/hot_add >/dev/null 2>&1 || true
+        fi
+        [ -e /sys/block/zram0/disksize ] || return 0
+        [ "$(cat /sys/block/zram0/disksize 2>/dev/null || echo 0)" = 0 ] || echo 1 >/sys/block/zram0/reset 2>/dev/null || true
+        mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
+        [ -n "$mem_kb" ] && [ "$mem_kb" -gt 0 ] || return 0
+        bytes="$((mem_kb * 1024 * ZRAM_PCT / 100))"
+        [ "$bytes" -gt 0 ] || return 0
+        if [ -w /sys/block/zram0/comp_algorithm ]; then
+          algos="$(cat /sys/block/zram0/comp_algorithm 2>/dev/null || true)"
+          case " $algos " in
+            *" zstd "*) echo zstd >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+            *" lz4 "*) echo lz4 >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+          esac
+        fi
+        echo "$bytes" >/sys/block/zram0/disksize
+        mkswap /dev/zram0 >/dev/null 2>&1
+        swapon -p 100 /dev/zram0
+        touch /run/popcan-zram.active
+        sysctl -w vm.page-cluster=0 >/dev/null 2>&1 || true
+      }
+      is_rotational_disk() {
+        if [ -n "${POPCAN_TEST_ROTATIONAL:-}" ]; then
+          [ "$POPCAN_TEST_ROTATIONAL" = 1 ]
+          return
+        fi
+        dir="$1"
+        src="$(df -P "$dir" 2>/dev/null | awk 'NR==2 {print $1}' || true)"
+        bdev="$(basename "$src")"
+        sysb="$(readlink -f "/sys/class/block/$bdev" 2>/dev/null || true)"
+        [ -n "$sysb" ] || return 1
+        rot=""
+        if [ -r "$sysb/queue/rotational" ]; then
+          rot="$(cat "$sysb/queue/rotational")"
+        elif [ -r "${sysb%/*}/queue/rotational" ]; then
+          rot="$(cat "${sysb%/*}/queue/rotational")"
+        fi
+        [ "$rot" = 1 ]
+      }
+      parse_mib() {
+        v="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+        case "$v" in
+          *g) n="${v%g}"; echo "$((n * 1024))" ;;
+          *m) echo "${v%m}" ;;
+          *) echo "$v" ;;
+        esac
+      }
+      setup_swapfile() {
+        case "$SWAP_SIZE" in
+          ""|0|off|false) return 0 ;;
+        esac
+        grep -Fq "$SWAP_PATH" /proc/swaps 2>/dev/null && return 0
+        sdir="$(dirname "$SWAP_PATH")"
+        mkdir -p "$sdir"
+        if [ "$SWAP_FORCE" != 1 ] && is_rotational_disk "$sdir"; then
+          printf 'popcan-memory: skipping swapfile on rotational HDD (%s)\n' "$SWAP_PATH"
+          return 0
+        fi
+        mib=0
+        if [ "$SWAP_SIZE" = auto ]; then
+          mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
+          avail_kb="$(df -Pk "$sdir" | awk 'NR==2 {print $4}')"
+          if [ "${mem_kb:-0}" -lt 6291456 ] && [ "${avail_kb:-0}" -gt 8388608 ]; then
+            mib=2048
+          else
+            return 0
+          fi
+        else
+          mib="$(parse_mib "$SWAP_SIZE")"
+        fi
+        [ "${mib:-0}" -gt 0 ] || return 0
+        if [ ! -f "$SWAP_PATH" ]; then
+          : >"$SWAP_PATH"
+          chmod 0600 "$SWAP_PATH"
+          chattr +C "$SWAP_PATH" >/dev/null 2>&1 || true
+          if command -v fallocate >/dev/null 2>&1; then
+            fallocate -l "${mib}M" "$SWAP_PATH" 2>/dev/null || dd if=/dev/zero of="$SWAP_PATH" bs=1M count="$mib" status=none
+          else
+            dd if=/dev/zero of="$SWAP_PATH" bs=1M count="$mib" status=none
+          fi
+        fi
+        chmod 0600 "$SWAP_PATH"
+        mkswap "$SWAP_PATH" >/dev/null 2>&1
+        swapon -p 10 "$SWAP_PATH"
+      }
+      setup_zram
+      setup_swapfile
+      MEM
+      chmod 0755 /usr/local/sbin/popcan-memory
+      cat >/etc/local.d/lima-memory.start <<'SH'
+      #!/bin/sh
+      exec /usr/local/sbin/popcan-memory start
+      SH
+      chmod 0755 /etc/local.d/lima-memory.start
+      rc-update add local default || true
+      cat >/etc/periodic/daily/popcan-clean <<'CLEAN'
+      #!/bin/sh
+      podman image prune -f --filter until=24h >/dev/null 2>&1 || true
+      for f in /var/log/*.log; do
+        [ -f "$f" ] || continue
+        sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"
+        if [ "$sz" -gt 10485760 ]; then
+          tail -c 1048576 "$f" >"$f.tmp" && mv "$f.tmp" "$f" || rm -f "$f.tmp"
+        fi
+      done
+      rm -rf /var/cache/apk/*
+      find /var/tmp -mindepth 1 -mtime +3 -delete >/dev/null 2>&1 || true
+      CLEAN
+      chmod 0755 /etc/periodic/daily/popcan-clean
+      printf 'SYSLOGD_OPTS="-t -s 200 -b 1"\n' >/etc/conf.d/syslog
+      rc-update add crond default || true
+      rc-service cloud-init-hotplugd stop >/dev/null 2>&1 || true
+      rc-update del cloud-init-hotplugd default >/dev/null 2>&1 || true
+      rc-service cloud-getty stop >/dev/null 2>&1 || true
+      rc-update del cloud-getty boot >/dev/null 2>&1 || true
+      if [ ! -d /proc/pressure ] || { ! grep -qw binder /proc/filesystems && ! grep -qw binder /proc/devices; }; then
+        touch /var/run/lima-reboot-required
+        nohup sh -c 'sleep 2; reboot' >/dev/null 2>&1 &
+        exit 0
+      fi
+      rc-service syslog restart >/dev/null 2>&1 || true
+      rc-service crond start || true
+      rc-service cgroups start || true
+      /etc/local.d/lima-popcan.start
+      /etc/local.d/lima-memory.start
+      rc-service podman start || rc-service podman restart
+      rc-service podman-sock start || rc-service podman-sock restart
+
+probes:
+  - description: "podman api running"
+    script: |
+      #!/bin/sh
+      set -eu
+      [ -f /run/lima-boot-done ]
+      command -v docker >/dev/null 2>&1
+      [ -S /run/podman/podman.sock ]
+      [ -S /var/run/docker.sock ]
+      docker info >/dev/null 2>&1
+  - description: "binderfs, psi, zram and cgroup v2 ready"
+    script: |
+      #!/bin/sh
+      set -eu
+      [ -f /run/lima-boot-done ]
+      grep -qw binder /proc/devices
+      [ -d /proc/pressure ]
+      grep -q '^/dev/zram' /proc/swaps
+      [ -f /sys/fs/cgroup/cgroup.controllers ]

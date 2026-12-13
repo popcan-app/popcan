@@ -142,6 +142,7 @@ type App struct {
 type LaunchRequest struct {
 	Display  int    `json:"display"`
 	Package  string `json:"package,omitempty"`
+	User     int    `json:"user,omitempty"`
 	Activity string `json:"activity,omitempty"`
 	NewTask  bool   `json:"newTask,omitempty"`
 	URL      string `json:"url,omitempty"`
@@ -153,6 +154,7 @@ type LaunchRequest struct {
 type Task struct {
 	TaskID    int    `json:"taskId"`
 	Display   int    `json:"display"`
+	User      int    `json:"user,omitempty"`
 	Package   string `json:"package,omitempty"`
 	Component string `json:"component,omitempty"`
 	Top       string `json:"top,omitempty"`

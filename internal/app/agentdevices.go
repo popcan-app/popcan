@@ -456,6 +456,17 @@ func scrollSwipe(display int, b [4]int, direction string) (deviceapi.Swipe, bool
 	return s, true
 }
 
+func (d agentDevices) leaseUser(ctx context.Context, id, pkg string) int {
+	if d.works == nil || pkg == "" {
+		return 0
+	}
+	w, ok := work.From(ctx)
+	if !ok {
+		return 0
+	}
+	return d.works.UserOf(w, id, pkg)
+}
+
 func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg string) error {
 	if d.policy != nil {
 		if ok, err := d.policy.AgentsAllowed(ctx, id, pkg); err != nil || !ok {
@@ -465,8 +476,9 @@ func (d agentDevices) LaunchApp(ctx context.Context, id string, display int, pkg
 	if err := d.lease(ctx, id, display, "launch", []string{pkg}, nil); err != nil {
 		return err
 	}
+	user := d.leaseUser(ctx, id, pkg)
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
-		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg})
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg, User: user})
 		return err
 	})
 }
@@ -499,8 +511,9 @@ func (d agentDevices) Open(ctx context.Context, id string, display int, o agentt
 	if err := d.lease(ctx, id, display, "open", []string{target}, nil); err != nil {
 		return err
 	}
+	user := d.leaseUser(ctx, id, o.Package)
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
-		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, URI: o.URI, Action: o.Action, Type: o.Type})
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
 		return err
 	})
 }
@@ -528,8 +541,9 @@ func (d agentDevices) StopApp(ctx context.Context, id, pkg string) error {
 	if err := d.lease(ctx, id, d.anyDisplay(ctx, id), "stop", []string{pkg}, nil); err != nil {
 		return err
 	}
+	user := d.leaseUser(ctx, id, pkg)
 	return d.do(ctx, id, func(c *deviceapi.Client) error {
-		return c.Call(ctx, "apps.stop", map[string]string{"package": pkg}, nil)
+		return c.StopAppUser(ctx, pkg, user)
 	})
 }
 

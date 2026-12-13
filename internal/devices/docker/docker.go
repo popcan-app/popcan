@@ -317,6 +317,10 @@ func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
 	return nil
 }
 
+func sameImage(a, b string) bool {
+	return a != "" && strings.TrimPrefix(a, "sha256:") == strings.TrimPrefix(b, "sha256:")
+}
+
 func (p *Provider) imageID(ctx context.Context, e *engine, ref string) (string, error) {
 	var out struct {
 		ID string `json:"Id"`
@@ -367,7 +371,7 @@ func (p *Provider) UpdateImage(ctx context.Context, id, ref string) (devices.Ima
 	if err != nil {
 		return devices.ImageChange{}, err
 	}
-	ch := devices.ImageChange{From: a.ImageID, To: to, Changed: to != a.ImageID}
+	ch := devices.ImageChange{From: a.ImageID, To: to, Changed: !sameImage(to, a.ImageID)}
 	if !ch.Changed {
 		return ch, nil
 	}
@@ -454,8 +458,12 @@ func (p *Provider) createVolume(ctx context.Context, e *engine, name string, lab
 	return mapErr(e.do(ctx, http.MethodPost, "/volumes/create", nil, map[string]any{"Name": name, "Labels": labels}, nil))
 }
 
+func (p *Provider) createContainerRaw(ctx context.Context, e *engine, name string, cc containerConfig) error {
+	return e.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cc, nil)
+}
+
 func (p *Provider) createContainer(ctx context.Context, e *engine, name string, cc containerConfig) error {
-	return mapErr(e.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cc, nil))
+	return mapErr(p.createContainerRaw(ctx, e, name, cc))
 }
 
 func (p *Provider) removeContainer(ctx context.Context, e *engine, name string) error {
@@ -488,8 +496,14 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 	if err != nil {
 		return err
 	}
-	if err := p.createContainer(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder)); err != nil {
-		return err
+	err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder))
+	var ee *engineError
+	if errors.As(err, &ee) && m.DMAHeap && strings.Contains(ee.message, "dma_heap") {
+		m.DMAHeap = false
+		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder))
+	}
+	if err != nil {
+		return mapErr(err)
 	}
 	if err := p.connectUplink(ctx, c, e, containerInfo{Name: androidName(m.ID)}); err != nil {
 		return err
@@ -721,7 +735,7 @@ func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a container
 	}
 	m.CA = want
 	c.Image = a.Config.Image
-	if id, err := p.imageID(ctx, e, a.Config.Image); err != nil || id != a.ImageID {
+	if id, err := p.imageID(ctx, e, a.Config.Image); err != nil || !sameImage(id, a.ImageID) {
 		c.Image = a.ImageID
 	}
 	if err := p.recreate(ctx, c, e, m, a); err != nil {

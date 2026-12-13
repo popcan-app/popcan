@@ -53,6 +53,8 @@ type State struct {
 	Owner         *deviceapi.NetOwner
 	Visibility    map[string]deviceapi.ContactsVisibility
 	Running       map[string]bool
+	Frozen        map[string]bool
+	Profiles      []deviceapi.AndroidProfile
 	Cleared       map[string]string
 	Cameras       map[string]string
 	CameraImages  int

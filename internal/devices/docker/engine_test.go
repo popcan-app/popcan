@@ -28,24 +28,25 @@ type fakeContainer struct {
 }
 
 type fakeEngine struct {
-	mu          sync.Mutex
-	minAPI      string
-	versions    map[string]int
-	images      map[string]bool
-	imageIDs    map[string]string
-	published   map[string]string
-	dfMissing   bool
-	networks    map[string]bool
-	internal    map[string]bool
-	volumes     map[string]map[string]string
-	content     map[string]map[string]string
-	containers  map[string]*fakeContainer
-	subs        []chan []byte
-	failDMAHeap bool
-	failCreate  string
-	copyStatus  int
-	seq         int
-	requests    []string
+	mu                sync.Mutex
+	minAPI            string
+	versions          map[string]int
+	images            map[string]bool
+	imageIDs          map[string]string
+	published         map[string]string
+	dfMissing         bool
+	networks          map[string]bool
+	internal          map[string]bool
+	volumes           map[string]map[string]string
+	content           map[string]map[string]string
+	containers        map[string]*fakeContainer
+	subs              []chan []byte
+	failDMAHeap       bool
+	failDMAHeapCreate bool
+	failCreate        string
+	copyStatus        int
+	seq               int
+	requests          []string
 }
 
 func newFakeEngine() *fakeEngine {
@@ -149,6 +150,8 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.images[id] = true
 		}
 		_, _ = io.WriteString(w, `{"status":"done"}`+"\n")
+	case path == "/images/prune" && r.Method == http.MethodPost:
+		writeJSON(w, 200, map[string]any{})
 	case path == "/system/df":
 		vols := []map[string]any{}
 		if !f.dfMissing {
@@ -226,6 +229,10 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&cc)
 		if f.failCreate != "" && strings.HasSuffix(name, f.failCreate) {
 			fail(w, 500, "test: create refused")
+			return
+		}
+		if f.failDMAHeapCreate && slices.ContainsFunc(cc.HostConfig.Devices, func(d deviceMapping) bool { return strings.Contains(d.PathOnHost, "dma_heap") }) {
+			fail(w, 400, `error inspecting "/dev/dma_heap/system": no such file or directory`)
 			return
 		}
 		if !f.images[cc.Image] {

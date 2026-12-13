@@ -77,4 +77,99 @@ func (s *Server) appControl() {
 		}
 		return map[string]any{"processes": out}, nil
 	}
+	s.handlers["apps.freeze"] = func(c *Call) (any, error) {
+		var p struct {
+			Package string `json:"package"`
+			User    int    `json:"user"`
+			Frozen  *bool  `json:"frozen"`
+		}
+		if err := decode(c, &p); err != nil || p.Package == "" {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.installed(p.Package) {
+			return nil, notFound()
+		}
+		fz := true
+		if p.Frozen != nil {
+			fz = *p.Frozen
+		}
+		if s.st.Frozen == nil {
+			s.st.Frozen = map[string]bool{}
+		}
+		s.st.Frozen[p.Package] = fz
+		return map[string]any{"package": p.Package, "user": p.User, "frozen": fz, "pids": []int{1001}}, nil
+	}
+	s.handlers["profiles.list"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		ps := slices.Clone(s.st.Profiles)
+		if len(ps) == 0 {
+			ps = []deviceapi.AndroidProfile{{User: 0, Type: "owner", Name: "Owner", Running: true}}
+		}
+		return map[string]any{"profiles": ps}, nil
+	}
+	s.handlers["profiles.ensure"] = func(c *Call) (any, error) {
+		var p struct {
+			User int    `json:"user"`
+			Name string `json:"name"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if len(s.st.Profiles) == 0 {
+			s.st.Profiles = []deviceapi.AndroidProfile{{User: 0, Type: "owner", Name: "Owner", Running: true}}
+		}
+		if p.Name != "" {
+			for _, pr := range s.st.Profiles {
+				if pr.User > 0 && pr.Name == p.Name {
+					pr.Created = false
+					return pr, nil
+				}
+			}
+		}
+		next := 10
+		for _, pr := range s.st.Profiles {
+			if pr.User >= next {
+				next = pr.User + 1
+			}
+		}
+		pr := deviceapi.AndroidProfile{User: next, Type: "clone", Name: p.Name, Running: true, Created: true}
+		s.st.Profiles = append(s.st.Profiles, pr)
+		return pr, nil
+	}
+	s.handlers["profiles.remove"] = func(c *Call) (any, error) {
+		var p struct {
+			User int `json:"user"`
+		}
+		if err := decode(c, &p); err != nil || p.User <= 0 {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		i := slices.IndexFunc(s.st.Profiles, func(pr deviceapi.AndroidProfile) bool { return pr.User == p.User })
+		if i < 0 {
+			return nil, notFound()
+		}
+		s.st.Profiles = slices.Delete(s.st.Profiles, i, i+1)
+		return map[string]any{"user": p.User, "removed": true}, nil
+	}
+	s.handlers["profiles.install"] = func(c *Call) (any, error) {
+		var p struct {
+			Package string `json:"package"`
+			User    int    `json:"user"`
+		}
+		if err := decode(c, &p); err != nil || p.Package == "" || p.User <= 0 {
+			return nil, bad()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.installed(p.Package) {
+			return nil, notFound()
+		}
+		return p, nil
+	}
 }
