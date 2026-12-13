@@ -475,7 +475,7 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_tap", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display. For up to a second the device waits while a closing dialog's dim still covers the point and taps again when the app's closing sheet took the touch; a refusal after that says what stays over it, so read the screen instead of retrying.",
+			Name: "device_tap", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Tap a point on a display. For up to a second the device waits while a closing dialog's dim still covers the point and taps again when a sheet the app was closing after Back took the touch; a refusal after that says what stays over it, so read the screen instead of retrying.",
 			Schema: obj(with(map[string]prop{"x": integer("", 0, 1<<15), "y": integer("", 0, 1<<15)}), "device", "x", "y"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
