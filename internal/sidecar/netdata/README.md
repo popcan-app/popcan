@@ -41,6 +41,13 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
   memory.
 
+- **replay** (no listener; `Plane.Replay`, `POST /v1/net/replay`, DECISIONS 122): a `GET` or `HEAD` the server took
+  from an app's decrypted flow, sent as that app: only when the uid still belongs to the package and the plane would
+  decrypt that app and host now (so a Never, a pin or a closed window refuses it), through `connect` with the app's uid,
+  the flow's address and host, so the exit, rules, guard and kill switch are the app's own, then `mitm.Replay`. At most
+  4 at once and one of the uid's connection slots each, 30 s in all. The flow (reason `<route>:replay`, `Replay` set) is
+  returned to the server, not emitted.
+
 ## Guarantees
 
 - **Guard.** A routed or MITM connection to an address `Sidecar.Guarded` refuses (loopback, unspecified, multicast,

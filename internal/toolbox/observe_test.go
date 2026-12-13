@@ -190,3 +190,74 @@ func TestTrafficToolGroups(t *testing.T) {
 		t.Fatalf("skill group: %s", l)
 	}
 }
+
+type replayRing struct {
+	*ring
+	asked []traffic.ReplayChange
+	err   error
+}
+
+func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
+	if r.err != nil {
+		return traffic.Flow{}, r.err
+	}
+	r.asked = append(r.asked, ch)
+	u, _ := traffic.ReplayURL("https://iki.lt/wp-json/iki-app/v1/orders", ch)
+	f := traffic.Flow{
+		Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: 200, Decrypted: true, Replay: true,
+		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas","price":1.2}],"token":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc"}`),
+	}
+	f.ID = r.Add(f)
+	return f, nil
+}
+
+func TestTrafficReplayTool(t *testing.T) {
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent("pixel-1", []int{0})
+	ws := work.New(work.Options{Slots: m})
+	r := &replayRing{ring: &ring{Ring: traffic.NewRing(100), visible: true}}
+	box, err := toolbox.Default(toolbox.Deps{Devices: gated{fake.New(), ws}, Works: ws, Traffic: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	list := r.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Status: 200})
+	other := r.Add(traffic.Flow{Work: "wk_other", Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Status: 200})
+
+	out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`,"path":"/wp-json/iki-app/v1/orders/7","at":"$.items[0]"}`)
+	if err != nil || !strings.Contains(out, `"name":"Pienas"`) || !strings.Contains(out, "replay") || r.asked[0].Path != "/wp-json/iki-app/v1/orders/7" {
+		t.Fatalf("%v %s", err, out)
+	}
+	out, _ = text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`,"query":"page=2"}`)
+	if strings.Contains(out, "eyJhbGci") || *r.asked[1].Query != "page=2" {
+		t.Fatalf("a token in the answer is masked: %s", out)
+	}
+	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(other)+`}`); !errors.Is(err, toolbox.ErrArgs) {
+		t.Fatalf("another work's flow: %v", err)
+	}
+	r.err = traffic.ErrReplayExpired
+	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !errors.Is(err, toolbox.ErrArgs) || !strings.Contains(err.Error(), "15 minutes") {
+		t.Fatalf("expired: %v", err)
+	}
+	r.err = traffic.ErrReplayPrivate
+	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !strings.Contains(toolbox.Message(err), "read the screen") {
+		t.Fatalf("private: %v", err)
+	}
+	r.visible = false
+	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !errors.Is(err, toolbox.ErrTrafficHidden) {
+		t.Fatalf("hidden: %v", err)
+	}
+	reader := toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("devices.read")}
+	if _, err := text(t, box, ctx, reader, "traffic_replay", `{"flow":`+itoa(list)+`}`); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatalf("read scope only: %v", err)
+	}
+	if _, ok := box.Find("traffic_replay"); !ok {
+		t.Fatal("listed with a replayer")
+	}
+	plain, _, _ := observeBox(t)
+	if _, ok := plain.Find("traffic_replay"); ok {
+		t.Fatal("no replay tool without a replayer")
+	}
+}

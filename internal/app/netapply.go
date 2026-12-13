@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 type savedLists struct{ dir blocklist.Dir }
@@ -146,6 +147,7 @@ func (a *App) wireNetApply(ctx context.Context) {
 		_ = n.RecordBlocklist(context.WithoutCancel(ctx), id, l.SHA256, int64(len(l.Domains)))
 	}})
 	opts := a.netApplyOptions(n, eg)
+	n.SetReplaySender(replaySender(a.Fleet.NetClient))
 	ap := netapply.New(opts)
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == "server.timeZone" {
@@ -186,5 +188,23 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 			}
 			return "UTC"
 		},
+	}
+}
+
+type netReplayer interface {
+	NetReplay(ctx context.Context, r traffic.ReplayRequest) (traffic.Flow, error)
+}
+
+func replaySender(client func(ctx context.Context, device string) (netplan.Client, error)) network.ReplaySender {
+	return func(ctx context.Context, device string, r traffic.ReplayRequest) (traffic.Flow, error) {
+		c, err := client(ctx, device)
+		if err != nil {
+			return traffic.Flow{}, traffic.ErrReplayOff
+		}
+		rp, ok := c.(netReplayer)
+		if !ok {
+			return traffic.Flow{}, traffic.ErrReplayOff
+		}
+		return rp.NetReplay(ctx, r)
 	}
 }

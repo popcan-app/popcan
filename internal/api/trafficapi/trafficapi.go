@@ -163,7 +163,7 @@ func Register(s *api.Server, n *network.Service) {
 		})
 	api.Register(s, op("traffic-flows-clear", http.MethodDelete, "/flows", "Forget a device's captured connections", "traffic.write"),
 		func(_ context.Context, in *devicePath) (*struct{}, error) {
-			n.Ring.Clear(in.ID)
+			n.ClearFlows(in.ID)
 			return &struct{}{}, nil
 		})
 	api.Register(s, op("traffic-pins", http.MethodGet, "/pins", "Hosts passed through because the app pins certificates", "traffic.read"),

@@ -150,11 +150,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	var ring *traffic.Ring
+	var replay skills.Replayer
 	if a.Network != nil {
-		ring = a.Network.Ring
+		ring, replay = a.Network.Ring, a.Network.Replay
 	}
 	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
-		Traffic: ring, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },

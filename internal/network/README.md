@@ -19,6 +19,14 @@ state (`on`, `window`, `owner-off`, `default-off`, `no-consent`, `restart`, `uns
 `unsupported`). `OpenWindow` refuses an app without a row of its own with `ErrRestart` while the default is on but
 not yet in effect on that device, since such a window would decrypt nothing.
 
+`AddFlow` stores a flow a sidecar reported (never marked replay) and gives `Replays` (`traffic.Replays`) what a replay
+of it needs; `ClearFlows` forgets both. `Replay(work, flow, change)` (DECISIONS 122) sends again a decrypted `GET` or
+`HEAD` an app made in that work, with another path or query: the flow must be the work's own and not a replay, the
+app's capture state `on` or `window` (an owner's Never refuses, `ErrReplayPrivate`), `Holds` must still say the work
+holds the app (`ErrReplayLease`), then `Replays.Plan` and the sender set with `SetReplaySender` (the fleet's sidecar
+client). The answer is stored in the ring as a flow of the work with `Replay` set, its credential headers redacted like
+any other, and returned with its bodies.
+
 ## Internet page state
 
 - DNS settings (`network_config` `dns`), the "filter system lookups too" switch (`dnsAll`), `AllowDomain` (idempotent,

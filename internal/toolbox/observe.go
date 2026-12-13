@@ -18,6 +18,12 @@ type Traffic interface {
 	Get(id uint64) (traffic.Flow, bool)
 }
 
+// Replayer sends a decrypted GET or HEAD request an app made in a work again with another
+// path or query, through the device and with the app's own headers. A Traffic may implement it.
+type Replayer interface {
+	Replay(ctx context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error)
+}
+
 // Capture says whether an app's traffic is captured on a device, so a traffic tool that
 // finds nothing can tell an agent why. A Traffic may implement it.
 type Capture interface {

@@ -6534,6 +6534,10 @@
           "reason": {
             "type": "string"
           },
+          "replay": {
+            "description": "Popcan sent this request again for an agent or a skill, with the app's own headers",
+            "type": "boolean"
+          },
           "reqHeaders": {
             "additionalProperties": {
               "type": "string"
@@ -6638,6 +6642,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "replay": {
+            "description": "Popcan sent this request again for an agent or a skill, with the app's own headers",
+            "type": "boolean"
           },
           "reqHeaders": {
             "additionalProperties": {

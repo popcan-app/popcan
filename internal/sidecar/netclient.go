@@ -94,3 +94,41 @@ func (c *Client) NetEvents(ctx context.Context, fn func(traffic.Event)) error {
 	}
 	return ErrUnavailable
 }
+
+// NetReplay asks the sidecar to send an app's request again (POST /v1/net/replay) and reads
+// back the flow it recorded.
+func (c *Client) NetReplay(ctx context.Context, r traffic.ReplayRequest) (traffic.Flow, error) {
+	b, err := traffic.EncodeReplay(r)
+	if err != nil {
+		return traffic.Flow{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url("/v1/net/replay", nil), bytes.NewReader(b))
+	if err != nil {
+		return traffic.Flow{}, ErrBadEndpoint
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return traffic.Flow{}, ctx.Err()
+		}
+		return traffic.Flow{}, ErrUnavailable
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, traffic.MaxEventLine+1))
+	if err != nil {
+		return traffic.Flow{}, ErrUnavailable
+	}
+	switch {
+	case res.StatusCode == http.StatusForbidden:
+		return traffic.Flow{}, traffic.ErrReplayRefused
+	case res.StatusCode != http.StatusOK:
+		return traffic.Flow{}, statusErr(res.StatusCode, data)
+	}
+	e, err := traffic.DecodeEvent(data)
+	if err != nil || e.Flow == nil {
+		return traffic.Flow{}, deviceapi.ErrProtocol
+	}
+	return *e.Flow, nil
+}
