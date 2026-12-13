@@ -96,7 +96,7 @@ type Status struct {
 	VersionName string         `json:"versionName,omitempty"`
 	VersionCode int64          `json:"versionCode,omitempty"`
 	Update      *Version       `json:"update,omitempty" doc:"A newer version by the pinned signer, from the last check of the source"`
-	Problems    []string       `json:"problems" enum:"missing,notSystem,notPrivileged,signatureOff,notGranted,signer,systemDisabled"`
+	Problems    []string       `json:"problems" enum:"missing,notSystem,notPrivileged,signatureOff,notGranted,signer,systemDisabled,access"`
 	Error       string         `json:"error,omitempty" enum:"signer,source,download,checksum,install,signatures,unsupported,restart,remove,backup,timeout,failed" doc:"Code of the last failed attempt"`
 	Want        string         `json:"want,omitempty" enum:"install,update,remove"`
 	Warning     int            `json:"warning" doc:"Version of the warning the owner must accept to install or update"`

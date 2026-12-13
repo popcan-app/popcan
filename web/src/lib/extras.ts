@@ -10,14 +10,19 @@ export const EXTRA_NAMES: readonly ExtraName[] = ["microg", "aurora"]
 
 export const EXTRA_BRANDS: Record<ExtraName, string> = { microg: "microG", aurora: "Aurora Store" }
 
-export const EXTRA_TEXT: Record<ExtraName, { gives: MessageKey; warning: MessageKey; removeWarning: MessageKey }> = {
+export const EXTRA_TEXT: Record<
+  ExtraName,
+  { gives: MessageKey; grants: MessageKey; warning: MessageKey; removeWarning: MessageKey }
+> = {
   microg: {
     gives: "devices.extras.microg.gives",
+    grants: "devices.extras.microg.grants",
     warning: "devices.extras.microg.warning",
     removeWarning: "devices.extras.microg.removeWarning",
   },
   aurora: {
     gives: "devices.extras.aurora.gives",
+    grants: "devices.extras.aurora.grants",
     warning: "devices.extras.aurora.warning",
     removeWarning: "devices.extras.aurora.removeWarning",
   },
@@ -42,6 +47,7 @@ export const EXTRA_PROBLEMS: Record<ExtraProblem, MessageKey> = {
   notGranted: "devices.extras.problems.notGranted",
   signer: "devices.extras.problems.signer",
   systemDisabled: "devices.extras.problems.systemDisabled",
+  access: "devices.extras.problems.access",
 }
 
 export const EXTRA_ERRORS: Record<ExtraError, MessageKey> = {
@@ -99,7 +105,9 @@ export function extraActions(s: ExtraStatus, running: boolean): ExtraActions {
   if (isBusy(s) || !running) return { install: false, update: false, remove: false }
   return {
     install: s.state === "absent" || s.state === "broken",
-    update: s.update !== undefined && s.state === "installed",
+    update:
+      s.update !== undefined &&
+      (s.state === "installed" || (s.state === "broken" && s.problems.every((p) => p === "access"))),
     remove: s.state !== "absent" && s.state !== "unknown",
   }
 }
