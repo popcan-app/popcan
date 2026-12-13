@@ -166,6 +166,20 @@ func TestRunsWaitReplacesPolling(t *testing.T) {
 	}
 }
 
+func TestDryrunCountsOmittedProgress(t *testing.T) {
+	box, rs := waitSetup(t, false)
+	for i := range 40 {
+		rs.step("s" + strconv.Itoa(i))
+	}
+	dry := callIn(t, work.With(t.Context(), &work.Work{ID: "wk_chat"}), box, author, "skills_dryrun", `{"slug":"iki","function":"sync","device":"pixel-1"}`)
+	if dry["status"] != "running" || dry["omitted"] == nil || dry["omitted"].(float64) == 0 {
+		t.Fatal("a dry run hides that it dropped older steps and logs", dry["omitted"])
+	}
+	if dry["checkpoints"] == nil {
+		t.Fatal(dry)
+	}
+}
+
 func TestRunsWaitTimesOutWithProgress(t *testing.T) {
 	box, _ := waitSetup(t, false)
 	ctx := work.With(t.Context(), &work.Work{ID: "wk_chat"})

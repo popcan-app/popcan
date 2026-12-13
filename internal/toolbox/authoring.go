@@ -275,6 +275,7 @@ func authoringTools(d Deps) []Tool {
 					Seq           int                  `json:"seq,omitempty"`
 					Steps         []runs.RunStep       `json:"steps,omitempty"`
 					Logs          []scripthost.Line    `json:"logs,omitempty"`
+					Omitted       int                  `json:"omitted,omitempty"`
 					RanSeconds    int64                `json:"ranSeconds,omitempty"`
 					Screen        []string             `json:"screen,omitempty"`
 					Next          string               `json:"next,omitempty"`
@@ -282,7 +283,10 @@ func authoringTools(d Deps) []Tool {
 				limit := maxAuthorText
 				if active(r) {
 					v := d.waitView(ctx, r, 0)
-					out.Seq, out.Steps, out.Logs, out.RanSeconds, out.Screen, out.Next = v.Seq, v.Steps, v.Logs, v.RanSeconds, v.Screen, v.Next
+					out.Seq, out.Steps, out.Logs, out.Omitted, out.RanSeconds, out.Screen, out.Next = v.Seq, v.Steps, v.Logs, v.Omitted, v.RanSeconds, v.Screen, v.Next
+					if v.Checkpoints != nil {
+						out.Checkpoints = v.Checkpoints
+					}
 					limit += screenLines*200 + progressItems*progressLog
 				}
 				var stop struct {
@@ -292,7 +296,9 @@ func authoringTools(d Deps) []Tool {
 					out.StoppedBefore = stop.StoppedBefore
 				}
 				if r.Work != "" {
-					out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
+					if !active(r) {
+						out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
+					}
 					if ref, _, err := d.Skills.RunTape(ctx, r.Work, r.ID); err == nil {
 						out.Tape = &ref
 						if in.Tape != "" && r.Status == runs.StatusDone {
