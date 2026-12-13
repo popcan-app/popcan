@@ -98,10 +98,40 @@ const Declarations = `declare module "popcan" {
     delete(key: string): void
     list(prefix?: string): { key: string; value: unknown; writtenBy: string; updatedAt: number }[]
   }
-  /** Needs "db". Each skill has its own SQLite files. file is a bare name of 1-40 characters a-z, 0-9 and _, not starting with _, with no extension ("main", not "main.db"): the file is created on first use. params bind ? placeholders and are null, booleans, numbers or strings. */
+  export type ColumnType = "text" | "int" | "real" | "bool" | "json"
+  type Col<R> = keyof R & string
+  type OrderBy<R> = Col<R> | ` + "`${Col<R>} asc` | `${Col<R>} desc`" + `
+  export type Where<R> = { [K in keyof R]?: R[K] | R[K][] | null | { gt?: R[K]; gte?: R[K]; lt?: R[K]; lte?: R[K]; ne?: R[K] | null; like?: string } }
+  export interface TableSpec<R> {
+    /** Every field of the row type, with its column type; json keeps objects and lists. */
+    columns: { [K in keyof R]-?: ColumnType }
+    /** The primary key; a column named id by default. */
+    key?: Col<R> | Col<R>[]
+    indexes?: (Col<R> | Col<R>[])[]
+  }
+  export interface Table<R> {
+    /** Inserts or updates by key in one transaction; columns a row leaves out keep their stored values. Returns the number of rows. */
+    upsert(rows: Partial<R> | Partial<R>[]): number
+    insert(rows: Partial<R> | Partial<R>[]): number
+    get(key: R[keyof R] | Partial<R>): R | null
+    find(where?: Where<R>, opts?: { orderBy?: OrderBy<R> | OrderBy<R>[]; limit?: number; offset?: number }): R[]
+    count(where?: Where<R>): number
+    /** {} changes every row. */
+    update(where: Where<R>, patch: Partial<R>): number
+    /** {} deletes every row. */
+    delete(where: Where<R>): number
+  }
+  /**
+   * Needs "db". Each skill has its own SQLite files. file is a bare name of 1-40 characters a-z, 0-9 and _, not starting with _, with no extension ("main", not "main.db"): the file is created on first use. params bind ? placeholders and are null, booleans, numbers or strings.
+   * Prefer table over hand-written SQL: const orders = db.table<Order>("shop", "orders", { columns: { id: "text", ts: "int", raw: "json" }, indexes: ["ts"] }).
+   * It creates the table on first use, adds columns the spec gained, builds only parameterized statements and writes many rows in one transaction; find returns at most 1000 rows (limit, offset).
+   */
   export const db: {
+    table<R extends object>(file: string, name: string, spec: TableSpec<R>): Table<R>
     exec(file: string, sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
     query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+    /** One transaction: every statement applies or none does; at most 1000 statements. */
+    batch(file: string, statements: { sql: string; params?: unknown[] }[]): { rowsAffected: number; lastInsertId: number }[]
   }
   export type WidgetIcon = "bell" | "bot" | "calendar" | "camera" | "car" | "chart" | "clock" | "coins" | "credit-card" | "gift" | "globe" | "hard-drive" | "heart" | "list-checks" | "map-pin" | "message" | "package" | "play" | "quote" | "refresh" | "shield" | "shopping-cart" | "sparkles" | "star" | "ticket" | "train" | "wallet" | "zap"
   export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"

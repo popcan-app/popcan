@@ -101,8 +101,9 @@ func TestAuthoringFlow(t *testing.T) {
 	if sk, _ := e.sk.Get(ctx, "calc"); sk.Functions[0].Status != skills.StatusApproved {
 		t.Fatal("a draft leaves the approved version running")
 	}
-	if check := callJSON(t, e, author, "skills_check", `{"slug":"calc"}`); check["draft"] != true || len(check["problems"].([]any)) != 0 {
-		t.Fatal(check)
+	if check := callJSON(t, e, author, "skills_check", `{"slug":"calc"}`); check["draft"] != true || len(check["problems"].([]any)) != 1 ||
+		!strings.HasPrefix(check["problems"].([]any)[0].(map[string]any)["message"].(string), "No test imports index.ts") {
+		t.Fatal("the check nudges towards a test of the exported helper", check)
 	}
 	if dry := callJSON(t, e, author, "skills_dryrun", `{"slug":"calc","function":"half","params":{"n":-4}}`); dry["status"] != "done" || dry["result"] != 2.0 || dry["pinned"] != false {
 		t.Fatal("a dry run runs the draft", dry)
