@@ -276,6 +276,16 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 			t.Fatalf("an app's window name reached the error: %v", err)
 		}
 	}
+	dim := deviceapi.Obscured{UID: 1000, Window: "Dim Layer for - Task=42#153"}
+	covered := func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected", Obscured: &dim} }
+	dev.Handle("ui.act", covered)
+	dev.Handle("input.swipe", covered)
+	for _, act := range []agenttools.Action{{Kind: "click"}, {Kind: "scroll", Direction: "left"}, {Kind: "scroll"}} {
+		err := ad.Act(t.Context(), id, 0, sel, act)
+		if !errors.Is(err, agenttools.ErrRejected) || !strings.Contains(err.Error(), `the system window "Dim Layer for - Task=42#153"`) || strings.Contains(err.Error(), "the element refused") {
+			t.Fatalf("%s %s under a cover: %v", act.Kind, act.Direction, err)
+		}
+	}
 }
 
 func TestScrollWithoutAMatchIsNotFound(t *testing.T) {

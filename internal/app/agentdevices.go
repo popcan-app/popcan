@@ -394,7 +394,7 @@ func (d agentDevices) Act(ctx context.Context, id string, display int, sel agent
 			return scrollBySwipe(ctx, c, req, cmp.Or(act.Direction, "down"))
 		}
 		if deviceapi.Code(err) == "rejected" {
-			return fmt.Errorf("%w: the element refused %s", agenttools.ErrRejected, act.Kind)
+			return refusedErr(err, act.Kind)
 		}
 		return err
 	})
@@ -418,11 +418,18 @@ func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRe
 	}
 	if err := c.Swipe(ctx, sw); err != nil {
 		if deviceapi.Code(err) == "rejected" {
-			return fmt.Errorf("%w: the element refused scroll", agenttools.ErrRejected)
+			return refusedErr(err, "scroll")
 		}
 		return err
 	}
 	return nil
+}
+
+func refusedErr(err error, kind string) error {
+	if e, ok := errors.AsType[*deviceapi.Error](err); ok && e.Obscured != nil {
+		return fmt.Errorf("%w: %s", agenttools.ErrRejected, obscuredText(e.Obscured))
+	}
+	return fmt.Errorf("%w: the element refused %s", agenttools.ErrRejected, kind)
 }
 
 func scrollSwipe(display int, b [4]int, direction string) (deviceapi.Swipe, bool) {
