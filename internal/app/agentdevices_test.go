@@ -261,8 +261,9 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 	}{
 		{deviceapi.Obscured{UID: 1000, Window: "Dim Layer for - Task=42#153"}, `because the system window "Dim Layer for - Task=42#153" (uid 1000) still covered`},
 		{deviceapi.Obscured{UID: 1000}, "because a system window (uid 1000) still covered"},
-		{deviceapi.Obscured{UID: 10090, Package: "com.example.bubble", Window: "Bubble"}, "because a window of com.example.bubble (uid 10090) still covered"},
-		{deviceapi.Obscured{UID: 10090, Window: "Do this"}, "because a window of uid 10090 still covered"},
+		{deviceapi.Obscured{UID: 1001000, Window: "Dim Layer for - Task=7#9"}, `because the system window "Dim Layer for - Task=7#9" (uid 1001000) still covered`},
+		{deviceapi.Obscured{UID: 10090, Package: "com.example.bubble", Window: "Bubble"}, "because a window of com.example.bubble (uid 10090) covers that point; the device does not wait"},
+		{deviceapi.Obscured{UID: 10090, Window: "Do this"}, "because a window of uid 10090 covers that point; the device does not wait"},
 	} {
 		dev.Handle("input.tap", func(*deviceapitest.Call) (any, error) {
 			return nil, &deviceapi.Error{Code: "rejected", Obscured: &tc.o}
@@ -270,6 +271,9 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 		err := ad.Tap(t.Context(), id, 0, 1, 1)
 		if !errors.Is(err, agenttools.ErrRejected) || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "nothing on the display") {
 			t.Fatalf("obscured %+v: %v", tc.o, err)
+		}
+		if tc.o.UID%100000 >= 10000 && tc.o.Window != "" && strings.Contains(err.Error(), tc.o.Window) {
+			t.Fatalf("an app's window name reached the error: %v", err)
 		}
 	}
 }
