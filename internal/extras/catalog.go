@@ -1,22 +1,31 @@
 package extras
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 const (
 	MicroG = "microg"
 	Aurora = "aurora"
 )
 
+type Access struct {
+	Battery        string
+	InstallUnknown bool
+	AllFiles       bool
+	Links          bool
+}
+
 type Extra struct {
-	Name           string
-	Repo           string
-	Packages       []string
-	Signer         string
-	System         bool
-	Spoof          bool
-	Battery        []string
-	InstallUnknown []string
-	Warning        int
+	Name     string
+	Repo     string
+	Packages []string
+	Signer   string
+	System   bool
+	Spoof    bool
+	Access   map[string]Access
+	Warning  int
 }
 
 var catalog = []Extra{
@@ -27,16 +36,16 @@ var catalog = []Extra{
 		Signer:   "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
 		System:   true,
 		Spoof:    true,
-		Battery:  []string{"com.google.android.gms"},
+		Access:   map[string]Access{"com.google.android.gms": {Battery: "unrestricted"}},
 		Warning:  1,
 	},
 	{
-		Name:           Aurora,
-		Repo:           "https://f-droid.org/repo",
-		Packages:       []string{"com.aurora.store"},
-		Signer:         "5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532",
-		InstallUnknown: []string{"com.aurora.store"},
-		Warning:        1,
+		Name:     Aurora,
+		Repo:     "https://f-droid.org/repo",
+		Packages: []string{"com.aurora.store"},
+		Signer:   "5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532",
+		Access:   map[string]Access{"com.aurora.store": {InstallUnknown: true, AllFiles: true, Links: true}},
+		Warning:  1,
 	},
 }
 
@@ -48,7 +57,13 @@ func Lookup(name string) (Extra, bool) {
 	return catalog[i], true
 }
 
-func Catalog() []Extra { return slices.Clone(catalog) }
+func Catalog() []Extra {
+	out := slices.Clone(catalog)
+	for i := range out {
+		out[i].Access = maps.Clone(out[i].Access)
+	}
+	return out
+}
 
 func Warnings() map[string]int {
 	out := map[string]int{}
