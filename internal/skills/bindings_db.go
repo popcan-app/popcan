@@ -146,13 +146,19 @@ const tableJS = `function (file, name, spec) {
       var v = w[c];
       if (v === undefined) return;
       if (v === null) { parts.push(q(c) + " IS NULL"); return; }
+      if (cols[c] === "json") {
+        if (typeof v === "object" && !Array.isArray(v) && Object.keys(v).length && Object.keys(v).every(function (op) { return Object.prototype.hasOwnProperty.call(ops, op); })) bad("column " + c + " is json: match a whole value or null, not " + Object.keys(v).join(", "));
+        parts.push(q(c) + " = ?");
+        params.push(enc(c, v));
+        return;
+      }
       if (Array.isArray(v)) {
         if (!v.length) { parts.push("0"); return; }
         parts.push(q(c) + " IN (" + v.map(function () { return "?"; }).join(", ") + ")");
         v.forEach(function (x) { params.push(enc(c, x)); });
         return;
       }
-      if (typeof v === "object" && cols[c] !== "json") {
+      if (typeof v === "object") {
         Object.keys(v).forEach(function (op) {
           if (!Object.prototype.hasOwnProperty.call(ops, op)) bad("unknown operator " + JSON.stringify(op) + " for " + c + "; use gt, gte, lt, lte, ne or like");
           parts.push(q(c) + " " + ops[op] + " ?");
@@ -185,24 +191,24 @@ const tableJS = `function (file, name, spec) {
     rows = rowsOf(rows);
     if (!rows.length) return 0;
     ensure();
-    var groups = {};
-    var seen = [];
+    var runs = [];
     rows.forEach(function (r) {
       var cs = names.filter(function (c) { return r[c] !== undefined; });
+      if (!cs.length) bad("a row sets no column");
       if (upsert) key.forEach(function (k) { if (r[k] === undefined || r[k] === null) bad("upsert needs the key column " + k + " in every row"); });
       var g = cs.join(",");
-      if (!groups[g]) { groups[g] = { cols: cs, rows: [] }; seen.push(g); }
-      groups[g].rows.push(r);
+      var last = runs[runs.length - 1];
+      if (last && last.g === g) last.rows.push(r);
+      else runs.push({ g: g, cols: cs, rows: [r] });
     });
     var stmts = [];
-    seen.forEach(function (g) {
-      var cs = groups[g].cols;
-      if (!cs.length) bad("a row sets no column");
+    runs.forEach(function (run) {
+      var cs = run.cols;
       var per = Math.max(1, Math.floor(maxParams / cs.length));
       var rest = cs.filter(function (c) { return key.indexOf(c) < 0; });
       var tail = "";
       if (upsert) tail = " ON CONFLICT (" + key.map(q).join(", ") + ") DO " + (rest.length ? "UPDATE SET " + rest.map(function (c) { return q(c) + " = excluded." + q(c); }).join(", ") : "NOTHING");
-      var rs = groups[g].rows;
+      var rs = run.rows;
       for (var i = 0; i < rs.length; i += per) {
         var chunk = rs.slice(i, i + per);
         var params = [];

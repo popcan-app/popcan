@@ -101,7 +101,9 @@ const Declarations = `declare module "popcan" {
   export type ColumnType = "text" | "int" | "real" | "bool" | "json"
   type Col<R> = keyof R & string
   type OrderBy<R> = Col<R> | ` + "`${Col<R>} asc` | `${Col<R>} desc`" + `
-  export type Where<R> = { [K in keyof R]?: R[K] | R[K][] | null | { gt?: R[K]; gte?: R[K]; lt?: R[K]; lte?: R[K]; ne?: R[K] | null; like?: string } }
+  type Scalar = string | number | boolean
+  /** A list matches any of its values and an operator object compares; object and list fields (json columns) match only a whole value or null. */
+  export type Where<R> = { [K in keyof R]?: NonNullable<R[K]> extends Scalar ? R[K] | R[K][] | null | { gt?: R[K]; gte?: R[K]; lt?: R[K]; lte?: R[K]; ne?: R[K] | null; like?: string } : R[K] | null }
   export interface TableSpec<R> {
     /** Every field of the row type, with its column type; json keeps objects and lists. */
     columns: { [K in keyof R]-?: ColumnType }
@@ -110,7 +112,7 @@ const Declarations = `declare module "popcan" {
     indexes?: (Col<R> | Col<R>[])[]
   }
   export interface Table<R> {
-    /** Inserts or updates by key in one transaction; columns a row leaves out keep their stored values. Returns the number of rows. */
+    /** Inserts or updates by key in one transaction, in order, so the last row for a key wins; columns a row leaves out keep their stored values. Returns the number of rows. */
     upsert(rows: Partial<R> | Partial<R>[]): number
     insert(rows: Partial<R> | Partial<R>[]): number
     get(key: R[keyof R] | Partial<R>): R | null

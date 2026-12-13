@@ -86,7 +86,7 @@ func withTrafficRecord(current string, rec trafficRecord) (string, error) {
 func fixtureTool(d Deps) Tool {
 	return Tool{
 		Name: "skills_fixture", Scope: draftScope, Leased: true, Group: GroupSkill,
-		Description: "Save the decoded JSON of a flow of your work as a test fixture of your draft, fixtures/<name>.json, with credentials redacted, lists cut to a few items and long strings cut. With traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in skill tests. Import a fixture in a test with import x from \"./fixtures/<name>.json\".",
+		Description: "Save the decoded JSON of a flow of your work as a test fixture of your draft, fixtures/<name>.json, with credentials redacted, lists cut to a few items and long strings cut. With traffic it also adds the flow's whole response (path and part apply only to the fixture) to fixtures/traffic.json, which feeds traffic.* in skill tests. Import a fixture in a test with import x from \"./fixtures/<name>.json\".",
 		Schema: obj(map[string]prop{
 			"slug":    slugProp(),
 			"flow":    integer("Flow id (f7 is 7)", 1, 1<<62),
@@ -148,7 +148,15 @@ func fixtureTool(d Deps) Tool {
 				if err != nil && !errors.Is(err, skills.ErrNotFound) {
 					return Result{}, err
 				}
-				compact, _ := json.Marshal(v)
+				full := v
+				if in.Path != "" || in.Part == "req" {
+					resp, ok := sketch.JSON(sketch.Decoded(f, true))
+					if !ok {
+						return Result{}, fmt.Errorf("%w: the response is not JSON, so it can't go into %s", ErrArgs, trafficFixture)
+					}
+					full = (&fixtureTrim{items: trim.items}).value(sketch.Masked(resp), 0)
+				}
+				compact, _ := json.Marshal(full)
 				rec, err := withTrafficRecord(files[trafficFixture], trafficRecord{Method: f.Method, URL: sketch.MaskURL(f.URL), Status: f.Status, Body: compact})
 				if err != nil {
 					return Result{}, err

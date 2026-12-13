@@ -88,6 +88,16 @@ func TestSkillsFixture(t *testing.T) {
 	if files, _, _, _ = sk.Working(builder.Skills(), "shop"); strings.Count(files["fixtures/traffic.json"], `"method"`) != 1 {
 		t.Fatalf("the same flow was added twice:\n%s", files["fixtures/traffic.json"])
 	}
+	if _, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","flow":`+itoa(flow)+`,"name":"numbers","path":"$.orders","items":2,"traffic":true}`); err != nil {
+		t.Fatal(err)
+	}
+	files, _, _, _ = sk.Working(builder.Skills(), "shop")
+	var recs []struct {
+		Body map[string]any `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(files["fixtures/traffic.json"]), &recs); err != nil || len(recs) != 1 || recs[0].Body["orders"] == nil || strings.HasPrefix(strings.TrimSpace(files["fixtures/numbers.json"]), "{") {
+		t.Fatalf("a path narrowed the recorded response: %v\n%s\n%s", err, files["fixtures/traffic.json"], files["fixtures/numbers.json"])
+	}
 	res, err := text(t, box, ctx, builder, "skills_test", `{"slug":"shop"}`)
 	if err != nil || !strings.Contains(res, `"ok":true`) || strings.Contains(res, `"ok":false`) {
 		t.Fatalf("the fixtures do not feed the tests: %s", res)

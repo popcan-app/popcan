@@ -70,6 +70,22 @@ test("composite keys and many rows in one transaction", () => {
   expect(lines.count({ order_id: ["b", "c"] })).toBe(0)
 })
 
+test("upserts on one key keep their order when the columns change", () => {
+  orders.upsert([{ id: "k", ts: 1, sum: 1 }, { id: "k", ts: 1, sum: 2, paid: true }, { id: "k", ts: 1, sum: 3 }])
+  expect(orders.get("k")?.sum).toBe(3)
+  expect(orders.get("k")?.paid).toBe(true)
+  orders.delete({ id: "k" })
+})
+
+test("json columns match whole values only", () => {
+  orders.upsert({ id: "j", ts: 0, sum: 0, paid: false, raw: { tags: ["a", "b"] } })
+  expect(orders.find({ raw: { tags: ["a", "b"] } }).map(o => o.id)).toEqual(["j"])
+  expect(() => orders.find({ raw: { like: "%a%" } } as any)).toThrow()
+  // @ts-expect-error
+  orders.find({ raw: [{ tags: ["a"] }] })
+  orders.delete({ id: "j" })
+})
+
 test("unknown columns, operators and orders are refused with the column list", () => {
   let msg = ""
   try { orders.find({ nope: 1 } as any) } catch (e) { msg = String(e) }
@@ -108,7 +124,7 @@ func TestDBTableInSkillTests(t *testing.T) {
 	e := newEnv(t)
 	files := scripthost.Files{"index.ts": tableSkill, "types.ts": tableTypes, "index.test.ts": tableTest, "other.test.ts": otherFileTest}
 	run := e.svc.TestFiles(t.Context(), "shop", files)
-	if run.Error != "" || len(run.Results) != 8 {
+	if run.Error != "" || len(run.Results) != 10 {
 		t.Fatalf("%+v", run)
 	}
 	var failed []string
