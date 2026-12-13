@@ -38,19 +38,20 @@ type Permissions interface {
 type BeforeUpdate func(ctx context.Context, device, what string) error
 
 type Handler struct {
-	m          *fleet.Manager
-	before     BeforeUpdate
-	fwd        Forwarding
-	health     time.Duration
-	log        *slog.Logger
-	streams    *limiter
-	uploads    *limiter
-	policy     Policy
-	forwarding AppForwarding
-	updates    Updates
-	browsers   Browsers
-	perms      Permissions
-	extras     Extras
+	m           *fleet.Manager
+	before      BeforeUpdate
+	fwd         Forwarding
+	health      time.Duration
+	log         *slog.Logger
+	streams     *limiter
+	uploads     *limiter
+	policy      Policy
+	forwarding  AppForwarding
+	updates     Updates
+	browsers    Browsers
+	perms       Permissions
+	uninstalled func(ctx context.Context, device, pkg string)
+	extras      Extras
 }
 
 type Options struct {
@@ -66,6 +67,8 @@ type Options struct {
 	Browsers      Browsers
 	Permissions   Permissions
 	Extras        Extras
+	// Uninstalled hears of every package uninstalled through the API, so app presence is refreshed at once.
+	Uninstalled func(ctx context.Context, device, pkg string)
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, device, what string) error {
@@ -90,7 +93,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, extras: o.Extras, perms: o.Permissions}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, extras: o.Extras, perms: o.Permissions, uninstalled: o.Uninstalled}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

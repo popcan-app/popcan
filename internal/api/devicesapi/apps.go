@@ -173,7 +173,11 @@ func (h *Handler) registerApps(s *api.Server) {
 			KeepData bool `query:"keepData"`
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.Uninstall(ctx, in.Package, in.KeepData) })
+			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.Uninstall(ctx, in.Package, in.KeepData) })
+			if err == nil && h.uninstalled != nil {
+				h.uninstalled(context.WithoutCancel(ctx), in.ID, in.Package)
+			}
+			return &Empty{}, err
 		})
 }
 

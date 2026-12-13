@@ -120,7 +120,7 @@ func taskTools(d Deps) []Tool {
 				"name":    str("What the schedule does, one line", 120),
 				"cron":    str("Five-field cron expression or @hourly, @daily, @weekly, @monthly", tasks.MaxCronLen),
 				"event":   enum("Run on an event instead of a time", tasks.Events...),
-				"skill":   str("An approved skill function, slug#function", 120),
+				"skill":   str("An approved skill function, slug#function", 130),
 				"params":  anyValue("Parameters for the skill function"),
 				"prompt":  str("What to do, for yourself in a new chat", tasks.MaxPrompt),
 				"device":  device(),

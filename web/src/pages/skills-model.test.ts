@@ -18,6 +18,8 @@ import {
   editFile,
   editorText,
   foldersOf,
+  footprintLines,
+  stateNotice,
   keepMine,
   languageOf,
   mergeFiles,
@@ -56,6 +58,7 @@ const skill = (slug: string): Skill => ({
   slug,
   commit: "c",
   treeHash: "t",
+  state: "active",
   updatedAt: 0,
   functions: [],
   meta: { name: slug, hosts: [], needs: [] },
@@ -63,7 +66,7 @@ const skill = (slug: string): Skill => ({
 
 test("slugs follow the server's rule", () => {
   expect(validSlug("weather-2", [])).toBe(true)
-  for (const bad of ["", "2x", "Weather", "a_b", "types", "x".repeat(41), "weather"])
+  for (const bad of ["", "2x", "Weather", "a_b", "types", "x".repeat(65), "weather"])
     expect(validSlug(bad, ["weather"])).toBe(false)
 })
 
@@ -512,4 +515,29 @@ test("skill routes", () => {
   expect(skillPath("hi")).toBe("/skills/hi")
   expect(skillPath(undefined)).toBe("/skills")
   expect(skillRoute(skillPath("my-skill").slice("/skills/".length))).toBe("my-skill")
+})
+
+test("footprintLines lists only what the delete removes", () => {
+  const f = {
+    slug: "lt-iki-app",
+    app: "lt.iki.app",
+    code: true,
+    functions: ["refresh"],
+    drafts: 0,
+    tasks: ["Morning", "Evening"],
+    walletItems: 3,
+    sealedCodes: 0,
+    widgets: [],
+    assets: 0,
+    data: [{ name: "points.db", bytes: 10 }],
+  }
+  expect(footprintLines(f)).toEqual(["1 function", "2 tasks", "3 Wallet items", "1 database"])
+})
+
+test("stateNotice speaks only for paused and held skills", () => {
+  const base = { slug: "lt-iki-app", app: "lt.iki.app", state: "active" } as Skill
+  expect(stateNotice(base)).toBeUndefined()
+  expect(stateNotice({ ...base, state: "paused" })).toContain("lt.iki.app is not installed on any device")
+  expect(stateNotice({ ...base, state: "held" })).toContain("different signing key")
+  expect(stateNotice({ ...base, app: undefined, state: "paused" })).toBeUndefined()
 })

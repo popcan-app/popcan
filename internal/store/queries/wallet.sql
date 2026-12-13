@@ -101,3 +101,6 @@ ORDER BY created_at, id;
 
 -- name: WalletSetBy :execrows
 UPDATE wallet_items SET by_kind = ?, by_name = ? WHERE id = ?;
+
+-- name: WalletByOwner :many
+SELECT id, parent_id, secret_id FROM wallet_items WHERE ext_owner = ? ORDER BY parent_id <> '', id;

@@ -3,6 +3,7 @@ package widgets
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/home"
@@ -118,6 +119,9 @@ func (s *Service) Home() home.WidgetSource {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
+			if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && s.paused != nil && s.paused(ctx, slug) {
+				continue
+			}
 			if hw, ok := toHome(w, view, s.maker(ctx, w.Owner)); ok {
 				out = append(out, hw)
 			}
@@ -140,7 +144,21 @@ func refs(w home.HomeWidget) []string {
 	return out
 }
 
+func (s *Service) markPaused(ctx context.Context, ws []home.HomeWidget) {
+	if s.paused == nil {
+		return
+	}
+	for i := range ws {
+		for _, r := range refs(ws[i]) {
+			if slug, _, _ := strings.Cut(r, "#"); s.paused(ctx, slug) && !slices.Contains(ws[i].Paused, r) {
+				ws[i].Paused = append(ws[i].Paused, r)
+			}
+		}
+	}
+}
+
 func (s *Service) markFailing(ctx context.Context, ws []home.HomeWidget) {
+	s.markPaused(ctx, ws)
 	if s.health == nil {
 		return
 	}

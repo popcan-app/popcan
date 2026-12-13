@@ -515,3 +515,52 @@ func (s *Service) dropStrays(now time.Time, ids []string) error {
 	}
 	return nil
 }
+
+// OwnerAssets counts the images an owner saved and their bytes.
+func (s *Service) OwnerAssets(ctx context.Context, owner string) (int, int64, error) {
+	rows, err := s.q.ListAssetsByOwner(ctx, owner)
+	if err != nil {
+		return 0, 0, err
+	}
+	var size int64
+	for _, r := range rows {
+		size += r.Size
+	}
+	return len(rows), size, nil
+}
+
+// DeleteOwner deletes the images an owner saved that nothing still shows (an identical image
+// saved later by someone else shares the id and is kept).
+func (s *Service) DeleteOwner(ctx context.Context, owner string) error {
+	s.mu.Lock()
+	sources := slices.Clone(s.sources)
+	s.mu.Unlock()
+	used := map[string]bool{}
+	for _, src := range sources {
+		ids, err := src(ctx)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			used[id] = true
+		}
+	}
+	rows, err := s.q.ListAssetsByOwner(ctx, owner)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range rows {
+		if used[r.ID] {
+			continue
+		}
+		if err := s.q.DeleteAsset(ctx, r.ID); err != nil {
+			return err
+		}
+		if err := os.Remove(s.path(r.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}

@@ -610,7 +610,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
 | panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
-| panel: Delete a skill after a confirmation | /skills | skills-delete | done |
+| panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
+| panel: A paused or held skill says why, with its app and the devices without it; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
 
@@ -736,6 +737,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SubscriptionView.onKeepTrial | /wallet | wallet-act | done |
 | panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
 | panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |
+| panel: Items whose skill is paused or whose app is installed on no device are listed under Paused with their actions off (not in the design) | /wallet | wallet-list | done |
 | panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
 | panel: Find new offers runs the selected card's refresh action | /wallet | wallet-act | done |
 | panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |

@@ -22,6 +22,8 @@ const scopeAgent = "agent.chat"
 
 type Skills interface {
 	Authorize(ctx context.Context, c skills.Caller, slug, name string) (skills.Grant, error)
+	// Ready refuses a run on device when an app it drives is not installed there.
+	Ready(ctx context.Context, c skills.Caller, ref, device string) error
 }
 
 type Tokens interface {
@@ -130,6 +132,8 @@ func refusal(err error) string {
 		return "the API token that made it lacks a scope it needs"
 	case errors.Is(err, skills.ErrNotApproved):
 		return "its function waits for your approval"
+	case errors.Is(err, skills.ErrAppMissing):
+		return "its app is not installed"
 	case errors.Is(err, skills.ErrNotFound):
 		return "its function no longer exists"
 	}

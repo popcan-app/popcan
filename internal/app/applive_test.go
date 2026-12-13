@@ -93,10 +93,10 @@ export const meta = { name: "Orders", app: "com.greenleaf.example", apps: ["com.
 export const orders = fn({ why: "Orders", needs: ["appdata:com.example.notes", "apps:com.greenleaf.example"] }, () => appdata.query("pixel-1", "com.example.notes", "notes.db", "select 1"))
 export const code = fn({ why: "Code", mutates: true }, () => devices.paste("pixel-1", 0, "1"))
 `
-	if _, err := sk.Save(ctx, "orders", scripthost.Files{"index.ts": src}, "first", "Owner"); err != nil {
+	if _, err := sk.Save(ctx, "com-greenleaf-example", scripthost.Files{"index.ts": src}, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	got := runLeases{skills: sk}.need(ctx, runs.Request{Ref: "orders#orders", Device: "pixel-1", Display: 2})
+	got := runLeases{skills: sk}.need(ctx, runs.Request{Ref: "com-greenleaf-example#orders", Device: "pixel-1", Display: 2})
 	if got.Device != "pixel-1" || got.Display != 2 || !slices.Equal(got.Apps, []string{"com.authenticator.example", "com.example.notes", "com.greenleaf.example"}) || !slices.Equal(got.Resources, []slots.Resource{slots.Clipboard}) {
 		t.Fatalf("%+v", got)
 	}

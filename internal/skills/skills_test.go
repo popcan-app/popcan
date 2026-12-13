@@ -68,7 +68,7 @@ func TestSeedAndTests(t *testing.T) {
 		t.Fatal(err, list)
 	}
 	gl := list[0]
-	if gl.Slug != "greenleaf" || gl.Meta.App != "com.greenleaf.example" || len(gl.Functions) != 3 {
+	if gl.Slug != "com-greenleaf-example" || gl.Meta.App != "com.greenleaf.example" || len(gl.Functions) != 3 {
 		t.Fatalf("%+v", gl)
 	}
 	for _, f := range gl.Functions {
@@ -76,7 +76,7 @@ func TestSeedAndTests(t *testing.T) {
 			t.Fatalf("seeded function approved: %s", f.Name)
 		}
 	}
-	for _, slug := range []string{"greenleaf", "weather"} {
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
 		run, err := e.svc.Test(ctx, slug)
 		if err != nil || run.Error != "" {
 			t.Fatal(slug, err, run.Error)
@@ -93,7 +93,7 @@ func TestSeedAndTests(t *testing.T) {
 	if err := e.svc.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h, _ := e.svc.Repo().History("greenleaf", 10); len(h) != 1 {
+	if h, _ := e.svc.Repo().History("com-greenleaf-example", 10); len(h) != 1 {
 		t.Fatalf("seeded twice: %v", h)
 	}
 }
@@ -104,7 +104,7 @@ export const hello = fn({ why: "Say hello", params: s.object({ name: s.string({ 
 export const remember = fn({ why: "Remember", needs: ["kv"] }, () => { kv.set("a", { n: 1 }); return kv.get("a") })
 export const tap = fn({ why: "Tap", needs: ["devices.control"], mutates: true }, () => { devices.tap("pixel-1", 0, 5, 6); return true })
 export const sneaky = fn({ why: "Uses kv without declaring it" }, () => kv.set("x", 1))
-export const launchOther = fn({ why: "Launch", needs: ["devices.control", "apps:com.greenleaf.example"], mutates: true }, () => devices.launch("pixel-1", 0, ["com.android", "settings"].join(".")))
+export const launchOther = fn({ why: "Launch", needs: ["devices.control"], mutates: true }, () => devices.launch("pixel-1", 0, ["com.android", "settings"].join(".")))
 export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.define("demo", { title: "Demo", blocks: [{ type: "text", text: "hi" }] }))
 export const badWidget = fn({ why: "Bad widget", needs: ["widgets"] }, () => widgets.update("demo", [{ type: "code", format: "ean13", value: "1", label: "Card" }]))
 `
@@ -288,7 +288,7 @@ func TestSync(t *testing.T) {
 }
 
 func FuzzParseRef(f *testing.F) {
-	f.Add("greenleaf#promos")
+	f.Add("com-greenleaf-example#promos")
 	f.Add("#")
 	f.Fuzz(func(t *testing.T, ref string) {
 		slug, fn, err := skills.ParseRef(ref)

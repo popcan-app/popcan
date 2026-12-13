@@ -332,6 +332,55 @@ func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error
 	return items, nil
 }
 
+const tasksBySkill = `-- name: TasksBySkill :many
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = ?1 ORDER BY name, id
+`
+
+func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, tasksBySkill, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Enabled,
+			&i.Cron,
+			&i.Event,
+			&i.Ref,
+			&i.Params,
+			&i.Prompt,
+			&i.Device,
+			&i.Display,
+			&i.NextAt,
+			&i.LastAt,
+			&i.LastStatus,
+			&i.LastRunID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TokenID,
+			&i.Agent,
+			&i.AgentLabel,
+			&i.AgentConnection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upcomingTasks = `-- name: UpcomingTasks :many
 SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?
 `

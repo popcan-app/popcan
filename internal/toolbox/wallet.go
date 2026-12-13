@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/barcode"
@@ -158,6 +159,7 @@ func walletTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				l.Items = slices.DeleteFunc(l.Items, func(it wallet.WalletItem) bool { return it.Paused })
 				for i := range l.Items {
 					l.Items[i] = l.Items[i].SeenBy(c.widgetOwner())
 				}

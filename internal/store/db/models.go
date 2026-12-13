@@ -354,6 +354,14 @@ type DeviceNet struct {
 	AppliedAt  int64
 }
 
+type DevicePackage struct {
+	Device  string
+	Package string
+	Signers string
+	Enabled int64
+	SeenAt  int64
+}
+
 type DevicePref struct {
 	DeviceID         string
 	Mode             string
@@ -734,6 +742,14 @@ type Skill struct {
 	UpdatedAt  int64
 }
 
+type SkillApp struct {
+	Slug      string
+	Package   string
+	Signers   string
+	State     string
+	ChangedAt int64
+}
+
 type SkillApply struct {
 	ID         string
 	Slug       string
@@ -789,6 +805,13 @@ type SkillRemote struct {
 	LastPushedAt int64
 	LastError    string
 	UpdatedAt    int64
+}
+
+type SkillRename struct {
+	Old     string
+	New     sql.NullString
+	Package string
+	State   string
 }
 
 type SkillTest struct {

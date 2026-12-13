@@ -138,6 +138,7 @@ type Service struct {
 	health Health
 	assets AssetCheck
 	makers Makers
+	paused func(ctx context.Context, slug string) bool
 }
 
 // Makers names the maker of a widget from its owner key (agent:builtin, token:<id>, skill:<slug>) for the panel.
@@ -168,6 +169,10 @@ type Health func(ctx context.Context, refs []string) map[string]bool
 type AssetCheck func(ctx context.Context, id string) bool
 
 func (s *Service) SetHealth(h Health) { s.health = h }
+
+// SetPaused tells which skills are paused: their widgets leave the home panel and actions that
+// call them are shown off.
+func (s *Service) SetPaused(p func(ctx context.Context, slug string) bool) { s.paused = p }
 
 func (s *Service) SetAssets(a AssetCheck) { s.assets = a }
 

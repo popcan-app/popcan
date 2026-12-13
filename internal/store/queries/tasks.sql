@@ -38,3 +38,6 @@ UPDATE tasks SET enabled = ?, next_at = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetTaskLast :exec
 UPDATE tasks SET last_at = ?, last_status = ?, last_run_id = ? WHERE id = ?;
+
+-- name: TasksBySkill :many
+SELECT * FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = sqlc.arg(slug) ORDER BY name, id;

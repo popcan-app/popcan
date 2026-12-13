@@ -46,7 +46,7 @@ func (s *Service) Seed(ctx context.Context) error {
 	if err != nil {
 		return ErrStorage
 	}
-	for _, slug := range []string{"greenleaf", "weather"} {
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
 		if files, ok := seeds[slug]; ok {
 			if _, err := s.Save(ctx, slug, files, "Add the example skill "+slug, "Popcan"); err != nil {
 				return err

@@ -15,7 +15,19 @@ import (
 )
 
 type fakeAccess struct {
-	tokens map[string][]string
+	tokens  map[string][]string
+	paused  bool
+	missing string
+}
+
+func (f fakeAccess) Ready(_ context.Context, _ skills.Caller, _, device string) error {
+	if f.paused {
+		return &skills.AppMissingError{Paused: true, Message: "paused"}
+	}
+	if device != "" && device == f.missing {
+		return &skills.AppMissingError{Message: "com.example is not installed on " + device}
+	}
+	return nil
 }
 
 func (f fakeAccess) TokenPrincipal(_ context.Context, id string) (auth.Principal, error) {
@@ -27,6 +39,9 @@ func (f fakeAccess) TokenPrincipal(_ context.Context, id string) (auth.Principal
 }
 
 func (f fakeAccess) Authorize(_ context.Context, c skills.Caller, _, name string) (skills.Grant, error) {
+	if f.paused {
+		return skills.Grant{}, &skills.AppMissingError{Paused: true, Message: "paused"}
+	}
 	if c.Allow != nil && !c.Allow(name) {
 		return skills.Grant{}, skills.ErrDenied
 	}
@@ -281,5 +296,42 @@ func TestCronGap(t *testing.T) {
 		if err != nil || c.Gap() != want {
 			t.Errorf("%s: %v %v", expr, c.Gap(), err)
 		}
+	}
+}
+
+func TestTaskSkipsWhenTheAppIsMissing(t *testing.T) {
+	cases := []struct {
+		name    string
+		access  fakeAccess
+		device  string
+		status  string
+		submits int
+	}{
+		{"installed", fakeAccess{}, "pixel", tasks.StatusStarted, 1},
+		{"missing on the pinned device", fakeAccess{missing: "pixel"}, "pixel", tasks.StatusAppMissing, 0},
+		{"missing on another device", fakeAccess{missing: "other"}, "pixel", tasks.StatusStarted, 1},
+		{"paused everywhere", fakeAccess{paused: true}, "", tasks.StatusPaused, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			st, err := store.Open(t.Context(), ":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = st.Close() })
+			fr := &fakeRuns{}
+			refused := 0
+			svc := tasks.New(st.Q, fr, tasks.Access{Skills: c.access, Tokens: c.access}, time.Now, time.UTC)
+			svc.OnRefused(func(tasks.Task, string) { refused++ })
+			task, err := svc.Create(t.Context(), owner, tasks.Input{Name: "Sync", Kind: "script", Enabled: true, Ref: "com-example#sync", Event: "apk-installed", Device: c.device})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.Fire(t.Context(), "apk-installed")
+			got, _ := svc.Get(t.Context(), task.ID)
+			if got.LastStatus != c.status || len(fr.got) != c.submits || refused != 0 || !got.Enabled {
+				t.Fatalf("status %q, %d runs, %d refusals, enabled %v", got.LastStatus, len(fr.got), refused, got.Enabled)
+			}
+		})
 	}
 }

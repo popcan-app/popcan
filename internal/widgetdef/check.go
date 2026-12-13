@@ -67,8 +67,8 @@ var (
 
 	ErrInvalid = errors.New("invalid widget")
 
-	slugRe = regexp.MustCompile(`^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
-	refRe  = regexp.MustCompile(`^([a-z](?:[a-z0-9-]{0,38}[a-z0-9])?)#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	slugRe = regexp.MustCompile(`^[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
+	refRe  = regexp.MustCompile(`^([a-z](?:[a-z0-9-]{0,62}[a-z0-9])?)#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	runRe  = regexp.MustCompile(`^run_[a-z2-7]{16}$`)
 )
 

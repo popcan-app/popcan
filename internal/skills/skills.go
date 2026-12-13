@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -93,6 +94,9 @@ type Skill struct {
 	Functions []Function `json:"functions"`
 	Tests     *TestRun   `json:"tests,omitempty"`
 	UpdatedAt int64      `json:"updatedAt"`
+	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
+	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is installed on no device, held while it came back with another signing key"`
+	MissingOn []string   `json:"missingOn,omitempty" doc:"Devices the app is not installed on"`
 }
 
 type Caller struct {
@@ -161,6 +165,12 @@ type Service struct {
 	lives   lives
 	notices Notices
 	types   scripthost.TypeChecker
+	onState []func(context.Context, StateChange)
+	hooks   []DeleteHook
+	rename  func(old, new string) error
+	relist  func(ctx context.Context, device string)
+	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
+	renaming atomic.Bool
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -321,6 +331,9 @@ func (s *Service) Check(ctx context.Context, files scripthost.Files) (Meta, []sc
 }
 
 func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files, msg, author string) (Skill, error) {
+	if err := s.notRenaming(); err != nil {
+		return Skill{}, err
+	}
 	if !ValidSlug(slug) {
 		return Skill{}, ErrInvalid
 	}
@@ -334,6 +347,9 @@ func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files,
 }
 
 func (s *Service) store(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec, msg, author string) (Skill, error) {
+	if err := s.checkBinding(ctx, slug, meta, fns); err != nil {
+		return Skill{}, err
+	}
 	if _, err := s.q.GetSkill(ctx, slug); errors.Is(err, sql.ErrNoRows) {
 		if err := s.purge(ctx, slug); err != nil {
 			return Skill{}, err
@@ -367,7 +383,7 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 			return ErrStorage
 		}
 	}
-	return nil
+	return s.bind(ctx, slug, meta)
 }
 
 func (s *Service) Sync(ctx context.Context) error {
@@ -412,31 +428,12 @@ func (s *Service) Sync(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) Delete(ctx context.Context, slug, author string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.repo.Delete(slug, author); err != nil {
-		if _, gerr := s.q.GetSkill(ctx, slug); !errors.Is(err, ErrNotFound) || gerr != nil {
-			return err
-		}
-	}
-	if err := s.q.DeleteSkillApplies(ctx, slug); err != nil {
-		return ErrStorage
-	}
-	if drafts, err := s.repo.Drafts(slug); err == nil {
-		for _, d := range drafts {
-			_ = s.repo.DeleteDraft(d.Actor, d.Slug)
-		}
-	}
-	return s.purge(ctx, slug)
-}
-
 func (s *Service) purge(ctx context.Context, slug string) error {
 	s.lives.end(slug)
 	if err := s.arts.DeleteAll(ctx, slug); err != nil {
 		return err
 	}
-	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill} {
+	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill, s.q.DeleteSkillApp} {
 		if err := del(ctx, slug); err != nil {
 			return ErrStorage
 		}
@@ -463,7 +460,8 @@ func minus(a, b []string) []string {
 }
 
 func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
-	sk := Skill{Slug: row.Slug, TreeHash: row.TreeHash, Commit: row.CommitHash, UpdatedAt: row.UpdatedAt, Functions: []Function{}}
+	sk := Skill{Slug: row.Slug, TreeHash: row.TreeHash, Commit: row.CommitHash, UpdatedAt: row.UpdatedAt, Functions: []Function{}, State: StateActive}
+	s.appState(ctx, &sk)
 	if err := json.Unmarshal([]byte(row.Meta), &sk.Meta); err != nil {
 		return Skill{}, ErrStorage
 	}
@@ -679,6 +677,9 @@ type Grant struct {
 }
 
 func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
+	if err := s.notRenaming(); err != nil {
+		return Grant{}, err
+	}
 	sk, err := s.Get(ctx, slug)
 	if errors.Is(err, ErrNotFound) {
 		return Grant{}, fmt.Errorf("%w: no skill %s on main", ErrNotFound, slug)
@@ -700,6 +701,11 @@ func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (G
 		g.Needs, g.Hosts = fn.Needs, sk.Meta.Hosts
 		return g, nil
 	}
+	if b, ok := s.binding(ctx, slug); ok {
+		if err := pausedErr(slug, b); err != nil {
+			return Grant{}, err
+		}
+	}
 	if fn.Status != StatusApproved {
 		return Grant{}, ErrNotApproved
 	}
@@ -718,6 +724,9 @@ func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (G
 }
 
 func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.RawMessage, h Hooks) (json.RawMessage, error) {
+	if err := s.notRenaming(); err != nil {
+		return nil, err
+	}
 	slug, name, err := ParseRef(ref)
 	if err != nil {
 		return nil, err
@@ -738,6 +747,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		params = json.RawMessage("{}")
 	}
 	if err := scripthost.Validate(g.Function.Params, params, 1<<20); err != nil {
+		return nil, err
+	}
+	if err := s.Ready(ctx, c, ref, h.Device); err != nil {
 		return nil, err
 	}
 	alive := s.lives.of(slug)
@@ -776,6 +788,8 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
 	} else if err == nil {
 		err = checkReturns(g.Function.Returns, out)
+	} else {
+		err = s.goneDuringRun(ctx, h.Device, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {
 		st.finish(ctx, err)

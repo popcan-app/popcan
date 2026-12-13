@@ -12,3 +12,5 @@ Images that agents and skills store for widgets and Wallet items, content-addres
 - Backups do not hold `<data>/assets` yet (docs/QUESTIONS.md); after a restore the images are missing and the sweep drops their rows.
 
 `FuzzNormalize` is the fuzz target.
+
+`OwnerAssets` counts an owner's assets and `DeleteOwner` removes the ones no other owner uses, for Delete integration (DECISIONS 129).

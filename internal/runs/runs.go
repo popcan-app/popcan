@@ -331,6 +331,9 @@ func (s *Service) execute(l *live) {
 		case err != nil:
 			l.run.Status = StatusFailed
 			l.run.Error = textcap.Clean(err.Error(), 2000)
+			if errors.Is(err, skills.ErrAppMissing) {
+				l.run.Failure = nil
+			}
 			if l.run.Failure != nil {
 				l.run.Failure.Run = l.run.ID
 			}

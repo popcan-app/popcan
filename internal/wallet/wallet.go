@@ -33,6 +33,7 @@ var (
 	ErrInvalid     = errors.New("wallet: invalid")
 	ErrFull        = errors.New("wallet: too many items")
 	ErrUnavailable = errors.New("wallet: actions are not connected")
+	ErrPaused      = errors.New("wallet: the app this item comes from is not installed on any device")
 	ErrBusy        = errors.New("wallet: action already started")
 	ErrOwnerOnly   = errors.New("wallet: owner only")
 )
@@ -84,7 +85,7 @@ var MoneyActions = []string{"checkout", "extend", "redeem", "topUp"}
 func MoneyAction(name string) bool { return slices.Contains(MoneyActions, name) }
 
 var (
-	refRe     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	refRe     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}#[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	packageRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 	sourceRe  = regexp.MustCompile(`^(mail|sms|notification|web|agent):[A-Za-z0-9_.:@-]{1,150}$`)
 )
@@ -169,6 +170,7 @@ type WalletItem struct {
 	ActionRefs   map[string]string `json:"actionRefs"`
 	Failing      []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
 	Look         *WalletLook       `json:"look,omitempty" doc:"The app's icon and colour, read by the server from the item's package (an offer without one takes its card's)"`
+	Paused       bool              `json:"paused,omitempty" doc:"The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off"`
 	Sharpened    []string          `json:"sharpened,omitempty" enum:"image,logo" doc:"Which of data.image and data.logo the server has since replaced with a sharper copy of the picture"`
 	Package      string            `json:"package,omitempty"`
 	SourceRef    string            `json:"sourceRef,omitempty"`
@@ -242,6 +244,7 @@ type Service struct {
 	health   func(ctx context.Context, refs []string) map[string]bool
 	assets   AssetChecker
 	looker   Looker
+	paused   PausedCheck
 
 	boot    string
 	changes atomic.Int64
@@ -288,6 +291,29 @@ func (s *Service) markFailing(ctx context.Context, items []WalletItem) {
 				items[i].Failing = append(items[i].Failing, name)
 			}
 		}
+	}
+}
+
+// PausedCheck says whether items an owner key keeps for an app are paused: the composition root
+// answers from the skills (skill:<slug> paused or held) and the installed apps (no device has pkg).
+type PausedCheck func(ctx context.Context, owner, pkg string) bool
+
+func (s *Service) SetPaused(p PausedCheck) {
+	s.mu.Lock()
+	s.paused = p
+	s.mu.Unlock()
+}
+
+func (s *Service) isPaused(ctx context.Context, byKind, owner, pkg string) bool {
+	s.mu.RLock()
+	p := s.paused
+	s.mu.RUnlock()
+	return p != nil && byKind != "you" && p(ctx, owner, pkg)
+}
+
+func (s *Service) markPaused(ctx context.Context, items []WalletItem) {
+	for i := range items {
+		items[i].Paused = s.isPaused(ctx, items[i].By.Kind, items[i].owner, items[i].Package)
 	}
 }
 
@@ -913,6 +939,7 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 	}
 	s.markFailing(ctx, res.Items)
 	s.markSharpened(ctx, res.Items)
+	s.markPaused(ctx, res.Items)
 	return res, nil
 }
 
@@ -939,7 +966,9 @@ func (s *Service) Summary(ctx context.Context) (WalletSummary, error) {
 		return out, err
 	}
 	for _, r := range needs {
-		out.Needs = append(out.Needs, toItem(r))
+		if !s.isPaused(ctx, r.ByKind, r.ExtOwner, r.Package) {
+			out.Needs = append(out.Needs, toItem(r))
+		}
 	}
 	return out, nil
 }
@@ -1009,6 +1038,9 @@ func (s *Service) RunAction(ctx context.Context, id, action string) error {
 	if action == LocalKeepTrial {
 		return s.keepTrial(ctx, r)
 	}
+	if s.isPaused(ctx, r.ByKind, r.ExtOwner, r.Package) {
+		return ErrPaused
+	}
 	ref := r.ActionRef
 	if action != "" {
 		ref = actionMap(r.Actions)[action]
@@ -1033,8 +1065,8 @@ func (s *Service) RunAction(ctx context.Context, id, action string) error {
 		s.mu.Lock()
 		delete(s.started, key)
 		s.mu.Unlock()
-		if errors.Is(err, ErrNotApproved) {
-			return ErrNotApproved
+		if errors.Is(err, ErrNotApproved) || errors.Is(err, ErrPaused) {
+			return err
 		}
 		return ErrUnavailable
 	}
@@ -1157,4 +1189,33 @@ func (s *Service) ParcelBySource(ctx context.Context, ref string) (WalletParcel,
 		p.Status = "problem"
 	}
 	return p, nil
+}
+
+// OwnerCount counts the items an owner key keeps and how many of them hold a sealed secret.
+func (s *Service) OwnerCount(ctx context.Context, owner string) (items, sealed int, err error) {
+	rows, err := s.st.Q.WalletByOwner(ctx, owner)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, r := range rows {
+		if r.SecretID != "" {
+			sealed++
+		}
+	}
+	return len(rows), sealed, nil
+}
+
+// DeleteOwner deletes every item an owner key keeps, with their offers, as the owner would one by
+// one, so sealed secrets leave the Stash after the commit.
+func (s *Service) DeleteOwner(ctx context.Context, owner string) error {
+	rows, err := s.st.Q.WalletByOwner(ctx, owner)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := s.Delete(ctx, r.ID, WalletActor{Kind: "you"}); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	return nil
 }

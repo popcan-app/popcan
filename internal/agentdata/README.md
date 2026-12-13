@@ -18,3 +18,5 @@ Databases that skills, tasks and agents keep (the Agent data page). Each owner (
 ## API
 
 `data.read`: `agentdata-owners`, `agentdata-tables`, `agentdata-rows`, `agentdata-query` (always `ModeRead`, so the SQL view can never change anything), `agentdata-policy`. `agentdata-export` (`data.read`) streams a copy as `application/vnd.sqlite3`. `data.write` and the owner's session: `agentdata-policy-set`, `agentdata-reset`, `agentdata-exec`, `agentdata-snapshot` and `agentdata-upload` (`PUT /api/v1/agentdata/upload?name=…`, the raw file as the body with `Content-Length`).
+
+`Files` lists an owner's databases, `Rename` moves a skill's folder when the skill takes its app's name (a no-op when the old one is gone or the new one exists), and `DeleteOwner` removes the databases and the policy for Delete integration (DECISIONS 129).

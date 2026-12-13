@@ -14,6 +14,7 @@ import {
 import type {
   Commit,
   File,
+  Footprint,
   ReviewFile,
   ReviewSet,
   Skill,
@@ -25,7 +26,7 @@ import type {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 
-export const SLUG = /^[a-z][a-z0-9-]{0,39}$/
+export const SLUG = /^[a-z][a-z0-9-]{0,63}$/
 
 export function validSlug(slug: string, taken: readonly string[]): boolean {
   return SLUG.test(slug) && slug !== "types" && !taken.includes(slug)
@@ -567,4 +568,23 @@ export function skillPath(slug: string | undefined): string {
 export function skillRoute(rest: string | undefined): string | undefined {
   const slug = rest?.split("/")[0]
   return slug && SLUG.test(slug) ? slug : undefined
+}
+
+export function footprintLines(f: Footprint): string[] {
+  const counts: [MessageKey, number][] = [
+    ["skillsp.delete.functions", f.functions.length],
+    ["skillsp.delete.drafts", f.drafts],
+    ["skillsp.delete.tasks", f.tasks.length],
+    ["skillsp.delete.walletItems", f.walletItems],
+    ["skillsp.delete.sealedCodes", f.sealedCodes],
+    ["skillsp.delete.widgets", f.widgets.length],
+    ["skillsp.delete.assets", f.assets],
+    ["skillsp.delete.data", f.data.length],
+  ]
+  return counts.filter(([, n]) => n > 0).map(([key, count]) => t(key, { count }))
+}
+
+export function stateNotice(s: Skill): string | undefined {
+  if (!s.app || s.state === "active") return undefined
+  return t(s.state === "held" ? "skillsp.state.held" : "skillsp.state.paused", { app: s.app })
 }

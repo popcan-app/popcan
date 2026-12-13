@@ -521,10 +521,12 @@ export default function WalletPage() {
   const summary = useQuery("wallet-summary", () => walletSummary(), 30_000)
   const list = useQuery(`wallet-list:${kind}`, () => walletList({ kind, limit: 200 }))
   const subs = useQuery("wallet-list:subscription:all", () => walletList({ kind: "subscription", limit: 200 }))
-  const items = useMemo(() => list.data?.items ?? [], [list.data])
+  const all = useMemo(() => list.data?.items ?? [], [list.data])
+  const items = useMemo(() => all.filter((it) => !it.paused), [all])
+  const paused = useMemo(() => all.filter((it) => it.paused), [all])
   const needs = summary.data?.needs ?? []
   const current =
-    selected && (items.some((i) => i.id === selected) || needs.some((n) => n.id === selected)) ? selected : items[0]?.id
+    selected && (all.some((i) => i.id === selected) || needs.some((n) => n.id === selected)) ? selected : items[0]?.id
   const reload = () => {
     summary.reload()
     list.reload()
@@ -656,7 +658,7 @@ export default function WalletPage() {
             </SourceList>
             {kind === "offer" ? null : list.error && !list.data ? (
               <LoadError {...kitProps.loadError} onRetry={list.reload} />
-            ) : items.length === 0 ? (
+            ) : all.length === 0 ? (
               list.loading ? null : (
                 <Empty
                   icon={<WalletIcon />}
@@ -664,7 +666,7 @@ export default function WalletPage() {
                   description={t("wallet.empty.description")}
                 />
               )
-            ) : kind === "card" ? (
+            ) : items.length === 0 ? null : kind === "card" ? (
               <div className="grid min-w-0 gap-3">
                 <SectionHeading
                   title={t("wallet.cards.title")}
@@ -717,6 +719,28 @@ export default function WalletPage() {
                       />
                     )
                   })}
+                </SourceListGroup>
+              </SourceList>
+            )}
+            {kind !== "offer" && paused.length > 0 && (
+              <SourceList label={t("wallet.paused.title")}>
+                <SourceListGroup label={t("wallet.paused.title")}>
+                  {paused.map((it) => (
+                    <SourceListItem
+                      key={it.id}
+                      icon={
+                        it.app || it.look?.icon ? (
+                          <AppIcon name={it.app || it.title} color={colorOf(it.color)} src={iconSrc(it)} size="sm" />
+                        ) : (
+                          sectionIcon(it.kind)
+                        )
+                      }
+                      label={it.kind === "promo" ? it.number || it.title : it.title}
+                      description={t("wallet.paused.description")}
+                      selected={it.id === current}
+                      onClick={() => setSelected(it.id)}
+                    />
+                  ))}
                 </SourceListGroup>
               </SourceList>
             )}

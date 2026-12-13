@@ -31,7 +31,7 @@ func TestActionsValidated(t *testing.T) {
 		{"shell", map[string]string{"stop": "parkly#stop; rm -rf /"}, false},
 		{"upper slug", map[string]string{"stop": "Parkly#stop"}, false},
 		{"digit fn", map[string]string{"stop": "parkly#1stop"}, false},
-		{"long", map[string]string{"stop": strings.Repeat("a", 41) + "#stop"}, false},
+		{"long", map[string]string{"stop": strings.Repeat("a", 65) + "#stop"}, false},
 	}
 	for _, c := range cases {
 		_, err := s.Create(ctx, WalletInput{Kind: KindPass, Title: "Parking", Actions: c.acts}, agent)

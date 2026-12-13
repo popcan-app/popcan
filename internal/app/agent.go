@@ -169,11 +169,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 			a.Log.Info("skills type check unavailable: no TypeScript compiler beside the binary")
 		}
 	}
-	if err := ag.Skills.Seed(ctx); err != nil {
-		a.Log.Warn("skills seed failed")
-	}
-	if err := ag.Skills.Sync(ctx); err != nil {
-		a.Log.Warn("skills sync failed")
+	ag.Skills.SetRenamer(func(old, new string) error {
+		return ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new})
+	})
+	if err := ag.Skills.FinishRenames(ctx); err != nil {
+		a.Log.Warn("renaming skills after their apps failed; skills are not synced until it succeeds at a later start", "err", err)
+	} else {
+		if err := ag.Skills.Seed(ctx); err != nil {
+			a.Log.Warn("skills seed failed")
+		}
+		if err := ag.Skills.Sync(ctx); err != nil {
+			a.Log.Warn("skills sync failed")
+		}
 	}
 	skills.Register(a.API, ag.Skills)
 	if a.Surfaces.Inbox != nil {
@@ -343,6 +350,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Repairs.Start(ctx)
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
+
+	a.wireSkillApps(ctx)
 
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)

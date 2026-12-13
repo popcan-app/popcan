@@ -89,7 +89,7 @@ func TestSeedsFollowTheGuide(t *testing.T) {
 	if err := e.svc.Seed(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"greenleaf", "weather"} {
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
 		files, _, err := e.svc.Repo().Files(slug, "")
 		if err != nil {
 			t.Fatal(err)

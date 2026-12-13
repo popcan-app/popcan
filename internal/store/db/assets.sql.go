@@ -120,6 +120,38 @@ func (q *Queries) ListAssetIDs(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listAssetsByOwner = `-- name: ListAssetsByOwner :many
+SELECT id, size FROM assets WHERE owner = ? ORDER BY id
+`
+
+type ListAssetsByOwnerRow struct {
+	ID   string
+	Size int64
+}
+
+func (q *Queries) ListAssetsByOwner(ctx context.Context, owner string) ([]ListAssetsByOwnerRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAssetsByOwner, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetsByOwnerRow{}
+	for rows.Next() {
+		var i ListAssetsByOwnerRow
+		if err := rows.Scan(&i.ID, &i.Size); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAssetsUnusedSince = `-- name: ListAssetsUnusedSince :many
 SELECT id FROM assets WHERE last_used < ? ORDER BY id
 `

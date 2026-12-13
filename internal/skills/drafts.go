@@ -100,6 +100,9 @@ func (s *Service) mainFiles(slug string) (scripthost.Files, string, error) {
 }
 
 func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, changes []FileChange, fresh bool, msg string) (DraftRef, []CodeProblem, error) {
+	if err := s.notRenaming(); err != nil {
+		return DraftRef{}, nil, err
+	}
 	if !ValidSlug(slug) || len(changes) == 0 || len(changes) > MaxSkillFiles*2 {
 		return DraftRef{}, nil, ErrInvalid
 	}
@@ -132,12 +135,30 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 			return DraftRef{}, nil, fmt.Errorf("%w: %s has neither content nor delete", ErrInvalid, ch.Path)
 		}
 	}
+	if main == nil {
+		if _, _, err := s.repo.Draft(actor, slug); errors.Is(err, ErrNotFound) {
+			if _, ok := errors.AsType[*BindingError](s.newBinding(ctx, slug, files)); ok {
+				_, _, problems, berr := s.CheckProblemsFor(ctx, slug, files)
+				return DraftRef{}, problems, berr
+			}
+		}
+	}
 	d, err := s.repo.SaveDraft(actor, slug, base, files, msg, author)
 	if err != nil {
 		return DraftRef{}, s.Problems(ctx, files, err), err
 	}
-	_, _, problems, _ := s.CheckProblems(ctx, files)
+	_, _, problems, _ := s.CheckProblemsFor(ctx, slug, files)
 	return d, problems, nil
+}
+
+// newBinding describes a brand-new skill before its first draft is written, so a draft under a
+// name the binding rule refuses is never created.
+func (s *Service) newBinding(ctx context.Context, slug string, files scripthost.Files) error {
+	valid := CheckFiles(files) == nil
+	if meta, fns, err := s.describe(ctx, files); valid && err == nil {
+		return s.checkBinding(ctx, slug, meta, fns)
+	}
+	return nil
 }
 
 // Working is the caller's draft of a skill, or main when there is none.
@@ -228,6 +249,9 @@ func hasErrors(ps []CodeProblem) bool {
 // ApplyDraft puts the caller's draft on main. It applies on its own and stays approved when it widens
 // nothing and weakens no check (workspace AUTOMATION-PLAN §0.2, §0.5); otherwise the owner gets a card.
 func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note string) (ApplyResult, error) {
+	if err := s.notRenaming(); err != nil {
+		return ApplyResult{}, err
+	}
 	actor := ActorOf(c)
 	d, files, err := s.repo.Draft(actor, slug)
 	if err != nil {
@@ -241,7 +265,7 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 		return ApplyResult{}, ErrStale
 	}
 	res := ApplyResult{TreeHash: d.Tree, Reasons: []string{}, TypeCheck: s.TypeCheck()}
-	meta, fns, problems, cerr := s.CheckProblems(ctx, files)
+	meta, fns, problems, cerr := s.CheckProblemsFor(ctx, slug, files)
 	if broken := cerr != nil || hasErrors(problems); broken {
 		res.Problems, res.Reasons = problems, []string{"the check found errors"}
 		return res, nil
@@ -505,9 +529,16 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	meta, fns, err := s.Check(ctx, files)
+	fromMeta, fromFns, err := s.Check(ctx, files)
 	if err != nil {
 		return Skill{}, err
+	}
+	files, added := s.withBoundApp(ctx, r.Slug, files)
+	meta, fns := fromMeta, fromFns
+	if added {
+		if meta, fns, err = s.Check(ctx, files); err != nil {
+			return Skill{}, err
+		}
 	}
 	var prev []db.SkillApproval
 	if json.Unmarshal([]byte(r.Approvals), &prev) != nil {
@@ -518,13 +549,22 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if sk, err := s.Get(ctx, r.Slug); err != nil || sk.TreeHash != r.ToTree {
 		return Skill{}, ErrChanged
 	}
-	if _, err := s.store(ctx, r.Slug, files, meta, fns, "Revert the change "+r.Caller+" applied", "Owner"); err != nil {
+	stored, err := s.store(ctx, r.Slug, files, meta, fns, "Revert the change "+r.Caller+" applied", "Owner")
+	if err != nil {
 		return Skill{}, err
 	}
 	if err := s.q.DeleteSkillApprovals(ctx, r.Slug); err != nil {
 		return Skill{}, ErrStorage
 	}
 	for _, a := range prev {
+		a.Slug = r.Slug
+		if added && a.TreeHash == r.FromTree {
+			i := slices.IndexFunc(fromFns, func(f scripthost.FnSpec) bool { return f.Name == a.Name })
+			if i < 0 || !slices.Contains(runApps(fromMeta, fromFns[i].Needs), meta.App) {
+				continue
+			}
+			a.TreeHash = stored.TreeHash
+		}
 		if err := s.q.RestoreSkillApproval(ctx, db.RestoreSkillApprovalParams(a)); err != nil {
 			return Skill{}, ErrStorage
 		}
