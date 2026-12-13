@@ -105,6 +105,9 @@ func Default(d Deps) (*Box, error) {
 	tools = append(tools, appDataTools(d)...)
 	if d.Traffic != nil {
 		tools = append(tools, trafficTools(d)...)
+		if d.Skills != nil {
+			tools = append(tools, fixtureTool(d))
+		}
 	}
 	tools = append(tools, logTools(d)...)
 	tools = append(tools, imageTools()...)

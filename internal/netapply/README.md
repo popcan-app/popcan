@@ -129,8 +129,8 @@ cached uids, CA and plan, so the next apply is full), applies on `network` chang
 `net.changed` when `available` changed, on `device.ready`, `fleet.reconnected` and `net.helper` `connected:true` (treated as a reconnect)
 and on reconnects the scan sees, polls `NetState` every 30 s and each time a `NetEvents` stream is (re)opened
 (generation 0 or a generation other than the applied one forces a full push), reads `NetEvents` per device (flows into the flow ring and the traffic counters, DNS queries into the DNS
-statistics and log, TLS alerts into pinning evidence, a `config` health event that is down or at generation 0 forces
-a push, and a TLS alert that pins a host recompiles), applies the exit pool (`Options.Pool.Apply` with `network.ExitSpecs`) on global changes and flushes the
+statistics and log, TLS alerts and silent closes (`alert` with `closed`) into pinning evidence, a `config` health event that is down or at generation 0 forces
+a push, and an alert that pins a host recompiles), applies the exit pool (`Options.Pool.Apply` with `network.ExitSpecs`) on global changes and flushes the
 statistics every 30 s. A broken event stream is reopened with backoff (1 s to 30 s, back to 1 s after a stream that
 lived 30 s). Kicks are coalesced into a set of pending devices plus a global flag (at most 4096 pending
 devices, beyond that the kick becomes global), so no change is ever dropped.
