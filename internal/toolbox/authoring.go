@@ -42,7 +42,9 @@ func label(c Caller) string {
 	return c.Kind + " " + c.ID
 }
 
-func slugProp() prop { return str("Skill slug", 40) }
+func slugProp() prop {
+	return str("Skill slug: for a skill of an app, the app's package with dots as dashes (skills_list shows it)", 64)
+}
 
 func cut(s string, n int) string {
 	if len(s) <= n {
@@ -84,9 +86,10 @@ func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh. Answers the draft and its problems.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh. Answers the draft and its problems. A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
+				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
 				"files": array("Files to write or delete", object("", map[string]prop{
 					"path":    str("Path in the skill, e.g. index.ts", 200),
 					"content": str("The whole new content", skills.MaxFileBytes),
@@ -94,15 +97,19 @@ func authoringTools(d Deps) []Tool {
 				}, "path"), skills.MaxSkillFiles*2),
 				"message": str("What changed", 200),
 				"fresh":   {"type": "boolean", "description": "Drop your draft and start again from main"},
-			}, "slug", "files"),
+			}, "files"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug    string              `json:"slug"`
+					App     string              `json:"app"`
 					Files   []skills.FileChange `json:"files"`
 					Message string              `json:"message"`
 					Fresh   bool                `json:"fresh"`
 				}](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
 				dr, problems, err := d.Skills.SaveDraft(ctx, c.Skills(), label(c), in.Slug, in.Files, in.Fresh, in.Message)
@@ -131,7 +138,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				_, fns, problems, _ := d.Skills.CheckProblems(ctx, files)
+				_, fns, problems, _ := d.Skills.CheckProblemsFor(ctx, in.Slug, files)
 				names := []string{}
 				for _, f := range fns {
 					names = append(names, f.Name)
@@ -146,14 +153,18 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_apply", Scope: draftScope, Mutates: true,
-			Description: "Put your draft on main, a new skill too. When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits.",
-			Schema:      obj(map[string]prop{"slug": slugProp(), "note": str("Why, for the owner", 500)}, "slug"),
+			Description: "Put your draft on main, a new skill too (a skill for an app is named after the app's package: pass app or that slug). When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits.",
+			Schema:      obj(map[string]prop{"slug": slugProp(), "app": str("The package of the app the skill is for, instead of slug", 255), "note": str("Why, for the owner", 500)}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug string `json:"slug"`
+					App  string `json:"app"`
 					Note string `json:"note"`
 				}](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
 				res, err := d.Skills.ApplyDraft(ctx, c.Skills(), label(c), in.Slug, in.Note)

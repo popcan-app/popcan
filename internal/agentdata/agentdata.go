@@ -371,3 +371,56 @@ func maxPages(path string) int {
 	}
 	return MaxOwnerBytes / page
 }
+
+// Files lists an owner's databases with their sizes.
+func (s *Store) Files(o Owner) ([]FileInfo, error) {
+	if !o.Valid() {
+		return nil, ErrInvalid
+	}
+	return s.files(o)
+}
+
+func (s *Store) closeOwner(o Owner) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prefix := o.String() + "/"
+	for k, c := range s.open {
+		if strings.HasPrefix(k, prefix) {
+			_ = c.close()
+			delete(s.open, k)
+		}
+	}
+}
+
+// Rename moves an owner's folder to another id of the same kind (a skill renamed after its
+// app). Nothing happens when the old folder is gone or the new one exists.
+func (s *Store) Rename(from, to Owner) error {
+	if !from.Valid() || !to.Valid() || from.Kind != to.Kind {
+		return ErrInvalid
+	}
+	s.closeOwner(from)
+	src, dst := filepath.Join(s.dir, from.Kind, from.ID), filepath.Join(s.dir, to.Kind, to.ID)
+	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, err := os.Stat(dst); err == nil {
+		return nil
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return ErrFailed
+	}
+	return nil
+}
+
+// DeleteOwner deletes an owner's databases and its policy.
+func (s *Store) DeleteOwner(ctx context.Context, o Owner) error {
+	if err := s.Reset(o); err != nil {
+		return err
+	}
+	if s.policies != nil {
+		if err := s.policies.DeleteAgentDataPolicy(ctx, o.String()); err != nil {
+			return ErrFailed
+		}
+	}
+	return nil
+}

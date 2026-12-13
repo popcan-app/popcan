@@ -67,6 +67,9 @@ func (b *bridge) ensure(ctx context.Context, d fleet.Device) {
 
 func (b *bridge) watch(ctx context.Context, d fleet.Device, ch <-chan deviceapi.Event, tick <-chan time.Time) {
 	b.resync(ctx, d)
+	if p := b.a.presence.Load(); p != nil {
+		p.refresh(ctx, d.ID)
+	}
 	for {
 		select {
 		case ev, ok := <-ch:
@@ -81,6 +84,12 @@ func (b *bridge) watch(ctx context.Context, d fleet.Device, ch <-chan deviceapi.
 }
 
 func (b *bridge) event(ctx context.Context, d fleet.Device, ev deviceapi.Event) {
+	if p := b.a.presence.Load(); p != nil {
+		if ev.Name == fleet.EventReconnected {
+			p.refresh(ctx, d.ID)
+		}
+		p.event(ctx, d.ID, ev)
+	}
 	switch ev.Name {
 	case "notification.posted":
 		n, err := deviceapi.DecodeNotification(ev.Data)

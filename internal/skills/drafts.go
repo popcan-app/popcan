@@ -132,12 +132,30 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 			return DraftRef{}, nil, fmt.Errorf("%w: %s has neither content nor delete", ErrInvalid, ch.Path)
 		}
 	}
+	if main == nil {
+		if _, _, err := s.repo.Draft(actor, slug); errors.Is(err, ErrNotFound) {
+			if _, ok := errors.AsType[*BindingError](s.newBinding(ctx, slug, files)); ok {
+				_, _, problems, berr := s.CheckProblemsFor(ctx, slug, files)
+				return DraftRef{}, problems, berr
+			}
+		}
+	}
 	d, err := s.repo.SaveDraft(actor, slug, base, files, msg, author)
 	if err != nil {
 		return DraftRef{}, s.Problems(ctx, files, err), err
 	}
-	_, _, problems, _ := s.CheckProblems(ctx, files)
+	_, _, problems, _ := s.CheckProblemsFor(ctx, slug, files)
 	return d, problems, nil
+}
+
+// newBinding describes a brand-new skill before its first draft is written, so a draft under a
+// name the binding rule refuses is never created.
+func (s *Service) newBinding(ctx context.Context, slug string, files scripthost.Files) error {
+	valid := CheckFiles(files) == nil
+	if meta, fns, err := s.describe(ctx, files); valid && err == nil {
+		return s.checkBinding(ctx, slug, meta, fns)
+	}
+	return nil
 }
 
 // Working is the caller's draft of a skill, or main when there is none.
@@ -238,7 +256,7 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 		return ApplyResult{}, ErrStale
 	}
 	res := ApplyResult{TreeHash: d.Tree, Reasons: []string{}, TypeCheck: s.TypeCheck()}
-	meta, fns, problems, cerr := s.CheckProblems(ctx, files)
+	meta, fns, problems, cerr := s.CheckProblemsFor(ctx, slug, files)
 	if broken := cerr != nil || hasErrors(problems); broken {
 		res.Problems, res.Reasons = problems, []string{"the check found errors"}
 		return res, nil

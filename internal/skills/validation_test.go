@@ -46,17 +46,17 @@ func navEnv(t *testing.T, target string) (cpEnv, scripthost.Files) {
 	t.Helper()
 	e := newCPEnv(t)
 	files := scripthost.Files{"index.ts": strings.Replace(navSkill, "TARGET", target, 1)}
-	if _, err := e.svc.Save(t.Context(), "nav", files, "Start", "Owner"); err != nil {
+	if _, err := e.svc.Save(t.Context(), "com-greenleaf-example", files, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	approveAll(t, e.svc, "nav")
+	approveAll(t, e.svc, "com-greenleaf-example")
 	return e, files
 }
 
 func TestTapesRecordAndReplay(t *testing.T) {
 	e, files := navEnv(t, "Promos")
 	ctx := t.Context()
-	w, out, err := e.run(t, "nav#open", "run_nav", skills.Hooks{})
+	w, out, err := e.run(t, "com-greenleaf-example#open", "run_nav", skills.Hooks{})
 	if err != nil || out != "true" {
 		t.Fatal(out, err)
 	}
@@ -101,11 +101,11 @@ func TestTapesRecordAndReplay(t *testing.T) {
 		})
 	}
 
-	d, _, err := e.svc.PinTape(ctx, owner, "Owner", "nav", "open promos", ref)
+	d, _, err := e.svc.PinTape(ctx, owner, "Owner", "com-greenleaf-example", "open promos", ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, draft, err := e.svc.Draft(owner, "nav")
+	_, draft, err := e.svc.Draft(owner, "com-greenleaf-example")
 	if err != nil || d.Tree == "" {
 		t.Fatal(err)
 	}
@@ -119,16 +119,16 @@ func TestTapesRecordAndReplay(t *testing.T) {
 	if strings.Contains(draft["fixtures/tapes.json"], "Promos") {
 		t.Fatal("recorded values went into the skill")
 	}
-	run := e.svc.TestFiles(ctx, "nav", draft)
+	run := e.svc.TestFiles(ctx, "com-greenleaf-example", draft)
 	if len(run.Results) != 1 || !run.Results[0].OK || run.Results[0].Name != "fixtures/tapes.json › open promos" {
 		t.Fatalf("%+v", run)
 	}
 	draft["index.ts"] = strings.Replace(draft["index.ts"], `text: "Promos" }, { kind`, `text: "Offers" }, { kind`, 1)
-	if run := e.svc.TestFiles(ctx, "nav", draft); len(run.Results) != 1 || run.Results[0].OK || !strings.HasPrefix(run.Results[0].Error, "diverged at call 3") {
+	if run := e.svc.TestFiles(ctx, "com-greenleaf-example", draft); len(run.Results) != 1 || run.Results[0].OK || !strings.HasPrefix(run.Results[0].Error, "diverged at call 3") {
 		t.Fatalf("%+v", run)
 	}
 	draft["fixtures/tapes.json"] = strings.Replace(draft["fixtures/tapes.json"], ref.SHA256, strings.Repeat("0", 64), 1)
-	if run := e.svc.TestFiles(ctx, "nav", draft); len(run.Results) != 1 || run.Results[0].OK || run.Results[0].Error != "the tape changed since it was pinned" {
+	if run := e.svc.TestFiles(ctx, "com-greenleaf-example", draft); len(run.Results) != 1 || run.Results[0].OK || run.Results[0].Error != "the tape changed since it was pinned" {
 		t.Fatalf("%+v", run)
 	}
 }
@@ -136,7 +136,7 @@ func TestTapesRecordAndReplay(t *testing.T) {
 func TestDryRunStopsBeforeTheRiskyStep(t *testing.T) {
 	e := newCPEnv(t)
 	ctx := t.Context()
-	w, out, err := e.run(t, "promo#pay", "run_dry", skills.Hooks{DryRun: true})
+	w, out, err := e.run(t, "com-greenleaf-example#pay", "run_dry", skills.Hooks{DryRun: true})
 	if err != nil || out != `{"dryRun":true,"stoppedBefore":"devices.tap in step 1 open"}` {
 		t.Fatal(out, err)
 	}
@@ -152,7 +152,7 @@ func TestDryRunStopsBeforeTheRiskyStep(t *testing.T) {
 	if r := e.svc.Replay(ctx, scripthost.Files{"index.ts": promoSkill}, tape); !r.OK || !r.Ended {
 		t.Fatalf("a stopped tape covers the run up to the stop: %+v", r)
 	}
-	if _, out, err := e.run(t, "promo#visible", "run_dry2", skills.Hooks{DryRun: true}); err != nil || out != `"Promos"` {
+	if _, out, err := e.run(t, "com-greenleaf-example#visible", "run_dry2", skills.Hooks{DryRun: true}); err != nil || out != `"Promos"` {
 		t.Fatalf("a function that pays nothing runs whole: %s %v", out, err)
 	}
 }
@@ -162,7 +162,7 @@ func TestDraftRunsWithTheApprovedNeedsOnly(t *testing.T) {
 	ctx := t.Context()
 	save := func(src string) {
 		t.Helper()
-		if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
+		if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -172,7 +172,7 @@ func TestDraftRunsWithTheApprovedNeedsOnly(t *testing.T) {
 	}
 	defer e.works.End(w)
 	call := func() (string, error) {
-		out, err := e.svc.Call(work.With(ctx, w), agent, "nav#open", nil, skills.Hooks{RunID: "run_draft", Device: "pixel-1", Draft: true, DryRun: true})
+		out, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_draft", Device: "pixel-1", Draft: true, DryRun: true})
 		return string(out), err
 	}
 	save(strings.Replace(files["index.ts"], "return Date.now() > 0", "return false", 1))
@@ -190,7 +190,7 @@ func TestRegressionOnTheRunThatBroke(t *testing.T) {
 	n := &notices{}
 	e.svc.SetNotices(n)
 	ctx := t.Context()
-	w, _, err := e.run(t, "nav#open", "run_broke", skills.Hooks{})
+	w, _, err := e.run(t, "com-greenleaf-example#open", "run_broke", skills.Hooks{})
 	if err == nil {
 		t.Fatal("the run did not break")
 	}
@@ -206,10 +206,10 @@ func TestRegressionOnTheRunThatBroke(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			src := strings.Replace(files["index.ts"], c.from, c.to, 1)
-			if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "fix"); err != nil {
+			if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "fix"); err != nil {
 				t.Fatal(err)
 			}
-			res, err := e.svc.ApplyDraft(work.With(ctx, w), agent, "Agent", "nav", "fix")
+			res, err := e.svc.ApplyDraft(work.With(ctx, w), agent, "Agent", "com-greenleaf-example", "fix")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -224,7 +224,7 @@ func TestRegressionOnTheRunThatBroke(t *testing.T) {
 			}
 		})
 	}
-	if res, err := e.svc.ApplyDraft(ctx, agent, "Agent", "nav", "fix"); err != nil || res.Regression != "" {
+	if res, err := e.svc.ApplyDraft(ctx, agent, "Agent", "com-greenleaf-example", "fix"); err != nil || res.Regression != "" {
 		t.Fatalf("outside the run's work there is no tape to replay: %+v %v", res, err)
 	}
 }
@@ -263,7 +263,7 @@ func TestSeedsPassTheTypeCheckAndLints(t *testing.T) {
 	if err := e.svc.Seed(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"greenleaf", "weather"} {
+	for _, slug := range []string{"com-greenleaf-example", "weather"} {
 		files, _, err := e.svc.Repo().Files(slug, "")
 		if err != nil {
 			t.Fatal(err)
@@ -305,21 +305,21 @@ func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
 	defer e.works.End(w)
 	src := strings.Replace(files["index.ts"], "return Date.now() > 0", "return false", 1)
 	src = strings.Replace(src, "export const open", "export const fresh = fn({ why: \"New\" }, () => 7)\nexport const open", 1)
-	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.svc.Call(work.With(ctx, w), builtin, "nav#fresh", nil, skills.Hooks{RunID: "run_new", Device: "pixel-1", Draft: true})
+	out, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_new", Device: "pixel-1", Draft: true})
 	if err != nil || string(out) != "7" {
 		t.Fatalf("a function the owner never approved did not run in the agent's draft: %s %v", out, err)
 	}
-	if _, err := e.svc.Call(work.With(ctx, w), agent, "nav#fresh", nil, skills.Hooks{RunID: "run_tok", Device: "pixel-1", Draft: true}); err == nil {
+	if _, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_tok", Device: "pixel-1", Draft: true}); err == nil {
 		t.Fatal("a caller without the rights ran an unapproved draft")
 	}
 	shell := strings.ReplaceAll(src, `"apps:com.greenleaf.example"]`, `"apps:com.greenleaf.example", "devices.shell"]`)
-	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "nav", []skills.FileChange{{Path: "index.ts", Content: &shell}}, false, "x"); err != nil {
+	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &shell}}, false, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Call(work.With(ctx, w), builtin, "nav#open", nil, skills.Hooks{RunID: "run_shell", Device: "pixel-1", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
+	if _, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_shell", Device: "pixel-1", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
 		t.Fatalf("a draft that needs more than the agent holds ran: %v", err)
 	}
 }

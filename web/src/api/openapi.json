@@ -6757,6 +6757,92 @@
         ],
         "type": "object"
       },
+      "Footprint": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "assets": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Whether the skill's code is on main; false for what a skill deleted earlier left behind",
+            "type": "boolean"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FootprintFile"
+            },
+            "type": "array"
+          },
+          "drafts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sealedCodes": {
+            "description": "Wallet items whose code or secret is sealed in the Stash; deleted with them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "walletItems": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "widgets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "functions",
+          "drafts",
+          "tasks",
+          "walletItems",
+          "sealedCodes",
+          "widgets",
+          "assets",
+          "data"
+        ],
+        "type": "object"
+      },
+      "FootprintFile": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "Forgotten": {
         "additionalProperties": false,
         "properties": {
@@ -6984,6 +7070,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "paused": {
+            "description": "Actions of the definition whose skill is paused because its app is not installed; shown off",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
           },
           "size": {
             "enum": [
@@ -7651,7 +7745,7 @@
             "type": "string"
           },
           "ref": {
-            "maxLength": 120,
+            "maxLength": 130,
             "type": "string"
           }
         },
@@ -12397,6 +12491,10 @@
       "Skill": {
         "additionalProperties": false,
         "properties": {
+          "app": {
+            "description": "The app the skill is bound to and named after",
+            "type": "string"
+          },
           "commit": {
             "type": "string"
           },
@@ -12409,7 +12507,23 @@
           "meta": {
             "$ref": "#/components/schemas/Meta"
           },
+          "missingOn": {
+            "description": "Devices the app is not installed on",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "slug": {
+            "type": "string"
+          },
+          "state": {
+            "description": "paused while the app is installed on no device, held while it came back with another signing key",
+            "enum": [
+              "active",
+              "paused",
+              "held"
+            ],
             "type": "string"
           },
           "tests": {
@@ -12429,7 +12543,8 @@
           "commit",
           "meta",
           "functions",
-          "updatedAt"
+          "updatedAt",
+          "state"
         ],
         "type": "object"
       },
@@ -15452,6 +15567,10 @@
           },
           "parentId": {
             "type": "string"
+          },
+          "paused": {
+            "description": "The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off",
+            "type": "boolean"
           },
           "sharpened": {
             "description": "Which of data.image and data.logo the server has since replaced with a sharper copy of the picture",
@@ -32317,7 +32436,7 @@
             "name": "skill",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "minLength": 1,
               "type": "string"
             }
@@ -32373,7 +32492,7 @@
             "in": "query",
             "name": "skill",
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -34101,7 +34220,7 @@
             "in": "query",
             "name": "slug",
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -34643,14 +34762,29 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "dryRun",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Footprint"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -34673,7 +34807,7 @@
             ]
           }
         ],
-        "summary": "Delete a skill (a commit removes its files)",
+        "summary": "Delete an integration: the skill's folder (a commit), drafts, approvals, tasks, Wallet items, widgets, assets and data; runs and traces stay. dryRun answers what would go. A slug with only what a deleted skill left behind is accepted (owner only)",
         "tags": [
           "Skills"
         ]
@@ -34686,7 +34820,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -34736,7 +34870,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -34798,7 +34932,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -34860,7 +34994,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -34922,7 +35056,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -34977,7 +35111,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35029,7 +35163,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35088,7 +35222,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35150,7 +35284,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35214,7 +35348,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35269,7 +35403,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35330,7 +35464,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35391,7 +35525,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35462,7 +35596,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -35528,7 +35662,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35581,6 +35715,58 @@
         ]
       }
     },
+    "/api/v1/skills/{slug}/resume": {
+      "post": {
+        "operationId": "skills-resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Resume a skill held because its app came back with another signing key; the new key is trusted from now on (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
     "/api/v1/skills/{slug}/revert": {
       "post": {
         "operationId": "skills-revert",
@@ -35590,7 +35776,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35652,7 +35838,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35704,7 +35890,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -35766,7 +35952,7 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }

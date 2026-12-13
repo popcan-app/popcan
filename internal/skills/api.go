@@ -79,6 +79,8 @@ func ErrToHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, scripthost.ErrNotFound) && !errors.Is(err, scripthost.ErrScript):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrAppMissing):
+		return AppMissingHTTP(err)
 	case errors.Is(err, ErrStale):
 		return huma.Error409Conflict(ErrStale.Error())
 	case errors.Is(err, ErrChanged):
@@ -97,6 +99,11 @@ func ErrToHTTP(err error) error {
 	return api.Err(err)
 }
 
+// AppMissingHTTP is 409 app_missing: an app the function drives is not installed (not a script failure).
+func AppMissingHTTP(err error) error {
+	return api.Coded(http.StatusConflict, "app_missing", strings.TrimPrefix(err.Error(), "skills: "))
+}
+
 type File struct {
 	Path    string `json:"path" maxLength:"200"`
 	Content string `json:"content" maxLength:"524288"`
@@ -108,7 +115,7 @@ type FilesOut struct {
 }
 
 type slugIn struct {
-	Slug string `path:"slug" maxLength:"40"`
+	Slug string `path:"slug" maxLength:"64"`
 }
 
 func toFiles(in []File) scripthost.Files {
@@ -154,7 +161,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-files", http.MethodGet, "/api/v1/skills/{slug}/files", "The files of a skill at a revision", "skills.read"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Rev  string `query:"rev" maxLength:"40"`
 		},
 		) (*struct{ Body FilesOut }, error) {
@@ -166,14 +173,14 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-check", http.MethodPost, "/api/v1/skills/{slug}/check", "Compile and describe files without saving", "skills.write"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
 				Files []File `json:"files" maxItems:"64"`
 			}
 		},
 		) (*struct{ Body CheckOut }, error) {
 			files := toFiles(in.Body.Files)
-			meta, fns, problems, err := svc.CheckProblems(ctx, files)
+			meta, fns, problems, err := svc.CheckProblemsFor(ctx, in.Slug, files)
 			if err != nil {
 				return nil, svc.problemsErr(ctx, files, err)
 			}
@@ -184,7 +191,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-save", http.MethodPut, "/api/v1/skills/{slug}", "Save a skill as a new commit; changed functions need review again", "skills.write"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
 				Files   []File `json:"files" maxItems:"64"`
 				Message string `json:"message,omitempty" maxLength:"200"`
@@ -202,16 +209,35 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
-	api.Register(s, op("skills-delete", http.MethodDelete, "/api/v1/skills/{slug}", "Delete a skill (a commit removes its files)", "skills.write"),
-		func(ctx context.Context, in *slugIn) (*struct{}, error) {
+	api.Register(s, op("skills-delete", http.MethodDelete, "/api/v1/skills/{slug}", "Delete an integration: the skill's folder (a commit), drafts, approvals, tasks, Wallet items, widgets, assets and data; runs and traces stay. dryRun answers what would go. A slug with only what a deleted skill left behind is accepted (owner only)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug   string `path:"slug" maxLength:"64"`
+			DryRun bool   `query:"dryRun"`
+		},
+		) (*struct{ Body Footprint }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, ErrToHTTP(svc.Delete(ctx, in.Slug, "Owner"))
+			f, err := svc.Footprint(ctx, in.Slug)
+			if err != nil || in.DryRun {
+				return &struct{ Body Footprint }{Body: f}, ErrToHTTP(err)
+			}
+			return &struct{ Body Footprint }{Body: f}, ErrToHTTP(svc.Delete(ctx, in.Slug, "Owner"))
+		})
+	api.Register(s, op("skills-resume", http.MethodPost, "/api/v1/skills/{slug}/resume", "Resume a skill held because its app came back with another signing key; the new key is trusted from now on (owner only)", "skills.write"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.Resume(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
 		})
 	api.Register(s, op("skills-history", http.MethodGet, "/api/v1/skills/{slug}/history", "Commits that changed a skill, newest first", "skills.read"),
 		func(ctx context.Context, in *struct {
-			Slug  string `path:"slug" maxLength:"40"`
+			Slug  string `path:"slug" maxLength:"64"`
 			Limit int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body []Commit }, error) {
@@ -223,7 +249,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-diff", http.MethodGet, "/api/v1/skills/{slug}/diff", "What a commit changed in a skill", "skills.read"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Rev  string `query:"rev" maxLength:"40"`
 		},
 		) (*struct{ Body []FileDiff }, error) {
@@ -232,7 +258,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-revert", http.MethodPost, "/api/v1/skills/{slug}/revert", "Restore a skill as it was at a commit (a new commit)", "skills.write"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
 				Rev string `json:"rev" maxLength:"40"`
 			}
@@ -252,7 +278,7 @@ func Register(s *api.Server, svc *Service) {
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
 	type approveIn struct {
-		Slug string `path:"slug" maxLength:"40"`
+		Slug string `path:"slug" maxLength:"64"`
 		Body SkillsApproveRequest
 	}
 	api.Register(s, op("skills-approve", http.MethodPost, "/api/v1/skills/{slug}/approve", "Approve the named functions, all or none, as the review showed them; 422 when the check finds errors or a test or tape fails, 409 when anything in the review changed since (owner only)", "skills.write"),
@@ -279,7 +305,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, op("skills-revoke", http.MethodPost, "/api/v1/skills/{slug}/revoke", "Withdraw the approval of a function (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
 				Function string `json:"function,omitempty" maxLength:"64"`
 			}

@@ -12,7 +12,7 @@ import (
 )
 
 type artifactIn struct {
-	Slug string `path:"slug" maxLength:"40"`
+	Slug string `path:"slug" maxLength:"64"`
 	ID   string `path:"id" maxLength:"64"`
 }
 
@@ -64,7 +64,7 @@ func registerReview(s *api.Server, svc *Service, op func(id, method, path, summa
 		})
 	api.Register(s, op("skills-reject", http.MethodPost, "/api/v1/skills/{slug}/reject", "Return a skill to the version its waiting functions were last approved in, as a new commit; 409 when there is none or anything in the review changed since the owner saw it (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
 				Shown
 			}

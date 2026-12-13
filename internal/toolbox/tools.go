@@ -203,13 +203,16 @@ type fnView struct {
 	Mutates bool            `json:"mutates"`
 	Risk    []string        `json:"risk,omitempty"`
 	Status  string          `json:"status"`
+	App     string          `json:"app,omitempty"`
+	State   string          `json:"state,omitempty"`
+	Missing []string        `json:"missingOn,omitempty"`
 }
 
 func skillTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_list", Scope: "skills.read",
-			Description: "List skill functions you may call, with their parameter schemas. Only functions the owner approved are listed for API clients and the agent.",
+			Description: "List skill functions you may call, with their parameter schemas, the app each skill is for, its state (paused while the app is installed on no device, held while it came back with another signing key; neither runs) and the devices without the app. Only functions the owner approved are listed for API clients and the agent. Extend an app's skill, paused too, instead of making another.",
 			Schema:      obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				list, err := d.Skills.List(ctx)
@@ -222,7 +225,7 @@ func skillTools(d Deps) []Tool {
 						if c.Kind != "owner" && f.Status != skills.StatusApproved {
 							continue
 						}
-						out = append(out, fnView{Ref: sk.Slug + "#" + f.Name, Why: f.Why, Params: f.Params, Returns: f.Returns, Needs: f.Needs, Mutates: f.Mutates, Risk: f.Risk, Status: f.Status})
+						out = append(out, fnView{Ref: sk.Slug + "#" + f.Name, Why: f.Why, Params: f.Params, Returns: f.Returns, Needs: f.Needs, Mutates: f.Mutates, Risk: f.Risk, Status: f.Status, App: sk.App, State: sk.State, Missing: sk.MissingOn})
 					}
 				}
 				return jsonText(out)
@@ -232,7 +235,7 @@ func skillTools(d Deps) []Tool {
 			Name: "skills_call", Scope: "skills.run", Mutates: true,
 			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel. When your work holds the device's display, the run uses that lease instead of queueing behind it. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
 			Schema: obj(map[string]prop{
-				"ref":     str("slug#function from skills_list", 120),
+				"ref":     str("slug#function from skills_list", 130),
 				"params":  anyValue("Parameters for the function"),
 				"device":  device(),
 				"display": display(),

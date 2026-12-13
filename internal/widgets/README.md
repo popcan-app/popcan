@@ -12,3 +12,5 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 - Overview: `Service.Home()` is a `home.WidgetSource` named `agents`; each visible widget carries its whole definition rendered for the panel (`View`: codes encoded, images under `/media/`; a block that no longer renders is left out, a widget with none is not shown), checked again by `internal/home`; the drawn form is kept per widget until it changes, so polling never redraws codes, and drawing stops at `home.MaxPerSource` widgets or when the source's budget runs out; a skill's widget carries its slug so the Overview can open the skill. `by` is the maker's name from `SetMakers` (the app: the built-in agent's name for `agent:*`, a token's name, a skill's slug), never the owner key; without it only a skill's slug is shown.
 
 With `SetHealth`, Home lists in `failing` the actions whose function's last run failed.
+
+With `SetPaused`, Home leaves out the widgets of paused or held skills and lists in `paused` the actions that call them (DECISIONS 124).

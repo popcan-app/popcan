@@ -296,3 +296,15 @@ func Err(err error) error {
 func SessionCookieFor(r Request, token string, maxAge int) http.Cookie {
 	return http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.Secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge}
 }
+
+// CodedError is an HTTP error with a machine-readable code beside its text.
+type CodedError struct {
+	huma.ErrorModel
+	Code string `json:"code"`
+}
+
+func Coded(status int, code, detail string) error {
+	e := &CodedError{Code: code}
+	e.Title, e.Status, e.Detail = http.StatusText(status), status, detail
+	return e
+}

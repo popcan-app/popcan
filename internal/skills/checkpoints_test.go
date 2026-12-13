@@ -62,7 +62,7 @@ func newCPEnv(t *testing.T) cpEnv {
 	ring := traffic.NewRing(50)
 	tr := trace.New(st.Q, t.TempDir(), clock)
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: d, WebContent: fake.WebContent{}, Traffic: ring, Traces: tr}, clock)
-	if _, err := svc.Save(t.Context(), "promo", scripthost.Files{"index.ts": promoSkill}, "Start", "Owner"); err != nil {
+	if _, err := svc.Save(t.Context(), "com-greenleaf-example", scripthost.Files{"index.ts": promoSkill}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	return cpEnv{svc: svc, devices: d, traces: tr, works: work.New(work.Options{Slots: slots.NewManager(nil, time.Now)}), ring: ring}
@@ -82,7 +82,7 @@ func (e cpEnv) call(t *testing.T, fn string, resume *skills.Resume) (string, *sk
 		})
 	}
 	var got *skills.Failure
-	out, err := e.svc.Call(work.With(t.Context(), w), owner, "promo#"+fn, nil, skills.Hooks{
+	out, err := e.svc.Call(work.With(t.Context(), w), owner, "com-greenleaf-example#"+fn, nil, skills.Hooks{
 		RunID: "run_" + fn, Device: "pixel-1", Resume: resume, Failed: func(f skills.Failure) { got = &f },
 	})
 	return string(out), got, w.ID, err
@@ -137,7 +137,7 @@ func TestCheckpoints(t *testing.T) {
 				return
 			}
 			ce, ok := errors.AsType[*scripthost.CheckpointError](err)
-			if !ok || ce.Kind != c.kind || f == nil || f.Kind != c.kind || f.Run != "run_"+c.fn || f.Ref != "promo#"+c.fn {
+			if !ok || ce.Kind != c.kind || f == nil || f.Kind != c.kind || f.Run != "run_"+c.fn || f.Ref != "com-greenleaf-example#"+c.fn {
 				t.Fatalf("%v %+v", err, f)
 			}
 			if c.check != nil {

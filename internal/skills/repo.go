@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -74,7 +75,7 @@ func MemoryRepo(now func() time.Time) *Repo {
 }
 
 func ValidSlug(s string) bool {
-	if s == "" || len(s) > 40 || s[0] < 'a' || s[0] > 'z' || s == "types" {
+	if s == "" || len(s) > MaxSlug || s[0] < 'a' || s[0] > 'z' || s == "types" {
 		return false
 	}
 	return strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && !strings.HasSuffix(s, "-")
@@ -415,4 +416,66 @@ func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 	}
 	slices.SortFunc(out, func(a, b FileDiff) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
+}
+
+// Move renames a skill's folder in one commit; files are its contents under the new name.
+func (r *Repo) Move(old, new string, files scripthost.Files, msg, author string) (string, error) {
+	if !ValidSlug(old) || !ValidSlug(new) {
+		return "", ErrInvalid
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.head()
+	if err != nil || c == nil {
+		return "", ErrNotFound
+	}
+	existing, err := r.filesAt(c, old)
+	if err != nil {
+		return "", err
+	}
+	w, err := r.r.Worktree()
+	if err != nil {
+		return "", ErrStorage
+	}
+	for name := range existing {
+		if _, err := w.Remove(old + "/" + name); err != nil {
+			return "", ErrStorage
+		}
+	}
+	if err := r.fs.MkdirAll(new, 0o700); err != nil {
+		return "", ErrStorage
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		p := new + "/" + name
+		if dir := path.Dir(p); dir != new {
+			if err := r.fs.MkdirAll(dir, 0o700); err != nil {
+				return "", ErrStorage
+			}
+		}
+		f, err := r.fs.Create(p)
+		if err != nil {
+			return "", ErrStorage
+		}
+		_, werr := io.WriteString(f, files[name])
+		cerr := f.Close()
+		if werr != nil || cerr != nil {
+			return "", ErrStorage
+		}
+		if _, err := w.Add(p); err != nil {
+			return "", ErrStorage
+		}
+	}
+	return r.commitAll(w, msg, author)
+}
+
+// MoveDraft moves an actor's draft of old to new, keeping its files, message and base.
+func (r *Repo) MoveDraft(actor, old, new string) error {
+	d, files, err := r.Draft(actor, old)
+	if err != nil {
+		return err
+	}
+	if _, err := r.SaveDraft(actor, new, d.Base, files, d.Message, d.Author); err != nil {
+		return err
+	}
+	return r.DeleteDraft(actor, old)
 }

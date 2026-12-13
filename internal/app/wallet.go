@@ -38,6 +38,9 @@ func (w walletRunner) Run(ctx context.Context, req wallet.ActRequest) error {
 		if errors.Is(err, skills.ErrNotApproved) {
 			return wallet.ErrNotApproved
 		}
+		if errors.Is(err, skills.ErrAppMissing) {
+			return wallet.ErrPaused
+		}
 		return err
 	}
 	params, err := json.Marshal(map[string]string{"item": req.Item, "action": req.Action})

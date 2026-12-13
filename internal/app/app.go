@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
@@ -68,6 +69,7 @@ type App struct {
 	Housekeeping *housekeeping.Service
 
 	watchNotifications func(context.Context, fleet.Device)
+	presence           atomic.Pointer[presence]
 	closers            []func() error
 }
 

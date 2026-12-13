@@ -28,7 +28,7 @@ func registerDrafts(s *api.Server, svc *Service, op func(id, method, path, summa
 		})
 	api.Register(s, op("skills-draft", http.MethodGet, "/api/v1/skills/{slug}/drafts/{actor}", "One draft with its files and its difference from main", "skills.read"),
 		func(ctx context.Context, in *struct {
-			Slug  string `path:"slug" maxLength:"40"`
+			Slug  string `path:"slug" maxLength:"64"`
 			Actor string `path:"actor" maxLength:"48"`
 		},
 		) (*struct{ Body DraftOut }, error) {
@@ -48,7 +48,7 @@ func registerDrafts(s *api.Server, svc *Service, op func(id, method, path, summa
 		})
 	api.Register(s, op("skills-applies", http.MethodGet, "/api/v1/skills-applies", "Changes agents applied on their own and drafts they proposed, newest first (owner only)", "skills.read"),
 		func(ctx context.Context, in *struct {
-			Slug  string `query:"slug" maxLength:"40"`
+			Slug  string `query:"slug" maxLength:"64"`
 			Limit int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body []SkillApply }, error) {

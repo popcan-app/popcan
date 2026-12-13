@@ -62,12 +62,14 @@ import {
   skillsPush,
   skillsRevert,
   skillsReview,
+  skillsResume,
   skillsRevoke,
   skillsSave,
   skillsStatus,
   skillsTest,
   type File as SkillFile,
   type FilesOut,
+  type Footprint,
   type RemoteStatus,
   type Skill,
   type SkillReview,
@@ -96,6 +98,7 @@ import {
   editFile,
   editorText,
   foldersOf,
+  footprintLines,
   keepMine,
   languageOf,
   MAX_FILE,
@@ -108,6 +111,7 @@ import {
   remoteError,
   reviewError,
   reviewFailed,
+  stateNotice,
   reviewKey,
   runSummary,
   skillError,
@@ -278,11 +282,42 @@ function SkillInfo({
   const [testing, setTesting] = useState(false)
   const [error, setError] = useState<string>()
   const tests = skill.tests
+  const notice = stateNotice(skill)
+  const [resuming, setResuming] = useState(false)
   return (
     <>
+      {notice && (
+        <Callout
+          className="m-2"
+          tone="warn"
+          icon={warnIcon}
+          title={notice}
+          actions={
+            skill.state === "held" ? (
+              <Button
+                size="sm"
+                disabled={resuming}
+                onClick={() => {
+                  setResuming(true)
+                  setError(undefined)
+                  skillsResume({ slug: skill.slug })
+                    .then(onChange, (err: unknown) => setError(skillError(err)))
+                    .finally(() => setResuming(false))
+                }}
+              >
+                {t("skillsp.resume")}
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       <InspectorGroup>
         <KeyValueList>
           <KeyValueRow label={t("skillsp.name")} value={<span dir="auto">{skill.meta.name}</span>} />
+          {skill.app && <KeyValueRow label={t("skillsp.app")} value={skill.app} mono />}
+          {skill.missingOn && skill.missingOn.length > 0 && (
+            <KeyValueRow label={t("skillsp.missingOn")} value={skill.missingOn.join(", ")} />
+          )}
           {skill.meta.version && <KeyValueRow label={t("skillsp.version")} value={skill.meta.version} mono />}
           <KeyValueRow label={t("skillsp.tree")} value={skill.treeHash.slice(0, 10)} mono />
           {skill.meta.hosts.length > 0 && (
@@ -603,6 +638,8 @@ function DeleteSkill({ slug, disabled, onDeleted }: { slug: string; disabled: bo
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [footprint, setFootprint] = useState<Footprint>()
+  const lines = footprint ? footprintLines(footprint) : []
   return (
     <>
       <IconButton
@@ -611,7 +648,9 @@ function DeleteSkill({ slug, disabled, onDeleted }: { slug: string; disabled: bo
         disabled={disabled}
         onClick={() => {
           setError(undefined)
+          setFootprint(undefined)
           setOpen(true)
+          skillsDelete({ slug, dryRun: true }).then(setFootprint, (err: unknown) => setError(skillError(err)))
         }}
       >
         <Trash2 aria-hidden />
@@ -636,6 +675,19 @@ function DeleteSkill({ slug, disabled, onDeleted }: { slug: string; disabled: bo
               .finally(() => setBusy(false))
           }}
         >
+          {footprint
+            ? lines.length > 0 && (
+                <div className="grid gap-1 text-sm">
+                  <p className="font-medium">{t("skillsp.delete.goes")}</p>
+                  <ul className="list-disc ps-5">
+                    {lines.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            : !error && <p className="text-sm text-muted-foreground">{t("skillsp.delete.loading")}</p>}
+          <p className="text-sm text-muted-foreground">{t("skillsp.delete.kept")}</p>
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}

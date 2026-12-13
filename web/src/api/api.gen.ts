@@ -1724,6 +1724,27 @@ export type FnSpec = {
   why: string
 }
 
+export type Footprint = {
+  app?: string
+  assets: number
+  /** Whether the skill's code is on main; false for what a skill deleted earlier left behind */
+  code: boolean
+  data: FootprintFile[]
+  drafts: number
+  functions: string[]
+  /** Wallet items whose code or secret is sealed in the Stash; deleted with them */
+  sealedCodes: number
+  slug: string
+  tasks: string[]
+  walletItems: number
+  widgets: string[]
+}
+
+export type FootprintFile = {
+  bytes: number
+  name: string
+}
+
 export type Forgotten = {
   artifacts: number
   chats: number
@@ -1779,6 +1800,8 @@ export type HomeWidget = {
   hidden: boolean
   icon: string
   id: string
+  /** Actions of the definition whose skill is paused because its app is not installed; shown off */
+  paused?: string[]
   size: "s" | "m" | "l" | "w"
   skill?: string
   source: string
@@ -3141,10 +3164,16 @@ export type SipUser = {
 }
 
 export type Skill = {
+  /** The app the skill is bound to and named after */
+  app?: string
   commit: string
   functions: Function[]
   meta: Meta
+  /** Devices the app is not installed on */
+  missingOn?: string[]
   slug: string
+  /** paused while the app is installed on no device, held while it came back with another signing key */
+  state: "active" | "paused" | "held"
   tests?: TestRun
   treeHash: string
   updatedAt: number
@@ -3913,6 +3942,8 @@ export type WalletItem = {
   number?: string
   package?: string
   parentId?: string
+  /** The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off */
+  paused?: boolean
   /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
   sharpened?: ("image" | "logo")[]
   sourceRef?: string
@@ -5692,9 +5723,9 @@ export function skillsCheck(params: { slug: string }, body: SkillsCheckRequest, 
   return request<CheckOut>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/check`, undefined, body, options)
 }
 
-/** Delete a skill (a commit removes its files) */
-export function skillsDelete(params: { slug: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/skills/${encodeURIComponent(String(params.slug))}`, undefined, undefined, options)
+/** Delete an integration: the skill's folder (a commit), drafts, approvals, tasks, Wallet items, widgets, assets and data; runs and traces stay. dryRun answers what would go. A slug with only what a deleted skill left behind is accepted (owner only) */
+export function skillsDelete(params: { slug: string; dryRun?: boolean }, options?: RequestOptions): Promise<Footprint> {
+  return request<Footprint>("DELETE", `/api/v1/skills/${encodeURIComponent(String(params.slug))}`, { "dryRun": params.dryRun }, undefined, options)
 }
 
 /** What a commit changed in a skill */
@@ -5765,6 +5796,11 @@ export function skillsRemoteResetHostKey(options?: RequestOptions): Promise<Remo
 /** Replace the deploy key with a new pair (owner only) */
 export function skillsRemoteRotateKey(options?: RequestOptions): Promise<RemoteState> {
   return request<RemoteState>("POST", `/api/v1/skills-remote/rotate-key`, undefined, undefined, options)
+}
+
+/** Resume a skill held because its app came back with another signing key; the new key is trusted from now on (owner only) */
+export function skillsResume(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/resume`, undefined, undefined, options)
 }
 
 /** Restore a skill as it was at a commit (a new commit) */

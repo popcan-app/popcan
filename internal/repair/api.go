@@ -17,7 +17,7 @@ func Register(s *api.Server, svc *Service) {
 		Summary: "A skill's repairs of the last 30 days, newest first",
 	}, "skills.read"),
 		func(ctx context.Context, in *struct {
-			Skill string `query:"skill" required:"true" minLength:"1" maxLength:"40"`
+			Skill string `query:"skill" required:"true" minLength:"1" maxLength:"64"`
 		},
 		) (*struct{ Body []RepairItem }, error) {
 			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {

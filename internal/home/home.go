@@ -107,6 +107,7 @@ type HomeWidget struct {
 	// Definition is a widget of the label kit's schema in the panel's form; when set, the panel renders it instead of Body.
 	Definition *widgetdef.WidgetDefinition `json:"definition,omitempty"`
 	Failing    []string                    `json:"failing,omitempty" maxItems:"64" doc:"Actions of the definition whose function's last run failed"`
+	Paused     []string                    `json:"paused,omitempty" maxItems:"64" doc:"Actions of the definition whose skill is paused because its app is not installed; shown off"`
 }
 
 type WidgetSource interface {
@@ -195,9 +196,11 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 			}
 		}
 		w.Failing = failing
+		w.Paused = cleanRefs(w.Paused)
 		return w, w.Title != ""
 	}
 	w.Failing = nil
+	w.Paused = nil
 	b := &w.Body
 	b.Kind = oneOf(b.Kind, Kinds, "text")
 	b.Value = textcap.Line(b.Value, maxShort)
@@ -431,3 +434,13 @@ func (s *Service) SetLayout(ctx context.Context, entries []HomeLayoutEntry) erro
 }
 
 func (s *Service) Reset(ctx context.Context) error { return s.st.Q.HomeLayoutClear(ctx) }
+
+func cleanRefs(in []string) []string {
+	var out []string
+	for _, ref := range in {
+		if len(out) < maxFailing && ValidRef(ref) && !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}

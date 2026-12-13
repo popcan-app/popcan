@@ -109,6 +109,39 @@ func (q *Queries) WalletByKey(ctx context.Context, arg WalletByKeyParams) (Walle
 	return i, err
 }
 
+const walletByOwner = `-- name: WalletByOwner :many
+SELECT id, parent_id, secret_id FROM wallet_items WHERE ext_owner = ? ORDER BY parent_id <> '', id
+`
+
+type WalletByOwnerRow struct {
+	ID       string
+	ParentID string
+	SecretID string
+}
+
+func (q *Queries) WalletByOwner(ctx context.Context, extOwner string) ([]WalletByOwnerRow, error) {
+	rows, err := q.db.QueryContext(ctx, walletByOwner, extOwner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletByOwnerRow{}
+	for rows.Next() {
+		var i WalletByOwnerRow
+		if err := rows.Scan(&i.ID, &i.ParentID, &i.SecretID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const walletBySource = `-- name: WalletBySource :one
 SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at FROM wallet_items
 WHERE source_ref = ? AND source_ref != '' AND kind = 'order'

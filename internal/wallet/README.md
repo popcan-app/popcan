@@ -24,3 +24,5 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 - Sharper pictures: with `SetAssets`, `Get` and `List` name in `sharpened` which of `data.image` and `data.logo` the server has since replaced with the app's original (`internal/sharpen`); `AssetUpgraded` bumps the change stamp when that happens.
 
 `FuzzValidate` is the fuzz target.
+
+- Paused (DECISIONS 124): with `SetPaused`, `List` marks `paused` the items whose owner key is a paused or held skill (`skill:<slug>`), or whose `package` is installed on no device; the owner's own items (`by.kind` `you`) never pause. Paused items are left out of `Summary` needs and of the agent's Wallet tools, and `RunAction` refuses them with `ErrPaused` (`409 app_missing`). `OwnerCount` and `DeleteOwner` back Delete integration.

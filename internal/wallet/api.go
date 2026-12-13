@@ -29,6 +29,8 @@ func apiErr(err error) error {
 		return huma.Error503ServiceUnavailable("not connected yet")
 	case errors.Is(err, ErrBusy):
 		return huma.Error409Conflict("this action was just started")
+	case errors.Is(err, ErrPaused):
+		return api.Coded(http.StatusConflict, "app_missing", strings.TrimPrefix(err.Error(), "wallet: "))
 	case errors.Is(err, ErrNotApproved):
 		return huma.Error403Forbidden("approve the current version of this skill function first")
 	case errors.Is(err, ErrOwnerOnly):

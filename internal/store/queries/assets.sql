@@ -40,3 +40,6 @@ UPDATE assets SET upgrade = 'kept' WHERE upgrade = 'pending';
 
 -- name: UpgradeAsset :exec
 UPDATE assets SET mime = ?, size = ?, width = ?, height = ?, upgrade = 'upgraded', upgraded_from_width = ?, upgraded_from_height = ? WHERE id = ?;
+
+-- name: ListAssetsByOwner :many
+SELECT id, size FROM assets WHERE owner = ? ORDER BY id;

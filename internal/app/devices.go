@@ -60,7 +60,19 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.closers = append(a.closers, m.Close)
 	a.Fleet = m
 	a.Apps = apppolicy.New(a.Store.Q, now)
-	updates := appupdates.New(a.Store.Q, nil, now, installedPackages(m))
+	listed := installedPackages(m)
+	updates := appupdates.New(a.Store.Q, nil, now, func(ctx context.Context) (map[string][]deviceapi.Package, error) {
+		out, err := listed(ctx)
+		if p := a.presence.Load(); p != nil {
+			p.refreshAll(ctx)
+		}
+		return out, err
+	})
+	m.OnDelete(func(ctx context.Context, id string) {
+		if p := a.presence.Load(); p != nil {
+			p.forget(ctx, id)
+		}
+	})
 	appupdates.Register(a.API, updates)
 	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
 	a.closers = append(a.closers, windows.Close)
@@ -73,7 +85,11 @@ func (a *App) wireDevices(ctx context.Context) error {
 	extras.Register(a.API, services)
 	extras.Register(a.Node.API, services)
 	a.background(ctx, services.Run)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Extras: services, Permissions: perms}
+	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Extras: services, Permissions: perms, Uninstalled: func(ctx context.Context, device, pkg string) {
+		if p := a.presence.Load(); p != nil {
+			p.removed(ctx, device, pkg)
+		}
+	}}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = a.Surfaces.Inbox
 		o.AppForwarding = a.Surfaces.Inbox

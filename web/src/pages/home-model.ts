@@ -46,7 +46,7 @@ export function serverCount(self: Self | undefined): number {
   return 1 + (self?.servers ?? []).filter((s) => s.id !== self?.id).length
 }
 
-const slugRe = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/
+const slugRe = /^[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 const fnRe = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 export interface Ref {

@@ -70,7 +70,7 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 	tags := []string{"Runs"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-list", Method: http.MethodGet, Path: "/api/v1/runs", Summary: "Recent runs of skill functions, newest first; a token sees only runs it started", Tags: tags}, "skills.read"),
 		func(ctx context.Context, in *struct {
-			Skill string `query:"skill" maxLength:"40"`
+			Skill string `query:"skill" maxLength:"64"`
 			Task  string `query:"task" maxLength:"40"`
 			Limit int    `query:"limit" minimum:"0" maximum:"500"`
 		},
@@ -105,7 +105,7 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "runs-start", Method: http.MethodPost, Path: "/api/v1/skills/{slug}/functions/{fn}/run", Summary: "SkillRun a skill function", Tags: tags}, "skills.run"),
 		func(ctx context.Context, in *struct {
-			Slug string `path:"slug" maxLength:"40"`
+			Slug string `path:"slug" maxLength:"64"`
 			Fn   string `path:"fn" maxLength:"64"`
 			Body StartBody
 		},

@@ -44,6 +44,10 @@ const (
 	StatusStarted   = "running"
 	StatusSkipped   = "skipped"
 	StatusRepairing = "awaiting-repair"
+	// StatusPaused: the skill's app is installed on no device; the slot passes without a run.
+	StatusPaused = "paused"
+	// StatusAppMissing: the app is not installed on the task's device; the slot passes without a run.
+	StatusAppMissing = "app-missing"
 )
 
 var Events = []string{"server-started", "device-started", "apk-installed"}
@@ -78,7 +82,7 @@ type Input struct {
 	Enabled bool            `json:"enabled"`
 	Cron    string          `json:"cron,omitempty" maxLength:"120"`
 	Event   string          `json:"event,omitempty" maxLength:"40"`
-	Ref     string          `json:"ref,omitempty" maxLength:"120"`
+	Ref     string          `json:"ref,omitempty" maxLength:"130"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Prompt  string          `json:"prompt,omitempty" maxLength:"4000"`
 	Device  string          `json:"device,omitempty" maxLength:"64"`
@@ -449,6 +453,24 @@ func (s *Service) busy(id string) bool {
 
 func (s *Service) trigger(ctx context.Context, t Task) error {
 	caller, err := s.caller(ctx, t, "")
+	if ame, ok := errors.AsType[*skills.AppMissingError](err); ok {
+		status := StatusAppMissing
+		if ame.Paused || ame.Held {
+			status = StatusPaused
+		}
+		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: status, LastRunID: t.LastRunID})
+		return err
+	}
+	if err == nil && t.Kind == KindScript && s.access.Skills != nil {
+		if ame, ok := errors.AsType[*skills.AppMissingError](s.access.Skills.Ready(ctx, caller, t.Ref, t.Device)); ok {
+			status := StatusAppMissing
+			if ame.Paused || ame.Held {
+				status = StatusPaused
+			}
+			_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: status, LastRunID: t.LastRunID})
+			return ame
+		}
+	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: runs.StatusFailed})
 		s.mu.Lock()
@@ -631,4 +653,31 @@ func (s *Service) Repaired(ctx context.Context, taskID, runID, resumed, status s
 		resumed = runID
 	}
 	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: status, LastRunID: resumed})
+}
+
+// OfSkill lists the tasks that run a function of the skill slug.
+func (s *Service) OfSkill(ctx context.Context, slug string) ([]Task, error) {
+	rows, err := s.q.TasksBySkill(ctx, slug)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]Task, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fromRow(r))
+	}
+	return out, nil
+}
+
+// DeleteSkill deletes every task of the skill slug (Delete integration).
+func (s *Service) DeleteSkill(ctx context.Context, slug string) error {
+	list, err := s.OfSkill(ctx, slug)
+	if err != nil {
+		return err
+	}
+	for _, t := range list {
+		if err := s.Delete(ctx, t.ID); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	return nil
 }

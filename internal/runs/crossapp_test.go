@@ -76,7 +76,7 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	d.AddApp("pixel-1", "com.authenticator.example", "Authenticator")
 	g := gatedDevices{Devices: d, gate: make(chan struct{}), entered: make(chan struct{})}
 	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: g}, time.Now)
-	for slug, app := range map[string]string{"greenleaf": "com.greenleaf.example", "bank": "com.bank.example"} {
+	for slug, app := range map[string]string{"com-greenleaf-example": "com.greenleaf.example", "com-bank-example": "com.bank.example"} {
 		src := strings.NewReplacer("NAME", slug, "APP", app).Replace(viaAuthenticator)
 		if _, err := sk.Save(t.Context(), slug, scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {
 			t.Fatal(err)
@@ -91,9 +91,9 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	ctx := t.Context()
 	owner := skills.Caller{Kind: "owner"}
 
-	first, _ := svc.Submit(ctx, runs.Request{Ref: "greenleaf#code", Caller: owner, Device: "pixel-1", Display: 0})
+	first, _ := svc.Submit(ctx, runs.Request{Ref: "com-greenleaf-example#code", Caller: owner, Device: "pixel-1", Display: 0})
 	<-g.entered
-	second, _ := svc.Submit(ctx, runs.Request{Ref: "bank#code", Caller: owner, Device: "pixel-1", Display: 2})
+	second, _ := svc.Submit(ctx, runs.Request{Ref: "com-bank-example#code", Caller: owner, Device: "pixel-1", Display: 2})
 	time.Sleep(100 * time.Millisecond)
 	if r, _ := svc.Get(ctx, second.ID); r.Status != runs.StatusQueued {
 		t.Fatalf("the second run did not wait for the authenticator: %s", r.Status)

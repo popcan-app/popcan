@@ -135,6 +135,11 @@ func callerKey(kind, id string) string { return kind + ":" + id }
 // Hold takes the run's lease before its worker starts: the skill's apps and the device
 // resources its code uses (skills.Lease) on the run's display.
 func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
+	if r.skills != nil && !req.Draft {
+		if err := r.skills.Ready(ctx, req.Caller, req.Ref, req.Device); err != nil {
+			return nil, "", nil, err
+		}
+	}
 	kind := work.KindRun
 	if req.TaskID != "" {
 		kind = work.KindTask
