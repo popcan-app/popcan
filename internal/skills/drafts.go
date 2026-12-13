@@ -210,9 +210,12 @@ func (s *Service) TestFiles(ctx context.Context, slug string, files scripthost.F
 	for _, n := range names {
 		mods := testModules(files)
 		mods["artifacts"] = arts
+		data, done := testData()
+		mods["db"] = data
 		maps.Copy(mods, testCommModules(files))
 		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files)}
 		res, err := s.host.Test(ctx, files, n, env)
+		done()
 		for i := range res {
 			res[i].Name = n + " › " + res[i].Name
 		}

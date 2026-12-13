@@ -12,4 +12,4 @@ The Overview widgets and the owner's layout.
 - Server: `SetServer` plugs a `ServerReader` (`host.Sampler`); `Server` caps CPU samples at `MaxCPUSamples` (12) and answers `available: false` without a reader.
 - API: `home-widgets` needs `widgets.read`; `home-layout-put` and `home-layout-reset` need `widgets.write`; `home-server` needs `servers.read`.
 
-- Paused: `paused` lists the actions of a widget whose skill is paused because its app is installed on no device (DECISIONS 125); the panel shows them off.
+- Paused: `paused` lists the actions of a widget whose skill is paused because its app is installed on no device (DECISIONS 126); the panel shows them off.

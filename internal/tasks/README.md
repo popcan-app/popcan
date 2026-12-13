@@ -41,4 +41,4 @@ Agents schedule through their tools (`internal/toolbox`, DECISIONS 101): `AgentC
 
 `RunTask` gets `owner`: true only for a task the owner made that ran on its own trigger or by the owner's hand. An external agent (DECISIONS 92) refuses the others, except a prompt an agent saved in a chat on that external agent (DECISIONS 104).
 
-Skills follow their app (DECISIONS 125): before a script task runs, `Skills.Ready` checks that its skill is not paused or held and that the device has the apps the function needs. If not, the slot is skipped with the last status `paused` or `app-missing`, nothing is retried or repaired, and the task runs again at its next time. `OfSkill` and `DeleteSkill` back Delete integration.
+Skills follow their app (DECISIONS 126): before a script task runs, `Skills.Ready` checks that its skill is not paused or held and that the device has the apps the function needs. If not, the slot is skipped with the last status `paused` or `app-missing`, nothing is retried or repaired, and the task runs again at its next time. `OfSkill` and `DeleteSkill` back Delete integration.

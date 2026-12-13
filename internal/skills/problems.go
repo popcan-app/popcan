@@ -89,6 +89,7 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 	ps := s.problems(ctx, files, err)
 	if err == nil && !slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError }) {
 		ps = append(ps, s.lint(ctx, files, meta, fns)...)
+		ps = append(ps, styleProblems(files)...)
 		if s.types.Available() {
 			found, terr := s.types.Check(ctx, files)
 			if terr != nil {
