@@ -21,6 +21,7 @@ type Alert struct {
 	UID     int    `json:"uid"`
 	Host    string `json:"host"`
 	Code    uint8  `json:"code"`
+	Closed  bool   `json:"closed,omitempty"`
 }
 
 type DNSQuery struct {

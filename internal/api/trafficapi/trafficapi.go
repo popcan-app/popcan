@@ -181,7 +181,7 @@ func Register(s *api.Server, n *network.Service) {
 			Host    string `query:"host" maxLength:"253" required:"true"`
 		},
 		) (*struct{}, error) {
-			n.Pins.Forget(in.ID, in.Package, in.Host)
+			n.ForgetPin(in.ID, in.Package, in.Host)
 			return &struct{}{}, nil
 		})
 	api.Register(s, op("traffic-ca", http.MethodGet, "/ca", "The device's interception CA certificate", "traffic.read"),

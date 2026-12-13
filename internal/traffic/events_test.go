@@ -31,6 +31,13 @@ func TestEventRoundTrip(t *testing.T) {
 	if e, err := DecodeEvent(line[:len(line)-1]); err != nil || e.Alert == nil || e.Alert.Code != 48 {
 		t.Fatal(e, err)
 	}
+	line, err = EncodeEvent(Event{Alert: &Alert{Package: "com.aurora.store", UID: 10201, Host: "auroraoss.com", Closed: true}})
+	if err != nil || !bytes.Contains(line, []byte(`"closed":true`)) {
+		t.Fatal(string(line), err)
+	}
+	if e, err := DecodeEvent(line[:len(line)-1]); err != nil || e.Alert == nil || !e.Alert.Closed || e.Alert.Code != 0 {
+		t.Fatal(e, err)
+	}
 	at := time.Unix(1_700_000_000, 0).UTC()
 	for _, ev := range []Event{
 		{DNS: &DNSQuery{Package: "com.example.shop", UID: 10123, Name: "ads.example", Type: 1, Exit: "block", Blocked: "ads", Ms: 3, Time: at}},
