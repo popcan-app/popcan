@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -385,8 +386,9 @@ func (d *decoder) block(raw json.RawMessage, path string, depth int) ([]Block, e
 }
 
 func jsonHint(err error) string {
-	if ute, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		return "field " + ute.Field + " has the wrong type"
+	if _, want, got, ok := scripthost.TypeMismatch(err); ok {
+		ute, _ := errors.AsType[*json.UnmarshalTypeError](err)
+		return "field " + textcap.Line(ute.Field, 64) + " must be " + want + "; got " + got
 	}
 	msg := err.Error()
 	if f, ok := bytes.CutPrefix([]byte(msg), []byte("json: unknown field ")); ok {

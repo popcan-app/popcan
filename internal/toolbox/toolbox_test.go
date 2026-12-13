@@ -174,6 +174,9 @@ func TestDeviceTools(t *testing.T) {
 	if _, err := e.box.Call(ctx, reader, "terminal_run", json.RawMessage(`{"device":"pixel-1","command":"getprop","args":{"key":"ro.build.version.sdk"}}`)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.box.Call(ctx, reader, "terminal_run", json.RawMessage(`{"device":"pixel-1","command":"getprop","args":{"n":5}}`)); !errors.Is(err, toolbox.ErrArgs) || !strings.HasSuffix(err.Error(), "$.args.n must be a string; got a number") {
+		t.Fatal(err)
+	}
 	if res, err := e.box.Call(ctx, reader, "web_page", json.RawMessage(`{"device":"pixel-1"}`)); err != nil || res.Text == "" {
 		t.Fatal(err)
 	}

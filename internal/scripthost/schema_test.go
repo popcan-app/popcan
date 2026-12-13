@@ -68,7 +68,7 @@ func TestValidateArgsNamesProperty(t *testing.T) {
 
 func TestValidateTypeErrorSaysExpectedAndGot(t *testing.T) {
 	offer := `{"type":"object","description":"An offer","properties":{"key":{"type":"string"},"title":{"type":"string"},"note":{"type":"string"}},"required":["key","title"]}`
-	schema := []byte(`{"type":"object","properties":{"offers":{"type":"array","items":` + offer + `},"tags":{"type":"array","items":{"type":"string"}},"n":{"type":["integer","null"]},"o":{"type":"object","properties":{"a":{"type":"string"}}}}}`)
+	schema := []byte(`{"type":"object","properties":{"offers":{"type":"array","items":` + offer + `},"tags":{"type":"array","items":{"type":"string"}},"n":{"type":["integer","null"]},"o":{"type":"object","properties":{"a":{"type":"string"}}},"img":{"type":"object","description":"URL of the image","properties":{"src":{"type":"string"}}}}}`)
 	for _, c := range []struct{ value, want string }{
 		{`{"offers":[null]}`, "$.offers[0] must be an object (an offer: {key, title, ...}); got null"},
 		{`{"offers":{}}`, "$.offers must be an array of objects; got an object"},
@@ -76,6 +76,7 @@ func TestValidateTypeErrorSaysExpectedAndGot(t *testing.T) {
 		{`{"tags":[1]}`, "$.tags[0] must be a string; got an integer"},
 		{`{"n":"1"}`, "$.n must be an integer or null; got a string"},
 		{`{"o":[]}`, "$.o must be an object {a}; got an array"},
+		{`{"img":1}`, "$.img must be an object (URL of the image: {src}); got an integer"},
 	} {
 		err := scripthost.ValidateArgs(schema, []byte(c.value), 0)
 		if err == nil || !strings.HasSuffix(err.Error(), c.want) {

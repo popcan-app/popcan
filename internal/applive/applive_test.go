@@ -132,6 +132,24 @@ func TestQueryMasksAndRefusesCredentials(t *testing.T) {
 	}
 }
 
+func TestQueryTextArgsMatchNumbersOnlyAgainstNumericColumns(t *testing.T) {
+	s, _ := setup(t, false)
+	for _, tc := range []struct {
+		sql  string
+		args []any
+		rows int
+	}{
+		{"select title from promos where until > ?", []any{"1765400000000"}, 2},
+		{"select title from promos where until / 1000 > ?", []any{"1765400000"}, 0},
+		{"select title from promos where until / 1000 > 1765400000", nil, 2},
+	} {
+		r, err := s.Query(t.Context(), "d1", pkg, "main.db", tc.sql, tc.args, 0, true)
+		if err != nil || len(r.Rows) != tc.rows {
+			t.Errorf("%s: %d rows, %v; want %d", tc.sql, len(r.Rows), err, tc.rows)
+		}
+	}
+}
+
 func TestQueryDeviceAnswers(t *testing.T) {
 	s, srv := setup(t, false)
 	ctx := t.Context()

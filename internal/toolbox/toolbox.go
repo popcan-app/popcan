@@ -276,6 +276,9 @@ func Message(err error) string {
 func decode[T any](args json.RawMessage) (T, error) {
 	var v T
 	if err := json.Unmarshal(args, &v); err != nil {
+		if path, want, got, ok := scripthost.TypeMismatch(err); ok {
+			return v, fmt.Errorf("%w: %s must be %s; got %s", ErrArgs, path, want, got)
+		}
 		return v, ErrArgs
 	}
 	return v, nil

@@ -306,6 +306,9 @@ func TestHTTPFetchReadable(t *testing.T) {
 	if err != nil || !strings.Contains(res.Text, "<script>x()</script>") || !strings.Contains(res.Text, `"format":"raw"`) {
 		t.Fatal(err, res.Text)
 	}
+	if _, err := box.Call(t.Context(), owner, "http_fetch", json.RawMessage(`{"url":"`+srv.URL+`/json","headers":{"X-Count":1}}`)); !errors.Is(err, toolbox.ErrArgs) || !strings.HasSuffix(err.Error(), "$.headers.X-Count must be a string; got a number") {
+		t.Fatal(err)
+	}
 	res, err = box.Call(t.Context(), owner, "http_fetch", json.RawMessage(`{"url":"`+srv.URL+`/json"}`))
 	if err != nil || !strings.HasSuffix(res.Text, "\n\n{\"a\":1}") {
 		t.Fatal(err, res.Text)

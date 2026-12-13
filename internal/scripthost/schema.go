@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -289,9 +290,57 @@ func (s *Schema) shape() string {
 	shape := "{" + strings.Join(keys, ", ") + "}"
 	if d := strings.TrimSpace(s.Description); d != "" && utf8.RuneCountInString(d) <= 40 {
 		r, n := utf8.DecodeRuneInString(d)
-		return "(" + string(unicode.ToLower(r)) + d[n:] + ": " + shape + ")"
+		if next, _ := utf8.DecodeRuneInString(d[n:]); !unicode.IsUpper(next) {
+			d = string(unicode.ToLower(r)) + d[n:]
+		}
+		return "(" + d + ": " + shape + ")"
 	}
 	return shape
+}
+
+// TypeMismatch describes a decoding type error in the validator's words: the value's path, what it must be and what came.
+func TypeMismatch(err error) (path, expected, got string, ok bool) {
+	ute, ok := errors.AsType[*json.UnmarshalTypeError](err)
+	if !ok || ute.Type == nil {
+		return "", "", "", false
+	}
+	path = "$"
+	for seg := range strings.SplitSeq(ute.Field, ".") {
+		switch {
+		case seg == "":
+		case strings.Trim(seg, "0123456789") == "":
+			path += "[" + seg + "]"
+		default:
+			path += "." + seg
+		}
+	}
+	if len(path) > 96 {
+		path = strings.ToValidUTF8(path[:96], "") + "…"
+	}
+	kind, _, _ := strings.Cut(ute.Value, " ")
+	if kind == "bool" {
+		kind = "boolean"
+	}
+	return path, article(goKind(ute.Type.Kind())), article(kind), true
+}
+
+func goKind(k reflect.Kind) string {
+	switch k {
+	case reflect.String:
+		return "string"
+	case reflect.Bool:
+		return "boolean"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return "integer"
+	case reflect.Float32, reflect.Float64:
+		return "number"
+	case reflect.Slice, reflect.Array:
+		return "array"
+	case reflect.Map, reflect.Struct:
+		return "object"
+	}
+	return "unknown"
 }
 
 func notAllowed(k string, props map[string]*Schema) string {

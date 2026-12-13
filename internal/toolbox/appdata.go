@@ -43,7 +43,7 @@ func appDataTools(d Deps) []Tool {
 			Schema: obj(appProps(map[string]prop{
 				"db":    str("Database path from the summary, or a file name in databases/", 1024),
 				"sql":   str("One read statement", 16<<10),
-				"args":  array("Values for ? placeholders, in order, as text: SQLite compares them with numeric columns as numbers", str("", 4096), 32),
+				"args":  array("Values for ? placeholders, in order, as text: SQLite converts one to a number only when it is compared with a numeric column; write numbers compared with expressions, and NULL, directly in sql", str("", 4096), 32),
 				"limit": integer("Most rows (default 50)", 1, applive.MaxLimit),
 			}), "device", "app"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {

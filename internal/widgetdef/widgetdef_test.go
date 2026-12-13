@@ -264,8 +264,12 @@ func TestErrorPaths(t *testing.T) {
 			t.Errorf("%s: want %s %s, got %v", c.js, c.path, c.code, err)
 		}
 	}
+	_, err := widgetdef.Parse([]byte(`{"version":1,"id":"w","title":"T","blocks":[{"type":"stat","value":5}]}`))
+	if err == nil || !strings.Contains(err.Error(), "field value must be a string; got a number") {
+		t.Fatal(err)
+	}
 	w, _ := widgetdef.Parse([]byte(cases[4].js))
-	_, err := widgetdef.Render(w)
+	_, err = widgetdef.Render(w)
 	var e *widgetdef.Error
 	if !errors.As(err, &e) || e.Path != "blocks.0" || e.Code != "code" || strings.Contains(err.Error(), "123") {
 		t.Fatal(err)
