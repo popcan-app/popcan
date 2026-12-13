@@ -83,18 +83,22 @@ func isJWT(s string) bool {
 	return true
 }
 
-// MaskForm replaces the values of credential fields of a form body; a body that is not a form comes back empty.
+// MaskForm replaces the values of credential fields of a form body, re-encoding it only then; a body that is not a form comes back empty.
 func MaskForm(body string) string {
 	q, err := url.ParseQuery(body)
 	if err != nil {
 		return ""
 	}
+	masked := false
 	for k, vs := range q {
 		for i, v := range vs {
 			if SecretKey(k) || SecretValue(v) {
-				vs[i] = Redacted
+				vs[i], masked = Redacted, true
 			}
 		}
+	}
+	if !masked {
+		return body
 	}
 	return q.Encode()
 }

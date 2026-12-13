@@ -77,6 +77,9 @@ func TestMasking(t *testing.T) {
 	if got := MaskForm("user=ann&password=hunter2&sale=true"); strings.Contains(got, "hunter2") || !strings.Contains(got, "sale=true") || !strings.Contains(got, "user=ann") {
 		t.Fatalf("form body: %s", got)
 	}
+	if got := MaskForm("z=1&sale=true&q=a+b"); got != "z=1&sale=true&q=a+b" {
+		t.Fatalf("a form without secrets is re-encoded: %s", got)
+	}
 	if got := MaskForm("%zz"); got != "" {
 		t.Fatalf("not a form: %q", got)
 	}

@@ -14,6 +14,7 @@ import (
 var (
 	ErrStepBlocked = errors.New("agent: the owner blocks risky steps")
 	ErrStepDenied  = errors.New("agent: the owner did not allow this step")
+	ErrStepTooLong = errors.New("agent: this step's arguments are too long for the owner to review; split it into smaller steps")
 )
 
 const (
@@ -23,6 +24,7 @@ const (
 	AskBlock        = "block"
 	ApprovalTTL     = 10 * time.Minute
 	ApprovalAsker   = "agent"
+	maxApprovalArgs = 8000
 	approvalRefBase = "apr_"
 )
 
@@ -56,7 +58,7 @@ func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
 	case "terminal_run":
 		return can("devices.control")
 	case "assets_save":
-		return can("net.fetch") && argSet(args, "url")
+		return can("net.fetch") && (argSet(args, "url") || argSet(args, "urls"))
 	case "tasks_schedule":
 		return argSet(args, "prompt")
 	}
@@ -69,7 +71,7 @@ func argSet(args json.RawMessage, name string) bool {
 		return true
 	}
 	v, ok := m[name]
-	return ok && string(v) != "null" && string(v) != `""`
+	return ok && string(v) != "null" && string(v) != `""` && string(v) != "[]"
 }
 
 func (s *Service) Resolved(ref string, allowed bool) {
@@ -97,6 +99,9 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	if s.d.Approvals == nil {
 		return ErrStepBlocked
+	}
+	if len(args) > maxApprovalArgs {
+		return ErrStepTooLong
 	}
 	ref := ids.New(approvalRefBase)
 	ch := make(chan bool, 1)

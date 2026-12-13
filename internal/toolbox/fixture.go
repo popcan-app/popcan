@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -61,7 +63,7 @@ func (t *fixtureTrim) value(v any, depth int) any {
 type trafficRecord struct {
 	Method  string          `json:"method"`
 	URL     string          `json:"url"`
-	ReqBody string          `json:"reqBody,omitempty"`
+	ReqBody *string         `json:"reqBody,omitempty"`
 	Status  int             `json:"status"`
 	Body    json.RawMessage `json:"body"`
 }
@@ -73,23 +75,39 @@ func withTrafficRecord(current string, add []trafficRecord) (string, error) {
 			return "", fmt.Errorf("%w: %s is not a list of { method, url, reqBody?, status, body }; fix it with skills_save first", ErrArgs, trafficFixture)
 		}
 	}
+	old := len(recs)
+	touched := map[int]bool{}
 	for _, rec := range add {
-		replaced := false
-		for i, r := range recs {
-			if r.Method == rec.Method && r.URL == rec.URL && r.ReqBody == rec.ReqBody {
-				recs[i], replaced = rec, true
+		at := slices.IndexFunc(recs, func(r trafficRecord) bool { return r.same(rec) && sameBody(r.ReqBody, rec.ReqBody) })
+		if at < 0 && rec.ReqBody != nil {
+			at = slices.IndexFunc(recs[:old], func(r trafficRecord) bool { return r.same(rec) && r.ReqBody == nil })
+			if at >= 0 && touched[at] {
+				at = -1
 			}
 		}
-		if !replaced {
-			recs = append(recs, rec)
+		if at < 0 {
+			recs, at = append(recs, rec), len(recs)
 		}
+		recs[at], touched[at] = rec, true
 	}
 	b, err := json.MarshalIndent(recs, "", "  ")
 	return string(b) + "\n", err
 }
 
+func (r trafficRecord) same(o trafficRecord) bool { return r.Method == o.Method && r.URL == o.URL }
+
+func sameBody(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+
 // fixtureReqBody is a request body as traffic.* filters see it, with credentials redacted; empty when it is neither JSON nor a form, or too long.
-func fixtureReqBody(f traffic.Flow) string {
+func fixtureReqBody(f traffic.Flow) *string {
+	if f.ReqSize == 0 && len(f.ReqBody) == 0 && (f.Method == http.MethodGet || f.Method == http.MethodHead) {
+		return nil
+	}
+	b := reqBodyText(f)
+	return &b
+}
+
+func reqBodyText(f traffic.Flow) string {
 	p := sketch.Decoded(f, false)
 	if p.Err != nil || len(p.Body) == 0 || len(p.Body) > maxFixtureString {
 		return ""

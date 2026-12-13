@@ -63,12 +63,17 @@ func callerWalletOwner(c Caller) string {
 func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 	owner, by := "skill:"+slug, wallet.WalletActor{Kind: "skill", Name: slug}
 	unavailable := func() error { return toolErr(agenttools.ErrUnavailable) }
-	adopt := func(ctx context.Context, key string, kind wallet.Kind) error {
+	adopt := func(ctx context.Context, key string, kind wallet.Kind) (undo func(), err error) {
+		undo = func() {}
 		if strings.HasPrefix(key, "wal_") || kind == wallet.KindOffer {
-			return nil
+			return undo, nil
 		}
-		_, err := svc.Adopt(ctx, callerWalletOwner(runFrom(ctx).caller), owner, key, kind)
-		return err
+		from := callerWalletOwner(runFrom(ctx).caller)
+		moved, err := svc.Adopt(ctx, from, owner, key, kind)
+		if err != nil || !moved {
+			return undo, err
+		}
+		return func() { _, _ = svc.Adopt(context.WithoutCancel(ctx), owner, from, key, kind) }, nil
 	}
 	return scripthost.Module{
 		"list": {Need: "wallet.read", Call: func(ctx context.Context, a []any) (any, error) {
@@ -102,11 +107,13 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			if svc == nil {
 				return nil, unavailable()
 			}
-			if err := adopt(ctx, in.Key, in.Kind); err != nil {
+			undo, err := adopt(ctx, in.Key, in.Kind)
+			if err != nil {
 				return nil, walletErr(err)
 			}
 			u, err := svc.Upsert(ctx, owner, in, by)
 			if err != nil {
+				undo()
 				return nil, walletErr(err)
 			}
 			u.Item = u.Item.SeenBy(owner)
@@ -120,10 +127,14 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			if svc == nil {
 				return nil, unavailable()
 			}
-			if err := adopt(ctx, card, wallet.KindCard); err != nil {
+			undo, err := adopt(ctx, card, wallet.KindCard)
+			if err != nil {
 				return nil, walletErr(err)
 			}
 			res, err := svc.SetOffers(ctx, owner, card, offers, by)
+			if err != nil {
+				undo()
+			}
 			return res, walletErr(err)
 		}},
 		"remove": {Need: "wallet", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) {

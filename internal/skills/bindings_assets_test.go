@@ -130,7 +130,11 @@ func TestAssetsSaveTakesAnImageURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	doer := &imageDoer{body: codePNG(t, barcode.Code128, "PROMO-1")}
-	save := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher(doer))["save"]
+	denied := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher([]string{"widgets"}, doer))["save"]
+	if _, err := denied.Call(t.Context(), []any{"https://shop.example/a.png"}); !errors.Is(err, scripthost.ErrCapability) || !strings.Contains(err.Error(), "needs net") || doer.calls != 0 {
+		t.Fatalf("a URL without net: %v, %d fetches", err, doer.calls)
+	}
+	save := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher([]string{"widgets", "net"}, doer))["save"]
 	ref, err := save.Call(t.Context(), []any{"https://shop.example/a.png"})
 	if err != nil {
 		t.Fatal(err)

@@ -105,7 +105,7 @@ const Declarations = `declare module "popcan" {
   }
   /** Needs "widgets": saved images are shown by widgets and Wallet items. A URL is fetched by the server (at most 100 per run, apart from http.fetch's 50) and needs its host in meta.hosts. */
   export const assets: {
-    save(img: Image | string /* base64 or https URL from meta.hosts */): string
+    save(img: Image | string /* base64, or an https URL from meta.hosts with the need net */): string
   }
   export const kv: {
     get(key: string): unknown
@@ -294,7 +294,7 @@ const Declarations = `declare module "popcan" {
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
   export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; replay: boolean; ms: number }
-  /** body is a substring of the decoded request body. */
+  /** body is a substring of the decoded request body, at most 1000 bytes; "" matches only a request without a body. */
   export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[]; body?: string }
   /**
    * The decoded HTTP traffic of the apps this run holds (need "traffic"). Every app's traffic is captured unless the
@@ -303,7 +303,7 @@ const Declarations = `declare module "popcan" {
    * const { flow } = traffic.capture(() => devices.tap(...), { host: "api.shop.example", path: "/v1/coupons" })
    * and traffic.json(flow, Coupons). For more pages, take m = traffic.mark(), scroll, then traffic.wait(filter, { since: m })
    * or collect them with traffic.since(m, filter). A path with {id} matches by template. Flow ids follow completion order;
-   * for parallel requests to one endpoint wait for each with a body filter, e.g. { path: "/v2/offers", body: "sale=true" }. json throws
+   * for parallel requests to one endpoint wait for each with a body filter, e.g. { path: "/v2/offers", body: "sale=true" } and { path: "/v2/offers", body: "" }. json throws
    * when the flow was not decrypted (the app pins its certificate for that host): read that part from the screen.
    * For many items (receipts, orders), trigger the list once in the app, then replay the app's own detail request per id
    * instead of opening each item: traffic.replay({ host: "api.shop.example", path: "/v1/orders" }, { path: "/v1/orders/" + id }).

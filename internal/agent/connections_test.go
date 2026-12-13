@@ -13,11 +13,14 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 func TestConnectionsDefaultAndPick(t *testing.T) {
@@ -538,5 +541,38 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 	}
 	if strings.Contains(r, "Overview") || len(r) > 3900 {
 		t.Errorf("the rules name a page or grew to %d bytes", len(r))
+	}
+}
+
+func TestURLBatchAsksTheOwner(t *testing.T) {
+	e := bareWith(t, false, func(d *agent.Deps) {
+		a, err := assets.New(t.TempDir(), d.Q, d.Now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Box, err = toolbox.Default(toolbox.Deps{Devices: fake.New(), Assets: a}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	conn, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.conn = conn
+	e.set.Scopes = []string{"widgets.write", "net.fetch"}
+	e.asks.err = errors.New("no")
+	e.model.turns = []agent.Response{toolUse("tu_1", "assets_save", `{"urls":["https://a.example/1.png","https://b.example/2.png?q=secret"]}`)}
+	_, v := run(t, e, "save")
+	if len(e.asks.asked) != 1 || e.asks.asked[0].GrantKey != "agent:assets_save" || !strings.Contains(e.asks.asked[0].Details, "a.example/1.png") || !strings.Contains(e.asks.asked[0].Details, "q=secret") {
+		t.Fatalf("%+v %s", e.asks.asked, viewText(v))
+	}
+	if !strings.Contains(viewText(v), agent.ErrStepDenied.Error()) {
+		t.Fatal(viewText(v))
+	}
+	long := `"https://a.example/` + strings.Repeat("x", 2000) + `"`
+	e.asks.asked = nil
+	e.model.turns = []agent.Response{toolUse("tu_2", "assets_save", `{"urls":[`+strings.Repeat(long+",", 4)+long+`]}`)}
+	if _, v = run(t, e, "save"); len(e.asks.asked) != 0 || !strings.Contains(viewText(v), "too long for the owner") {
+		t.Fatalf("%v %s", e.asks.asked, viewText(v))
 	}
 }

@@ -198,3 +198,27 @@ func TestTrafficReplayFixtures(t *testing.T) {
 		t.Fatalf("missing fixture: %v", err)
 	}
 }
+
+func TestFlowFilterBody(t *testing.T) {
+	sale := traffic.Flow{Method: "POST", URL: "https://iki.lt/v2/offers", Host: "iki.lt", ReqBody: []byte("sale=true&page=1"), ReqSize: 16}
+	all := traffic.Flow{Method: "POST", URL: "https://iki.lt/v2/offers", Host: "iki.lt"}
+	for _, tc := range []struct {
+		filter      map[string]any
+		sale, whole bool
+	}{
+		{map[string]any{"path": "/v2/offers"}, true, true},
+		{map[string]any{"path": "/v2/offers", "body": "sale=true"}, true, false},
+		{map[string]any{"path": "/v2/offers", "body": ""}, false, true},
+	} {
+		q, err := filterArg([]any{tc.filter}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q.match(sale) != tc.sale || q.match(all) != tc.whole {
+			t.Errorf("%v: sale %v, all %v", tc.filter, q.match(sale), q.match(all))
+		}
+	}
+	if _, err := filterArg([]any{map[string]any{"body": strings.Repeat("x", maxBodyFilter+1)}}, 0); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "at most 1000") {
+		t.Fatal(err)
+	}
+}

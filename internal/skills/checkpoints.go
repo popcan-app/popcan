@@ -190,6 +190,11 @@ func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since 
 	if o.UI != nil && o.UI.empty() || o.Page != nil && o.Page.Text == "" || len(o.Shape) > 0 && o.Flow == nil {
 		return checkResult{}, nil, 0, errArgs
 	}
+	if o.Flow != nil {
+		if err := o.Flow.check(); err != nil {
+			return checkResult{}, nil, 0, err
+		}
+	}
 	if err := k.needs(o); err != nil {
 		return checkResult{}, nil, 0, err
 	}

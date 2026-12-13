@@ -54,15 +54,33 @@ func viewFlow(f traffic.Flow) FlowView {
 }
 
 type flowFilter struct {
-	Host    string `json:"host"`
-	Path    string `json:"path"`
-	Method  string `json:"method"`
-	Package string `json:"package"`
-	Status  any    `json:"status"`
-	Body    string `json:"body"`
+	Host    string  `json:"host"`
+	Path    string  `json:"path"`
+	Method  string  `json:"method"`
+	Package string  `json:"package"`
+	Status  any     `json:"status"`
+	Body    *string `json:"body"`
 }
 
 const maxBodyFilter = 1000
+
+func filterArg(a []any, i int) (flowFilter, error) {
+	var q flowFilter
+	if i >= len(a) || a[i] == nil {
+		return q, nil
+	}
+	if err := into(a, i, &q); err != nil {
+		return q, err
+	}
+	return q, q.check()
+}
+
+func (q flowFilter) check() error {
+	if q.Body != nil && len(*q.Body) > maxBodyFilter {
+		return fmt.Errorf("%w: a flow filter's body is at most %d bytes; filter on a shorter part of it", scripthost.ErrScript, maxBodyFilter)
+	}
+	return nil
+}
 
 func (q flowFilter) match(f traffic.Flow) bool {
 	v := viewFlow(f)
@@ -78,8 +96,14 @@ func (q flowFilter) match(f traffic.Flow) bool {
 			return false
 		}
 	}
-	if q.Body != "" && (len(q.Body) > maxBodyFilter || !bytes.Contains(sketch.Decoded(f, false).Body, []byte(q.Body))) {
-		return false
+	if q.Body != nil {
+		if *q.Body == "" {
+			if f.ReqSize > 0 || len(f.ReqBody) > 0 {
+				return false
+			}
+		} else if len(*q.Body) > maxBodyFilter || !bytes.Contains(sketch.Decoded(f, false).Body, []byte(*q.Body)) {
+			return false
+		}
 	}
 	switch s := q.Status.(type) {
 	case float64:
@@ -170,11 +194,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 	return scripthost.Module{
 		"mark": fn(func(context.Context, []any) (any, error) { return src.mark(), nil }),
 		"since": fn(func(ctx context.Context, a []any) (any, error) {
-			var q flowFilter
-			if len(a) > 1 && a[1] != nil {
-				if err := into(a, 1, &q); err != nil {
-					return nil, err
-				}
+			q, err := filterArg(a, 1)
+			if err != nil {
+				return nil, err
 			}
 			fs, err := flowsAfter(ctx, uint64(max(0, optNum(a, 0))), q, maxSinceFlows)
 			out := make([]FlowView, 0, len(fs))
@@ -184,11 +206,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 			return out, err
 		}),
 		"wait": fn(func(ctx context.Context, a []any) (any, error) {
-			var q flowFilter
-			if len(a) > 0 && a[0] != nil {
-				if err := into(a, 0, &q); err != nil {
-					return nil, err
-				}
+			q, err := filterArg(a, 0)
+			if err != nil {
+				return nil, err
 			}
 			var o struct {
 				Since     float64 `json:"since"`
@@ -249,8 +269,8 @@ func trafficModule(src trafficSource) scripthost.Module {
 			}
 			var f traffic.Flow
 			if q, ok := argAt(a, 0).(map[string]any); ok && q["id"] == nil {
-				var filter flowFilter
-				if err := into(a, 0, &filter); err != nil {
+				filter, err := filterArg(a, 0)
+				if err != nil {
 					return nil, err
 				}
 				for _, x := range src.ring.OfWork(wk, 0, traffic.RingSize) {

@@ -23,6 +23,9 @@ func TestRiskyDependsOnArguments(t *testing.T) {
 	}{
 		{save, caller("widgets.write", "net.fetch"), `{"url":"https://example.com/a.png"}`, true},
 		{save, caller("widgets.write"), `{"url":"https://example.com/a.png"}`, false},
+		{save, caller("widgets.write", "net.fetch"), `{"urls":["https://example.com/a.png","https://example.com/b.png"]}`, true},
+		{save, caller("widgets.write"), `{"urls":["https://example.com/a.png"]}`, false},
+		{save, caller("widgets.write", "net.fetch"), `{"data":"iVBORw0KGgo=","urls":[]}`, false},
 		{save, caller("widgets.write", "net.fetch"), `{"device":"pixel-1"}`, false},
 		{save, caller("widgets.write", "net.fetch"), `{"data":"iVBORw0KGgo=","url":""}`, false},
 		{schedule, caller("tasks.write"), `{"name":"IKI","cron":"0 8 * * *","prompt":"Refresh the IKI card"}`, true},

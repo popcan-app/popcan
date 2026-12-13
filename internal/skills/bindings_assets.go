@@ -71,9 +71,12 @@ func imageURL(args []any, i int) (string, bool) {
 	return u, ok && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://"))
 }
 
-func imageFetcher(c httpDoer) func(ctx context.Context, url string) ([]byte, error) {
+func imageFetcher(granted []string, c httpDoer) func(ctx context.Context, url string) ([]byte, error) {
 	var count atomic.Int32
 	return func(ctx context.Context, url string) ([]byte, error) {
+		if !scripthost.Granted(granted, "net") {
+			return nil, fmt.Errorf("%w: assets.save from a URL needs net", scripthost.ErrCapability)
+		}
 		if count.Add(1) > MaxImageURLsPerRun {
 			return nil, fmt.Errorf("%w: images fetched by URL per run (at most %d)", scripthost.ErrTooLarge, MaxImageURLsPerRun)
 		}

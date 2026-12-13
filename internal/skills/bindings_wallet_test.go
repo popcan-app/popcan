@@ -145,6 +145,18 @@ func TestSkillTakesOverTheCardItsCallerFilledByHand(t *testing.T) {
 	}
 	run := withRun(ctx, Caller{Kind: "agent", ID: "builtin"}, nil)
 	m := walletModule(svc, "lt-iki-app")
+	if _, err := m["upsert"].Call(run, []any{map[string]any{"key": "iki:card:1", "kind": "card", "title": "IKI", "codeFormat": "nope"}}); err == nil {
+		t.Fatal("an invalid upsert passed")
+	}
+	if _, err := m["offers"].Call(run, []any{"iki:card:1", []any{map[string]any{"key": "o1", "title": "A2", "kind": "card"}}}); err == nil {
+		t.Fatal("invalid offers passed")
+	}
+	if r, err := svc.Resolve(ctx, agent, "iki:card:1"); err != nil || r.ID != mine.Item.ID {
+		t.Fatalf("a failed write kept the card under the skill: %+v %v", r, err)
+	}
+	if o, err := svc.Resolve(ctx, agent, "o1"); err != nil || o.Title != "A" {
+		t.Fatalf("a failed write kept the offer under the skill: %+v %v", o, err)
+	}
 	out, err := m["upsert"].Call(run, []any{map[string]any{"key": "iki:card:1", "kind": "card", "title": "IKI", "number": "1", "codeFormat": "code128"}})
 	if err != nil {
 		t.Fatal(err)
