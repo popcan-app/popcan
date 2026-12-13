@@ -30,7 +30,7 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
 	}
-	return huma.Error500InternalServerError("trace storage failed")
+	return api.Fail(err, "trace storage failed")
 }
 
 func Register(s *api.Server, st *Store) {

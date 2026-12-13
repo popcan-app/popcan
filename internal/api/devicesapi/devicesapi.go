@@ -171,7 +171,7 @@ func Err(err error) error {
 		errors.Is(err, deviceapi.ErrVersion), errors.Is(err, sidecar.ErrUnauthorized), errors.Is(err, sidecar.ErrBadEndpoint):
 		return huma.Error502BadGateway("device connection failed")
 	}
-	return huma.Error500InternalServerError("internal error")
+	return api.Fail(err, "internal error")
 }
 
 func (h *Handler) do(ctx context.Context, id string, f func(context.Context, *deviceapi.Client) error) error {

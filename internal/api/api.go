@@ -182,6 +182,10 @@ func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = f }
 
 func (s *Server) SetLogger(l *slog.Logger) { s.log = l }
 
+func (s *Server) LogInternal(ctx context.Context, op string, err error) {
+	logInternal(ctx, s.log, op, err)
+}
+
 func firstParam(ctx huma.Context, op *huma.Operation) string {
 	start := strings.IndexByte(op.Path, '{')
 	end := strings.IndexByte(op.Path, '}')
@@ -227,7 +231,11 @@ type Internal struct {
 func (e *Internal) Unwrap() error { return e.cause }
 
 func internal(cause error) *Internal {
-	return &Internal{ErrorModel: &huma.ErrorModel{Title: http.StatusText(http.StatusInternalServerError), Status: http.StatusInternalServerError, Detail: "internal error"}, cause: cause}
+	return Fail(cause, "internal error")
+}
+
+func Fail(cause error, detail string) *Internal {
+	return &Internal{ErrorModel: &huma.ErrorModel{Title: http.StatusText(http.StatusInternalServerError), Status: http.StatusInternalServerError, Detail: detail}, cause: cause}
 }
 
 func logInternal(ctx context.Context, log *slog.Logger, op string, err error) {
@@ -235,7 +243,7 @@ func logInternal(ctx context.Context, log *slog.Logger, op string, err error) {
 		return
 	}
 	cause := err
-	if ie, ok := errors.AsType[*Internal](err); ok {
+	if ie, ok := errors.AsType[*Internal](err); ok && ie.cause != nil {
 		cause = ie.cause
 	}
 	msg := cause.Error()

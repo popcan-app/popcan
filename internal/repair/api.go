@@ -25,7 +25,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			l, err := svc.List(ctx, in.Skill)
 			if err != nil {
-				return nil, huma.Error500InternalServerError("repairs are not available")
+				return nil, api.Fail(err, "repairs are not available")
 			}
 			return &struct{ Body []RepairItem }{Body: l}, nil
 		})
@@ -51,7 +51,7 @@ func Register(s *api.Server, svc *Service) {
 			case errors.Is(err, ErrOff):
 				return nil, huma.Error503ServiceUnavailable(err.Error())
 			case err != nil:
-				return nil, huma.Error500InternalServerError("the repair did not start")
+				return nil, api.Fail(err, "the repair did not start")
 			}
 			return &struct{ Body Repair }{Body: r}, nil
 		})

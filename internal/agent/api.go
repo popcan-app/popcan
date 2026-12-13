@@ -80,7 +80,7 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull):
 		return huma.Error409Conflict(err.Error())
 	}
-	return huma.Error500InternalServerError("the agent failed")
+	return api.Fail(err, "the agent failed")
 }
 
 // caller marks requests of the owner's own session, the only ones an external agent takes.

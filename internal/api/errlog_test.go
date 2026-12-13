@@ -24,6 +24,7 @@ func TestInternalErrorsAreLogged(t *testing.T) {
 	}
 	api.Register(e.API, api.Public(huma.Operation{OperationID: "boom", Method: http.MethodGet, Path: "/api/boom"}), fail(api.Err(errors.New("database is locked (5) (SQLITE_BUSY)"))))
 	api.Register(e.API, api.Public(huma.Operation{OperationID: "raw", Method: http.MethodGet, Path: "/api/raw"}), fail(errors.New("plain failure")))
+	api.Register(e.API, api.Public(huma.Operation{OperationID: "fixed", Method: http.MethodGet, Path: "/api/fixed"}), fail(api.Fail(errors.New("disk I/O error"), "storage failure")))
 	api.Register(e.API, api.Public(huma.Operation{OperationID: "gone", Method: http.MethodGet, Path: "/api/gone"}), fail(huma.Error404NotFound("not found")))
 	api.Register(e.API, api.Public(huma.Operation{OperationID: "down", Method: http.MethodGet, Path: "/api/down"}), fail(huma.Error503ServiceUnavailable("not connected yet")))
 	e.Start()
@@ -35,6 +36,9 @@ func TestInternalErrorsAreLogged(t *testing.T) {
 	if c, _ := e.Do(http.MethodGet, "/api/raw", ""); c != 500 {
 		t.Fatalf("raw %d", c)
 	}
+	if c, b := e.Do(http.MethodGet, "/api/fixed", ""); c != 500 || !strings.Contains(b, `"detail":"storage failure"`) || strings.Contains(b, "disk") {
+		t.Fatalf("fixed %d %s", c, b)
+	}
 	if c, _ := e.Do(http.MethodGet, "/api/gone", ""); c != 404 {
 		t.Fatalf("gone %d", c)
 	}
@@ -45,6 +49,7 @@ func TestInternalErrorsAreLogged(t *testing.T) {
 	for _, want := range []string{
 		`level=ERROR msg="api: internal error" operation=boom error="database is locked (5) (SQLITE_BUSY)"`,
 		`operation=raw error="plain failure"`,
+		`operation=fixed error="disk I/O error"`,
 	} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("log lacks %q:\n%s", want, log)

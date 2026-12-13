@@ -72,7 +72,7 @@ func (h *Hub) register(s *api.Server) {
 func (h *Hub) peer(ctx context.Context, server string) (Peer, error) {
 	list, err := h.members(ctx)
 	if err != nil {
-		return Peer{}, huma.Error500InternalServerError("internal error")
+		return Peer{}, api.Fail(err, "internal error")
 	}
 	for _, p := range list {
 		if p.ID == server {
@@ -97,13 +97,13 @@ func (h *Hub) Create(ctx context.Context, in CreateDevice) (fleet.Device, error)
 		Start     bool              `json:"start,omitempty"`
 	}{in.Name, in.Kind, in.Resources, in.Start})
 	if err != nil {
-		return fleet.Device{}, huma.Error500InternalServerError("internal error")
+		return fleet.Device{}, api.Fail(err, "internal error")
 	}
 	ctx, cancel := context.WithTimeout(ctx, slowLimit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+p.Key.String()+devicesPath, bytes.NewReader(body))
 	if err != nil {
-		return fleet.Device{}, huma.Error500InternalServerError("internal error")
+		return fleet.Device{}, api.Fail(err, "internal error")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := h.tr.RoundTrip(req)
