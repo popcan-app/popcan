@@ -3,6 +3,7 @@ package deviceapi
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -61,7 +62,7 @@ func (c *Client) Displays(ctx context.Context) ([]Display, error) {
 		Displays []Display `json:"displays"`
 	}
 	err := c.Call(ctx, "display.list", nil, &out)
-	return capSlice(out.Displays, 64), err
+	return slices.DeleteFunc(capSlice(out.Displays, 64), func(d Display) bool { return d.ID != 0 && !d.Popcan }), err
 }
 
 func (c *Client) CreateDisplay(ctx context.Context, spec DisplaySpec) (Display, error) {
