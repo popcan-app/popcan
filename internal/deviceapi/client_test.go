@@ -201,8 +201,11 @@ func TestMethodsAgainstFake(t *testing.T) {
 	if err != nil || !d.Popcan {
 		t.Fatal(d, err)
 	}
+	srv.Update(func(st *deviceapitest.State) {
+		st.Displays = append(st.Displays, deviceapi.Display{ID: 99, Name: "popcan-screen", Width: 576, Height: 1280})
+	})
 	ds, _ := c.Displays(ctx)
-	if len(ds) != 2 {
+	if len(ds) != 2 || ds[0].ID != 0 || ds[1].ID != d.ID {
 		t.Fatal(ds)
 	}
 	f, err := c.Screenshot(ctx, d.ID, 200)
