@@ -86,6 +86,7 @@ func Default(d Deps) (*Box, error) {
 	if d.Skills != nil && d.Runs != nil {
 		tools = append(tools, skillTools(d)...)
 		tools = append(tools, authoringTools(d)...)
+		tools = append(tools, runWaitTool(d))
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTool(d))
@@ -229,7 +230,7 @@ func skillTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_call", Scope: "skills.run", Mutates: true,
-			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel. When your work holds the device's display, the run uses that lease instead of queueing behind it.",
+			Description: "Call a skill function by ref (slug#function) with params matching its schema. The run is recorded and shown in the panel. When your work holds the device's display, the run uses that lease instead of queueing behind it. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
 			Schema: obj(map[string]prop{
 				"ref":     str("slug#function from skills_list", 120),
 				"params":  anyValue("Parameters for the function"),
@@ -267,6 +268,9 @@ func skillTools(d Deps) []Tool {
 				r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
 				if err != nil {
 					return Result{}, err
+				}
+				if active(r) {
+					return jsonText(d.waitView(ctx, r, 0))
 				}
 				return jsonText(struct {
 					Run    string          `json:"run"`
@@ -429,7 +433,7 @@ func deviceTools(d Deps) []Tool {
 		},
 		{
 			Name: "device_screenshot", Leased: true, Scope: "devices.read",
-			Description: "A PNG screenshot of a device display, optionally cropped first, then scaled so its longest side is at most maxSide pixels (default 1024). crop is [x, y, width, height] in display pixels, the same pixels as device_ui_tree bounds, taps and swipes; sourceWidth and sourceHeight are the display's size. Crop to read small text or an image sharply.",
+			Description: "A PNG screenshot of a device display, optionally cropped first, then scaled so its longest side is at most maxSide pixels (default 1024). crop is [x, y, width, height] in display pixels, the same pixels as device_ui_tree bounds, taps and swipes; sourceWidth and sourceHeight are the display's size. Crop to read small text or an image sharply. To follow a skill run, call runs_wait instead of taking screenshots.",
 			Schema: obj(with(map[string]prop{
 				"maxSide": integer("Longest side of the returned image", 64, maxShotSide),
 				"crop":    array("Crop rectangle [x, y, width, height] in display pixels, as device_ui_tree bounds", integer("", 0, 1<<15), 4),
