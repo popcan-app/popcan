@@ -97,7 +97,7 @@ func TestErrorsSayWhy(t *testing.T) {
 		url    string
 		want   string
 	}{
-		{Policy(false), srv.URL + "/ok", "resolves to 127.0.0.1, a private"},
+		{Policy(false), srv.URL + "/ok", "resolves to a private"},
 		{fetch.Policy{Allow: []string{"api.example.com"}, AllowPrivate: true, Lists: "Agent settings"}, srv.URL + "/ok", "127.0.0.1 is not in the allowed hosts of Agent settings"},
 		{fetch.Policy{Allow: []string{"*"}, Deny: []string{"*.example", "127.0.0.1"}, AllowPrivate: true}, srv.URL + "/ok", `matches "127.0.0.1" in the blocked hosts`},
 		{fetch.Policy{AllowPrivate: true}, srv.URL + "/ok", "no host is allowed"},
@@ -109,6 +109,9 @@ func TestErrorsSayWhy(t *testing.T) {
 		_, err := fetch.New(func(context.Context) fetch.Policy { return c.policy }).Do(t.Context(), fetch.Request{URL: c.url})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.url, err)
+		}
+		if c.want == "resolves to a private" && strings.Contains(err.Error(), "127.0.0.1") {
+			t.Errorf("the refusal names the internal address: %v", err)
 		}
 	}
 }

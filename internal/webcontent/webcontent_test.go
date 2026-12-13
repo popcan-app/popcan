@@ -200,7 +200,7 @@ func TestFeatureAndErrors(t *testing.T) {
 	}
 }
 
-func TestNavigateOpensChromium(t *testing.T) {
+func TestOpenBrowser(t *testing.T) {
 	s, srv := setup(t, "web")
 	var mu sync.Mutex
 	var opened []string
@@ -222,23 +222,27 @@ func TestNavigateOpensChromium(t *testing.T) {
 		}
 		return map[string]any{"pages": []map[string]any{{"page": "chrome_devtools_remote/T1", "kind": "chromium", "url": "about:blank", "display": 0}}}, nil
 	})
-	n, err := s.Navigate(t.Context(), "pixel-1", 0, "", "https://shop.example.com/search?q=rack")
-	if err != nil || !n.Opened || !n.Loaded || n.ID != "chrome_devtools_remote/T1" || n.URL != "https://shop.example.com/search?q=rack" {
-		t.Fatal(err, n)
+	if _, err := s.Navigate(t.Context(), "pixel-1", 0, "", "https://shop.example.com/"); !errors.Is(err, agenttools.ErrNotFound) || len(opened) != 0 {
+		t.Fatal("Navigate opened Chromium by itself", err)
+	}
+	page, err := s.OpenBrowser(t.Context(), "pixel-1", 0)
+	if err != nil || page != "chrome_devtools_remote/T1" {
+		t.Fatal(err, page)
 	}
 	if len(opened) != 1 || !strings.Contains(opened[0], `"url":"about:blank"`) {
 		t.Fatal(opened)
 	}
-	if _, err := s.Navigate(t.Context(), "pixel-1", 0, "chrome_devtools_remote/GONE", "https://shop.example.com/"); err != nil || len(opened) != 1 {
-		t.Fatal("an explicit page must not open Chromium", err)
+	n, err := s.Navigate(t.Context(), "pixel-1", 0, page, "https://shop.example.com/search?q=rack")
+	if err != nil || !n.Loaded || n.ID != "chrome_devtools_remote/T1" || n.URL != "https://shop.example.com/search?q=rack" || len(opened) != 1 {
+		t.Fatal(err, n)
 	}
 }
 
-func TestNavigateOpenTimesOut(t *testing.T) {
+func TestOpenBrowserTimesOut(t *testing.T) {
 	s, srv := setup(t, "web")
 	s.OpenWait = 300 * time.Millisecond
 	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) { return map[string]any{"pages": []any{}}, nil })
-	_, err := s.Navigate(t.Context(), "pixel-1", 0, "", "https://shop.example.com/")
+	_, err := s.OpenBrowser(t.Context(), "pixel-1", 0)
 	if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), "Chromium was opened on display 0 but showed no page within 300ms") {
 		t.Fatal(err)
 	}

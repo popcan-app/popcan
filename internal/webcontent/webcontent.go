@@ -203,11 +203,6 @@ func (s *Service) Navigate(ctx context.Context, id string, display int, page, ur
 	var out agenttools.Navigation
 	err := s.do(ctx, id, func(c *deviceapi.Client) error {
 		target, err := pick(ctx, c, display, page)
-		opened := false
-		if page == "" && errors.Is(err, agenttools.ErrNotFound) {
-			target, err = s.open(ctx, c, display)
-			opened = true
-		}
 		if err != nil {
 			return err
 		}
@@ -215,13 +210,23 @@ func (s *Service) Navigate(ctx context.Context, id string, display int, page, ur
 		if err != nil {
 			return pageGone(target, err)
 		}
-		out = agenttools.Navigation{ID: target, URL: line(n.URL, maxURL), Loaded: n.Loaded, Opened: opened}
+		out = agenttools.Navigation{ID: target, URL: line(n.URL, maxURL), Loaded: n.Loaded}
 		return nil
 	})
 	if err != nil {
 		return agenttools.Navigation{}, err
 	}
 	return out, nil
+}
+
+func (s *Service) OpenBrowser(ctx context.Context, id string, display int) (string, error) {
+	var page string
+	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+		var err error
+		page, err = s.open(ctx, c, display)
+		return err
+	})
+	return page, err
 }
 
 func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int) (string, error) {

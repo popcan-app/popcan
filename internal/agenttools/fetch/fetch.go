@@ -159,7 +159,7 @@ func guard(allowPrivate bool) func(network, address string, _ syscall.RawConn) e
 			return agenttools.ErrDenied
 		}
 		if !allowPrivate && PrivateAddr(ap.Addr()) {
-			return fmt.Errorf("%w: the host resolves to %s, a private, loopback, link-local or reserved address, which is never fetched", agenttools.ErrDenied, ap.Addr())
+			return fmt.Errorf("%w: the host resolves to a private, loopback, link-local or reserved address, which is never fetched", agenttools.ErrDenied)
 		}
 		return nil
 	}

@@ -213,22 +213,23 @@ func (l leasedWeb) Navigate(ctx context.Context, id string, display int, page, u
 	if err := l.dev.lease(ctx, id, display, "web.navigate", []string{top}, nil); err != nil {
 		return agenttools.Navigation{}, err
 	}
-	if page == "" && l.noPage(ctx, id, display) {
-		if l.dev.policy != nil {
-			if ok, err := l.dev.policy.AgentsAllowed(ctx, id, agenttools.Browser); err != nil || !ok {
-				return agenttools.Navigation{}, fmt.Errorf("%w: display %d has no page and agents may not open Chromium on this device (Apps settings)", agenttools.ErrDenied, display)
-			}
-		}
-		if err := l.dev.lease(ctx, id, display, "web.open", []string{top, agenttools.Browser}, nil); err != nil {
-			return agenttools.Navigation{}, err
-		}
-	}
 	return l.inner.Navigate(ctx, id, display, page, url)
 }
 
-func (l leasedWeb) noPage(ctx context.Context, id string, display int) bool {
-	ps, err := l.inner.Pages(ctx, id, &display)
-	return err == nil && len(ps) == 0
+func (l leasedWeb) OpenBrowser(ctx context.Context, id string, display int) (string, error) {
+	if l.dev.policy != nil {
+		if ok, err := l.dev.policy.AgentsAllowed(ctx, id, agenttools.Browser); err != nil || !ok {
+			return "", fmt.Errorf("%w: agents may not open Chromium on this device (Apps settings)", agenttools.ErrDenied)
+		}
+	}
+	top, err := l.dev.top(ctx, id, display, false, true)
+	if err != nil {
+		return "", err
+	}
+	if err := l.dev.lease(ctx, id, display, "web.open", []string{top, agenttools.Browser}, nil); err != nil {
+		return "", err
+	}
+	return l.inner.OpenBrowser(ctx, id, display)
 }
 
 type leasedLogs struct {

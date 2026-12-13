@@ -53,6 +53,7 @@ type agentDevices struct {
 	slots  *slots.Manager
 	works  *work.Service
 	policy appGate
+	agentData func(context.Context) bool
 	record func(work, kind string, data any)
 	typed  func(ctx context.Context, text string)
 	wait   time.Duration

@@ -145,20 +145,82 @@ func TestWebUnwired(t *testing.T) {
 
 type searchWeb struct {
 	fake.WebContent
+	pages     []agenttools.WebPage
+	opens     int
+	page      string
 	navigated string
 	links     []agenttools.Link
 }
 
-func (s *searchWeb) Navigate(_ context.Context, _ string, _ int, _, url string) (agenttools.Navigation, error) {
-	s.navigated = url
-	return agenttools.Navigation{ID: "chrome_devtools_remote/S", URL: url, Loaded: true, Opened: true}, nil
+func (s *searchWeb) Pages(context.Context, string, *int) ([]agenttools.WebPage, error) {
+	return s.pages, nil
+}
+
+func (s *searchWeb) OpenBrowser(context.Context, string, int) (string, error) {
+	s.opens++
+	s.pages = append(s.pages, agenttools.WebPage{ID: "chrome_devtools_remote/S", Kind: "chromium"})
+	return "chrome_devtools_remote/S", nil
+}
+
+func (s *searchWeb) Navigate(_ context.Context, _ string, _ int, page, url string) (agenttools.Navigation, error) {
+	if page == "" {
+		if len(s.pages) == 0 {
+			return agenttools.Navigation{}, agenttools.ErrNotFound
+		}
+		page = s.pages[0].ID
+	}
+	s.page, s.navigated = page, url
+	return agenttools.Navigation{ID: page, URL: url, Loaded: true}, nil
 }
 
 func (s *searchWeb) Page(_ context.Context, _ string, _ int, o agenttools.PageOptions) (agenttools.Page, error) {
-	if o.Page != "chrome_devtools_remote/S" || o.Format != "links" {
+	if o.Page != s.page || o.Format != "links" {
 		return agenttools.Page{}, agenttools.ErrInvalid
 	}
 	return agenttools.Page{ID: o.Page, URL: s.navigated, Links: s.links}, nil
+}
+
+func TestWebSearchStaysInChromium(t *testing.T) {
+	webview := agenttools.WebPage{ID: "webview_devtools_remote_9/W", Kind: "webview", Visible: true}
+	web := &searchWeb{pages: []agenttools.WebPage{webview}}
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Web: web})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := toolbox.Caller{Kind: "owner"}
+	res, err := box.Call(t.Context(), owner, "web_search", json.RawMessage(`{"device":"pixel-1","query":"x"}`))
+	if err != nil || web.opens != 1 || web.page != "chrome_devtools_remote/S" || !strings.Contains(res.Text, `"opened":true`) {
+		t.Fatal("searched in an app's WebView", err, web.page, res.Text)
+	}
+	web.pages = []agenttools.WebPage{webview, {ID: "chrome_devtools_remote/C1", Kind: "chromium"}, {ID: "chrome_devtools_remote/C2", Kind: "chromium", Visible: true}}
+	res, err = box.Call(t.Context(), owner, "web_search", json.RawMessage(`{"device":"pixel-1","query":"x"}`))
+	if err != nil || web.opens != 1 || web.page != "chrome_devtools_remote/C2" || strings.Contains(res.Text, `"opened"`) {
+		t.Fatal(err, web.page, res.Text)
+	}
+	if _, err := box.Call(t.Context(), owner, "web_search", json.RawMessage(`{"device":"pixel-1","query":"x","page":"webview_devtools_remote_9/W"}`)); !errors.Is(err, agenttools.ErrInvalid) || !strings.Contains(err.Error(), "only in Chromium") {
+		t.Fatal(err)
+	}
+	if _, err := box.Call(t.Context(), owner, "web_search", json.RawMessage(`{"device":"pixel-1","query":"x","page":"chrome_devtools_remote/GONE"}`)); !errors.Is(err, agenttools.ErrNotFound) || !strings.Contains(err.Error(), "web_pages lists") {
+		t.Fatal(err)
+	}
+}
+
+func TestWebNavigateOpensOnlyWithoutPages(t *testing.T) {
+	webview := agenttools.WebPage{ID: "webview_devtools_remote_9/W", Kind: "webview", Visible: true}
+	web := &searchWeb{pages: []agenttools.WebPage{webview}}
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Web: web})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := toolbox.Caller{Kind: "owner"}
+	if _, err := box.Call(t.Context(), owner, "web_navigate", json.RawMessage(`{"device":"pixel-1","url":"https://a.example.com/"}`)); err != nil || web.opens != 0 || web.page != "webview_devtools_remote_9/W" {
+		t.Fatal("a display with a page opened Chromium", err)
+	}
+	web.pages = nil
+	res, err := box.Call(t.Context(), owner, "web_navigate", json.RawMessage(`{"device":"pixel-1","url":"https://a.example.com/"}`))
+	if err != nil || web.opens != 1 || !strings.Contains(res.Text, `"opened":true`) {
+		t.Fatal(err, res.Text)
+	}
 }
 
 func TestWebSearch(t *testing.T) {

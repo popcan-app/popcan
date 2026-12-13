@@ -175,6 +175,7 @@ type WebContent interface {
 	Pages(ctx context.Context, deviceID string, display *int) ([]WebPage, error)
 	Page(ctx context.Context, deviceID string, display int, opts PageOptions) (Page, error)
 	Navigate(ctx context.Context, deviceID string, display int, page, url string) (Navigation, error)
+	OpenBrowser(ctx context.Context, deviceID string, display int) (string, error)
 }
 
 type LogQuery struct {

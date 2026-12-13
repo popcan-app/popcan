@@ -18,13 +18,17 @@ var shellBase = []string{"pm.list", "resolve-activity", "am.force-stop", "pm.cle
 func (d agentDevices) ShellCommands(ctx context.Context, id string) ([]string, error) {
 	out := slices.Clone(shellBase)
 	if id == "" {
-		return append(out, "logcat", "ls"), nil
+		out = append(out, "logcat")
+		if d.dataAllowed(ctx) {
+			out = append(out, "ls")
+		}
+		return out, nil
 	}
 	err := d.do(ctx, id, func(c *deviceapi.Client) error {
 		if c.Hello().Has(deviceapi.FeatureLogs) {
 			out = append(out, "logcat")
 		}
-		if c.Hello().Has("files") {
+		if c.Hello().Has("files") && d.dataAllowed(ctx) {
 			out = append(out, "ls")
 		}
 		return nil
@@ -48,6 +52,9 @@ func (d agentDevices) Shell(ctx context.Context, id string, cmd agenttools.Comma
 				return agenttools.CommandResult{}, fmt.Errorf("%w: agents may not use %s on this device (Apps settings)", agenttools.ErrDenied, arg(0))
 			}
 		}
+	}
+	if cmd.ID == "ls" && !d.dataAllowed(ctx) {
+		return agenttools.CommandResult{}, fmt.Errorf("%w: the owner does not let agents read device data (Settings › Privacy), so ls does not run", agenttools.ErrDenied)
 	}
 	if err := d.lease(ctx, id, display, "shell."+cmd.ID, apps, nil); err != nil {
 		return agenttools.CommandResult{}, err
@@ -143,6 +150,10 @@ func (d agentDevices) Shell(ctx context.Context, id string, cmd agenttools.Comma
 		return agenttools.CommandResult{}, err
 	}
 	return agenttools.CommandResult{Output: b.String()}, nil
+}
+
+func (d agentDevices) dataAllowed(ctx context.Context) bool {
+	return d.agentData == nil || d.agentData(ctx)
 }
 
 func unsupportedShell(id string) error {

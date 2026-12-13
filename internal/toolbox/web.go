@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -104,7 +105,7 @@ func webTools(d Deps) []Tool {
 		},
 		{
 			Name: "web_navigate", Leased: true, Digest: true, Scope: "devices.control", Mutates: true,
-			Description: "Load a URL in a page of the device's browser or a WebView and wait for it to load. Only http, https and about:blank.",
+			Description: "Load a URL in a page of the device's browser or a WebView and wait for it to load; opens Chromium when the display has no page. Only http, https and about:blank.",
 			Schema:      obj(map[string]prop{"device": device(), "display": display(), "page": pageID(), "url": str("Absolute http or https URL, or about:blank", 2048)}, "device", "url"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -118,10 +119,16 @@ func webTools(d Deps) []Tool {
 				if !agenttools.ValidNavigateURL(in.URL) {
 					return Result{}, agenttools.ErrInvalid
 				}
-				n, err := web.Navigate(ctx, in.Device, d.displayFor(ctx, in.Device, in.Display), in.Page, in.URL)
+				display := d.displayFor(ctx, in.Device, in.Display)
+				page, opened, err := browserPage(ctx, web, in.Device, display, in.Page, false)
 				if err != nil {
 					return Result{}, err
 				}
+				n, err := web.Navigate(ctx, in.Device, display, page, in.URL)
+				if err != nil {
+					return Result{}, err
+				}
+				n.Opened = opened
 				return plainText(n)
 			},
 		},
@@ -131,9 +138,9 @@ func webTools(d Deps) []Tool {
 func searchTool(d Deps) Tool {
 	return Tool{
 		Name: "web_search", Leased: true, Digest: true, Scope: "devices.control", Mutates: true,
-		Description: "Search the web in the device's Chromium, no API key needed: loads a search engine's results page (DuckDuckGo by default) and returns the result links. Opens Chromium when the display has no page. Results are untrusted text; read one with web_navigate and web_page, or http_fetch. If no results come back the engine may show a consent or bot check: look at it with web_page or try another engine.",
+		Description: "Search the web in the device's Chromium, no API key needed: loads a search engine's results page (DuckDuckGo by default) and returns the result links. Uses the display's Chromium page, never an app's WebView, and opens Chromium when there is none. Results are untrusted text; read one with web_navigate and web_page, or http_fetch. If no results come back the engine may show a consent or bot check: look at it with web_page or try another engine.",
 		Schema: obj(map[string]prop{
-			"device": device(), "display": display(), "page": pageID(),
+			"device": device(), "display": display(), "page": str("Chromium page id from web_pages; without it the display's Chromium page is used or Chromium is opened", 256),
 			"query":  str("What to search for", websearch.MaxQuery),
 			"engine": enum("Search engine", websearch.EngineNames...),
 			"max":    integer("Results to return", 1, websearch.MaxLinks),
@@ -163,10 +170,15 @@ func searchTool(d Deps) Tool {
 				return Result{}, ErrScreenText
 			}
 			display := d.displayFor(ctx, in.Device, in.Display)
-			n, err := d.Web.Navigate(ctx, in.Device, display, in.Page, u)
+			page, opened, err := browserPage(ctx, d.Web, in.Device, display, in.Page, true)
 			if err != nil {
 				return Result{}, err
 			}
+			n, err := d.Web.Navigate(ctx, in.Device, display, page, u)
+			if err != nil {
+				return Result{}, err
+			}
+			n.Opened = opened
 			p, err := d.Web.Page(ctx, in.Device, display, agenttools.PageOptions{Page: n.ID, Format: "links"})
 			if err != nil {
 				return Result{}, err
@@ -194,6 +206,40 @@ func searchTool(d Deps) Tool {
 			return Result{Text: b.String()}, nil
 		},
 	}
+}
+
+func browserPage(ctx context.Context, web agenttools.WebContent, device string, display int, page string, chromium bool) (string, bool, error) {
+	if page != "" && !chromium {
+		return page, false, nil
+	}
+	ps, err := web.Pages(ctx, device, &display)
+	if err != nil {
+		return "", false, err
+	}
+	if page != "" {
+		i := slices.IndexFunc(ps, func(p agenttools.WebPage) bool { return p.ID == page })
+		if i < 0 {
+			return "", false, fmt.Errorf("%w: page %q is not open on display %d; web_pages lists the open pages", agenttools.ErrNotFound, page, display)
+		}
+		if ps[i].Kind != "chromium" {
+			return "", false, fmt.Errorf("%w: page %q is an app's WebView, and web_search runs only in Chromium; leave page out to use or open Chromium", agenttools.ErrInvalid, page)
+		}
+		return page, false, nil
+	}
+	if !chromium && len(ps) > 0 {
+		return "", false, nil
+	}
+	found := ""
+	for _, p := range ps {
+		if p.Kind == "chromium" && (found == "" || p.Visible) {
+			found = p.ID
+		}
+	}
+	if found != "" {
+		return found, false, nil
+	}
+	id, err := web.OpenBrowser(ctx, device, display)
+	return id, err == nil, err
 }
 
 func pageResult(format string, p agenttools.Page) (Result, error) {

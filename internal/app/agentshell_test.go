@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,5 +54,31 @@ func TestTerminalRunsWhatTheCatalogLists(t *testing.T) {
 	}
 	if _, err := terminal.Run(context.Background(), ad, id, "wm.size", nil, false); !errors.Is(err, agenttools.ErrLease) {
 		t.Fatal("shell without a lease", err)
+	}
+}
+
+func TestLsFollowsAgentData(t *testing.T) {
+	m, _, id := fleetDevice(t)
+	sm := slots.NewManager(nil, time.Now)
+	ws := work.New(work.Options{Slots: sm})
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond, agentData: func(context.Context) bool { return false }}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(context.Background(), w)
+	for _, dev := range []string{id, ""} {
+		listed, err := ad.ShellCommands(ctx, dev)
+		if err != nil || slices.Contains(listed, "ls") {
+			t.Fatalf("%q: %v %v", dev, err, listed)
+		}
+	}
+	if _, err := terminal.Run(ctx, ad, id, "ls", map[string]string{"path": "/sdcard"}, false); !errors.Is(err, agenttools.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err := ad.Shell(ctx, id, agenttools.Command{ID: "ls", Args: []string{"/sdcard"}}); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "Privacy") {
+		t.Fatal(err)
+	}
+	ad.agentData = func(context.Context) bool { return true }
+	if listed, _ := ad.ShellCommands(ctx, id); !slices.Contains(listed, "ls") {
+		t.Fatal(listed)
 	}
 }
