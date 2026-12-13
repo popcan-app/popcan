@@ -6,7 +6,9 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -182,12 +184,62 @@ func TestFeatureAndErrors(t *testing.T) {
 	} {
 		srv.Handle("web.snapshot", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: code} })
 		_, err := s.Page(t.Context(), "pixel-1", 0, agenttools.PageOptions{})
-		if !errors.Is(err, want) || err.Error() != want.Error() {
+		if !errors.Is(err, want) || (code != "not_found" && err.Error() != want.Error()) {
 			t.Errorf("%s: %v", code, err)
+		}
+		if code == "not_found" && !strings.Contains(err.Error(), "web_pages lists the open pages") {
+			t.Errorf("not_found: %v", err)
 		}
 	}
 	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) { return map[string]any{"pages": []any{}}, nil })
-	if _, err := s.Page(t.Context(), "pixel-1", 3, agenttools.PageOptions{}); !errors.Is(err, agenttools.ErrNotFound) {
+	if _, err := s.Page(t.Context(), "pixel-1", 3, agenttools.PageOptions{}); !errors.Is(err, agenttools.ErrNotFound) || !strings.Contains(err.Error(), "no Chromium page or debuggable WebView is open on display 3; web_navigate") {
+		t.Fatal(err)
+	}
+	if _, err := s.Pages(t.Context(), "pixel-9", nil); !errors.Is(err, agenttools.ErrNotFound) || !strings.Contains(err.Error(), `device "pixel-9" is not running here`) {
+		t.Fatal(err)
+	}
+}
+
+func TestNavigateOpensChromium(t *testing.T) {
+	s, srv := setup(t, "web")
+	var mu sync.Mutex
+	var opened []string
+	srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		opened = append(opened, string(c.Params))
+		return deviceapi.BrowserWindow{Display: 0, TaskID: 7, Created: true}, nil
+	})
+	polls := 0
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(opened) == 0 {
+			return map[string]any{"pages": []any{}}, nil
+		}
+		if polls++; polls < 3 {
+			return map[string]any{"pages": []any{}}, nil
+		}
+		return map[string]any{"pages": []map[string]any{{"page": "chrome_devtools_remote/T1", "kind": "chromium", "url": "about:blank", "display": 0}}}, nil
+	})
+	n, err := s.Navigate(t.Context(), "pixel-1", 0, "", "https://shop.example.com/search?q=rack")
+	if err != nil || !n.Opened || !n.Loaded || n.ID != "chrome_devtools_remote/T1" || n.URL != "https://shop.example.com/search?q=rack" {
+		t.Fatal(err, n)
+	}
+	if len(opened) != 1 || !strings.Contains(opened[0], `"url":"about:blank"`) {
+		t.Fatal(opened)
+	}
+	if _, err := s.Navigate(t.Context(), "pixel-1", 0, "chrome_devtools_remote/GONE", "https://shop.example.com/"); err != nil || len(opened) != 1 {
+		t.Fatal("an explicit page must not open Chromium", err)
+	}
+}
+
+func TestNavigateOpenTimesOut(t *testing.T) {
+	s, srv := setup(t, "web")
+	s.OpenWait = 300 * time.Millisecond
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) { return map[string]any{"pages": []any{}}, nil })
+	_, err := s.Navigate(t.Context(), "pixel-1", 0, "", "https://shop.example.com/")
+	if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), "Chromium was opened on display 0 but showed no page within 300ms") {
 		t.Fatal(err)
 	}
 }

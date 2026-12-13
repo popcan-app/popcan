@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 type Kind string
@@ -91,14 +92,14 @@ func validPath(s string) bool {
 func Build(id string, args map[string]string) (agenttools.Command, Entry, error) {
 	e, ok := Find(id)
 	if !ok {
-		return agenttools.Command{}, Entry{}, fmt.Errorf("%w: unknown command", agenttools.ErrInvalid)
+		return agenttools.Command{}, Entry{}, fmt.Errorf("%w: %q is not in terminal_catalog", agenttools.ErrInvalid, textcap.Line(id, 40))
 	}
 	if len(args) > len(e.Params) {
-		return agenttools.Command{}, Entry{}, fmt.Errorf("%w: unknown parameter", agenttools.ErrInvalid)
+		return agenttools.Command{}, Entry{}, fmt.Errorf("%w: %s takes at most %d parameters", agenttools.ErrInvalid, e.ID, len(e.Params))
 	}
 	for k := range args {
 		if !slices.ContainsFunc(e.Params, func(p Param) bool { return p.Name == k }) {
-			return agenttools.Command{}, Entry{}, fmt.Errorf("%w: unknown parameter", agenttools.ErrInvalid)
+			return agenttools.Command{}, Entry{}, fmt.Errorf("%w: %s has no parameter %q", agenttools.ErrInvalid, e.ID, textcap.Line(k, 40))
 		}
 	}
 	cmd := agenttools.Command{ID: e.ID, Args: []string{}}
@@ -133,6 +134,27 @@ func Build(id string, args map[string]string) (agenttools.Command, Entry, error)
 	return cmd, e, nil
 }
 
+func Supported(ctx context.Context, d agenttools.Devices, deviceID string) ([]Entry, error) {
+	l, ok := d.(agenttools.ShellLister)
+	if !ok {
+		return Catalog, nil
+	}
+	if deviceID != "" && !agenttools.ValidDeviceID(deviceID) {
+		return nil, fmt.Errorf("%w: device", agenttools.ErrInvalid)
+	}
+	ids, err := l.ShellCommands(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	out := []Entry{}
+	for _, e := range Catalog {
+		if slices.Contains(ids, e.ID) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 const MaxOutput = 256 << 10
 
 func Run(ctx context.Context, d agenttools.Devices, deviceID, id string, args map[string]string, allowMutating bool) (agenttools.CommandResult, error) {
@@ -144,7 +166,16 @@ func Run(ctx context.Context, d agenttools.Devices, deviceID, id string, args ma
 		return agenttools.CommandResult{}, err
 	}
 	if e.Mutates && !allowMutating {
-		return agenttools.CommandResult{}, fmt.Errorf("%w: mutating command", agenttools.ErrDenied)
+		return agenttools.CommandResult{}, fmt.Errorf("%w: %s changes the device and needs the devices.control scope", agenttools.ErrDenied, e.ID)
+	}
+	if l, ok := d.(agenttools.ShellLister); ok {
+		ids, err := l.ShellCommands(ctx, deviceID)
+		if err != nil {
+			return agenttools.CommandResult{}, err
+		}
+		if !slices.Contains(ids, e.ID) {
+			return agenttools.CommandResult{}, fmt.Errorf("%w: %s does not run on this device; terminal_catalog with the device lists the commands that do", agenttools.ErrUnsupported, e.ID)
+		}
 	}
 	res, err := agenttools.DevicesOr(d).Shell(ctx, deviceID, cmd)
 	if err != nil {

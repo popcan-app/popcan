@@ -544,10 +544,6 @@ func (d agentDevices) Apps(ctx context.Context, id string) ([]agenttools.App, er
 	return out, err
 }
 
-func (agentDevices) Shell(context.Context, string, agenttools.Command) (agenttools.CommandResult, error) {
-	return agenttools.CommandResult{}, agenttools.ErrUnsupported
-}
-
 // Settle waits until the display is quiet after an action: no ui.changed for it for
 // quiet (first longer, as the device sends a change 300 ms after it happens) and no
 // finished flow of the device for net, at most max.

@@ -619,7 +619,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 		if s.deps.HTTPPolicy != nil {
 			p = s.deps.HTTPPolicy(ctx)
 		}
-		p.Allow = hosts
+		p.Allow, p.Lists = hosts, "the skill's hosts"
 		return p
 	}
 	tr := newTrail()

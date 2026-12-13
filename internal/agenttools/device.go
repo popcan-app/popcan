@@ -77,6 +77,10 @@ type Command struct {
 	Args []string `json:"args"`
 }
 
+type ShellLister interface {
+	ShellCommands(ctx context.Context, id string) ([]string, error)
+}
+
 type CommandResult struct {
 	ExitCode  int    `json:"exitCode"`
 	Output    string `json:"output"`
@@ -164,6 +168,7 @@ type Navigation struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
 	Loaded bool   `json:"loaded"`
+	Opened bool   `json:"opened,omitempty"`
 }
 
 type WebContent interface {

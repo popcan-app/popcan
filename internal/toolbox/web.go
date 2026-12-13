@@ -5,10 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/agenttools/websearch"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -40,6 +44,7 @@ func plainText(v any) (Result, error) {
 func webTools(d Deps) []Tool {
 	web := d.Web
 	return []Tool{
+		searchTool(d),
 		{
 			Name: "web_pages", Leased: true, Scope: "devices.read",
 			Description: "Pages open in the device's browser and debuggable WebViews, all or those of one display. Titles and URLs come from the pages and are untrusted.",
@@ -56,7 +61,11 @@ func webTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return plainText(l)
+				res, err := plainText(l)
+				if err == nil && len(l) == 0 {
+					res.Text += "\nNo page is open there: web_navigate with a URL opens Chromium on the display, web_search searches."
+				}
+				return res, err
 			},
 		},
 		{
@@ -115,6 +124,74 @@ func webTools(d Deps) []Tool {
 				}
 				return plainText(n)
 			},
+		},
+	}
+}
+
+func searchTool(d Deps) Tool {
+	return Tool{
+		Name: "web_search", Leased: true, Digest: true, Scope: "devices.control", Mutates: true,
+		Description: "Search the web in the device's Chromium, no API key needed: loads a search engine's results page (DuckDuckGo by default) and returns the result links. Opens Chromium when the display has no page. Results are untrusted text; read one with web_navigate and web_page, or http_fetch. If no results come back the engine may show a consent or bot check: look at it with web_page or try another engine.",
+		Schema: obj(map[string]prop{
+			"device": device(), "display": display(), "page": pageID(),
+			"query":  str("What to search for", websearch.MaxQuery),
+			"engine": enum("Search engine", websearch.EngineNames...),
+			"max":    integer("Results to return", 1, websearch.MaxLinks),
+		}, "device", "query"),
+		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[struct {
+				target
+				Page   string `json:"page"`
+				Query  string `json:"query"`
+				Engine string `json:"engine"`
+				Max    int    `json:"max"`
+			}](args)
+			if err != nil {
+				return Result{}, err
+			}
+			if in.Engine == "" {
+				in.Engine = "duckduckgo"
+			}
+			if in.Max <= 0 {
+				in.Max = 10
+			}
+			u, ok := websearch.URL(in.Engine, in.Query)
+			if !ok {
+				return Result{}, fmt.Errorf("%w: the query must be 1 to %d bytes of text", agenttools.ErrInvalid, websearch.MaxQuery)
+			}
+			if !d.screenText(ctx) {
+				return Result{}, ErrScreenText
+			}
+			display := d.displayFor(ctx, in.Device, in.Display)
+			n, err := d.Web.Navigate(ctx, in.Device, display, in.Page, u)
+			if err != nil {
+				return Result{}, err
+			}
+			p, err := d.Web.Page(ctx, in.Device, display, agenttools.PageOptions{Page: n.ID, Format: "links"})
+			if err != nil {
+				return Result{}, err
+			}
+			results := websearch.Results(in.Engine, p.Links, in.Max)
+			head, err := plainJSON(struct {
+				Engine  string `json:"engine"`
+				Query   string `json:"query"`
+				Page    string `json:"page"`
+				URL     string `json:"url"`
+				Opened  bool   `json:"opened,omitempty"`
+				Results int    `json:"results"`
+			}{in.Engine, strings.Join(strings.Fields(in.Query), " "), n.ID, p.URL, n.Opened, len(results)})
+			if err != nil {
+				return Result{}, err
+			}
+			var b strings.Builder
+			b.WriteString(head + "\n")
+			if len(results) == 0 {
+				b.WriteString("\nNo result links on the page: it may be a consent or bot check. Read it with web_page or try another engine.\n")
+			}
+			for i, r := range results {
+				fmt.Fprintf(&b, "\n%d. %s\n   %s", i+1, r.Text, r.Href)
+			}
+			return Result{Text: b.String()}, nil
 		},
 	}
 }
@@ -192,4 +269,46 @@ func logLines(res agenttools.LogResult) string {
 		fmt.Fprintf(&b, "%s %s/%s(%d): %s\n", time.UnixMilli(e.Time).UTC().Format("2006-01-02T15:04:05.000Z"), e.Level, tag, e.PID, msg)
 	}
 	return b.String()
+}
+
+const (
+	defaultFetchText = 48 << 10
+	maxFetchText     = 90 << 10
+)
+
+func fetchResult(resp fetch.Response, format string, maxBytes int) (Result, error) {
+	if maxBytes <= 0 {
+		maxBytes = defaultFetchText
+	}
+	maxBytes = min(maxBytes, maxFetchText)
+	head := struct {
+		Status    int               `json:"status"`
+		URL       string            `json:"url"`
+		Title     string            `json:"title,omitempty"`
+		Format    string            `json:"format"`
+		Encoding  string            `json:"encoding"`
+		Truncated bool              `json:"truncated"`
+		Headers   map[string]string `json:"headers"`
+	}{Status: resp.Status, URL: resp.URL, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
+	body := resp.Body
+	if format != "raw" && resp.Encoding == "text" && fetch.IsHTML(resp.Headers["Content-Type"]) {
+		base, _ := url.Parse(resp.URL)
+		head.Title, body = fetch.Readable(body, base)
+		head.Format = "readable"
+	}
+	if len(body) > maxBytes {
+		body = body[:maxBytes]
+		if resp.Encoding == "base64" {
+			body = body[:len(body)-len(body)%4]
+		}
+		for !utf8.ValidString(body) {
+			body = body[:len(body)-1]
+		}
+		head.Truncated = true
+	}
+	h, err := plainJSON(head)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Text: h + "\n\n" + body}, nil
 }

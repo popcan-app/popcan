@@ -30,6 +30,14 @@ func server(t *testing.T) *httptest.Server {
 			http.Redirect(w, r, "http://forbidden.example/", http.StatusFound)
 		case "/loop":
 			http.Redirect(w, r, "/loop", http.StatusFound)
+		case "/hop":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/baltic":
+			w.Header().Set("Content-Type", "text/html; charset=windows-1257")
+			_, _ = w.Write([]byte("Serveri\xf8 spinta"))
+		case "/cut":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, strings.Repeat("a", 999)+"ų")
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -55,7 +63,10 @@ func TestFetch(t *testing.T) {
 		{"scheme", base, fetch.Request{URL: "file:///etc/passwd"}, "", agenttools.ErrDenied},
 		{"userinfo", base, fetch.Request{URL: strings.Replace(srv.URL, "http://", "http://u:p@", 1) + "/ok"}, "", agenttools.ErrDenied},
 		{"redirect re-checked", fetch.Policy{Allow: []string{"127.0.0.1"}, AllowPrivate: true}, fetch.Request{URL: srv.URL + "/redirect-out"}, "", agenttools.ErrDenied},
-		{"redirect loop", base, fetch.Request{URL: srv.URL + "/loop"}, "", agenttools.ErrDenied},
+		{"redirect loop", base, fetch.Request{URL: srv.URL + "/loop"}, "", agenttools.ErrTooLarge},
+		{"redirect followed by default", base, fetch.Request{URL: srv.URL + "/hop", Headers: map[string]string{"X-Test": "2"}}, "hello 2", nil},
+		{"charset decoded", base, fetch.Request{URL: srv.URL + "/baltic"}, "Serverių spinta", nil},
+		{"cut rune dropped", base, fetch.Request{URL: srv.URL + "/cut"}, strings.Repeat("a", 999), nil},
 		{"method", base, fetch.Request{Method: "CONNECT", URL: srv.URL}, "", agenttools.ErrInvalid},
 		{"big body", base, fetch.Request{Method: "POST", URL: srv.URL + "/ok", Body: strings.Repeat("a", 2<<20)}, "", agenttools.ErrTooLarge},
 	}
@@ -76,6 +87,39 @@ func TestFetch(t *testing.T) {
 				t.Fatalf("res %+v", res)
 			}
 		})
+	}
+}
+
+func TestErrorsSayWhy(t *testing.T) {
+	srv := server(t)
+	cases := []struct {
+		policy fetch.Policy
+		url    string
+		want   string
+	}{
+		{Policy(false), srv.URL + "/ok", "resolves to 127.0.0.1, a private"},
+		{fetch.Policy{Allow: []string{"api.example.com"}, AllowPrivate: true, Lists: "Agent settings"}, srv.URL + "/ok", "127.0.0.1 is not in the allowed hosts of Agent settings"},
+		{fetch.Policy{Allow: []string{"*"}, Deny: []string{"*.example", "127.0.0.1"}, AllowPrivate: true}, srv.URL + "/ok", `matches "127.0.0.1" in the blocked hosts`},
+		{fetch.Policy{AllowPrivate: true}, srv.URL + "/ok", "no host is allowed"},
+		{fetch.Policy{Allow: []string{"*"}, HTTPSOnly: true}, srv.URL + "/ok", "try https://127.0.0.1"},
+		{fetch.Policy{Allow: []string{"127.0.0.1"}, AllowPrivate: true}, srv.URL + "/redirect-out", "redirected to forbidden.example: agenttools: denied by policy: forbidden.example is not in the allowed hosts"},
+		{Policy(true), srv.URL + "/loop", "stopped after 5 redirects"},
+	}
+	for _, c := range cases {
+		_, err := fetch.New(func(context.Context) fetch.Policy { return c.policy }).Do(t.Context(), fetch.Request{URL: c.url})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.url, err)
+		}
+	}
+}
+
+func TestConnectionRefused(t *testing.T) {
+	srv := server(t)
+	addr := srv.URL
+	srv.Close()
+	_, err := fetch.New(func(context.Context) fetch.Policy { return Policy(true) }).Do(t.Context(), fetch.Request{URL: addr})
+	if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), "127.0.0.1 refused the connection") {
+		t.Fatal(err)
 	}
 }
 
