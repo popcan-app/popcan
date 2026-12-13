@@ -81,6 +81,8 @@ func ErrToHTTP(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrAppMissing):
 		return AppMissingHTTP(err)
+	case errors.Is(err, ErrRenaming):
+		return huma.Error503ServiceUnavailable(ErrRenaming.Error() + "; it is retried at the next start")
 	case errors.Is(err, ErrStale):
 		return huma.Error409Conflict(ErrStale.Error())
 	case errors.Is(err, ErrChanged):
@@ -165,7 +167,7 @@ func Register(s *api.Server, svc *Service) {
 			Rev  string `query:"rev" maxLength:"40"`
 		},
 		) (*struct{ Body FilesOut }, error) {
-			files, tree, err := svc.Repo().Files(in.Slug, in.Rev)
+			files, tree, err := svc.FilesAt(ctx, in.Slug, in.Rev)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
@@ -241,7 +243,7 @@ func Register(s *api.Server, svc *Service) {
 			Limit int    `query:"limit" minimum:"0" maximum:"200"`
 		},
 		) (*struct{ Body []Commit }, error) {
-			h, err := svc.Repo().History(in.Slug, in.Limit)
+			h, err := svc.History(ctx, in.Slug, in.Limit)
 			if err == nil {
 				h, err = svc.MarkPushed(ctx, h)
 			}
@@ -253,7 +255,7 @@ func Register(s *api.Server, svc *Service) {
 			Rev  string `query:"rev" maxLength:"40"`
 		},
 		) (*struct{ Body []FileDiff }, error) {
-			d, err := svc.Repo().Diff(in.Slug, in.Rev)
+			d, err := svc.Diff(ctx, in.Slug, in.Rev)
 			return &struct{ Body []FileDiff }{Body: d}, ErrToHTTP(err)
 		})
 	api.Register(s, op("skills-revert", http.MethodPost, "/api/v1/skills/{slug}/revert", "Restore a skill as it was at a commit (a new commit)", "skills.write"),
@@ -267,10 +269,11 @@ func Register(s *api.Server, svc *Service) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			files, _, err := svc.Repo().Files(in.Slug, in.Body.Rev)
+			files, _, err := svc.FilesAt(ctx, in.Slug, in.Body.Rev)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
+			files, _ = svc.withBoundApp(ctx, in.Slug, files)
 			sk, err := svc.Save(ctx, in.Slug, files, "Revert to "+in.Body.Rev, "Owner")
 			if err != nil {
 				return nil, ErrToHTTP(err)

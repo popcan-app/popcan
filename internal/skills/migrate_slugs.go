@@ -2,12 +2,15 @@ package skills
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -43,8 +46,10 @@ func withApp(files map[string]string, pkg string) (map[string]string, bool) {
 // FinishRenames carries out the renames migration 00276 planned in the database (DECISIONS 125):
 // it moves each skill's folder to its app's name in one commit, adding meta.app when the code
 // lacks it and the result describes with it, then its drafts and its data folder. Each step is
-// recorded, so a run cut short repeats only what is left. Sync must wait until it succeeds.
+// recorded, so a run cut short repeats only what is left. Sync must wait until it succeeds, and
+// until then saving, drafts, applies, deletes and runs answer ErrRenaming.
 func (s *Service) FinishRenames(ctx context.Context) error {
+	s.renaming.Store(true)
 	rows, err := s.q.ListSkillRenames(ctx)
 	if err != nil {
 		return ErrStorage
@@ -57,6 +62,37 @@ func (s *Service) FinishRenames(ctx context.Context) error {
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%w: %w", ErrRenaming, errors.Join(errs...))
+	}
+	s.renaming.Store(false)
+	return nil
+}
+
+// names is slug and the names its folder had before the renames (newest history first).
+func (s *Service) names(ctx context.Context, slug string) []string {
+	olds, err := s.q.SkillOldNames(ctx, sql.NullString{String: slug, Valid: true})
+	if err != nil {
+		return []string{slug}
+	}
+	return append([]string{slug}, olds...)
+}
+
+// History, FilesAt and Diff read a skill's git history under its current and earlier names, so
+// versions from before it was renamed after its app stay reachable.
+func (s *Service) History(ctx context.Context, slug string, limit int) ([]Commit, error) {
+	return s.repo.HistoryOf(s.names(ctx, slug), limit)
+}
+
+func (s *Service) FilesAt(ctx context.Context, slug, rev string) (scripthost.Files, string, error) {
+	return s.repo.FilesOf(s.names(ctx, slug), rev)
+}
+
+func (s *Service) Diff(ctx context.Context, slug, rev string) ([]FileDiff, error) {
+	return s.repo.DiffOf(s.names(ctx, slug), rev)
+}
+
+func (s *Service) notRenaming() error {
+	if s.renaming.Load() {
+		return ErrRenaming
 	}
 	return nil
 }
@@ -118,35 +154,99 @@ func (s *Service) moveFolder(ctx context.Context, old, newSlug, pkg string) erro
 	defer s.mu.Unlock()
 	files, oldTree, err := s.repo.Files(old, "")
 	if errors.Is(err, ErrNotFound) {
-		return nil
+		return s.retreeMoved(ctx, old, newSlug, pkg)
 	}
 	if err != nil {
 		return err
 	}
-	meta, _, derr := s.describe(ctx, files)
-	if derr == nil && meta.App == "" {
-		if edited, ok := withApp(files, pkg); ok {
-			if m, _, err := s.describe(ctx, edited); err == nil && m.App == pkg {
-				files = edited
-				meta = m
-			}
-		}
-	}
-	if meta.App != pkg {
+	edited, meta, ok := s.addApp(ctx, files, pkg)
+	if !ok && meta.App != pkg {
 		defer s.note(ctx, "Set meta.app in "+newSlug,
 			fmt.Sprintf("The skill %s was renamed %s after the app it drives, %s, but its meta could not be given app: %q automatically. Add it to export const meta in index.ts.", old, newSlug, pkg, pkg))
 	}
-	if _, err := s.repo.Move(old, newSlug, files, fmt.Sprintf("Rename %s to %s (%s)", old, newSlug, pkg), "Popcan"); err != nil {
+	if _, err := s.repo.Move(old, newSlug, edited, fmt.Sprintf("Rename %s to %s (%s)", old, newSlug, pkg), "Popcan"); err != nil {
 		return err
 	}
 	_, newTree, err := s.repo.Files(newSlug, "")
 	if err != nil {
 		return err
 	}
-	if newTree != oldTree {
-		if err := s.q.RetreeSkillApprovals(ctx, db.RetreeSkillApprovalsParams{NewTree: newTree, Slug: newSlug, OldTree: oldTree}); err != nil {
+	return s.retree(ctx, newSlug, pkg, files, oldTree, newTree)
+}
+
+// addApp gives files meta.app = pkg when they describe without one and still describe with it.
+func (s *Service) addApp(ctx context.Context, files scripthost.Files, pkg string) (scripthost.Files, Meta, bool) {
+	meta, _, err := s.describe(ctx, files)
+	if err != nil || meta.App != "" {
+		return files, meta, false
+	}
+	edited, ok := withApp(files, pkg)
+	if !ok {
+		return files, meta, false
+	}
+	m, _, err := s.describe(ctx, edited)
+	if err != nil || m.App != pkg {
+		return files, meta, false
+	}
+	return edited, m, true
+}
+
+// retreeMoved finishes a rename whose move was committed but not followed by its retree (the
+// process stopped in between): the old folder is read from the last commit that had it.
+func (s *Service) retreeMoved(ctx context.Context, old, newSlug, pkg string) error {
+	rev, err := s.repo.LastWith(old)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	files, oldTree, err := s.repo.Files(old, rev)
+	if err != nil {
+		return err
+	}
+	_, newTree, err := s.repo.Files(newSlug, "")
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.retree(ctx, newSlug, pkg, files, oldTree, newTree)
+}
+
+// retree carries approvals and self-applied changes from the old tree to the renamed one. Adding
+// meta.app lets every function of the skill move to pkg, so an approval follows only when its
+// function already reached pkg; the others wait for the owner's review of the new version.
+func (s *Service) retree(ctx context.Context, slug, pkg string, oldFiles scripthost.Files, oldTree, newTree string) error {
+	if newTree == oldTree {
+		return nil
+	}
+	meta, fns, derr := s.describe(ctx, oldFiles)
+	if derr != nil {
+		fns = nil
+	}
+	for _, f := range fns {
+		if !slices.Contains(runApps(meta, f.Needs), pkg) {
+			continue
+		}
+		if err := s.q.RetreeSkillApproval(ctx, db.RetreeSkillApprovalParams{NewTree: newTree, Slug: slug, Name: f.Name, OldTree: oldTree}); err != nil {
 			return ErrStorage
 		}
 	}
+	if err := s.q.RetreeSkillApplies(ctx, db.RetreeSkillAppliesParams{NewTree: newTree, Slug: slug, OldTree: oldTree}); err != nil {
+		return ErrStorage
+	}
 	return nil
+}
+
+// withBoundApp gives a version from before the skill was renamed after its app the meta.app the
+// rename gave its code, so restoring it passes the binding check.
+func (s *Service) withBoundApp(ctx context.Context, slug string, files scripthost.Files) (scripthost.Files, bool) {
+	b, ok := s.binding(ctx, slug)
+	if !ok {
+		return files, false
+	}
+	edited, _, added := s.addApp(ctx, files, b.Package)
+	return edited, added
 }

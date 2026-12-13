@@ -181,6 +181,15 @@ func TestSkillFollowsItsApp(t *testing.T) {
 	if !p.svc.PausedRef(ctx, "com-shop-example#open") {
 		t.Fatal("PausedRef")
 	}
+	if _, err := p.st.DB.ExecContext(ctx, `INSERT INTO devices (id, name, kind, sidecar_token, created_at, updated_at) VALUES ('pixel-3', 'PIXEL-3', 'redroid', 't', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.svc.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := p.state(t); s != skills.StatePaused || len(p.changes) != 1 {
+		t.Fatalf("a device not listed yet resumed a paused skill: %s %+v", s, p.changes)
+	}
 
 	p.list(t, "pixel-1", `["aa"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateActive || len(p.changes) != 2 {
@@ -239,5 +248,33 @@ func TestDeleteIntegration(t *testing.T) {
 	}
 	if _, err := p.svc.Save(ctx, "com-shop-example", appSkill("Shop", "com.shop.example"), "again", "Owner"); err != nil {
 		t.Fatalf("the app cannot get a skill again: %v", err)
+	}
+}
+
+func TestAppUninstalledDuringRun(t *testing.T) {
+	p := newPresenceEnv(t)
+	ctx := t.Context()
+	p.list(t, "pixel-1", `["aa"]`, "com.shop.example")
+	p.list(t, "pixel-2", `["aa"]`, "com.shop.example")
+	var relisted []string
+	p.svc.SetRelist(func(ctx context.Context, device string) {
+		relisted = append(relisted, device)
+		p.list(t, device, `["aa"]`)
+	})
+	var failed bool
+	_, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{Device: "pixel-1", Failed: func(skills.Failure) { failed = true }})
+	var missing *skills.AppMissingError
+	if !errors.As(err, &missing) || missing.Paused || !strings.Contains(err.Error(), "not installed on PIXEL-1") {
+		t.Fatalf("a run whose app was uninstalled on the phone failed as a script: %v", err)
+	}
+	if len(relisted) != 1 || relisted[0] != "pixel-1" || !failed {
+		t.Fatal(relisted, failed)
+	}
+	if s := p.state(t); s != skills.StateActive {
+		t.Fatalf("the app is still on PIXEL-2: %s", s)
+	}
+	p.svc.SetRelist(func(context.Context, string) { relisted = append(relisted, "again") })
+	if _, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{Device: "pixel-2"}); err == nil || errors.Is(err, skills.ErrAppMissing) {
+		t.Fatalf("a script failure with the app installed became app_missing: %v", err)
 	}
 }

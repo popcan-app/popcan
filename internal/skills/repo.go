@@ -280,7 +280,13 @@ func filesOfTree(st *object.Tree) (scripthost.Files, error) {
 }
 
 func (r *Repo) Files(slug, rev string) (scripthost.Files, string, error) {
-	if !ValidSlug(slug) {
+	return r.FilesOf([]string{slug}, rev)
+}
+
+// FilesOf is Files for a skill that had other names: names[0] is the current one, the rest are
+// earlier ones, and the first name the commit has is read.
+func (r *Repo) FilesOf(names []string, rev string) (scripthost.Files, string, error) {
+	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
 		return nil, "", ErrInvalid
 	}
 	r.mu.Lock()
@@ -289,12 +295,18 @@ func (r *Repo) Files(slug, rev string) (scripthost.Files, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	files, err := r.filesAt(c, slug)
-	if err != nil {
-		return nil, "", err
+	for _, slug := range names {
+		files, err := r.filesAt(c, slug)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		tree, err := r.treeHash(c, slug)
+		return files, tree, err
 	}
-	tree, err := r.treeHash(c, slug)
-	return files, tree, err
+	return nil, "", ErrNotFound
 }
 
 func (r *Repo) treeHash(c *object.Commit, slug string) (string, error) {
@@ -332,7 +344,12 @@ func (r *Repo) Slugs() ([]string, error) {
 }
 
 func (r *Repo) History(slug string, limit int) ([]Commit, error) {
-	if !ValidSlug(slug) {
+	return r.HistoryOf([]string{slug}, limit)
+}
+
+// HistoryOf is History across a skill's names: the commits that changed any of its folders.
+func (r *Repo) HistoryOf(names []string, limit int) ([]Commit, error) {
+	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
 		return nil, ErrInvalid
 	}
 	if limit <= 0 || limit > MaxHistory {
@@ -343,7 +360,9 @@ func (r *Repo) History(slug string, limit int) ([]Commit, error) {
 	if c, err := r.head(); err != nil || c == nil {
 		return []Commit{}, err
 	}
-	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool { return strings.HasPrefix(p, slug+"/") }})
+	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(p, n+"/") })
+	}})
 	if err != nil {
 		return nil, ErrStorage
 	}
@@ -360,7 +379,13 @@ func (r *Repo) History(slug string, limit int) ([]Commit, error) {
 }
 
 func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
-	if !ValidSlug(slug) {
+	return r.DiffOf([]string{slug}, rev)
+}
+
+// DiffOf is Diff across a skill's names: the folder the commit has against the one its parent
+// has, so the commit that renamed the skill shows only what changed in its files.
+func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
+	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
 		return nil, ErrInvalid
 	}
 	r.mu.Lock()
@@ -369,9 +394,9 @@ func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 	if err != nil {
 		return nil, err
 	}
-	to, err := c.Tree()
+	to, err := skillTree(c, names)
 	if err != nil {
-		return nil, ErrStorage
+		return nil, err
 	}
 	from := &object.Tree{}
 	if c.NumParents() > 0 {
@@ -379,8 +404,8 @@ func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 		if err != nil {
 			return nil, ErrStorage
 		}
-		if from, err = p.Tree(); err != nil {
-			return nil, ErrStorage
+		if from, err = skillTree(p, names); err != nil {
+			return nil, err
 		}
 	}
 	changes, err := object.DiffTree(from, to)
@@ -389,13 +414,9 @@ func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 	}
 	out := []FileDiff{}
 	for _, ch := range changes {
-		name := ch.To.Name
-		if name == "" {
-			name = ch.From.Name
-		}
-		rel, ok := strings.CutPrefix(name, slug+"/")
-		if !ok {
-			continue
+		rel := ch.To.Name
+		if rel == "" {
+			rel = ch.From.Name
 		}
 		p, err := ch.Patch()
 		if err != nil {
@@ -416,6 +437,48 @@ func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 	}
 	slices.SortFunc(out, func(a, b FileDiff) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
+}
+
+// LastWith is the newest commit whose tree has the folder slug.
+func (r *Repo) LastWith(slug string) (string, error) {
+	if !ValidSlug(slug) {
+		return "", ErrInvalid
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c, err := r.head(); err != nil || c == nil {
+		return "", ErrNotFound
+	}
+	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool { return strings.HasPrefix(p, slug+"/") }})
+	if err != nil {
+		return "", ErrStorage
+	}
+	defer it.Close()
+	for {
+		c, err := it.Next()
+		if err != nil {
+			return "", ErrNotFound
+		}
+		if t, err := c.Tree(); err == nil {
+			if _, err := t.Tree(slug); err == nil {
+				return c.Hash.String(), nil
+			}
+		}
+	}
+}
+
+// skillTree is the folder of the first of names that c has, or an empty tree.
+func skillTree(c *object.Commit, names []string) (*object.Tree, error) {
+	t, err := c.Tree()
+	if err != nil {
+		return nil, ErrStorage
+	}
+	for _, n := range names {
+		if st, err := t.Tree(n); err == nil {
+			return st, nil
+		}
+	}
+	return &object.Tree{}, nil
 }
 
 // Move renames a skill's folder in one commit; files are its contents under the new name.

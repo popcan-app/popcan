@@ -76,7 +76,8 @@ func intersects(a, b []string) bool {
 }
 
 // Reconcile recomputes every skill's state from the installed apps (device_packages): active
-// while its app is on a device (or a device was never listed), paused when it is on none, held
+// while its app is on a device, paused when every device was listed and it is on none (a device
+// not listed yet keeps the state it had), held
 // when it came back signed by certificates the skill has not seen. It runs after every listing.
 func (s *Service) Reconcile(ctx context.Context) error {
 	rows, err := s.q.ListSkillApps(ctx)
@@ -121,9 +122,6 @@ func nextState(cur string, recorded []string, known bool, installs []db.PackageI
 	if len(installs) == 0 {
 		if known {
 			return StatePaused, recorded
-		}
-		if cur == StatePaused {
-			return StateActive, recorded
 		}
 		return cur, recorded
 	}
@@ -225,6 +223,10 @@ func (s *Service) Ready(ctx context.Context, c Caller, ref, device string) error
 	if !c.owner() && meta.App != "" {
 		pkgs = sortedSet(append(pkgs, meta.App))
 	}
+	return s.missingOn(ctx, device, pkgs)
+}
+
+func (s *Service) missingOn(ctx context.Context, device string, pkgs []string) error {
 	for _, pkg := range pkgs {
 		rows, err := s.q.DevicePresence(ctx, pkg)
 		if err != nil {
@@ -237,6 +239,23 @@ func (s *Service) Ready(ctx context.Context, c Caller, ref, device string) error
 		}
 	}
 	return nil
+}
+
+// SetRelist lists the packages of a device again; a failed run calls it before it is judged.
+func (s *Service) SetRelist(f func(ctx context.Context, device string)) { s.relist = f }
+
+// goneDuringRun turns a run's failure into AppMissingError when an app the run drives is not on
+// its device any more (uninstalled on the phone since the last listing): no failure bundle
+// counts, and no repair rewrites a skill that works.
+func (s *Service) goneDuringRun(ctx context.Context, device string, pkgs []string, err error) error {
+	if err == nil || device == "" || len(pkgs) == 0 || s.relist == nil || errors.Is(err, ErrAppMissing) || ctx.Err() != nil {
+		return err
+	}
+	s.relist(ctx, device)
+	if missing := s.missingOn(ctx, device, pkgs); errors.Is(missing, ErrAppMissing) {
+		return missing
+	}
+	return err
 }
 
 func (s *Service) appState(ctx context.Context, sk *Skill) {

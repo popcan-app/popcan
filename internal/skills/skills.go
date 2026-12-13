@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -167,6 +168,9 @@ type Service struct {
 	onState []func(context.Context, StateChange)
 	hooks   []DeleteHook
 	rename  func(old, new string) error
+	relist  func(ctx context.Context, device string)
+	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
+	renaming atomic.Bool
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -327,6 +331,9 @@ func (s *Service) Check(ctx context.Context, files scripthost.Files) (Meta, []sc
 }
 
 func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files, msg, author string) (Skill, error) {
+	if err := s.notRenaming(); err != nil {
+		return Skill{}, err
+	}
 	if !ValidSlug(slug) {
 		return Skill{}, ErrInvalid
 	}
@@ -670,6 +677,9 @@ type Grant struct {
 }
 
 func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
+	if err := s.notRenaming(); err != nil {
+		return Grant{}, err
+	}
 	sk, err := s.Get(ctx, slug)
 	if errors.Is(err, ErrNotFound) {
 		return Grant{}, fmt.Errorf("%w: no skill %s on main", ErrNotFound, slug)
@@ -714,6 +724,9 @@ func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (G
 }
 
 func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.RawMessage, h Hooks) (json.RawMessage, error) {
+	if err := s.notRenaming(); err != nil {
+		return nil, err
+	}
 	slug, name, err := ParseRef(ref)
 	if err != nil {
 		return nil, err
@@ -775,6 +788,8 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
 	} else if err == nil {
 		err = checkReturns(g.Function.Returns, out)
+	} else {
+		err = s.goneDuringRun(ctx, h.Device, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {
 		st.finish(ctx, err)

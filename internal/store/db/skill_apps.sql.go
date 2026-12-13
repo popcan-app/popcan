@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const bindSkillApp = `-- name: BindSkillApp :exec
@@ -260,18 +261,39 @@ func (q *Queries) PutDevicePackage(ctx context.Context, arg PutDevicePackagePara
 	return err
 }
 
-const retreeSkillApprovals = `-- name: RetreeSkillApprovals :exec
-UPDATE skill_approvals SET tree_hash = ?1 WHERE slug = ?2 AND tree_hash = ?3
+const retreeSkillApplies = `-- name: RetreeSkillApplies :exec
+UPDATE skill_applies SET to_tree = ?1 WHERE slug = ?2 AND to_tree = ?3
 `
 
-type RetreeSkillApprovalsParams struct {
+type RetreeSkillAppliesParams struct {
 	NewTree string
 	Slug    string
 	OldTree string
 }
 
-func (q *Queries) RetreeSkillApprovals(ctx context.Context, arg RetreeSkillApprovalsParams) error {
-	_, err := q.db.ExecContext(ctx, retreeSkillApprovals, arg.NewTree, arg.Slug, arg.OldTree)
+func (q *Queries) RetreeSkillApplies(ctx context.Context, arg RetreeSkillAppliesParams) error {
+	_, err := q.db.ExecContext(ctx, retreeSkillApplies, arg.NewTree, arg.Slug, arg.OldTree)
+	return err
+}
+
+const retreeSkillApproval = `-- name: RetreeSkillApproval :exec
+UPDATE skill_approvals SET tree_hash = ?1 WHERE slug = ?2 AND name = ?3 AND tree_hash = ?4
+`
+
+type RetreeSkillApprovalParams struct {
+	NewTree string
+	Slug    string
+	Name    string
+	OldTree string
+}
+
+func (q *Queries) RetreeSkillApproval(ctx context.Context, arg RetreeSkillApprovalParams) error {
+	_, err := q.db.ExecContext(ctx, retreeSkillApproval,
+		arg.NewTree,
+		arg.Slug,
+		arg.Name,
+		arg.OldTree,
+	)
 	return err
 }
 
@@ -325,4 +347,31 @@ func (q *Queries) SkillAppByPackage(ctx context.Context, package_ string) (Skill
 		&i.ChangedAt,
 	)
 	return i, err
+}
+
+const skillOldNames = `-- name: SkillOldNames :many
+SELECT old FROM skill_renames WHERE new = ? ORDER BY old
+`
+
+func (q *Queries) SkillOldNames(ctx context.Context, new sql.NullString) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, skillOldNames, new)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var old string
+		if err := rows.Scan(&old); err != nil {
+			return nil, err
+		}
+		items = append(items, old)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

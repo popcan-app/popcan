@@ -23,6 +23,7 @@ func (a *App) wireSkillApps(ctx context.Context) {
 	ag := &a.Agents
 	sk := ag.Skills
 	p := &presence{a: a, q: a.Store.Q, sk: sk, now: time.Now}
+	sk.SetRelist(p.refresh)
 	paused := func(ctx context.Context, slug string) bool { return sk.PausedRef(ctx, slug+"#") }
 	ag.Widgets.SetPaused(paused)
 	if w := a.Surfaces.Wallet; w != nil {
@@ -35,19 +36,7 @@ func (a *App) wireSkillApps(ctx context.Context) {
 	}
 	if in := a.Surfaces.Inbox; in != nil {
 		sk.OnState(func(ctx context.Context, c skills.StateChange) { a.skillStateNotice(ctx, c) })
-		in.OnResolved(heldAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error {
-			if r.Decision != inbox.Answered {
-				return nil
-			}
-			var err error
-			switch r.Answer {
-			case answerResume:
-				_, err = sk.Resume(ctx, r.Ref)
-			case answerDelete:
-				err = sk.Delete(ctx, r.Ref, "Owner")
-			}
-			return err
-		}))
+		in.OnResolved(heldAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error { return resolveHeldCard(ctx, sk, r) }))
 	}
 	sk.OnDelete(skills.DeleteHook{
 		Count: func(ctx context.Context, slug string, f *skills.Footprint) error {
@@ -123,6 +112,25 @@ func (a *App) wireSkillApps(ctx context.Context) {
 	})
 	a.presence.Store(p)
 	p.reconcile(ctx)
+}
+
+// resolveHeldCard runs the owner's answer to a pause or hold card. A card answered after the
+// skill became active again deletes nothing: the integration runs, and its card is stale.
+func resolveHeldCard(ctx context.Context, sk *skills.Service, r inbox.Resolution) error {
+	if r.Decision != inbox.Answered {
+		return nil
+	}
+	switch r.Answer {
+	case answerResume:
+		_, err := sk.Resume(ctx, r.Ref)
+		return err
+	case answerDelete:
+		if !sk.PausedRef(ctx, r.Ref+"#") {
+			return nil
+		}
+		return sk.Delete(ctx, r.Ref, "Owner")
+	}
+	return nil
 }
 
 func (a *App) skillStateNotice(ctx context.Context, c skills.StateChange) {

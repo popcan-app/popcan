@@ -47,5 +47,11 @@ SELECT * FROM skill_renames ORDER BY old;
 -- name: SetSkillRenameState :exec
 UPDATE skill_renames SET state = ? WHERE old = ?;
 
--- name: RetreeSkillApprovals :exec
-UPDATE skill_approvals SET tree_hash = sqlc.arg(new_tree) WHERE slug = sqlc.arg(slug) AND tree_hash = sqlc.arg(old_tree);
+-- name: RetreeSkillApproval :exec
+UPDATE skill_approvals SET tree_hash = sqlc.arg(new_tree) WHERE slug = sqlc.arg(slug) AND name = sqlc.arg(name) AND tree_hash = sqlc.arg(old_tree);
+
+-- name: SkillOldNames :many
+SELECT old FROM skill_renames WHERE new = ? ORDER BY old;
+
+-- name: RetreeSkillApplies :exec
+UPDATE skill_applies SET to_tree = sqlc.arg(new_tree) WHERE slug = sqlc.arg(slug) AND to_tree = sqlc.arg(old_tree);
