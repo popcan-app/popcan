@@ -514,7 +514,11 @@ func (s *Service) loadTape(ctx context.Context, work string, record int64, sha s
 // RunTape finds the tape a run left in its work's trace.
 func (s *Service) RunTape(ctx context.Context, wk, run string) (TapeRef, *Tape, error) {
 	var ref TapeRef
+	dropped := false
 	err := s.records(ctx, wk, func(r trace.TraceRecord) bool {
+		if r.Kind == TraceTape && !r.Blob && traceRun(r.Data) == run {
+			dropped = true
+		}
 		if r.Kind == TraceTape && r.Blob && traceRun(r.Data) == run {
 			var info TapeInfo
 			if json.Unmarshal(r.Data, &info) == nil {
@@ -525,6 +529,9 @@ func (s *Service) RunTape(ctx context.Context, wk, run string) (TapeRef, *Tape, 
 	})
 	if err != nil {
 		return TapeRef{}, nil, err
+	}
+	if ref.Record == 0 && dropped {
+		return TapeRef{}, nil, ErrTapeDropped
 	}
 	if ref.Record == 0 {
 		return TapeRef{}, nil, ErrNotFound

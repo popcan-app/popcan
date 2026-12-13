@@ -75,6 +75,22 @@ func (d Deps) progress(ctx context.Context, r runs.SkillRun, since int) runProgr
 	return p
 }
 
+const finishedLogs = 10
+
+// lastLogs are the last log lines of a finished run, so a caller reads why without runs_wait.
+func lastLogs(r runs.SkillRun) ([]scripthost.Line, int) {
+	if active(r) || len(r.Logs) == 0 {
+		return nil, 0
+	}
+	from := max(len(r.Logs)-finishedLogs, 0)
+	out := make([]scripthost.Line, 0, len(r.Logs)-from)
+	for _, l := range r.Logs[from:] {
+		l.Text = textcap.Line(l.Text, progressLog)
+		out = append(out, l)
+	}
+	return out, from
+}
+
 func elapsed(r runs.SkillRun) int64 {
 	if r.StartedAt == 0 {
 		return 0

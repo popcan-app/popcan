@@ -372,6 +372,43 @@ func (q *Queries) WalletInsert(ctx context.Context, arg WalletInsertParams) erro
 	return err
 }
 
+const walletKeyedChildren = `-- name: WalletKeyedChildren :many
+SELECT id, ext_key FROM wallet_items WHERE parent_id = ?1 AND ext_owner = ?2 AND ext_key != '' ORDER BY id
+`
+
+type WalletKeyedChildrenParams struct {
+	ParentID string
+	ExtOwner string
+}
+
+type WalletKeyedChildrenRow struct {
+	ID     string
+	ExtKey string
+}
+
+func (q *Queries) WalletKeyedChildren(ctx context.Context, arg WalletKeyedChildrenParams) ([]WalletKeyedChildrenRow, error) {
+	rows, err := q.db.QueryContext(ctx, walletKeyedChildren, arg.ParentID, arg.ExtOwner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletKeyedChildrenRow{}
+	for rows.Next() {
+		var i WalletKeyedChildrenRow
+		if err := rows.Scan(&i.ID, &i.ExtKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const walletKindCounts = `-- name: WalletKindCounts :many
 SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY kind ORDER BY kind
 `
@@ -795,6 +832,24 @@ type WalletSetOfferLooksParams struct {
 
 func (q *Queries) WalletSetOfferLooks(ctx context.Context, arg WalletSetOfferLooksParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, walletSetOfferLooks, arg.Look, arg.LookAt, arg.ParentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const walletSetOwner = `-- name: WalletSetOwner :execrows
+UPDATE wallet_items SET ext_owner = ?1 WHERE id = ?2 AND ext_owner = ?3
+`
+
+type WalletSetOwnerParams struct {
+	ToOwner   string
+	ID        string
+	FromOwner string
+}
+
+func (q *Queries) WalletSetOwner(ctx context.Context, arg WalletSetOwnerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, walletSetOwner, arg.ToOwner, arg.ID, arg.FromOwner)
 	if err != nil {
 		return 0, err
 	}

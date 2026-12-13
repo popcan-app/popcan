@@ -201,3 +201,40 @@ func TestAskOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFinishedRunsAnswerTheirLastLogs(t *testing.T) {
+	e := setup(t, false)
+	src := `import { fn, log, warn } from "popcan"
+export const meta = { name: "Logs" }
+export const many = fn({ why: "Many" }, () => {
+  for (let i = 0; i < 12; i++) log("line " + i)
+  warn("Failed to save offer image 7")
+  return 1
+})
+`
+	if _, err := e.sk.Save(t.Context(), "logs", scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	approveAll(t, e.sk, "logs")
+	check := func(out map[string]any) {
+		t.Helper()
+		logs, _ := out["logs"].([]any)
+		if out["status"] != "done" || len(logs) != 10 || out["omitted"] != 3.0 || !strings.Contains(logs[9].(map[string]any)["text"].(string), "Failed to save offer image 7") {
+			t.Fatal(out)
+		}
+	}
+	check(callJSON(t, e, author, "skills_call", `{"ref":"logs#many"}`))
+	check(callJSON(t, e, author, "skills_dryrun", `{"slug":"logs","function":"many"}`))
+}
+
+func TestSkillsTypesIndexAndNames(t *testing.T) {
+	e := setup(t, false)
+	idx, err := e.box.Call(t.Context(), author, "skills_types", nil)
+	if err != nil || idx.Text != skills.TypesIndex() {
+		t.Fatal(err, idx.Text)
+	}
+	got, err := e.box.Call(t.Context(), author, "skills_types", json.RawMessage(`{"names":["traffic","clock"]}`))
+	if err != nil || !strings.HasPrefix(got.Text, "not exported: clock") || !strings.Contains(got.Text, "export interface FlowFilter") || !strings.Contains(got.Text, "const db: {") {
+		t.Fatal(err, got.Text)
+	}
+}

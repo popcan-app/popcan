@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -284,13 +285,16 @@ func skillTools(d Deps) []Tool {
 				if active(r) {
 					return jsonText(d.waitView(ctx, r, 0))
 				}
+				logs, omitted := lastLogs(r)
 				return jsonText(struct {
-					Run    string          `json:"run"`
-					Status string          `json:"status"`
-					Work   string          `json:"work,omitempty"`
-					Result json.RawMessage `json:"result,omitempty"`
-					Error  string          `json:"error,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error})
+					Run     string            `json:"run"`
+					Status  string            `json:"status"`
+					Work    string            `json:"work,omitempty"`
+					Result  json.RawMessage   `json:"result,omitempty"`
+					Error   string            `json:"error,omitempty"`
+					Logs    []scripthost.Line `json:"logs,omitempty"`
+					Omitted int               `json:"omitted,omitempty"`
+				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted})
 			},
 		},
 	}

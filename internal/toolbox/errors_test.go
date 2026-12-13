@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
 )
 
 func TestMessageKeepsTheDetail(t *testing.T) {
@@ -19,6 +21,25 @@ func TestMessageKeepsTheDetail(t *testing.T) {
 	} {
 		if got := Message(c.err); !strings.Contains(got, c.want) {
 			t.Errorf("%v: %q", c.err, got)
+		}
+	}
+}
+
+func TestPinErrorSaysWhy(t *testing.T) {
+	done := runs.SkillRun{Status: runs.StatusDone}
+	for _, c := range []struct {
+		r    runs.SkillRun
+		err  error
+		want string
+	}{
+		{done, skills.ErrTapeDropped, "trace is full (8 MiB)"},
+		{done, skills.ErrTapeDropped, "lease_release"},
+		{done, skills.ErrNotFound, "no tape was recorded"},
+		{runs.SkillRun{Status: runs.StatusFailed}, nil, "this one is failed"},
+		{runs.SkillRun{Status: runs.StatusRunning}, nil, "still goes on"},
+	} {
+		if got := pinError(c.r, c.err); !strings.Contains(got, c.want) {
+			t.Errorf("%v %v: %q lacks %q", c.r.Status, c.err, got, c.want)
 		}
 	}
 }

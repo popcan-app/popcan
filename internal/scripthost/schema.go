@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -75,6 +77,15 @@ func depth(b []byte) int {
 }
 
 func Validate(schemaRaw, valueRaw []byte, maxValue int) error {
+	return validate(schemaRaw, valueRaw, maxValue, false)
+}
+
+// ValidateArgs is Validate for arguments an author wrote: a property the schema does not allow is named, with the allowed ones.
+func ValidateArgs(schemaRaw, valueRaw []byte, maxValue int) error {
+	return validate(schemaRaw, valueRaw, maxValue, true)
+}
+
+func validate(schemaRaw, valueRaw []byte, maxValue int, names bool) error {
 	s, err := ParseSchema(schemaRaw)
 	if err != nil {
 		return err
@@ -91,7 +102,7 @@ func Validate(schemaRaw, valueRaw []byte, maxValue int) error {
 	if err := d.Decode(&v); err != nil {
 		return fmt.Errorf("%w: not JSON", ErrInvalid)
 	}
-	return s.check(v, "$", 0)
+	return s.check(v, "$", 0, names)
 }
 
 func typeNames(t any) []string {
@@ -133,7 +144,7 @@ func kindOf(v any) string {
 
 func fail(at, why string) error { return fmt.Errorf("%w: %s %s", ErrInvalid, at, why) }
 
-func (s *Schema) check(v any, at string, d int) error {
+func (s *Schema) check(v any, at string, d int, names bool) error {
 	if s == nil {
 		return nil
 	}
@@ -143,7 +154,7 @@ func (s *Schema) check(v any, at string, d int) error {
 	if len(s.AnyOf) > 0 {
 		ok := false
 		for _, alt := range s.AnyOf[:min(len(s.AnyOf), 16)] {
-			if alt.check(v, at, d+1) == nil {
+			if alt.check(v, at, d+1, names) == nil {
 				ok = true
 				break
 			}
@@ -189,7 +200,7 @@ func (s *Schema) check(v any, at string, d int) error {
 			return fail(at, "has too many items")
 		}
 		for i, e := range x {
-			if err := s.Items.check(e, at+"["+strconv.Itoa(i)+"]", d+1); err != nil {
+			if err := s.Items.check(e, at+"["+strconv.Itoa(i)+"]", d+1, names); err != nil {
 				return err
 			}
 		}
@@ -220,20 +231,38 @@ func (s *Schema) check(v any, at string, d int) error {
 		slices.Sort(keys)
 		for _, k := range keys {
 			if ps, ok := s.Properties[k]; ok {
-				if err := ps.check(x[k], at+"."+k, d+1); err != nil {
+				if err := ps.check(x[k], at+"."+k, d+1, names); err != nil {
 					return err
 				}
 				continue
 			}
 			if closed {
+				if names {
+					return fail(at, notAllowed(k, s.Properties))
+				}
 				return fail(at, "has a property that is not allowed")
 			}
-			if err := extra.check(x[k], at+".*", d+1); err != nil {
+			if err := extra.check(x[k], at+".*", d+1, names); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func notAllowed(k string, props map[string]*Schema) string {
+	if len(k) > 64 {
+		k = k[:64]
+		for !utf8.ValidString(k) {
+			k = k[:len(k)-1]
+		}
+		k += "…"
+	}
+	allowed := slices.Sorted(maps.Keys(props))
+	if len(allowed) == 0 {
+		return fmt.Sprintf("has %q, which is not allowed; it takes no properties", k)
+	}
+	return fmt.Sprintf("has %q, which is not allowed; allowed: %s", k, strings.Join(allowed, ", "))
 }
 
 func sameJSON(a, b any) bool {

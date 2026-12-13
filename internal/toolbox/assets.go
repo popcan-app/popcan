@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"image"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -99,18 +101,28 @@ func cropped(raw []byte, crop *[4]int) (image.Image, image.Rectangle, error) {
 func assetsSaveTool(d Deps) Tool {
 	return Tool{
 		Name: "assets_save", Scope: "widgets.write", Mutates: true, Leased: true,
-		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display at full resolution (optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. A crop of a device's screen is looked up in the foreground app's own image cache: when the same picture is there at a higher resolution, the asset keeps its reference and holds that original instead (upgrade: upgraded, with upgradedFrom the crop's size; pending while the look goes on; kept when there was nothing better), so crop the picture as it shows and do not try to find a sharper copy yourself. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
+		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display at full resolution (optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply; urls saves up to 20 at once), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. A crop of a device's screen is looked up in the foreground app's own image cache: when the same picture is there at a higher resolution, the asset keeps its reference and holds that original instead (upgrade: upgraded, with upgradedFrom the crop's size; pending while the look goes on; kept when there was nothing better), so crop the picture as it shows and do not try to find a sharper copy yourself. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
 		Schema: obj(map[string]prop{
 			"device":  device(),
 			"display": display(),
 			"crop":    cropProp(),
 			"url":     str("Absolute https URL of an image", 2048),
+			"urls":    array("Several image URLs at once, instead of url; answers one entry per URL in order, with its error inline", str("", 2048), maxSaveURLs),
 			"data":    str("Base64 image", maxImageBytes*4/3+4),
 		}),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-			in, err := decode[imageSource](args)
+			in, err := decode[struct {
+				imageSource
+				URLs []string `json:"urls"`
+			}](args)
 			if err != nil {
 				return Result{}, err
+			}
+			if len(in.URLs) > 0 {
+				if in.sources() != 0 || len(in.Crop) > 0 {
+					return Result{}, fmt.Errorf("%w: urls takes no other source and no crop", ErrArgs)
+				}
+				return d.saveURLs(ctx, c, in.URLs)
 			}
 			crop, err := in.crop()
 			if err != nil || in.sources() != 1 {
@@ -154,6 +166,38 @@ func assetsSaveTool(d Deps) Tool {
 			return jsonText(a)
 		},
 	}
+}
+
+const maxSaveURLs = 20
+
+type savedURL struct {
+	URL string `json:"url"`
+	*assets.Asset
+	Error string `json:"error,omitempty"`
+}
+
+func (d Deps) saveURLs(ctx context.Context, c Caller, urls []string) (Result, error) {
+	out := make([]savedURL, 0, len(urls))
+	for _, u := range urls {
+		e := savedURL{URL: u}
+		raw, err := d.fetchImage(ctx, c, u)
+		if err == nil {
+			var a assets.Asset
+			if a, err = d.Assets.Save(ctx, c.widgetOwner(), raw); err == nil {
+				e.Asset = &a
+			}
+		}
+		if err != nil {
+			if errors.Is(err, ErrDenied) || errors.Is(err, context.Canceled) {
+				return Result{}, err
+			}
+			e.Error = Message(err)
+		}
+		out = append(out, e)
+	}
+	return jsonText(struct {
+		Assets []savedURL `json:"assets"`
+	}{out})
 }
 
 func imageCodesTool(d Deps) Tool {

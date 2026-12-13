@@ -11,6 +11,21 @@ const Declarations = `declare module "popcan" {
     risk?: ("pays" | "sends" | "deletes" | "signsIn")[]
     timeoutMs?: number
   }
+  /** index.ts: export const meta: Meta = { name: "Shop", description: "Orders and offers", app: "com.shop.example", hosts: ["api.shop.example"] } */
+  export interface Meta {
+    name: string
+    description?: string
+    version?: string
+    /** The package of the app the skill drives; a skill for an app is named after it. */
+    app?: string
+    /** Hosts http.fetch, traffic.replay and assets.save may reach. */
+    hosts?: string[]
+    /** Every need of every function, when given. */
+    needs?: string[]
+    repair?: "off" | "ask" | "auto"
+    /** Other apps the skill moves to. */
+    apps?: string[]
+  }
   export function fn<P, R>(spec: FnSpec, impl: (params: P) => R | Promise<R>): (params: P) => Promise<R>
   export const s: {
     string(o?: { minLength?: number; maxLength?: number; description?: string }): Schema
@@ -88,9 +103,9 @@ const Declarations = `declare module "popcan" {
     compare(a: string, b: string, tolerance?: number): { changed: number; box: [number, number, number, number]; hamming: number }
     codes(img: Image | string): { format: "qr" | "aztec" | "datamatrix" | "ean13" | "ean8" | "upca" | "upce" | "code128" | "code39" | "code93" | "itf" | "codabar"; text: string; version?: number; ecLevel?: string; bounds: { x: number; y: number; w: number; h: number } }[]
   }
-  /** Needs "widgets": saved images are shown by widgets and Wallet items. */
+  /** Needs "widgets": saved images are shown by widgets and Wallet items. A URL is fetched by the server (at most 100 per run, apart from http.fetch's 50) and needs its host in meta.hosts. */
   export const assets: {
-    save(img: Image | string): string
+    save(img: Image | string /* base64 or https URL from meta.hosts */): string
   }
   export const kv: {
     get(key: string): unknown
@@ -116,6 +131,7 @@ const Declarations = `declare module "popcan" {
     upsert(rows: Partial<R> | Partial<R>[]): number
     insert(rows: Partial<R> | Partial<R>[]): number
     get(key: R[keyof R] | Partial<R>): R | null
+    /** limit 1-1000, 1000 by default; page with offset */
     find(where?: Where<R>, opts?: { orderBy?: OrderBy<R> | OrderBy<R>[]; limit?: number; offset?: number }): R[]
     count(where?: Where<R>): number
     /** {} changes every row. */
@@ -278,14 +294,16 @@ const Declarations = `declare module "popcan" {
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
   export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; replay: boolean; ms: number }
-  export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[] }
+  /** body is a substring of the decoded request body. */
+  export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[]; body?: string }
   /**
    * The decoded HTTP traffic of the apps this run holds (need "traffic"). Every app's traffic is captured unless the
    * owner turned it off, so read data from the app's own API responses rather than its screen: make the taps that make
    * the app send the request (it signs in itself; never copy its tokens), then read the response, e.g.
    * const { flow } = traffic.capture(() => devices.tap(...), { host: "api.shop.example", path: "/v1/coupons" })
    * and traffic.json(flow, Coupons). For more pages, take m = traffic.mark(), scroll, then traffic.wait(filter, { since: m })
-   * or collect them with traffic.since(m, filter). A path with {id} matches by template. json throws
+   * or collect them with traffic.since(m, filter). A path with {id} matches by template. Flow ids follow completion order;
+   * for parallel requests to one endpoint wait for each with a body filter, e.g. { path: "/v2/offers", body: "sale=true" }. json throws
    * when the flow was not decrypted (the app pins its certificate for that host): read that part from the screen.
    * For many items (receipts, orders), trigger the list once in the app, then replay the app's own detail request per id
    * instead of opening each item: traffic.replay({ host: "api.shop.example", path: "/v1/orders" }, { path: "/v1/orders/" + id }).

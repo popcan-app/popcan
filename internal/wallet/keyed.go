@@ -126,6 +126,46 @@ func (s *Service) Resolve(ctx context.Context, owner, ref string) (db.WalletItem
 	return s.byKey(ctx, owner, ref)
 }
 
+// Adopt moves the item from keeps under key, with its keyed children from keeps, to owner when owner has no item under that key and the kinds match.
+func (s *Service) Adopt(ctx context.Context, from, owner, key string, kind Kind) (bool, error) {
+	if from == "" || owner == "" || from == owner || !ValidKey(key) {
+		return false, nil
+	}
+	if _, err := s.byKey(ctx, owner, key); !errors.Is(err, ErrNotFound) {
+		return false, err
+	}
+	r, err := s.byKey(ctx, from, key)
+	if errors.Is(err, ErrNotFound) || err == nil && Kind(r.Kind) != kind {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		kids, err := q.WalletKeyedChildren(ctx, db.WalletKeyedChildrenParams{ParentID: r.ID, ExtOwner: from})
+		if err != nil {
+			return err
+		}
+		for _, k := range kids {
+			if _, err := q.WalletByKey(ctx, db.WalletByKeyParams{ExtOwner: owner, ExtKey: k.ExtKey}); err == nil {
+				continue
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if _, err := q.WalletSetOwner(ctx, db.WalletSetOwnerParams{ToOwner: owner, ID: k.ID, FromOwner: from}); err != nil {
+				return err
+			}
+		}
+		_, err = q.WalletSetOwner(ctx, db.WalletSetOwnerParams{ToOwner: owner, ID: r.ID, FromOwner: from})
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	s.touch()
+	return true, nil
+}
+
 func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletActor) (Upserted, error) {
 	if owner == "" || !ValidKey(in.Key) {
 		return Upserted{}, invalid("key is 1 to 100 of A-Z a-z 0-9 _ . : @ / - and does not start with wal_")

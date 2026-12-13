@@ -464,7 +464,7 @@ func summary(r runs.SkillRun) string {
 	if f.Message != "" {
 		fmt.Fprintf(&b, "Error: %s\n", textcap.Line(f.Message, 200))
 	}
-	b.WriteString("Read runs_get with part bundle, fix the skill with skills_save and skills_check, apply it with skills_apply, then call runs_resume for the run. You hold its device until you finish.")
+	b.WriteString("Read runs_get with part bundle, fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its device until you finish.")
 	out := b.String()
 	if len(out) > maxSummary {
 		n := maxSummary

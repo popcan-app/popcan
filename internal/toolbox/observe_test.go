@@ -132,6 +132,24 @@ func TestTrafficTools(t *testing.T) {
 	if _, err := text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(other)+`}`); !errors.Is(err, toolbox.ErrArgs) {
 		t.Fatalf("another work's flow: %v", err)
 	}
+	post := r.Add(traffic.Flow{
+		Work: w.ID, Method: "POST", URL: "https://api.greenleaf.example/v2/offers", Host: "api.greenleaf.example", Decrypted: true, Status: 200,
+		ReqHead: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, ReqBody: []byte("sale=true&password=hunter2"),
+		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"offers":[{"id":1}]}`),
+	})
+	out, err = text(t, box, ctx, owner, "traffic_get", `{"format":"json","flows":[{"flow":`+itoa(mine)+`,"path":"$.order.total"},{"flow":`+itoa(post)+`,"part":"headers"},{"flow":`+itoa(other)+`}]}`)
+	if err != nil || !strings.Contains(out, "349") || !strings.Contains(out, "[f"+itoa(post)+"]") || !strings.Contains(out, "f"+itoa(other)+": toolbox: invalid arguments: no such flow") {
+		t.Fatalf("batch: %v %s", err, out)
+	}
+	out, err = text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(post)+`}`)
+	if err != nil || !strings.Contains(out, "request form{password=") || !strings.Contains(out, "sale=true") || strings.Contains(out, "hunter2") {
+		t.Fatalf("a POST's response comes without its request: %v %s", err, out)
+	}
+	for _, args := range []string{`{}`, `{"flow":1,"flows":[{"flow":1}]}`} {
+		if _, err := text(t, box, ctx, owner, "traffic_get", args); !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
 	out, err = text(t, box, ctx, owner, "traffic_shape", `{"endpoint":"GET api.greenleaf.example/v2/orders/{id}"}`)
 	if err != nil || !strings.Contains(out, "note?50%") || !strings.Contains(out, "2 flows") {
 		t.Fatalf("shape: %v %s", err, out)

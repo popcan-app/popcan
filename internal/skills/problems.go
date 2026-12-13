@@ -103,13 +103,35 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 
 var missingModule = regexp.MustCompile(`^TS2307: Cannot find module '([^'.][^']*)'`)
 
+var missingMember = regexp.MustCompile(`^TS2305: Module '"popcan"' has no exported member '([^']*)'`)
+
 func hintImports(ps []scripthost.Problem) []scripthost.Problem {
 	for i, p := range ps {
 		if missingModule.MatchString(p.Message) {
 			ps[i].Message = scripthost.ProblemMessage(p.Message + " Popcan has no npm packages: " + scripthost.ImportHint + "; skills_types shows the SDK's declarations.")
 		}
+		if m := missingMember.FindStringSubmatch(p.Message); m != nil {
+			ps[i].Message = scripthost.ProblemMessage(p.Message + " " + memberHint(m[1]))
+		}
 	}
 	return ps
+}
+
+func memberHint(name string) string {
+	var vals []string
+	for _, d := range declBlocks() {
+		if d.module == "popcan" && d.exported && (d.kind == "const" || d.kind == "function") && !slices.Contains(vals, d.name) {
+			vals = append(vals, d.name)
+		}
+	}
+	h := "popcan exports " + strings.Join(vals, ", ") + "; its types are listed by skills_types (the type of meta is Meta)."
+	switch name {
+	case "test", "expect":
+		return `test and expect come from "popcan/test". ` + h
+	case "clock", "now", "time":
+		return "For the time use Date.now(). " + h
+	}
+	return h
 }
 
 func (s *Service) TypeCheck() string {

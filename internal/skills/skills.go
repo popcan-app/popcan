@@ -34,6 +34,7 @@ var (
 	ErrNotApproved = errors.New("skills: function not approved by the owner")
 	ErrDenied      = errors.New("skills: caller may not use this function")
 	ErrChanged     = errors.New("skills: the skill changed since it was shown")
+	ErrTapeDropped = errors.New("skills: the work's trace is full (8 MiB), so the run's tape was not kept")
 )
 
 const (
@@ -253,13 +254,17 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	if len(d.Functions) > 100 {
 		return Meta{}, nil, fmt.Errorf("%w: too many functions", ErrInvalid)
 	}
+	var badNeeds []string
 	for _, f := range d.Functions {
 		if !validFnName(f.Name) || len(f.Why) > 500 || len(f.Needs) > 32 || len(f.Risk) > 8 {
 			return Meta{}, nil, fmt.Errorf("%w: function %s", ErrInvalid, truncate(f.Name, 64))
 		}
 		for _, n := range f.Needs {
 			if !ValidNeed(n) {
-				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which is not a capability; %s", ErrInvalid, f.Name, truncate(n, 64), needHint(n, s.allModules()))
+				if len(badNeeds) < 8 {
+					badNeeds = append(badNeeds, fmt.Sprintf("function %s needs %s, which is not a capability; %s", f.Name, truncate(n, 64), needHint(n, s.allModules())))
+				}
+				continue
 			}
 			if len(meta.Needs) > 0 && !slices.Contains(meta.Needs, n) {
 				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which the skill's meta.needs does not list", ErrInvalid, f.Name, truncate(n, 64))
@@ -276,6 +281,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 			}
 		}
 	}
+	if len(badNeeds) > 0 {
+		return Meta{}, nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(badNeeds, "; and "))
+	}
 	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
 }
 
@@ -284,6 +292,9 @@ func needHint(n string, mods map[string]scripthost.Module) string {
 	mod, _, _ := strings.Cut(n, ".")
 	if ns, ok := needs[mod]; ok {
 		return fmt.Sprintf("%s.* functions need %s", mod, strings.Join(ns, " or "))
+	}
+	if mod != n && ValidNeed(mod) {
+		return fmt.Sprintf("use %q: needs are capabilities, not functions", mod)
 	}
 	var other []string
 	for _, m := range slices.Sorted(maps.Keys(needs)) {

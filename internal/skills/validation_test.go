@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -321,5 +322,53 @@ func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
 	}
 	if _, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_shell", Device: "pixel-1", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
 		t.Fatalf("a draft that needs more than the agent holds ran: %v", err)
+	}
+}
+
+func TestRunTapeSaysWhenTheTraceIsFull(t *testing.T) {
+	e, _ := navEnv(t, "Promos")
+	ctx := t.Context()
+	w, err := e.works.Begin(work.KindRun, "owner:", "run", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.works.End(w) })
+	if err := e.traces.Add(ctx, w.ID, "filler", nil, make([]byte, trace.MaxTraceBytes)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_full", Device: "pixel-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.RunTape(ctx, w.ID, "run_full"); !errors.Is(err, skills.ErrTapeDropped) {
+		t.Fatalf("got %v", err)
+	}
+	if _, _, err := e.svc.RunTape(ctx, w.ID, "run_other"); !errors.Is(err, skills.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRegressionForgetsAFailureALaterRunGotPast(t *testing.T) {
+	e, files := navEnv(t, "Promoz")
+	ctx := t.Context()
+	w, _, err := e.run(t, "com-greenleaf-example#open", "run_broke", skills.Hooks{})
+	if err == nil {
+		t.Fatal("the run did not break")
+	}
+	fixed := strings.Replace(files["index.ts"], "Promoz", "Promos", 1)
+	if _, err := e.svc.Save(ctx, "com-greenleaf-example", scripthost.Files{"index.ts": fixed}, "fix", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	approveAll(t, e.svc, "com-greenleaf-example")
+	if out, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_fixed", Device: "pixel-1"}); err != nil || string(out) != "true" {
+		t.Fatal(string(out), err)
+	}
+	src := strings.Replace(fixed, `devices.launch("pixel-1", 0, "com.greenleaf.example")`, `devices.key("pixel-1", 0, "home")
+    devices.launch("pixel-1", 0, "com.greenleaf.example")`, 1)
+	if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "more"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.ApplyDraft(work.With(ctx, w), agent, "Agent", "com-greenleaf-example", "more")
+	if err != nil || res.Regression != "" {
+		t.Fatalf("compared against a failure a later run got past: %+v %v", res, err)
 	}
 }

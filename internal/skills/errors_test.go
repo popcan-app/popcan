@@ -20,6 +20,8 @@ func TestAuthoringErrorsSayWhatToDo(t *testing.T) {
 export const sync = fn({ why: "Sync", needs: ["assets"] }, () => assets.save("x"))`}, []string{"function sync needs assets, which is not a capability", `assets.* functions need "widgets"`}},
 		"module function as a need": {scripthost.Files{"index.ts": `import { fn, http } from "popcan"
 export const get = fn({ why: "Get", needs: ["http.fetch"] }, () => http.fetch("https://a.example"))`}, []string{`http.* functions need "net"`}},
+		"capability with a function name, every bad need at once": {scripthost.Files{"index.ts": `import { fn, http, db } from "popcan"
+export const sync = fn({ why: "Sync", needs: ["db.write", "net.fetch"] }, () => http.fetch("https://a.example"))`}, []string{`function sync needs db.write, which is not a capability; db.* functions need "db"`, `function sync needs net.fetch, which is not a capability; use "net": needs are capabilities, not functions`}},
 		"meta needs": {scripthost.Files{"index.ts": `import { fn } from "popcan"
 export const meta = { name: "M", needs: ["assets"] }
 export const a = fn({ why: "A" }, () => 1)`}, []string{"meta.needs has assets", `assets.* functions need "widgets"`}},

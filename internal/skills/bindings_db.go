@@ -235,7 +235,7 @@ const tableJS = `function (file, name, spec) {
     var params = [];
     var sql = "SELECT " + names.map(q).join(", ") + " FROM " + T + where(w, params) + order(opts.orderBy);
     var limit = opts.limit === undefined ? 1000 : opts.limit;
-    if (typeof limit !== "number" || limit < 1 || limit > 1000 || limit % 1) bad("limit must be an integer from 1 to 1000");
+    if (typeof limit !== "number" || limit < 1 || limit > 1000 || limit % 1) bad("limit must be an integer from 1 to 1000, got " + String(limit).slice(0, 40) + "; read more with offset or count()");
     sql += " LIMIT " + limit;
     if (opts.offset !== undefined) {
       if (typeof opts.offset !== "number" || opts.offset < 0 || opts.offset % 1) bad("offset must be a whole number");

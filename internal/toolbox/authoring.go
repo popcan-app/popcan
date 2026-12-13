@@ -82,18 +82,38 @@ func ownRun(ctx context.Context, d Deps, c Caller, id string) (runs.SkillRun, er
 	return r, nil
 }
 
+func pinError(r runs.SkillRun, tapeErr error) string {
+	switch {
+	case active(r):
+		return "the run still goes on, and a tape is pinned only when the dry run finishes before it answers"
+	case r.Status != runs.StatusDone:
+		return "only a run that finished is pinned; this one is " + r.Status
+	case errors.Is(tapeErr, skills.ErrTapeDropped):
+		return tapeErr.Error() + "; release the lease with lease_release so the next call starts a new work, then dry-run again with tape"
+	case errors.Is(tapeErr, skills.ErrNotFound):
+		return "no tape was recorded for this run"
+	case tapeErr != nil:
+		return tapeErr.Error()
+	}
+	return "the tape was not pinned"
+}
+
 func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh. Answers the draft and its problems. A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft and its problems, the same as skills_check. A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
 				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
 				"files": array("Files to write or delete", object("", map[string]prop{
 					"path":    str("Path in the skill, e.g. index.ts", 200),
 					"content": str("The whole new content", skills.MaxFileBytes),
-					"delete":  {"type": "boolean", "description": "Delete the file"},
+					"edits": array("Instead of content, changes to the file as it is in your draft: each old must appear exactly once, and they apply in order", object("", map[string]prop{
+						"old": str("Text to replace, with enough lines around it to be unique", skills.MaxFileBytes),
+						"new": str("Its replacement", skills.MaxFileBytes),
+					}, "old", "new"), skills.MaxEdits),
+					"delete": {"type": "boolean", "description": "Delete the file"},
 				}, "path"), skills.MaxSkillFiles*2),
 				"message": str("What changed", 200),
 				"fresh":   {"type": "boolean", "description": "Drop your draft and start again from main"},
@@ -125,7 +145,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_check", Scope: draftScope,
-			Description: "Compile and describe your draft of a skill (main when you have no draft) and list its problems.",
+			Description: "Compile and describe your draft of a skill (main when you have no draft) and list its problems. skills_save already answers this for the draft it wrote.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -242,7 +262,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true,
-			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
+			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them; pinError says why when they were not. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
 			Schema: obj(map[string]prop{
 				"slug":     slugProp(),
 				"function": str("Function name", 64),
@@ -282,6 +302,7 @@ func authoringTools(d Deps) []Tool {
 					Failure       *skills.Failure      `json:"failure,omitempty"`
 					Tape          *skills.TapeRef      `json:"tape,omitempty"`
 					Pinned        bool                 `json:"pinned"`
+					PinError      string               `json:"pinError,omitempty"`
 					Problems      []skills.CodeProblem `json:"problems,omitempty"`
 					Seq           int                  `json:"seq,omitempty"`
 					Steps         []runs.RunStep       `json:"steps,omitempty"`
@@ -299,6 +320,9 @@ func authoringTools(d Deps) []Tool {
 						out.Checkpoints = v.Checkpoints
 					}
 					limit += screenLines*200 + progressItems*progressLog
+				} else {
+					out.Logs, out.Omitted = lastLogs(r)
+					limit += finishedLogs * progressLog
 				}
 				var stop struct {
 					StoppedBefore string `json:"stoppedBefore"`
@@ -306,11 +330,13 @@ func authoringTools(d Deps) []Tool {
 				if json.Unmarshal(r.Result, &stop) == nil {
 					out.StoppedBefore = stop.StoppedBefore
 				}
+				tapeErr := errors.New("the run has no work, so no tape was recorded")
 				if r.Work != "" {
 					if !active(r) {
 						out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
 					}
-					if ref, _, err := d.Skills.RunTape(ctx, r.Work, r.ID); err == nil {
+					var ref skills.TapeRef
+					if ref, _, tapeErr = d.Skills.RunTape(ctx, r.Work, r.ID); tapeErr == nil {
 						out.Tape = &ref
 						if in.Tape != "" && r.Status == runs.StatusDone {
 							_, out.Problems, err = d.Skills.PinTape(ctx, sc, label(c), in.Slug, in.Tape, ref)
@@ -320,6 +346,9 @@ func authoringTools(d Deps) []Tool {
 							out.Pinned = true
 						}
 					}
+				}
+				if in.Tape != "" && !out.Pinned {
+					out.PinError = pinError(r, tapeErr)
 				}
 				res, err := jsonText(out)
 				res.Text = cut(res.Text, limit)
@@ -396,10 +425,23 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_types", Scope: "skills.read", Group: GroupSkill,
-			Description: "TypeScript declarations of the popcan module skills import; skills_guide says how to lay out the files.",
-			Schema:      obj(nil),
-			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
-				return Result{Text: skills.Declarations}, nil
+			Description: "TypeScript declarations of the modules skills import (popcan, and popcan/test for tests). Without names, an index of every export, one line each; with names, the declarations of those exports (or every export of a module) with the types they use. skills_guide says how to lay out the files.",
+			Schema:      obj(map[string]prop{"names": array("Exports or modules, e.g. db, traffic, Meta, popcan/test", str("", 64), 40)}),
+			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Names []string `json:"names"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				if len(in.Names) == 0 {
+					return Result{Text: skills.TypesIndex()}, nil
+				}
+				text, unknown := skills.TypesFor(in.Names)
+				if len(unknown) > 0 {
+					text = fmt.Sprintf("not exported: %s\n\n%s%s", strings.Join(unknown, ", "), text, skills.TypesIndex())
+				}
+				return Result{Text: text}, nil
 			},
 		},
 		{

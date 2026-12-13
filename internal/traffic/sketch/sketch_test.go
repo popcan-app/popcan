@@ -74,6 +74,12 @@ func TestMasking(t *testing.T) {
 	if got := MaskURL("https://x.example/cb?token=abc&page=2"); strings.Contains(got, "abc") || !strings.Contains(got, "page=2") {
 		t.Fatalf("url: %s", got)
 	}
+	if got := MaskForm("user=ann&password=hunter2&sale=true"); strings.Contains(got, "hunter2") || !strings.Contains(got, "sale=true") || !strings.Contains(got, "user=ann") {
+		t.Fatalf("form body: %s", got)
+	}
+	if got := MaskForm("%zz"); got != "" {
+		t.Fatalf("not a form: %q", got)
+	}
 }
 
 func TestSecretKey(t *testing.T) {
@@ -227,5 +233,6 @@ func FuzzSketch(f *testing.F) {
 		}
 		_ = Grep(re, p, 20)
 		_ = Merge([]Part{p, p}, Options{Presence: true, Max: MaxContract})
+		_ = MaskForm(string(b))
 	})
 }

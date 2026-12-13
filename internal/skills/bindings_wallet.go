@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -48,9 +49,27 @@ func walletOffers(a []any) (string, []wallet.Keyed, error) {
 	return card, offers, nil
 }
 
+// callerWalletOwner is the owner the toolbox keys a caller's own Wallet writes under.
+func callerWalletOwner(c Caller) string {
+	if c.owner() {
+		return "owner:owner"
+	}
+	if c.Kind == "" || c.ID == "" {
+		return ""
+	}
+	return c.Kind + ":" + c.ID
+}
+
 func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 	owner, by := "skill:"+slug, wallet.WalletActor{Kind: "skill", Name: slug}
 	unavailable := func() error { return toolErr(agenttools.ErrUnavailable) }
+	adopt := func(ctx context.Context, key string, kind wallet.Kind) error {
+		if strings.HasPrefix(key, "wal_") || kind == wallet.KindOffer {
+			return nil
+		}
+		_, err := svc.Adopt(ctx, callerWalletOwner(runFrom(ctx).caller), owner, key, kind)
+		return err
+	}
 	return scripthost.Module{
 		"list": {Need: "wallet.read", Call: func(ctx context.Context, a []any) (any, error) {
 			kind, err := walletKind(a)
@@ -83,6 +102,9 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			if svc == nil {
 				return nil, unavailable()
 			}
+			if err := adopt(ctx, in.Key, in.Kind); err != nil {
+				return nil, walletErr(err)
+			}
 			u, err := svc.Upsert(ctx, owner, in, by)
 			if err != nil {
 				return nil, walletErr(err)
@@ -97,6 +119,9 @@ func walletModule(svc *wallet.Service, slug string) scripthost.Module {
 			}
 			if svc == nil {
 				return nil, unavailable()
+			}
+			if err := adopt(ctx, card, wallet.KindCard); err != nil {
+				return nil, walletErr(err)
 			}
 			res, err := svc.SetOffers(ctx, owner, card, offers, by)
 			return res, walletErr(err)

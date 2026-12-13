@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,7 +59,10 @@ type flowFilter struct {
 	Method  string `json:"method"`
 	Package string `json:"package"`
 	Status  any    `json:"status"`
+	Body    string `json:"body"`
 }
+
+const maxBodyFilter = 1000
 
 func (q flowFilter) match(f traffic.Flow) bool {
 	v := viewFlow(f)
@@ -73,6 +77,9 @@ func (q flowFilter) match(f traffic.Flow) bool {
 		} else if !strings.Contains(v.Path, q.Path) {
 			return false
 		}
+	}
+	if q.Body != "" && (len(q.Body) > maxBodyFilter || !bytes.Contains(sketch.Decoded(f, false).Body, []byte(q.Body))) {
+		return false
 	}
 	switch s := q.Status.(type) {
 	case float64:
@@ -399,10 +406,11 @@ func testRing(files scripthost.Files) *traffic.Ring {
 		return nil
 	}
 	var recs []struct {
-		Method string          `json:"method"`
-		URL    string          `json:"url"`
-		Status int             `json:"status"`
-		Body   json.RawMessage `json:"body"`
+		Method  string          `json:"method"`
+		URL     string          `json:"url"`
+		Status  int             `json:"status"`
+		Body    json.RawMessage `json:"body"`
+		ReqBody string          `json:"reqBody"`
 	}
 	if json.Unmarshal([]byte(raw), &recs) != nil {
 		return nil
@@ -417,7 +425,7 @@ func testRing(files scripthost.Files) *traffic.Ring {
 			host = u.Host
 		}
 		ring.Add(traffic.Flow{
-			Work: "test", Method: r.Method, URL: r.URL, Host: host, Status: r.Status, Decrypted: true,
+			Work: "test", Method: r.Method, URL: r.URL, Host: host, Status: r.Status, Decrypted: true, ReqBody: []byte(r.ReqBody), ReqSize: int64(len(r.ReqBody)),
 			RespHead: map[string]string{"content-type": "application/json"}, RespBody: r.Body, RespSize: int64(len(r.Body)),
 		})
 	}

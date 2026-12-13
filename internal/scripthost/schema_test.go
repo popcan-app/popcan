@@ -54,6 +54,18 @@ func TestValidateLimits(t *testing.T) {
 	}
 }
 
+func TestValidateArgsNamesProperty(t *testing.T) {
+	schema := []byte(`{"type":"object","properties":{"card":{"type":"string"},"offers":{"type":"array"}},"additionalProperties":false}`)
+	err := scripthost.ValidateArgs(schema, []byte(`{"card":"c","work":"wk_1"}`), 0)
+	if err == nil || !strings.Contains(err.Error(), `$ has "work", which is not allowed; allowed: card, offers`) {
+		t.Fatalf("got %v", err)
+	}
+	err = scripthost.ValidateArgs([]byte(`{"type":"object","additionalProperties":false}`), []byte(`{"`+strings.Repeat("é", 100)+`":1}`), 0)
+	if err == nil || !strings.Contains(err.Error(), "takes no properties") || len(err.Error()) > 200 {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func FuzzValidate(f *testing.F) {
 	f.Add(`{"type":"object","properties":{"a":{"type":"number"}},"required":["a"]}`, `{"a":1}`)
 	f.Add(`{"anyOf":[{"type":"string"}]}`, `"x"`)

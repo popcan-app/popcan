@@ -11,24 +11,24 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
-const Guide = `How to write a skill that keeps working. skills_types has the API; skills_check warns where a draft strays from this.
+const Guide = `How to write a skill that keeps working. skills_types has the API; the problems skills_save answers warn where a draft strays from this.
 
 Files, one job each:
-- index.ts: only meta and re-exports, e.g. export { sync } from "./sync". No logic, no types.
+- index.ts: only meta and re-exports: import type { Meta } from "popcan", export const meta: Meta = { name, description, app, hosts }, export { sync } from "./sync". No logic, no types.
 - types.ts: interfaces and types: the app's API responses as traffic_get shows them, your table rows, params and results. Import them with import type { Order } from "./types".
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Keep them thin: taps and traffic.capture, then a call to a parser.
-- parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or clock in them, so a test runs them on fixtures. utils.ts: small generic helpers (numbers, dates, money).
+- parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or Date.now() in them, so a test runs them on fixtures. utils.ts: small generic helpers (numbers, dates, money).
 
-Tests: skills_test runs every *.test.ts against fakes.
+Tests: import { test, expect } from "popcan/test"; skills_test runs every *.test.ts against fakes.
 - Next to every file with logic its test: parse.ts gets parse.test.ts. Cover each parser and mapping and its edge cases: an empty list, a missing or null field, "2,50" and "" as numbers, dates across a DST change, an unknown status.
-- Fixtures are real data: skills_fixture saves a flow of your work into fixtures/ with credentials redacted and lists cut to a few items (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests. Keep each fixture small and add a hand-made one for each odd case.
+- Fixtures are real data: skills_fixture saves flows of your work (up to 20 in one call) into fixtures/ with credentials redacted and lists cut to a few items (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests. Keep each fixture small and add a hand-made one for each odd case.
 - fixtures/ui.json feeds the fake device's UI tree; db starts empty in each test file.
 
 Storage: rows go in db.table, not hand-written SQL:
 const orders = db.table<Order>("shop", "orders", { columns: { id: "text", ts: "int", sum: "real", raw: "json" }, indexes: ["ts"] })
 orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). It creates the table and adds new columns itself. Use db.query only for reports and joins.
 
-Before skills_apply: skills_check without warnings and skills_test green.`
+skills_save answers the check; skills_apply runs the tests and names failures, so call skills_test while you fix tests.`
 
 var (
 	typeDecl    = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?(?:interface|type)[ \t]+[A-Za-z_$][\w$]*[ \t]*(?:<[^>\n]*>)?[ \t]*[={]`)

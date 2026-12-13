@@ -10,5 +10,5 @@ Turns captured bodies into short contracts an agent can read, and finds values i
 
 ## Guarantees
 
-- Values are real except credentials (DECISIONS: agents see live data): fields whose name has a password, token, secret, OTP, session, auth, cookie, API key, PIN or CVV word, and JWTs and bearer values anywhere, are shown as `‹redacted›`, never searched by `Grep` and replaced by `Masked`; `MaskURL` does the same for query parameters. The ring already redacts `authorization`, `cookie`, `set-cookie`, `proxy-authorization` and `x-api-key` headers.
+- Values are real except credentials (DECISIONS: agents see live data): fields whose name has a password, token, secret, OTP, session, auth, cookie, API key, PIN or CVV word, and JWTs and bearer values anywhere, are shown as `‹redacted›`, never searched by `Grep` and replaced by `Masked`; `MaskURL` does the same for query parameters and `MaskForm` for a form body (empty when the body is not a form). The ring already redacts `authorization`, `cookie`, `set-cookie`, `proxy-authorization` and `x-api-key` headers.
 - Bounded: at most 4096 values go into one shape, rendering stops past the budget, and `Fit` cuts on a rune boundary. A contract fits `Options.Max` (`MaxContract` 1200 bytes for a full one, `MaxLine` 140 for a digest line); `TestBudgets` checks it on random bodies. `FuzzSketch` covers `Of`, `Grep` and `Merge`.

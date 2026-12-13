@@ -94,6 +94,12 @@ LIMIT sqlc.arg(lim);
 -- name: WalletByKey :one
 SELECT * FROM wallet_items WHERE ext_owner = ? AND ext_key = ? AND ext_key != '';
 
+-- name: WalletSetOwner :execrows
+UPDATE wallet_items SET ext_owner = sqlc.arg(to_owner) WHERE id = sqlc.arg(id) AND ext_owner = sqlc.arg(from_owner);
+
+-- name: WalletKeyedChildren :many
+SELECT id, ext_key FROM wallet_items WHERE parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != '' ORDER BY id;
+
 -- name: WalletOwnedOffers :many
 SELECT * FROM wallet_items
 WHERE kind = 'offer' AND parent_id = sqlc.arg(parent_id) AND ext_owner = sqlc.arg(ext_owner) AND ext_key != ''

@@ -586,10 +586,11 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 		return p
 	}
 	tr := newTrail()
+	client := fetch.New(policy)
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, tr),
 		"appdata": appDataModule(s.deps.AppData, granted),
-		"http":    httpModule(fetch.New(policy)),
+		"http":    httpModule(client),
 		"image":   imageModule(tr),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
@@ -601,7 +602,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
-	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr)
+	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr, imageFetcher(client))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t

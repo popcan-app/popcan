@@ -89,13 +89,14 @@ type Tool struct {
 }
 
 type Box struct {
-	tools []Tool
-	works *work.Service
-	obs   *observer
+	tools     []Tool
+	takesWork map[string]bool
+	works     *work.Service
+	obs       *observer
 }
 
 func New(tools ...Tool) (*Box, error) {
-	seen := map[string]bool{}
+	seen, takesWork := map[string]bool{}, map[string]bool{}
 	sorted := slices.Clone(tools)
 	for i, t := range sorted {
 		if seen[t.Name] || t.Call == nil {
@@ -107,13 +108,15 @@ func New(tools ...Tool) (*Box, error) {
 		if t.Digest {
 			sorted[i].Schema = withObserve(sorted[i].Schema)
 		}
-		if _, err := scripthost.ParseSchema(sorted[i].Schema); err != nil {
+		sch, err := scripthost.ParseSchema(sorted[i].Schema)
+		if err != nil {
 			return nil, fmt.Errorf("toolbox: schema of %s: %w", t.Name, err)
 		}
+		_, takesWork[t.Name] = sch.Properties["work"]
 		seen[t.Name] = true
 	}
 	slices.SortFunc(sorted, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
-	return &Box{tools: sorted}, nil
+	return &Box{tools: sorted, takesWork: takesWork}, nil
 }
 
 func withWork(schema json.RawMessage) json.RawMessage {
@@ -130,6 +133,22 @@ func withWork(schema json.RawMessage) json.RawMessage {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return schema
+	}
+	return b
+}
+
+func withoutWork(args json.RawMessage) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) != nil {
+		return args
+	}
+	if _, ok := m["work"]; !ok {
+		return args
+	}
+	delete(m, "work")
+	b, err := json.Marshal(m)
+	if err != nil {
+		return args
 	}
 	return b
 }
@@ -168,7 +187,10 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if len(args) > MaxArgsBytes {
 		return Result{}, ErrArgs
 	}
-	if err := scripthost.Validate(t.Schema, args, MaxArgsBytes); err != nil {
+	if !b.takesWork[t.Name] {
+		args = withoutWork(args)
+	}
+	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
 	}
 	defer func() {

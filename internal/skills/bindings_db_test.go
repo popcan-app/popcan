@@ -92,6 +92,9 @@ test("unknown columns, operators and orders are refused with the column list", (
   expect(msg).toContain("the columns are id, ts, sum, paid, raw")
   expect(() => orders.find({ ts: { between: 1 } } as any)).toThrow()
   expect(() => orders.find({}, { orderBy: "ts; DROP TABLE orders" as any })).toThrow()
+  msg = ""
+  try { orders.find({}, { limit: 5000 }) } catch (e) { msg = String(e) }
+  expect(msg).toContain("limit must be an integer from 1 to 1000, got 5000; read more with offset or count()")
   expect(() => db.table("shop", "bad name", { columns: { id: "text" } })).toThrow()
   expect(() => db.table("shop", "x", { columns: { id: "varchar" as any } })).toThrow()
   expect(() => db.table("shop", "x", { columns: { a: "text" } })).toThrow()

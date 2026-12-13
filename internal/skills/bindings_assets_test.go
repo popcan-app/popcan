@@ -2,8 +2,10 @@ package skills
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -12,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -72,7 +76,7 @@ func TestAssetsModule(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := codePNG(t, barcode.Code128, "PROMO-1")
-	save := assetsModule(svc, nil, "skill:greenleaf", nil)["save"]
+	save := assetsModule(svc, nil, "skill:greenleaf", nil, nil)["save"]
 	if save.Need != "widgets" {
 		t.Fatal(save.Need)
 	}
@@ -94,7 +98,64 @@ func TestAssetsModule(t *testing.T) {
 	if _, err := save.Call(t.Context(), []any{base64.StdEncoding.EncodeToString([]byte("<svg/>"))}); err == nil || !strings.Contains(err.Error(), "not a supported image") {
 		t.Fatal(err)
 	}
-	if _, err := assetsModule(nil, nil, "skill:x", nil)["save"].Call(t.Context(), []any{data}); !errors.Is(err, scripthost.ErrScript) {
+	if _, err := assetsModule(nil, nil, "skill:x", nil, nil)["save"].Call(t.Context(), []any{data}); !errors.Is(err, scripthost.ErrScript) {
 		t.Fatal(err)
+	}
+}
+
+type imageDoer struct {
+	body  string
+	calls int
+}
+
+func (d *imageDoer) Do(_ context.Context, req fetch.Request) (fetch.Response, error) {
+	d.calls++
+	if req.MaxBytes != assets.MaxBytes || !strings.HasPrefix(req.URL, "https://shop.example/") {
+		return fetch.Response{}, agenttools.ErrDenied
+	}
+	if strings.HasSuffix(req.URL, "/missing.png") {
+		return fetch.Response{Status: 404, Body: "nope", Encoding: "utf-8"}, nil
+	}
+	return fetch.Response{Status: 200, Body: d.body, Encoding: "base64"}, nil
+}
+
+func TestAssetsSaveTakesAnImageURL(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc, err := assets.New(filepath.Join(t.TempDir(), "assets"), st.Q, func() time.Time { return time.Unix(10, 0) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	doer := &imageDoer{body: codePNG(t, barcode.Code128, "PROMO-1")}
+	save := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher(doer))["save"]
+	ref, err := save.Call(t.Context(), []any{"https://shop.example/a.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := assets.ParseRef(ref.(string)); !ok {
+		t.Fatal(ref)
+	}
+	for _, bad := range []string{"https://other.example/a.png", "https://shop.example/missing.png"} {
+		if _, err := save.Call(t.Context(), []any{bad}); !errors.Is(err, scripthost.ErrScript) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	for range MaxImageURLsPerRun - 3 {
+		if _, err := save.Call(t.Context(), []any{"https://shop.example/a.png"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := save.Call(t.Context(), []any{"https://shop.example/a.png"}); !errors.Is(err, scripthost.ErrTooLarge) {
+		t.Fatalf("no cap per run: %v", err)
+	}
+	if doer.calls != MaxImageURLsPerRun {
+		t.Fatalf("%d fetches", doer.calls)
+	}
+	a, err := testAssetsModule()["save"].Call(t.Context(), []any{"https://shop.example/a.png"})
+	if _, ok := assets.ParseRef(fmt.Sprint(a)); err != nil || !ok {
+		t.Fatal(a, err)
 	}
 }

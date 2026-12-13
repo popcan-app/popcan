@@ -295,6 +295,27 @@ func TestPanicAndMessages(t *testing.T) {
 	}
 }
 
+func TestArgsErrorNamesPropertyAndWorkIsDropped(t *testing.T) {
+	var got string
+	box, err := toolbox.New(toolbox.Tool{
+		Name: "plain", Schema: json.RawMessage(`{"type":"object","properties":{"card":{"type":"string"}},"additionalProperties":false}`),
+		Call: func(_ context.Context, _ toolbox.Caller, args json.RawMessage) (toolbox.Result, error) {
+			got = string(args)
+			return toolbox.Result{Text: "ok"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := box.Call(t.Context(), owner, "plain", json.RawMessage(`{"card":"c","work":"wk_1"}`)); err != nil || got != `{"card":"c"}` {
+		t.Fatal(err, got)
+	}
+	_, err = box.Call(t.Context(), owner, "plain", json.RawMessage(`{"card":"c","offer":1}`))
+	if err == nil || !strings.Contains(toolbox.Message(err), `$ has "offer", which is not allowed; allowed: card`) {
+		t.Fatal(err)
+	}
+}
+
 func TestWidgetTools(t *testing.T) {
 	e := setup(t, false)
 	ctx := t.Context()

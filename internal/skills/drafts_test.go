@@ -299,3 +299,35 @@ export const promos = fn({ why: "Promos", needs: ["net", "devices.shell"]`)
 		t.Fatal("a need the agent does not hold goes to the owner", res)
 	}
 }
+
+func TestSaveDraftEdits(t *testing.T) {
+	e, _ := shop(t)
+	ctx := t.Context()
+	save := func(ch skills.FileChange) error {
+		_, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "shop", []skills.FileChange{ch}, false, "Edit")
+		return err
+	}
+	if err := save(skills.FileChange{Path: "index.ts", Edits: []skills.Edit{{Old: "export const COUNT = 1", New: "export const COUNT = 2"}, {Old: "COUNT = 2", New: "COUNT = 3"}}}); err != nil {
+		t.Fatal(err)
+	}
+	files, _, draft, _ := e.svc.Working(agent, "shop")
+	if !draft || !strings.Contains(files["index.ts"], "export const COUNT = 3") || files["index.test.ts"] != shopTest {
+		t.Fatal(files["index.ts"])
+	}
+	for _, c := range []struct {
+		ch   skills.FileChange
+		want string
+	}{
+		{skills.FileChange{Path: "index.ts", Edits: []skills.Edit{{Old: "COUNT", New: "N"}}}, "edit 0: old appears 2 times"},
+		{skills.FileChange{Path: "index.ts", Edits: []skills.Edit{{Old: "COUNT = 3", New: "COUNT = 4"}, {Old: "nope", New: ""}}}, "edit 1: old is not in the file"},
+		{skills.FileChange{Path: "new.ts", Edits: []skills.Edit{{Old: "a", New: "b"}}}, "edits need an existing file"},
+		{skills.FileChange{Path: "index.ts", Content: new("x"), Edits: []skills.Edit{{Old: "a", New: "b"}}}, "takes one of content, edits and delete"},
+	} {
+		if err := save(c.ch); !errors.Is(err, skills.ErrInvalid) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: %v", c.want, err)
+		}
+	}
+	if files, _, _, _ := e.svc.Working(agent, "shop"); !strings.Contains(files["index.ts"], "export const COUNT = 3") {
+		t.Fatal("a failed edit changed the draft")
+	}
+}

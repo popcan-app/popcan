@@ -208,3 +208,33 @@ func TestImageCodes(t *testing.T) {
 		t.Fatal("image_codes without devices.read")
 	}
 }
+
+func TestAssetsSaveURLs(t *testing.T) {
+	e := assetSetup(t, qrPNG(t, "OFFER-1", "Q"))
+	c := toolbox.Caller{Kind: "token", ID: "a", Can: scopes("widgets.write", "net.fetch")}
+	res, err := e.box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"urls":["`+e.srv.URL+`/a.png","`+e.srv.URL+`/page","`+e.srv.URL+`/b.png"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Assets []struct {
+			URL   string `json:"url"`
+			Ref   string `json:"ref"`
+			Error string `json:"error"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal([]byte(res.Text), &out); err != nil || len(out.Assets) != 3 {
+		t.Fatal(res.Text, err)
+	}
+	if out.Assets[0].Ref == "" || out.Assets[2].Ref != out.Assets[0].Ref || out.Assets[1].Ref != "" || out.Assets[1].Error == "" || !strings.HasSuffix(out.Assets[1].URL, "/page") {
+		t.Fatalf("%+v", out.Assets)
+	}
+	for _, args := range []string{`{"urls":["https://a.example/x.png"],"url":"https://a.example/y.png"}`, `{"urls":["https://a.example/x.png"],"crop":[0,0,1,1]}`} {
+		if _, err := e.box.Call(t.Context(), c, "assets_save", json.RawMessage(args)); !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.write")}, "assets_save", json.RawMessage(`{"urls":["`+e.srv.URL+`/a.png"]}`)); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatalf("urls without net.fetch: %v", err)
+	}
+}

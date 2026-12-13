@@ -135,3 +135,85 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+const parallelSkill = `import { fn, traffic } from "popcan"
+export const meta = { name: "Shop", needs: ["traffic"] }
+export const offers = fn({ why: "Offers", needs: ["traffic"] }, () => {
+  const sale = traffic.json(traffic.wait({ path: "/v2/offers", method: "POST", body: "sale=true" })) as any
+  const all = traffic.json(traffic.wait({ path: "/v2/offers", method: "POST", body: "page=" })) as any
+  return [sale.offers.length, all.offers.length]
+})
+`
+
+const parallelTest = `import { test, expect } from "popcan/test"
+import { offers } from "./index"
+test("waits for each request by its body", async () => { expect(await offers({})).toEqual([1, 3]) })
+`
+
+func TestSkillsFixtureBatchKeepsParallelRequestsApart(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	rs := runs.New(st.Q, sk, clock, runs.Config{})
+	rs.Start(t.Context())
+	t.Cleanup(func() { _ = rs.Close() })
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent("pixel-1", []int{0})
+	ws := work.New(work.Options{Slots: m})
+	r := &ring{Ring: traffic.NewRing(100), visible: true}
+	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Devices: gated{fake.New(), ws}, Works: ws, Traffic: r, Wait: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	post := func(form, resp string) uint64 {
+		return r.Add(traffic.Flow{
+			Work: w.ID, Method: "POST", URL: "https://api.shop.example/v2/offers", Host: "api.shop.example", Decrypted: true, Status: 200,
+			ReqHead: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, ReqBody: []byte(form),
+			RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(resp),
+		})
+	}
+	all := post("page=1&token=s3cr3t-value", `{"offers":[{"id":1},{"id":2},{"id":3}]}`)
+	sale := post("sale=true", `{"offers":[{"id":9}]}`)
+	builder := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent", Can: scopes("skills.read", "skills.draft", "skills.run", "devices.read")}
+	if _, err := box.Call(ctx, builder, "skills_save", json.RawMessage(mustJSON(t, map[string]any{"slug": "shop", "files": []map[string]any{
+		{"path": "index.ts", "content": parallelSkill}, {"path": "index.test.ts", "content": parallelTest},
+	}}))); err != nil {
+		t.Fatal(err)
+	}
+	_, before, _, _ := sk.Working(builder.Skills(), "shop")
+	out, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","traffic":true,"fixtures":[{"flow":`+itoa(sale)+`,"name":"sale"},{"flow":`+itoa(all)+`,"name":"all","items":5}]}`)
+	if err != nil || !strings.Contains(out, `"fixtures":[{"path":"fixtures/sale.json"`) {
+		t.Fatalf("%v %s", err, out)
+	}
+	files, after, _, _ := sk.Working(builder.Skills(), "shop")
+	if after == before || files["fixtures/sale.json"] == "" || files["fixtures/all.json"] == "" {
+		t.Fatal("the fixtures were not saved")
+	}
+	tr := files["fixtures/traffic.json"]
+	if strings.Count(tr, `"method"`) != 2 || !strings.Contains(tr, `"reqBody": "sale=true"`) || strings.Contains(tr, "s3cr3t") {
+		t.Fatalf("traffic.json:\n%s", tr)
+	}
+	res, err := text(t, box, ctx, builder, "skills_test", `{"slug":"shop"}`)
+	if err != nil || !strings.Contains(res, `"ok":true`) || strings.Contains(res, `"ok":false`) {
+		t.Fatalf("the body filter does not tell the requests apart: %s", res)
+	}
+	for _, args := range []string{
+		`{"slug":"shop","flow":` + itoa(sale) + `,"name":"x","fixtures":[{"flow":` + itoa(sale) + `,"name":"y"}]}`,
+		`{"slug":"shop"}`,
+		`{"slug":"shop","fixtures":[{"flow":` + itoa(sale) + `,"name":"y"},{"flow":` + itoa(all) + `,"name":"y"}]}`,
+	} {
+		if _, err := text(t, box, ctx, builder, "skills_fixture", args); !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	if _, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","fixtures":[{"flow":`+itoa(sale)+`,"name":"ok"},{"flow":`+itoa(sale)+`,"name":"bad","path":"$.nope"}]}`); err == nil || !strings.Contains(err.Error(), `fixture "bad"`) {
+		t.Fatalf("the error does not name the fixture: %v", err)
+	}
+}

@@ -38,6 +38,36 @@ type FileChange struct {
 	Path    string  `json:"path"`
 	Content *string `json:"content,omitempty"`
 	Delete  bool    `json:"delete,omitempty"`
+	Edits   []Edit  `json:"edits,omitempty"`
+}
+
+// Edit replaces the one place in a file where Old appears with New.
+type Edit struct {
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+const MaxEdits = 50
+
+func applyEdits(path, src string, edits []Edit) (string, error) {
+	if len(edits) > MaxEdits {
+		return "", fmt.Errorf("%w: %s: at most %d edits", ErrInvalid, path, MaxEdits)
+	}
+	for i, e := range edits {
+		switch n := strings.Count(src, e.Old); {
+		case e.Old == "":
+			return "", fmt.Errorf("%w: %s: edit %d has an empty old", ErrInvalid, path, i)
+		case n == 0:
+			return "", fmt.Errorf("%w: %s: edit %d: old is not in the file (edits apply in order, each to the result of the one before)", ErrInvalid, path, i)
+		case n > 1:
+			return "", fmt.Errorf("%w: %s: edit %d: old appears %d times; give more lines around it", ErrInvalid, path, i, n)
+		}
+		src = strings.Replace(src, e.Old, e.New, 1)
+	}
+	if len(src) > MaxFileBytes {
+		return "", fmt.Errorf("%w: %s: the edited file is over %d bytes", ErrInvalid, path, MaxFileBytes)
+	}
+	return src, nil
 }
 
 type SkillApply struct {
@@ -127,12 +157,22 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 			return DraftRef{}, nil, fmt.Errorf("%w: file name", ErrInvalid)
 		}
 		switch {
+		case ch.Delete && (ch.Content != nil || len(ch.Edits) > 0), ch.Content != nil && len(ch.Edits) > 0:
+			return DraftRef{}, nil, fmt.Errorf("%w: %s takes one of content, edits and delete", ErrInvalid, ch.Path)
 		case ch.Delete:
 			delete(files, ch.Path)
 		case ch.Content != nil:
 			files[ch.Path] = *ch.Content
+		case len(ch.Edits) > 0:
+			src, ok := files[ch.Path]
+			if !ok {
+				return DraftRef{}, nil, fmt.Errorf("%w: %s: edits need an existing file; send content for a new one", ErrInvalid, ch.Path)
+			}
+			if files[ch.Path], err = applyEdits(ch.Path, src, ch.Edits); err != nil {
+				return DraftRef{}, nil, err
+			}
 		default:
-			return DraftRef{}, nil, fmt.Errorf("%w: %s has neither content nor delete", ErrInvalid, ch.Path)
+			return DraftRef{}, nil, fmt.Errorf("%w: %s has neither content, edits nor delete", ErrInvalid, ch.Path)
 		}
 	}
 	if main == nil {
@@ -298,22 +338,27 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 	return res, err
 }
 
-// failedTape is the tape of the last run of the skill that broke in the caller's work: the
-// repair chat works inside the work of the run it repairs.
+// failedTape is the tape of the last run of the skill that broke in the caller's work, unless a
+// later run of the same function finished: the repair chat works inside the work of the run it repairs.
 func (s *Service) failedTape(ctx context.Context, slug string) *Tape {
 	w, ok := work.From(ctx)
 	if !ok {
 		return nil
 	}
-	run := ""
+	run, ref := "", ""
 	_ = s.records(ctx, w.ID, func(r trace.TraceRecord) bool {
-		if r.Kind != TraceFailure {
-			return true
-		}
-		var f Failure
-		if json.Unmarshal(r.Data, &f) == nil {
-			if fs, _, err := ParseRef(f.Ref); err == nil && fs == slug {
-				run = f.Run
+		switch r.Kind {
+		case TraceFailure:
+			var f Failure
+			if json.Unmarshal(r.Data, &f) == nil {
+				if fs, _, err := ParseRef(f.Ref); err == nil && fs == slug {
+					run, ref = f.Run, f.Ref
+				}
+			}
+		case TraceTape:
+			var info TapeInfo
+			if run != "" && json.Unmarshal(r.Data, &info) == nil && info.Ref == ref && info.Run != run && !info.Failed && info.Stopped == "" {
+				run, ref = "", ""
 			}
 		}
 		return true

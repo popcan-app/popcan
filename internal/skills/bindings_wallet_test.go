@@ -121,3 +121,58 @@ func TestDryWalletTakesTheIDOfANewCard(t *testing.T) {
 		t.Fatal("a dry run wrote to the Wallet", l.Items)
 	}
 }
+
+func TestSkillTakesOverTheCardItsCallerFilledByHand(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := wallet.New(st, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	agent, other := "agent:builtin", "token:t2"
+	byAgent := wallet.WalletActor{Kind: "agent", Name: "Built-in agent"}
+	card := wallet.Keyed{Key: "iki:card:1", Kind: wallet.KindCard, Title: "IKI", Number: "1", CodeFormat: "code128"}
+	mine, err := svc.Upsert(ctx, agent, card, byAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetOffers(ctx, agent, card.Key, []wallet.Keyed{{Key: "o1", Title: "A"}, {Key: "o2", Title: "B"}}, byAgent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Upsert(ctx, other, wallet.Keyed{Key: "x:card", Kind: wallet.KindCard, Title: "Other"}, wallet.WalletActor{Kind: "agent", Name: "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	run := withRun(ctx, Caller{Kind: "agent", ID: "builtin"}, nil)
+	m := walletModule(svc, "lt-iki-app")
+	out, err := m["upsert"].Call(run, []any{map[string]any{"key": "iki:card:1", "kind": "card", "title": "IKI", "number": "1", "codeFormat": "code128"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := out.(wallet.Upserted); u.Created || u.Item.ID != mine.Item.ID {
+		t.Fatalf("the skill made a second card: %+v", u)
+	}
+	res, err := m["offers"].Call(run, []any{"iki:card:1", []any{map[string]any{"key": "o1", "title": "A2"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.(wallet.OffersResult); len(r.Added) != 0 || len(r.Updated) != 1 || len(r.Ended) != 1 {
+		t.Fatalf("offers %+v", r)
+	}
+	if _, err := m["upsert"].Call(run, []any{map[string]any{"key": "x:card", "kind": "card", "title": "Mine"}}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := svc.Resolve(ctx, other, "x:card"); err != nil || r.Title != "Other" {
+		t.Fatalf("another caller's card moved: %+v %v", r, err)
+	}
+	if _, err := svc.Resolve(ctx, agent, "iki:card:1"); !errors.Is(err, wallet.ErrNotFound) {
+		t.Fatalf("the caller still keys the card: %v", err)
+	}
+	if moved, err := svc.Adopt(ctx, other, "skill:lt-iki-app", "x:card", wallet.KindOffer); moved || err != nil {
+		t.Fatal("adopted an item of another kind", moved, err)
+	}
+	l, err := svc.List(ctx, wallet.KindCard, "", "", 10, false)
+	if err != nil || len(l.Items) != 3 {
+		t.Fatalf("%d cards %v", len(l.Items), err)
+	}
+}
