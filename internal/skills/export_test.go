@@ -25,7 +25,7 @@ func CommitUnchecked(t *testing.T, r *Repo, slug string, files scripthost.Files)
 			t.Fatal(err)
 		}
 	}
-	h, err := r.commitAll(w, "x", "Token tok_1")
+	h, err := r.commitAll(w, "test", "x", "Token tok_1")
 	if err != nil {
 		t.Fatal(err)
 	}

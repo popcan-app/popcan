@@ -106,6 +106,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	repo.SetLog(a.Log)
+	if err := repo.Heal(); err != nil {
+		a.Log.Warn("skills repository could not be restored to its last commit")
+	}
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
 	agentdata.Register(a.API, ag.Data)

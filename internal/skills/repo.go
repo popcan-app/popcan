@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,8 +16,10 @@ import (
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/memfs"
+	"github.com/go-git/go-billy/v5/util"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/format/index"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/memory"
 
@@ -34,6 +38,8 @@ type Repo struct {
 	r   *git.Repository
 	fs  billy.Filesystem
 	now func() time.Time
+	dir string
+	log *slog.Logger
 }
 
 type Commit struct {
@@ -65,13 +71,114 @@ func OpenRepo(dir string, now func() time.Time) (*Repo, error) {
 	if err != nil {
 		return nil, ErrStorage
 	}
-	return &Repo{r: r, fs: w.Filesystem, now: now}, nil
+	return &Repo{r: r, fs: w.Filesystem, now: now, dir: dir, log: slog.Default()}, nil
 }
 
 func MemoryRepo(now func() time.Time) *Repo {
 	fs := memfs.New()
 	r, _ := git.Init(memory.NewStorage(), fs)
-	return &Repo{r: r, fs: fs, now: now}
+	return &Repo{r: r, fs: fs, now: now, log: slog.Default()}
+}
+
+func (r *Repo) SetLog(l *slog.Logger) {
+	if l != nil {
+		r.log = l
+	}
+}
+
+// Heal makes the worktree and the index match HEAD: files missing or changed on disk come back,
+// untracked files and empty folders go, and an index the server cannot write (left by git run as
+// another user) is rebuilt. Run at start; writes do the same after a failure.
+func (r *Repo) Heal() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w, err := r.r.Worktree()
+	if err != nil {
+		return r.fail("heal", err)
+	}
+	if !r.indexWritable() {
+		r.log.Warn("skills: index not writable, rebuilding it from HEAD")
+	} else if st, err := w.Status(); err != nil {
+		return r.fail("heal", err)
+	} else if !st.IsClean() {
+		r.log.Warn("skills: worktree differs from HEAD, restoring it", "paths", len(st))
+	}
+	return r.restore()
+}
+
+func (r *Repo) indexPath() string {
+	if r.dir == "" {
+		return ""
+	}
+	return filepath.Join(r.dir, git.GitDirName, "index")
+}
+
+func (r *Repo) indexWritable() bool {
+	p := r.indexPath()
+	if p == "" {
+		return true
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	return f.Close() == nil
+}
+
+// restore resets the index and the worktree to HEAD and removes untracked files and empty folders.
+func (r *Repo) restore() error {
+	if !r.indexWritable() {
+		if err := os.Remove(r.indexPath()); err != nil {
+			return r.fail("restore", err)
+		}
+	}
+	w, err := r.r.Worktree()
+	if err != nil {
+		return r.fail("restore", err)
+	}
+	c, err := r.head()
+	if err != nil {
+		return err
+	}
+	if c != nil {
+		if err := w.Reset(&git.ResetOptions{Commit: c.Hash, Mode: git.HardReset}); err != nil {
+			return r.fail("restore", err)
+		}
+	}
+	if err := w.Clean(&git.CleanOptions{Dir: true}); err != nil {
+		return r.fail("restore", err)
+	}
+	return nil
+}
+
+func (r *Repo) fail(op string, err error) error {
+	r.log.Error("skills: repository write failed", "op", op, "err", err)
+	return ErrStorage
+}
+
+// abort logs err, puts the worktree and the index back to HEAD and answers ErrStorage, so a write
+// that failed halfway leaves nothing behind.
+func (r *Repo) abort(op string, err error) error {
+	_ = r.fail(op, err)
+	if rerr := r.restore(); rerr != nil {
+		r.log.Error("skills: restoring the worktree failed", "op", op)
+	}
+	return ErrStorage
+}
+
+// prepare runs before a write: an index the server cannot write is rebuilt from HEAD first.
+func (r *Repo) prepare(op string) (*git.Worktree, error) {
+	if !r.indexWritable() {
+		r.log.Warn("skills: index not writable, rebuilding it from HEAD", "op", op)
+		if err := r.restore(); err != nil {
+			return nil, err
+		}
+	}
+	w, err := r.r.Worktree()
+	if err != nil {
+		return nil, r.fail(op, err)
+	}
+	return w, nil
 }
 
 func ValidSlug(s string) bool {
@@ -157,12 +264,9 @@ func (r *Repo) Save(slug string, files scripthost.Files, msg, author string) (st
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	w, err := r.r.Worktree()
+	w, err := r.prepare("save")
 	if err != nil {
-		return "", ErrStorage
-	}
-	if err := r.fs.MkdirAll(slug, 0o700); err != nil {
-		return "", ErrStorage
+		return "", err
 	}
 	var existing scripthost.Files
 	if c, _ := r.head(); c != nil {
@@ -170,31 +274,75 @@ func (r *Repo) Save(slug string, files scripthost.Files, msg, author string) (st
 	}
 	for name := range existing {
 		if _, keep := files[name]; !keep {
-			if _, err := w.Remove(slug + "/" + name); err != nil {
-				return "", ErrStorage
+			if err := r.remove(w, slug+"/"+name); err != nil {
+				return "", r.abort("save", err)
 			}
 		}
 	}
-	names := slices.Sorted(maps.Keys(files))
-	for _, name := range names {
+	if err := r.write(w, slug, files); err != nil {
+		return "", r.abort("save", err)
+	}
+	return r.commitAll(w, "save", msg, author)
+}
+
+// remove drops a file from the index and the worktree; a file already gone from either is fine.
+func (r *Repo) remove(w *git.Worktree, p string) error {
+	if _, err := w.Remove(p); err != nil && !errors.Is(err, index.ErrEntryNotFound) {
+		return err
+	}
+	if err := r.fs.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return dropEmptyParents(r.fs, path.Dir(p))
+}
+
+func dropEmptyParents(fs billy.Filesystem, dir string) error {
+	for dir != "." && dir != "/" && dir != "" {
+		entries, err := fs.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			dir = path.Dir(dir)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			return nil
+		}
+		if err := fs.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		dir = path.Dir(dir)
+	}
+	return nil
+}
+
+func (r *Repo) write(w *git.Worktree, slug string, files scripthost.Files) error {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		p := slug + "/" + name
+		if err := r.fs.MkdirAll(path.Dir(p), 0o700); err != nil {
+			return err
+		}
 		f, err := r.fs.Create(p)
 		if err != nil {
-			return "", ErrStorage
+			return err
 		}
 		_, werr := io.WriteString(f, files[name])
 		cerr := f.Close()
-		if werr != nil || cerr != nil {
-			return "", ErrStorage
+		if werr != nil {
+			return werr
+		}
+		if cerr != nil {
+			return cerr
 		}
 		if _, err := w.Add(p); err != nil {
-			return "", ErrStorage
+			return err
 		}
 	}
-	return r.commitAll(w, msg, author)
+	return nil
 }
 
-func (r *Repo) commitAll(w *git.Worktree, msg, author string) (string, error) {
+func (r *Repo) commitAll(w *git.Worktree, op, msg, author string) (string, error) {
 	msg = strings.TrimSpace(msg)
 	if msg == "" {
 		msg = "Update"
@@ -214,7 +362,7 @@ func (r *Repo) commitAll(w *git.Worktree, msg, author string) (string, error) {
 		return c.Hash.String(), nil
 	}
 	if err != nil {
-		return "", ErrStorage
+		return "", r.abort(op, err)
 	}
 	return h.String(), nil
 }
@@ -233,16 +381,28 @@ func (r *Repo) Delete(slug, author string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	w, err := r.r.Worktree()
+	w, err := r.prepare("delete")
 	if err != nil {
-		return "", ErrStorage
+		return "", err
 	}
-	for name := range existing {
-		if _, err := w.Remove(slug + "/" + name); err != nil {
-			return "", ErrStorage
+	if err := r.removeFolder(w, slug, existing); err != nil {
+		return "", r.abort("delete", err)
+	}
+	return r.commitAll(w, "delete", "Delete "+slug, author)
+}
+
+// removeFolder drops every file HEAD has under slug from the index, then the whole folder from
+// the worktree, empty subfolders and stray files included.
+func (r *Repo) removeFolder(w *git.Worktree, slug string, files scripthost.Files) error {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if _, err := w.Remove(slug + "/" + name); err != nil && !errors.Is(err, index.ErrEntryNotFound) {
+			return err
 		}
 	}
-	return r.commitAll(w, "Delete "+slug, author)
+	if err := util.RemoveAll(r.fs, slug); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (r *Repo) filesAt(c *object.Commit, slug string) (scripthost.Files, error) {
@@ -496,39 +656,17 @@ func (r *Repo) Move(old, new string, files scripthost.Files, msg, author string)
 	if err != nil {
 		return "", err
 	}
-	w, err := r.r.Worktree()
+	w, err := r.prepare("move")
 	if err != nil {
-		return "", ErrStorage
+		return "", err
 	}
-	for name := range existing {
-		if _, err := w.Remove(old + "/" + name); err != nil {
-			return "", ErrStorage
-		}
+	if err := r.removeFolder(w, old, existing); err != nil {
+		return "", r.abort("move", err)
 	}
-	if err := r.fs.MkdirAll(new, 0o700); err != nil {
-		return "", ErrStorage
+	if err := r.write(w, new, files); err != nil {
+		return "", r.abort("move", err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		p := new + "/" + name
-		if dir := path.Dir(p); dir != new {
-			if err := r.fs.MkdirAll(dir, 0o700); err != nil {
-				return "", ErrStorage
-			}
-		}
-		f, err := r.fs.Create(p)
-		if err != nil {
-			return "", ErrStorage
-		}
-		_, werr := io.WriteString(f, files[name])
-		cerr := f.Close()
-		if werr != nil || cerr != nil {
-			return "", ErrStorage
-		}
-		if _, err := w.Add(p); err != nil {
-			return "", ErrStorage
-		}
-	}
-	return r.commitAll(w, msg, author)
+	return r.commitAll(w, "move", msg, author)
 }
 
 // MoveDraft moves an actor's draft of old to new, keeping its files, message and base.
