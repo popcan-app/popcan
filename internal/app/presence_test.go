@@ -11,7 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 )
 
-func TestMicroGSignerChangeKeepsSkillActive(t *testing.T) {
+func TestMicroGSignerChange(t *testing.T) {
 	const (
 		spoofed = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
 		real    = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
@@ -43,19 +43,60 @@ func TestMicroGSignerChangeKeepsSkillActive(t *testing.T) {
 		}
 		return s.State
 	}
-	p.record(ctx, "d1", []deviceapi.Package{{Package: "com.google.android.gms", Signers: []string{spoofed}}, {Package: "com.example.shop", Signers: []string{spoofed}}})
-	if state("com-google-android-gms") != skills.StateActive || state("com-example-shop") != skills.StateActive {
-		t.Fatal("first install")
+	gms := func(signer string) []deviceapi.Package {
+		return []deviceapi.Package{{Package: "com.google.android.gms", Signers: []string{signer}}, {Package: "com.example.shop", Signers: []string{signer}}}
 	}
-	p.record(ctx, "d1", []deviceapi.Package{{Package: "com.google.android.gms", Signers: []string{real}}, {Package: "com.example.shop", Signers: []string{real}}})
-	if got := state("com-google-android-gms"); got != skills.StateActive {
-		t.Fatalf("microG reported by its own certificate after the image update is %s", got)
+	overridden := deviceapi.SignatureState{Available: true, Enabled: true, Active: true, Packages: []deviceapi.SignaturePackage{{Package: "com.google.android.gms", Granted: true, Chosen: true}, {Package: "com.example.shop", Granted: true, Chosen: true}}}
+	reset := func(t *testing.T) {
+		t.Helper()
+		if _, err := st.DB.ExecContext(ctx, `DELETE FROM device_packages`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB.ExecContext(ctx, `UPDATE skill_apps SET state = 'active', signers = '[]'`); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := state("com-example-shop"); got != skills.StateHeld {
-		t.Fatalf("another app's new certificate is %s, want held", got)
-	}
-	p.record(ctx, "d1", []deviceapi.Package{{Package: "com.google.android.gms", Signers: []string{other}}})
-	if got := state("com-google-android-gms"); got != skills.StateHeld {
-		t.Fatalf("microG signed by another certificate is %s, want held", got)
-	}
+
+	t.Run("microG across the image fix", func(t *testing.T) {
+		reset(t)
+		p.record(ctx, "d1", gms(spoofed), overridden)
+		if state("com-google-android-gms") != skills.StateActive || state("com-example-shop") != skills.StateActive {
+			t.Fatal("first install")
+		}
+		p.record(ctx, "d1", gms(real), overridden)
+		if got := state("com-google-android-gms"); got != skills.StateActive {
+			t.Fatalf("microG reported by its own certificate after the image update is %s", got)
+		}
+		if got := state("com-example-shop"); got != skills.StateHeld {
+			t.Fatalf("another app's new certificate is %s, want held", got)
+		}
+		p.record(ctx, "d1", []deviceapi.Package{{Package: "com.google.android.gms", Signers: []string{other}}}, overridden)
+		if got := state("com-google-android-gms"); got != skills.StateHeld {
+			t.Fatalf("microG signed by another certificate is %s, want held", got)
+		}
+	})
+
+	t.Run("Google Play services replaced by microG", func(t *testing.T) {
+		reset(t)
+		p.record(ctx, "d1", gms(spoofed), deviceapi.SignatureState{})
+		if state("com-google-android-gms") != skills.StateActive {
+			t.Fatal("first install")
+		}
+		p.record(ctx, "d1", gms(real), overridden)
+		if got := state("com-google-android-gms"); got != skills.StateHeld {
+			t.Fatalf("microG over Google Play services is %s, want held", got)
+		}
+	})
+
+	t.Run("microG replaced by Google Play services", func(t *testing.T) {
+		reset(t)
+		p.record(ctx, "d1", gms(real), overridden)
+		if state("com-google-android-gms") != skills.StateActive {
+			t.Fatal("first install")
+		}
+		p.record(ctx, "d1", gms(spoofed), deviceapi.SignatureState{})
+		if got := state("com-google-android-gms"); got != skills.StateHeld {
+			t.Fatalf("Google Play services over microG is %s, want held", got)
+		}
+	})
 }

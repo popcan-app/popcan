@@ -61,20 +61,34 @@ func (x Extra) installedBy(signers []string, overridden bool) bool {
 	return slices.Contains(signers, x.Signer) || overridden && x.Spoofed != "" && slices.Contains(signers, x.Spoofed)
 }
 
-func Signers(pkg string, reported []string) []string {
-	for _, x := range catalog {
-		if x.Spoofed == "" || !slices.Contains(x.Packages, pkg) || !slices.Contains(reported, x.Signer) && !slices.Contains(reported, x.Spoofed) {
-			continue
-		}
-		out := slices.Clone(reported)
-		for _, s := range []string{x.Signer, x.Spoofed} {
-			if !slices.Contains(out, s) {
-				out = append(out, s)
-			}
-		}
-		return out
+func spoofing(pkg string) (Extra, bool) {
+	i := slices.IndexFunc(catalog, func(x Extra) bool { return x.Spoof && x.Spoofed != "" && slices.Contains(x.Packages, pkg) })
+	if i < 0 {
+		return Extra{}, false
 	}
-	return reported
+	return catalog[i], true
+}
+
+func Spoofs(pkg string) bool {
+	_, ok := spoofing(pkg)
+	return ok
+}
+
+func Signers(pkg string, reported []string, overridden bool) []string {
+	x, ok := spoofing(pkg)
+	if !ok || !overridden || !slices.Contains(reported, x.Spoofed) {
+		return reported
+	}
+	var out []string
+	for _, s := range reported {
+		if s == x.Spoofed {
+			s = x.Signer
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func Lookup(name string) (Extra, bool) {

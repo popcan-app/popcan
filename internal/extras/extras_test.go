@@ -903,24 +903,30 @@ func TestDescribeProblems(t *testing.T) {
 
 func TestSigners(t *testing.T) {
 	t.Parallel()
-	both := []string{microgAndroidSigner, microgIndexSigner}
 	other := strings.Repeat("ab", 32)
 	for _, c := range []struct {
-		pkg      string
-		reported []string
-		want     []string
+		pkg        string
+		reported   []string
+		overridden bool
+		want       []string
 	}{
-		{"com.google.android.gms", []string{microgIndexSigner}, []string{microgIndexSigner, microgAndroidSigner}},
-		{"com.android.vending", []string{microgAndroidSigner}, both},
-		{"com.google.android.gms", both, both},
-		{"com.google.android.gms", []string{other}, []string{other}},
-		{"com.google.android.gms", nil, nil},
-		{"com.aurora.store", []string{microgIndexSigner}, []string{microgIndexSigner}},
-		{"com.example.app", []string{microgAndroidSigner}, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgIndexSigner}, true, []string{microgAndroidSigner}},
+		{"com.android.vending", []string{microgIndexSigner}, true, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgAndroidSigner}, true, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgAndroidSigner, microgIndexSigner}, true, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgIndexSigner}, false, []string{microgIndexSigner}},
+		{"com.google.android.gms", []string{microgAndroidSigner}, false, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{other}, true, []string{other}},
+		{"com.google.android.gms", nil, true, nil},
+		{"com.aurora.store", []string{microgIndexSigner}, true, []string{microgIndexSigner}},
+		{"com.example.app", []string{microgIndexSigner}, true, []string{microgIndexSigner}},
 	} {
-		if got := Signers(c.pkg, c.reported); !slices.Equal(got, c.want) {
-			t.Errorf("%s %v: %v, want %v", c.pkg, c.reported, got, c.want)
+		if got := Signers(c.pkg, c.reported, c.overridden); !slices.Equal(got, c.want) {
+			t.Errorf("%s %v overridden=%v: %v, want %v", c.pkg, c.reported, c.overridden, got, c.want)
 		}
+	}
+	if !Spoofs("com.google.android.gms") || !Spoofs("com.android.vending") || Spoofs("com.aurora.store") {
+		t.Fatal("Spoofs")
 	}
 }
 

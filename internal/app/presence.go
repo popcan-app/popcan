@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,30 +23,37 @@ type presence struct {
 	mu  sync.Mutex
 }
 
-func (p *presence) list(ctx context.Context, device string) ([]deviceapi.Package, error) {
+func (p *presence) list(ctx context.Context, device string) ([]deviceapi.Package, deviceapi.SignatureState, error) {
 	var ps []deviceapi.Package
+	var sig deviceapi.SignatureState
 	err := p.a.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
 		var err error
-		ps, err = c.Packages(ctx, false)
+		if ps, err = c.Packages(ctx, false); err != nil {
+			return err
+		}
+		if c.Hello().Has(deviceapi.FeatureSignatures) && slices.ContainsFunc(ps, func(pk deviceapi.Package) bool { return extras.Spoofs(pk.Package) }) {
+			sig, err = c.Signatures(ctx)
+		}
 		return err
 	})
-	return ps, err
+	return ps, sig, err
 }
 
 // refresh lists every package of device and records it; a device that cannot be reached keeps its last list.
 func (p *presence) refresh(ctx context.Context, device string) {
-	ps, err := p.list(ctx, device)
+	ps, sig, err := p.list(ctx, device)
 	if err != nil || len(ps) == 0 {
 		return
 	}
-	p.record(ctx, device, ps)
+	p.record(ctx, device, ps, sig)
 }
 
-func (p *presence) record(ctx context.Context, device string, ps []deviceapi.Package) {
+func (p *presence) record(ctx context.Context, device string, ps []deviceapi.Package, sig deviceapi.SignatureState) {
 	p.mu.Lock()
 	at := p.now().UnixNano()
 	for _, pk := range ps {
-		signers := extras.Signers(pk.Package, pk.Signers)
+		g, ok := sig.Find(pk.Package)
+		signers := extras.Signers(pk.Package, pk.Signers, ok && g.Granted && sig.Active)
 		if signers == nil {
 			signers = []string{}
 		}
