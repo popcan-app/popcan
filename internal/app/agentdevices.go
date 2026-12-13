@@ -47,16 +47,16 @@ type settleTimes struct {
 var defaultSettle = settleTimes{first: 700 * time.Millisecond, quiet: 400 * time.Millisecond, net: 500 * time.Millisecond, max: 3 * time.Second}
 
 type agentDevices struct {
-	m      *fleet.Manager
-	ring   *traffic.Ring
-	times  settleTimes
-	slots  *slots.Manager
-	works  *work.Service
-	policy appGate
+	m         *fleet.Manager
+	ring      *traffic.Ring
+	times     settleTimes
+	slots     *slots.Manager
+	works     *work.Service
+	policy    appGate
 	agentData func(context.Context) bool
-	record func(work, kind string, data any)
-	typed  func(ctx context.Context, text string)
-	wait   time.Duration
+	record    func(work, kind string, data any)
+	typed     func(ctx context.Context, text string)
+	wait      time.Duration
 }
 
 func (d agentDevices) noteTyped(ctx context.Context, text string, err error) error {
