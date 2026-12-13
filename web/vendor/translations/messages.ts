@@ -1017,6 +1017,7 @@ export type MessageKey =
   | "devices.extras.errors.signatures"
   | "devices.extras.errors.signer"
   | "devices.extras.errors.source"
+  | "devices.extras.errors.sourceSigner"
   | "devices.extras.errors.timeout"
   | "devices.extras.errors.unsupported"
   | "devices.extras.hint"

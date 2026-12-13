@@ -97,7 +97,7 @@ type Status struct {
 	VersionCode int64          `json:"versionCode,omitempty"`
 	Update      *Version       `json:"update,omitempty" doc:"A newer version by the pinned signer, from the last check of the source"`
 	Problems    []string       `json:"problems" enum:"missing,notSystem,notPrivileged,signatureOff,notGranted,signer,systemDisabled"`
-	Error       string         `json:"error,omitempty" enum:"signer,source,download,checksum,install,signatures,unsupported,restart,remove,backup,timeout,failed" doc:"Code of the last failed attempt"`
+	Error       string         `json:"error,omitempty" enum:"signer,sourceSigner,source,download,checksum,install,signatures,unsupported,restart,remove,backup,timeout,failed" doc:"Code of the last failed attempt"`
 	Want        string         `json:"want,omitempty" enum:"install,update,remove"`
 	Warning     int            `json:"warning" doc:"Version of the warning the owner must accept to install or update"`
 	Consent     int            `json:"consent" doc:"Version of the warning the owner last accepted for this device"`
@@ -314,7 +314,11 @@ func (s *Service) drain(device string) {
 			return
 		}
 		if err != nil {
-			s.o.Log.Warn("extra not applied", "device", device, "extra", x.Name, "action", r.Want, "code", errorCode(err))
+			attrs := []any{"device", device, "extra", x.Name, "action", r.Want, "code", errorCode(err)}
+			if se, ok := errors.AsType[*signerError](err); ok {
+				attrs = append(attrs, "package", se.pkg, "signers", se.signers, "pinned", x.Signer)
+			}
+			s.o.Log.Warn("extra not applied", attrs...)
 		}
 		_ = s.finish(device, r.Extra, r.Seq, errorCode(err))
 	}

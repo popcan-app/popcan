@@ -1446,11 +1446,13 @@ export type ExternalAgent = {
 }
 
 export type ExtraCatalogEntry = {
+  /** The signer the repository's index lists for these packages, used only to choose versions from it; differs from signer when the repository computed it over a re-encoded certificate */
+  indexSigner: string
   name: "microg" | "aurora"
   packages: string[]
   /** The F-Droid repository Popcan downloads from */
   repo: string
-  /** SHA-256 of the only signing certificate Popcan accepts */
+  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it */
   signer: string
   /** Installed as a privileged system app, with the signature override */
   system: boolean
@@ -1484,7 +1486,7 @@ export type ExtraStatus = {
   /** Version of the warning the owner last accepted for this device */
   consent: number
   /** Code of the last failed attempt */
-  error?: "signer" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "backup" | "timeout" | "failed"
+  error?: "signer" | "sourceSigner" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "backup" | "timeout" | "failed"
   name: "microg" | "aurora"
   packages: ExtraPackageState[]
   problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled")[]

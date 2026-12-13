@@ -46,6 +46,7 @@ export const EXTRA_PROBLEMS: Record<ExtraProblem, MessageKey> = {
 
 export const EXTRA_ERRORS: Record<ExtraError, MessageKey> = {
   signer: "devices.extras.errors.signer",
+  sourceSigner: "devices.extras.errors.sourceSigner",
   source: "devices.extras.errors.source",
   download: "devices.extras.errors.download",
   checksum: "devices.extras.errors.checksum",

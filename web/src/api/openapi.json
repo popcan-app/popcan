@@ -5706,6 +5706,10 @@
       "ExtraCatalogEntry": {
         "additionalProperties": false,
         "properties": {
+          "indexSigner": {
+            "description": "The signer the repository's index lists for these packages, used only to choose versions from it; differs from signer when the repository computed it over a re-encoded certificate",
+            "type": "string"
+          },
           "name": {
             "enum": [
               "microg",
@@ -5724,7 +5728,7 @@
             "type": "string"
           },
           "signer": {
-            "description": "SHA-256 of the only signing certificate Popcan accepts",
+            "description": "SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it",
             "type": "string"
           },
           "system": {
@@ -5742,6 +5746,7 @@
           "repo",
           "packages",
           "signer",
+          "indexSigner",
           "system",
           "warning"
         ],
@@ -5842,6 +5847,7 @@
             "description": "Code of the last failed attempt",
             "enum": [
               "signer",
+              "sourceSigner",
               "source",
               "download",
               "checksum",

@@ -1,6 +1,7 @@
 package extras
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -19,12 +20,13 @@ type Overview struct {
 }
 
 type CatalogEntry struct {
-	Name     string   `json:"name" enum:"microg,aurora"`
-	Repo     string   `json:"repo" doc:"The F-Droid repository Popcan downloads from"`
-	Packages []string `json:"packages"`
-	Signer   string   `json:"signer" doc:"SHA-256 of the only signing certificate Popcan accepts"`
-	System   bool     `json:"system" doc:"Installed as a privileged system app, with the signature override"`
-	Warning  int      `json:"warning" doc:"Version of the warning the owner must accept"`
+	Name        string   `json:"name" enum:"microg,aurora"`
+	Repo        string   `json:"repo" doc:"The F-Droid repository Popcan downloads from"`
+	Packages    []string `json:"packages"`
+	Signer      string   `json:"signer" doc:"SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it"`
+	IndexSigner string   `json:"indexSigner" doc:"The signer the repository's index lists for these packages, used only to choose versions from it; differs from signer when the repository computed it over a re-encoded certificate"`
+	System      bool     `json:"system" doc:"Installed as a privileged system app, with the signature override"`
+	Warning     int      `json:"warning" doc:"Version of the warning the owner must accept"`
 }
 
 type requestBody struct {
@@ -67,7 +69,7 @@ func Register(s *api.Server, svc *Service) {
 		func(context.Context, *struct{}) (*struct{ Body []CatalogEntry }, error) {
 			out := []CatalogEntry{}
 			for _, x := range svc.cat {
-				out = append(out, CatalogEntry{Name: x.Name, Repo: x.Repo, Packages: x.Packages, Signer: x.Signer, System: x.System, Warning: x.Warning})
+				out = append(out, CatalogEntry{Name: x.Name, Repo: x.Repo, Packages: x.Packages, Signer: x.Signer, IndexSigner: cmp.Or(x.IndexSigner, x.Signer), System: x.System, Warning: x.Warning})
 			}
 			return &struct{ Body []CatalogEntry }{Body: out}, nil
 		})

@@ -27,7 +27,17 @@ var (
 	errRemove      = errors.New("extras: remove failed")
 	errBackup      = errors.New("extras: backup before the update failed")
 	errDevice      = errors.New("extras: the device did not answer")
+	errIndexSigner = errors.New("extras: the source lists no version by the pinned signer")
 )
+
+type signerError struct {
+	pkg     string
+	signers []string
+}
+
+func (e *signerError) Error() string { return ErrSigner.Error() }
+
+func (e *signerError) Unwrap() error { return ErrSigner }
 
 func errorCode(err error) string {
 	for _, c := range []struct {
@@ -35,6 +45,7 @@ func errorCode(err error) string {
 		code string
 	}{
 		{ErrSigner, "signer"},
+		{errIndexSigner, "sourceSigner"},
 		{errSource, "source"},
 		{errDownload, "download"},
 		{errChecksum, "checksum"},
@@ -117,9 +128,9 @@ func (s *Service) restart(ctx context.Context, device string) error {
 	return s.waitReady(ctx, device)
 }
 
-func pick(vs []appupdates.Version, signer string) (appupdates.Version, bool) {
+func pick(vs []appupdates.Version, x Extra) (appupdates.Version, bool) {
 	for _, v := range vs {
-		if slices.Contains(v.Signers, signer) {
+		if slices.ContainsFunc(v.Signers, x.listedBy) {
 			return v, true
 		}
 	}
@@ -141,9 +152,9 @@ func (s *Service) versions(x Extra) (map[string]appupdates.Version, error) {
 			if len(idx[p]) == 0 {
 				return nil, errSource
 			}
-			v, ok := pick(idx[p], x.Signer)
+			v, ok := pick(idx[p], x)
 			if !ok {
-				return nil, ErrSigner
+				return nil, errIndexSigner
 			}
 			out[p] = v
 		}
@@ -361,7 +372,7 @@ func (s *Service) put(ctx context.Context, device string, v appupdates.Version, 
 	}
 	if info.Package != v.Package || !slices.Contains(info.Signers, x.Signer) {
 		discard()
-		return ErrSigner
+		return &signerError{pkg: info.Package, signers: info.Signers}
 	}
 	o, err := s.installUpload(ctx, device, deviceapi.InstallRequest{Uploads: []string{upload}, Target: target})
 	if err != nil {

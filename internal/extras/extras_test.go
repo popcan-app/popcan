@@ -1,12 +1,14 @@
 package extras
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +53,21 @@ type repo struct {
 	gets  []string
 }
 
+const (
+	microgIndexSigner   = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
+	microgAndroidSigner = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
+)
+
+func onDevice(signers []string) []string {
+	out := slices.Clone(signers)
+	for i, s := range out {
+		if s == microgIndexSigner {
+			out[i] = microgAndroidSigner
+		}
+	}
+	return out
+}
+
 func apkBytes(pkg string, code int64) []byte {
 	return []byte("PK\x03\x04 " + pkg + " " + strconv.FormatInt(code, 10))
 }
@@ -85,7 +102,7 @@ func (r *repo) rewrite(f func(pkg string, v *rawVersion)) {
 			f(name, &v)
 			body := apkBytes(name, v.Manifest.VersionCode)
 			r.files[v.File.Name] = body
-			r.apks[digest(body)] = deviceapi.Package{Package: name, VersionCode: v.Manifest.VersionCode, VersionName: v.Manifest.VersionName, Signers: v.Manifest.Signer.SHA256}
+			r.apks[digest(body)] = deviceapi.Package{Package: name, VersionCode: v.Manifest.VersionCode, VersionName: v.Manifest.VersionName, Signers: onDevice(v.Manifest.Signer.SHA256)}
 			m := raw.(map[string]any)
 			m["file"] = map[string]any{"name": v.File.Name, "sha256": digest(body), "size": len(body)}
 			man := m["manifest"].(map[string]any)
@@ -107,7 +124,7 @@ func (r *repo) add(pkg string, code int64, signer string) {
 		"manifest": map[string]any{"versionCode": code, "versionName": "v" + strconv.FormatInt(code, 10), "signer": map[string]any{"sha256": []string{signer}}},
 	}
 	r.files[file] = body
-	r.apks[digest(body)] = deviceapi.Package{Package: pkg, VersionCode: code, VersionName: "v" + strconv.FormatInt(code, 10), Signers: []string{signer}}
+	r.apks[digest(body)] = deviceapi.Package{Package: pkg, VersionCode: code, VersionName: "v" + strconv.FormatInt(code, 10), Signers: onDevice([]string{signer})}
 }
 
 func (r *repo) count(path string) int {
@@ -305,7 +322,7 @@ func TestCatalogPinsSigners(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, p := range x.Packages {
-				if _, ok := pick(idx[p], x.Signer); !ok {
+				if _, ok := pick(idx[p], x); !ok {
 					t.Fatalf("%s: no version by the pinned signer", p)
 				}
 			}
@@ -406,7 +423,7 @@ func TestSignerMismatchInstallsNothing(t *testing.T) {
 	id := e.device(true)
 	e.request(id, MicroG, WantInstall, 1)
 	st := e.status(id, MicroG)
-	if st.State != StateAbsent || st.Error != "signer" {
+	if st.State != StateAbsent || st.Error != "sourceSigner" {
 		t.Fatalf("%+v", st)
 	}
 	dev := e.state(id)
@@ -531,23 +548,27 @@ func TestBackupFailureUpdatesNothing(t *testing.T) {
 
 func TestApkSignerIsChecked(t *testing.T) {
 	t.Parallel()
+	other := strings.Repeat("ef", 32)
 	cases := []struct {
-		name, extra, pkg string
-		features         bool
-		code             string
+		name, extra, pkg, signer string
+		features                 bool
+		code                     string
 	}{
-		{"microg", MicroG, "com.google.android.gms", true, "signer"},
-		{"aurora", Aurora, "com.aurora.store", true, "signer"},
-		{"no signers on the device", Aurora, "com.aurora.store", false, "unsupported"},
+		{"microg", MicroG, "com.google.android.gms", other, true, "signer"},
+		{"microg by the index's signer", MicroG, "com.google.android.gms", microgIndexSigner, true, "signer"},
+		{"aurora", Aurora, "com.aurora.store", other, true, "signer"},
+		{"no signers on the device", Aurora, "com.aurora.store", other, false, "unsupported"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			e := newEnv(t)
+			log := &lockedBuffer{}
+			e.s.o.Log = slog.New(slog.NewTextHandler(log, nil))
 			for _, r := range []*repo{e.microg, e.aurora} {
 				for sum, p := range r.apks {
 					if p.Package == c.pkg {
-						p.Signers = []string{strings.Repeat("ef", 32)}
+						p.Signers = []string{c.signer}
 						r.apks[sum] = p
 					}
 				}
@@ -572,8 +593,67 @@ func TestApkSignerIsChecked(t *testing.T) {
 				if ups, err := e.uploads(id); err != nil || len(ups) != 0 {
 					t.Fatal("the refused upload is discarded", ups, err)
 				}
+				if l := log.String(); !strings.Contains(l, "code=signer") || !strings.Contains(l, c.signer) {
+					t.Fatal("the log names the signer the device saw:", l)
+				}
 			}
 		})
+	}
+}
+
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestMicroGIndexAndAndroidSignersDiffer(t *testing.T) {
+	t.Parallel()
+	x, _ := Lookup(MicroG)
+	if x.Signer != microgAndroidSigner || x.IndexSigner != microgIndexSigner {
+		t.Fatalf("%+v", x)
+	}
+	e := newEnv(t)
+	for _, p := range e.microg.apks {
+		if slices.Contains(x.Packages, p.Package) && !slices.Equal(p.Signers, []string{microgAndroidSigner}) {
+			t.Fatalf("the device must report the certificate's own digest: %+v", p)
+		}
+	}
+	id := e.device(true)
+	e.request(id, MicroG, WantInstall, 1)
+	st := e.status(id, MicroG)
+	if st.State != StateInstalled || st.Error != "" || len(st.Problems) != 0 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestPickAcceptsEitherSigner(t *testing.T) {
+	t.Parallel()
+	x, _ := Lookup(MicroG)
+	vs := []appupdates.Version{
+		{VersionCode: 3, Signers: []string{strings.Repeat("ab", 32)}},
+		{VersionCode: 2, Signers: []string{microgAndroidSigner}},
+		{VersionCode: 1, Signers: []string{microgIndexSigner}},
+	}
+	if v, ok := pick(vs, x); !ok || v.VersionCode != 2 {
+		t.Fatal(v, ok)
+	}
+	if v, ok := pick(vs[2:], x); !ok || v.VersionCode != 1 {
+		t.Fatal(v, ok)
+	}
+	if _, ok := pick(vs[:1], x); ok {
+		t.Fatal("a version by another signer was picked")
 	}
 }
 

@@ -12,6 +12,7 @@ type Extra struct {
 	Repo           string
 	Packages       []string
 	Signer         string
+	IndexSigner    string
 	System         bool
 	Spoof          bool
 	Battery        []string
@@ -21,14 +22,15 @@ type Extra struct {
 
 var catalog = []Extra{
 	{
-		Name:     MicroG,
-		Repo:     "https://microg.org/fdroid/repo",
-		Packages: []string{"com.google.android.gms", "com.android.vending"},
-		Signer:   "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
-		System:   true,
-		Spoof:    true,
-		Battery:  []string{"com.google.android.gms"},
-		Warning:  1,
+		Name:        MicroG,
+		Repo:        "https://microg.org/fdroid/repo",
+		Packages:    []string{"com.google.android.gms", "com.android.vending"},
+		Signer:      "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165",
+		IndexSigner: "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
+		System:      true,
+		Spoof:       true,
+		Battery:     []string{"com.google.android.gms"},
+		Warning:     1,
 	},
 	{
 		Name:           Aurora,
@@ -38,6 +40,10 @@ var catalog = []Extra{
 		InstallUnknown: []string{"com.aurora.store"},
 		Warning:        1,
 	},
+}
+
+func (x Extra) listedBy(signer string) bool {
+	return signer == x.Signer || x.IndexSigner != "" && signer == x.IndexSigner
 }
 
 func Lookup(name string) (Extra, bool) {
