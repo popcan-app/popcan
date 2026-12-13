@@ -86,6 +86,7 @@ func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.Auth = auth.New(st.Q, now)
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
+	a.API.SetLogger(log)
 	session.Register(a.API, a.Auth)
 	settingsapi.Register(a.API, a.Settings)
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })

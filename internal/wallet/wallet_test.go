@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -191,5 +193,53 @@ func TestAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodGet, "/api/v1/wallet/items/wal_missing", ""); c != 404 {
 		t.Fatalf("missing %d", c)
+	}
+}
+
+func TestAPIParallelDeletes(t *testing.T) {
+	e := apitest.NewFile(t)
+	s := New(e.Store, time.Now)
+	Register(e.API, s, Auth{})
+	e.Start()
+	e.Owner()
+	const n = 8
+	ids := make([]string, n)
+	for i := range ids {
+		c, b := e.Do(http.MethodPost, "/api/v1/wallet/items", `{"kind":"ticket","title":"Ticket","data":{"fields":[{"label":"Seat","value":"1"}]}}`)
+		if c != 200 {
+			t.Fatalf("create %d %s", c, b)
+		}
+		var it WalletItem
+		_ = json.Unmarshal([]byte(b), &it)
+		ids[i] = it.ID
+	}
+	for round := range 5 {
+		codes := make([]int, n)
+		bodies := make([]string, n)
+		var wg sync.WaitGroup
+		for i, id := range ids {
+			wg.Go(func() {
+				req, _ := http.NewRequestWithContext(t.Context(), http.MethodDelete, e.Server.URL+"/api/v1/wallet/items/"+id, nil)
+				req.Header.Set("Authorization", "Bearer "+e.Token)
+				res, err := e.Server.Client().Do(req)
+				if err != nil {
+					bodies[i] = err.Error()
+					return
+				}
+				b, _ := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				codes[i], bodies[i] = res.StatusCode, string(b)
+			})
+		}
+		wg.Wait()
+		want := 204
+		if round > 0 {
+			want = 404
+		}
+		for i := range codes {
+			if codes[i] != want {
+				t.Fatalf("round %d delete %d: %d %s", round, i, codes[i], bodies[i])
+			}
+		}
 	}
 }

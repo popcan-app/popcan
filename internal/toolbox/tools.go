@@ -583,7 +583,7 @@ func deviceTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				if !agenttools.ValidPackage(in.Package) {
-					return Result{}, agenttools.ErrInvalid
+					return Result{}, badPackage(in.Package)
 				}
 				return ok, dev.LaunchApp(ctx, in.Device, d.displayFor(ctx, in.Device, in.Display), in.Package)
 			},
@@ -600,7 +600,7 @@ func deviceTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				if !agenttools.ValidPackage(in.Package) {
-					return Result{}, agenttools.ErrInvalid
+					return Result{}, badPackage(in.Package)
 				}
 				return ok, dev.StopApp(ctx, in.Device, in.Package)
 			},
@@ -647,6 +647,13 @@ func decodeImage(s string) ([]byte, error) {
 	return b, nil
 }
 
+func badPackage(pkg string) error {
+	if len(pkg) > 100 {
+		pkg = pkg[:100]
+	}
+	return fmt.Errorf("%w: %q is not an Android package name; use one like com.example.app (device_apps lists them)", agenttools.ErrInvalid, pkg)
+}
+
 func imageTools() []Tool {
 	return []Tool{
 		{
@@ -672,7 +679,7 @@ func imageTools() []Tool {
 				}
 				pic, _, err := images.Decode(raw)
 				if err != nil {
-					return Result{}, agenttools.ErrInvalid
+					return Result{}, fmt.Errorf("%w: image is not a PNG or JPEG image", agenttools.ErrInvalid)
 				}
 				if len(in.Crop) == 4 {
 					if pic, err = images.Crop(pic, in.Crop[0], in.Crop[1], in.Crop[2], in.Crop[3]); err != nil {
@@ -717,11 +724,11 @@ func imageTools() []Tool {
 				}
 				pa, _, err := images.Decode(ra)
 				if err != nil {
-					return Result{}, agenttools.ErrInvalid
+					return Result{}, fmt.Errorf("%w: a is not a PNG or JPEG image", agenttools.ErrInvalid)
 				}
 				pb, _, err := images.Decode(rb)
 				if err != nil {
-					return Result{}, agenttools.ErrInvalid
+					return Result{}, fmt.Errorf("%w: b is not a PNG or JPEG image", agenttools.ErrInvalid)
 				}
 				diff, err := images.Compare(pa, pb, in.Tolerance)
 				if err != nil {

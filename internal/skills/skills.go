@@ -168,7 +168,7 @@ func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func(
 
 func (s *Service) Repo() *Repo { return s.repo }
 
-func parseMeta(raw json.RawMessage) (Meta, error) {
+func parseMeta(raw json.RawMessage, hint func(string) string) (Meta, error) {
 	var m Meta
 	if len(raw) > 16<<10 || json.Unmarshal(raw, &m) != nil {
 		return Meta{}, fmt.Errorf("%w: meta", ErrInvalid)
@@ -186,7 +186,7 @@ func parseMeta(raw json.RawMessage) (Meta, error) {
 	}
 	for _, n := range m.Needs {
 		if !ValidNeed(n) {
-			return Meta{}, fmt.Errorf("%w: meta.needs", ErrInvalid)
+			return Meta{}, fmt.Errorf("%w: meta.needs has %s, which is not a capability; %s", ErrInvalid, truncate(n, 64), hint(n))
 		}
 	}
 	if !slices.Contains([]string{"", "off", "ask", "auto"}, m.Repair) {
@@ -235,7 +235,7 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	if err != nil {
 		return Meta{}, nil, err
 	}
-	meta, err := parseMeta(d.Meta)
+	meta, err := parseMeta(d.Meta, func(n string) string { return needHint(n, s.allModules()) })
 	if err != nil {
 		return Meta{}, nil, err
 	}
@@ -248,7 +248,7 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 		}
 		for _, n := range f.Needs {
 			if !ValidNeed(n) {
-				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which is not a capability; use %s, apps:<package>, appdata:<package> or stash.otp:<slug>", ErrInvalid, f.Name, truncate(n, 64), strings.Join(Needs, ", "))
+				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which is not a capability; %s", ErrInvalid, f.Name, truncate(n, 64), needHint(n, s.allModules()))
 			}
 			if len(meta.Needs) > 0 && !slices.Contains(meta.Needs, n) {
 				return Meta{}, nil, fmt.Errorf("%w: function %s needs %s, which the skill's meta.needs does not list", ErrInvalid, f.Name, truncate(n, 64))
@@ -266,6 +266,43 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 		}
 	}
 	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
+}
+
+func needHint(n string, mods map[string]scripthost.Module) string {
+	needs := moduleNeeds(mods)
+	mod, _, _ := strings.Cut(n, ".")
+	if ns, ok := needs[mod]; ok {
+		return fmt.Sprintf("%s.* functions need %s", mod, strings.Join(ns, " or "))
+	}
+	var other []string
+	for _, m := range slices.Sorted(maps.Keys(needs)) {
+		if ns := needs[m]; !slices.Contains(ns, `"`+m+`"`) {
+			other = append(other, fmt.Sprintf("%s.* needs %s", m, strings.Join(ns, " or ")))
+		}
+	}
+	return fmt.Sprintf("use %s, apps:<package>, appdata:<package> or stash.otp:<slug>; some modules need a capability with another name: %s", strings.Join(Needs, ", "), strings.Join(other, ", "))
+}
+
+func moduleNeeds(mods map[string]scripthost.Module) map[string][]string {
+	out := map[string][]string{}
+	for name, m := range mods {
+		var ns []string
+		for _, f := range m {
+			if f.Need == "" {
+				continue
+			}
+			n := f.Need
+			if strings.HasSuffix(n, ":") {
+				n += "<package>"
+			}
+			ns = append(ns, `"`+n+`"`)
+		}
+		if len(ns) > 0 {
+			slices.Sort(ns)
+			out[name] = slices.Compact(ns)
+		}
+	}
+	return out
 }
 
 func truncate(s string, n int) string {
@@ -642,12 +679,19 @@ type Grant struct {
 
 func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
 	sk, err := s.Get(ctx, slug)
+	if errors.Is(err, ErrNotFound) {
+		return Grant{}, fmt.Errorf("%w: no skill %s on main", ErrNotFound, slug)
+	}
 	if err != nil {
 		return Grant{}, err
 	}
 	i := slices.IndexFunc(sk.Functions, func(f Function) bool { return f.Name == name })
 	if i < 0 {
-		return Grant{}, ErrNotFound
+		names := make([]string, len(sk.Functions))
+		for j, f := range sk.Functions {
+			names[j] = f.Name
+		}
+		return Grant{}, fnNotFound(slug, name, names)
 	}
 	fn := sk.Functions[i]
 	g := Grant{Function: fn, Skill: sk}
@@ -743,6 +787,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 // with what the owner already approved for that function on main.
 func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (Grant, scripthost.Files, error) {
 	files, tree, draft, err := s.Working(c, slug)
+	if errors.Is(err, ErrNotFound) {
+		return Grant{}, nil, fmt.Errorf("%w: skill %s has neither a draft of yours nor a main version", ErrNotFound, slug)
+	}
 	if err != nil {
 		return Grant{}, nil, err
 	}
@@ -756,7 +803,11 @@ func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (
 	}
 	i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == name })
 	if i < 0 {
-		return Grant{}, nil, ErrNotFound
+		names := make([]string, len(fns))
+		for j, f := range fns {
+			names[j] = f.Name
+		}
+		return Grant{}, nil, fnNotFound(slug, name, names)
 	}
 	fn := fns[i]
 	g := Grant{Function: Function{FnSpec: fn}, Skill: Skill{Slug: slug, TreeHash: tree, Meta: meta}, Needs: fn.Needs, Hosts: meta.Hosts}
@@ -777,6 +828,15 @@ func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (
 	}
 	g.Function.Risk = sortedSet(append(slices.Clone(fn.Risk), approved.Function.Risk...))
 	return g, files, nil
+}
+
+func fnNotFound(slug, name string, names []string) error {
+	list := "none"
+	if len(names) > 0 {
+		slices.Sort(names)
+		list = strings.Join(names, ", ")
+	}
+	return fmt.Errorf("%w: skill %s has no function %s; its functions: %s. Only fn(...) values exported from index.ts are functions: re-export one from another file with export { %s } from \"./file\"", ErrNotFound, slug, name, list, name)
 }
 
 const testTimeout = 30 * time.Second

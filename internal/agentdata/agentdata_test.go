@@ -181,3 +181,49 @@ func TestParseOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorsNameTheProblem(t *testing.T) {
+	s := store(t)
+	ctx := t.Context()
+	if _, err := s.Exec(ctx, skill, "iki", "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT UNIQUE)", nil, agentdata.ModeWrite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Exec(ctx, skill, "iki", "INSERT INTO t (name) VALUES (?)", []any{"a"}, agentdata.ModeWrite); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]struct {
+		file, q string
+		args    []any
+		kind    error
+		want    []string
+	}{
+		"extension":     {"iki.db", "SELECT 1", nil, agentdata.ErrInvalid, []string{`"iki.db"`, `drop ".db"`, "no extension"}},
+		"sqlite suffix": {"iki.sqlite", "SELECT 1", nil, agentdata.ErrInvalid, []string{`"iki.sqlite"`, `drop ".sqlite"`}},
+		"upper case":    {"Iki", "SELECT 1", nil, agentdata.ErrInvalid, []string{`"Iki"`, "a-z, 0-9 and _"}},
+		"too long":      {strings.Repeat("a", 41), "SELECT 1", nil, agentdata.ErrInvalid, []string{"1-40 characters"}},
+		"empty sql":     {"iki", "", nil, agentdata.ErrInvalid, []string{"statement is empty"}},
+		"bad param":     {"iki", "SELECT ?", []any{[]any{1}}, agentdata.ErrInvalid, []string{"parameter 1 is a list"}},
+		"missing table": {"iki", "SELECT * FROM nope", nil, agentdata.ErrFailed, []string{"no such table: nope"}},
+		"unique":        {"iki", "INSERT INTO t (name) VALUES ('a')", nil, agentdata.ErrFailed, []string{"UNIQUE constraint failed: t.name"}},
+		"syntax":        {"iki", "SELEC 1", nil, agentdata.ErrFailed, []string{`near "SELEC": syntax error`}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.Exec(ctx, skill, c.file, c.q, c.args, agentdata.ModeWrite)
+			if !errors.Is(err, c.kind) {
+				t.Fatalf("got %v", err)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Fatalf("%q lacks %q", err, w)
+				}
+			}
+			if strings.Contains(err.Error(), "/") || strings.Contains(err.Error(), "(1)") {
+				t.Fatalf("%q leaks internals", err)
+			}
+		})
+	}
+	if err := s.KVSet(ctx, skill, "k", json.RawMessage(`{`), "skill:greenleaf"); !errors.Is(err, agentdata.ErrInvalid) || !strings.Contains(err.Error(), "not JSON") {
+		t.Fatal(err)
+	}
+}

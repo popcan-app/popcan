@@ -88,6 +88,7 @@ const Declarations = `declare module "popcan" {
     compare(a: string, b: string, tolerance?: number): { changed: number; box: [number, number, number, number]; hamming: number }
     codes(img: Image | string): { format: "qr" | "aztec" | "datamatrix" | "ean13" | "ean8" | "upca" | "upce" | "code128" | "code39" | "code93" | "itf" | "codabar"; text: string; version?: number; ecLevel?: string; bounds: { x: number; y: number; w: number; h: number } }[]
   }
+  /** Needs "widgets": saved images are shown by widgets and Wallet items. */
   export const assets: {
     save(img: Image | string): string
   }
@@ -97,6 +98,7 @@ const Declarations = `declare module "popcan" {
     delete(key: string): void
     list(prefix?: string): { key: string; value: unknown; writtenBy: string; updatedAt: number }[]
   }
+  /** Needs "db". Each skill has its own SQLite files. file is a bare name of 1-40 characters a-z, 0-9 and _, not starting with _, with no extension ("main", not "main.db"): the file is created on first use. params bind ? placeholders and are null, booleans, numbers or strings. */
   export const db: {
     exec(file: string, sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
     query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }

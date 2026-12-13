@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/pressly/goose/v3"
@@ -69,5 +71,31 @@ func TestBlockingRiskyStepsSurvivesTheNewNever(t *testing.T) {
 	defer s.Close()
 	if v, err := s.Q.GetSetting(ctx, "agent.askRisky"); err != nil || v != "block" {
 		t.Fatalf("v=%q err=%v", v, err)
+	}
+}
+
+func TestConcurrentReadThenWriteTransactions(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const n = 16
+	errs := make(chan error, n)
+	for i := range n {
+		go func() {
+			errs <- s.Tx(ctx, func(q *db.Queries) error {
+				if _, err := q.GetSetting(ctx, "k"); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
+				return q.PutSetting(ctx, db.PutSettingParams{Key: "k", Value: strconv.Itoa(i), UpdatedAt: int64(i)})
+			})
+		}()
+	}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

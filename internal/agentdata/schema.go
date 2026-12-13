@@ -3,6 +3,7 @@ package agentdata
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/sqlview"
@@ -55,11 +56,16 @@ type Entry struct {
 }
 
 func (s *Store) KVSet(ctx context.Context, o Owner, key string, value json.RawMessage, by string) error {
-	if key == "" || len(key) > MaxKeyBytes || !json.Valid(value) || len(by) > 100 {
+	switch {
+	case key == "" || len(key) > MaxKeyBytes:
+		return fmt.Errorf("%w: key must be 1-%d bytes, got %d", ErrInvalid, MaxKeyBytes, len(key))
+	case !json.Valid(value):
+		return fmt.Errorf("%w: the value is not JSON", ErrInvalid)
+	case len(by) > 100:
 		return ErrInvalid
 	}
 	if len(value) > MaxValueBytes {
-		return ErrTooLarge
+		return fmt.Errorf("%w: the value is %d bytes as JSON, at most %d", ErrTooLarge, len(value), MaxValueBytes)
 	}
 	file, table, err := s.ensureKV(ctx, o)
 	if err != nil {
@@ -70,7 +76,7 @@ func (s *Store) KVSet(ctx context.Context, o Owner, key string, value json.RawMe
 		return err
 	}
 	if len(r.Rows) == 1 && sqlview.AsInt(r.Rows[0][0])+int64(len(key)+len(value)) > MaxKVBytes {
-		return ErrTooLarge
+		return fmt.Errorf("%w: kv would hold more than %d bytes; delete keys first", ErrTooLarge, MaxKVBytes)
 	}
 	_, err = s.Exec(ctx, o, file, "INSERT INTO "+table+" (key, value, written_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, written_by = excluded.written_by, updated_at = excluded.updated_at",
 		[]any{key, string(value), by, s.now().Unix()}, ModeData)

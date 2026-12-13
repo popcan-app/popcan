@@ -64,7 +64,7 @@ func ParseOwner(s string) (Owner, error) {
 	k, id, ok := strings.Cut(s, ":")
 	o := Owner{Kind: k, ID: id}
 	if !ok || !o.Valid() {
-		return Owner{}, ErrInvalid
+		return Owner{}, fmt.Errorf("%w: owner %q is not kind:id with kind skill, task, agent or upload and an id of 1-64 characters a-z, 0-9, - and _", ErrInvalid, truncName(s))
 	}
 	return o, nil
 }
@@ -84,6 +84,21 @@ func validName(s string, n int, chars string) bool {
 }
 
 func ValidFile(f string) bool { return validName(f, 40, "abcdefghijklmnopqrstuvwxyz0123456789_") }
+
+func FileError(f string) error {
+	hint := ""
+	if base, ext, ok := strings.Cut(f, "."); ok && ValidFile(base) {
+		hint = fmt.Sprintf(" (drop %q: the file is stored as %s.db)", "."+ext, base)
+	}
+	return fmt.Errorf("%w: database name %q is not allowed; use a bare name of 1-40 characters a-z, 0-9 and _, not starting with _, with no extension, like \"main\"%s", ErrInvalid, truncName(f), hint)
+}
+
+func truncName(s string) string {
+	if len(s) > 64 {
+		return s[:64] + "…"
+	}
+	return s
+}
 
 type conn struct {
 	mu   sync.Mutex
@@ -129,8 +144,11 @@ func (s *Store) path(o Owner, file string) string {
 }
 
 func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*conn, error) {
-	if !o.Valid() || !ValidFile(file) {
-		return nil, ErrInvalid
+	if !o.Valid() {
+		return nil, fmt.Errorf("%w: owner %s", ErrInvalid, truncName(o.String()))
+	}
+	if !ValidFile(file) {
+		return nil, FileError(file)
 	}
 	key := o.String() + "/" + file
 	s.mu.Lock()

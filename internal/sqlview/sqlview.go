@@ -91,21 +91,28 @@ func Configure(sc *sql.Conn, mode func() Mode) error {
 }
 
 func CheckSQL(q string, args []any) error {
-	if q == "" || len(q) > MaxSQLBytes || !utf8.ValidString(q) || len(args) > MaxArgs {
-		return ErrInvalid
+	switch {
+	case q == "":
+		return fmt.Errorf("%w: the SQL statement is empty", ErrInvalid)
+	case len(q) > MaxSQLBytes:
+		return fmt.Errorf("%w: the SQL statement is %d bytes, at most %d", ErrInvalid, len(q), MaxSQLBytes)
+	case !utf8.ValidString(q):
+		return fmt.Errorf("%w: the SQL statement is not valid UTF-8", ErrInvalid)
+	case len(args) > MaxArgs:
+		return fmt.Errorf("%w: %d parameters, at most %d", ErrInvalid, len(args), MaxArgs)
 	}
 	if strings.Contains(strings.ToUpper(q), "VACUUM") {
-		return ErrDenied
+		return fmt.Errorf("%w: VACUUM", ErrDenied)
 	}
-	for _, a := range args {
+	for i, a := range args {
 		switch v := a.(type) {
 		case nil, bool, int, int64, float64:
 		case string:
 			if len(v) > MaxCellBytes*16 {
-				return ErrTooLarge
+				return fmt.Errorf("%w: parameter %d is %d bytes, at most %d", ErrTooLarge, i+1, len(v), MaxCellBytes*16)
 			}
 		default:
-			return ErrInvalid
+			return fmt.Errorf("%w: parameter %d is a %s; use null, a boolean, a number or a string", ErrInvalid, i+1, argKind(a))
 		}
 	}
 	return nil
@@ -137,7 +144,36 @@ func MapErr(err error) error {
 	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "interrupt"):
 		return fmt.Errorf("%w: time limit", ErrTooLarge)
 	}
-	return ErrFailed
+	return fmt.Errorf("%w: %s", ErrFailed, sqliteMessage(err.Error()))
+}
+
+func sqliteMessage(msg string) string {
+	if i := strings.LastIndex(msg, " ("); i > 0 && strings.HasSuffix(msg, ")") {
+		msg = msg[:i]
+	}
+	msg = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == utf8.RuneError {
+			return ' '
+		}
+		return r
+	}, msg)
+	if len(msg) > 300 {
+		msg = msg[:300]
+		for !utf8.ValidString(msg) {
+			msg = msg[:len(msg)-1]
+		}
+	}
+	return msg
+}
+
+func argKind(a any) string {
+	switch a.(type) {
+	case []any:
+		return "list"
+	case map[string]any:
+		return "object"
+	}
+	return fmt.Sprintf("%T", a)
 }
 
 type Result struct {

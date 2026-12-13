@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dop251/goja"
 )
@@ -314,7 +315,7 @@ func (s *session) resolve(spec, from string) (string, error) {
 	case strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../"):
 		p = path.Join(path.Dir(from), spec)
 	default:
-		return "", fmt.Errorf("%w: module", ErrNotFound)
+		return "", fmt.Errorf("%w: %w: module %q imported by %s; %s", ErrScript, ErrNotFound, clip(spec, 100), from, ImportHint)
 	}
 	clean, err := CleanPath(p)
 	if err != nil {
@@ -325,7 +326,23 @@ func (s *session) resolve(spec, from string) (string, error) {
 			return c, nil
 		}
 	}
-	return "", fmt.Errorf("%w: module", ErrNotFound)
+	if from == "" {
+		return "", fmt.Errorf("%w: module %q is not a file of the skill", ErrNotFound, clip(spec, 100))
+	}
+	return "", fmt.Errorf("%w: %w: module %q imported by %s is not a file of the skill", ErrScript, ErrNotFound, clip(spec, 100), from)
+}
+
+const ImportHint = `the SDK module is "popcan" (import { fn, s, devices } from "popcan") and the skill's own files are imported with ./ or ../`
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s + "…"
 }
 
 func (s *session) require(spec, from string) (*goja.Object, error) {
