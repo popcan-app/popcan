@@ -739,6 +739,24 @@ func TestPinnedHostRecompiles(t *testing.T) {
 	}
 }
 
+func TestSilentClosesPinAndRecompile(t *testing.T) {
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.aurora.store"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Device: "d1", Package: "com.aurora.store", Mode: traffic.Always, Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	runEnv(t, e)
+	waitPut(t, e.sc, "no apply on connect")
+	e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
+	if e.n.Pins.Pinned("d1", "com.aurora.store", "auroraoss.com") {
+		t.Fatal("one close pinned")
+	}
+	e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
+	waitPut(t, e.sc, "pin did not recompile")
+	if !slices.ContainsFunc(e.sc.last().Mitm.Pins, func(p netplan.Pin) bool { return p.Host == "auroraoss.com" }) {
+		t.Fatal(e.sc.last().Mitm.Pins)
+	}
+}
+
 func waitCall(t *testing.T, e *env, from int, calls ...string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

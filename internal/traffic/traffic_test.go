@@ -271,6 +271,29 @@ func TestPinningNeedsTwoAlertsInWindow(t *testing.T) {
 	}
 }
 
+func TestPinningCountsSilentClosesWithAlerts(t *testing.T) {
+	c := newClock()
+	p := NewPinning(c.now)
+	if p.Closed("d", "a", "h") || p.Pinned("d", "a", "h") {
+		t.Fatal("one close pinned the host")
+	}
+	if p.Closed("d", "b", "h") {
+		t.Fatal("strikes leaked across apps")
+	}
+	c.add(time.Minute)
+	if !p.Closed("d", "a", "h") || !p.Pinned("d", "a", "h") {
+		t.Fatal("two closes must pin")
+	}
+	p.Closed("d", "a", "k")
+	if !p.Alert("d", "a", "k", 48) {
+		t.Fatal("a close and an alert are two strikes")
+	}
+	p.Forget("d", "a", "h")
+	if p.Pinned("d", "a", "h") || p.Closed("d", "a", "h") {
+		t.Fatal("forget must clear strikes too")
+	}
+}
+
 func TestRing(t *testing.T) {
 	r := NewRing(3)
 	ch, stop := r.Subscribe()

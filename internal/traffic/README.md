@@ -4,7 +4,8 @@ Server-side core of the device network proxy: the per-device CA and leaf cache, 
 ClientHello reader, decrypt policies (`never`, `task`, `always`; an app without one gets the default of
 `SetDefault`, `never` here and `always` as `internal/network` sets it, DECISIONS 117; `Inherit` drops an app's own
 choice and an explicit `never` is kept, so it beats the default) with task windows tied
-to slot leases, pinning evidence from client TLS alerts, and the flow ring the Internet
+to slot leases, pinning evidence (client TLS alerts, and clients that close a decrypted connection at once after the
+handshake without sending a byte; two strikes of either within ten minutes pin a host for an app, DECISIONS 124), and the flow ring the Internet
 page reads. A flow carries the work that held its app (`Flow.Work`, set by the server at ingest, never taken from
 the sidecar); `FlowFilter.Work` lists one work's flows; `Ring.OfWork` returns a work's flows after a sequence number (`Ring.Seq`), oldest first, with bodies. It has no I/O of its own; the sidecar listener and the API use it. A flow that Popcan sent again for an agent or a skill has `Replay` set.
 

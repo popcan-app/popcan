@@ -44,6 +44,7 @@ type Proxy struct {
 	Dial    func(ctx context.Context, addr string) (net.Conn, error)
 	Record  func(traffic.Flow)
 	Alert   func(c Conn, alert uint8)
+	Closed  func(c Conn)
 	Self    func(dst string) bool
 	Log     *slog.Logger
 	Timeout time.Duration
@@ -240,6 +241,17 @@ func (p *Proxy) intercept(client net.Conn, c Conn, f *traffic.Flow) {
 		p.finish(f)
 		return
 	}
+	hs := time.Now()
+	first := watchFirst(ts)
+	defer func() {
+		if f.Error == "" && first.silent(hs) {
+			f.Error = "client-closed"
+			if p.Closed != nil {
+				p.Closed(c)
+			}
+			p.finish(f)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
 	raw, err := p.dial(ctx, c.Dst)
 	if err != nil {
@@ -258,7 +270,57 @@ func (p *Proxy) intercept(client net.Conn, c Conn, f *traffic.Flow) {
 		return
 	}
 	defer func() { _ = us.Close() }()
-	p.http(ts, us, *f)
+	p.http(first, us, *f)
+}
+
+const silentClose = 2 * time.Second
+
+type firstRead struct {
+	net.Conn
+	done chan struct{}
+	buf  []byte
+	got  int
+	err  error
+	told bool
+	at   time.Time
+}
+
+func watchFirst(c net.Conn) *firstRead {
+	r := &firstRead{Conn: c, done: make(chan struct{})}
+	go func() {
+		b := make([]byte, 4096)
+		n, err := c.Read(b)
+		r.buf, r.got, r.err, r.at = b[:n], n, err, time.Now()
+		close(r.done)
+	}()
+	return r
+}
+
+func (r *firstRead) Read(b []byte) (int, error) {
+	<-r.done
+	if len(r.buf) > 0 {
+		n := copy(b, r.buf)
+		r.buf = r.buf[n:]
+		return n, nil
+	}
+	if r.err != nil && !r.told {
+		r.told = true
+		return 0, r.err
+	}
+	return r.Conn.Read(b)
+}
+
+func (r *firstRead) silent(hs time.Time) bool {
+	select {
+	case <-r.done:
+	default:
+		return false
+	}
+	var ne net.Error
+	if r.got > 0 || r.err == nil || errors.As(r.err, &ne) && ne.Timeout() {
+		return false
+	}
+	return r.at.Sub(hs) < silentClose
 }
 
 type capture struct {
