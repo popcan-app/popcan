@@ -22,6 +22,7 @@ const (
 	MaxReplayTarget = 2048
 	MaxReplayLine   = 64 << 10
 	ReplayTimeout   = 30 * time.Second
+	ReplayBlocked   = "blocked"
 )
 
 var (

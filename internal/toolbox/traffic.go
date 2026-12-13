@@ -189,6 +189,9 @@ func replayTool(d Deps) Tool {
 				return Result{}, replayFailure(err)
 			}
 			head := flowHead(out) + " replay\n"
+			if out.Error == traffic.ReplayBlocked {
+				return Result{Text: head + "the app's route blocks " + out.Host + "; do not retry the replay"}, nil
+			}
 			if out.Error != "" {
 				return Result{Text: head + "the request did not complete: " + out.Error}, nil
 			}

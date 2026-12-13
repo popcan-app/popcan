@@ -62,8 +62,9 @@ func (p *Plane) Replay(ctx context.Context, req traffic.ReplayRequest) (traffic.
 		Exit: r.exit, Rule: r.d.Rule, Reason: reasonOf(r) + ":replay", Method: req.Method, URL: req.URL, ReqHead: req.Header, Start: start,
 	}
 	if up == nil {
-		if r.exit != routing.ExitBlock {
-			f.Error = "dial"
+		f.Error = "dial"
+		if r.exit == routing.ExitBlock {
+			f.Error = traffic.ReplayBlocked
 		}
 	} else {
 		mitm.Replay(ctx, up, p.o.Roots, req, &f)

@@ -247,7 +247,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 					return nil, err
 				}
 				for _, x := range src.ring.OfWork(wk, 0, traffic.RingSize) {
-					if !x.Replay && x.Decrypted && filter.match(x) {
+					if !x.Replay && x.Decrypted && x.Error == "" && (x.Method == http.MethodGet || x.Method == http.MethodHead) && appGranted(src.granted, x.Package) && filter.match(x) {
 						f = x
 					}
 				}
@@ -273,6 +273,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 			out, err := src.replay(ctx, wk, f.ID, ch)
 			if err != nil {
 				return nil, replayErr(err)
+			}
+			if out.Error == traffic.ReplayBlocked {
+				return nil, fmt.Errorf("%w: traffic.replay: the app's route blocks %s; retrying will not help", scripthost.ErrScript, out.Host)
 			}
 			if out.Error != "" {
 				return nil, fmt.Errorf("%w: traffic.replay: the request did not complete (%s)", scripthost.ErrScript, out.Error)

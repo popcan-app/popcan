@@ -63,7 +63,7 @@ func TestReplayGoesTheAppsWay(t *testing.T) {
 
 	w.dialed()
 	f, err = w.p.Replay(t.Context(), req(uidFree, "com.example.free", "172.30.0.5:443"))
-	if err != nil || f.Exit != routing.ExitBlock || f.Status != 0 || len(w.dialed()) != 0 {
+	if err != nil || f.Exit != routing.ExitBlock || f.Error != traffic.ReplayBlocked || f.Status != 0 || len(w.dialed()) != 0 {
 		t.Fatalf("guarded destinations stay closed: %+v %v", f, err)
 	}
 

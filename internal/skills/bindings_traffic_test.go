@@ -118,13 +118,20 @@ func TestTrafficReplay(t *testing.T) {
 	other := ring.Add(traffic.Flow{Work: "wk_other", Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
 	foreign := ring.Add(traffic.Flow{Work: w.ID, Package: "com.example.bank", Method: "GET", URL: "https://bank.example/a", Host: "bank.example", Status: 200, Decrypted: true})
 	offHost := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://cdn.iki.lt/a", Host: "cdn.iki.lt", Status: 200, Decrypted: true})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "POST", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 201, Decrypted: true})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Error: "reset"})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.web", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
 	var asked []traffic.ReplayChange
 	status := 200
+	blocked := false
 	replay := func(_ context.Context, wk string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
 		if wk != w.ID || id != list {
 			return traffic.Flow{}, traffic.ErrReplayNoFlow
 		}
 		asked = append(asked, ch)
+		if blocked {
+			return traffic.Flow{Work: wk, Method: "GET", Host: "iki.lt", Decrypted: true, Replay: true, Error: traffic.ReplayBlocked}, nil
+		}
 		u, _ := traffic.ReplayURL("https://iki.lt/wp-json/iki-app/v1/orders", ch)
 		return traffic.Flow{Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: status, Decrypted: true, Replay: true, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas"}]}`)}, nil
 	}
@@ -158,6 +165,11 @@ func TestTrafficReplay(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	blocked = true
+	if _, err := call("detail", map[string]any{"id": 8}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "route blocks iki.lt") {
+		t.Fatalf("blocked: %v", err)
+	}
+	blocked = false
 	status = 401
 	if _, err := call("detail", map[string]any{"id": 8}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "answered 401") {
 		t.Fatalf("expired session: %v", err)

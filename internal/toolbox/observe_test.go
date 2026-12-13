@@ -193,8 +193,9 @@ func TestTrafficToolGroups(t *testing.T) {
 
 type replayRing struct {
 	*ring
-	asked []traffic.ReplayChange
-	err   error
+	asked   []traffic.ReplayChange
+	err     error
+	blocked bool
 }
 
 func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
@@ -206,6 +207,9 @@ func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.
 	f := traffic.Flow{
 		Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: 200, Decrypted: true, Replay: true,
 		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas","price":1.2}],"token":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc"}`),
+	}
+	if r.blocked {
+		f.Status, f.RespHead, f.RespBody, f.Error = 0, nil, nil, traffic.ReplayBlocked
 	}
 	f.ID = r.Add(f)
 	return f, nil
@@ -237,6 +241,11 @@ func TestTrafficReplayTool(t *testing.T) {
 	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(other)+`}`); !errors.Is(err, toolbox.ErrArgs) {
 		t.Fatalf("another work's flow: %v", err)
 	}
+	r.blocked = true
+	if out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); err != nil || !strings.Contains(out, "route blocks iki.lt") {
+		t.Fatalf("blocked: %v %s", err, out)
+	}
+	r.blocked = false
 	r.err = traffic.ErrReplayExpired
 	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !errors.Is(err, toolbox.ErrArgs) || !strings.Contains(err.Error(), "15 minutes") {
 		t.Fatalf("expired: %v", err)
