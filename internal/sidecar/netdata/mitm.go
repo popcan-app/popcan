@@ -157,6 +157,12 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 			}
 			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Code: alert}})
 		},
+		Closed: func(mc2 mitm.Conn) {
+			for _, pkg := range pkgs {
+				p.pinning.Closed(st.cfg.Device, pkg, mc2.Host)
+			}
+			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Closed: true}})
+		},
 		Timeout: 30 * time.Second,
 	}
 	ln := newOneConn(c)

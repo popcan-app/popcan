@@ -36,7 +36,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
 - **mitm** (`Listeners.Mitm`, 7312): ports 80 and 443 of apps with `mitm`, through `internal/mitm.Proxy`, one proxy per
   connection so its hooks know the connection's uid and name, which comes from the same sniff as the tcp listener (so
   plain HTTP `Host` matches domain rules) or the route listener's cache. It decrypts only when every package of the uid has a
-  decrypt policy, or none of its own while `Mitm.Default` is `always` and it is not in `Mitm.Never`, the host is not pinned (pushed pins and two client TLS alerts in ten minutes) and each package is
+  decrypt policy, or none of its own while `Mitm.Default` is `always` and it is not in `Mitm.Never`, the host is not pinned (pushed pins and two strikes in ten minutes: client TLS alerts or silent closes right after the handshake; `Apply` drops a local pin once the pushed plan stops listing it, or when it is a minute old and was never pushed) and each package is
   `always` or `task` with a window whose `Until` is still ahead; otherwise it splices. The upstream follows the same
   `Decide`, guard and egress path as the tcp listener. The CA key comes only in the pushed config and lives only in
   memory.
@@ -73,7 +73,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   `Proxy-Authorization: Bearer` and `Popcan-Exit`; the reply head is capped at 8 KiB and 10 s.
 - **No UDP besides DNS** reaches the plane: the device rejects routed apps' other UDP.
 - **Events.** A `flow` per connection (exit taken, rule, reason, sizes), a `dns` per answered query (uid -1 when the
-  owner is unknown), `alert` for client TLS alerts, `miss` counts (owner, uid, host) flushed every 10 s (at most 1024
+  owner is unknown), `alert` for client TLS alerts and, with `closed`, for clients that closed a decrypted connection right after the handshake without a byte, `miss` counts (owner, uid, host) flushed every 10 s (at most 1024
   keys), and `health` for `config` (with `blocklist-missing` while a named list has not been pushed), `tcp`, `dns`,
   `dns-route`, `mitm` and `egress` on every change. Every `Apply` also reports the four listeners, just before
   `config` and with the new generation, so the server learns of a port it could not bind whenever it connects.
