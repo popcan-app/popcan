@@ -1,0 +1,10 @@
+export interface Forecast {
+  city: string
+  tempC: number
+  summary: string
+}
+
+export interface Cached {
+  at: number
+  forecast: Forecast
+}

@@ -1,0 +1,10 @@
+import { expect, test } from "popcan/test"
+import { toPromo } from "./format"
+
+test("trims the title and keeps the end date", () => {
+  expect(toPromo({ id: "p1", title: " Milk 1 L for 0.99 ", ends: "2026-01-18" })).toEqual({ id: "p1", title: "Milk 1 L for 0.99", until: "2026-01-18" })
+})
+
+test("a promo without an end date runs until further notice", () => {
+  expect(toPromo({ id: "p2", title: "Rye bread -20%" }).until).toBe(null)
+})

@@ -509,45 +509,8 @@ func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scriptho
 				return es, toolErr(err)
 			}},
 		},
-		"db": {
-			"exec": {Need: "db", Call: func(ctx context.Context, a []any) (any, error) {
-				file, q, params, err := sqlArgs(a)
-				if err != nil {
-					return nil, err
-				}
-				r, err := st.Exec(ctx, owner, file, q, params, agentdata.ModeWrite)
-				return r, toolErr(err)
-			}},
-			"query": {Need: "db", Call: func(ctx context.Context, a []any) (any, error) {
-				file, q, params, err := sqlArgs(a)
-				if err != nil {
-					return nil, err
-				}
-				r, err := st.Query(ctx, owner, file, q, params, agentdata.ModeWrite)
-				return r, toolErr(err)
-			}},
-		},
+		"db": dbModule(st, owner),
 	}
-}
-
-func sqlArgs(a []any) (string, string, []any, error) {
-	file, err := str(a, 0)
-	if err != nil {
-		return "", "", nil, err
-	}
-	q, err := str(a, 1)
-	if err != nil {
-		return "", "", nil, err
-	}
-	var params []any
-	if len(a) > 2 && a[2] != nil {
-		p, ok := a[2].([]any)
-		if !ok {
-			return "", "", nil, errArgs
-		}
-		params = p
-	}
-	return file, q, params, nil
 }
 
 func widgetModule(svc *widgets.Service, owner string) scripthost.Module {

@@ -528,7 +528,7 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 			t.Errorf("the rules do not mention %s", want)
 		}
 	}
-	for _, want := range []string{"do it now with your tools first", "costs no tokens", "only when the refresh needs judgment", "display pixels", "traffic_grep finds nothing", "do not retry", "for the whole turn", "network first", "traffic_list", "traffic.capture", "never copy its tokens", "only for what is not in the traffic", "traffic_replay its detail request per id", "traffic.replay", "wait for it with runs_wait", "never poll runs_get or screenshots", "never pass time with ask_owner", "web_search finds pages in Chromium", "web_navigate opens Chromium"} {
+	for _, want := range []string{"do it now with your tools first", "costs no tokens", "only when the refresh needs judgment", "display pixels", "traffic_grep finds nothing", "do not retry", "for the whole turn", "network first", "traffic_list", "traffic.capture", "never copy its tokens", "only for what is not in the traffic", "traffic_replay its detail request per id", "traffic.replay", "read skills_guide", "wait for it with runs_wait", "never poll runs_get or screenshots", "never pass time with ask_owner", "web_search finds pages in Chromium", "web_navigate opens Chromium"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("the playbook lost %q", want)
 		}
