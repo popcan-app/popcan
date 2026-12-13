@@ -77,6 +77,10 @@ type Command struct {
 	Args []string `json:"args"`
 }
 
+type ShellLister interface {
+	ShellCommands(ctx context.Context, id string) ([]string, error)
+}
+
 type CommandResult struct {
 	ExitCode  int    `json:"exitCode"`
 	Output    string `json:"output"`
@@ -164,12 +168,14 @@ type Navigation struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
 	Loaded bool   `json:"loaded"`
+	Opened bool   `json:"opened,omitempty"`
 }
 
 type WebContent interface {
 	Pages(ctx context.Context, deviceID string, display *int) ([]WebPage, error)
 	Page(ctx context.Context, deviceID string, display int, opts PageOptions) (Page, error)
 	Navigate(ctx context.Context, deviceID string, display int, page, url string) (Navigation, error)
+	OpenBrowser(ctx context.Context, deviceID string, display int) (string, error)
 }
 
 type LogQuery struct {

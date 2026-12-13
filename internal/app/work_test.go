@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,6 +155,49 @@ func TestSwitchingAppsAndPastingNeedTheLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := ad.Atomic(wctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type pagelessWeb struct {
+	agenttools.WebContent
+}
+
+func (pagelessWeb) Navigate(_ context.Context, _ string, _ int, page, url string) (agenttools.Navigation, error) {
+	return agenttools.Navigation{ID: page, URL: url, Loaded: true}, nil
+}
+
+func (pagelessWeb) OpenBrowser(context.Context, string, int) (string, error) {
+	return "chrome_devtools_remote/T1", nil
+}
+
+type gate map[string]bool
+
+func (g gate) AgentsAllowed(_ context.Context, _, pkg string) (bool, error) { return !g[pkg], nil }
+func (gate) Blocked(context.Context, string) (map[string]bool, error)       { return nil, nil }
+
+func TestOnlyOpeningLeasesChromium(t *testing.T) {
+	m, _, id := fleetDevice(t)
+	sm := slots.NewManager(nil, time.Now)
+	ws := work.New(work.Options{Slots: sm})
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(context.Background(), w)
+	if _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).Navigate(ctx, id, 0, "", "https://shop.example.com/"); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(ws.View(w).Leases[0].Apps, agenttools.Browser) {
+		t.Fatal("navigating leased Chromium")
+	}
+	if page, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, id, 0); err != nil || page != "chrome_devtools_remote/T1" {
+		t.Fatal(err, page)
+	}
+	if !slices.Contains(ws.View(w).Leases[0].Apps, agenttools.Browser) {
+		t.Fatalf("Chromium not leased: %+v", ws.View(w))
+	}
+	ad.policy = gate{agenttools.Browser: true}
+	if _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, id, 0); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "may not open Chromium") {
 		t.Fatal(err)
 	}
 }
