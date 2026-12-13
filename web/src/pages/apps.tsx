@@ -498,10 +498,10 @@ function Detail({
         </p>
       ) : null}
       {control ? <StorageGroup entry={entry} sizes={has("appSizes")} onChanged={onChanged} /> : null}
-      {has("appPermissions") ? <PermissionsGroup key={key} entry={entry} /> : null}
+      {has("appPermissions") ? <PermissionsGroup key={`permissions:${key}`} entry={entry} /> : null}
       <Extras entry={entry} device={device} />
       <AppHolders device={entry.device} pkg={entry.pkg} />
-      {has("appAccess") ? <SpecialAccessGroup key={key} entry={entry} /> : null}
+      {has("appAccess") ? <SpecialAccessGroup key={`access:${key}`} entry={entry} /> : null}
       {others}
     </div>
   )
