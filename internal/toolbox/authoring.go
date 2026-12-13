@@ -376,8 +376,16 @@ func authoringTools(d Deps) []Tool {
 			},
 		},
 		{
+			Name: "skills_guide", Scope: "skills.read",
+			Description: "How to lay out, test and store a skill. Read it once before you write or restructure one.",
+			Schema:      obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+				return Result{Text: skills.Guide}, nil
+			},
+		},
+		{
 			Name: "skills_types", Scope: "skills.read", Group: GroupSkill,
-			Description: "TypeScript declarations of the popcan module skills import.",
+			Description: "TypeScript declarations of the popcan module skills import; skills_guide says how to lay out the files.",
 			Schema:      obj(nil),
 			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
 				return Result{Text: skills.Declarations}, nil

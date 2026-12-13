@@ -32,15 +32,25 @@ func NewPinning(now func() time.Time) *Pinning {
 	return &Pinning{now: now, strikes: map[pinKey][]time.Time{}, pinned: map[pinKey]time.Time{}}
 }
 
-// Alert records a client-sent TLS alert after our leaf was offered. Only alerts count
-// as evidence; resets and timeouts happen for many unrelated reasons.
+// Alert records a client-sent TLS alert after our leaf was offered. Resets and timeouts
+// during the handshake happen for many unrelated reasons and do not count.
 func (p *Pinning) Alert(device, pkg, host string, alert uint8) bool {
 	if !pinAlert(alert) {
 		return false
 	}
+	return p.strike(pinKey{device, pkg, host})
+}
+
+// Closed records a client that completed the handshake with our leaf and closed the
+// connection at once without sending a byte, as certificate pinners checking the chain
+// after the handshake (OkHttp's CertificatePinner) do.
+func (p *Pinning) Closed(device, pkg, host string) bool {
+	return p.strike(pinKey{device, pkg, host})
+}
+
+func (p *Pinning) strike(k pinKey) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	k := pinKey{device, pkg, host}
 	if _, ok := p.pinned[k]; ok {
 		return true
 	}
