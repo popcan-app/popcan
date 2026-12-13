@@ -66,6 +66,24 @@ func TestValidateArgsNamesProperty(t *testing.T) {
 	}
 }
 
+func TestValidateTypeErrorSaysExpectedAndGot(t *testing.T) {
+	offer := `{"type":"object","description":"An offer","properties":{"key":{"type":"string"},"title":{"type":"string"},"note":{"type":"string"}},"required":["key","title"]}`
+	schema := []byte(`{"type":"object","properties":{"offers":{"type":"array","items":` + offer + `},"tags":{"type":"array","items":{"type":"string"}},"n":{"type":["integer","null"]},"o":{"type":"object","properties":{"a":{"type":"string"}}}}}`)
+	for _, c := range []struct{ value, want string }{
+		{`{"offers":[null]}`, "$.offers[0] must be an object (an offer: {key, title, ...}); got null"},
+		{`{"offers":{}}`, "$.offers must be an array of objects; got an object"},
+		{`{"tags":"a"}`, "$.tags must be an array of strings; got a string"},
+		{`{"tags":[1]}`, "$.tags[0] must be a string; got an integer"},
+		{`{"n":"1"}`, "$.n must be an integer or null; got a string"},
+		{`{"o":[]}`, "$.o must be an object {a}; got an array"},
+	} {
+		err := scripthost.ValidateArgs(schema, []byte(c.value), 0)
+		if err == nil || !strings.HasSuffix(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.value, err, c.want)
+		}
+	}
+}
+
 func FuzzValidate(f *testing.F) {
 	f.Add(`{"type":"object","properties":{"a":{"type":"number"}},"required":["a"]}`, `{"a":1}`)
 	f.Add(`{"anyOf":[{"type":"string"}]}`, `"x"`)

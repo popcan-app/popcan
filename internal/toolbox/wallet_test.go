@@ -180,3 +180,43 @@ func TestWalletUpsertByExternalAgent(t *testing.T) {
 		t.Fatalf("%+v", up.Item)
 	}
 }
+
+func TestWalletOfferByHandHintsAtSkillAndOffersSet(t *testing.T) {
+	box, _ := walletSetup(t)
+	a := walletAgent("wallet.read", "wallet.write")
+	card := `{"key":"shop","kind":"card","title":"Shop"}`
+	offer := `{"key":"o1","kind":"offer","title":"x2","parentKey":"shop"}`
+	for _, c := range []struct {
+		caller toolbox.Caller
+		args   string
+		hint   bool
+	}{
+		{a, card, false},
+		{a, offer, true},
+		{toolbox.Caller{Kind: "owner"}, card, false},
+		{toolbox.Caller{Kind: "owner"}, offer, false},
+	} {
+		res, err := box.Call(t.Context(), c.caller, "wallet_upsert", json.RawMessage(c.args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			wallet.Upserted
+			Hint string `json:"hint"`
+		}
+		if err := json.Unmarshal([]byte(res.Text), &out); err != nil || out.Item.ID == "" {
+			t.Fatalf("%v %s", err, res.Text)
+		}
+		if got := strings.Contains(out.Hint, "wallet_offers_set") && strings.Contains(out.Hint, "skill"); got != c.hint {
+			t.Errorf("%s: hint %q", c.args, out.Hint)
+		}
+	}
+}
+
+func TestWalletOffersSetNamesANullOffer(t *testing.T) {
+	box, _ := walletSetup(t)
+	_, err := box.Call(t.Context(), walletAgent("wallet.write"), "wallet_offers_set", json.RawMessage(`{"card":"iki:card","offers":[null]}`))
+	if !errors.Is(err, toolbox.ErrArgs) || !strings.HasSuffix(err.Error(), "$.offers[0] must be an object (an offer: {key, title, ...}); got null") {
+		t.Fatalf("%v", err)
+	}
+}

@@ -26,6 +26,8 @@ func WalletActor(ctx context.Context, c Caller) wallet.WalletActor {
 	return wallet.WalletActor{Kind: "agent", Name: c.Label}
 }
 
+const offerHint = "put a card's offers in one wallet_offers_set call; when a skill will keep this card fresh, write the skill now and let its run fill the Wallet instead of you"
+
 func walletKinds() []string {
 	out := make([]string, 0, len(wallet.Kinds))
 	for _, k := range wallet.Kinds {
@@ -98,6 +100,14 @@ func walletDataProp() prop {
 	})
 }
 
+func walletActionsProp() prop {
+	acts := make(map[string]prop, len(wallet.ActionNames))
+	for _, a := range wallet.ActionNames {
+		acts[a] = str("Skill function slug#fn", 200)
+	}
+	return object("Skill functions the item's actions run; refresh on a card is what Find new offers runs", acts)
+}
+
 func walletItemProps() map[string]prop {
 	return map[string]prop{
 		"kind":         {"type": "string", "description": "card (loyalty card), offer (a card's promotion), promo (promo code), order, ticket, subscription, receipt, giftcard or pass", "enum": walletKinds()},
@@ -115,7 +125,7 @@ func walletItemProps() map[string]prop {
 		"deadline":     integer("Unix seconds: an offer's or promo's end, a ticket's start, an order's arrival", 0, 1<<40),
 		"action":       str("What the owner should do before the deadline", 60),
 		"actionRef":    str("Skill function slug#fn the primary action runs", 200),
-		"actions":      freeObject("Action names (activate, cancel, cancelTrial, checkout, extend, redeem, refresh, return, stop, topUp, track) to skill functions slug#fn; refresh on a card is what Find new offers runs"),
+		"actions":      walletActionsProp(),
 		"package":      str("Android package of the app; the card then shows the app's launcher icon and colour (an offer without one takes its card's)", 200),
 		"device":       str("Device id the item was read on", 120),
 		"sourceRef":    str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
@@ -168,7 +178,7 @@ func walletTools(d Deps) []Tool {
 		},
 		{
 			Name: "wallet_upsert", Scope: "wallet.write", Mutates: true,
-			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields and data keys you send replace the stored ones, those you leave out keep their stored values (send an empty value to clear one), and a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set.",
+			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields and data keys you send replace the stored ones, those you leave out keep their stored values (send an empty value to clear one), and a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set. A card a skill will refresh is the skill's to fill: write the skill first (skills_guide) and let its run fill the Wallet; by hand, save at most the card.",
 			Schema:      obj(upsertProps, "key", "kind", "title"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[wallet.Keyed](args)
@@ -180,12 +190,18 @@ func walletTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				u.Item = u.Item.SeenBy(c.widgetOwner())
-				return jsonText(u)
+				if in.Kind != wallet.KindOffer || c.Kind == "skill" || c.Kind == "owner" {
+					return jsonText(u)
+				}
+				return jsonText(struct {
+					wallet.Upserted
+					Hint string `json:"hint"`
+				}{u, offerHint})
 			},
 		},
 		{
 			Name: "wallet_offers_set", Scope: "wallet.write", Mutates: true,
-			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed.",
+			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed. When a skill will refresh the card, let its run set the offers (wallet.offers) instead of you.",
 			Schema: obj(map[string]prop{
 				"card":   walletRef(),
 				"offers": array("Every offer the app shows now", object("An offer", offerProps, "key", "title"), wallet.MaxOffers),

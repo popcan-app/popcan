@@ -28,6 +28,8 @@ Storage: rows go in db.table, not hand-written SQL:
 const orders = db.table<Order>("shop", "orders", { columns: { id: "text", ts: "int", sum: "real", raw: "json" }, indexes: ["ts"] })
 orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). It creates the table and adds new columns itself. Use db.query only for reports and joins.
 
+Wallet: a card the skill keeps fresh is the skill's to fill. Write the skill before you put offers in the Wallet by hand: its skills_dryrun checks the items and its first skills_call saves the card and all offers (wallet.upsert, then one wallet.offers per card), taking over a card you already saved under the same key.
+
 skills_save answers the check; skills_apply runs the tests and names failures, so call skills_test while you fix tests.`
 
 var (

@@ -60,8 +60,8 @@ func TestAppDataTools(t *testing.T) {
 	}{
 		{"appdata_query", `{"device":"d1","app":"com.example.notes"}`, "1 SQLite", false},
 		{"appdata_query", `{"device":"d1","app":"com.example.notes","sql":"select 1"}`, "", true},
-		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":[1],"limit":300}`, "", true},
-		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":[1]}`, `"truncated":true`, false},
+		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":["1"],"limit":300}`, "", true},
+		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":["1"]}`, `"truncated":true`, false},
 		{"appdata_grep", `{"device":"d1","app":"com.example.notes","value":"Basil"}`, `"context":"Basil"`, false},
 		{"appdata_diff", `{"device":"d1","app":"com.example.notes","since":"mk1"}`, `"mark":"mk2"`, false},
 		{"appdata_query", `{"app":"com.example.notes"}`, "", true},

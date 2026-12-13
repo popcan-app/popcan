@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -166,7 +167,7 @@ func (s *Schema) check(v any, at string, d int, names bool) error {
 	if names := typeNames(s.Type); len(names) > 0 {
 		k := kindOf(v)
 		if !slices.Contains(names, k) && (k != "integer" || !slices.Contains(names, "number")) {
-			return fail(at, "has the wrong type")
+			return fail(at, "must be "+s.expected(names)+"; got "+article(k))
 		}
 	}
 	if s.Const != nil && !sameJSON(s.Const, v) {
@@ -248,6 +249,49 @@ func (s *Schema) check(v any, at string, d int, names bool) error {
 		}
 	}
 	return nil
+}
+
+func article(kind string) string {
+	switch kind {
+	case "null", "unknown":
+		return kind
+	case "integer", "object", "array":
+		return "an " + kind
+	}
+	return "a " + kind
+}
+
+func (s *Schema) expected(names []string) string {
+	alts := make([]string, 0, len(names))
+	for _, n := range names {
+		a := article(n)
+		switch {
+		case n == "array" && s.Items != nil && len(typeNames(s.Items.Type)) == 1:
+			a += " of " + typeNames(s.Items.Type)[0] + "s"
+		case n == "object" && len(s.Properties) > 0:
+			a += " " + s.shape()
+		}
+		alts = append(alts, a)
+	}
+	return strings.Join(alts, " or ")
+}
+
+func (s *Schema) shape() string {
+	keys := s.Required
+	if len(keys) == 0 {
+		keys = slices.Sorted(maps.Keys(s.Properties))
+		keys = keys[:min(len(keys), 3)]
+	}
+	keys = slices.Clone(keys[:min(len(keys), 6)])
+	if len(keys) < len(s.Properties) {
+		keys = append(keys, "...")
+	}
+	shape := "{" + strings.Join(keys, ", ") + "}"
+	if d := strings.TrimSpace(s.Description); d != "" && utf8.RuneCountInString(d) <= 40 {
+		r, n := utf8.DecodeRuneInString(d)
+		return "(" + string(unicode.ToLower(r)) + d[n:] + ": " + shape + ")"
+	}
+	return shape
 }
 
 func notAllowed(k string, props map[string]*Schema) string {
