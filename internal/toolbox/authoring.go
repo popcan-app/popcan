@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -25,6 +26,7 @@ const (
 	maxGetBytes   = 32 << 10
 	maxAuthorText = 8 << 10
 	maxAskWait    = 170 * time.Second
+	askHint       = "ask_owner only asks the owner a question; to wait for a skill run call runs_wait"
 )
 
 // Asker puts a question to the owner in the Inbox and reads its answer.
@@ -229,7 +231,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true,
-			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them.",
+			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
 			Schema: obj(map[string]prop{
 				"slug":     slugProp(),
 				"function": str("Function name", 64),
@@ -270,7 +272,23 @@ func authoringTools(d Deps) []Tool {
 					Tape          *skills.TapeRef      `json:"tape,omitempty"`
 					Pinned        bool                 `json:"pinned"`
 					Problems      []skills.CodeProblem `json:"problems,omitempty"`
+					Seq           int                  `json:"seq,omitempty"`
+					Steps         []runs.RunStep       `json:"steps,omitempty"`
+					Logs          []scripthost.Line    `json:"logs,omitempty"`
+					Omitted       int                  `json:"omitted,omitempty"`
+					RanSeconds    int64                `json:"ranSeconds,omitempty"`
+					Screen        []string             `json:"screen,omitempty"`
+					Next          string               `json:"next,omitempty"`
 				}{runView: viewOf(r), Failure: r.Failure, Checkpoints: []skills.Mark{}}
+				limit := maxAuthorText
+				if active(r) {
+					v := d.waitView(ctx, r, 0)
+					out.Seq, out.Steps, out.Logs, out.Omitted, out.RanSeconds, out.Screen, out.Next = v.Seq, v.Steps, v.Logs, v.Omitted, v.RanSeconds, v.Screen, v.Next
+					if v.Checkpoints != nil {
+						out.Checkpoints = v.Checkpoints
+					}
+					limit += screenLines*200 + progressItems*progressLog
+				}
 				var stop struct {
 					StoppedBefore string `json:"stoppedBefore"`
 				}
@@ -278,7 +296,9 @@ func authoringTools(d Deps) []Tool {
 					out.StoppedBefore = stop.StoppedBefore
 				}
 				if r.Work != "" {
-					out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
+					if !active(r) {
+						out.Checkpoints = d.Skills.RunMarks(ctx, r.Work, r.ID)
+					}
 					if ref, _, err := d.Skills.RunTape(ctx, r.Work, r.ID); err == nil {
 						out.Tape = &ref
 						if in.Tape != "" && r.Status == runs.StatusDone {
@@ -291,7 +311,7 @@ func authoringTools(d Deps) []Tool {
 					}
 				}
 				res, err := jsonText(out)
-				res.Text = cut(res.Text, maxAuthorText)
+				res.Text = cut(res.Text, limit)
 				return res, err
 			},
 		},
@@ -451,7 +471,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "runs_get", Scope: "skills.run", Group: GroupSkill,
-			Description: "One of your runs: status, steps, logs, result, error and failure. With part bundle, what was on the screen and in the traffic when it broke, near matches for a missing element and how a response changed.",
+			Description: "One of your runs: status, steps, logs, result, error and failure. With part bundle, what was on the screen and in the traffic when it broke, near matches for a missing element and how a response changed. To wait for a run that still goes on, call runs_wait instead of reading it again.",
 			Schema:      obj(map[string]prop{"run": str("Run id", 64), "part": enum("What to read", "run", "bundle")}, "run"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -513,7 +533,7 @@ func authoringTools(d Deps) []Tool {
 func askTool(d Deps) Tool {
 	return Tool{
 		Name: "ask_owner", Scope: "inbox.write", Mutates: true,
-		Description: "Ask the owner a question in the Inbox and wait for the answer. With options the owner picks one, without them they type. When no answer came in time it answers pending with the question id; call again with that id to keep waiting.",
+		Description: "Ask the owner a question in the Inbox and wait for the answer. With options the owner picks one, without them they type. When no answer came in time it answers pending with the question id; call again with that id to keep waiting. Only for questions to the owner, never to pause: wait for a skill run with runs_wait.",
 		Schema: obj(map[string]prop{
 			"question": str("The question", 200),
 			"options":  array("Answers to pick from", str("", 200), 8),
@@ -532,7 +552,7 @@ func askTool(d Deps) Tool {
 			}
 			if in.ID == "" {
 				if strings.TrimSpace(in.Question) == "" {
-					return Result{}, ErrArgs
+					return Result{}, fmt.Errorf("%w: question is empty; %s", ErrArgs, askHint)
 				}
 				if in.ID, err = d.Owner.Ask(ctx, c, in.Question, in.Options); err != nil {
 					return Result{}, err
@@ -545,6 +565,9 @@ func askTool(d Deps) Tool {
 			deadline := time.Now().Add(wait)
 			for {
 				status, answer, err := d.Owner.Answer(ctx, c, in.ID)
+				if errors.Is(err, ErrQuestion) {
+					return Result{}, fmt.Errorf("%w; %s", err, askHint)
+				}
 				if err != nil {
 					return Result{}, err
 				}

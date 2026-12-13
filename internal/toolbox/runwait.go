@@ -1,0 +1,171 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/digest"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+const (
+	defaultRunWait = time.Minute
+	maxRunWait     = 170 * time.Second
+	seqBase        = 1000
+	maxSeq         = seqBase*seqBase*seqBase - 1
+	progressItems  = 30
+	progressLog    = 300
+	screenLines    = 80
+	screenTimeout  = 5 * time.Second
+	waitHint       = "the run goes on: call runs_wait with run and since=seq; do not poll runs_get or screenshots"
+)
+
+func active(r runs.SkillRun) bool {
+	return r.Status == runs.StatusQueued || r.Status == runs.StatusRunning
+}
+
+// seqOf packs how many steps, log lines and checkpoints a caller has seen; each is capped
+// below seqBase by runs and skills.
+func seqOf(steps, logs, marks int) int {
+	return min(steps, seqBase-1)*seqBase*seqBase + min(logs, seqBase-1)*seqBase + min(marks, seqBase-1)
+}
+
+func splitSeq(n int) (steps, logs, marks int) {
+	return n / (seqBase * seqBase), n / seqBase % seqBase, n % seqBase
+}
+
+type runProgress struct {
+	Seq         int               `json:"seq"`
+	Steps       []runs.RunStep    `json:"steps,omitempty"`
+	Logs        []scripthost.Line `json:"logs,omitempty"`
+	Checkpoints []skills.Mark     `json:"checkpoints,omitempty"`
+	Omitted     int               `json:"omitted,omitempty"`
+}
+
+func newer[T any](all []T, seen int, omitted *int) []T {
+	if seen >= len(all) {
+		return nil
+	}
+	out := all[seen:]
+	if len(out) > progressItems {
+		*omitted += len(out) - progressItems
+		out = out[len(out)-progressItems:]
+	}
+	return out
+}
+
+func (d Deps) progress(ctx context.Context, r runs.SkillRun, since int) runProgress {
+	marks := []skills.Mark{}
+	if r.Work != "" {
+		marks = d.Skills.RunMarks(ctx, r.Work, r.ID)
+	}
+	s, l, m := splitSeq(since)
+	p := runProgress{Seq: seqOf(len(r.Steps), len(r.Logs), len(marks))}
+	p.Steps = newer(r.Steps, s, &p.Omitted)
+	p.Checkpoints = newer(marks, m, &p.Omitted)
+	for _, line := range newer(r.Logs, l, &p.Omitted) {
+		line.Text = textcap.Line(line.Text, progressLog)
+		p.Logs = append(p.Logs, line)
+	}
+	return p
+}
+
+func elapsed(r runs.SkillRun) int64 {
+	if r.StartedAt == 0 {
+		return 0
+	}
+	end := r.FinishedAt
+	if end == 0 {
+		end = time.Now().Unix()
+	}
+	return max(end-r.StartedAt, 0)
+}
+
+// screen is the run's display as text, read only inside the run's own work so it never
+// queues behind the run's lease, and only while the owner lets agents read screen text.
+func (d Deps) screen(ctx context.Context, r runs.SkillRun) []string {
+	w, ok := work.From(ctx)
+	if !ok || r.Work == "" || w.ID != r.Work || r.Device == "" || !d.screenText(ctx) {
+		return nil
+	}
+	sctx, cancel := context.WithTimeout(ctx, screenTimeout)
+	defer cancel()
+	root, err := d.Devices.UITree(sctx, r.Device, r.Display)
+	if err != nil {
+		return nil
+	}
+	lines := digest.Screen(root, true)
+	if len(lines) > screenLines {
+		lines = append(lines[:screenLines], "[more nodes omitted]")
+	}
+	return lines
+}
+
+type runWaitView struct {
+	Run        string          `json:"run"`
+	Ref        string          `json:"ref"`
+	Status     string          `json:"status"`
+	Work       string          `json:"work,omitempty"`
+	Result     json.RawMessage `json:"result,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Failure    *skills.Failure `json:"failure,omitempty"`
+	RanSeconds int64           `json:"ranSeconds"`
+	runProgress
+	Screen []string `json:"screen,omitempty"`
+	Next   string   `json:"next,omitempty"`
+}
+
+func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitView {
+	v := runWaitView{
+		Run: r.ID, Ref: r.Ref, Status: r.Status, Work: r.Work, Result: r.Result, Error: r.Error, Failure: r.Failure,
+		RanSeconds: elapsed(r), runProgress: d.progress(ctx, r, since),
+	}
+	if active(r) {
+		v.Next = waitHint
+		if r.Status == runs.StatusRunning {
+			v.Screen = d.screen(ctx, r)
+		}
+	}
+	return v
+}
+
+func runWaitTool(d Deps) Tool {
+	return Tool{
+		Name: "runs_wait", Scope: "skills.run", Leased: true,
+		Description: "Wait for one of your skill runs (from skills_call, skills_dryrun or runs_resume) to finish, up to timeoutMs (1 minute by default). Answers its status, result or error and failure, how long it ran, the steps, logs and checkpoints after since, and seq to pass as since next time; while it still runs, the screen of its device as text when you share its work. One call replaces polling runs_get, runs_list or screenshots; call it again while the status is queued or running.",
+		Schema: obj(map[string]prop{
+			"run":       str("Run id", 64),
+			"timeoutMs": integer("How long to wait at most", 0, int(maxRunWait/time.Millisecond)),
+			"since":     integer("seq from your last answer about this run; only what came after it is returned", 0, maxSeq),
+		}, "run"),
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decode[struct {
+				Run       string `json:"run"`
+				TimeoutMs int    `json:"timeoutMs"`
+				Since     int    `json:"since"`
+			}](args)
+			if err != nil {
+				return Result{}, err
+			}
+			r, err := ownRun(ctx, d, c, in.Run)
+			if err != nil {
+				return Result{}, err
+			}
+			wait := defaultRunWait
+			if in.TimeoutMs > 0 {
+				wait = time.Duration(in.TimeoutMs) * time.Millisecond
+			}
+			if active(r) {
+				if r, err = d.Runs.Wait(ctx, r.ID, wait); err != nil {
+					return Result{}, err
+				}
+			}
+			return jsonText(d.waitView(ctx, r, in.Since))
+		},
+	}
+}

@@ -482,3 +482,28 @@ func TestQueueTimeoutNamesTheHolder(t *testing.T) {
 		})
 	}
 }
+
+func TestWaitAnswersProgressAndWakesAtTheEnd(t *testing.T) {
+	svc, f := newService(t, runs.Config{})
+	ctx := t.Context()
+	r, err := svc.Submit(ctx, runs.Request{Ref: "demo#block", CallerLabel: "You", Caller: skills.Caller{Kind: "owner"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for cur, _ := svc.Get(ctx, r.ID); len(cur.Logs) == 0 && time.Now().Before(deadline); cur, _ = svc.Get(ctx, r.ID) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got, _ := svc.Wait(ctx, r.ID, 20*time.Millisecond); got.Status != runs.StatusRunning || len(got.Steps) != 1 || len(got.Logs) != 1 {
+		t.Fatalf("a wait that timed out answers no progress: %+v", got)
+	}
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		close(f.gate)
+	}()
+	start := time.Now()
+	got, err := svc.Wait(ctx, r.ID, time.Minute)
+	if err != nil || got.Status != runs.StatusDone || time.Since(start) > 5*time.Second {
+		t.Fatalf("Wait did not wake when the run ended: %v %+v", err, got)
+	}
+}
