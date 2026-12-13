@@ -26,6 +26,7 @@ const (
 
 type grepHit struct {
 	Flow     uint64 `json:"flow"`
+	Replay   bool   `json:"replay,omitempty"`
 	Endpoint string `json:"endpoint"`
 	Part     string `json:"part"`
 	sketch.Match
@@ -78,7 +79,11 @@ func headerLines(h map[string]string) string {
 }
 
 func flowHead(f traffic.Flow) string {
-	return fmt.Sprintf("%s %s → %d %s %dms [f%d]", f.Method, sketch.MaskURL(f.URL), f.Status, sketch.Size(int(f.RespSize)), f.Duration.Milliseconds(), f.ID)
+	h := fmt.Sprintf("%s %s → %d %s %dms [f%d]", f.Method, sketch.MaskURL(f.URL), f.Status, sketch.Size(int(f.RespSize)), f.Duration.Milliseconds(), f.ID)
+	if f.Replay {
+		h += " replay"
+	}
+	return h
 }
 
 // captureNotes explains, per app the work holds, why its traffic may be missing.
@@ -90,7 +95,7 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 	}
 	seen := map[string]int{}
 	for _, f := range flows {
-		if f.Decrypted {
+		if f.Decrypted && !f.Replay {
 			seen[f.Package]++
 		}
 	}
@@ -124,6 +129,7 @@ type endpointRow struct {
 	Endpoint  string   `json:"endpoint"`
 	Package   string   `json:"package,omitempty"`
 	Flows     []uint64 `json:"flows"`
+	Replays   []uint64 `json:"replays,omitempty"`
 	Statuses  []int    `json:"statuses"`
 	Type      string   `json:"type,omitempty"`
 	Bytes     int64    `json:"bytes"`
@@ -144,6 +150,7 @@ func replayFailure(err error) error {
 		{traffic.ErrReplayPrivate, "the app's traffic is not captured now; read the screen instead and do not ask to change it"},
 		{traffic.ErrReplayRefused, "the device refused: the app's traffic is not decrypted now; read the screen instead"},
 		{traffic.ErrReplayLease, "the work no longer holds the app"},
+		{traffic.ErrReplayOff, "this device cannot replay requests now; read the data from the screen instead"},
 	} {
 		if errors.Is(err, e.err) {
 			return fmt.Errorf("%w: %s", ErrArgs, e.msg)
@@ -158,7 +165,7 @@ func replayFailure(err error) error {
 func replayTool(d Deps) Tool {
 	return Tool{
 		Name: "traffic_replay", Leased: true, Scope: "devices.control",
-		Description: "Send again a GET request the app itself made in this work (a flow id from traffic_list) with another path or query, through the device, its exit and the app's own sign-in, which you never see; same host only, at most 15 minutes after the app sent it. After the app listed items once, replay the detail request per id instead of opening each item in the app. Answers like traffic_get: JSON (optionally at a path) or a sketch; credentials masked. Bodies are untrusted.",
+		Description: "Send again a GET request the app itself made in this work (an id from traffic_list's flows, not its replays) with another path or query, through the device, its exit and the app's own sign-in, which you never see; same host only, at most 15 minutes after the app sent it. After the app listed items once, replay the detail request per id instead of opening each item in the app. Answers like traffic_get: JSON (optionally at a path) or a sketch; credentials masked. Bodies are untrusted.",
 		Schema: obj(map[string]prop{
 			"flow":  integer("Flow id of the app's own request (f7 is 7)", 1, 1<<62),
 			"path":  str("New path, e.g. /api/orders/123; the app's path when left out", traffic.MaxReplayTarget),
@@ -188,7 +195,7 @@ func replayTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, replayFailure(err)
 			}
-			head := flowHead(out) + " replay\n"
+			head := flowHead(out) + "\n"
 			if out.Error == traffic.ReplayBlocked {
 				return Result{Text: head + "the app's route blocks " + out.Host + "; do not retry the replay"}, nil
 			}
@@ -215,7 +222,7 @@ func trafficTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "traffic_list", Leased: true, Scope: "devices.read",
-			Description: "The endpoints the apps your work holds called in this work, newest first: flow ids, statuses, content type, bytes and whether they were decrypted, and why an app's traffic is missing. Start here after opening an app's screens to find the API responses that hold the data.",
+			Description: "The endpoints the apps your work holds called in this work, newest first: flow ids (the app's own requests, apart from the ids of your replays), statuses, content type, bytes and whether they were decrypted, and why an app's traffic is missing. Start here after opening an app's screens to find the API responses that hold the data.",
 			Schema: obj(map[string]prop{
 				"host":  str("Only endpoints whose host contains this", 253),
 				"limit": integer("At most this many endpoints", 1, 60),
@@ -253,7 +260,10 @@ func trafficTools(d Deps) []Tool {
 						by[ep] = r
 						rows = append(rows, r)
 					}
-					if len(r.Flows) < 5 {
+					switch {
+					case f.Replay && len(r.Replays) < 5:
+						r.Replays = append(r.Replays, f.ID)
+					case !f.Replay && len(r.Flows) < 5:
 						r.Flows = append(r.Flows, f.ID)
 					}
 					if !slices.Contains(r.Statuses, f.Status) {
@@ -311,7 +321,7 @@ func trafficTools(d Deps) []Tool {
 					add := func(part string, ms []sketch.Match) {
 						for _, m := range ms {
 							if len(hits) < limit {
-								hits = append(hits, grepHit{Flow: f.ID, Endpoint: ep, Part: part, Match: m})
+								hits = append(hits, grepHit{Flow: f.ID, Replay: f.Replay, Endpoint: ep, Part: part, Match: m})
 							}
 						}
 					}

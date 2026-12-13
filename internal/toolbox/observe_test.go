@@ -241,6 +241,14 @@ func TestTrafficReplayTool(t *testing.T) {
 	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(other)+`}`); !errors.Is(err, toolbox.ErrArgs) {
 		t.Fatalf("another work's flow: %v", err)
 	}
+	out, _ = text(t, box, ctx, owner, "traffic_list", `{}`)
+	if !strings.Contains(out, `"flows":[`+itoa(list)+`]`) || !strings.Contains(out, `"replays":[`) {
+		t.Fatalf("replays listed apart from the app's flows: %s", out)
+	}
+	out, _ = text(t, box, ctx, owner, "traffic_grep", `{"pattern":"Pienas"}`)
+	if !strings.Contains(out, `"replay":true`) {
+		t.Fatalf("grep marks replays: %s", out)
+	}
 	r.blocked = true
 	if out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); err != nil || !strings.Contains(out, "route blocks iki.lt") {
 		t.Fatalf("blocked: %v %s", err, out)
@@ -249,6 +257,10 @@ func TestTrafficReplayTool(t *testing.T) {
 	r.err = traffic.ErrReplayExpired
 	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !errors.Is(err, toolbox.ErrArgs) || !strings.Contains(err.Error(), "15 minutes") {
 		t.Fatalf("expired: %v", err)
+	}
+	r.err = traffic.ErrReplayOff
+	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !strings.Contains(toolbox.Message(err), "cannot replay") {
+		t.Fatalf("off: %v", err)
 	}
 	r.err = traffic.ErrReplayPrivate
 	if _, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); !strings.Contains(toolbox.Message(err), "read the screen") {
