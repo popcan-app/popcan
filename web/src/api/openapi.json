@@ -3403,6 +3403,13 @@
             ],
             "type": "string"
           },
+          "domains": {
+            "description": "Web hosts the app declares",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "exactAlarm": {
             "description": "Absent on images without the permission policy",
             "type": "boolean"
@@ -3426,6 +3433,10 @@
           "installUnknownRequested": {
             "type": "boolean"
           },
+          "links": {
+            "description": "Every web host the app declares opens in it; absent on images without link selection",
+            "type": "boolean"
+          },
           "openLinks": {
             "type": "boolean"
           },
@@ -3437,6 +3448,13 @@
           },
           "package": {
             "type": "string"
+          },
+          "selectedDomains": {
+            "description": "Declared hosts selected for the app (not verified)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "verifiedDomains": {
             "items": {
@@ -3485,6 +3503,10 @@
             "type": "boolean"
           },
           "installUnknown": {
+            "type": "boolean"
+          },
+          "links": {
+            "description": "true selects every web host the app declares for it and allows it to open links, false clears the selection",
             "type": "boolean"
           },
           "openLinks": {
@@ -5878,7 +5900,8 @@
                 "signatureOff",
                 "notGranted",
                 "signer",
-                "systemDisabled"
+                "systemDisabled",
+                "access"
               ],
               "type": "string"
             },

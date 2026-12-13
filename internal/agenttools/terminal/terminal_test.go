@@ -1,6 +1,7 @@
 package terminal_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -84,4 +85,53 @@ func FuzzBuild(f *testing.F) {
 			}
 		}
 	})
+}
+
+type listing struct {
+	*fake.Devices
+	ids []string
+}
+
+func (l listing) ShellCommands(context.Context, string) ([]string, error) { return l.ids, nil }
+
+func TestCatalogListsOnlyWhatRuns(t *testing.T) {
+	d := listing{Devices: fake.New(), ids: []string{"getprop", "wm.size"}}
+	l, err := terminal.Supported(t.Context(), d, "pixel-1")
+	if err != nil || len(l) != 2 || l[0].ID != "getprop" || l[1].ID != "wm.size" {
+		t.Fatal(err, l)
+	}
+	if all, _ := terminal.Supported(t.Context(), fake.New(), ""); len(all) != len(terminal.Catalog) {
+		t.Fatal("a device without a list lost commands")
+	}
+	_, err = terminal.Run(t.Context(), d, "pixel-1", "dumpsys", map[string]string{"service": "activity"}, false)
+	if !errors.Is(err, agenttools.ErrUnsupported) || !strings.Contains(err.Error(), "dumpsys does not run on this device; terminal_catalog") {
+		t.Fatal(err)
+	}
+	if _, err := terminal.Run(t.Context(), d, "pixel-1", "getprop", nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := terminal.Supported(t.Context(), d, "../x"); !errors.Is(err, agenttools.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestErrorsNameTheProblem(t *testing.T) {
+	for _, c := range []struct {
+		id   string
+		args map[string]string
+		want string
+	}{
+		{"sh", nil, `"sh" is not in terminal_catalog`},
+		{"wm.size", map[string]string{"x": "1"}, "wm.size takes at most 0 parameters"},
+		{"pm.path", map[string]string{"pkg": "a.b"}, `pm.path has no parameter "pkg"`},
+		{"pm.path", nil, "missing package"},
+	} {
+		if _, _, err := terminal.Build(c.id, c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.id, err)
+		}
+	}
+	_, err := terminal.Run(t.Context(), fake.New(), "pixel-1", "pm.clear", map[string]string{"package": "com.example.a"}, false)
+	if !strings.Contains(err.Error(), "pm.clear changes the device and needs the devices.control scope") {
+		t.Fatal(err)
+	}
 }

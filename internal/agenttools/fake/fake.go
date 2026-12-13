@@ -356,6 +356,13 @@ func (WebContent) Navigate(_ context.Context, id string, _ int, page, url string
 	return agenttools.Navigation{ID: fakePage, URL: url, Loaded: true}, nil
 }
 
+func (WebContent) OpenBrowser(_ context.Context, id string, _ int) (string, error) {
+	if id != "pixel-1" {
+		return "", agenttools.ErrNotFound
+	}
+	return fakePage, nil
+}
+
 type Logs struct{}
 
 func (Logs) Read(_ context.Context, id string, q agenttools.LogQuery) (agenttools.LogResult, error) {

@@ -260,7 +260,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 
 	agentFetch := fetch.New(func(ctx context.Context) fetch.Policy {
-		return fetch.Policy{Allow: splitList(a.Settings.Get(ctx, "agent.httpAllow")), Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), HTTPSOnly: true}
+		return fetch.Policy{Allow: splitList(a.Settings.Get(ctx, "agent.httpAllow")), Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), Lists: "Agent settings"}
 	})
 	var sb agenttools.Sandbox
 	if ag.SandboxBackend != nil {

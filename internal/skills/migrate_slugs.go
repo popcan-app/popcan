@@ -43,7 +43,7 @@ func withApp(files map[string]string, pkg string) (map[string]string, bool) {
 	return out, true
 }
 
-// FinishRenames carries out the renames migration 00276 planned in the database (DECISIONS 126):
+// FinishRenames carries out the renames migration 00276 planned in the database (DECISIONS 128):
 // it moves each skill's folder to its app's name in one commit, adding meta.app when the code
 // lacks it and the result describes with it, then its drafts and its data folder. Each step is
 // recorded, so a run cut short repeats only what is left. Sync must wait until it succeeds, and

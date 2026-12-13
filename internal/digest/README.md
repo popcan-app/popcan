@@ -1,6 +1,6 @@
 # digest
 
-The report the agent platform appends to the result of every tool that acts on a device (`device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_launch_app`, `device_stop_app`, `web_navigate`): what changed on screen and on the network since the last report of the same work.
+The report the agent platform appends to the result of every tool that acts on a device (`device_tap`, `device_swipe`, `device_key`, `device_text`, `device_act`, `device_launch_app`, `device_stop_app`, `web_navigate`, `web_search`): what changed on screen and on the network since the last report of the same work.
 
 - `Cursor` lives on the work (`work.Work.Attached`): the screen it last saw, the last flow it reported and the endpoint shapes it already showed (at most 512). A new work starts empty, so its first report lists the screen.
 - `Mode` is `brief` (the default, at most 2,500 bytes, 12 changed nodes, 10 endpoints), `full` (8,000 bytes, 40 nodes, 24 endpoints, request and response contracts with samples) or `none`. A chat sets its mode (`agent_chats.observe`); one tool call can override it with its `observe` argument.

@@ -855,6 +855,8 @@ export type DeviceAppAccess = {
   allFilesRequested?: boolean
   backgroundData: boolean
   battery: "unrestricted" | "optimized" | "restricted"
+  /** Web hosts the app declares */
+  domains?: string[]
   /** Absent on images without the permission policy */
   exactAlarm?: boolean
   exactAlarmRequested?: boolean
@@ -864,10 +866,14 @@ export type DeviceAppAccess = {
   hibernation?: boolean
   installUnknown: boolean
   installUnknownRequested: boolean
+  /** Every web host the app declares opens in it; absent on images without link selection */
+  links?: boolean
   openLinks: boolean
   overlay: boolean
   overlayRequested: boolean
   package: string
+  /** Declared hosts selected for the app (not verified) */
+  selectedDomains?: string[]
   verifiedDomains: string[]
 }
 
@@ -879,6 +885,8 @@ export type DeviceAppAccessSet = {
   fullScreen?: boolean
   hibernation?: boolean
   installUnknown?: boolean
+  /** true selects every web host the app declares for it and allows it to open links, false clears the selection */
+  links?: boolean
   openLinks?: boolean
   overlay?: boolean
 }
@@ -1487,7 +1495,7 @@ export type ExtraStatus = {
   error?: "signer" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "backup" | "timeout" | "failed"
   name: "microg" | "aurora"
   packages: ExtraPackageState[]
-  problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled")[]
+  problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled" | "access")[]
   state: "unknown" | "absent" | "pending" | "installing" | "removing" | "installed" | "needsRestart" | "broken"
   /** A newer version by the pinned signer, from the last check of the source */
   update?: ExtraVersion

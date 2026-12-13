@@ -64,6 +64,7 @@ export function ExtrasPicker({
           <label htmlFor={`${base}-${n}`} className="grid min-w-0 gap-0.5">
             <span className="font-medium">{EXTRA_BRANDS[n]}</span>
             <span className="text-muted-foreground">{t(EXTRA_TEXT[n].gives)}</span>
+            <span className="text-muted-foreground">{t(EXTRA_TEXT[n].grants)}</span>
           </label>
         </div>
       ))}
@@ -155,6 +156,7 @@ function ExtraCard({
           <p className="text-muted-foreground" role="status">
             {t(EXTRA_STATES[s.state], { version })}
           </p>
+          <p className="text-muted-foreground">{t(EXTRA_TEXT[s.name].grants)}</p>
         </div>
         <div className="flex shrink-0 gap-1">
           {a.install ? (

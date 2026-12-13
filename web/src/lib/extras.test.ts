@@ -44,6 +44,16 @@ test("actions follow the state and need a running device", () => {
     [{ state: "installed" }, true, { install: false, update: false, remove: true }],
     [{ state: "installed", update: { versionCode: 9 } }, true, { install: false, update: true, remove: true }],
     [{ state: "broken" }, true, { install: true, update: false, remove: true }],
+    [
+      { state: "broken", problems: ["access"], update: { versionCode: 9 } },
+      true,
+      { install: true, update: true, remove: true },
+    ],
+    [
+      { state: "broken", problems: ["access", "missing"], update: { versionCode: 9 } },
+      true,
+      { install: true, update: false, remove: true },
+    ],
     [{ state: "needsRestart" }, true, { install: false, update: false, remove: true }],
     [{ state: "installing" }, true, { install: false, update: false, remove: false }],
     [{ state: "unknown" }, true, { install: false, update: false, remove: false }],

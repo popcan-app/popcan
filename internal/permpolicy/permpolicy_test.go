@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +43,7 @@ type env struct {
 	m *fleet.Manager
 	a *permpolicy.Applier
 	s *settings
+	q *db.Queries
 }
 
 func newEnv(t *testing.T, policy bool) *env {
@@ -67,7 +69,7 @@ func newEnv(t *testing.T, policy bool) *env {
 		_ = p.Close()
 		_ = st.Close()
 	})
-	return &env{t: t, p: p, m: m, a: a, s: s}
+	return &env{t: t, p: p, m: m, a: a, s: s, q: st.Q}
 }
 
 func (e *env) device() string {
@@ -355,5 +357,33 @@ func TestChoicesRollBackWhenTheDeviceFails(t *testing.T) {
 				t.Fatalf("access %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+func TestServerOnlyAccessChoices(t *testing.T) {
+	e := newEnv(t, true)
+	id := e.device()
+	yes, no := true, false
+	set := deviceapi.AppAccessSet{InstallUnknown: &yes, OpenLinks: &no, Links: &no, Overlay: &yes}
+	if err := e.a.ChooseAccess(t.Context(), id, "com.example.a", set, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.q.AppAccessChoicesOf(t.Context(), db.AppAccessChoicesOfParams{DeviceID: id, Package: "com.example.a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Name] = r.Value
+	}
+	if want := map[string]string{"installUnknown": "true", "openLinks": "false", "links": "false"}; !maps.Equal(got, want) {
+		t.Fatalf("choices %v, want %v", got, want)
+	}
+	p, err := e.a.Policy(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.Access["com.example.a"]; ok {
+		t.Fatalf("server-only choices reached the device policy: %+v", p.Access)
 	}
 }

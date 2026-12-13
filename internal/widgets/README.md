@@ -13,4 +13,4 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 
 With `SetHealth`, Home lists in `failing` the actions whose function's last run failed.
 
-With `SetPaused`, Home leaves out the widgets of paused or held skills and lists in `paused` the actions that call them (DECISIONS 126).
+With `SetPaused`, Home leaves out the widgets of paused or held skills and lists in `paused` the actions that call them (DECISIONS 128).

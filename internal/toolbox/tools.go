@@ -121,23 +121,29 @@ func Default(d Deps) (*Box, error) {
 	if d.Fetch != nil {
 		tools = append(tools, Tool{
 			Name: "http_fetch", Scope: "net.fetch", Mutates: true,
-			Description: "Fetch a URL over HTTP(S) from the server. Hosts are limited by the owner's allow and deny lists; private addresses are refused.",
+			Description: "Fetch a URL over HTTP(S) from the server, following redirects. HTML comes back as readable text with links as [text](url) unless format is raw; other text as is, binary as base64. Any public host unless the owner's lists say otherwise; private and local addresses are refused. Errors say which rule refused, the status, or the DNS or TLS failure. A site that refuses the server can still be opened in the device's browser with web_navigate.",
 			Schema: obj(map[string]prop{
-				"url":     str("Absolute http or https URL", 2048),
-				"method":  enum("HTTP method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"),
-				"headers": freeObject("Request headers"),
-				"body":    str("Request body", 1<<20),
+				"url":      str("Absolute http or https URL", 2048),
+				"method":   enum("HTTP method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"),
+				"headers":  freeObject("Request headers"),
+				"body":     str("Request body", 1<<20),
+				"format":   enum("readable (default): HTML as text with links; raw: the body as sent", "readable", "raw"),
+				"maxBytes": integer("Cap of the returned body in bytes", 1024, maxFetchText),
 			}, "url"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
-				req, err := decode[fetch.Request](args)
+				in, err := decode[struct {
+					fetch.Request
+					Format   string `json:"format"`
+					MaxBytes int    `json:"maxBytes"`
+				}](args)
 				if err != nil {
 					return Result{}, err
 				}
-				resp, err := d.Fetch.Do(ctx, req)
+				resp, err := d.Fetch.Do(ctx, in.Request)
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(resp)
+				return fetchResult(resp, in.Format, in.MaxBytes)
 			},
 		})
 	}
@@ -616,8 +622,21 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "terminal_catalog", Scope: "devices.read", Description: "The closed list of device commands terminal_run accepts, with their parameters.", Schema: obj(nil),
-			Call: func(context.Context, Caller, json.RawMessage) (Result, error) { return jsonText(terminal.Catalog) },
+			Name: "terminal_catalog", Scope: "devices.read", Description: "The closed list of device commands terminal_run runs, with their parameters; with a device, only the ones that device runs.",
+			Schema: obj(map[string]prop{"device": device()}),
+			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+				in, err := decode[struct {
+					Device string `json:"device"`
+				}](args)
+				if err != nil {
+					return Result{}, err
+				}
+				l, err := terminal.Supported(ctx, dev, in.Device)
+				if err != nil {
+					return Result{}, err
+				}
+				return jsonText(l)
+			},
 		},
 		{
 			Name: "terminal_run", Leased: true, Scope: "devices.read",
