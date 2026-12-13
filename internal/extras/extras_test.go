@@ -853,6 +853,8 @@ func TestDescribeProblems(t *testing.T) {
 		return out
 	}
 	granted := deviceapi.SignatureState{Available: true, Enabled: true, Active: true, Packages: []deviceapi.SignaturePackage{{Package: "com.google.android.gms", Granted: true, Chosen: true}, {Package: "com.android.vending", Granted: true, Chosen: true}}}
+	inactive := granted
+	inactive.Active, inactive.RestartRequired = false, true
 	cases := []struct {
 		name     string
 		f        facts
@@ -867,7 +869,9 @@ func TestDescribeProblems(t *testing.T) {
 		{"half", facts{pkgs: map[string]deviceapi.Package{"com.android.vending": pkgs["com.android.vending"]}, sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"missing", "notSystem"}},
 		{"absent", facts{pkgs: map[string]deviceapi.Package{}}, StateAbsent, nil},
 		{"android signer", facts{pkgs: signed(x.Signer), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
-		{"index signer", facts{pkgs: signed(x.IndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"signer"}},
+		{"spoofed signer while overridden", facts{pkgs: signed(microgIndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
+		{"spoofed signer not overridden", facts{pkgs: signed(microgIndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: inactive}, StateNeedsRestart, []string{"signer"}},
+		{"another signer while overridden", facts{pkgs: signed(strings.Repeat("ab", 32)), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"signer"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -883,6 +887,40 @@ func TestDescribeProblems(t *testing.T) {
 	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{strings.Repeat("cd", 32)}}}})
 	if st.State != StateBroken || !slices.Equal(st.Problems, []string{"signer"}) {
 		t.Fatalf("%+v", st)
+	}
+	st = Status{}
+	auroraSpoofed := deviceapi.SignatureState{Available: true, Enabled: true, Active: true, Packages: []deviceapi.SignaturePackage{{Package: "com.aurora.store", Granted: true, Chosen: true}}}
+	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{microgIndexSigner}}}, sig: auroraSpoofed})
+	if st.State != StateBroken || !slices.Equal(st.Problems, []string{"signer"}) {
+		t.Fatalf("aurora accepted microG's spoofed signer: %+v", st)
+	}
+	st = Status{}
+	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{a.Signer}}}})
+	if st.State != StateInstalled || len(st.Problems) != 0 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestSigners(t *testing.T) {
+	t.Parallel()
+	both := []string{microgAndroidSigner, microgIndexSigner}
+	other := strings.Repeat("ab", 32)
+	for _, c := range []struct {
+		pkg      string
+		reported []string
+		want     []string
+	}{
+		{"com.google.android.gms", []string{microgIndexSigner}, []string{microgIndexSigner, microgAndroidSigner}},
+		{"com.android.vending", []string{microgAndroidSigner}, both},
+		{"com.google.android.gms", both, both},
+		{"com.google.android.gms", []string{other}, []string{other}},
+		{"com.google.android.gms", nil, nil},
+		{"com.aurora.store", []string{microgIndexSigner}, []string{microgIndexSigner}},
+		{"com.example.app", []string{microgAndroidSigner}, []string{microgAndroidSigner}},
+	} {
+		if got := Signers(c.pkg, c.reported); !slices.Equal(got, c.want) {
+			t.Errorf("%s %v: %v, want %v", c.pkg, c.reported, got, c.want)
+		}
 	}
 }
 

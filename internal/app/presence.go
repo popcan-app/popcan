@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/extras"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -44,7 +45,7 @@ func (p *presence) record(ctx context.Context, device string, ps []deviceapi.Pac
 	p.mu.Lock()
 	at := p.now().UnixNano()
 	for _, pk := range ps {
-		signers := pk.Signers
+		signers := extras.Signers(pk.Package, pk.Signers)
 		if signers == nil {
 			signers = []string{}
 		}

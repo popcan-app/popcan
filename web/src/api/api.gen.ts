@@ -1454,13 +1454,13 @@ export type ExternalAgent = {
 }
 
 export type ExtraCatalogEntry = {
-  /** The signer the repository's index lists for these packages, used only to choose versions from it; differs from signer when the repository computed it over a re-encoded certificate */
+  /** The signer the repository's index lists for these packages, used only to choose versions from it; for microG it is the certificate microG spoofs, not the one it is signed with */
   indexSigner: string
   name: "microg" | "aurora"
   packages: string[]
   /** The F-Droid repository Popcan downloads from */
   repo: string
-  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it */
+  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it (an installed microG package with the signature override may also report the certificate it spoofs on device images before the fix) */
   signer: string
   /** Installed as a privileged system app, with the signature override */
   system: boolean

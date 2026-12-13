@@ -78,6 +78,11 @@ type facts struct {
 
 func (f facts) has(feature string) bool { return slices.Contains(f.features, feature) }
 
+func (f facts) overridden(pkg string) bool {
+	g, ok := f.sig.Find(pkg)
+	return ok && g.Granted && f.sig.Active
+}
+
 func (s *Service) read(ctx context.Context, device string) (facts, error) {
 	var f facts
 	err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {

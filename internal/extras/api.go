@@ -23,8 +23,8 @@ type CatalogEntry struct {
 	Name        string   `json:"name" enum:"microg,aurora"`
 	Repo        string   `json:"repo" doc:"The F-Droid repository Popcan downloads from"`
 	Packages    []string `json:"packages"`
-	Signer      string   `json:"signer" doc:"SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it"`
-	IndexSigner string   `json:"indexSigner" doc:"The signer the repository's index lists for these packages, used only to choose versions from it; differs from signer when the repository computed it over a re-encoded certificate"`
+	Signer      string   `json:"signer" doc:"SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it (an installed microG package with the signature override may also report the certificate it spoofs on device images before the fix)"`
+	IndexSigner string   `json:"indexSigner" doc:"The signer the repository's index lists for these packages, used only to choose versions from it; for microG it is the certificate microG spoofs, not the one it is signed with"`
 	System      bool     `json:"system" doc:"Installed as a privileged system app, with the signature override"`
 	Warning     int      `json:"warning" doc:"Version of the warning the owner must accept"`
 }
