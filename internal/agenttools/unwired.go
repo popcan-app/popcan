@@ -83,6 +83,10 @@ func (u unavailable) Navigate(context.Context, string, int, string, string) (Nav
 	return Navigation{}, u.err
 }
 
+func (u unavailable) OpenBrowser(context.Context, string, int) (string, error) {
+	return "", u.err
+}
+
 func (u unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
 	return LogResult{}, u.err
 }

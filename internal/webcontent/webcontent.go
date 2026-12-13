@@ -3,7 +3,9 @@ package webcontent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -29,17 +31,38 @@ type Doer interface {
 	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
 }
 
-type Service struct{ d Doer }
+type Service struct {
+	d        Doer
+	OpenWait time.Duration
+	poll     time.Duration
+}
 
-func New(d Doer) *Service { return &Service{d: d} }
+func New(d Doer) *Service {
+	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond}
+}
 
 func (s *Service) do(ctx context.Context, id string, f func(*deviceapi.Client) error) error {
-	return mapErr(s.d.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := s.d.Do(ctx, id, func(c *deviceapi.Client) error {
 		if !c.Hello().Has("web") {
-			return agenttools.ErrUnsupported
+			return fmt.Errorf("%w: this device reads no pages (its image has no web feature)", agenttools.ErrUnsupported)
 		}
 		return f(c)
-	}))
+	})
+	if errors.Is(err, devices.ErrNotFound) {
+		return fmt.Errorf("%w: device %q is not running here; devices_list shows the devices", agenttools.ErrNotFound, line(id, 64))
+	}
+	return mapErr(err)
+}
+
+func noPage(display int) error {
+	return fmt.Errorf("%w: no Chromium page or debuggable WebView is open on display %d; web_navigate with a URL opens Chromium there", agenttools.ErrNotFound, display)
+}
+
+func pageGone(page string, err error) error {
+	if err = mapErr(err); errors.Is(err, agenttools.ErrNotFound) && err.Error() == agenttools.ErrNotFound.Error() {
+		return fmt.Errorf("%w: page %q is no longer open; web_pages lists the open pages", agenttools.ErrNotFound, page)
+	}
+	return err
 }
 
 func (s *Service) Pages(ctx context.Context, id string, display *int) ([]agenttools.WebPage, error) {
@@ -92,7 +115,7 @@ func pick(ctx context.Context, c *deviceapi.Client, display int, page string) (s
 		return "", err
 	}
 	if len(ps.Pages) == 0 {
-		return "", agenttools.ErrNotFound
+		return "", noPage(display)
 	}
 	for _, p := range ps.Pages {
 		if p.Visible != nil && *p.Visible {
@@ -122,51 +145,55 @@ func (s *Service) Page(ctx context.Context, id string, display int, opts agentto
 			return err
 		}
 		out.ID = page
-		switch wire {
-		case "forms":
-			f, err := c.WebForms(ctx, page, MaxForms)
-			if err != nil {
-				return err
-			}
-			out.URL, out.Title, out.Truncated = line(f.URL, maxURL), line(f.Title, maxTitle), f.Truncated
-			out.Forms = toForms(f.Forms)
-			return nil
-		case "links", "images":
-			snap, err := c.WebSnapshot(ctx, deviceapi.WebSnapshotRequest{Page: page, Format: wire, Max: MaxItems, MaxBytes: limit})
-			if err != nil {
-				return err
-			}
-			out.URL, out.Title, out.Truncated = line(snap.URL, maxURL), line(snap.Title, maxTitle), snap.Truncated
-			out.Links, out.Images = toLinks(snap.Links), toImages(snap.Images)
-			out.Truncated = out.Truncated || len(snap.Links) > MaxItems || len(snap.Images) > MaxItems
-			return nil
-		}
-		req := deviceapi.WebSnapshotRequest{Page: page, Format: wire, MaxBytes: limit}
-		if wire != "html-clean" {
-			main := !opts.Full
-			req.Main = &main
-		}
-		snap, err := c.WebSnapshot(ctx, req)
-		if err != nil {
-			return err
-		}
-		out.URL, out.Title, out.Truncated = line(snap.URL, maxURL), line(snap.Title, maxTitle), snap.Truncated
-		body, cut := Content(snap.Content, limit)
-		out.Truncated = out.Truncated || cut
-		switch wire {
-		case "markdown":
-			out.Markdown = body
-		case "text":
-			out.Text = body
-		default:
-			out.HTML = body
-		}
-		return nil
+		return pageGone(page, read(ctx, c, page, wire, limit, opts, &out))
 	})
 	if err != nil {
 		return agenttools.Page{}, err
 	}
 	return out, nil
+}
+
+func read(ctx context.Context, c *deviceapi.Client, page, wire string, limit int, opts agenttools.PageOptions, out *agenttools.Page) error {
+	switch wire {
+	case "forms":
+		f, err := c.WebForms(ctx, page, MaxForms)
+		if err != nil {
+			return err
+		}
+		out.URL, out.Title, out.Truncated = line(f.URL, maxURL), line(f.Title, maxTitle), f.Truncated
+		out.Forms = toForms(f.Forms)
+		return nil
+	case "links", "images":
+		snap, err := c.WebSnapshot(ctx, deviceapi.WebSnapshotRequest{Page: page, Format: wire, Max: MaxItems, MaxBytes: limit})
+		if err != nil {
+			return err
+		}
+		out.URL, out.Title, out.Truncated = line(snap.URL, maxURL), line(snap.Title, maxTitle), snap.Truncated
+		out.Links, out.Images = toLinks(snap.Links), toImages(snap.Images)
+		out.Truncated = out.Truncated || len(snap.Links) > MaxItems || len(snap.Images) > MaxItems
+		return nil
+	}
+	req := deviceapi.WebSnapshotRequest{Page: page, Format: wire, MaxBytes: limit}
+	if wire != "html-clean" {
+		main := !opts.Full
+		req.Main = &main
+	}
+	snap, err := c.WebSnapshot(ctx, req)
+	if err != nil {
+		return err
+	}
+	out.URL, out.Title, out.Truncated = line(snap.URL, maxURL), line(snap.Title, maxTitle), snap.Truncated
+	body, cut := Content(snap.Content, limit)
+	out.Truncated = out.Truncated || cut
+	switch wire {
+	case "markdown":
+		out.Markdown = body
+	case "text":
+		out.Text = body
+	default:
+		out.HTML = body
+	}
+	return nil
 }
 
 func (s *Service) Navigate(ctx context.Context, id string, display int, page, url string) (agenttools.Navigation, error) {
@@ -181,7 +208,7 @@ func (s *Service) Navigate(ctx context.Context, id string, display int, page, ur
 		}
 		n, err := c.WebNavigate(ctx, target, url, true)
 		if err != nil {
-			return err
+			return pageGone(target, err)
 		}
 		out = agenttools.Navigation{ID: target, URL: line(n.URL, maxURL), Loaded: n.Loaded}
 		return nil
@@ -190,6 +217,48 @@ func (s *Service) Navigate(ctx context.Context, id string, display int, page, ur
 		return agenttools.Navigation{}, err
 	}
 	return out, nil
+}
+
+func (s *Service) OpenBrowser(ctx context.Context, id string, display int) (string, error) {
+	var page string
+	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+		var err error
+		page, err = s.open(ctx, c, display)
+		return err
+	})
+	return page, err
+}
+
+func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int) (string, error) {
+	if _, err := c.OpenBrowser(ctx, display, "about:blank", false); err != nil {
+		if errors.Is(mapErr(err), agenttools.ErrNotFound) {
+			return "", fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
+		}
+		return "", err
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, s.OpenWait)
+	defer cancel()
+	tick := time.NewTicker(s.poll)
+	defer tick.Stop()
+	for {
+		ps, err := c.WebPages(ctx, &display)
+		if err == nil {
+			for _, p := range ps.Pages {
+				if p.Kind == "chromium" {
+					return p.Page, nil
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			if err := parent.Err(); err != nil {
+				return "", err
+			}
+			return "", fmt.Errorf("%w: Chromium was opened on display %d but showed no page within %s; it may be starting slowly or not responding: look at device_screenshot or device_ui_tree, then try web_navigate again", agenttools.ErrUnavailable, display, s.OpenWait)
+		case <-tick.C:
+		}
+	}
 }
 
 func Content(s string, maxBytes int) (string, bool) {
@@ -270,7 +339,7 @@ func mapErr(err error) error {
 	}
 	for _, own := range []error{agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrUnsupported, agenttools.ErrTooLarge, agenttools.ErrUnavailable} {
 		if errors.Is(err, own) {
-			return own
+			return err
 		}
 	}
 	if errors.Is(err, devices.ErrNotFound) {

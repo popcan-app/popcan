@@ -80,7 +80,7 @@ func (c *conn) close() {
 func (c *conn) status() (bool, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.connected, slices.Clone(c.features)
+	return c.connected, append([]string{}, c.features...)
 }
 
 func (c *conn) isReady() bool {

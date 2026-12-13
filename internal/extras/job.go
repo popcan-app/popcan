@@ -3,6 +3,7 @@ package extras
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -72,6 +73,7 @@ type facts struct {
 	features []string
 	sys      deviceapi.SystemPackages
 	sig      deviceapi.SignatureState
+	access   map[string][]deviceapi.AppAccessSet
 }
 
 func (f facts) has(feature string) bool { return slices.Contains(f.features, feature) }
@@ -98,7 +100,8 @@ func (s *Service) read(ctx context.Context, device string) (facts, error) {
 				return err
 			}
 		}
-		return nil
+		f.access, err = s.access(ctx, device, c, f.pkgs)
+		return err
 	})
 	return f, err
 }
@@ -206,7 +209,10 @@ func (s *Service) install(ctx context.Context, device string, x Extra, update bo
 	}
 	vs, err := s.fresh(x)
 	if err != nil {
-		return err
+		if update || downloads(f, x) {
+			return err
+		}
+		vs = nil
 	}
 	type step struct {
 		pkg, target string
@@ -274,6 +280,15 @@ func plan(f facts, x Extra, pkg string, v appupdates.Version, update bool) (stri
 	return "", false
 }
 
+func downloads(f facts, x Extra) bool {
+	for _, pkg := range x.Packages {
+		if _, ok := plan(f, x, pkg, appupdates.Version{}, false); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func pendingFor(sys deviceapi.SystemPackages, pkgs []string) bool {
 	for _, p := range pkgs {
 		if sp, ok := sys.Find(p); ok && sp.State != "active" {
@@ -331,13 +346,27 @@ func (s *Service) spoof(ctx context.Context, device string, x Extra) error {
 func installed(p deviceapi.SignaturePackage) bool { return p.Installed == nil || *p.Installed }
 
 func (s *Service) after(ctx context.Context, device string, x Extra) {
-	on := true
 	_ = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
-		for _, p := range x.Battery {
-			_, _ = c.SetAppAccess(ctx, p, deviceapi.AppAccessSet{Battery: "unrestricted"})
+		ps, err := c.Packages(ctx, false)
+		if err != nil {
+			return err
 		}
-		for _, p := range x.InstallUnknown {
-			_, _ = c.SetAppAccess(ctx, p, deviceapi.AppAccessSet{InstallUnknown: &on})
+		pkgs := map[string]deviceapi.Package{}
+		for _, p := range ps {
+			if _, ok := x.Access[p.Package]; ok {
+				pkgs[p.Package] = p
+			}
+		}
+		todo, err := s.access(ctx, device, c, pkgs)
+		if err != nil {
+			return err
+		}
+		for _, pkg := range slices.Sorted(maps.Keys(todo)) {
+			for _, set := range todo[pkg] {
+				if _, err := c.SetAppAccess(ctx, pkg, set); err != nil {
+					s.o.Log.Warn("extra access not applied", "device", device, "extra", x.Name, "package", pkg, "err", err)
+				}
+			}
 		}
 		return nil
 	})
