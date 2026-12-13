@@ -125,10 +125,10 @@ func describe(st *Status, x Extra, f facts) {
 		if !ps.Installed && ps.System == "" {
 			add("missing")
 		}
+		if p, ok := f.pkgs[ps.Package]; ok && len(p.Signers) > 0 && !slices.Contains(p.Signers, x.Signer) {
+			add("signer")
+		}
 		if !x.System {
-			if p, ok := f.pkgs[ps.Package]; ok && len(p.Signers) > 0 && !slices.Contains(p.Signers, x.Signer) {
-				add("signer")
-			}
 			continue
 		}
 		sp, staged := f.sys.Find(ps.Package)

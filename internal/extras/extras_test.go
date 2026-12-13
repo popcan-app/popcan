@@ -832,6 +832,14 @@ func TestDescribeProblems(t *testing.T) {
 		return deviceapi.SystemPackage{Package: p, State: "active", Privileged: priv}
 	}
 	pkgs := map[string]deviceapi.Package{"com.google.android.gms": {Package: "com.google.android.gms", VersionCode: 5, System: true}, "com.android.vending": {Package: "com.android.vending", VersionCode: 3, System: true}}
+	signed := func(signer string) map[string]deviceapi.Package {
+		out := map[string]deviceapi.Package{}
+		for k, p := range pkgs {
+			p.Signers = []string{signer}
+			out[k] = p
+		}
+		return out
+	}
 	granted := deviceapi.SignatureState{Available: true, Enabled: true, Active: true, Packages: []deviceapi.SignaturePackage{{Package: "com.google.android.gms", Granted: true, Chosen: true}, {Package: "com.android.vending", Granted: true, Chosen: true}}}
 	cases := []struct {
 		name     string
@@ -846,6 +854,8 @@ func TestDescribeProblems(t *testing.T) {
 		{"staged", facts{pkgs: map[string]deviceapi.Package{}, sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{{Package: "com.google.android.gms", State: "pending-install"}, {Package: "com.android.vending", State: "pending-install"}}}}, StateNeedsRestart, []string{"signatureOff"}},
 		{"half", facts{pkgs: map[string]deviceapi.Package{"com.android.vending": pkgs["com.android.vending"]}, sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"missing", "notSystem"}},
 		{"absent", facts{pkgs: map[string]deviceapi.Package{}}, StateAbsent, nil},
+		{"android signer", facts{pkgs: signed(x.Signer), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
+		{"index signer", facts{pkgs: signed(x.IndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"signer"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
