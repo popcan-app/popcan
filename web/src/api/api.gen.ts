@@ -1666,6 +1666,8 @@ export type Flow = {
   method?: string
   package: string
   reason: string
+  /** Popcan sent this request again for an agent or a skill, with the app's own headers */
+  replay?: boolean
   reqHeaders?: Record<string, string>
   reqSize: number
   respHeaders?: Record<string, string>
@@ -1693,6 +1695,8 @@ export type FlowDetail = {
   method?: string
   package: string
   reason: string
+  /** Popcan sent this request again for an agent or a skill, with the app's own headers */
+  replay?: boolean
   reqHeaders?: Record<string, string>
   reqSize: number
   reqText?: string

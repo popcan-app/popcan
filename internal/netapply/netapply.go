@@ -798,8 +798,7 @@ func (a *Applier) Ingest(id string, ev traffic.Event) {
 		if a.o.WorkOf != nil && f.Package != "" {
 			f.Work = a.o.WorkOf(id, f.Package)
 		}
-		n.Ring.Add(f)
-		n.RecordFlow(id, f)
+		n.AddFlow(id, f)
 	case ev.DNS != nil:
 		n.RecordDNS(id, *ev.DNS)
 	case ev.Alert != nil:

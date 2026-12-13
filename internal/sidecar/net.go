@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/sidecar/netdata"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
@@ -27,6 +28,11 @@ type NetPlane interface {
 	Apply(s netplan.Sidecar) (netplan.Applied, error)
 	PutBlocklist(ref netplan.BlocklistRef, body []byte) error
 	State() netplan.State
+}
+
+// NetReplayer is a NetPlane that sends replays of apps' requests (DECISIONS 123).
+type NetReplayer interface {
+	Replay(ctx context.Context, req traffic.ReplayRequest) (traffic.Flow, error)
 }
 
 type eventQueue struct {
@@ -72,6 +78,44 @@ func (s *Server) netRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /v1/net/blocklists/{id}", s.putBlocklist)
 	mux.HandleFunc("GET /v1/net/state", s.netState)
 	mux.HandleFunc("GET /v1/net/events", s.netEvents)
+	mux.HandleFunc("POST /v1/net/replay", s.netReplay)
+}
+
+func (s *Server) netReplay(w http.ResponseWriter, r *http.Request) {
+	rp, ok := s.Net.(NetReplayer)
+	if !ok {
+		writeErr(w, http.StatusServiceUnavailable, "net_unavailable")
+		return
+	}
+	b, ok := readCapped(w, r, traffic.MaxReplayLine)
+	if !ok {
+		return
+	}
+	req, err := traffic.DecodeReplay(b)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_params")
+		return
+	}
+	f, err := rp.Replay(r.Context(), req)
+	switch {
+	case errors.Is(err, traffic.ErrReplayRequest):
+		writeErr(w, http.StatusBadRequest, "bad_params")
+		return
+	case errors.Is(err, netdata.ErrReplayBusy):
+		writeErr(w, http.StatusServiceUnavailable, "busy")
+		return
+	case err != nil:
+		writeErr(w, http.StatusForbidden, "refused")
+		return
+	}
+	line, err := traffic.EncodeEvent(traffic.Event{Flow: &f})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "too_large")
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(line)
 }
 
 func readCapped(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {

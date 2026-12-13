@@ -28,6 +28,8 @@ type Service struct {
 	Pol  *traffic.Policies
 	Pins *traffic.Pinning
 	Ring *traffic.Ring
+	// Replays keeps what replaying a work's GET requests needs (DECISIONS 123).
+	Replays *traffic.Replays
 	// Holds tells whether lease (a work id the server issued) holds pkg on device.
 	Holds func(device, pkg, lease string) bool
 
@@ -38,6 +40,8 @@ type Service struct {
 	sec      secrets.Store
 	check    ExitValidator
 	systemCA map[string]caTrust
+
+	sendReplay ReplaySender
 }
 
 type caTrust struct {
@@ -47,7 +51,7 @@ type caTrust struct {
 
 func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {
 	pins := traffic.NewPinning(now)
-	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), cas: map[string]*traffic.CA{}, np: newPlane(), systemCA: map[string]caTrust{}}
+	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), Replays: traffic.NewReplays(now), cas: map[string]*traffic.CA{}, np: newPlane(), systemCA: map[string]caTrust{}}
 	s.Pol.SetDefault(traffic.Always)
 	rows, err := q.ListTrafficPolicies(ctx)
 	if err != nil {

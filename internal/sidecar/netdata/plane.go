@@ -65,6 +65,7 @@ type Plane struct {
 	uids     uidSlots
 	live     liveSet
 	queries  chan struct{}
+	replays  chan struct{}
 }
 
 type state struct {
@@ -139,7 +140,7 @@ func New(o Options) *Plane {
 	p := &Plane{
 		o: o, ctx: ctx, stop: cancel, lists: map[string]*Blocklist{},
 		names: newLRU[nameKey, string](nameCache), pinning: traffic.NewPinning(o.Now),
-		health: map[string]string{}, conns: make(chan struct{}, o.MaxConns), queries: make(chan struct{}, maxQueries),
+		health: map[string]string{}, conns: make(chan struct{}, o.MaxConns), queries: make(chan struct{}, maxQueries), replays: make(chan struct{}, maxReplays),
 		decrypts: make(chan struct{}, maxDecrypt), uids: uidSlots{n: map[int]int{}}, live: liveSet{m: map[*liveConn]struct{}{}},
 	}
 	p.misses.init()

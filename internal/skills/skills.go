@@ -141,6 +141,7 @@ type Deps struct {
 	SMS        SMS
 	Codes      Codes
 	Traffic    *traffic.Ring
+	Replay     Replayer
 	Traces     Traces
 	ScreenText func(ctx context.Context) bool
 	// ReviewDrafts makes every draft an agent applies wait for the owner, even one within the agent's own rights.

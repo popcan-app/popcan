@@ -14,7 +14,8 @@ one restart; until then they also keep trusting the old CA as a system CA. `traf
 app without a choice of its own on a device in state `restart`.
 
 `traffic-flows` takes `package`, `host`, `exit` (an exit id, `direct` or `block`), `rule` (a rule id), `after` and
-`limit`; the filters combine with AND (`traffic.Ring.List`).
+`limit`; the filters combine with AND (`traffic.Ring.List`). A flow Popcan sent again for an agent or a skill carries
+`replay` (DECISIONS 123). `traffic-flows-clear` also forgets what replaying the device's flows needed.
 
 `traffic-flow` returns the bodies decoded (`gzip`, `deflate`, `br`, `zstd` through `traffic/decode`, at most 4 MiB);
 `binary` is set when a body is not UTF-8 text or its encoding cannot be undone.

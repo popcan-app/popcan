@@ -26,3 +26,10 @@ func (t agentTraffic) Capture(ctx context.Context, device, pkg string) toolbox.A
 	c := t.net.Capture(ctx, device, pkg)
 	return toolbox.AppCapture{State: c.State, Pinned: c.Pinned}
 }
+
+func (t agentTraffic) Replay(ctx context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
+	if t.net == nil {
+		return traffic.Flow{}, traffic.ErrReplayOff
+	}
+	return t.net.Replay(ctx, work, id, ch)
+}

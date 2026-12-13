@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,5 +97,104 @@ func TestTrafficFixturesInSkillTests(t *testing.T) {
 	out, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "parse", nil, false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
 	if err != nil || string(out) != "1" {
 		t.Fatalf("%s %v", out, err)
+	}
+}
+
+const replaySkill = `import { fn, traffic } from "popcan"
+export const detail = fn({ why: "Detail", needs: ["traffic", "apps:lt.iki.app"] }, (p: { id: number }) =>
+  traffic.replay({ host: "iki.lt", path: "/wp-json/iki-app/v1/orders" }, { path: "/wp-json/iki-app/v1/orders/" + p.id }))
+export const byId = fn({ why: "By id", needs: ["traffic", "apps:lt.iki.app"] }, (p: { flow: number; query?: unknown }) =>
+  traffic.replay(p.flow, { query: p.query as Record<string, string> }))
+export const method = fn({ why: "Method", needs: ["traffic", "apps:lt.iki.app"] }, (p: { flow: number }) =>
+  traffic.replay(p.flow, { path: "/x", method: "POST" } as never))
+`
+
+func TestTrafficReplay(t *testing.T) {
+	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})
+	w, _ := ws.Begin(work.KindRun, "owner:", "run", 0)
+	defer ws.End(w)
+	ring := traffic.NewRing(50)
+	list := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
+	other := ring.Add(traffic.Flow{Work: "wk_other", Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
+	foreign := ring.Add(traffic.Flow{Work: w.ID, Package: "com.example.bank", Method: "GET", URL: "https://bank.example/a", Host: "bank.example", Status: 200, Decrypted: true})
+	offHost := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://cdn.iki.lt/a", Host: "cdn.iki.lt", Status: 200, Decrypted: true})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "POST", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 201, Decrypted: true})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Error: "reset"})
+	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.web", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
+	var asked []traffic.ReplayChange
+	status := 200
+	blocked := false
+	replay := func(_ context.Context, wk string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
+		if wk != w.ID || id != list {
+			return traffic.Flow{}, traffic.ErrReplayNoFlow
+		}
+		asked = append(asked, ch)
+		if blocked {
+			return traffic.Flow{Work: wk, Method: "GET", Host: "iki.lt", Decrypted: true, Replay: true, Error: traffic.ReplayBlocked}, nil
+		}
+		u, _ := traffic.ReplayURL("https://iki.lt/wp-json/iki-app/v1/orders", ch)
+		return traffic.Flow{Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: status, Decrypted: true, Replay: true, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas"}]}`)}, nil
+	}
+	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic", "apps:lt.iki.app"}, hosts: []string{"iki.lt"}})
+	h := scripthost.New(nil, nil)
+	files := scripthost.Files{"index.ts": replaySkill}
+	call := func(name string, params any) (string, error) {
+		p, _ := json.Marshal(params)
+		out, err := h.Call(work.With(t.Context(), w), files, "index.ts", name, p, false, scripthost.Env{Modules: map[string]scripthost.Module{"traffic": mod}, Granted: []string{"traffic", "apps:lt.iki.app"}})
+		return string(out), err
+	}
+	if out, err := call("detail", map[string]any{"id": 7}); err != nil || out != `{"id":7,"items":[{"name":"Pienas"}]}` || asked[0].Path != "/wp-json/iki-app/v1/orders/7" {
+		t.Fatalf("detail: %s %v %+v", out, err, asked)
+	}
+	if _, err := call("byId", map[string]any{"flow": list, "query": map[string]any{"page": 2, "q": "a b"}}); err != nil || *asked[1].Query != "page=2&q=a+b" {
+		t.Fatalf("query object: %v %+v", err, asked)
+	}
+	for name, c := range map[string]struct {
+		fn     string
+		params any
+		want   error
+		text   string
+	}{
+		"other work's flow":     {"byId", map[string]any{"flow": other}, scripthost.ErrScript, "no such flow"},
+		"other app":             {"byId", map[string]any{"flow": foreign}, scripthost.ErrCapability, "apps:com.example.bank"},
+		"host not in meta":      {"byId", map[string]any{"flow": offHost}, scripthost.ErrCapability, "meta.hosts"},
+		"method change":         {"method", map[string]any{"flow": list}, scripthost.ErrScript, "only path and query"},
+		"query with a fragment": {"byId", map[string]any{"flow": list, "query": "a=1#x"}, scripthost.ErrScript, "query"},
+	} {
+		if _, err := call(c.fn, c.params); !errors.Is(err, c.want) || !strings.Contains(err.Error(), c.text) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	blocked = true
+	if _, err := call("detail", map[string]any{"id": 8}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "route blocks iki.lt") {
+		t.Fatalf("blocked: %v", err)
+	}
+	blocked = false
+	status = 401
+	if _, err := call("detail", map[string]any{"id": 8}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "answered 401") {
+		t.Fatalf("expired session: %v", err)
+	}
+	noLease := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic"}, hosts: []string{"iki.lt"}})
+	_, err := h.Call(work.With(t.Context(), w), files, "index.ts", "byId", []byte(`{"flow":`+strconv.FormatUint(list, 10)+`}`), false, scripthost.Env{Modules: map[string]scripthost.Module{"traffic": noLease}, Granted: []string{"traffic", "apps:lt.iki.app"}})
+	if !errors.Is(err, scripthost.ErrCapability) {
+		t.Fatalf("without apps: granted to the run: %v", err)
+	}
+	if _, err := h.Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":1}`), false, scripthost.Env{Modules: map[string]scripthost.Module{"traffic": mod}, Granted: []string{"traffic", "apps:lt.iki.app"}}); !errors.Is(err, scripthost.ErrScript) {
+		t.Fatalf("no lease: %v", err)
+	}
+}
+
+func TestTrafficReplayFixtures(t *testing.T) {
+	recs, _ := json.Marshal([]map[string]any{
+		{"method": "GET", "url": "https://iki.lt/wp-json/iki-app/v1/orders", "status": 200, "body": []any{map[string]any{"id": 7}}},
+		{"method": "GET", "url": "https://iki.lt/wp-json/iki-app/v1/orders/7", "status": 200, "body": map[string]any{"id": 7, "total": 3.5}},
+	})
+	files := scripthost.Files{"index.ts": replaySkill, "fixtures/traffic.json": string(recs)}
+	out, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":7}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
+	if err != nil || string(out) != `{"id":7,"total":3.5}` {
+		t.Fatalf("%s %v", out, err)
+	}
+	if _, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":8}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}}); err == nil || !strings.Contains(err.Error(), "no fixture") {
+		t.Fatalf("missing fixture: %v", err)
 	}
 }

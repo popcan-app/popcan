@@ -3,11 +3,15 @@ package skills
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
@@ -33,6 +37,7 @@ type FlowView struct {
 	ReqSize     int64  `json:"reqSize"`
 	RespSize    int64  `json:"respSize"`
 	Decrypted   bool   `json:"decrypted"`
+	Replay      bool   `json:"replay"`
 	Ms          int64  `json:"ms"`
 }
 
@@ -43,7 +48,7 @@ func viewFlow(f traffic.Flow) FlowView {
 	}
 	return FlowView{
 		ID: f.ID, Method: f.Method, URL: f.URL, Host: f.Host, Path: p, Endpoint: sketch.Endpoint(f.Method, f.Host, f.URL), Status: f.Status, Package: f.Package,
-		ContentType: sketch.Header(f.RespHead, "content-type"), ReqSize: f.ReqSize, RespSize: f.RespSize, Decrypted: f.Decrypted, Ms: f.Duration.Milliseconds(),
+		ContentType: sketch.Header(f.RespHead, "content-type"), ReqSize: f.ReqSize, RespSize: f.RespSize, Decrypted: f.Decrypted, Replay: f.Replay, Ms: f.Duration.Milliseconds(),
 	}
 }
 
@@ -84,12 +89,19 @@ func (q flowFilter) match(f traffic.Flow) bool {
 }
 
 // trafficSource is what the traffic module reads: the flow ring, the work a call runs
-// under, and the mark new flows count from.
+// under, and the mark new flows count from. replay sends a flow of the work again; granted
+// and hosts are the run's needs and meta.hosts, which a replay must be within.
 type trafficSource struct {
-	ring *traffic.Ring
-	work func(ctx context.Context) (string, error)
-	mark func() uint64
+	ring    *traffic.Ring
+	work    func(ctx context.Context) (string, error)
+	mark    func() uint64
+	replay  Replayer
+	granted []string
+	hosts   []string
 }
+
+// Replayer sends a flow of a work again with another path or query (network.Service.Replay).
+type Replayer func(ctx context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error)
 
 func runWork(ctx context.Context) (string, error) {
 	w, ok := work.From(ctx)
@@ -220,24 +232,156 @@ func trafficModule(src trafficSource) scripthost.Module {
 			if !f.Decrypted {
 				return nil, fmt.Errorf("%w: traffic.json: the flow to %s was not decrypted (the app pins its certificate there, or its traffic is not captured); read the screen instead", scripthost.ErrScript, f.Host)
 			}
-			v, ok := sketch.JSON(sketch.Decoded(f, part != "req"))
-			if !ok {
-				return nil, fmt.Errorf("%w: traffic.json: the body is not JSON", scripthost.ErrScript)
-			}
-			if len(a) > 1 && a[1] != nil {
-				schema, err := json.Marshal(a[1])
-				if err != nil {
-					return nil, errArgs
-				}
-				raw, _ := json.Marshal(v)
-				if err := scripthost.Validate(schema, raw, 4<<20); err != nil {
-					return nil, fmt.Errorf("%w: traffic.json: the body does not match the schema", scripthost.ErrScript)
-				}
-			}
-			return v, nil
+			return flowJSON("traffic.json", f, a, 1, part != "req")
 		}),
 		"capture": {Need: "traffic", JS: captureJS},
+		"replay": fn(func(ctx context.Context, a []any) (any, error) {
+			wk, err := src.work(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var f traffic.Flow
+			if q, ok := argAt(a, 0).(map[string]any); ok && q["id"] == nil {
+				var filter flowFilter
+				if err := into(a, 0, &filter); err != nil {
+					return nil, err
+				}
+				for _, x := range src.ring.OfWork(wk, 0, traffic.RingSize) {
+					if !x.Replay && x.Decrypted && x.Error == "" && (x.Method == http.MethodGet || x.Method == http.MethodHead) && appGranted(src.granted, x.Package) && filter.match(x) {
+						f = x
+					}
+				}
+				if f.ID == 0 {
+					return nil, fmt.Errorf("%w: traffic.replay: the app sent no decrypted request like that in this run; trigger it once in the app first", scripthost.ErrScript)
+				}
+			} else if f, err = get(ctx, a); err != nil {
+				return nil, err
+			}
+			if !appGranted(src.granted, f.Package) {
+				return nil, fmt.Errorf("%w: traffic.replay needs apps:%s", scripthost.ErrCapability, f.Package)
+			}
+			if !fetch.HostAllowed(fetch.Policy{Allow: src.hosts}, f.Host) {
+				return nil, fmt.Errorf("%w: traffic.replay to %s needs the host in meta.hosts", scripthost.ErrCapability, f.Host)
+			}
+			ch, err := replayChange(a)
+			if err != nil {
+				return nil, err
+			}
+			if src.replay == nil {
+				return nil, fmt.Errorf("%w: traffic.replay is not available here", scripthost.ErrScript)
+			}
+			out, err := src.replay(ctx, wk, f.ID, ch)
+			if err != nil {
+				return nil, replayErr(err)
+			}
+			if out.Error == traffic.ReplayBlocked {
+				return nil, fmt.Errorf("%w: traffic.replay: the app's route blocks %s; retrying will not help", scripthost.ErrScript, out.Host)
+			}
+			if out.Error != "" {
+				return nil, fmt.Errorf("%w: traffic.replay: the request did not complete (%s)", scripthost.ErrScript, out.Error)
+			}
+			if out.Status < 200 || out.Status > 299 {
+				return nil, fmt.Errorf("%w: traffic.replay: %s answered %d; if the app's session expired, make the app send the request again", scripthost.ErrScript, sketch.Endpoint(out.Method, out.Host, out.URL), out.Status)
+			}
+			if out.Method == http.MethodHead {
+				return nil, nil
+			}
+			return flowJSON("traffic.replay", out, a, 2, true)
+		}),
 	}
+}
+
+func replayChange(a []any) (traffic.ReplayChange, error) {
+	var in struct {
+		Path  string `json:"path"`
+		Query any    `json:"query"`
+	}
+	if len(a) > 1 && a[1] != nil {
+		raw, err := json.Marshal(a[1])
+		if err != nil {
+			return traffic.ReplayChange{}, errArgs
+		}
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(raw, &keys) != nil {
+			return traffic.ReplayChange{}, errArgs
+		}
+		for k := range keys {
+			if k != "path" && k != "query" {
+				return traffic.ReplayChange{}, fmt.Errorf("%w: traffic.replay changes only path and query", scripthost.ErrScript)
+			}
+		}
+		if json.Unmarshal(raw, &in) != nil {
+			return traffic.ReplayChange{}, errArgs
+		}
+	}
+	ch := traffic.ReplayChange{Path: in.Path}
+	switch q := in.Query.(type) {
+	case nil:
+	case string:
+		ch.Query = &q
+	case map[string]any:
+		v := url.Values{}
+		for k, x := range q {
+			switch x := x.(type) {
+			case string:
+				v.Set(k, x)
+			case float64:
+				v.Set(k, strconv.FormatFloat(x, 'f', -1, 64))
+			case bool:
+				v.Set(k, strconv.FormatBool(x))
+			default:
+				return traffic.ReplayChange{}, errArgs
+			}
+		}
+		enc := v.Encode()
+		ch.Query = &enc
+	default:
+		return traffic.ReplayChange{}, errArgs
+	}
+	if _, err := traffic.ReplayURL("https://h.example/", ch); err != nil {
+		return traffic.ReplayChange{}, fmt.Errorf("%w: traffic.replay: path must start with / and have no dot segments, query no #", scripthost.ErrScript)
+	}
+	return ch, nil
+}
+
+func replayErr(err error) error {
+	switch {
+	case errors.Is(err, scripthost.ErrScript):
+		return err
+	case errors.Is(err, traffic.ErrReplayExpired):
+		return fmt.Errorf("%w: traffic.replay: the app sent that request more than 15 minutes ago; make it send it again in the app first", scripthost.ErrScript)
+	case errors.Is(err, traffic.ErrReplayNoFlow), errors.Is(err, traffic.ErrReplayNotSaved), errors.Is(err, traffic.ErrReplayMethod):
+		return fmt.Errorf("%w: traffic.replay: only a decrypted GET or HEAD request the app itself sent in this run can be replayed", scripthost.ErrScript)
+	case errors.Is(err, traffic.ErrReplayLimit):
+		return fmt.Errorf("%w: traffic.replay: this run replayed %d requests, the most it may", scripthost.ErrScript, traffic.ReplayPerWork)
+	case errors.Is(err, traffic.ErrReplayTarget):
+		return fmt.Errorf("%w: traffic.replay changes only the path and the query", scripthost.ErrScript)
+	case errors.Is(err, traffic.ErrReplayPrivate), errors.Is(err, traffic.ErrReplayRefused):
+		return fmt.Errorf("%w: traffic.replay: the app's traffic is not captured now; read the screen instead", scripthost.ErrScript)
+	case errors.Is(err, traffic.ErrReplayLease):
+		return fmt.Errorf("%w: traffic.replay: the run no longer holds the app", scripthost.ErrScript)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	}
+	return fmt.Errorf("%w: traffic.replay: the device could not send the request", scripthost.ErrScript)
+}
+
+func flowJSON(name string, f traffic.Flow, a []any, schemaArg int, resp bool) (any, error) {
+	v, ok := sketch.JSON(sketch.Decoded(f, resp))
+	if !ok {
+		return nil, fmt.Errorf("%w: %s: the body is not JSON", scripthost.ErrScript, name)
+	}
+	if len(a) > schemaArg && a[schemaArg] != nil {
+		schema, err := json.Marshal(a[schemaArg])
+		if err != nil {
+			return nil, errArgs
+		}
+		raw, _ := json.Marshal(v)
+		if err := scripthost.Validate(schema, raw, 4<<20); err != nil {
+			return nil, fmt.Errorf("%w: %s: the body does not match the schema", scripthost.ErrScript, name)
+		}
+	}
+	return v, nil
 }
 
 func argAt(a []any, i int) any {
@@ -281,5 +425,27 @@ func testRing(files scripthost.Files) *traffic.Ring {
 func testWork(context.Context) (string, error) { return "test", nil }
 
 func testTrafficModule(files scripthost.Files) scripthost.Module {
-	return trafficModule(trafficSource{ring: testRing(files), work: testWork, mark: func() uint64 { return 0 }})
+	ring := testRing(files)
+	return trafficModule(trafficSource{ring: ring, work: testWork, mark: func() uint64 { return 0 }, replay: fixtureReplay(ring), granted: []string{"*"}, hosts: []string{"*"}})
+}
+
+// fixtureReplay answers a replay in skill tests with the fixture flow of the same method
+// and the replayed URL.
+func fixtureReplay(ring *traffic.Ring) Replayer {
+	return func(_ context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
+		f, ok := ring.Get(id)
+		if !ok {
+			return traffic.Flow{}, traffic.ErrReplayNoFlow
+		}
+		u, err := traffic.ReplayURL(f.URL, ch)
+		if err != nil {
+			return traffic.Flow{}, err
+		}
+		for _, x := range ring.OfWork(work, 0, traffic.RingSize) {
+			if x.Method == f.Method && x.URL == u {
+				return x, nil
+			}
+		}
+		return traffic.Flow{}, fmt.Errorf("%w: traffic.replay: no fixture in fixtures/traffic.json for %s %s", scripthost.ErrScript, f.Method, u)
+	}
 }

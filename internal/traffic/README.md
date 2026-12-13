@@ -6,7 +6,7 @@ ClientHello reader, decrypt policies (`never`, `task`, `always`; an app without 
 choice and an explicit `never` is kept, so it beats the default) with task windows tied
 to slot leases, pinning evidence from client TLS alerts, and the flow ring the Internet
 page reads. A flow carries the work that held its app (`Flow.Work`, set by the server at ingest, never taken from
-the sidecar); `FlowFilter.Work` lists one work's flows; `Ring.OfWork` returns a work's flows after a sequence number (`Ring.Seq`), oldest first, with bodies. It has no I/O of its own; the sidecar listener and the API use it.
+the sidecar); `FlowFilter.Work` lists one work's flows; `Ring.OfWork` returns a work's flows after a sequence number (`Ring.Seq`), oldest first, with bodies. It has no I/O of its own; the sidecar listener and the API use it. A flow that Popcan sent again for an agent or a skill has `Replay` set.
 
 `Ring.List` returns the newest flows first (at most 500, 200 by default) without bodies, filtered by device, package,
 a host substring, `Exit` (an exit id or `block` matches exactly; `direct` also matches flows that carry no exit) and
@@ -27,3 +27,17 @@ the question and ID that was asked. `HTTPHost` reads the `Host` of a plain HTTP 
 `decode` turns a captured body into what the app saw: `gzip` (multistream), `deflate` (zlib or raw), `br` and `zstd`, at most two layers, output capped at 4 MiB (more is returned cut and marked truncated), zstd windows and memory at 8 MiB; other encodings are `ErrUnsupported`. It has a fuzz target.
 
 `sketch` describes bodies for agents within a budget: `Endpoint` (method, host, path with id-like segments as `{id}`, sorted query keys), `Of` (a contract of JSON, NDJSON or SSE events, forms, HTML titles, image sizes, text or binary; depth 6, 24 keys an object, samples of 40 runes, enums up to 5 values), `Merge` (presence per key across flows), `Grep` and `Select` (JSON paths). Credential keys and values (`SecretKey`, `SecretValue`, `MaskURL`) are always shown as `‹redacted›`. Every output is bounded (`MaxContract`, `Max`) and the package has fuzz targets.
+
+`Replays` (DECISIONS 123) keeps, per flow id, what sending a request again needs: the device, package, work, uid,
+destination address, SNI host, method, URL and the app's own request headers as the sidecar reported them, before the
+ring redacts them. They never leave it except in a `ReplayRequest` to the device's sidecar. `Keep` takes only decrypted
+`GET` and `HEAD` requests over HTTPS to the host the app named, with a work and an app; hop-by-hop, `Host`,
+`Content-Length`, `Expect`, `Range` and conditional headers (`If-None-Match`, `If-Modified-Since` and the rest) are
+dropped, so the server answers in full. At most 512 are kept, each for 15 minutes (`ReplayMaxAge`), oldest first;
+`Forget(device)` drops a device's. `Plan(work, id, change)` refuses another work's flow (`ErrReplayNoFlow`), an older one
+(`ErrReplayExpired`) and the 201st replay of a work (`ErrReplayLimit`, counted for the last 256 works), spaces a work's replays
+200 ms apart (`Wait`) and builds the request with `ReplayURL`: only the path (absolute, no `//`, no dot segments, no
+`?`, `#`, `\`, spaces or controls, at most 2048 bytes) and the query (no `#`, spaces or controls) change; scheme, host and
+port stay the app's. `ReplayRequest.Validate` is what the sidecar accepts (GET or HEAD, `https` to the named host, a
+numeric destination, at most 64 headers without line breaks or dropped names); `EncodeReplay` and `DecodeReplay` carry it
+(at most 64 KiB).

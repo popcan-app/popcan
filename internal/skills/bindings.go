@@ -639,7 +639,7 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	}
 	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr)
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
-	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark}); t != nil {
+	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t
 	}
 	return m

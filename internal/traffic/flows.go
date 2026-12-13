@@ -34,6 +34,7 @@ type Flow struct {
 	ReqSize   int64             `json:"reqSize"`
 	RespSize  int64             `json:"respSize"`
 	Truncated bool              `json:"truncated"`
+	Replay    bool              `json:"replay,omitempty" doc:"Popcan sent this request again for an agent or a skill, with the app's own headers"`
 	Error     string            `json:"error,omitempty"`
 	Start     time.Time         `json:"start"`
 	Duration  time.Duration     `json:"duration"`

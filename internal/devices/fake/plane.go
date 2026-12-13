@@ -1,10 +1,14 @@
 package fake
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 type plane struct {
@@ -42,4 +46,13 @@ func (p *plane) State() netplan.State {
 		st.Policy, st.UIDs = p.cur.Prints()
 	}
 	return st
+}
+
+func (p *plane) Replay(_ context.Context, req traffic.ReplayRequest) (traffic.Flow, error) {
+	body, _ := json.Marshal(map[string]string{"url": req.URL})
+	return traffic.Flow{
+		UID: req.UID, Package: req.Package, Host: req.Host, Dst: req.Dst, Decrypted: true, Replay: true, Reason: "direct:replay",
+		Method: req.Method, URL: req.URL, Status: 200, ReqHead: req.Header, RespHead: map[string]string{"Content-Type": "application/json"},
+		RespBody: body, RespSize: int64(len(body)), Start: time.Now(),
+	}, nil
 }

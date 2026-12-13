@@ -243,7 +243,7 @@ const Declarations = `declare module "popcan" {
     wait(q?: CodeQuery, opts?: { timeoutMs?: number }): CodeSignal
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
-  export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; ms: number }
+  export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; replay: boolean; ms: number }
   export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[] }
   /**
    * The decoded HTTP traffic of the apps this run holds (need "traffic"). Every app's traffic is captured unless the
@@ -253,6 +253,13 @@ const Declarations = `declare module "popcan" {
    * and traffic.json(flow, Coupons). For more pages, take m = traffic.mark(), scroll, then traffic.wait(filter, { since: m })
    * or collect them with traffic.since(m, filter). A path with {id} matches by template. json throws
    * when the flow was not decrypted (the app pins its certificate for that host): read that part from the screen.
+   * For many items (receipts, orders), trigger the list once in the app, then replay the app's own detail request per id
+   * instead of opening each item: traffic.replay({ host: "api.shop.example", path: "/v1/orders" }, { path: "/v1/orders/" + id }).
+   * replay re-sends a decrypted GET or HEAD the app sent in this run (a flow, its id, or the newest flow matching a filter)
+   * with another path and/or query only, through the device and the app's exit, with the app's own headers, which the skill
+   * never sees; it needs apps:<package> of that app and the host in meta.hosts, works up to 15 minutes after the app sent
+   * the request (make the app send it again after that), at most 200 times a run, and returns the decoded JSON like json
+   * (null for HEAD). A status outside 2xx throws; the response is recorded as a flow with replay: true.
    */
   export const traffic: {
     mark(): number
@@ -260,6 +267,7 @@ const Declarations = `declare module "popcan" {
     wait(filter: FlowFilter, opts?: { since?: number; timeoutMs?: number }): Flow
     json<T = unknown>(flow: Flow | number, schema?: Schema, part?: "resp" | "req"): T
     capture<R>(f: () => R, filter: FlowFilter, opts?: { timeoutMs?: number }): { result: R; flow: Flow }
+    replay<T = unknown>(flow: Flow | number | FlowFilter, change: { path?: string; query?: string | Record<string, string | number | boolean> }, schema?: Schema): T
   }
 }
 declare const checkpoint: typeof import("popcan").checkpoint

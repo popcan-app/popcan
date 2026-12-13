@@ -2,6 +2,7 @@ package sidecar_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/sidecar/netdata"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 func freePort(t *testing.T) int {
@@ -150,5 +152,65 @@ func TestNetUnavailable(t *testing.T) {
 	}
 	if st, err := c.NetState(t.Context()); err != nil || st.Generation != 0 {
 		t.Fatal(st, err)
+	}
+}
+
+type replayPlane struct {
+	sidecar.NetPlane
+	got []traffic.ReplayRequest
+	err error
+}
+
+func (p *replayPlane) Replay(_ context.Context, r traffic.ReplayRequest) (traffic.Flow, error) {
+	p.got = append(p.got, r)
+	if p.err != nil {
+		return traffic.Flow{}, p.err
+	}
+	return traffic.Flow{UID: r.UID, Package: r.Package, Host: r.Host, Method: r.Method, URL: r.URL, Status: 200, Decrypted: true, Replay: true, RespBody: []byte(`{"id":1}`)}, nil
+}
+
+func TestNetReplay(t *testing.T) {
+	s := &sidecar.Server{Token: token}
+	plane := &replayPlane{}
+	s.Net = plane
+	hs := start(t, s)
+	c, err := sidecar.NewClient(hs.URL, token, hs.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := traffic.ReplayRequest{UID: 10123, Package: "lt.iki.app", Dst: "203.0.113.7:443", Host: "iki.lt", Method: "GET", URL: "https://iki.lt/a/1", Header: map[string]string{"Cookie": "sid=1"}}
+	f, err := c.NetReplay(t.Context(), req)
+	if err != nil || f.Status != 200 || string(f.RespBody) != `{"id":1}` || !f.Replay || len(plane.got) != 1 || plane.got[0].Header["Cookie"] != "sid=1" {
+		t.Fatalf("%+v %v %+v", f, err, plane.got)
+	}
+	plane.err = netdata.ErrReplayAgain
+	if _, err := c.NetReplay(t.Context(), req); !errors.Is(err, traffic.ErrReplayRefused) {
+		t.Fatalf("refused: %v", err)
+	}
+	post := req
+	post.Method = "POST"
+	if _, err := c.NetReplay(t.Context(), post); !errors.Is(err, traffic.ErrReplayRequest) {
+		t.Fatalf("the client sends no POST: %v", err)
+	}
+	for _, body := range []string{`{"uid":1,"package":"a.b","dst":"1.2.3.4:443","host":"x.example","method":"POST","url":"https://x.example/"}`, `nope`} {
+		r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, hs.URL+"/v1/net/replay", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		res, err := hs.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: %d", body, res.StatusCode)
+		}
+	}
+	r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, hs.URL+"/v1/net/replay", strings.NewReader(`{}`))
+	res, err := hs.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("without the token: %d", res.StatusCode)
 	}
 }
