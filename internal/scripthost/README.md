@@ -9,6 +9,7 @@
 
 ## Modules
 
+- An import that resolves to no file is `ErrNotFound` and `ErrScript` (so callers answer it like a script error, not a missing function) naming the module and the file importing it; a bare name other than `popcan` (`@popcan/skill`, an npm package) adds that the SDK module is `popcan` and the skill's own files are imported with `./` or `../` (`ImportHint`).
 - `import … from "popcan"` (and `"popcan/test"`) is the host module: `fn`, `s`, `log`, `warn`, `step`, `checkpoint`, `assert`, `test`, `expect`, plus one object per host module the caller passes in `Env.Modules` (`http`, `image`, `devices`, `db`, `kv`, `widgets`, `notify`, …). `withApp`, `switchTo` and `atomic` of the `devices` module, when the caller passes them (`DeviceGlobals`), are also exports and globals.
 - Relative imports (`./lib/x`, `../x`) resolve inside the given file set: `x`, `x.ts`, `x.js`, `x/index.ts`, `x.json`. Bare imports other than `popcan` fail with `ErrNotFound`; absolute paths, `..` escapes, dot segments, backslashes and NUL fail with `ErrBadPath`. Import cycles follow CommonJS semantics.
 

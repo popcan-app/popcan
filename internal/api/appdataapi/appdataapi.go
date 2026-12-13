@@ -164,7 +164,7 @@ func Err(err error) error {
 	case errors.Is(err, appdata.ErrBusy):
 		return huma.Error503ServiceUnavailable("busy, try again")
 	case errors.Is(err, appdata.ErrFailed):
-		return huma.Error500InternalServerError("copy failed")
+		return api.Fail(err, "copy failed")
 	}
 	return devicesapi.Err(err)
 }

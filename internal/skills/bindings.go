@@ -94,7 +94,8 @@ func toolErr(err error) error {
 			return err
 		}
 	}
-	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) {
+	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) ||
+		errors.Is(err, agentdata.ErrInvalid) || errors.Is(err, agentdata.ErrDenied) || errors.Is(err, agentdata.ErrTooLarge) || errors.Is(err, agentdata.ErrFailed) {
 		return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
 	}
 	for _, k := range []error{

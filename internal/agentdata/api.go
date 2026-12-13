@@ -31,7 +31,7 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrFailed):
 		return huma.Error422UnprocessableEntity("the statement failed")
 	}
-	return huma.Error500InternalServerError("storage failure")
+	return api.Fail(err, "storage failure")
 }
 
 func ownerOnly(ctx context.Context) error {
@@ -90,7 +90,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"status": status, "title": http.StatusText(status), "detail": msg})
 }
 
-func uploadHandler(st *Store) http.HandlerFunc {
+func uploadHandler(s *api.Server, st *Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := ownerOnly(r.Context()); err != nil {
 			writeErr(w, err)
@@ -112,6 +112,7 @@ func uploadHandler(st *Store) http.HandlerFunc {
 		body := http.MaxBytesReader(w, r.Body, r.ContentLength)
 		info, err := st.Import(r.Context(), name, body, r.ContentLength)
 		if err != nil {
+			s.LogInternal(r.Context(), "agentdata-upload", errHTTP(err))
 			writeErr(w, err)
 			return
 		}
@@ -289,7 +290,7 @@ func Register(s *api.Server, st *Store) {
 	up.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/octet-stream": {}}}
 	up.Responses = map[string]*huma.Response{"200": {Description: "Added", Content: map[string]*huma.MediaType{"application/json": {Schema: s.API.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[FileInfo](), true, "")}}}}
 	s.API.OpenAPI().AddOperation(&up)
-	s.Mux.Handle("PUT "+uploadPath, s.Raw("data.write", uploadHandler(st)))
+	s.Mux.Handle("PUT "+uploadPath, s.Raw("data.write", uploadHandler(s, st)))
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agentdata-reset", Method: http.MethodDelete, Path: "/api/v1/agentdata/{kind}/{id}", Summary: "Delete every data file of an owner", Tags: tags}, "data.write"),
 		func(ctx context.Context, in *ownerPath) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {

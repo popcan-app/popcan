@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -79,6 +80,7 @@ type Server struct {
 	API     huma.API
 	auth    Authenticator
 	observe func(ctx context.Context, e Event)
+	log     *slog.Logger
 
 	prefixMu sync.Mutex
 	prefixes map[string]string
@@ -116,7 +118,7 @@ func New(a Authenticator) *Server {
 		"bearer":  {Type: "http", Scheme: "bearer"},
 	}
 	cfg.CreateHooks = nil
-	s := &Server{Mux: mux, auth: a, prefixes: map[string]string{}}
+	s := &Server{Mux: mux, auth: a, prefixes: map[string]string{}, log: slog.Default()}
 	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", s.schemaName)
 	h := humago.New(mux, cfg)
 	s.API = h
@@ -178,6 +180,12 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 
 func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = f }
 
+func (s *Server) SetLogger(l *slog.Logger) { s.log = l }
+
+func (s *Server) LogInternal(ctx context.Context, op string, err error) {
+	logInternal(ctx, s.log, op, err)
+}
+
 func firstParam(ctx huma.Context, op *huma.Operation) string {
 	start := strings.IndexByte(op.Path, '{')
 	end := strings.IndexByte(op.Path, '}')
@@ -205,7 +213,51 @@ func Scoped(op huma.Operation, scope string) huma.Operation {
 }
 
 func Register[I, O any](s *Server, op huma.Operation, h func(context.Context, *I) (*O, error)) {
-	huma.Register(s.API, op, h)
+	id := op.OperationID
+	huma.Register(s.API, op, func(ctx context.Context, in *I) (*O, error) {
+		out, err := h(ctx, in)
+		if err != nil {
+			logInternal(ctx, s.log, id, err)
+		}
+		return out, err
+	})
+}
+
+type Internal struct {
+	*huma.ErrorModel
+	cause error
+}
+
+func (e *Internal) Unwrap() error { return e.cause }
+
+func internal(cause error) *Internal {
+	return Fail(cause, "internal error")
+}
+
+func Fail(cause error, detail string) *Internal {
+	return &Internal{ErrorModel: &huma.ErrorModel{Title: http.StatusText(http.StatusInternalServerError), Status: http.StatusInternalServerError, Detail: detail}, cause: cause}
+}
+
+func logInternal(ctx context.Context, log *slog.Logger, op string, err error) {
+	if statusOf(err) != http.StatusInternalServerError {
+		return
+	}
+	cause := err
+	if ie, ok := errors.AsType[*Internal](err); ok && ie.cause != nil {
+		cause = ie.cause
+	}
+	msg := cause.Error()
+	if len(msg) > 300 {
+		msg = strings.ToValidUTF8(msg[:300], "")
+	}
+	log.ErrorContext(ctx, "api: internal error", "operation", op, "error", msg)
+}
+
+func statusOf(err error) int {
+	if se, ok := errors.AsType[huma.StatusError](err); ok {
+		return se.GetStatus()
+	}
+	return http.StatusInternalServerError
 }
 
 var (
@@ -238,7 +290,7 @@ func Err(err error) error {
 	case errors.Is(err, auth.ErrNoOwner):
 		return huma.Error412PreconditionFailed(err.Error())
 	}
-	return huma.Error500InternalServerError("internal error")
+	return internal(err)
 }
 
 func SessionCookieFor(r Request, token string, maxAge int) http.Cookie {

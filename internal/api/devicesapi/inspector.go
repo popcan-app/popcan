@@ -128,7 +128,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			}
 			if b.ForwardNotifications != nil {
 				if err := h.fwd.SetDeviceForwarding(ctx, in.ID, *b.ForwardNotifications); err != nil {
-					return nil, huma.Error500InternalServerError("internal error")
+					return nil, api.Fail(err, "internal error")
 				}
 			}
 			if b.KeyboardMode != nil && h.feature(ctx, in.ID, deviceapi.FeatureSuppress) {

@@ -47,7 +47,7 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrUnavailable):
 		return huma.Error409Conflict("the built-in agent is not configured")
 	case errors.Is(err, ErrStorage):
-		return huma.Error500InternalServerError("storage failure")
+		return api.Fail(err, "storage failure")
 	}
 	return skills.ErrToHTTP(err)
 }

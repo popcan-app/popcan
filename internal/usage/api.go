@@ -21,7 +21,7 @@ func Register(s *api.Server, svc *Service, budget func(context.Context) int64) {
 			}
 			r, err := svc.Report(ctx, in.Days, b)
 			if err != nil {
-				return nil, huma.Error500InternalServerError("storage failure")
+				return nil, api.Fail(err, "storage failure")
 			}
 			return &struct{ Body UsageReport }{Body: r}, nil
 		})

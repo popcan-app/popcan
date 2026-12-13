@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -93,10 +94,21 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 			if terr != nil {
 				found = []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityWarning, Message: "The type check did not run: " + problemText(terr)}}
 			}
-			ps = append(ps, found...)
+			ps = append(ps, hintImports(found)...)
 		}
 	}
 	return meta, fns, numbered(ps), err
+}
+
+var missingModule = regexp.MustCompile(`^TS2307: Cannot find module '([^'.][^']*)'`)
+
+func hintImports(ps []scripthost.Problem) []scripthost.Problem {
+	for i, p := range ps {
+		if missingModule.MatchString(p.Message) {
+			ps[i].Message = scripthost.ProblemMessage(p.Message + " Popcan has no npm packages: " + scripthost.ImportHint + "; skills_types shows the SDK's declarations.")
+		}
+	}
+	return ps
 }
 
 func (s *Service) TypeCheck() string {
@@ -118,6 +130,12 @@ func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, f
 	return found
 }
 
+func (s *Service) allModules() map[string]scripthost.Module {
+	mods := s.stubModules()
+	maps.Copy(mods, dataModules(nil, agentdata.Owner{}))
+	return mods
+}
+
 func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSpec {
 	spec := scripthost.LintSpec{
 		Modules:  map[string]map[string]scripthost.LintHost{},
@@ -132,9 +150,7 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 		Actions:   []string{"devices"},
 		MetaNeeds: meta.Needs,
 	}
-	mods := s.stubModules()
-	maps.Copy(mods, dataModules(nil, agentdata.Owner{}))
-	for name, m := range mods {
+	for name, m := range s.allModules() {
 		spec.Modules[name] = map[string]scripthost.LintHost{}
 		for fn, f := range m {
 			spec.Modules[name][fn] = scripthost.LintHost{Need: f.Need, Mutates: f.Mutates}

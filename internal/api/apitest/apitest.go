@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,17 @@ type Env struct {
 
 func New(t *testing.T) *Env {
 	t.Helper()
-	st, err := store.Open(context.Background(), ":memory:")
+	return open(t, ":memory:")
+}
+
+func NewFile(t *testing.T) *Env {
+	t.Helper()
+	return open(t, filepath.Join(t.TempDir(), "popcan.db"))
+}
+
+func open(t *testing.T, path string) *Env {
+	t.Helper()
+	st, err := store.Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
