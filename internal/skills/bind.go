@@ -82,7 +82,7 @@ func (s *Service) skillOfApp(ctx context.Context, pkg string) (string, bool, err
 	return b.Slug, true, nil
 }
 
-// checkBinding enforces one skill per app, named after it (DECISIONS 124).
+// checkBinding enforces one skill per app, named after it (DECISIONS 125).
 func (s *Service) checkBinding(ctx context.Context, slug string, meta Meta, fns []scripthost.FnSpec) error {
 	apps := touched(meta, fns)
 	if meta.App == "" && len(apps) > 0 {

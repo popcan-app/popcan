@@ -12,7 +12,7 @@ import (
 )
 
 // presence keeps device_packages, the apps installed on each device, and has the skills
-// recompute their state (active, paused, held) after every change (DECISIONS 124).
+// recompute their state (active, paused, held) after every change (DECISIONS 125).
 type presence struct {
 	a   *App
 	q   *db.Queries

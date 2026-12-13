@@ -58,6 +58,7 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 		Roots:  upstreamRoots,
 		Record: func(f traffic.Flow) { r.flows <- f },
 		Alert:  func(c Conn, a uint8) { r.pins.Alert(c.Device, c.Package, c.Host, a) },
+		Closed: func(c Conn) { r.pins.Closed(c.Device, c.Package, c.Host) },
 	}
 	for _, o := range opts {
 		o(r.proxy)
