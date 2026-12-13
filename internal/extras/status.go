@@ -146,6 +146,11 @@ func describe(st *Status, x Extra, f facts) {
 			}
 		}
 	}
+	for pkg := range x.Access {
+		if len(f.access[pkg]) > 0 {
+			add("access")
+		}
+	}
 	if x.System && f.sys.Disabled {
 		add("systemDisabled")
 	}

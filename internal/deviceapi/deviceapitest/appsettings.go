@@ -25,10 +25,15 @@ func (s *Server) permissionsOf(pkg string) deviceapi.AppPermissions {
 }
 
 func (s *Server) accessOf(pkg string) deviceapi.AppAccess {
-	if a, ok := s.st.Access[pkg]; ok {
-		return a
+	a, ok := s.st.Access[pkg]
+	if !ok {
+		a = deviceapi.AppAccess{Package: pkg, Battery: "optimized", BackgroundData: true, VerifiedDomains: []string{"notes.example.com"}, OverlayRequested: true}
 	}
-	return deviceapi.AppAccess{Package: pkg, Battery: "optimized", BackgroundData: true, VerifiedDomains: []string{"notes.example.com"}, OverlayRequested: true}
+	if slices.Contains(s.st.Features, deviceapi.FeatureLinkSelection) && a.Links == nil {
+		on := a.OpenLinks && len(a.Domains) > 0 && len(a.VerifiedDomains)+len(a.SelectedDomains) == len(a.Domains)
+		a.Links = &on
+	}
+	return a
 }
 
 func (s *Server) appSettings() {
@@ -46,6 +51,7 @@ func (s *Server) appSettings() {
 		Hibernation    *bool  `json:"hibernation"`
 		FullScreen     *bool  `json:"fullScreen"`
 		AllFiles       *bool  `json:"allFiles"`
+		Links          *bool  `json:"links"`
 	}
 	guard := func(feature string, f func(ref) (any, error)) Handler {
 		return func(c *Call) (any, error) {
@@ -176,6 +182,27 @@ func (s *Server) appSettings() {
 					*x.dst = &v
 				}
 			}
+		}
+		if p.Links != nil {
+			if !slices.Contains(s.st.Features, deviceapi.FeatureLinkSelection) {
+				return nil, bad()
+			}
+			if *p.Links && len(a.Domains) == 0 {
+				return nil, rejected
+			}
+			a.SelectedDomains = []string{}
+			if *p.Links {
+				a.OpenLinks = true
+				for _, d := range a.Domains {
+					if !slices.Contains(a.VerifiedDomains, d) {
+						a.SelectedDomains = append(a.SelectedDomains, d)
+					}
+				}
+			}
+		}
+		if slices.Contains(s.st.Features, deviceapi.FeatureLinkSelection) {
+			on := a.OpenLinks && len(a.Domains) > 0 && len(a.VerifiedDomains)+len(a.SelectedDomains) == len(a.Domains)
+			a.Links = &on
 		}
 		if slices.Contains(s.st.Features, deviceapi.FeaturePermissionPolicy) {
 			s.chooseAccess(p.Package, deviceapi.AccessChoice{ExactAlarm: p.ExactAlarm, Hibernation: p.Hibernation, FullScreen: p.FullScreen, AllFiles: p.AllFiles, Battery: p.Battery})

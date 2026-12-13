@@ -1004,6 +1004,7 @@ export type MessageKey =
   | "devices.extras.accept"
   | "devices.extras.acceptNeeded"
   | "devices.extras.aurora.gives"
+  | "devices.extras.aurora.grants"
   | "devices.extras.aurora.removeWarning"
   | "devices.extras.aurora.warning"
   | "devices.extras.details"
@@ -1017,17 +1018,20 @@ export type MessageKey =
   | "devices.extras.errors.signatures"
   | "devices.extras.errors.signer"
   | "devices.extras.errors.source"
+  | "devices.extras.errors.sourceSigner"
   | "devices.extras.errors.timeout"
   | "devices.extras.errors.unsupported"
   | "devices.extras.hint"
   | "devices.extras.install"
   | "devices.extras.installTitle"
   | "devices.extras.microg.gives"
+  | "devices.extras.microg.grants"
   | "devices.extras.microg.removeWarning"
   | "devices.extras.microg.warning"
   | "devices.extras.new.hint"
   | "devices.extras.new.joinedServer"
   | "devices.extras.new.title"
+  | "devices.extras.problems.access"
   | "devices.extras.problems.missing"
   | "devices.extras.problems.notGranted"
   | "devices.extras.problems.notPrivileged"
@@ -2919,6 +2923,7 @@ export type MessageKey =
   | "skills.runsFor.title"
   | "skills.usedBy.title"
   | "skills.vault.title"
+  | "skillsp.app"
   | "skillsp.artifacts.about"
   | "skillsp.artifacts.delete.description"
   | "skillsp.artifacts.delete.title"
@@ -2931,8 +2936,19 @@ export type MessageKey =
   | "skillsp.conflict.moved"
   | "skillsp.conflict.saved"
   | "skillsp.conflict.title"
+  | "skillsp.delete.assets"
+  | "skillsp.delete.data"
   | "skillsp.delete.description"
+  | "skillsp.delete.drafts"
+  | "skillsp.delete.functions"
+  | "skillsp.delete.goes"
+  | "skillsp.delete.kept"
+  | "skillsp.delete.loading"
+  | "skillsp.delete.sealedCodes"
+  | "skillsp.delete.tasks"
   | "skillsp.delete.title"
+  | "skillsp.delete.walletItems"
+  | "skillsp.delete.widgets"
   | "skillsp.discard.confirm"
   | "skillsp.discard.label"
   | "skillsp.discard.question"
@@ -2950,6 +2966,7 @@ export type MessageKey =
   | "skillsp.history"
   | "skillsp.hosts"
   | "skillsp.inspector"
+  | "skillsp.missingOn"
   | "skillsp.name"
   | "skillsp.need.anyApp"
   | "skillsp.need.app"
@@ -3032,6 +3049,7 @@ export type MessageKey =
   | "skillsp.repair.start"
   | "skillsp.repair.status"
   | "skillsp.repair.title"
+  | "skillsp.resume"
   | "skillsp.revert"
   | "skillsp.review.by"
   | "skillsp.review.changed"
@@ -3066,6 +3084,8 @@ export type MessageKey =
   | "skillsp.side.git"
   | "skillsp.side.info"
   | "skillsp.source"
+  | "skillsp.state.held"
+  | "skillsp.state.paused"
   | "skillsp.status.approved"
   | "skillsp.status.pending"
   | "skillsp.subtitle"
@@ -5219,6 +5239,8 @@ export type MessageKey =
   | "wallet.passes.field.started"
   | "wallet.passes.tag.live"
   | "wallet.passes.used"
+  | "wallet.paused.description"
+  | "wallet.paused.title"
   | "wallet.receipts.downloadPdf"
   | "wallet.receipts.return.daysLeft"
   | "wallet.receipts.return.of"
@@ -5707,7 +5729,15 @@ export interface MessageArgs {
   "skillsp.artifacts.delete.title": { name: string | number }
   "skillsp.commit": { hash: string | number }
   "skillsp.conflict.title": { file: string | number }
+  "skillsp.delete.assets": { count: number }
+  "skillsp.delete.data": { count: number }
+  "skillsp.delete.drafts": { count: number }
+  "skillsp.delete.functions": { count: number }
+  "skillsp.delete.sealedCodes": { count: number }
+  "skillsp.delete.tasks": { count: number }
   "skillsp.delete.title": { slug: string | number }
+  "skillsp.delete.walletItems": { count: number }
+  "skillsp.delete.widgets": { count: number }
   "skillsp.folder.description": { skill: string | number }
   "skillsp.need.app": { app: string | number }
   "skillsp.need.appData": { app: string | number }
@@ -5726,6 +5756,8 @@ export interface MessageArgs {
   "skillsp.review.since": { count: number }
   "skillsp.review.unseen": { count: number }
   "skillsp.source": { file: string | number }
+  "skillsp.state.held": { app: string | number }
+  "skillsp.state.paused": { app: string | number }
   "skillsp.summary": { count: number; pending: number }
   "skillsp.testsResult": { current: "yes" | (string & {}); passed: string | number; total: string | number }
   "skillsp.trace.action": { op: string | number }

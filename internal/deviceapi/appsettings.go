@@ -10,6 +10,7 @@ const (
 	FeatureAppEnabled     = "appEnabled"
 	FeatureAppSizes       = "appSizes"
 	FeatureAppAccess      = "appAccess"
+	FeatureLinkSelection  = "linkSelection"
 	PermissionDefault     = "default"
 	maxDomains            = 64
 )
@@ -60,6 +61,9 @@ type AppAccess struct {
 	FullScreenRequested     bool     `json:"fullScreenRequested,omitempty"`
 	AllFiles                *bool    `json:"allFiles,omitempty"`
 	AllFilesRequested       bool     `json:"allFilesRequested,omitempty"`
+	Links                   *bool    `json:"links,omitempty" doc:"Every web host the app declares opens in it; absent on images without link selection"`
+	Domains                 []string `json:"domains,omitempty" doc:"Web hosts the app declares"`
+	SelectedDomains         []string `json:"selectedDomains,omitempty" doc:"Declared hosts selected for the app (not verified)"`
 }
 
 type AppAccessSet struct {
@@ -72,6 +76,7 @@ type AppAccessSet struct {
 	Hibernation    *bool  `json:"hibernation,omitempty"`
 	FullScreen     *bool  `json:"fullScreen,omitempty"`
 	AllFiles       *bool  `json:"allFiles,omitempty"`
+	Links          *bool  `json:"links,omitempty" doc:"true selects every web host the app declares for it and allows it to open links, false clears the selection"`
 }
 
 func CleanPermissions(p AppPermissions, pkg string) (AppPermissions, error) {
@@ -112,14 +117,23 @@ func CleanAccess(a AppAccess, pkg string) (AppAccess, error) {
 	if a.Package != pkg || !slices.Contains(BatteryModes, a.Battery) {
 		return AppAccess{}, ErrProtocol
 	}
-	domains := []string{}
-	for _, d := range capSlice(a.VerifiedDomains, maxDomains) {
+	a.VerifiedDomains = hosts(a.VerifiedDomains)
+	if a.Links == nil {
+		a.Domains, a.SelectedDomains = nil, nil
+		return a, nil
+	}
+	a.Domains, a.SelectedDomains = hosts(a.Domains), hosts(a.SelectedDomains)
+	return a, nil
+}
+
+func hosts(in []string) []string {
+	out := []string{}
+	for _, d := range capSlice(in, maxDomains) {
 		if validHost(d) {
-			domains = append(domains, d)
+			out = append(out, d)
 		}
 	}
-	a.VerifiedDomains = domains
-	return a, nil
+	return out
 }
 
 func validHost(s string) bool {
@@ -211,6 +225,12 @@ func (c *Client) SetAppAccess(ctx context.Context, pkg string, s AppAccessSet) (
 		if v != nil {
 			p[k] = *v
 		}
+	}
+	if s.Links != nil {
+		if !c.Hello().Has(FeatureLinkSelection) {
+			return AppAccess{}, &Error{Code: "unknown_method", Message: "the device image can't select links"}
+		}
+		p["links"] = *s.Links
 	}
 	if len(p) == 1 {
 		return AppAccess{}, ErrInvalid

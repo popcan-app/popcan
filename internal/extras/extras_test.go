@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type rawVersion struct {
@@ -49,6 +50,7 @@ type repo struct {
 	files map[string][]byte
 	apks  map[string]deviceapi.Package
 	gets  []string
+	down  bool
 }
 
 func apkBytes(pkg string, code int64) []byte {
@@ -132,6 +134,10 @@ func (r *repo) serve(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.gets = append(r.gets, req.URL.Path)
+	if r.down {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+		return
+	}
 	index, _ := json.Marshal(r.doc)
 	switch req.URL.Path {
 	case "/entry.json":
@@ -176,7 +182,13 @@ type env struct {
 
 func deviceState(apks ...map[string]deviceapi.Package) deviceapitest.State {
 	st := deviceapitest.Default()
-	st.Features = append(st.Features, deviceapi.FeatureSystemPackages, deviceapi.FeatureSignatures, deviceapi.FeatureAppAccess, deviceapi.FeaturePackageSigners)
+	st.Features = append(st.Features, deviceapi.FeatureSystemPackages, deviceapi.FeatureSignatures, deviceapi.FeatureAppAccess, deviceapi.FeaturePackageSigners,
+		deviceapi.FeaturePermissionPolicy, deviceapi.FeatureLinkSelection)
+	off := false
+	st.Access = map[string]deviceapi.AppAccess{"com.aurora.store": {
+		Package: "com.aurora.store", Battery: "optimized", BackgroundData: true, OpenLinks: true, InstallUnknownRequested: true,
+		AllFiles: &off, AllFilesRequested: true, VerifiedDomains: []string{}, Domains: []string{"market.android.com", "play.google.com"},
+	}}
 	st.System.Signatures.Available = true
 	st.System.APKs = map[string]deviceapi.Package{}
 	for _, m := range apks {
@@ -781,5 +793,99 @@ func TestDescribeProblems(t *testing.T) {
 	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{strings.Repeat("cd", 32)}}}})
 	if st.State != StateBroken || !slices.Equal(st.Problems, []string{"signer"}) {
 		t.Fatalf("%+v", st)
+	}
+}
+
+func TestAuroraAccess(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.device(true)
+	e.request(id, Aurora, WantInstall, 1)
+	granted := func() deviceapi.AppAccess {
+		t.Helper()
+		a := e.state(id).Access["com.aurora.store"]
+		if !a.InstallUnknown || a.AllFiles == nil || !*a.AllFiles || a.Links == nil || !*a.Links || !slices.Equal(a.SelectedDomains, []string{"market.android.com", "play.google.com"}) {
+			t.Fatalf("access %+v", a)
+		}
+		return a
+	}
+	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
+		t.Fatalf("%+v", st)
+	}
+	granted()
+
+	off := false
+	e.p.Device(id).Update(func(st *deviceapitest.State) {
+		a := st.Access["com.aurora.store"]
+		a.AllFiles, a.SelectedDomains, a.Links = &off, []string{}, &off
+		st.Access["com.aurora.store"] = a
+	})
+	if st := e.status(id, Aurora); st.State != StateBroken || !slices.Equal(st.Problems, []string{"access"}) {
+		t.Fatalf("lost access: %+v", st)
+	}
+	e.aurora.mu.Lock()
+	e.aurora.down = true
+	e.aurora.mu.Unlock()
+	e.s.forget(Aurora)
+	e.request(id, Aurora, WantInstall, 1)
+	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 || st.Error != "" {
+		t.Fatalf("repaired without the index: %+v", st)
+	}
+	granted()
+
+	for _, name := range []string{"allFiles", "openLinks"} {
+		if err := e.s.o.Queries.AppAccessChoiceSet(t.Context(), db.AppAccessChoiceSetParams{DeviceID: id, Package: "com.aurora.store", Name: name, Value: "false", At: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.p.Device(id).Update(func(st *deviceapitest.State) {
+		a := st.Access["com.aurora.store"]
+		a.AllFiles, a.SelectedDomains, a.OpenLinks, a.Links = &off, []string{}, false, &off
+		st.Access["com.aurora.store"] = a
+	})
+	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
+		t.Fatalf("the owner's choices: %+v", st)
+	}
+	e.request(id, Aurora, WantInstall, 1)
+	if a := e.state(id).Access["com.aurora.store"]; *a.AllFiles || a.OpenLinks || len(a.SelectedDomains) != 0 {
+		t.Fatalf("the owner's choices were overridden: %+v", a)
+	}
+}
+
+func TestMissingAccess(t *testing.T) {
+	t.Parallel()
+	on, off := true, false
+	aurora := Access{InstallUnknown: true, AllFiles: true, Links: true}
+	base := deviceapi.AppAccess{Battery: "optimized", InstallUnknownRequested: true, AllFiles: &off, AllFilesRequested: true, Links: &off, Domains: []string{"play.google.com"}}
+	all := []deviceapi.AppAccessSet{{InstallUnknown: &on}, {AllFiles: &on}, {Links: &on}}
+	old := base
+	old.AllFiles, old.Links, old.Domains = nil, nil, nil
+	done := base
+	done.InstallUnknown, done.AllFiles, done.Links = true, &on, &on
+	unrequested := base
+	unrequested.InstallUnknownRequested, unrequested.AllFilesRequested, unrequested.Domains = false, false, nil
+	for _, c := range []struct {
+		name   string
+		want   Access
+		a      deviceapi.AppAccess
+		chosen map[string]string
+		out    []deviceapi.AppAccessSet
+	}{
+		{"everything", aurora, base, nil, all},
+		{"granted", aurora, done, nil, nil},
+		{"image without the features", aurora, old, nil, []deviceapi.AppAccessSet{{InstallUnknown: &on}}},
+		{"not requested", aurora, unrequested, nil, nil},
+		{"owner's choices", aurora, base, map[string]string{"installUnknown": "false", "allFiles": "true", "links": "true"}, nil},
+		{"links off by the owner", aurora, base, map[string]string{"openLinks": "false"}, all[:2]},
+		{"battery", Access{Battery: "unrestricted"}, base, nil, []deviceapi.AppAccessSet{{Battery: "unrestricted"}}},
+		{"battery chosen", Access{Battery: "unrestricted"}, base, map[string]string{"battery": "optimized"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, _ := json.Marshal(missing(c.want, c.a, c.chosen))
+			want, _ := json.Marshal(c.out)
+			if string(got) != string(want) {
+				t.Fatalf("%s, want %s", got, want)
+			}
+		})
 	}
 }

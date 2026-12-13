@@ -111,6 +111,8 @@ const (
 	accessBattery     = "battery"
 )
 
+var serverChoices = []string{"installUnknown", "openLinks", "links"}
+
 func accessFields(c *deviceapi.AccessChoice) map[string]**bool {
 	return map[string]**bool{accessExactAlarm: &c.ExactAlarm, accessHibernation: &c.Hibernation, accessFullScreen: &c.FullScreen, accessAllFiles: &c.AllFiles}
 }
@@ -232,6 +234,11 @@ func (a *Applier) ChooseAccess(ctx context.Context, device, pkg string, set devi
 	for name, v := range accessFields(&c) {
 		if *v != nil {
 			chosen[name] = strconv.FormatBool(**v)
+		}
+	}
+	for i, v := range []*bool{set.InstallUnknown, set.OpenLinks, set.Links} {
+		if v != nil {
+			chosen[serverChoices[i]] = strconv.FormatBool(*v)
 		}
 	}
 	if set.Battery != "" {
