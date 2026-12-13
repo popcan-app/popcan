@@ -802,7 +802,8 @@ func (a *Applier) Ingest(id string, ev traffic.Event) {
 	case ev.DNS != nil:
 		n.RecordDNS(id, *ev.DNS)
 	case ev.Alert != nil:
-		if n.Pins.Alert(id, ev.Alert.Package, ev.Alert.Host, ev.Alert.Code) {
+		al := ev.Alert
+		if al.Closed && n.Pins.Closed(id, al.Package, al.Host) || !al.Closed && n.Pins.Alert(id, al.Package, al.Host, al.Code) {
 			a.Kick(id)
 		}
 	case ev.Health != nil:

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -92,6 +93,7 @@ type world struct {
 	answers map[string]netip.Addr
 	onDial  func()
 	clock   time.Time
+	tlsUp   *traffic.CA
 }
 
 func newWorld(t *testing.T, cfg netplan.Sidecar) *world {
@@ -220,7 +222,7 @@ func (w *world) dnsEvents() []traffic.DNSQuery {
 func (w *world) dial(_ context.Context, network, addr string) (net.Conn, error) {
 	w.mu.Lock()
 	w.dials = append(w.dials, network+" "+addr)
-	reply, hook := w.reply, w.onDial
+	reply, hook, up := w.reply, w.onDial, w.tlsUp
 	w.onDial = nil
 	w.mu.Unlock()
 	if hook != nil {
@@ -234,6 +236,8 @@ func (w *world) dial(_ context.Context, network, addr string) (net.Conn, error) 
 		go w.serveDNS(b, false)
 	case network == "tcp" && addr == resolver:
 		go w.serveDNS(b, true)
+	case network == "tcp" && up != nil:
+		go serveTLS(b, up)
 	case network == "tcp":
 		go serveEcho(b)
 	default:
@@ -242,6 +246,14 @@ func (w *world) dial(_ context.Context, network, addr string) (net.Conn, error) 
 		return nil, errors.New("unreachable")
 	}
 	return a, nil
+}
+
+func serveTLS(c net.Conn, ca *traffic.CA) {
+	defer c.Close()
+	ts := tls.Server(c, &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return ca.Leaf(h.ServerName)
+	}})
+	_, _ = io.Copy(io.Discard, ts)
 }
 
 func serveEcho(c net.Conn) {

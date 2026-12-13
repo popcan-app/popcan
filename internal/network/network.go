@@ -69,6 +69,11 @@ func (s *Service) Watch(f func(device string)) {
 	s.watchers = append(s.watchers, f)
 }
 
+func (s *Service) ForgetPin(device, pkg, host string) {
+	s.Pins.Forget(device, pkg, host)
+	s.changed(device)
+}
+
 func (s *Service) changed(device string) {
 	s.np.invalidate()
 	s.mu.Lock()

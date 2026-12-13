@@ -179,6 +179,7 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 	if prev == nil || prev.cfg.Device != s.Device {
 		p.names.clear()
 	}
+	p.dropPins(prev, st)
 	if p.running == nil || p.running.ports != s.Listeners {
 		if old = p.running; old != nil {
 			old.shutdown()
@@ -193,6 +194,21 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 	}
 	p.emitHealth("config", true, missingErr(st.missing), s.Generation)
 	return netplan.Applied{Generation: s.Generation}, nil
+}
+
+const pinConfirm = time.Minute
+
+func (p *Plane) dropPins(prev, st *state) {
+	for _, pin := range p.pinning.List(st.cfg.Device) {
+		k := [2]string{pin.Package, pin.Host}
+		if st.pins[k] {
+			continue
+		}
+		dropped := prev != nil && prev.cfg.Device == st.cfg.Device && prev.pins[k]
+		if dropped || p.now().Sub(pin.Since) >= pinConfirm {
+			p.pinning.Forget(st.cfg.Device, pin.Package, pin.Host)
+		}
+	}
 }
 
 func missingErr(m []string) string {
