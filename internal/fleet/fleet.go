@@ -182,8 +182,12 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 }
 
 func (m *Manager) view(r db.Device, d *devices.Device) Device {
+	state := devices.Stopped
+	if r.State == desiredRunning {
+		state = devices.Missing
+	}
 	out := Device{
-		ID: r.ID, Name: r.Name, Kind: devices.Phone, State: devices.Missing, Desired: r.State,
+		ID: r.ID, Name: r.Name, Kind: devices.Phone, State: state, Desired: r.State,
 		Resources: devices.Resources{CPUMillis: int(r.CpuMillis), MemoryMiB: int(r.MemoryMib)},
 		Identity:  map[string]string{}, Created: time.Unix(r.CreatedAt, 0).UTC(), Features: []string{},
 	}
@@ -318,7 +322,11 @@ func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
 	if _, err := m.row(ctx); err != nil {
 		return nil, err
 	}
-	return m.p.ListSnapshots(ctx, PhoneID)
+	list, err := m.p.ListSnapshots(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		return []devices.Snapshot{}, nil
+	}
+	return list, err
 }
 
 func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error) {

@@ -3,7 +3,6 @@ package devicesapi
 import (
 	"bytes"
 	"context"
-	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
@@ -196,11 +194,8 @@ func (h *Handler) registerInspector(s *api.Server) {
 				}
 			}
 			n, err := h.m.DataUsage(ctx)
-			switch {
-			case err == nil:
+			if err == nil {
 				return &struct{ Body Storage }{Body: Storage{Source: "provider", DataBytes: n}}, nil
-			case errors.Is(err, devices.ErrNotFound):
-				return nil, Err(err)
 			}
 			return &struct{ Body Storage }{Body: Storage{Source: "none"}}, nil
 		})

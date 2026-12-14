@@ -603,7 +603,7 @@ function Inspector({
       />
       <KeyValueRow label={t("devices.details.created")} value={dateTime(Date.parse(device.created) / 1000)} />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="flat" onClick={updateImage} disabled={updating || device.state === "missing"}>
+        <Button size="sm" variant="flat" onClick={updateImage} disabled={updating}>
           {t("devices.image.update")}
         </Button>
         {note ? (
@@ -944,7 +944,7 @@ export default function DevicesPage({ match }: RouteProps) {
 
   const actions = (
     <>
-      <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy || device.state === "missing"}>
+      <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy}>
         <Power aria-hidden />
       </IconButton>
       <IconButton label={t("devices.actions.snapshot")} onClick={snapshot} disabled={busy || running}>
@@ -993,7 +993,7 @@ export default function DevicesPage({ match }: RouteProps) {
         state="failed"
         description={t(device.state === "failed" ? "devices.stage.failed" : "devices.stage.missing")}
         error={error}
-        onRetry={device.state === "failed" ? () => act(deviceRestart()) : undefined}
+        onRetry={() => act(device.state === "failed" ? deviceRestart() : deviceStart())}
         retrying={busy}
       />
     )

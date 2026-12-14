@@ -59,7 +59,7 @@ func TestLifecycle(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if d.ID != PhoneID || d.State != devices.Missing || d.Desired != desiredStopped {
+	if d.ID != PhoneID || d.State != devices.Stopped || d.Desired != desiredStopped {
 		t.Fatalf("initial: %+v", d)
 	}
 	if err := e.m.Start(ctx); err != nil {
@@ -105,14 +105,25 @@ func TestMissingWhenProviderLost(t *testing.T) {
 	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Stop(ctx); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.p.Delete(ctx, PhoneID); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.m.Get(ctx)
 	if err != nil || got.State != devices.Missing {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if err := e.m.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err = e.m.Get(ctx)
+	if err != nil || got.State != devices.Stopped {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if err := e.m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err = e.m.Get(ctx)
+	if err != nil || got.State != devices.Running {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
@@ -121,6 +132,9 @@ func TestSnapshots(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	_ = e.create(t)
+	if list, err := e.m.Snapshots(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("before container: %v %v", list, err)
+	}
 	s, err := e.m.CreateSnapshot(ctx, "clean")
 	if err != nil {
 		t.Fatal(err)

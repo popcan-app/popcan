@@ -40,7 +40,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		p = fp
 	default:
 		self := ""
-		if _, err := os.Stat("/.dockerenv"); err == nil {
+		if inContainer(os.Stat) {
 			self, _ = os.Hostname()
 		}
 		p = docker.New(func(ctx context.Context) docker.Config {

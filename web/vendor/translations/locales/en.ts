@@ -1130,7 +1130,7 @@ const messages: Messages = {
   "devices.stage.createDisplay": "Use a Popcan display",
   "devices.stage.failed": "The device failed to start.",
   "devices.stage.label": "{name} screen",
-  "devices.stage.missing": "Its container is gone. Delete the device or create it again.",
+  "devices.stage.missing": "Its container is gone. Start the phone to create it again.",
   "devices.stage.sleepingDescription": "The screen and encoder are off.",
   "devices.stage.stopped": "The device is stopped.",
   "devices.stage.takeOver": "Take over",

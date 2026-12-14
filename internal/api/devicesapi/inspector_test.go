@@ -166,8 +166,12 @@ func TestCamera(t *testing.T) {
 
 func TestStorage(t *testing.T) {
 	e := newEnv(t)
-	e.running()
 	var st Storage
+	e.json(http.MethodGet, "/api/v1/device/storage", "", http.StatusOK, &st)
+	if st.Source != "none" || st.DataBytes != 0 {
+		t.Fatalf("before start %+v", st)
+	}
+	e.running()
 	e.json(http.MethodGet, "/api/v1/device/storage", "", http.StatusOK, &st)
 	if st.Source != "provider" || st.DataBytes != 1<<30 || st.DataTotal != 0 {
 		t.Fatalf("provider %+v", st)

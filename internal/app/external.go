@@ -25,7 +25,7 @@ func (a *App) externalAgents() *host.Host {
 	var rt agentcli.Runtime
 	if a.Settings.Get(context.Background(), "devices.provider") != "fake" {
 		self := ""
-		if _, err := os.Stat("/.dockerenv"); err == nil {
+		if inContainer(os.Stat) {
 			self, _ = os.Hostname()
 		}
 		rt = docker.NewAgents(func(ctx context.Context) docker.Config {

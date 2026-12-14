@@ -143,7 +143,7 @@ func (a *App) egressAddrSource(ctx context.Context) (bind, advertise egress.Addr
 		return fake.New(time.Now), fixedAddr(fakeEgressAddr)
 	}
 	self := ""
-	if _, err := os.Stat("/.dockerenv"); err == nil {
+	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
 	src := docker.New(func(ctx context.Context) docker.Config {
