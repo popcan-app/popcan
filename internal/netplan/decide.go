@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/routing"
 )
 
@@ -77,9 +78,11 @@ func (ix *Index) Packages(uid int) ([]string, bool) {
 	if p, ok := ix.uids[uid]; ok {
 		return p, true
 	}
-	if uid >= 20000 && uid <= 29999 {
-		p, ok := ix.uids[uid-sandboxOffset]
-		return p, ok
+	if uid >= 0 {
+		if app := uid % 100000; app >= 20000 && app <= 29999 {
+			p, ok := ix.uids[uid-sandboxOffset]
+			return p, ok
+		}
 	}
 	return nil, false
 }
@@ -97,7 +100,18 @@ func (ix *Index) Decide(c Conn) Decision {
 		d.Exit, d.Wanted, d.Source, d.Reason = routing.ExitBlock, routing.ExitBlock, SourceUID, ReasonUID
 		return d
 	}
-	apps := pkgs
+	user := 0
+	if c.UID > 0 {
+		user = c.UID / 100000
+	}
+	apps := make([]string, len(pkgs))
+	for i, p := range pkgs {
+		if base, u, ok := deviceapi.ParseAppTarget(p); ok && u == 0 && user > 0 {
+			apps[i] = deviceapi.FormatAppTarget(base, user)
+		} else {
+			apps[i] = p
+		}
+	}
 	if len(apps) == 0 {
 		apps = []string{""}
 	}
@@ -107,16 +121,19 @@ func (ix *Index) Decide(c Conn) Decision {
 	}
 	best := -1
 	for _, p := range apps {
-		q := routing.Request{Device: ix.s.Device, App: p, Host: c.Host, Addr: c.Addr, Time: t}
+		q := routing.Request{App: p, Host: c.Host, Addr: c.Addr, Time: t}
 		if i := routing.Match(ix.s.Rules, q); i >= 0 && (best < 0 || i < best) {
 			best = i
 		}
 	}
-	if best >= 0 {
+	switch {
+	case best >= 0:
 		r := ix.s.Rules.Rules[best]
 		d.Wanted, d.Rule, d.Index, d.Source = r.Exit, r.ID, best, SourceRule
-	} else {
-		d.Wanted, d.Source = ix.appDefault(pkgs)
+	case len(pkgs) == 0:
+		d.Wanted, d.Source = ix.appDefault(nil)
+	default:
+		d.Wanted, d.Source = ix.appDefault(apps)
 	}
 	d.Exit = d.Wanted
 	if d.Exit != routing.ExitDirect && d.Exit != routing.ExitBlock && !ix.ok[d.Exit] {
@@ -158,6 +175,17 @@ func restrictiveness(e string) int {
 	return 1
 }
 
+func (ix *Index) lookupAppExit(p string) (string, bool) {
+	if e, ok := ix.apps[p]; ok {
+		return e, true
+	}
+	if base, u, ok := deviceapi.ParseAppTarget(p); ok && u > 0 {
+		e, ok := ix.apps[base]
+		return e, ok
+	}
+	return "", false
+}
+
 func (ix *Index) appDefault(pkgs []string) (string, string) {
 	best, source := "", SourceDefault
 	consider := func(e, src string) {
@@ -167,7 +195,7 @@ func (ix *Index) appDefault(pkgs []string) (string, string) {
 		}
 	}
 	for _, p := range pkgs {
-		if e, ok := ix.apps[p]; ok {
+		if e, ok := ix.lookupAppExit(p); ok {
 			consider(e, SourceApp)
 		} else {
 			consider(ix.rulesDefault(), SourceDefault)
@@ -184,7 +212,7 @@ func (ix *Index) MayLeaveDirect(pkgs []string) bool {
 		return true
 	}
 	for _, p := range pkgs {
-		e, ok := ix.apps[p]
+		e, ok := ix.lookupAppExit(p)
 		if !ok {
 			e = ix.rulesDefault()
 		}
@@ -200,17 +228,26 @@ func (ix *Index) MayLeaveDirect(pkgs []string) bool {
 	return false
 }
 
+func appMatches(rulePkg string, pkgs []string) bool {
+	if slices.Contains(pkgs, rulePkg) {
+		return true
+	}
+	cp, cu, cok := deviceapi.ParseAppTarget(rulePkg)
+	if !cok || cu != 0 {
+		return false
+	}
+	for _, p := range pkgs {
+		if pp, _, pok := deviceapi.ParseAppTarget(p); pok && pp == cp {
+			return true
+		}
+	}
+	return false
+}
+
 func (ix *Index) couldMatch(r routing.Rule, pkgs []string) bool {
 	for _, c := range r.Conditions {
-		switch c.Kind {
-		case "device":
-			if c.Value != ix.s.Device {
-				return false
-			}
-		case "app":
-			if !slices.Contains(pkgs, c.Value) {
-				return false
-			}
+		if c.Kind == "app" && !appMatches(c.Value, pkgs) {
+			return false
 		}
 	}
 	return true

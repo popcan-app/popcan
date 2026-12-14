@@ -1,7 +1,7 @@
 # mitm
 
-The transparent proxy each device sidecar runs. It reads the original destination (`SO_ORIGINAL_DST` on Linux), peeks
-the ClientHello, asks for a decision, and either splices bytes or terminates TLS with a leaf from the device CA, proxies
+The transparent proxy the phone sidecar runs. It reads the original destination (`SO_ORIGINAL_DST` on Linux), peeks
+the ClientHello, asks for a decision, and either splices bytes or terminates TLS with a leaf from the phone CA, proxies
 HTTP/1.1 to the real server (websocket upgrades fall back to splicing) and records each exchange. Client TLS alerts
 are reported as pinning evidence, and so is a client that completes the handshake with our leaf and then closes
 (close_notify, FIN or reset) within 2 seconds without sending a byte (`Closed`, DECISIONS 124): certificate pinners

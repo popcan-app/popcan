@@ -47,27 +47,59 @@ type rawVersion struct {
 }
 
 type repo struct {
-	mu    sync.Mutex
-	doc   map[string]any
-	files map[string][]byte
-	apks  map[string]deviceapi.Package
-	gets  []string
-	down  bool
+	mu      sync.Mutex
+	doc     map[string]any
+	files   map[string][]byte
+	apks    map[string]deviceapi.Package
+	gets    []string
+	down    bool
+	ghBase  string
+	ghTag   string
+	gmsCode int64
 }
 
 const (
-	microgIndexSigner   = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
-	microgAndroidSigner = "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165"
+	microgSpoofedSigner = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
+	microgAndroidSigner = "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334"
 )
 
 func onDevice(signers []string) []string {
-	out := slices.Clone(signers)
-	for i, s := range out {
-		if s == microgIndexSigner {
-			out[i] = microgAndroidSigner
-		}
+	return slices.Clone(signers)
+}
+
+func loadGitHubServicesRepo(t *testing.T, baseURL string) *repo {
+	t.Helper()
+	r := &repo{
+		files:   map[string][]byte{},
+		apks:    map[string]deviceapi.Package{},
+		ghBase:  baseURL,
+		ghTag:   "0.3.18.252432",
+		gmsCode: 252432036,
 	}
-	return out
+	r.rebuildGitHub()
+	return r
+}
+
+func (r *repo) rebuildGitHub() {
+	gms := apkBytes("com.google.android.gms", r.gmsCode)
+	vending := apkBytes("com.android.vending", 84022636)
+	r.apks[digest(gms)] = deviceapi.Package{Package: "com.google.android.gms", VersionCode: r.gmsCode, VersionName: r.ghTag, Signers: []string{microgAndroidSigner}}
+	r.apks[digest(vending)] = deviceapi.Package{Package: "com.android.vending", VersionCode: 84022636, VersionName: "0.3.18.40226", Signers: []string{microgAndroidSigner}}
+	metaBytes, _ := json.Marshal(map[string]any{
+		"version": r.ghTag,
+		"arch":    "x86_64",
+		"packages": []map[string]any{
+			{"package": "com.google.android.gms", "file": "gms-" + r.ghTag + "-x86_64.apk", "versionCode": r.gmsCode, "versionName": r.ghTag, "size": len(gms), "sha256": digest(gms)},
+			{"package": "com.android.vending", "file": "vending-" + r.ghTag + "-x86_64.apk", "versionCode": 84022636, "versionName": "0.3.18.40226", "size": len(vending), "sha256": digest(vending)},
+		},
+	})
+	sums := digest(gms) + "  gms-" + r.ghTag + "-x86_64.apk\n" +
+		digest(vending) + "  vending-" + r.ghTag + "-x86_64.apk\n" +
+		digest(metaBytes) + "  metadata-x86_64.json\n"
+	r.files["/SHA256SUMS-x86_64.txt"] = []byte(sums)
+	r.files["/metadata-x86_64.json"] = metaBytes
+	r.files["/gms-"+r.ghTag+"-x86_64.apk"] = gms
+	r.files["/vending-"+r.ghTag+"-x86_64.apk"] = vending
 }
 
 func apkBytes(pkg string, code int64) []byte {
@@ -157,6 +189,20 @@ func (r *repo) serve(w http.ResponseWriter, req *http.Request) {
 	}
 	index, _ := json.Marshal(r.doc)
 	switch req.URL.Path {
+	case "/repos/popcan-app/services/releases":
+		if r.ghTag == "" {
+			http.NotFound(w, req)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{
+			"tag_name": r.ghTag,
+			"assets": []map[string]any{
+				{"name": "SHA256SUMS-x86_64.txt", "size": len(r.files["/SHA256SUMS-x86_64.txt"]), "browser_download_url": r.ghBase + "/dl/SHA256SUMS-x86_64.txt"},
+				{"name": "metadata-x86_64.json", "size": len(r.files["/metadata-x86_64.json"]), "browser_download_url": r.ghBase + "/dl/metadata-x86_64.json"},
+				{"name": "gms-" + r.ghTag + "-x86_64.apk", "size": len(r.files["/gms-"+r.ghTag+"-x86_64.apk"]), "browser_download_url": r.ghBase + "/dl/gms-" + r.ghTag + "-x86_64.apk"},
+				{"name": "vending-" + r.ghTag + "-x86_64.apk", "size": len(r.files["/vending-"+r.ghTag+"-x86_64.apk"]), "browser_download_url": r.ghBase + "/dl/vending-" + r.ghTag + "-x86_64.apk"},
+			},
+		}})
 	case "/entry.json":
 		_ = json.NewEncoder(w).Encode(map[string]any{"index": map[string]any{"name": "/index-v2.json", "sha256": digest(index), "size": len(index)}})
 	case "/index-v2.json":
@@ -220,25 +266,28 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, microg: loadRepo(t, "microg-index-v2.json"), aurora: loadRepo(t, "fdroid-index-v2.json"), audit: &recorder{}}
+	e := &env{t: t, aurora: loadRepo(t, "fdroid-index-v2.json"), audit: &recorder{}}
 	mux := http.NewServeMux()
-	mux.Handle("/microg/", http.StripPrefix("/microg", http.HandlerFunc(e.microg.serve)))
-	mux.Handle("/fdroid/", http.StripPrefix("/fdroid", http.HandlerFunc(e.aurora.serve)))
 	srv := httptest.NewTLSServer(mux)
+	e.microg = loadGitHubServicesRepo(t, srv.URL+"/microg")
+	mux.Handle("/repos/", http.HandlerFunc(e.microg.serve))
+	mux.Handle("/microg/dl/", http.StripPrefix("/microg/dl", http.HandlerFunc(e.microg.serve)))
+	mux.Handle("/fdroid/", http.StripPrefix("/fdroid", http.HandlerFunc(e.aurora.serve)))
 	e.p = fake.New(func() time.Time { return time.Unix(1_700_000_000, 0) })
 	e.p.SetInitial(func() deviceapitest.State { return deviceState(e.microg.apks, e.aurora.apks) })
 	e.m = fleet.New(fleet.Options{Provider: e.p, Queries: st.Q, Now: func() time.Time { return time.Now().Add(time.Duration(e.skew.Load())) }})
-	repos := appupdates.New(st.Q, srv.Client(), time.Now, func(context.Context) (map[string][]deviceapi.Package, error) { return nil, nil })
-	e.s = New(Options{Fleet: e.m, Repos: repos, Queries: st.Q, Audit: e.audit, ReadyWait: 10 * time.Second, ReadyPoll: 10 * time.Millisecond, BeforeUpdate: func(_ context.Context, device, what string) error {
+	repos := appupdates.New(st.Q, srv.Client(), time.Now, func(context.Context) ([]deviceapi.Package, error) { return nil, nil })
+	repos.Arch = "x86_64"
+	e.s = New(Options{Fleet: e.m, Repos: repos, Queries: st.Q, Audit: e.audit, ReadyWait: 10 * time.Second, ReadyPoll: 10 * time.Millisecond, BeforeUpdate: func(_ context.Context, what string) error {
 		e.mu.Lock()
-		e.backups = append(e.backups, device+" "+what)
+		e.backups = append(e.backups, what)
 		e.mu.Unlock()
 		return nil
 	}})
 	for i := range e.s.cat {
 		switch e.s.cat[i].Name {
 		case MicroG:
-			e.s.cat[i].Repo = srv.URL + "/microg"
+			e.s.cat[i].Repo = srv.URL + "/github/popcan-app/services"
 		case Aurora:
 			e.s.cat[i].Repo = srv.URL + "/fdroid"
 		}
@@ -253,36 +302,34 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-func (e *env) device(start bool) string {
+func (e *env) device(start bool) {
 	e.t.Helper()
-	d, err := e.m.Create(e.t.Context(), fleet.CreateInput{Name: "Pixel", Kind: devices.Phone})
-	if err != nil {
+	if _, err := e.m.Get(e.t.Context()); err != nil {
 		e.t.Fatal(err)
 	}
 	if start {
-		if err := e.m.Start(e.t.Context(), d.ID); err != nil {
+		if err := e.m.Start(e.t.Context()); err != nil {
 			e.t.Fatal(err)
 		}
-		if err := e.s.waitReady(e.t.Context(), d.ID); err != nil {
+		if err := e.s.waitReady(e.t.Context()); err != nil {
 			e.t.Fatal(err)
 		}
 	}
-	return d.ID
 }
 
-func (e *env) state(id string) deviceapitest.State {
+func (e *env) state() deviceapitest.State {
 	e.t.Helper()
-	srv := e.p.Device(id)
+	srv := e.p.Device(fleet.PhoneID)
 	if srv == nil {
 		e.t.Fatal("device not running")
 	}
 	return srv.State()
 }
 
-func (e *env) status(id, name string) Status {
+func (e *env) status(name string) Status {
 	e.t.Helper()
 	e.s.wg.Wait()
-	list, err := e.s.Statuses(e.t.Context(), id)
+	list, err := e.s.Statuses(e.t.Context())
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -296,9 +343,9 @@ func (e *env) status(id, name string) Status {
 	return Status{}
 }
 
-func (e *env) request(id, name, want string, consent int) {
+func (e *env) request(name, want string, consent int) {
 	e.t.Helper()
-	if err := e.s.Request(e.t.Context(), id, name, want, consent, "owner"); err != nil {
+	if err := e.s.Request(e.t.Context(), name, want, consent, "owner"); err != nil {
 		e.t.Fatal(err)
 	}
 	e.s.wg.Wait()
@@ -311,50 +358,34 @@ func TestCatalogPinsSigners(t *testing.T) {
 			t.Fatalf("%+v", x)
 		}
 	}
-	cases := []struct {
-		fixture, extra string
-	}{
-		{"microg-index-v2.json", MicroG},
-		{"fdroid-index-v2.json", Aurora},
+	f, err := os.Open("testdata/fdroid-index-v2.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		t.Run(c.extra, func(t *testing.T) {
-			f, err := os.Open("testdata/" + c.fixture)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			x, _ := Lookup(c.extra)
-			wanted := map[string]bool{}
-			for _, p := range x.Packages {
-				wanted[p] = true
-			}
-			idx, err := appupdates.DecodeIndex(f, wanted)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, p := range x.Packages {
-				if _, ok := pick(idx[p], x); !ok {
-					t.Fatalf("%s: no version by the pinned signer", p)
-				}
-			}
-		})
+	defer f.Close()
+	x, _ := Lookup(Aurora)
+	idx, err := appupdates.DecodeIndex(f, map[string]bool{x.Packages[0]: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := pick(idx[x.Packages[0]], x); !ok {
+		t.Fatalf("%s: no version by the pinned signer", x.Packages[0])
 	}
 }
 
 func TestInstallMicroG(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	if st := e.status(id, MicroG); st.State != StateAbsent {
+	e.device(true)
+	if st := e.status(MicroG); st.State != StateAbsent {
 		t.Fatalf("%+v", st)
 	}
-	e.request(id, MicroG, WantInstall, 1)
-	st := e.status(id, MicroG)
+	e.request(MicroG, WantInstall, 1)
+	st := e.status(MicroG)
 	if st.State != StateInstalled || st.VersionCode != 252432036 || len(st.Problems) != 0 || st.Error != "" || st.Want != "" || st.Consent != 1 {
 		t.Fatalf("%+v", st)
 	}
-	dev := e.state(id)
+	dev := e.state()
 	if dev.System.Staged != 2 || dev.System.Boots < 3 {
 		t.Fatalf("staged %d, boots %d", dev.System.Staged, dev.System.Boots)
 	}
@@ -374,12 +405,12 @@ func TestInstallMicroG(t *testing.T) {
 	if a := dev.Access["com.google.android.gms"]; a.Battery != "unrestricted" {
 		t.Fatalf("battery %+v", a)
 	}
-	if len(e.audit.rows) != 1 || e.audit.rows[0] != "owner extras-consent.microg.v1 "+id {
+	if len(e.audit.rows) != 1 || e.audit.rows[0] != "owner extras-consent.microg.v1 "+fleet.PhoneID {
 		t.Fatal(e.audit.rows)
 	}
 	boots := dev.System.Boots
-	e.request(id, MicroG, WantInstall, 1)
-	if dev := e.state(id); dev.System.Staged != 2 || dev.System.Boots != boots {
+	e.request(MicroG, WantInstall, 1)
+	if dev := e.state(); dev.System.Staged != 2 || dev.System.Boots != boots {
 		t.Fatal("a second install must change nothing", dev.System.Staged, dev.System.Boots)
 	}
 }
@@ -387,7 +418,7 @@ func TestInstallMicroG(t *testing.T) {
 func TestConsent(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
+	e.device(true)
 	cases := []struct {
 		name    string
 		want    string
@@ -407,7 +438,7 @@ func TestConsent(t *testing.T) {
 			if errors.Is(c.err, ErrUnknown) {
 				name = "playstore"
 			}
-			if err := e.s.Request(t.Context(), id, name, c.want, c.consent, "owner"); !errors.Is(err, c.err) {
+			if err := e.s.Request(t.Context(), name, c.want, c.consent, "owner"); !errors.Is(err, c.err) {
 				t.Fatal(err)
 			}
 		})
@@ -423,7 +454,7 @@ func TestConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.s.wg.Wait()
-	if len(e.audit.rows) != 0 || e.state(id).System.Staged != 0 {
+	if len(e.audit.rows) != 0 || e.state().System.Staged != 0 {
 		t.Fatal(e.audit.rows)
 	}
 }
@@ -431,39 +462,40 @@ func TestConsent(t *testing.T) {
 func TestSignerMismatchInstallsNothing(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.microg.rewrite(func(_ string, v *rawVersion) { v.Manifest.Signer.SHA256 = []string{strings.Repeat("ab", 32)} })
-	id := e.device(true)
-	e.request(id, MicroG, WantInstall, 1)
-	st := e.status(id, MicroG)
+	e.aurora.rewrite(func(_ string, v *rawVersion) { v.Manifest.Signer.SHA256 = []string{strings.Repeat("ab", 32)} })
+	e.device(true)
+	e.request(Aurora, WantInstall, 1)
+	st := e.status(Aurora)
 	if st.State != StateAbsent || st.Error != "sourceSigner" {
 		t.Fatalf("%+v", st)
 	}
-	dev := e.state(id)
-	if dev.System.Staged != 0 || dev.System.Signatures.Enabled || slices.ContainsFunc(e.microg.paths(), func(p string) bool { return strings.HasSuffix(p, ".apk") }) {
-		t.Fatal("nothing may be downloaded or installed", e.microg.paths())
+	dev := e.state()
+	if slices.ContainsFunc(e.aurora.paths(), func(p string) bool { return strings.HasSuffix(p, ".apk") }) ||
+		slices.ContainsFunc(dev.Packages, func(p deviceapi.Package) bool { return p.Package == "com.aurora.store" }) {
+		t.Fatal("nothing may be downloaded or installed", e.aurora.paths())
 	}
 }
 
 func TestRetryAfterFailureReachesInstalled(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
+	e.device(true)
 	e.s.o.Fleet = failingSignatures{e.m, e.p}
-	e.request(id, MicroG, WantInstall, 1)
-	st := e.status(id, MicroG)
+	e.request(MicroG, WantInstall, 1)
+	st := e.status(MicroG)
 	if st.Error != "signatures" || st.State != StateBroken || !slices.Contains(st.Problems, "signatureOff") {
 		t.Fatalf("%+v", st)
 	}
 	e.s.o.Fleet = e.m
-	if err := e.s.restart(t.Context(), id); err != nil {
+	if err := e.s.restart(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	e.request(id, MicroG, WantInstall, 1)
-	st = e.status(id, MicroG)
+	e.request(MicroG, WantInstall, 1)
+	st = e.status(MicroG)
 	if st.State != StateInstalled || st.Error != "" {
 		t.Fatalf("%+v", st)
 	}
-	if dev := e.state(id); dev.System.Staged != 2 {
+	if dev := e.state(); dev.System.Staged != 2 {
 		t.Fatal("the packages must not be staged again", dev.System.Staged)
 	}
 }
@@ -473,11 +505,11 @@ type failingSignatures struct {
 	p *fake.Provider
 }
 
-func (f failingSignatures) Restart(ctx context.Context, id string) error {
-	if err := f.Manager.Restart(ctx, id); err != nil {
+func (f failingSignatures) Restart(ctx context.Context) error {
+	if err := f.Manager.Restart(ctx); err != nil {
 		return err
 	}
-	if srv := f.p.Device(id); srv != nil {
+	if srv := f.p.Device(fleet.PhoneID); srv != nil {
 		srv.Handle("signatures.set", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "internal"} })
 	}
 	return nil
@@ -486,14 +518,14 @@ func (f failingSignatures) Restart(ctx context.Context, id string) error {
 func TestRemoveMicroG(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	e.request(id, MicroG, WantInstall, 1)
-	e.request(id, MicroG, WantRemove, 0)
-	st := e.status(id, MicroG)
+	e.device(true)
+	e.request(MicroG, WantInstall, 1)
+	e.request(MicroG, WantRemove, 0)
+	st := e.status(MicroG)
 	if st.State != StateAbsent || st.Error != "" {
 		t.Fatalf("%+v", st)
 	}
-	dev := e.state(id)
+	dev := e.state()
 	if len(dev.System.Packages) != 0 || dev.System.Signatures.Enabled || dev.System.Signatures.Active {
 		t.Fatalf("%+v", dev.System)
 	}
@@ -505,37 +537,37 @@ func TestRemoveMicroG(t *testing.T) {
 func TestAuroraInstallAndUpdate(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	e.request(id, Aurora, WantInstall, 1)
-	st := e.status(id, Aurora)
+	e.device(true)
+	e.request(Aurora, WantInstall, 1)
+	st := e.status(Aurora)
 	if st.State != StateInstalled || st.VersionCode != 77 || st.Update != nil {
 		t.Fatalf("%+v", st)
 	}
-	if e.state(id).System.Staged != 0 {
+	if e.state().System.Staged != 0 {
 		t.Fatal("aurora is a normal app")
 	}
 	e.aurora.add("com.aurora.store", 80, strings.Repeat("ab", 32))
 	e.aurora.add("com.aurora.store", 79, Catalog()[1].Signer)
-	e.p.Device(id).Update(func(st *deviceapitest.State) {
+	e.p.Device(fleet.PhoneID).Update(func(st *deviceapitest.State) {
 		maps.Copy(st.System.APKs, e.aurora.apks)
 	})
 	e.s.mu.Lock()
 	e.s.latest[Aurora].at = time.Time{}
 	e.s.mu.Unlock()
-	e.status(id, Aurora)
-	st = e.status(id, Aurora)
+	e.status(Aurora)
+	st = e.status(Aurora)
 	if st.Update == nil || st.Update.VersionCode != 79 {
 		t.Fatalf("only the pinned signer's newest version: %+v", st)
 	}
 	fetched := e.aurora.count("/entry.json")
-	e.request(id, Aurora, WantUpdate, 1)
-	if st = e.status(id, Aurora); st.VersionCode != 79 || st.Update != nil || st.State != StateInstalled {
+	e.request(Aurora, WantUpdate, 1)
+	if st = e.status(Aurora); st.VersionCode != 79 || st.Update != nil || st.State != StateInstalled {
 		t.Fatalf("%+v", st)
 	}
 	if e.aurora.count("/entry.json") != fetched {
 		t.Fatal("an update within the index's freshness reuses the checked index")
 	}
-	if !slices.Equal(e.backups, []string{id + " app:com.aurora.store"}) {
+	if !slices.Equal(e.backups, []string{"app:com.aurora.store"}) {
 		t.Fatal("an update over the installed app backs up first", e.backups)
 	}
 }
@@ -543,17 +575,17 @@ func TestAuroraInstallAndUpdate(t *testing.T) {
 func TestBackupFailureUpdatesNothing(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	e.request(id, Aurora, WantInstall, 1)
+	e.device(true)
+	e.request(Aurora, WantInstall, 1)
 	if len(e.backups) != 0 {
 		t.Fatal("a first install needs no backup", e.backups)
 	}
 	e.aurora.add("com.aurora.store", 79, Catalog()[1].Signer)
-	e.p.Device(id).Update(func(st *deviceapitest.State) { maps.Copy(st.System.APKs, e.aurora.apks) })
+	e.p.Device(fleet.PhoneID).Update(func(st *deviceapitest.State) { maps.Copy(st.System.APKs, e.aurora.apks) })
 	e.s.forget(Aurora)
-	e.s.o.BeforeUpdate = func(context.Context, string, string) error { return errors.New("disk full") }
-	e.request(id, Aurora, WantUpdate, 1)
-	if st := e.status(id, Aurora); st.VersionCode != 77 || st.Error != "backup" {
+	e.s.o.BeforeUpdate = func(context.Context, string) error { return errors.New("disk full") }
+	e.request(Aurora, WantUpdate, 1)
+	if st := e.status(Aurora); st.VersionCode != 77 || st.Error != "backup" {
 		t.Fatalf("%+v", st)
 	}
 }
@@ -567,7 +599,7 @@ func TestApkSignerIsChecked(t *testing.T) {
 		code                     string
 	}{
 		{"microg", MicroG, "com.google.android.gms", other, true, "signer"},
-		{"microg by the index's signer", MicroG, "com.google.android.gms", microgIndexSigner, true, "signer"},
+		{"microg by the spoofed signer", MicroG, "com.google.android.gms", microgSpoofedSigner, true, "signer"},
 		{"aurora", Aurora, "com.aurora.store", other, true, "signer"},
 		{"no signers on the device", Aurora, "com.aurora.store", other, false, "unsupported"},
 	}
@@ -592,17 +624,17 @@ func TestApkSignerIsChecked(t *testing.T) {
 					return st
 				})
 			}
-			id := e.device(true)
-			e.request(id, c.extra, WantInstall, 1)
-			if st := e.status(id, c.extra); st.Error != c.code || st.State != StateAbsent {
+			e.device(true)
+			e.request(c.extra, WantInstall, 1)
+			if st := e.status(c.extra); st.Error != c.code || st.State != StateAbsent {
 				t.Fatalf("%+v", st)
 			}
-			dev := e.state(id)
+			dev := e.state()
 			if dev.System.Staged != 0 || dev.System.Signatures.Enabled || slices.ContainsFunc(dev.Packages, func(p deviceapi.Package) bool { return p.Package == c.pkg }) {
 				t.Fatal("nothing may be installed")
 			}
 			if c.features {
-				if ups, err := e.uploads(id); err != nil || len(ups) != 0 {
+				if ups, err := e.uploads(); err != nil || len(ups) != 0 {
 					t.Fatal("the refused upload is discarded", ups, err)
 				}
 				if l := log.String(); !strings.Contains(l, "code=signer") || !strings.Contains(l, c.signer) {
@@ -630,10 +662,10 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-func TestMicroGIndexAndAndroidSignersDiffer(t *testing.T) {
+func TestMicroGReleaseAndSpoofedSignersDiffer(t *testing.T) {
 	t.Parallel()
 	x, _ := Lookup(MicroG)
-	if x.Signer != microgAndroidSigner || x.IndexSigner != microgIndexSigner {
+	if x.Signer != microgAndroidSigner || x.Spoofed != microgSpoofedSigner || x.Repo != "https://github.com/popcan-app/services" {
 		t.Fatalf("%+v", x)
 	}
 	e := newEnv(t)
@@ -642,36 +674,28 @@ func TestMicroGIndexAndAndroidSignersDiffer(t *testing.T) {
 			t.Fatalf("the device must report the certificate's own digest: %+v", p)
 		}
 	}
-	id := e.device(true)
-	e.request(id, MicroG, WantInstall, 1)
-	st := e.status(id, MicroG)
+	e.device(true)
+	e.request(MicroG, WantInstall, 1)
+	st := e.status(MicroG)
 	if st.State != StateInstalled || st.Error != "" || len(st.Problems) != 0 {
 		t.Fatalf("%+v", st)
 	}
 }
 
-func TestPickAcceptsEitherSigner(t *testing.T) {
+func TestPickAcceptsPopcanServicesRelease(t *testing.T) {
 	t.Parallel()
 	x, _ := Lookup(MicroG)
 	vs := []appupdates.Version{
-		{VersionCode: 3, Signers: []string{strings.Repeat("ab", 32)}},
-		{VersionCode: 2, Signers: []string{microgAndroidSigner}},
-		{VersionCode: 1, Signers: []string{microgIndexSigner}},
+		{VersionCode: 252432036},
 	}
-	if v, ok := pick(vs, x); !ok || v.VersionCode != 2 {
+	if v, ok := pick(vs, x); !ok || v.VersionCode != 252432036 {
 		t.Fatal(v, ok)
-	}
-	if v, ok := pick(vs[2:], x); !ok || v.VersionCode != 1 {
-		t.Fatal(v, ok)
-	}
-	if _, ok := pick(vs[:1], x); ok {
-		t.Fatal("a version by another signer was picked")
 	}
 }
 
-func (e *env) uploads(id string) ([]deviceapi.UploadEntry, error) {
+func (e *env) uploads() ([]deviceapi.UploadEntry, error) {
 	var out []deviceapi.UploadEntry
-	err := e.m.Do(e.t.Context(), id, func(c *deviceapi.Client) error {
+	err := e.m.Do(e.t.Context(), func(c *deviceapi.Client) error {
 		var err error
 		out, err = c.Uploads(e.t.Context())
 		return err
@@ -685,35 +709,35 @@ type blockingUpload struct {
 	release chan struct{}
 }
 
-func (b blockingUpload) Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
+func (b blockingUpload) Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
 	select {
 	case b.started <- struct{}{}:
 	default:
 	}
 	<-b.release
-	return b.Manager.Upload(ctx, id, h, body)
+	return b.Manager.Upload(ctx, h, body)
 }
 
 func TestRequestDuringAJobIsKept(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
+	e.device(true)
 	b := blockingUpload{e.m, make(chan struct{}, 1), make(chan struct{})}
 	e.s.o.Fleet = b
-	if err := e.s.Request(t.Context(), id, MicroG, WantInstall, 1, "owner"); err != nil {
+	if err := e.s.Request(t.Context(), MicroG, WantInstall, 1, "owner"); err != nil {
 		t.Fatal(err)
 	}
 	<-b.started
-	if err := e.s.Request(t.Context(), id, MicroG, WantRemove, 0, "owner"); err != nil {
+	if err := e.s.Request(t.Context(), MicroG, WantRemove, 0, "owner"); err != nil {
 		t.Fatal(err)
 	}
 	close(b.release)
 	e.s.wg.Wait()
-	st := e.status(id, MicroG)
+	st := e.status(MicroG)
 	if st.State != StateAbsent || st.Want != "" || st.Error != "" {
 		t.Fatalf("the remove asked during the install must run: %+v", st)
 	}
-	if dev := e.state(id); dev.System.Staged != 2 || len(dev.System.Packages) != 0 || dev.System.Signatures.Enabled {
+	if dev := e.state(); dev.System.Staged != 2 || len(dev.System.Packages) != 0 || dev.System.Signatures.Enabled {
 		t.Fatalf("%+v", dev.System)
 	}
 }
@@ -722,41 +746,44 @@ func TestWakeWindowWaitsForAJob(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
-	id := e.device(false)
-	if _, err := e.m.SetPrefs(ctx, id, fleet.PrefsPatch{Mode: new(fleet.ModeEco), WakeForPush: new(fleet.WakeEvery15), WakeMinutes: new(1)}); err != nil {
+	e.device(true)
+	if err := e.m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.m.List(ctx); err != nil {
+	if _, err := e.m.SetPrefs(ctx, fleet.PrefsPatch{Mode: new(fleet.ModeEco), WakeForPush: new(fleet.WakeEvery15), WakeMinutes: new(1)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Get(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.m.WakeForPush(ctx, nil)
 	e.skew.Add(int64(16 * time.Minute))
 	e.m.WakeForPush(ctx, nil)
-	if err := e.s.waitReady(ctx, id); err != nil {
+	if err := e.s.waitReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.m.WakeForPush(ctx, nil)
-	if !e.m.WakeStatus(id).Active {
+	if !e.m.WakeStatus().Active {
 		t.Fatal("no wake window")
 	}
 	b := blockingUpload{e.m, make(chan struct{}, 1), make(chan struct{})}
 	e.s.o.Fleet = b
-	if err := e.s.Request(ctx, id, MicroG, WantInstall, 1, "owner"); err != nil {
+	if err := e.s.Request(ctx, MicroG, WantInstall, 1, "owner"); err != nil {
 		t.Fatal(err)
 	}
 	<-b.started
 	e.skew.Add(int64(5 * time.Minute))
 	e.m.WakeForPush(ctx, nil)
-	if d, err := e.m.Get(ctx, id); err != nil || d.State != devices.Running {
+	if d, err := e.m.Get(ctx); err != nil || d.State != devices.Running {
 		t.Fatalf("the wake window stopped the device during a job: %+v %v", d, err)
 	}
 	close(b.release)
 	e.s.wg.Wait()
-	if st := e.status(id, MicroG); st.State != StateInstalled || st.Want != "" {
+	if st := e.status(MicroG); st.State != StateInstalled || st.Want != "" {
 		t.Fatalf("%+v", st)
 	}
 	e.m.WakeForPush(ctx, nil)
-	if d, err := e.m.Get(ctx, id); err != nil || d.State != devices.Stopped {
+	if d, err := e.m.Get(ctx); err != nil || d.State != devices.Stopped {
 		t.Fatalf("the window must close once the job ends: %+v %v", d, err)
 	}
 }
@@ -770,16 +797,16 @@ func TestStaleChosenPackages(t *testing.T) {
 		st.System.Signatures.Packages = []deviceapi.SignaturePackage{stale}
 		return st
 	})
-	id := e.device(true)
-	e.request(id, MicroG, WantInstall, 1)
-	if st := e.status(id, MicroG); st.State != StateInstalled || st.Error != "" {
+	e.device(true)
+	e.request(MicroG, WantInstall, 1)
+	if st := e.status(MicroG); st.State != StateInstalled || st.Error != "" {
 		t.Fatalf("an uninstalled app chosen before must not block the override: %+v", st)
 	}
-	e.request(id, MicroG, WantRemove, 0)
-	if st := e.status(id, MicroG); st.State != StateAbsent || st.Error != "" {
+	e.request(MicroG, WantRemove, 0)
+	if st := e.status(MicroG); st.State != StateAbsent || st.Error != "" {
 		t.Fatalf("%+v", st)
 	}
-	if sig := e.state(id).System.Signatures; sig.Enabled {
+	if sig := e.state().System.Signatures; sig.Enabled {
 		t.Fatal("only uninstalled apps were left, so the override goes off", sig)
 	}
 }
@@ -787,13 +814,13 @@ func TestStaleChosenPackages(t *testing.T) {
 func TestDeviceErrorsEndTheRequest(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	e.p.Device(id).Handle("packages.system.list", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "internal"} })
-	e.request(id, MicroG, WantInstall, 1)
-	if st := e.status(id, MicroG); st.Error != "failed" || st.Want != "" {
+	e.device(true)
+	e.p.Device(fleet.PhoneID).Handle("packages.system.list", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "internal"} })
+	e.request(MicroG, WantInstall, 1)
+	if st := e.status(MicroG); st.Error != "failed" || st.Want != "" {
 		t.Fatalf("%+v", st)
 	}
-	if n := e.microg.count("/entry.json"); n > 1 {
+	if n := e.microg.count("/repos/popcan-app/services/releases"); n > 1 {
 		t.Fatal("the index is fetched at most once, by the status check", n)
 	}
 }
@@ -807,12 +834,12 @@ func (failingAudit) Record(context.Context, string, string, string, int) error {
 func TestConsentNotRecordedKeepsNoRequest(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(false)
+	e.device(false)
 	e.s.o.Audit = failingAudit{}
-	if err := e.s.Request(t.Context(), id, Aurora, WantInstall, 1, "owner"); err == nil {
+	if err := e.s.Request(t.Context(), Aurora, WantInstall, 1, "owner"); err == nil {
 		t.Fatal("want an error")
 	}
-	if st := e.status(id, Aurora); st.Want != "" || st.State == StatePending {
+	if st := e.status(Aurora); st.Want != "" || st.State == StatePending {
 		t.Fatalf("%+v", st)
 	}
 }
@@ -820,19 +847,19 @@ func TestConsentNotRecordedKeepsNoRequest(t *testing.T) {
 func TestPendingUntilTheDeviceRuns(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(false)
-	e.request(id, Aurora, WantInstall, 1)
-	if st := e.status(id, Aurora); st.State != StatePending || st.Want != WantInstall {
+	e.device(false)
+	e.request(Aurora, WantInstall, 1)
+	if st := e.status(Aurora); st.State != StatePending || st.Want != WantInstall {
 		t.Fatalf("%+v", st)
 	}
-	if err := e.m.Start(t.Context(), id); err != nil {
+	if err := e.m.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.s.waitReady(t.Context(), id); err != nil {
+	if err := e.s.waitReady(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	e.s.resume(t.Context())
-	if st := e.status(id, Aurora); st.State != StateInstalled || st.Want != "" {
+	if st := e.status(Aurora); st.State != StateInstalled || st.Want != "" {
 		t.Fatalf("%+v", st)
 	}
 }
@@ -869,8 +896,8 @@ func TestDescribeProblems(t *testing.T) {
 		{"half", facts{pkgs: map[string]deviceapi.Package{"com.android.vending": pkgs["com.android.vending"]}, sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"missing", "notSystem"}},
 		{"absent", facts{pkgs: map[string]deviceapi.Package{}}, StateAbsent, nil},
 		{"android signer", facts{pkgs: signed(x.Signer), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
-		{"spoofed signer while overridden", facts{pkgs: signed(microgIndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
-		{"spoofed signer not overridden", facts{pkgs: signed(microgIndexSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: inactive}, StateNeedsRestart, []string{"signer"}},
+		{"spoofed signer while overridden", facts{pkgs: signed(microgSpoofedSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateInstalled, nil},
+		{"spoofed signer not overridden", facts{pkgs: signed(microgSpoofedSigner), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: inactive}, StateNeedsRestart, []string{"signer"}},
 		{"another signer while overridden", facts{pkgs: signed(strings.Repeat("ab", 32)), sys: deviceapi.SystemPackages{Packages: []deviceapi.SystemPackage{active("com.google.android.gms", true), active("com.android.vending", true)}}, sig: granted}, StateBroken, []string{"signer"}},
 	}
 	for _, c := range cases {
@@ -890,7 +917,7 @@ func TestDescribeProblems(t *testing.T) {
 	}
 	st = Status{}
 	auroraSpoofed := deviceapi.SignatureState{Available: true, Enabled: true, Active: true, Packages: []deviceapi.SignaturePackage{{Package: "com.aurora.store", Granted: true, Chosen: true}}}
-	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{microgIndexSigner}}}, sig: auroraSpoofed})
+	describe(&st, a, facts{pkgs: map[string]deviceapi.Package{"com.aurora.store": {Package: "com.aurora.store", VersionCode: 77, Signers: []string{microgSpoofedSigner}}}, sig: auroraSpoofed})
 	if st.State != StateBroken || !slices.Equal(st.Problems, []string{"signer"}) {
 		t.Fatalf("aurora accepted microG's spoofed signer: %+v", st)
 	}
@@ -910,16 +937,16 @@ func TestSigners(t *testing.T) {
 		overridden bool
 		want       []string
 	}{
-		{"com.google.android.gms", []string{microgIndexSigner}, true, []string{microgAndroidSigner}},
-		{"com.android.vending", []string{microgIndexSigner}, true, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgSpoofedSigner}, true, []string{microgAndroidSigner}},
+		{"com.android.vending", []string{microgSpoofedSigner}, true, []string{microgAndroidSigner}},
 		{"com.google.android.gms", []string{microgAndroidSigner}, true, []string{microgAndroidSigner}},
-		{"com.google.android.gms", []string{microgAndroidSigner, microgIndexSigner}, true, []string{microgAndroidSigner}},
-		{"com.google.android.gms", []string{microgIndexSigner}, false, []string{microgIndexSigner}},
+		{"com.google.android.gms", []string{microgAndroidSigner, microgSpoofedSigner}, true, []string{microgAndroidSigner}},
+		{"com.google.android.gms", []string{microgSpoofedSigner}, false, []string{microgSpoofedSigner}},
 		{"com.google.android.gms", []string{microgAndroidSigner}, false, []string{microgAndroidSigner}},
 		{"com.google.android.gms", []string{other}, true, []string{other}},
 		{"com.google.android.gms", nil, true, nil},
-		{"com.aurora.store", []string{microgIndexSigner}, true, []string{microgIndexSigner}},
-		{"com.example.app", []string{microgIndexSigner}, true, []string{microgIndexSigner}},
+		{"com.aurora.store", []string{microgSpoofedSigner}, true, []string{microgSpoofedSigner}},
+		{"com.example.app", []string{microgSpoofedSigner}, true, []string{microgSpoofedSigner}},
 	} {
 		if got := Signers(c.pkg, c.reported, c.overridden); !slices.Equal(got, c.want) {
 			t.Errorf("%s %v overridden=%v: %v, want %v", c.pkg, c.reported, c.overridden, got, c.want)
@@ -933,55 +960,55 @@ func TestSigners(t *testing.T) {
 func TestAuroraAccess(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.device(true)
-	e.request(id, Aurora, WantInstall, 1)
+	e.device(true)
+	e.request(Aurora, WantInstall, 1)
 	granted := func() deviceapi.AppAccess {
 		t.Helper()
-		a := e.state(id).Access["com.aurora.store"]
+		a := e.state().Access["com.aurora.store"]
 		if !a.InstallUnknown || a.AllFiles == nil || !*a.AllFiles || a.Links == nil || !*a.Links || !slices.Equal(a.SelectedDomains, []string{"market.android.com", "play.google.com"}) {
 			t.Fatalf("access %+v", a)
 		}
 		return a
 	}
-	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
+	if st := e.status(Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
 		t.Fatalf("%+v", st)
 	}
 	granted()
 
 	off := false
-	e.p.Device(id).Update(func(st *deviceapitest.State) {
+	e.p.Device(fleet.PhoneID).Update(func(st *deviceapitest.State) {
 		a := st.Access["com.aurora.store"]
 		a.AllFiles, a.SelectedDomains, a.Links = &off, []string{}, &off
 		st.Access["com.aurora.store"] = a
 	})
-	if st := e.status(id, Aurora); st.State != StateBroken || !slices.Equal(st.Problems, []string{"access"}) {
+	if st := e.status(Aurora); st.State != StateBroken || !slices.Equal(st.Problems, []string{"access"}) {
 		t.Fatalf("lost access: %+v", st)
 	}
 	e.aurora.mu.Lock()
 	e.aurora.down = true
 	e.aurora.mu.Unlock()
 	e.s.forget(Aurora)
-	e.request(id, Aurora, WantInstall, 1)
-	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 || st.Error != "" {
+	e.request(Aurora, WantInstall, 1)
+	if st := e.status(Aurora); st.State != StateInstalled || len(st.Problems) != 0 || st.Error != "" {
 		t.Fatalf("repaired without the index: %+v", st)
 	}
 	granted()
 
 	for _, name := range []string{"allFiles", "openLinks"} {
-		if err := e.s.o.Queries.AppAccessChoiceSet(t.Context(), db.AppAccessChoiceSetParams{DeviceID: id, Package: "com.aurora.store", Name: name, Value: "false", At: 1}); err != nil {
+		if err := e.s.o.Queries.AppAccessChoiceSet(t.Context(), db.AppAccessChoiceSetParams{DeviceID: fleet.PhoneID, Package: "com.aurora.store", Name: name, Value: "false", At: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.p.Device(id).Update(func(st *deviceapitest.State) {
+	e.p.Device(fleet.PhoneID).Update(func(st *deviceapitest.State) {
 		a := st.Access["com.aurora.store"]
 		a.AllFiles, a.SelectedDomains, a.OpenLinks, a.Links = &off, []string{}, false, &off
 		st.Access["com.aurora.store"] = a
 	})
-	if st := e.status(id, Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
+	if st := e.status(Aurora); st.State != StateInstalled || len(st.Problems) != 0 {
 		t.Fatalf("the owner's choices: %+v", st)
 	}
-	e.request(id, Aurora, WantInstall, 1)
-	if a := e.state(id).Access["com.aurora.store"]; *a.AllFiles || a.OpenLinks || len(a.SelectedDomains) != 0 {
+	e.request(Aurora, WantInstall, 1)
+	if a := e.state().Access["com.aurora.store"]; *a.AllFiles || a.OpenLinks || len(a.SelectedDomains) != 0 {
 		t.Fatalf("the owner's choices were overridden: %+v", a)
 	}
 }

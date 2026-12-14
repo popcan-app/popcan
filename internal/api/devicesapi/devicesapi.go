@@ -25,17 +25,17 @@ const (
 )
 
 type Forwarding interface {
-	DeviceForwarding(ctx context.Context, deviceID string) bool
-	SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error
+	DeviceForwarding(ctx context.Context) bool
+	SetDeviceForwarding(ctx context.Context, on bool) error
 }
 
 type Permissions interface {
-	Choose(ctx context.Context, device, pkg, group, level string, call func() error) error
-	ChooseAccess(ctx context.Context, device, pkg string, set deviceapi.AppAccessSet, call func() error) error
-	Kick(device string)
+	Choose(ctx context.Context, pkg, group, level string, call func() error) error
+	ChooseAccess(ctx context.Context, pkg string, set deviceapi.AppAccessSet, call func() error) error
+	Kick()
 }
 
-type BeforeUpdate func(ctx context.Context, device, what string) error
+type BeforeUpdate func(ctx context.Context, what string) error
 
 type Handler struct {
 	m           *fleet.Manager
@@ -50,8 +50,7 @@ type Handler struct {
 	updates     Updates
 	browsers    Browsers
 	perms       Permissions
-	uninstalled func(ctx context.Context, device, pkg string)
-	extras      Extras
+	uninstalled func(ctx context.Context, pkg string)
 }
 
 type Options struct {
@@ -66,16 +65,15 @@ type Options struct {
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
-	Extras        Extras
 	// Uninstalled hears of every package uninstalled through the API, so app presence is refreshed at once.
-	Uninstalled func(ctx context.Context, device, pkg string)
+	Uninstalled func(ctx context.Context, pkg string)
 }
 
-func (h *Handler) beforeUpdate(ctx context.Context, device, what string) error {
+func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
 	if h.before == nil {
 		return nil
 	}
-	if err := h.before(ctx, device, what); err != nil {
+	if err := h.before(ctx, what); err != nil {
 		return huma.Error409Conflict("the backup before the update failed")
 	}
 	return nil
@@ -93,10 +91,11 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, extras: o.Extras, perms: o.Permissions, uninstalled: o.Uninstalled}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
+	h.registerProfiles(s)
 	h.registerAppSettings(s)
 	h.registerInspector(s)
 	h.registerContacts(s)
@@ -104,20 +103,16 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerUpdate(s)
 	h.registerLogs(s)
 	h.registerBrowser(s)
-	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
-	s.Mux.Handle("GET /api/v1/devices/{id}/displays/{display}/video", s.Raw(scopeWrite, h.video))
-	s.Mux.Handle("GET /api/v1/devices/{id}/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
-	s.Mux.Handle("GET /api/v1/devices/{id}/audio", s.Raw(scopeWrite, h.audio))
-	s.Mux.Handle("PUT /api/v1/devices/{id}/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
+	s.Mux.Handle("GET /api/v1/device/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
+	s.Mux.Handle("GET /api/v1/device/displays/{display}/video", s.Raw(scopeWrite, h.video))
+	s.Mux.Handle("GET /api/v1/device/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
+	s.Mux.Handle("GET /api/v1/device/audio", s.Raw(scopeWrite, h.audio))
+	s.Mux.Handle("PUT /api/v1/device/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
 	return h
 }
 
 func op(id, method, path, summary, scope string) huma.Operation {
 	return api.Scoped(huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{tag}}, scope)
-}
-
-type DeviceID struct {
-	ID string `path:"id" pattern:"^[a-z][a-z0-9]{1,31}$" doc:"Device id"`
 }
 
 type Empty struct{}
@@ -177,11 +172,11 @@ func Err(err error) error {
 	return api.Fail(err, "internal error")
 }
 
-func (h *Handler) do(ctx context.Context, id string, f func(context.Context, *deviceapi.Client) error) error {
-	h.m.Touch(id)
+func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Client) error) error {
+	h.m.Touch()
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
-	return Err(h.m.Do(ctx, id, func(c *deviceapi.Client) error { return f(ctx, c) }))
+	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error { return f(ctx, c) }))
 }
 
 type limiter struct{ ch chan struct{} }
@@ -200,9 +195,9 @@ func (l *limiter) try() bool {
 func (l *limiter) done() { <-l.ch }
 
 func registerList[O any](s *api.Server, h *Handler, id, path, summary string, f func(context.Context, *deviceapi.Client) ([]O, error)) {
-	api.Register(s, op(id, http.MethodGet, path, summary, scopeRead), func(ctx context.Context, in *DeviceID) (*struct{ Body []O }, error) {
+	api.Register(s, op(id, http.MethodGet, path, summary, scopeRead), func(ctx context.Context, _ *Empty) (*struct{ Body []O }, error) {
 		var out []O
-		err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+		err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 			var err error
 			out, err = f(ctx, c)
 			return err

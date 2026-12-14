@@ -51,6 +51,9 @@ func indexDoc() []byte {
 				strings.Repeat("3", 64): version(150, "/../etc/passwd", sum(apk), int64(len(apk)), signer),
 				strings.Repeat("4", 64): version(160, "/x.apk", "zz", 1, signer),
 			}},
+			"com.example.other": map[string]any{"versions": map[string]any{
+				strings.Repeat("6", 64): version(140, "/com.example.other_140.apk", sum(apk), int64(len(apk)), other),
+			}},
 			"com.example.unwanted": map[string]any{"versions": map[string]any{strings.Repeat("5", 64): version(9, "/u.apk", sum(apk), 3, signer)}},
 		},
 	})
@@ -92,10 +95,11 @@ func newService(t *testing.T, srv *httptest.Server) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	installed := func(context.Context) (map[string][]deviceapi.Package, error) {
-		return map[string][]deviceapi.Package{
-			"d1": {{Package: "com.example.notes", VersionCode: 120, Signers: []string{signer}}, {Package: "android", VersionCode: 1, System: true}},
-			"d2": {{Package: "com.example.notes", VersionCode: 130}},
+	installed := func(context.Context) ([]deviceapi.Package, error) {
+		return []deviceapi.Package{
+			{Package: "com.example.notes", VersionCode: 120, Signers: []string{signer}},
+			{Package: "com.example.other", VersionCode: 130},
+			{Package: "android", VersionCode: 1, System: true},
 		}, nil
 	}
 	return New(st.Q, srv.Client(), func() time.Time { return time.Unix(1_700_000_000, 0) }, installed)
@@ -118,16 +122,16 @@ func TestCheckAndOpen(t *testing.T) {
 	if len(ups) != 2 {
 		t.Fatalf("%+v", ups)
 	}
-	if ups[0].Device != "d1" || ups[0].Version.VersionCode != 130 {
-		t.Fatalf("signer must pick 130 for d1: %+v", ups[0])
+	if ups[0].Package != "com.example.notes" || ups[0].Version.VersionCode != 130 {
+		t.Fatalf("signer must pick 130 for notes: %+v", ups[0])
 	}
-	if ups[1].Device != "d2" || ups[1].Version.VersionCode != 140 {
+	if ups[1].Package != "com.example.other" || ups[1].Version.VersionCode != 140 {
 		t.Fatalf("unknown signer takes the newest valid version: %+v", ups[1])
 	}
 	if strings.Join(ups[0].Version.Permissions, ",") != "android.permission.CAMERA,android.permission.INTERNET" {
 		t.Fatal(ups[0].Version.Permissions)
 	}
-	u, body, err := s.Open(ctx, "d1", "com.example.notes")
+	u, body, err := s.Open(ctx, "com.example.notes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,20 +140,20 @@ func TestCheckAndOpen(t *testing.T) {
 	if string(got) != string(apk) || u.Version.SHA256 != sum(apk) {
 		t.Fatal("apk body")
 	}
-	if _, _, err := s.Open(ctx, "d2", "com.example.notes"); !errors.Is(err, ErrFetch) {
+	if _, _, err := s.Open(ctx, "com.example.other"); !errors.Is(err, ErrFetch) {
 		t.Fatalf("missing file: %v", err)
 	}
-	if _, _, err := s.Open(ctx, "d3", "com.example.notes"); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.Open(ctx, "com.example.missing"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
 	r.apk = append(r.apk, 'x')
 	r.mu.Unlock()
-	if _, _, err := s.Open(ctx, "d1", "com.example.notes"); !errors.Is(err, ErrFetch) {
+	if _, _, err := s.Open(ctx, "com.example.notes"); !errors.Is(err, ErrFetch) {
 		t.Fatalf("grown apk accepted: %v", err)
 	}
-	s.Done("d1", "com.example.notes")
-	if _, ok := s.Find("d1", "com.example.notes"); ok {
+	s.Done("com.example.notes")
+	if _, ok := s.Find("com.example.notes"); ok {
 		t.Fatal("done update still listed")
 	}
 

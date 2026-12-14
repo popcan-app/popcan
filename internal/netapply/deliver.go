@@ -36,8 +36,8 @@ type uploads struct {
 	err     error
 }
 
-func (a *Applier) Apply(ctx context.Context, id string) error {
-	d := a.dev(id)
+func (a *Applier) Apply(ctx context.Context) error {
+	d := &a.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	skip := true
@@ -48,7 +48,7 @@ func (a *Applier) Apply(ctx context.Context, id string) error {
 			return nil, ctx.Err()
 		}
 		defer func() { <-a.sem }()
-		fd, ok := a.fleetDevice(ctx, id)
+		fd, ok := a.fleetDevice(ctx)
 		if !ok {
 			return nil, ErrNotConnected
 		}
@@ -62,13 +62,13 @@ func (a *Applier) Apply(ctx context.Context, id string) error {
 			}
 		}
 		skip = false
-		return a.apply(ctx, id, features, d)
+		return a.apply(ctx, features)
 	}()
 	if skip {
 		return err
 	}
 	if up != nil {
-		err = a.upload(ctx, id, d, up, err)
+		err = a.upload(ctx, up, err)
 	}
 	d.dmu.Lock()
 	if err != nil {
@@ -79,19 +79,19 @@ func (a *Applier) Apply(ctx context.Context, id string) error {
 	}
 	d.dmu.Unlock()
 	if err != nil {
-		a.o.Log.Warn("network plan not applied", "device", id, "code", ErrorCode(err))
+		a.o.Log.Warn("network plan not applied", "code", ErrorCode(err))
 	}
 	return err
 }
 
-func (a *Applier) apply(ctx context.Context, id string, features []string, d *device) (*uploads, error) {
-	n := a.o.Network
-	rec, err := n.NetRecord(ctx, id)
+func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error) {
+	n, d := a.o.Network, &a.d
+	rec, err := n.NetRecord(ctx)
 	if err != nil {
 		return nil, err
 	}
 	fail := func(err error) error {
-		_ = n.SetApplyResult(ctx, id, rec.Applied, ErrorCode(err), rec.Warnings)
+		_ = n.SetApplyResult(ctx, rec.Applied, ErrorCode(err), rec.Warnings)
 		return err
 	}
 	if !has(features, "net") {
@@ -102,14 +102,14 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	d.dmu.Unlock()
 	var loadErr error
 	if !loaded {
-		loadErr = step("net.uids", a.load(ctx, id, features, d))
+		loadErr = step("net.uids", a.load(ctx, features))
 	}
-	base, err := a.policy(ctx, id, d)
+	base, err := a.policy(ctx)
 	if err != nil {
 		return nil, fail(cmp.Or(loadErr, err))
 	}
 	base.Features.PendingChoices = has(features, "pendingChoices")
-	in, soft, hard := a.input(ctx, base, d, rec.Token, features, false)
+	in, soft, hard := a.input(ctx, base, rec.Token, features, false)
 	var plan netplan.Plan
 	err = cmp.Or(loadErr, hard, soft)
 	if err == nil {
@@ -117,10 +117,10 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	}
 	if err != nil {
 		if p, perr := compile(base); perr == nil && (len(base.UIDs) > 0 || (loadErr == nil && p.Stored)) {
-			_ = a.tighten(ctx, id, p)
+			_ = a.tighten(ctx, p)
 		}
-		if t, rerr := a.reach(ctx, id); rerr == nil {
-			a.fallback(ctx, id, t, in, held{
+		if t, rerr := a.reach(ctx); rerr == nil {
+			a.fallback(ctx, t, in, held{
 				full:      hard == nil,
 				guardOK:   hard == nil && !errors.Is(soft, ErrNoGuard),
 				uidsKnown: len(base.UIDs) > 0 || loadErr == nil,
@@ -137,19 +137,19 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	if same {
 		return nil, nil
 	}
-	tightened := a.tighten(ctx, id, plan)
-	t, err := a.reach(ctx, id)
+	tightened := a.tighten(ctx, plan)
+	t, err := a.reach(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
 	pending := keepLists(t.st, &plan.Sidecar)
-	if err := a.put(ctx, id, t, &plan.Sidecar, rec.Generation+1); err != nil {
-		a.fallback(ctx, id, t, in, held{guardOK: true, uidsKnown: true, gen: rec.Generation + 1})
+	if err := a.put(ctx, t, &plan.Sidecar, rec.Generation+1); err != nil {
+		a.fallback(ctx, t, in, held{guardOK: true, uidsKnown: true, gen: rec.Generation + 1})
 		return nil, fail(err)
 	}
 	t.st.Generation = plan.Sidecar.Generation
 	if tightened == nil {
-		tightened = a.callDevice(ctx, id, features, d, plan)
+		tightened = a.callDevice(ctx, features, plan)
 	}
 	up := &uploads{t: t, s: plan.Sidecar, pending: pending, warn: warnings(features, av, plan), fp: fp, force: force, applied: plan.Sidecar.Generation}
 	if tightened != nil {
@@ -162,27 +162,28 @@ func (a *Applier) apply(ctx context.Context, id string, features []string, d *de
 	if len(pending) > 0 {
 		result = listsMissing
 	}
-	err = a.finish(ctx, id, d, up, result)
+	err = a.finish(ctx, up, result)
 	if len(pending) == 0 {
 		return nil, err
 	}
 	return up, err
 }
 
-func (a *Applier) finish(ctx context.Context, id string, d *device, up *uploads, result listsResult) error {
+func (a *Applier) finish(ctx context.Context, up *uploads, result listsResult) error {
+	d := &a.d
 	warn := slices.Clone(up.warn)
 	if result != listsPushed {
 		warn = append(warn, WarnBlocklist)
 	}
 	if up.err != nil {
-		_ = a.o.Network.SetApplyResult(ctx, id, up.applied, ErrorCode(up.err), warn)
+		_ = a.o.Network.SetApplyResult(ctx, up.applied, ErrorCode(up.err), warn)
 		return up.err
 	}
 	down := d.listenerDown()
 	if down == nil && result == listsRefused {
 		down = &stepError{code: "blocklist"}
 	}
-	if err := a.o.Network.SetApplyResult(ctx, id, up.s.Generation, ErrorCode(down), warn); err != nil {
+	if err := a.o.Network.SetApplyResult(ctx, up.s.Generation, ErrorCode(down), warn); err != nil {
 		return err
 	}
 	if down != nil {
@@ -196,8 +197,8 @@ func (a *Applier) finish(ctx context.Context, id string, d *device, up *uploads,
 	return nil
 }
 
-func (a *Applier) reach(ctx context.Context, id string) (sidecarAt, error) {
-	c, err := a.sidecar(ctx, id)
+func (a *Applier) reach(ctx context.Context) (sidecarAt, error) {
+	c, err := a.sidecar(ctx)
 	if err != nil {
 		return sidecarAt{}, ErrNoSidecar
 	}
@@ -208,11 +209,11 @@ func (a *Applier) reach(ctx context.Context, id string) (sidecarAt, error) {
 	return sidecarAt{c: c, st: st}, nil
 }
 
-func (a *Applier) put(ctx context.Context, id string, t sidecarAt, s *netplan.Sidecar, gen uint64) error {
+func (a *Applier) put(ctx context.Context, t sidecarAt, s *netplan.Sidecar, gen uint64) error {
 	gen = max(gen, t.st.Generation+1)
 	var err error
 	for range 2 {
-		if err := a.o.Network.SetGeneration(ctx, id, gen); err != nil {
+		if err := a.o.Network.SetGeneration(ctx, gen); err != nil {
 			return err
 		}
 		s.Generation = gen
@@ -258,7 +259,7 @@ type held struct {
 	gen       uint64
 }
 
-func (a *Applier) fallback(ctx context.Context, id string, t sidecarAt, in netplan.Input, h held) {
+func (a *Applier) fallback(ctx context.Context, t sidecarAt, in netplan.Input, h held) {
 	st := t.st
 	guard, known := heldGuard(st, in.Guard, h.guardOK)
 	in.Guard = guard
@@ -280,7 +281,7 @@ func (a *Applier) fallback(ctx context.Context, id string, t sidecarAt, in netpl
 	}
 	if h.full && known && err == nil {
 		keepLists(st, &plan.Sidecar)
-		if a.put(ctx, id, t, &plan.Sidecar, h.gen) == nil || unchanged {
+		if a.put(ctx, t, &plan.Sidecar, h.gen) == nil || unchanged {
 			return
 		}
 	}
@@ -292,7 +293,7 @@ func (a *Applier) fallback(ctx context.Context, id string, t sidecarAt, in netpl
 		return
 	}
 	keepLists(st, &s)
-	_ = a.put(ctx, id, t, &s, h.gen)
+	_ = a.put(ctx, t, &s, h.gen)
 }
 
 func heldGuard(st netplan.State, live []netip.Prefix, liveOK bool) ([]netip.Prefix, bool) {
@@ -312,7 +313,7 @@ func heldGuard(st netplan.State, live []netip.Prefix, liveOK bool) ([]netip.Pref
 
 func lockdown(in netplan.Input) (netplan.Sidecar, error) {
 	l := netplan.Input{
-		Device: in.Device, Generation: 1, APIPort: in.APIPort, Location: "UTC", Now: in.Now,
+		Generation: 1, APIPort: in.APIPort, Location: "UTC", Now: in.Now,
 		DNS: in.DNS, DNSAll: in.DNSAll, Blocklists: in.Blocklists, Features: in.Features,
 		Egress: in.Egress, Guard: in.Guard,
 		Safety: routing.Safety{KillSwitch: true}, Rules: routing.Rules{Default: routing.ExitBlock},
@@ -325,7 +326,8 @@ func lockdown(in netplan.Input) (netplan.Sidecar, error) {
 	return p.Sidecar, err
 }
 
-func (a *Applier) upload(ctx context.Context, id string, d *device, up *uploads, prev error) error {
+func (a *Applier) upload(ctx context.Context, up *uploads, prev error) error {
+	d := &a.d
 	uctx, stop := context.WithCancel(ctx)
 	defer stop()
 	d.dmu.Lock()
@@ -377,7 +379,7 @@ func (a *Applier) upload(ctx context.Context, id string, d *device, up *uploads,
 	if changed {
 		s := up.s
 		s.DNS.Blocklists = ordered(refs)
-		err := a.put(uctx, id, up.t, &s, up.s.Generation+1)
+		err := a.put(uctx, up.t, &s, up.s.Generation+1)
 		if interrupted() {
 			return prev
 		}
@@ -387,7 +389,7 @@ func (a *Applier) upload(ctx context.Context, id string, d *device, up *uploads,
 			up.s = s
 		}
 	}
-	return a.finish(ctx, id, d, up, result)
+	return a.finish(ctx, up, result)
 }
 
 func ordered(refs []netplan.BlocklistRef) []netplan.BlocklistRef {

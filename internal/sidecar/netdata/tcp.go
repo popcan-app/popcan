@@ -123,7 +123,7 @@ func (p *Plane) handleTCP(hctx context.Context, c net.Conn) {
 		}
 	}
 	f := traffic.Flow{
-		Device: st.cfg.Device, UID: uid, Package: first(r.d.Packages), Host: host, Dst: dst.String(),
+		UID: uid, Package: first(r.d.Packages), Host: host, Dst: dst.String(),
 		Exit: r.exit, Rule: r.d.Rule, Reason: reasonOf(r), Start: start,
 	}
 	if up == nil {

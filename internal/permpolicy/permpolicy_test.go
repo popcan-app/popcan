@@ -12,7 +12,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
-	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/permpolicy"
@@ -72,25 +71,14 @@ func newEnv(t *testing.T, policy bool) *env {
 	return &env{t: t, p: p, m: m, a: a, s: s, q: st.Q}
 }
 
-func (e *env) device() string {
+func (e *env) start() {
 	e.t.Helper()
-	ctx := e.t.Context()
-	d, err := e.m.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	e.start(d.ID)
-	return d.ID
-}
-
-func (e *env) start(id string) {
-	e.t.Helper()
-	if err := e.m.Start(e.t.Context(), id); err != nil {
+	if err := e.m.Start(e.t.Context()); err != nil {
 		e.t.Fatal(err)
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		got, err := e.m.Get(e.t.Context(), id)
+		got, err := e.m.Get(e.t.Context())
 		if err == nil && got.Connected {
 			return
 		}
@@ -101,7 +89,9 @@ func (e *env) start(id string) {
 	}
 }
 
-func (e *env) sets(id string) int { return e.p.Device(id).State().PolicySets }
+func (e *env) dev() *deviceapitest.Server { return e.p.Device(fleet.PhoneID) }
+
+func (e *env) sets() int { return e.dev().State().PolicySets }
 
 func TestDesired(t *testing.T) {
 	srv := permpolicy.Server{GrantAll: true, Special: []string{"battery"}, Exclude: []string{"sms"}}
@@ -171,49 +161,49 @@ func TestList(t *testing.T) {
 func TestPushesOnceAndAfterChanges(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := t.Context()
-	id := e.device()
+	e.start()
 	e.a.Scan(ctx)
-	if n := e.sets(id); n != 1 {
+	if n := e.sets(); n != 1 {
 		t.Fatal("first scan", n)
 	}
-	pol := e.p.Device(id).State().Policy
+	pol := e.dev().State().Policy
 	if pol.Mode != "all" || strings.Join(pol.Special, ",") != "battery,exactAlarm,noHibernation" {
 		t.Fatal(pol)
 	}
 	e.a.Scan(ctx)
 	e.a.Scan(ctx)
-	if n := e.sets(id); n != 1 {
+	if n := e.sets(); n != 1 {
 		t.Fatal("unchanged policy pushed again", n)
 	}
-	if err := e.a.Choose(ctx, id, "com.example.notes", "camera", "deny", nil); err != nil {
+	if err := e.a.Choose(ctx, "com.example.notes", "camera", "deny", nil); err != nil {
 		t.Fatal(err)
 	}
 	e.a.Scan(ctx)
-	if n := e.sets(id); n != 2 || e.p.Device(id).State().Policy.Apps["com.example.notes"]["camera"] != "deny" {
+	if n := e.sets(); n != 2 || e.dev().State().Policy.Apps["com.example.notes"]["camera"] != "deny" {
 		t.Fatal("choice", n)
 	}
-	if err := e.a.Choose(ctx, id, "com.example.notes", "camera", "default", nil); err != nil {
+	if err := e.a.Choose(ctx, "com.example.notes", "camera", "default", nil); err != nil {
 		t.Fatal(err)
 	}
 	e.a.Scan(ctx)
-	if len(e.p.Device(id).State().Policy.Apps) != 0 {
+	if len(e.dev().State().Policy.Apps) != 0 {
 		t.Fatal("default kept the choice")
 	}
 	e.s.set(permpolicy.KeyGrantAll, "false")
 	e.a.Scan(ctx)
-	if e.p.Device(id).State().Policy.Mode != "off" {
+	if e.dev().State().Policy.Mode != "off" {
 		t.Fatal("setting ignored")
 	}
 	off := "all"
-	if _, err := e.m.SetPrefs(ctx, id, fleet.PrefsPatch{Grants: &off}); err != nil {
+	if _, err := e.m.SetPrefs(ctx, fleet.PrefsPatch{Grants: &off}); err != nil {
 		t.Fatal(err)
 	}
 	e.a.Scan(ctx)
-	if e.p.Device(id).State().Policy.Mode != "all" {
+	if e.dev().State().Policy.Mode != "all" {
 		t.Fatal("device override ignored")
 	}
 	for _, bad := range [][3]string{{"../x", "camera", "deny"}, {"com.example.a", "body", "deny"}, {"com.example.a", "camera", "root"}} {
-		if err := e.a.Choose(ctx, id, bad[0], bad[1], bad[2], nil); !errors.Is(err, deviceapi.ErrInvalid) {
+		if err := e.a.Choose(ctx, bad[0], bad[1], bad[2], nil); !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Fatal(bad, err)
 		}
 	}
@@ -222,31 +212,31 @@ func TestPushesOnceAndAfterChanges(t *testing.T) {
 func TestRepushesWhatTheDeviceLost(t *testing.T) {
 	e := newEnv(t, true)
 	ctx := t.Context()
-	id := e.device()
+	e.start()
 	e.a.Scan(ctx)
-	e.p.Device(id).Update(func(s *deviceapitest.State) { s.Policy = nil })
+	e.dev().Update(func(s *deviceapitest.State) { s.Policy = nil })
 	e.a.Scan(ctx)
-	if p := e.p.Device(id).State().Policy; p == nil || p.Mode != "all" {
+	if p := e.dev().State().Policy; p == nil || p.Mode != "all" {
 		t.Fatal("not pushed to a connected device that lost its policy", p)
 	}
-	if err := e.m.Stop(ctx, id); err != nil {
+	if err := e.m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.a.Scan(ctx)
-	e.start(id)
-	e.p.Device(id).Update(func(s *deviceapitest.State) { s.Policy = nil })
+	e.start()
+	e.dev().Update(func(s *deviceapitest.State) { s.Policy = nil })
 	e.a.Scan(ctx)
-	if p := e.p.Device(id).State().Policy; p == nil || p.Mode != "all" {
+	if p := e.dev().State().Policy; p == nil || p.Mode != "all" {
 		t.Fatal("not pushed after a reconnect", p)
 	}
-	before := e.sets(id)
-	if err := e.m.Stop(ctx, id); err != nil {
+	before := e.sets()
+	if err := e.m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.a.Scan(ctx)
-	e.start(id)
+	e.start()
 	e.a.Scan(ctx)
-	if n := e.sets(id); n != before {
+	if n := e.sets(); n != before {
 		t.Fatal("same version pushed again after a reconnect", n, before)
 	}
 }
@@ -254,12 +244,12 @@ func TestRepushesWhatTheDeviceLost(t *testing.T) {
 func TestSkipsImagesWithoutPolicy(t *testing.T) {
 	e := newEnv(t, false)
 	ctx := t.Context()
-	id := e.device()
+	e.start()
 	e.a.Scan(ctx)
-	if changed, err := e.a.Apply(ctx, id); err != nil || changed {
+	if changed, err := e.a.Apply(ctx); err != nil || changed {
 		t.Fatal(changed, err)
 	}
-	for _, c := range e.p.Device(id).Calls() {
+	for _, c := range e.dev().Calls() {
 		if strings.HasPrefix(c, "permissions.") {
 			t.Fatal("called", c)
 		}
@@ -270,7 +260,7 @@ func TestRunReactsToKicks(t *testing.T) {
 	e := newEnv(t, true)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	id := e.device()
+	e.start()
 	done := make(chan struct{})
 	go func() {
 		e.a.Run(ctx, time.Hour)
@@ -279,7 +269,7 @@ func TestRunReactsToKicks(t *testing.T) {
 	wait := func(n int) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
-		for e.sets(id) < n {
+		for e.sets() < n {
 			if time.Now().After(deadline) {
 				t.Fatal("no push", n)
 			}
@@ -290,7 +280,7 @@ func TestRunReactsToKicks(t *testing.T) {
 	e.s.set(permpolicy.KeyGrantExclude, "sms")
 	e.a.Setting(permpolicy.KeyGrantExclude, "sms")
 	wait(2)
-	if got := e.p.Device(id).State().Policy.Exclude; len(got) != 1 || got[0] != "sms" {
+	if got := e.dev().State().Policy.Exclude; len(got) != 1 || got[0] != "sms" {
 		t.Fatal(got)
 	}
 	cancel()
@@ -302,49 +292,49 @@ func TestChoicesRollBackWhenTheDeviceFails(t *testing.T) {
 	yes, no := true, false
 	for _, tc := range []struct {
 		name   string
-		before func(*permpolicy.Applier, string) error
-		choose func(*permpolicy.Applier, string, func() error) error
+		before func(*permpolicy.Applier) error
+		choose func(*permpolicy.Applier, func() error) error
 		call   error
 		apps   map[string]string
 		access deviceapi.AccessChoice
 	}{
-		{"new choice dropped", nil, func(a *permpolicy.Applier, id string, call func() error) error {
-			return a.Choose(context.Background(), id, "com.example.a", "camera", "deny", call)
+		{"new choice dropped", nil, func(a *permpolicy.Applier, call func() error) error {
+			return a.Choose(context.Background(), "com.example.a", "camera", "deny", call)
 		}, failed, nil, deviceapi.AccessChoice{}},
-		{"old choice restored", func(a *permpolicy.Applier, id string) error {
-			return a.Choose(context.Background(), id, "com.example.a", "camera", "ask", nil)
-		}, func(a *permpolicy.Applier, id string, call func() error) error {
-			return a.Choose(context.Background(), id, "com.example.a", "camera", "default", call)
+		{"old choice restored", func(a *permpolicy.Applier) error {
+			return a.Choose(context.Background(), "com.example.a", "camera", "ask", nil)
+		}, func(a *permpolicy.Applier, call func() error) error {
+			return a.Choose(context.Background(), "com.example.a", "camera", "default", call)
 		}, failed, map[string]string{"camera": "ask"}, deviceapi.AccessChoice{}},
-		{"choice kept", nil, func(a *permpolicy.Applier, id string, call func() error) error {
-			return a.Choose(context.Background(), id, "com.example.a", "camera", "deny", call)
+		{"choice kept", nil, func(a *permpolicy.Applier, call func() error) error {
+			return a.Choose(context.Background(), "com.example.a", "camera", "deny", call)
 		}, nil, map[string]string{"camera": "deny"}, deviceapi.AccessChoice{}},
-		{"access restored", func(a *permpolicy.Applier, id string) error {
-			return a.ChooseAccess(context.Background(), id, "com.example.a", deviceapi.AppAccessSet{ExactAlarm: &yes}, nil)
-		}, func(a *permpolicy.Applier, id string, call func() error) error {
-			return a.ChooseAccess(context.Background(), id, "com.example.a", deviceapi.AppAccessSet{ExactAlarm: &no, Battery: "restricted"}, call)
+		{"access restored", func(a *permpolicy.Applier) error {
+			return a.ChooseAccess(context.Background(), "com.example.a", deviceapi.AppAccessSet{ExactAlarm: &yes}, nil)
+		}, func(a *permpolicy.Applier, call func() error) error {
+			return a.ChooseAccess(context.Background(), "com.example.a", deviceapi.AppAccessSet{ExactAlarm: &no, Battery: "restricted"}, call)
 		}, failed, nil, deviceapi.AccessChoice{ExactAlarm: &yes}},
-		{"access kept", nil, func(a *permpolicy.Applier, id string, call func() error) error {
-			return a.ChooseAccess(context.Background(), id, "com.example.a", deviceapi.AppAccessSet{Hibernation: &yes, Battery: "restricted", Overlay: &yes}, call)
+		{"access kept", nil, func(a *permpolicy.Applier, call func() error) error {
+			return a.ChooseAccess(context.Background(), "com.example.a", deviceapi.AppAccessSet{Hibernation: &yes, Battery: "restricted", Overlay: &yes}, call)
 		}, nil, nil, deviceapi.AccessChoice{Hibernation: &yes, Battery: "restricted"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t, true)
-			id := e.device()
+			e.start()
 			if tc.before != nil {
-				if err := tc.before(e.a, id); err != nil {
+				if err := tc.before(e.a); err != nil {
 					t.Fatal(err)
 				}
 			}
 			calls := 0
-			err := tc.choose(e.a, id, func() error {
+			err := tc.choose(e.a, func() error {
 				calls++
 				return tc.call
 			})
 			if !errors.Is(err, tc.call) || calls != 1 {
 				t.Fatal(err, calls)
 			}
-			p, err := e.a.Policy(t.Context(), id)
+			p, err := e.a.Policy(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -362,13 +352,13 @@ func TestChoicesRollBackWhenTheDeviceFails(t *testing.T) {
 
 func TestServerOnlyAccessChoices(t *testing.T) {
 	e := newEnv(t, true)
-	id := e.device()
+	e.start()
 	yes, no := true, false
 	set := deviceapi.AppAccessSet{InstallUnknown: &yes, OpenLinks: &no, Links: &no, Overlay: &yes}
-	if err := e.a.ChooseAccess(t.Context(), id, "com.example.a", set, nil); err != nil {
+	if err := e.a.ChooseAccess(t.Context(), "com.example.a", set, nil); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := e.q.AppAccessChoicesOf(t.Context(), db.AppAccessChoicesOfParams{DeviceID: id, Package: "com.example.a"})
+	rows, err := e.q.AppAccessChoicesOf(t.Context(), db.AppAccessChoicesOfParams{DeviceID: fleet.PhoneID, Package: "com.example.a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +369,7 @@ func TestServerOnlyAccessChoices(t *testing.T) {
 	if want := map[string]string{"installUnknown": "true", "openLinks": "false", "links": "false"}; !maps.Equal(got, want) {
 		t.Fatalf("choices %v, want %v", got, want)
 	}
-	p, err := e.a.Policy(t.Context(), id)
+	p, err := e.a.Policy(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

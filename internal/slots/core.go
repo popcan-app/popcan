@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 var (
@@ -124,6 +126,11 @@ func (r Request) Validate() error {
 		if a == "" || len(a) > 255 {
 			return ErrInvalid
 		}
+		if strings.Contains(a, "@") {
+			if _, _, ok := deviceapi.ParseAppTarget(a); !ok {
+				return ErrInvalid
+			}
+		}
 	}
 	if r.AtomicMax < 0 || r.AtomicMax > maxAtomic {
 		return ErrInvalid
@@ -238,7 +245,11 @@ func (c *Core) conflict(r Request, ignore string) (string, *Lease) {
 				holders = append(holders, l)
 			}
 		}
-		if len(holders) > c.MaxClones {
+		limit := c.MaxClones
+		if _, u, ok := deviceapi.ParseAppTarget(a); ok && u > 0 {
+			limit = 0
+		}
+		if len(holders) > limit {
 			first := holders[0]
 			return "app " + a + " is held by " + first.Holder.Name + " on display " + strconv.Itoa(first.Display), first
 		}
@@ -394,9 +405,18 @@ func (c *Core) tryGrant(r Request, now time.Time) (Decision, bool) {
 		c.displays[display] = &Display{ID: display, Created: true}
 	}
 	l := &Lease{ID: c.nextID("l"), Holder: r.Holder, Display: display, Apps: slices.Clone(r.Apps), Resources: slices.Clone(r.Resources), Acquired: now, AtomicMax: r.AtomicMax}
-	if c.MaxClones > 0 && len(r.Apps) > 0 {
-		l.CloneSlots = map[string]int{}
-		for _, a := range r.Apps {
+	for _, a := range r.Apps {
+		if _, u, ok := deviceapi.ParseAppTarget(a); ok && u > 0 {
+			if l.Users == nil {
+				l.Users = map[string]int{}
+			}
+			l.Users[a] = u
+			continue
+		}
+		if c.MaxClones > 0 {
+			if l.CloneSlots == nil {
+				l.CloneSlots = map[string]int{}
+			}
 			l.CloneSlots[a] = c.nextCloneSlot(a)
 		}
 	}

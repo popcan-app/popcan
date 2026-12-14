@@ -194,10 +194,16 @@ func TestListAndImport(t *testing.T) {
 	if len(l.Items) != 1 || l.Items[0].Slug != "shop" {
 		t.Fatalf("filter %+v", l.Items)
 	}
-	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Bound", Apps: []string{"com.example.shop"}}, you); err != nil {
+	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "Bound", Apps: []string{"com.example.shop", "com.example.shop@10"}}, you); err != nil {
 		t.Fatal(err)
 	}
-	for app, want := range map[string]int{"com.example.shop": 1, "com.example": 0, "%": 0, `com.example.shop" OR 1=1`: 0} {
+	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "BadApp", Apps: []string{"com.example.shop@0"}}, you); !errors.Is(err, ErrInvalid) {
+		t.Fatal("expected invalid app target error")
+	}
+	if _, err := s.Create(ctx, StashInput{Kind: KindPassword, Name: "BadApp2", Apps: []string{"not-a-package"}}, you); !errors.Is(err, ErrInvalid) {
+		t.Fatal("expected invalid package error")
+	}
+	for app, want := range map[string]int{"com.example.shop": 1, "com.example.shop@10": 1, "com.example": 0, "%": 0, `com.example.shop" OR 1=1`: 0} {
 		l, err := s.List(ctx, "", "", app, "", 0)
 		if err != nil || len(l.Items) != want {
 			t.Fatalf("app %q: %+v %v", app, l.Items, err)

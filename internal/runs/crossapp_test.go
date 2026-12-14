@@ -32,11 +32,11 @@ func (l skillLeases) Hold(ctx context.Context, req runs.Request, label string) (
 		l.w.End(w)
 		return nil, "", nil, err
 	}
-	need := work.DeviceNeed{Device: req.Device, Display: req.Display, Apps: apps}
+	need := work.Need{Display: req.Display, DisplaySet: true, Apps: apps}
 	for _, r := range res {
 		need.Resources = append(need.Resources, slots.Resource(r))
 	}
-	if err := l.w.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{need}}, 10*time.Second); err != nil {
+	if err := l.w.Acquire(ctx, w, need, 10*time.Second); err != nil {
 		l.w.End(w)
 		return nil, "", nil, err
 	}
@@ -49,7 +49,7 @@ type gatedDevices struct {
 	entered chan struct{}
 }
 
-func (g gatedDevices) Open(ctx context.Context, id string, display int, o agenttools.Open) error {
+func (g gatedDevices) Open(ctx context.Context, display int, o agenttools.Open) error {
 	if display == 0 && o.Package == "com.authenticator.example" {
 		close(g.entered)
 		select {
@@ -58,7 +58,7 @@ func (g gatedDevices) Open(ctx context.Context, id string, display int, o agentt
 			return ctx.Err()
 		}
 	}
-	return g.Devices.Open(ctx, id, display, o)
+	return g.Devices.Open(ctx, display, o)
 }
 
 const viaAuthenticator = `import { fn, withApp } from "popcan"
@@ -73,7 +73,7 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	d := fake.New()
-	d.AddApp("pixel-1", "com.authenticator.example", "Authenticator")
+	d.AddApp("com.authenticator.example", "Authenticator")
 	g := gatedDevices{Devices: d, gate: make(chan struct{}), entered: make(chan struct{})}
 	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: g}, time.Now)
 	for slug, app := range map[string]string{"com-greenleaf-example": "com.greenleaf.example", "com-bank-example": "com.bank.example"} {
@@ -83,7 +83,7 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 		}
 	}
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0, 2})
+	m.DisplaysPresent([]int{0, 2})
 	ws := work.New(work.Options{Slots: m})
 	svc := runs.New(st.Q, sk, time.Now, runs.Config{Workers: 4, Leases: skillLeases{ws, sk}})
 	svc.Start(t.Context())
@@ -91,14 +91,14 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	ctx := t.Context()
 	owner := skills.Caller{Kind: "owner"}
 
-	first, _ := svc.Submit(ctx, runs.Request{Ref: "com-greenleaf-example#code", Caller: owner, Device: "pixel-1", Display: 0})
+	first, _ := svc.Submit(ctx, runs.Request{Ref: "com-greenleaf-example#code", Caller: owner, Display: 0})
 	<-g.entered
-	second, _ := svc.Submit(ctx, runs.Request{Ref: "com-bank-example#code", Caller: owner, Device: "pixel-1", Display: 2})
+	second, _ := svc.Submit(ctx, runs.Request{Ref: "com-bank-example#code", Caller: owner, Display: 2})
 	time.Sleep(100 * time.Millisecond)
 	if r, _ := svc.Get(ctx, second.ID); r.Status != runs.StatusQueued {
 		t.Fatalf("the second run did not wait for the authenticator: %s", r.Status)
 	}
-	if slices.ContainsFunc(d.Log(), func(l string) bool { return strings.HasPrefix(l, "open pixel-1/2") }) {
+	if slices.ContainsFunc(d.Log(), func(l string) bool { return strings.HasPrefix(l, "open 2") }) {
 		t.Fatal("the second run touched the device while queued")
 	}
 	close(g.gate)
@@ -107,7 +107,7 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	if r1.Status != runs.StatusDone || r2.Status != runs.StatusDone {
 		t.Fatalf("%s %s %s %s", r1.Status, r1.Error, r2.Status, r2.Error)
 	}
-	want := []string{"open pixel-1/0 com.authenticator.example ", "open pixel-1/2 com.authenticator.example "}
+	want := []string{"open 0 com.authenticator.example@0 ", "open 2 com.authenticator.example@0 "}
 	if got := d.Log(); !slices.Equal(got, want) {
 		t.Fatalf("device calls\n got %q\nwant %q", got, want)
 	}

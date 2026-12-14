@@ -35,22 +35,21 @@ func TestApplyPulledAddsAndRecoversStaleAcks(t *testing.T) {
 	s, _, _ := timed(t)
 	ctx := context.Background()
 	ch := DeviceChange{LocalID: "7", LocalVersion: "1", Contact: ContactInput{Name: "Ann Example", Labels: []string{"Family"}}, HasGroups: true}
-	acks, res, err := s.ApplyPulled(ctx, "d1", []DeviceChange{ch})
+	acks, res, err := s.ApplyPulled(ctx, []DeviceChange{ch})
 	if err != nil || res.Added != 1 || len(acks) != 1 || acks[0].ID == "" || acks[0].Version != "1" || acks[0].LocalVersion != "1" {
 		t.Fatalf("%+v %+v %v", acks, res, err)
 	}
 	id := acks[0].ID
 	ch.LocalVersion, ch.Contact.Name = "2", "Ann B. Example"
-	acks, res, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{ch})
+	acks, res, _ = s.ApplyPulled(ctx, []DeviceChange{ch})
 	if res.Added != 0 || res.Updated != 1 || acks[0].ID != id || acks[0].Version != "2" {
 		t.Fatalf("stale ack re-created the contact: %+v %+v", acks, res)
 	}
 	if l, _ := s.List(ctx, "", false, "", 10); l.Total != 1 || l.Items[0].Name != "Ann B. Example" || l.Items[0].Labels[0] != "Family" {
 		t.Fatalf("%+v", l)
 	}
-	it, _ := s.Get(ctx, id)
-	if len(it.Devices) != 1 || it.Devices[0] != "d1" {
-		t.Fatalf("devices %v", it.Devices)
+	if _, err := s.Get(ctx, id); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -70,21 +69,21 @@ func TestApplyPulledConflictRules(t *testing.T) {
 			ctx := context.Background()
 			set[SettingConflict] = tc.rule
 			c, _ := s.Create(ctx, ContactInput{Name: "Base"})
-			if err := s.RecordPushed(ctx, "d1", []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}}); err != nil {
+			if err := s.RecordPushed(ctx, []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}}); err != nil {
 				t.Fatal(err)
 			}
 			if !tc.popcanLate {
 				clk.t = clk.t.Add(time.Minute)
 				_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
 				clk.t = clk.t.Add(time.Minute)
-				s.MarkDirty(ctx, "d1")
+				s.MarkDirty(ctx)
 			} else {
 				clk.t = clk.t.Add(time.Minute)
-				s.MarkDirty(ctx, "d1")
+				s.MarkDirty(ctx)
 				clk.t = clk.t.Add(time.Minute)
 				_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
 			}
-			acks, res, err := s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
+			acks, res, err := s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
 			if err != nil || len(acks) != 1 {
 				t.Fatal(acks, err)
 			}
@@ -95,7 +94,7 @@ func TestApplyPulledConflictRules(t *testing.T) {
 			if acks[0].Version != strconv.FormatInt(got.Version, 10) {
 				t.Fatalf("ack %+v for version %d", acks[0], got.Version)
 			}
-			items, _, _ := s.Outgoing(ctx, "d1", 10)
+			items, _, _ := s.Outgoing(ctx, 10)
 			if (tc.want == "Popcan") != (len(items) == 1) {
 				t.Fatalf("re-push %d", len(items))
 			}
@@ -108,17 +107,14 @@ func TestApplyPulledWithoutConflictTakesDeviceEdit(t *testing.T) {
 	ctx := context.Background()
 	set[SettingConflict] = RulePopcan
 	c, _ := s.Create(ctx, ContactInput{Name: "Base", Labels: []string{"Work"}, Birthday: "1990-01-01"})
-	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}})
-	_, res, _ := s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "2", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Edited", Labels: []string{"ignored"}}}})
+	_ = s.RecordPushed(ctx, []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}})
+	_, res, _ := s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "2", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Edited", Labels: []string{"ignored"}}}})
 	got, _ := s.Get(ctx, c.ID)
 	if res.Updated != 1 || got.Name != "Edited" || got.Labels[0] != "Work" || got.Birthday != "1990-01-01" {
 		t.Fatalf("%+v %+v", res, got)
 	}
-	if items, _, _ := s.Outgoing(ctx, "d1", 10); len(items) != 0 {
-		t.Fatal("edit came from this device and should not go back")
-	}
-	if items, _, _ := s.Outgoing(ctx, "d2", 10); len(items) != 1 {
-		t.Fatal("other devices get the edit")
+	if items, _, _ := s.Outgoing(ctx, 10); len(items) != 0 {
+		t.Fatal("edit came from the phone and should not go back")
 	}
 }
 
@@ -126,24 +122,20 @@ func TestApplyPulledDeletes(t *testing.T) {
 	s, _, set := timed(t)
 	ctx := context.Background()
 	c, _ := s.Create(ctx, ContactInput{Name: "Gone"})
-	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: c.ID, LocalID: "3", Version: 1}})
-	_ = s.RecordPushed(ctx, "d2", []Pushed{{ID: c.ID, LocalID: "9", Version: 1}})
-	acks, res, _ := s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "4", ID: c.ID, Version: "1", Deleted: true}})
+	_ = s.RecordPushed(ctx, []Pushed{{ID: c.ID, LocalID: "3", Version: 1}})
+	acks, res, _ := s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "4", ID: c.ID, Version: "1", Deleted: true}})
 	if res.Removed != 1 || acks[0].ID != "" {
 		t.Fatalf("%+v %+v", res, acks)
 	}
-	if _, gone, _ := s.Outgoing(ctx, "d2", 10); len(gone) != 1 || gone[0] != c.ID {
-		t.Fatalf("deletion not pushed to d2: %v", gone)
-	}
 	set[SettingConflict] = RulePopcan
 	k, _ := s.Create(ctx, ContactInput{Name: "Kept"})
-	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: k.ID, LocalID: "5", Version: 1}})
+	_ = s.RecordPushed(ctx, []Pushed{{ID: k.ID, LocalID: "5", Version: 1}})
 	_, _ = s.Update(ctx, k.ID, ContactInput{Name: "Kept 2"})
-	_, res, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "5", LocalVersion: "2", ID: k.ID, Version: "1", Deleted: true}})
+	_, res, _ = s.ApplyPulled(ctx, []DeviceChange{{LocalID: "5", LocalVersion: "2", ID: k.ID, Version: "1", Deleted: true}})
 	if res.Kept != 1 {
 		t.Fatalf("%+v", res)
 	}
-	if items, _, _ := s.Outgoing(ctx, "d1", 10); len(items) != 1 || items[0].ID != k.ID {
+	if items, _, _ := s.Outgoing(ctx, 10); len(items) != 1 || items[0].ID != k.ID {
 		t.Fatal("kept contact is pushed back")
 	}
 }
@@ -151,7 +143,7 @@ func TestApplyPulledDeletes(t *testing.T) {
 func TestApplyPulledHostile(t *testing.T) {
 	s, _, _ := timed(t)
 	ctx := context.Background()
-	acks, res, err := s.ApplyPulled(ctx, "d1", []DeviceChange{
+	acks, res, err := s.ApplyPulled(ctx, []DeviceChange{
 		{LocalID: "1", LocalVersion: "1", Contact: ContactInput{}},
 		{LocalID: "2", LocalVersion: "1", ID: "ct_forged", Version: "99", Contact: ContactInput{Name: "x"}},
 		{LocalID: "3", LocalVersion: "1", Contact: ContactInput{Name: "\u202eevil\u202c " + strings.Repeat("a", 5000), Labels: []string{strings.Repeat("l", 500), "", "\u2066x"}}},
@@ -164,7 +156,7 @@ func TestApplyPulledHostile(t *testing.T) {
 	if l.Total != 1 || strings.ContainsRune(l.Items[0].Name, '\u202e') || len([]rune(l.Items[0].Name)) > 1000 || len(l.Items[0].Labels) != 2 {
 		t.Fatalf("%+v", l.Items)
 	}
-	if _, gone, _ := s.Outgoing(ctx, "d1", 10); len(gone) != 0 {
+	if _, gone, _ := s.Outgoing(ctx, 10); len(gone) != 0 {
 		t.Fatalf("forged id left sync state behind: %v", gone)
 	}
 }
@@ -177,12 +169,12 @@ func TestUnknownDeviceIDsLeaveNoState(t *testing.T) {
 		for i := range changes {
 			changes[i] = DeviceChange{LocalID: strconv.Itoa(round*1000 + i), LocalVersion: "1", ID: "ct_x" + strconv.Itoa(round*1000+i), Version: "1", Contact: ContactInput{Name: "x"}}
 		}
-		acks, _, err := s.ApplyPulled(ctx, "d1", changes)
+		acks, _, err := s.ApplyPulled(ctx, changes)
 		if err != nil || len(acks) != 500 || !acks[499].Delete {
 			t.Fatal(len(acks), err)
 		}
 	}
-	if _, gone, _ := s.Outgoing(ctx, "d1", 100000); len(gone) != 0 {
+	if _, gone, _ := s.Outgoing(ctx, 100000); len(gone) != 0 {
 		t.Fatalf("hostile ids grew sync state: %d rows", len(gone))
 	}
 	if s.Count(ctx) != 0 {
@@ -194,7 +186,7 @@ func TestDeviceCannotWidenTokenAccess(t *testing.T) {
 	s, _, set := timed(t)
 	ctx := context.Background()
 	set["contacts.access.token"], set[SettingLabels] = LevelSome, "Family"
-	acks, _, err := s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "1", LocalVersion: "1", HasGroups: true, Contact: ContactInput{Name: "New", Favorite: true, Labels: []string{"Family", "Work"}}}})
+	acks, _, err := s.ApplyPulled(ctx, []DeviceChange{{LocalID: "1", LocalVersion: "1", HasGroups: true, Contact: ContactInput{Name: "New", Favorite: true, Labels: []string{"Family", "Work"}}}})
 	if err != nil || len(acks) != 1 {
 		t.Fatal(acks, err)
 	}
@@ -203,8 +195,8 @@ func TestDeviceCannotWidenTokenAccess(t *testing.T) {
 		t.Fatalf("new device contact widened access: %+v", got)
 	}
 	plain, _ := s.Create(ctx, ContactInput{Name: "Plain"})
-	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: plain.ID, LocalID: "2", Version: plain.Version}})
-	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "2", LocalVersion: "2", ID: plain.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Plain", Favorite: true, Labels: []string{"Family"}}}})
+	_ = s.RecordPushed(ctx, []Pushed{{ID: plain.ID, LocalID: "2", Version: plain.Version}})
+	_, _, _ = s.ApplyPulled(ctx, []DeviceChange{{LocalID: "2", LocalVersion: "2", ID: plain.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Plain", Favorite: true, Labels: []string{"Family"}}}})
 	if got, _ = s.Get(ctx, plain.ID); got.Favorite || len(got.Labels) != 0 {
 		t.Fatalf("device edit widened access: %+v", got)
 	}
@@ -212,12 +204,12 @@ func TestDeviceCannotWidenTokenAccess(t *testing.T) {
 		t.Fatalf("tokens see %d device contacts", l.Total)
 	}
 	shared, _ := s.Create(ctx, ContactInput{Name: "Shared", Favorite: true, Labels: []string{"Family"}})
-	_ = s.RecordPushed(ctx, "d1", []Pushed{{ID: shared.ID, LocalID: "3", Version: shared.Version}})
-	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "2", ID: shared.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Shared 2", Favorite: true, Labels: []string{"Family"}}}})
+	_ = s.RecordPushed(ctx, []Pushed{{ID: shared.ID, LocalID: "3", Version: shared.Version}})
+	_, _, _ = s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "2", ID: shared.ID, Version: "1", HasGroups: true, Contact: ContactInput{Name: "Shared 2", Favorite: true, Labels: []string{"Family"}}}})
 	if got, _ = s.Get(ctx, shared.ID); !got.Favorite || !slices.Contains(got.Labels, "Family") || got.Name != "Shared 2" {
 		t.Fatalf("device edit dropped what the owner set: %+v", got)
 	}
-	_, _, _ = s.ApplyPulled(ctx, "d1", []DeviceChange{{LocalID: "3", LocalVersion: "3", ID: shared.ID, Version: strconv.FormatInt(got.Version, 10), HasGroups: true, Contact: ContactInput{Name: "Shared 2"}}})
+	_, _, _ = s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "3", ID: shared.ID, Version: strconv.FormatInt(got.Version, 10), HasGroups: true, Contact: ContactInput{Name: "Shared 2"}}})
 	if got, _ = s.Get(ctx, shared.ID); got.Favorite || len(got.Labels) != 0 {
 		t.Fatalf("device could not narrow access: %+v", got)
 	}
@@ -228,11 +220,11 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 		s, clk, set := timed(t)
 		set[SettingConflict] = RuleNewest
 		c, _ := s.Create(context.Background(), ContactInput{Name: "Base"})
-		_ = s.RecordPushed(context.Background(), "d1", []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}})
+		_ = s.RecordPushed(context.Background(), []Pushed{{ID: c.ID, LocalID: "3", Version: c.Version}})
 		return s, clk, c
 	}
 	pull := func(s *Service, c ContactItem) string {
-		_, _, _ = s.ApplyPulled(context.Background(), "d1", []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
+		_, _, _ = s.ApplyPulled(context.Background(), []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
 		got, _ := s.Get(context.Background(), c.ID)
 		return got.Name
 	}
@@ -249,13 +241,13 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 	t.Run("failed sync keeps the latest event", func(t *testing.T) {
 		s, clk, c := prep(t)
 		clk.t = clk.t.Add(time.Minute)
-		s.MarkDirty(ctx, "d1")
-		st, _ := s.DeviceState(ctx, "d1")
-		s.FinishSync(ctx, "d1", "failed", st.DirtyAt)
+		s.MarkDirty(ctx)
+		st, _ := s.PhoneState(ctx)
+		s.FinishSync(ctx, "failed", st.DirtyAt)
 		clk.t = clk.t.Add(time.Minute)
 		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
 		clk.t = clk.t.Add(time.Minute)
-		s.MarkDirty(ctx, "d1")
+		s.MarkDirty(ctx)
 		if got := pull(s, c); got != "Device" {
 			t.Fatalf("%s won over a later device edit", got)
 		}
@@ -263,13 +255,13 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 	t.Run("event during a sync survives it", func(t *testing.T) {
 		s, clk, c := prep(t)
 		clk.t = clk.t.Add(time.Minute)
-		s.MarkDirty(ctx, "d1")
-		st, _ := s.DeviceState(ctx, "d1")
+		s.MarkDirty(ctx)
+		st, _ := s.PhoneState(ctx)
 		clk.t = clk.t.Add(time.Minute)
 		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
 		clk.t = clk.t.Add(time.Minute)
-		s.MarkDirty(ctx, "d1")
-		s.FinishSync(ctx, "d1", "", st.DirtyAt)
+		s.MarkDirty(ctx)
+		s.FinishSync(ctx, "", st.DirtyAt)
 		if got := pull(s, c); got != "Device" {
 			t.Fatalf("%s won: the event that came during the sync was dropped", got)
 		}
@@ -281,20 +273,20 @@ func TestReconcile(t *testing.T) {
 	ctx := context.Background()
 	a, _ := s.Create(ctx, ContactInput{Name: "A"})
 	b, _ := s.Create(ctx, ContactInput{Name: "B"})
-	gone, err := s.Reconcile(ctx, "d1", []DeviceEntry{{LocalID: "1", ID: a.ID, Version: "1"}, {LocalID: "2", ID: "ct_unknown"}, {LocalID: "3"}, {LocalID: "4", ID: a.ID}})
+	gone, err := s.Reconcile(ctx, []DeviceEntry{{LocalID: "1", ID: a.ID, Version: "1"}, {LocalID: "2", ID: "ct_unknown"}, {LocalID: "3"}, {LocalID: "4", ID: a.ID}})
 	if err != nil || len(gone) != 1 || gone[0] != "ct_unknown" {
 		t.Fatal(gone, err)
 	}
-	items, _, _ := s.Outgoing(ctx, "d1", 10)
+	items, _, _ := s.Outgoing(ctx, 10)
 	if len(items) != 1 || items[0].ID != b.ID {
 		t.Fatalf("%+v", items)
 	}
-	st, _ := s.DeviceState(ctx, "d1")
+	st, _ := s.PhoneState(ctx)
 	if !st.Listed || !st.Enabled {
 		t.Fatalf("%+v", st)
 	}
-	_ = s.SetDeviceSync(ctx, "d1", false)
-	if st, _ = s.DeviceState(ctx, "d1"); st.Enabled || st.Listed {
+	_ = s.SetSyncEnabled(ctx, false)
+	if st, _ = s.PhoneState(ctx); st.Enabled || st.Listed {
 		t.Fatalf("%+v", st)
 	}
 }
@@ -411,19 +403,19 @@ type fakeSync struct {
 
 func (f *fakeSync) Kick() { f.kicks++ }
 func (f *fakeSync) SyncNow(context.Context) (ContactSyncResult, error) {
-	return ContactSyncResult{Devices: 1}, nil
+	return ContactSyncResult{}, nil
 }
-func (f *fakeSync) PushOne(context.Context, string, string) error { return nil }
-func (f *fakeSync) Devices(context.Context) ([]ContactSyncDevice, error) {
-	return []ContactSyncDevice{{ID: "d2", Name: "Tablet", Supported: true}, {ID: "d1", Name: "Phone", Supported: true, Connected: true}}, nil
-}
-
-func (f *fakeSync) Apps(_ context.Context, device string) (ContactDeviceApps, error) {
-	return ContactDeviceApps{Device: device, Supported: true, Ready: true, Apps: []ContactAppAccess{{Package: "com.example.chat", Label: "Chat", Mode: "all", Contacts: []string{}, Groups: []string{}, Installed: true}}}, nil
+func (f *fakeSync) PushOne(context.Context, string) error { return nil }
+func (f *fakeSync) Phone(context.Context) (ContactSyncStatus, error) {
+	return ContactSyncStatus{Supported: true, Connected: true}, nil
 }
 
-func (f *fakeSync) SetVisibility(_ context.Context, device, pkg string, in ContactVisibilityInput) (ContactAppAccess, error) {
-	f.set = append(f.set, device+"/"+pkg+"="+in.Mode)
+func (f *fakeSync) Apps(context.Context) (ContactApps, error) {
+	return ContactApps{Supported: true, Ready: true, Apps: []ContactAppAccess{{Package: "com.example.chat", Label: "Chat", Mode: "all", Contacts: []string{}, Groups: []string{}, Installed: true}}}, nil
+}
+
+func (f *fakeSync) SetVisibility(_ context.Context, pkg string, in ContactVisibilityInput) (ContactAppAccess, error) {
+	f.set = append(f.set, pkg+"="+in.Mode)
 	return ContactAppAccess{Package: pkg, Mode: in.Mode, Contacts: in.Contacts, Groups: in.Groups}, nil
 }
 
@@ -444,19 +436,19 @@ func TestAccessAPI(t *testing.T) {
 	if fs.kicks != 2 {
 		t.Fatalf("kicks %d", fs.kicks)
 	}
-	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-devices", ""); c != 200 || !strings.Contains(b, `"available":true`) || strings.Index(b, "Phone") > strings.Index(b, "Tablet") {
-		t.Fatalf("devices %d %s", c, b)
+	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-sync", ""); c != 200 || !strings.Contains(b, `"available":true`) || !strings.Contains(b, `"connected":true`) {
+		t.Fatalf("sync status %d %s", c, b)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-devices/d2", `{"enabled":false}`); c != 204 && c != 200 {
-		t.Fatalf("device off %d", c)
+	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-sync", `{"enabled":false}`); c != 204 && c != 200 {
+		t.Fatalf("sync off %d", c)
 	}
-	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-devices", ""); !strings.Contains(b, `"id":"d2","name":"Tablet","kind":"","connected":false,"supported":true,"visibility":false,"enabled":false`) {
+	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-sync", ""); !strings.Contains(b, `"connected":true,"supported":true,"visibility":false,"enabled":false`) {
 		t.Fatalf("%d %s", c, b)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-devices/d1/apps/com.example.chat", `{"mode":"none","groups":["x"]}`); c != 422 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-apps/com.example.chat", `{"mode":"none","groups":["x"]}`); c != 422 {
 		t.Fatalf("none with groups %d", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-devices/d1/apps/com.example.chat", `{"mode":"some","groups":["Family"]}`); c != 200 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-apps/com.example.chat", `{"mode":"some","groups":["Family"]}`); c != 200 {
 		t.Fatalf("visibility %d", c)
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(ctx, "mcp", []string{"contacts.*"})
@@ -497,7 +489,7 @@ func TestAccessAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/contacts/"+hidden.ID, ""); c != 404 {
 		t.Fatalf("token deleted a hidden contact %d", c)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts/"+hidden.ID+"/push", `{"device":"d1"}`); c != 404 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts/"+hidden.ID+"/push", ""); c != 404 {
 		t.Fatalf("token pushed a hidden contact %d", c)
 	}
 	if got, err := s.Get(ctx, hidden.ID); err != nil || got.Name != "Hidden" {
@@ -506,12 +498,12 @@ func TestAccessAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts/"+fav.ID, `{"name":"Fav 2","favorite":true}`); c != 200 {
 		t.Fatalf("token could not change a shared contact %d", c)
 	}
-	for _, p := range []string{"/api/v1/contacts-audit", "/api/v1/contacts-labels", "/api/v1/contacts-devices/d1/apps"} {
+	for _, p := range []string{"/api/v1/contacts-audit", "/api/v1/contacts-labels", "/api/v1/contacts-apps"} {
 		if c, _ := e.Do(http.MethodGet, p, ""); c != 403 {
 			t.Fatalf("token reached %s: %d", p, c)
 		}
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-devices/d1/apps/com.example.chat", `{"mode":"all"}`); c != 403 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/contacts-apps/com.example.chat", `{"mode":"all"}`); c != 403 {
 		t.Fatalf("token changed app access %d", c)
 	}
 	e.Token = owner
@@ -525,7 +517,7 @@ func TestAccessAPI(t *testing.T) {
 	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-duplicates", ""); c != 200 || b != "[]\n" && b != "[]" {
 		t.Fatalf("dups %d %q", c, b)
 	}
-	if len(fs.set) != 1 || fs.set[0] != "d1/com.example.chat=some" {
+	if len(fs.set) != 1 || fs.set[0] != "com.example.chat=some" {
 		t.Fatalf("%v", fs.set)
 	}
 }

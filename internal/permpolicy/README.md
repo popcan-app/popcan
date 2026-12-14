@@ -1,10 +1,10 @@
 # permpolicy
 
-Keeps each device's permission policy (device protocol `permissions.policy.get`/`set`, feature `permissionPolicy`) equal to what the server wants, and records the owner's permission and special-access choices.
+Keeps the phone's permission policy (device protocol `permissions.policy.get`/`set`, feature `permissionPolicy`) equal to what the server wants, and records the owner's permission and special-access choices (stored under `fleet.PhoneID`).
 
 ## What it pushes
 
-- `mode`: `all` or `off`. The device's `grantPermissions` pref (`fleet.Prefs.Grants`) decides: `all`, `off`, or `default`, which follows the setting `apps.grantAll` (default on).
+- `mode`: `all` or `off`. The phone's `grantPermissions` pref (`fleet.Prefs.Grants`) decides: `all`, `off`, or `default`, which follows the setting `apps.grantAll` (default on).
 - `special`: the setting `apps.grantSpecial`, a list of `exactAlarm`, `noHibernation` and `battery` (default all three).
 - `exclude`: the setting `apps.grantExclude`, a list of permission groups never granted (default none).
 - `apps`: the owner's levels from `app_permission_choices` (migration 00271), package to group to level. `Choose` writes one when the panel sets a level and deletes it on `default`. Rows that are not a valid package, group or level are skipped; at most 2000 packages.
@@ -13,11 +13,11 @@ Keeps each device's permission policy (device protocol `permissions.policy.get`/
 
 ## Guarantees
 
-- Only devices that are connected and announce `permissionPolicy` are asked; others (older images) get nothing, and the panel shows nothing new for them.
-- Every scan (every 30 s, and at once after a `Kick` or an `apps.grant*` setting) asks each such device for its version with one `permissions.policy.get` and sends the policy only when it differs. So a device that lost its policy (a new container, a restored snapshot, the system app's data wiped, a reconnect between scans) gets it back within one scan, and a repeat changes nothing, so the device sends no `permissions.reconciled`.
-- A choice is written to the database before the device is asked, under a lock per device that a push also takes; when the device call fails, the previous choice is put back. So a push never carries a policy without a choice the device already applied, and the device never keeps a choice the database lacks. A failed write answers 500 and the device is not asked.
-- The settings `apps.grantAll`, `apps.grantSpecial` and `apps.grantExclude` are owner only (`Owner: true`), and so is the device pref `grantPermissions` in `devices-prefs-update` (the owner's session, or a main server through the mesh, whose hub refuses the field to API tokens). Agents and MCP have no tool for these; per-app levels and special access stay on `devices.write` like the rest of an app's settings.
+- Only applies when the phone is connected and announces `permissionPolicy`; older images get nothing, and the panel shows nothing new for them.
+- Every scan (every 30 s, and at once after a `Kick` or an `apps.grant*` setting) asks the phone for its version with one `permissions.policy.get` and sends the policy only when it differs. So a phone that lost its policy (a new container, a restored snapshot, the system app's data wiped, a reconnect between scans) gets it back within one scan, and a repeat changes nothing, so the device sends no `permissions.reconciled`.
+- A choice is written to the database before the phone is asked, under a lock that a push also takes; when the device call fails, the previous choice is put back. So a push never carries a policy without a choice the device already applied, and the device never keeps a choice the database lacks. A failed write answers 500 and the device is not asked.
+- The settings `apps.grantAll`, `apps.grantSpecial` and `apps.grantExclude` are owner only (`Owner: true`), and so is the device pref `grantPermissions` in `device-prefs-update` (the owner's session). Agents and MCP have no tool for these; per-app levels and special access stay on `devices.write` like the rest of an app's settings.
 
 ## Tests
 
-`go test ./internal/permpolicy/` runs against `devices/fake` and the fake device's policy: the desired policy and its version (levels and access choices, invalid rows dropped), list parsing, one push for an unchanged policy, pushes after choices, settings and the device pref, a push to a connected device that lost its policy and after a reconnect, none when it kept it, images without the feature, `Run` reacting to a setting, and choices rolled back when the device call fails.
+`go test ./internal/permpolicy/` runs against `devices/fake` and the fake device's policy: the desired policy and its version (levels and access choices, invalid rows dropped), list parsing, one push for an unchanged policy, pushes after choices, settings and the device pref, a push to a connected phone that lost its policy and after a reconnect, none when it kept it, images without the feature, `Run` reacting to a setting, and choices rolled back when the device call fails.

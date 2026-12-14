@@ -44,16 +44,16 @@ type Source struct {
 }
 
 type Update struct {
-	Device        string  `json:"device"`
 	Package       string  `json:"package"`
 	InstalledCode int64   `json:"installedCode"`
 	Source        string  `json:"source"`
 	Version       Version `json:"version"`
 }
 
-type Installed func(ctx context.Context) (map[string][]deviceapi.Package, error)
+type Installed func(ctx context.Context) ([]deviceapi.Package, error)
 
 type Service struct {
+	Arch      string
 	q         *db.Queries
 	client    *http.Client
 	now       func() time.Time
@@ -142,8 +142,6 @@ func (s *Service) DeleteSource(ctx context.Context, id string) error {
 	return nil
 }
 
-func key(device, pkg string) string { return device + "\x00" + pkg }
-
 func (s *Service) Updates() []Update {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -152,13 +150,17 @@ func (s *Service) Updates() []Update {
 		out = append(out, u)
 	}
 	slices.SortFunc(out, func(a, b Update) int {
-		return strings.Compare(key(a.Device, a.Package), key(b.Device, b.Package))
+		return strings.Compare(a.Package, b.Package)
 	})
 	return out
 }
 
 func (s *Service) get(ctx context.Context, base, file string, limit int64) (io.ReadCloser, int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+file, nil)
+	return s.getURL(ctx, base+file, limit)
+}
+
+func (s *Service) getURL(ctx context.Context, target string, limit int64) (io.ReadCloser, int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, 0, ErrFetch
 	}
@@ -174,6 +176,9 @@ func (s *Service) get(ctx context.Context, base, file string, limit int64) (io.R
 }
 
 func (s *Service) fetchIndex(ctx context.Context, base string, wanted map[string]bool) (map[string][]Version, error) {
+	if apiURL, host, ok := parseGitHubRepo(base); ok {
+		return s.fetchGitHubIndex(ctx, apiURL, host, wanted)
+	}
 	body, _, err := s.get(ctx, base, "/entry.json", MaxEntryBytes)
 	if err != nil {
 		return nil, err
@@ -222,11 +227,9 @@ func (s *Service) Check(ctx context.Context) error {
 		return err
 	}
 	wanted := map[string]bool{}
-	for _, pkgs := range inst {
-		for _, p := range pkgs {
-			if !p.System {
-				wanted[p.Package] = true
-			}
+	for _, p := range inst {
+		if !p.System {
+			wanted[p.Package] = true
 		}
 	}
 	updates, bases := map[string]Update{}, map[string]string{}
@@ -241,16 +244,13 @@ func (s *Service) Check(ctx context.Context) error {
 			continue
 		}
 		bases[src.ID] = src.URL
-		for _, device := range slices.Sorted(mapKeys(inst)) {
-			for _, p := range inst[device] {
-				if p.System || len(updates) >= maxUpdates {
-					continue
-				}
-				v, ok := Best(idx[p.Package], p.VersionCode, p.Signers)
-				k := key(device, p.Package)
-				if ok && (updates[k].Version.VersionCode < v.VersionCode) {
-					updates[k] = Update{Device: device, Package: p.Package, InstalledCode: p.VersionCode, Source: src.ID, Version: v}
-				}
+		for _, p := range inst {
+			if p.System || len(updates) >= maxUpdates {
+				continue
+			}
+			v, ok := Best(idx[p.Package], p.VersionCode, p.Signers)
+			if ok && (updates[p.Package].Version.VersionCode < v.VersionCode) {
+				updates[p.Package] = Update{Package: p.Package, InstalledCode: p.VersionCode, Source: src.ID, Version: v}
 			}
 		}
 	}
@@ -260,26 +260,16 @@ func (s *Service) Check(ctx context.Context) error {
 	return nil
 }
 
-func mapKeys[V any](m map[string]V) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
-}
-
-func (s *Service) Find(device, pkg string) (Update, bool) {
+func (s *Service) Find(pkg string) (Update, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	u, ok := s.updates[key(device, pkg)]
+	u, ok := s.updates[pkg]
 	return u, ok
 }
 
-func (s *Service) Open(ctx context.Context, device, pkg string) (Update, io.ReadCloser, error) {
+func (s *Service) Open(ctx context.Context, pkg string) (Update, io.ReadCloser, error) {
 	s.mu.RLock()
-	u, ok := s.updates[key(device, pkg)]
+	u, ok := s.updates[pkg]
 	base := s.bases[u.Source]
 	s.mu.RUnlock()
 	if !ok || base == "" {
@@ -299,9 +289,9 @@ func (s *Service) Open(ctx context.Context, device, pkg string) (Update, io.Read
 	}{io.LimitReader(body, u.Version.Size), body}, nil
 }
 
-func (s *Service) Done(device, pkg string) {
+func (s *Service) Done(pkg string) {
 	s.mu.Lock()
-	delete(s.updates, key(device, pkg))
+	delete(s.updates, pkg)
 	s.mu.Unlock()
 }
 

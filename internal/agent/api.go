@@ -135,7 +135,6 @@ func Register(s *api.Server, svc *Service) {
 			Body struct {
 				Title      string `json:"title,omitempty" maxLength:"120"`
 				Text       string `json:"text,omitempty" maxLength:"16000"`
-				Device     string `json:"device,omitempty" maxLength:"64"`
 				Connection string `json:"connection,omitempty" maxLength:"40"`
 			}
 		},
@@ -155,12 +154,12 @@ func Register(s *api.Server, svc *Service) {
 			if title == "" {
 				title = in.Body.Text
 			}
-			c, err := svc.Create(ctx, title, SourceChat, "", in.Body.Device)
+			c, err := svc.Create(ctx, title, SourceChat, "")
 			if err != nil {
 				return nil, errHTTP(err)
 			}
 			if in.Body.Connection != "" {
-				if c, err = svc.Pick(ctx, c.ID, in.Body.Device, in.Body.Connection, ""); err != nil {
+				if c, err = svc.Pick(ctx, c.ID, in.Body.Connection, ""); err != nil {
 					return nil, errHTTP(err)
 				}
 			}
@@ -202,17 +201,16 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Pick the device, the model connection and the report level of an idle chat", Tags: tags}, "agent.chat"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Pick the model connection and the report level of an idle chat", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
-				Device     string `json:"device" maxLength:"64"`
 				Connection string `json:"connection" maxLength:"40"`
 				Observe    string `json:"observe,omitempty" enum:"brief,full,none" doc:"Report after each device action; unchanged when empty"`
 			}
 		},
 		) (*chatOut, error) {
-			c, err := svc.Pick(caller(ctx), in.ID, in.Body.Device, in.Body.Connection, in.Body.Observe)
+			c, err := svc.Pick(caller(ctx), in.ID, in.Body.Connection, in.Body.Observe)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

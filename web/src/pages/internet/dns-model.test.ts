@@ -24,7 +24,6 @@ import {
   syncRows,
   validDomain,
   validServer,
-  withDeviceResolver,
 } from "./dns-model"
 
 const settings: DNSSettings = {
@@ -32,7 +31,6 @@ const settings: DNSSettings = {
   allow: ["example.com"],
   blocks: { ads: true, adult: false, malware: true },
   custom: [],
-  devices: { d1: "quad9" },
   fallback: false,
   lists: [{ id: "ads", enabled: true, domains: 10, updatedAt: "2026-12-05T04:00:00Z" }],
   protocol: "doh",
@@ -47,15 +45,7 @@ describe("settings", () => {
     expect(body.resolver).toBe("adguard")
     expect(body.version).toBe(7)
     body.allow.push("x.example")
-    body.devices.d2 = "google"
     expect(settings.allow).toEqual(["example.com"])
-    expect(settings.devices).toEqual({ d1: "quad9" })
-  })
-
-  test("per-device resolver: same as above removes the entry", () => {
-    expect(withDeviceResolver({ d1: "quad9" }, "d1", "default")).toEqual({})
-    expect(withDeviceResolver({ d1: "quad9" }, "d2", "google")).toEqual({ d1: "quad9", d2: "google" })
-    expect(withDeviceResolver({ d1: "quad9" }, "d1", "")).toEqual({})
   })
 })
 
@@ -77,7 +67,7 @@ describe("resolvers", () => {
   })
 })
 
-const at = (resolver: string, devices: Record<string, string> = {}) => protocolScope({ resolver, devices })
+const at = (resolver: string) => protocolScope({ resolver })
 
 describe("the protocol", () => {
   test("is offered only where the resolver follows it", () => {
@@ -86,13 +76,6 @@ describe("the protocol", () => {
     expect(at("default").note).toContain("server's network")
     expect(at("custom").applies).toBe(false)
     expect(at("custom").note).toContain("https://")
-  })
-
-  test("devices with their own resolver still follow it, and the note says only they do", () => {
-    const s = at("default", { d1: "quad9" })
-    expect(s.applies).toBe(true)
-    expect(s.note).toContain("only")
-    expect(at("custom", { d1: "default" }).applies).toBe(false)
   })
 })
 
@@ -305,22 +288,17 @@ describe("always allow", () => {
 
 describe("log rows", () => {
   test("system lookups and names", () => {
-    const names = { device: (id: string) => `dev ${id}`, app: (p: string) => `app ${p}` }
+    const names = { app: (p: string) => `app ${p}` }
     const d = logDetail(
-      { id: 1, blocked: true, device: "d1", exit: "", name: "ads.example", package: "", time: "2026-12-05T10:00:00Z" },
+      { id: 1, blocked: true, exit: "", name: "ads.example", package: "", time: "2026-12-05T10:00:00Z" },
       names,
     )
     expect(d.app).toBe("System")
-    expect(d.device).toBe("dev d1")
     expect(d.time).not.toBe("")
     expect(
-      logDetail(
-        { id: 2, blocked: false, device: "d1", exit: "", name: "x", package: "com.example", time: "bad" },
-        names,
-      ),
+      logDetail({ id: 2, blocked: false, exit: "", name: "x", package: "com.example", time: "bad" }, names),
     ).toEqual({
       app: "app com.example",
-      device: "dev d1",
       time: "",
     })
   })

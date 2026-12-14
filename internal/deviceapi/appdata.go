@@ -12,8 +12,13 @@ import (
 const (
 	MaxAppDatabases = 200
 	MaxAppDataPath  = 1024
+	MaxProfileUser  = 999
 	maxAppDataReply = 4 << 10
 )
+
+func ValidProfileUser(user int) bool {
+	return user >= 0 && user <= MaxProfileUser
+}
 
 type AppDatabase struct {
 	Path  string `json:"path"`
@@ -22,10 +27,18 @@ type AppDatabase struct {
 	WAL   bool   `json:"wal"`
 }
 
-type AppDataExport struct {
+type AppDataRead struct {
 	Package string
-	Parts   []string
-	Cache   bool
+	User    int
+	Path    string
+	Offset  int64
+	Size    int64
+}
+
+type AppDataReadInfo struct {
+	Size   int64
+	Total  int64
+	Offset int64
 }
 
 func ValidAppDataPath(p string) bool {
@@ -45,11 +58,19 @@ func ValidAppDataPath(p string) bool {
 }
 
 func (c *Client) AppDatabases(ctx context.Context, pkg string) ([]AppDatabase, error) {
-	if !ValidPackage(pkg) {
+	return c.AppDatabasesUser(ctx, pkg, 0)
+}
+
+func (c *Client) AppDatabasesUser(ctx context.Context, pkg string, user int) ([]AppDatabase, error) {
+	if !ValidPackage(pkg) || !ValidProfileUser(user) {
 		return nil, ErrInvalid
 	}
+	p := map[string]any{"package": pkg}
+	if user > 0 {
+		p["user"] = user
+	}
 	var raw json.RawMessage
-	if err := c.Call(ctx, "appdata.databases", map[string]string{"package": pkg}, &raw); err != nil {
+	if err := c.Call(ctx, "appdata.databases", p, &raw); err != nil {
 		return nil, err
 	}
 	return DecodeAppDatabases(raw, pkg)
@@ -85,70 +106,50 @@ func DecodeAppDatabases(data []byte, pkg string) ([]AppDatabase, error) {
 	return out, nil
 }
 
-func DecodeAppDataReply(line []byte) error {
-	var w struct {
-		OK    *bool `json:"ok"`
-		Error *struct {
-			Code string `json:"code"`
-		} `json:"error"`
-	}
-	if len(line) > maxAppDataReply || json.Unmarshal(line, &w) != nil || w.OK == nil {
-		return ErrProtocol
-	}
-	if !*w.OK {
-		code := "internal"
-		if w.Error != nil && validCode(w.Error.Code) {
-			code = w.Error.Code
-		}
-		return &Error{Code: code}
-	}
-	return nil
-}
-
-func (e AppDataExport) Validate() error {
-	if !ValidPackage(e.Package) || len(e.Parts) > 4 {
+func (r AppDataRead) Validate() error {
+	if !ValidPackage(r.Package) || !ValidProfileUser(r.User) || !ValidAppDataPath(r.Path) ||
+		r.Offset < 0 || r.Offset > MaxFileSize || r.Size < 0 || r.Size > MaxFileSize {
 		return ErrInvalid
 	}
-	seen := map[string]bool{}
-	for _, p := range e.Parts {
-		switch p {
-		case "data", "user_de", "external", "obb":
-		default:
-			return ErrInvalid
-		}
-		if seen[p] {
-			return ErrInvalid
-		}
-		seen[p] = true
-	}
 	return nil
 }
 
-func ExportAppData(ctx context.Context, conn io.ReadWriter, e AppDataExport) (io.Reader, error) {
-	if err := e.Validate(); err != nil {
-		return nil, err
+func ReadAppDataFile(ctx context.Context, conn io.ReadWriter, r AppDataRead) (AppDataReadInfo, io.Reader, error) {
+	if err := r.Validate(); err != nil {
+		return AppDataReadInfo{}, nil, err
+	}
+	part, rel, ok := strings.Cut(r.Path, "/")
+	if !ok {
+		return AppDataReadInfo{}, nil, ErrInvalid
 	}
 	cancelOnDone(ctx, conn)
-	head := map[string]any{"op": "export", "package": e.Package}
-	if len(e.Parts) > 0 {
-		head["parts"] = e.Parts
+	head := map[string]any{"op": "read", "package": r.Package, "part": part, "path": rel}
+	if r.User > 0 {
+		head["user"] = r.User
 	}
-	if e.Cache {
-		head["cache"] = true
+	if r.Offset > 0 {
+		head["offset"] = r.Offset
+	}
+	if r.Size > 0 {
+		head["size"] = r.Size
 	}
 	b, _ := json.Marshal(head)
 	if _, err := conn.Write(append(b, '\n')); err != nil {
-		return nil, ErrClosed
+		return AppDataReadInfo{}, nil, ErrClosed
 	}
 	br := bufio.NewReaderSize(conn, 32<<10)
 	line, err := readLine(br, maxAppDataReply)
 	if err != nil {
-		return nil, classify(err)
+		return AppDataReadInfo{}, nil, classify(err)
 	}
-	if err := DecodeAppDataReply(line); err != nil {
-		return nil, err
+	rep, err := DecodeFileReply(line)
+	if err != nil {
+		return AppDataReadInfo{}, nil, err
 	}
-	return br, nil
+	if rep.Offset != r.Offset || (r.Size > 0 && rep.Size > r.Size) || rep.Total < rep.Offset+rep.Size {
+		return AppDataReadInfo{}, nil, ErrProtocol
+	}
+	return AppDataReadInfo{Size: rep.Size, Total: rep.Total, Offset: rep.Offset}, &exactReader{r: br, left: rep.Size}, nil
 }
 
 const (
@@ -162,6 +163,7 @@ const (
 
 type AppQuery struct {
 	Package   string `json:"package"`
+	User      int    `json:"user,omitempty"`
 	DB        string `json:"db"`
 	SQL       string `json:"sql"`
 	MaxRows   int    `json:"maxRows"`
@@ -176,7 +178,7 @@ type AppQueryResult struct {
 }
 
 func (q AppQuery) Validate() error {
-	if !ValidPackage(q.Package) || !ValidAppDataPath(q.DB) || q.SQL == "" || len(q.SQL) > MaxQuerySQL ||
+	if !ValidPackage(q.Package) || !ValidProfileUser(q.User) || !ValidAppDataPath(q.DB) || q.SQL == "" || len(q.SQL) > MaxQuerySQL ||
 		strings.ContainsRune(q.SQL, 0) || q.MaxRows < 1 || q.MaxRows > MaxQueryRows || q.TimeoutMs < 1 || q.TimeoutMs > MaxQueryTimeout {
 		return ErrInvalid
 	}
@@ -188,6 +190,9 @@ func (c *Client) AppQuery(ctx context.Context, q AppQuery) (AppQueryResult, erro
 		return AppQueryResult{}, err
 	}
 	p := map[string]any{"package": q.Package, "db": q.DB, "sql": q.SQL, "readOnly": true, "maxRows": q.MaxRows, "maxBytes": MaxQueryBytes, "timeoutMs": q.TimeoutMs}
+	if q.User > 0 {
+		p["user"] = q.User
+	}
 	var raw json.RawMessage
 	if err := c.Call(ctx, "appdata.query", p, &raw); err != nil {
 		return AppQueryResult{}, err

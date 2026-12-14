@@ -43,7 +43,7 @@ var token = strings.Repeat("t", 40)
 
 func testConfig() netplan.Sidecar {
 	return netplan.Sidecar{
-		Version: netplan.Version, Generation: 1, Device: "d1", Location: "UTC",
+		Version: netplan.Version, Generation: 1, Location: "UTC",
 		Listeners:  netplan.Listeners{TCP: 17310, DNS: 17311, RouteDNS: 17313, Mitm: 17312},
 		Egress:     netplan.Egress{Addr: egressAddr, Token: token},
 		KillSwitch: true,

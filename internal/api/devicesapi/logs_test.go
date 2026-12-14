@@ -32,9 +32,9 @@ func sampleLogs() []deviceapi.LogEntry {
 func TestLogs(t *testing.T) {
 	e := newEnv(t)
 	withLogs(e, sampleLogs(), deviceapi.FeatureLogs)
-	id := e.running()
-	e.connected(id)
-	base := "/api/v1/devices/" + id + "/logs"
+	e.running()
+	e.connected()
+	base := "/api/v1/device/logs"
 	for _, c := range []struct {
 		name  string
 		query url.Values
@@ -71,20 +71,19 @@ func TestLogs(t *testing.T) {
 		}
 	}
 	e.json(http.MethodGet, base+"?package=com.example.missing", "", http.StatusNotFound, nil)
-	e.json(http.MethodGet, "/api/v1/devices/dnosuch/logs", "", http.StatusNotFound, nil)
 }
 
 func TestLogsWithoutFeature(t *testing.T) {
 	e := newEnv(t)
 	withLogs(e, sampleLogs())
-	id := e.running()
-	e.connected(id)
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/logs", "", http.StatusNotImplemented, nil)
+	e.running()
+	e.connected()
+	e.json(http.MethodGet, "/api/v1/device/logs", "", http.StatusNotImplemented, nil)
 }
 
 func TestLogsStopped(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/stop", "", http.StatusOK, nil)
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/logs", "", http.StatusConflict, nil)
+	e.running()
+	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
+	e.json(http.MethodGet, "/api/v1/device/logs", "", http.StatusConflict, nil)
 }

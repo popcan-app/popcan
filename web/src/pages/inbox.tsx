@@ -147,6 +147,7 @@ function Detail({
     return (
       <Empty icon={bellIcon} title={t("inbox.detail.empty.title")} description={t("inbox.detail.empty.description")} />
     )
+  const phoneLabel = t("shell.section.devices")
   const run = (p: Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
@@ -155,7 +156,7 @@ function Detail({
         const failure = deviceFailure(item.kind, e)
         if (failure) {
           onChanged()
-          if (failure === "noAction") setError(t("inbox.action.unavailable", { device: item.device || "…" }))
+          if (failure === "noAction") setError(t("inbox.action.unavailable", { device: phoneLabel }))
           return
         }
         setError(e instanceof Error && e.message ? e.message : t("inbox.error"))
@@ -178,7 +179,6 @@ function Detail({
             description={item.body}
             requester={item.sender}
             task={item.task || undefined}
-            device={item.device || undefined}
             details={
               item.details ? (
                 <pre
@@ -260,8 +260,8 @@ function Detail({
       </>
     )
   }
-  const device = item.device || "…"
-  const onDevice = item.kind === "notification" && !!item.deviceId
+  const device = phoneLabel
+  const onDevice = item.kind === "notification"
   const live = onDevice && !item.stale
   if (item.kind === "notification" && item.reply) {
     body = (
@@ -284,8 +284,7 @@ function Detail({
       </>
     )
   }
-  const open = () =>
-    run(inboxOpen({ id: item.id }).then(() => navigate(`/devices/${encodeURIComponent(item.deviceId ?? "")}`)))
+  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate("/devices")))
   const mutable = item.kind !== "approval" && item.kind !== "question"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
@@ -471,7 +470,6 @@ export default function InboxPage({ match }: RouteProps) {
                           time={clock(n.createdAt)}
                           source={n.source === "app" ? "app" : "agent"}
                           sender={n.sender}
-                          device={n.device || undefined}
                           app={n.source === "app" ? n.sender : undefined}
                           appColor={colorOf(n.color)}
                           icon={n.kind === "approval" ? <ShieldAlert /> : undefined}

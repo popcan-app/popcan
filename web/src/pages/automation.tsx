@@ -118,9 +118,9 @@ export function SkillHealth({ slug, runs }: { slug: string; runs: readonly Skill
   )
 }
 
-export function AppHolders({ device, pkg }: { device: string; pkg: string }) {
+export function AppHolders({ pkg }: { device?: string; pkg: string }) {
   const q = useQuery("works", () => worksList(), 5000)
-  const list = holdersOf(q.data, device, pkg)
+  const list = holdersOf(q.data, pkg)
   return (
     <SettingsGroup title={t("apps.holders.title")}>
       {list.length === 0 ? (

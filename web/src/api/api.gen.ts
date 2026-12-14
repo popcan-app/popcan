@@ -55,14 +55,12 @@ export type AdminToken = {
 
 export type AgentChatCreateRequest = {
   connection?: string
-  device?: string
   text?: string
   title?: string
 }
 
 export type AgentChatUpdateRequest = {
   connection: string
-  device: string
   /** Report after each device action; unchanged when empty */
   observe?: "brief" | "full" | "none"
 }
@@ -119,7 +117,6 @@ export type AppPolicy = {
   consent: boolean
   /** No choice of its own: the default applies */
   default?: boolean
-  device: string
   mode: string
   package: string
 }
@@ -141,45 +138,30 @@ export type AppsUpdateSourcesAddRequest = {
 }
 
 export type AppsDataApp = {
-  /** Unix seconds of the last copy; 0 when there is none */
-  copiedAt?: number
   databases: AppsDataDatabase[]
   label?: string
   package: string
-  skipped?: number
+  user?: number
 }
 
 export type AppsDataDatabase = {
-  copied: boolean
+  mtime: number
   path: string
   size: number
-  userVersion: number
   wal: boolean
 }
 
-export type AppsDataDeviceData = {
+export type AppsDataPhoneData = {
   apps: AppsDataApp[]
   /** Why the live list is missing: a device error code, unsupported or unavailable */
   error?: string
-  id: string
-  kind: "phone" | "tablet"
-  name: string
   online: boolean
-  source: "live" | "copy"
+  profiles?: DeviceAndroidProfile[]
+  user?: number
 }
 
 export type AppsDataQueryBody = {
   sql: string
-}
-
-export type Attempt = {
-  emoji?: Emoji[]
-  fingerprint?: string
-  id: string
-  main: string
-  mainName?: string
-  reason?: string
-  state: string
 }
 
 export type AuditEntry = {
@@ -206,8 +188,6 @@ export type BackupDeviceSnapshot = {
 
 export type BackupItem = {
   created: number
-  /** Set for a backup of one device; its snapshot is the only part */
-  device?: string
   devices: BackupDeviceSnapshot[]
   encrypted: boolean
   error?: string
@@ -217,6 +197,8 @@ export type BackupItem = {
   /** What the backup was taken for: image, or app:<package> */
   label?: string
   parts: string[]
+  /** Set for a backup of the phone only; its snapshot is the only part */
+  phoneOnly?: boolean
   pinned: boolean
   size: number
   status: "running" | "done" | "failed"
@@ -234,18 +216,18 @@ export type BackupListResult = {
 }
 
 export type BackupRestore = {
-  device?: string
   devicesSkipped: boolean
   error?: "failed" | "damaged" | "key"
   finished?: number
   id: string
   needsRestart: boolean
+  phoneOnly?: boolean
 }
 
 export type BackupRestoreState = {
-  device?: string
   id: string
-  /** Percent of the archive read; absent while a device copy runs */
+  phoneOnly?: boolean
+  /** Percent of the archive read; absent while a phone copy runs */
   progress?: number
 }
 
@@ -295,8 +277,6 @@ export type CalendarSourcesResponse = {
 export type CalendarEventItem = {
   allDay: boolean
   calendar: string
-  device?: string
-  deviceName?: string
   end: number
   eventId: string
   id: string
@@ -334,8 +314,6 @@ export type CalendarRange = {
 
 export type CalendarSource = {
   count: number
-  device?: string
-  deviceName?: string
   id: string
   name: string
   source: string
@@ -344,7 +322,6 @@ export type CalendarSource = {
 
 export type CalendarSyncResult = {
   added: number
-  devices: number
   removed: number
   updated: number
 }
@@ -425,7 +402,6 @@ export type CeremonyOutBody = {
 export type Chat = {
   connection?: string
   createdAt: number
-  device?: string
   error?: string
   id: string
   inputTokens: number
@@ -462,9 +438,7 @@ export type ChatToolCall = {
 
 export type ChatView = {
   chat: Chat
-  /** The device the chat works with: its picked device, else the device of its latest tool call that named one */
-  device?: string
-  /** The display of that device the chat's latest call on it used, 0 by default */
+  /** The display the chat's latest tool call used, 0 by default */
   display: number
   items: ChatItem[]
   /** Approvals and questions of this chat that wait for the owner, oldest first */
@@ -499,7 +473,6 @@ export type Code = {
   app?: string
   at: number
   code: string
-  device?: string
   expiresAt: number
   id: string
   mailbox?: string
@@ -539,7 +512,7 @@ export type Commit = {
 }
 
 export type Condition = {
-  kind: "app" | "device" | "domain" | "net" | "time"
+  kind: "app" | "domain" | "net" | "time"
   value: string
 }
 
@@ -551,6 +524,12 @@ export type ContactAppAccess = {
   mode: "all" | "none" | "some"
   package: string
   visible?: number
+}
+
+export type ContactApps = {
+  apps: ContactAppAccess[]
+  ready: boolean
+  supported: boolean
 }
 
 export type ContactAuditEntry = {
@@ -566,18 +545,6 @@ export type ContactAuditEntry = {
 export type ContactAuditPage = {
   items: ContactAuditEntry[]
   next?: number
-}
-
-export type ContactDeviceApps = {
-  apps: ContactAppAccess[]
-  device: string
-  ready: boolean
-  supported: boolean
-}
-
-export type ContactDevicesResult = {
-  available: boolean
-  devices: ContactSyncDevice[]
 }
 
 export type ContactDuplicate = {
@@ -610,8 +577,6 @@ export type ContactItem = {
   addresses: ContactValue[]
   birthday?: string
   created: number
-  device?: string
-  devices: string[]
   emails: ContactValue[]
   family?: string
   favorite: boolean
@@ -639,26 +604,23 @@ export type ContactMergeInput = {
   keep: string
 }
 
-export type ContactSyncDevice = {
-  connected: boolean
-  count: number
-  enabled: boolean
-  error?: string
-  id: string
-  kind: string
-  name: string
-  supported: boolean
-  syncedAt: number
-  visibility: boolean
-}
-
 export type ContactSyncResult = {
   added: number
-  devices: number
   kept: number
   pushed: number
   removed: number
   updated: number
+}
+
+export type ContactSyncStatus = {
+  available: boolean
+  connected: boolean
+  count: number
+  enabled: boolean
+  error?: string
+  supported: boolean
+  syncedAt: number
+  visibility: boolean
 }
 
 export type ContactValue = {
@@ -672,29 +634,16 @@ export type ContactVisibilityInput = {
   mode: "all" | "none" | "some"
 }
 
-export type ContactsDeviceSetRequest = {
-  enabled: boolean
-}
-
 export type ContactsImportRequest = {
   vcf: string
 }
 
-export type ContactsPushRequest = {
-  device: string
+export type ContactsSyncSetRequest = {
+  enabled: boolean
 }
 
 export type CookieOutBody = {
   ok: boolean
-}
-
-export type CreateDevice = {
-  kind: "phone" | "tablet"
-  name: string
-  resources?: Resources
-  /** The server that runs the device */
-  server: string
-  start?: boolean
 }
 
 export type CreatedTokenOut = {
@@ -746,7 +695,6 @@ export type DNSInput = {
   allow: string[]
   blocks: DNSBlocks
   custom: string[]
-  devices: Record<string, string>
   fallback: boolean
   protocol: "plain" | "doh" | "dot"
   resolver: string
@@ -756,7 +704,6 @@ export type DNSInput = {
 
 export type DNSLogEntry = {
   blocked: boolean
-  device: string
   exit: string
   id: number
   name: string
@@ -769,7 +716,6 @@ export type DNSSettings = {
   allow: string[]
   blocks: DNSBlocks
   custom: string[]
-  devices: Record<string, string>
   fallback: boolean
   lists: Blocklist[]
   protocol: "plain" | "doh" | "dot"
@@ -807,6 +753,11 @@ export type Device = {
   state: "stopped" | "starting" | "running" | "failed" | "missing"
 }
 
+export type DeviceUpdateRequest = {
+  name?: string
+  resources?: Resources
+}
+
 export type DeviceActRequest = {
   above?: DeviceSelector
   action?: "click" | "longClick" | "tap" | "setText" | "clear" | "focus" | "showOnScreen" | "scrollForward" | "scrollBackward"
@@ -839,6 +790,14 @@ export type DeviceActRequest = {
 export type DeviceActResult = {
   ref: string
   via: string
+}
+
+export type DeviceAndroidProfile = {
+  created?: boolean
+  name: string
+  running: boolean
+  type: string
+  user: number
 }
 
 export type DeviceApp = {
@@ -916,7 +875,7 @@ export type DeviceAppPermissions = {
 export type DeviceAppPolicy = {
   /** Agents may open the app, tap it and read its screen */
   agents: boolean
-  /** Its notifications go to Inbox (for this package on every device) */
+  /** Its notifications go to Inbox (for this package) */
   forward: boolean
 }
 
@@ -950,6 +909,8 @@ export type DeviceBrowserOpened = {
   /** Whether the display had no Chromium window and got a new one */
   created: boolean
   display: number
+  /** Chromium profile slot for this window */
+  slot?: string
   taskId: number
   /** Whether Popcan reopens this window at the same URL when it goes by itself */
   watched: boolean
@@ -1004,7 +965,6 @@ export type DeviceHealth = {
 export type DeviceInstallResult = {
   /** Failure code from the device when not installed */
   code?: string
-  id: string
   installed: boolean
   package?: string
   versionCode?: number
@@ -1252,10 +1212,19 @@ export type DevicesAppsEnabledSetRequest = {
   enabled: boolean
 }
 
+export type DevicesAppsFreezeRequest = {
+  frozen: boolean
+}
+
+export type DevicesAppsFreezeResponse = {
+  pids: number[]
+}
+
 export type DevicesAppsLaunchRequest = {
   activity?: string
   display: number
   newTask?: boolean
+  user?: number
 }
 
 export type DevicesAppsLaunchResponse = {
@@ -1270,6 +1239,8 @@ export type DevicesAppsPermissionsSetRequest = {
 export type DevicesBrowserOpenRequest = {
   /** Open another window even if the display has one */
   newWindow?: boolean
+  /** Isolated Chromium profile slot (1-32 ASCII letters, digits, - or _); defaults to display_<id> */
+  slot?: string
   /** An http or https URL */
   url: string
 }
@@ -1279,18 +1250,6 @@ export type DevicesCameraSetRequest = {
   /** JPEG, PNG or WebP, at most 8 MiB; only for source image */
   data?: string
   source: "bars" | "black" | "image"
-}
-
-export type DevicesCreateRequest = {
-  /** Warning version the owner accepted, per extra */
-  consent?: Record<string, number>
-  /** Services to install once the device runs (owner only) */
-  extras?: ("microg" | "aurora")[]
-  identity?: Record<string, string>
-  kind: "phone" | "tablet"
-  name: string
-  resources?: Resources
-  start?: boolean
 }
 
 export type DevicesDisplaysCreateRequest = {
@@ -1338,6 +1297,14 @@ export type DevicesPackagesInstallRequest = {
   uploads: string[]
 }
 
+export type DevicesProfilesCreateRequest = {
+  name?: string
+}
+
+export type DevicesProfilesInstallRequest = {
+  package: string
+}
+
 export type DevicesSnapshotsCreateRequest = {
   name: string
 }
@@ -1345,11 +1312,6 @@ export type DevicesSnapshotsCreateRequest = {
 export type DevicesUiFindRequest = {
   limit?: number
   selector: DeviceSelector
-}
-
-export type DevicesUpdateRequest = {
-  name?: string
-  resources?: Resources
 }
 
 export type Display = {
@@ -1389,11 +1351,6 @@ export type Drift = {
   removed?: string[]
 }
 
-export type Emoji = {
-  char: string
-  name: string
-}
-
 export type ExecResult = {
   lastInsertId: number
   rowsAffected: number
@@ -1414,7 +1371,6 @@ export type Exit = {
 }
 
 export type ExitRoute = {
-  device?: string
   kind: "default" | "rule" | "app"
   package?: string
   rule?: string
@@ -1454,13 +1410,13 @@ export type ExternalAgent = {
 }
 
 export type ExtraCatalogEntry = {
-  /** The signer the repository's index lists for these packages, used only to choose versions from it; for microG it is the certificate microG spoofs, not the one it is signed with */
+  /** The signer the repository's index lists for these packages, used only to choose versions from an F-Droid index */
   indexSigner: string
   name: "microg" | "aurora"
   packages: string[]
-  /** The F-Droid repository Popcan downloads from */
+  /** The source repository Popcan downloads from */
   repo: string
-  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it (an installed microG package with the signature override may also report the certificate it spoofs on device images before the fix) */
+  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it */
   signer: string
   /** Installed as a privileged system app, with the signature override */
   system: boolean
@@ -1594,19 +1550,16 @@ export type FilesInfo = {
 
 export type FilesInstallRequest = {
   path: string
-  /** Device to upload the APK to; empty means the device the file is on */
-  toDevice?: string
 }
 
 export type FilesInstallUpload = {
-  device: string
   size: number
   /** Upload id to pass to devices-packages-install */
   upload: string
 }
 
 export type FilesListing = {
-  /** The device is not running; this is the last listing the server saw */
+  /** The phone is not running; this is the last listing the server saw */
   cached?: boolean
   /** When the cached listing was taken, milliseconds since the epoch */
   cachedAt?: number
@@ -1638,8 +1591,6 @@ export type FilesTransferRequest = {
   paths: string[]
   /** What to do when the destination has the same name; default keep-both */
   policy?: "keep-both" | "replace" | "skip"
-  /** Destination device; empty means the same device */
-  toDevice?: string
   toFolder: string
 }
 
@@ -1657,7 +1608,7 @@ export type FilesUploaded = {
 }
 
 export type FilesUsage = {
-  /** False when the volume cannot tell its usage */
+  /** False when the phone cannot tell its usage */
   known: boolean
   /** 0 when unknown */
   total: number
@@ -1666,7 +1617,6 @@ export type FilesUsage = {
 
 export type Flow = {
   decrypted: boolean
-  device: string
   dst: string
   duration: number
   error?: string
@@ -1695,7 +1645,6 @@ export type Flow = {
 export type FlowDetail = {
   binary: boolean
   decrypted: boolean
-  device: string
   dst: string
   duration: number
   error?: string
@@ -1893,6 +1842,10 @@ export type InboxDecideRequest = {
   nonce: string
 }
 
+export type InboxPhoneMuteGetResponse = {
+  muted: boolean
+}
+
 export type InboxReplyRequest = {
   text: string
 }
@@ -1920,10 +1873,8 @@ export type InboxItem = {
   color?: string
   createdAt: number
   details?: string
-  device?: string
-  /** The notification's device is stopped; a reply or action starts it first */
+  /** The phone is stopped; a reply or action starts it first */
   deviceAsleep?: boolean
-  deviceId?: string
   expiresAt?: number
   id: string
   kind: "approval" | "question" | "notification" | "message" | "info"
@@ -1936,7 +1887,7 @@ export type InboxItem = {
   /** Skill a change card is about */
   skill?: string
   source: "app" | "agent" | "system"
-  /** The notification is no longer on the device; its actions and reply are gone */
+  /** The notification is no longer on the phone; its actions and reply are gone */
   stale?: boolean
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string
@@ -1973,26 +1924,15 @@ export type Index = {
 
 export type Input = {
   cron?: string
-  device?: string
   display?: number
   enabled: boolean
   event?: string
   kind: "script" | "agent"
   name: string
   params?: unknown
+  profile?: number
   prompt?: string
   ref?: string
-}
-
-export type JoinDecideRequest = {
-  accept: boolean
-  /** The fingerprint shown beside the emoji the owner compared; needed to accept */
-  fingerprint?: string
-}
-
-export type JoinStartRequest = {
-  address?: string
-  token: string
 }
 
 export type LAN = {
@@ -2030,7 +1970,6 @@ export type Lease = {
 export type LeaseView = {
   acquired: number
   apps: string[]
-  device: string
   display: number
   paused: boolean
   preempted: boolean
@@ -2580,7 +2519,6 @@ export type NetExitUpdateRequest = {
 
 export type NetRulesTestRequest = {
   app: string
-  device: string
   host: string
   time?: string
 }
@@ -2756,17 +2694,7 @@ export type PasswordChangeRequest = {
   next: string
 }
 
-export type Pending = {
-  emoji: Emoji[]
-  fingerprint: string
-  id: string
-  name: string
-  server: string
-  since: string
-}
-
 export type Pin = {
-  device: string
   host: string
   package: string
   since: string
@@ -2886,8 +2814,8 @@ export type Resources = {
 }
 
 export type RestoreRequest = {
-  /** Restore only this device's snapshot from the backup */
-  device?: string
+  /** Restore only the phone snapshot from the backup */
+  phoneOnly?: boolean
   /** Needed to restore an encrypted backup */
   recoveryKey?: string
 }
@@ -2941,15 +2869,6 @@ export type ReviewSet = {
   unchanged: string[]
 }
 
-export type Rotated = {
-  /** This server's id after the rotation (still the old one while waiting) */
-  id: string
-  /** done: the new key is in use; waiting: the main server pins it the next time it reaches this server */
-  state: "done" | "waiting"
-  /** Joined servers that did not pin the new key; they have to join again */
-  unreached: string[]
-}
-
 export type Rule = {
   conditions: Condition[]
   enabled: boolean
@@ -2975,11 +2894,10 @@ export type RulesView = {
 export type Run = {
   agent: string
   app?: string
-  device: string
-  deviceId?: string
   display: number
   id: string
   position?: string
+  profile?: number
   skill: string
   status: "running" | "done" | "failed" | "waiting"
   steps: Step[]
@@ -3016,48 +2934,8 @@ export type SafetyView = {
   vpnDns: boolean
 }
 
-export type Self = {
-  /** This server's ID: its Ed25519 public key in bech32m, the key joined servers pin */
-  id: string
-  /** When this server's signing key was made or last rotated */
-  keySince: string
-  /** The same Ed25519 public key in standard base64 */
-  publicKey: string
-  /** Whether servers can reach each other through the popcan.app relay */
-  relay: "off" | "starting" | "on"
-  /** A new signing key waits for the main server to pin it */
-  rotating: boolean
-  servers: Server[]
-  /** The ID shortened for display */
-  short: string
-}
-
 export type SendBody = {
   text: string
-}
-
-export type Server = {
-  addedAt: string
-  address: string
-  epoch: number
-  id: string
-  name: string
-  role: string
-  short: string
-}
-
-export type ServerAppsData = {
-  devices: AppsDataDeviceData[]
-  id: string
-  name: string
-  state: "off" | "connecting" | "online" | "offline"
-}
-
-export type ServerDevices = {
-  devices: Device[]
-  id: string
-  name: string
-  state: "off" | "connecting" | "online" | "offline"
 }
 
 export type ServerStats = {
@@ -3070,10 +2948,6 @@ export type ServerStats = {
   memoryUsed: number
   tempC?: number
   uptimeSec: number
-}
-
-export type ServersRotateKeyRequest = {
-  force?: boolean
 }
 
 export type SessionsRevokeOthersResponse = {
@@ -3178,11 +3052,11 @@ export type Skill = {
   app?: string
   commit: string
   functions: Function[]
+  /** Whether the skill's app is installed on the phone */
+  installed: boolean
   meta: Meta
-  /** Devices the app is not installed on */
-  missingOn?: string[]
   slug: string
-  /** paused while the app is installed on no device, held while it came back with another signing key */
+  /** paused while the app is not installed on the phone, held while it came back with another signing key */
   state: "active" | "paused" | "held"
   tests?: TestRun
   treeHash: string
@@ -3236,7 +3110,6 @@ export type SkillReview = {
 export type SkillRun = {
   caller: string
   callerKind: string
-  device?: string
   display: number
   error?: string
   /** Which checkpoint or check broke, where and what was expected */
@@ -3245,6 +3118,7 @@ export type SkillRun = {
   function: string
   id: string
   logs: Line[]
+  profile: number
   queuedAt: number
   ref: string
   result?: unknown
@@ -3378,9 +3252,9 @@ export type Source = {
 }
 
 export type StartBody = {
-  device?: string
   display?: number
   params?: unknown
+  profile?: number
   /** Set when a widget named the function: the run then has the rights of an agent, not of the owner */
   source?: "widget"
   /** Wait up to this long for the run to finish */
@@ -3420,7 +3294,6 @@ export type StashEntry = {
   by: StashActor
   changes: number
   createdAt: number
-  devices: string[]
   hasValue: boolean
   history: StashChange[]
   id: string
@@ -3453,7 +3326,6 @@ export type StashImportResult = {
 export type StashInput = {
   apps?: string[]
   cvc?: string
-  devices?: string[]
   fields?: StashField[]
   kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
   meta?: StashMeta
@@ -3555,12 +3427,11 @@ export type Status = {
   activity: Activity
   agents: number
   counts: Record<string, number>
-  devices: number
   freeBytes: number
   host: string
   look: string
   prefs?: Record<string, string>
-  running: number
+  running: boolean
   serverName: string
   version: string
 }
@@ -3604,7 +3475,6 @@ export type Task = {
   agentLabel?: string
   createdAt: number
   cron?: string
-  device?: string
   display: number
   enabled: boolean
   event?: string
@@ -3616,6 +3486,7 @@ export type Task = {
   name: string
   nextAt?: number
   params?: unknown
+  profile: number
   prompt?: string
   ref?: string
   /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
@@ -3661,16 +3532,6 @@ export type Throughput = {
   uploadMs: number
 }
 
-export type Token = {
-  /** Addresses in the token; with none and no relay the other server needs one typed in */
-  addresses: number
-  expires: string
-  id: string
-  /** The token leads through the popcan.app relay */
-  relay: boolean
-  text: string
-}
-
 export type TokensCreateRequest = {
   /** Lifetime in days; 0 or more than the owner's limit gives the limit */
   days?: number
@@ -3699,7 +3560,7 @@ export type TraceSummary = {
 export type TrafficPolicyPutRequest = {
   /** The owner agrees to decrypting this app; needed for task and always */
   consent?: boolean
-  /** default drops the app's own choice so the device default (capture on, setting network.mitm) applies */
+  /** default drops the app's own choice so the phone default (capture on, setting network.mitm) applies */
   mode: "default" | "never" | "task" | "always"
 }
 
@@ -3723,7 +3584,6 @@ export type TrafficToday = {
 }
 
 export type Update = {
-  device: string
   installedCode: number
   package: string
   source: string
@@ -3796,8 +3656,6 @@ export type View = {
 }
 
 export type WaitView = {
-  /** The device queue it stands in now; empty while it waits for server-level keys */
-  device?: string
   heldBy: Holder[]
   keys: string[]
   /** Everything the work waits for, granted together */
@@ -3903,12 +3761,12 @@ export type WalletInput = {
   color?: string
   data: WalletData
   deadline?: number
-  device?: string
   kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"
   /** What is printed on the card: the card or coupon number */
   number?: string
   package?: string
   parentId?: string
+  profile?: number
   secret?: string
   sourceRef?: string
   stashSlug?: string
@@ -3937,7 +3795,6 @@ export type WalletItem = {
   createdAt: number
   data: WalletData
   deadline?: number
-  device?: string
   /** Actions whose last run failed */
   failingActions?: string[]
   hasAction: boolean
@@ -3954,6 +3811,7 @@ export type WalletItem = {
   parentId?: string
   /** The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off */
   paused?: boolean
+  profile?: number
   /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
   sharpened?: ("image" | "logo")[]
   sourceRef?: string
@@ -4081,7 +3939,6 @@ export type WidgetDefinition = {
 }
 
 export type Window = {
-  device: string
   id: string
   lease: string
   package: string
@@ -4118,7 +3975,7 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
-/** Pick the device, the model connection and the report level of an idle chat */
+/** Pick the model connection and the report level of an idle chat */
 export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
@@ -4278,34 +4135,29 @@ export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
   return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
 }
 
-/** Copy an app's databases from a running device; the app is force-stopped while it is copied */
-export function appsdataCopy(params: { id: string; package: string }, options?: RequestOptions): Promise<AppsDataApp> {
-  return request<AppsDataApp>("POST", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/copy`, undefined, undefined, options)
+/** Download one live database file */
+export function appsdataDownload(params: { package: string; user?: number; db: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.package))}/download`, { "user": params.user, "db": params.db }, undefined, options)
 }
 
-/** Download the copy of one database file */
-export function appsdataDownload(params: { id: string; package: string; db: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/download`, { "db": params.db }, undefined, options)
+/** Apps on the phone with their live SQLite databases */
+export function appsdataList(params: { user?: number } = {}, options?: RequestOptions): Promise<AppsDataPhoneData> {
+  return request<AppsDataPhoneData>("GET", `/api/v1/apps-data`, { "user": params.user }, undefined, options)
 }
 
-/** Devices with the SQLite databases of their apps: live for running devices, the last copy otherwise */
-export function appsdataList(options?: RequestOptions): Promise<AppsDataDeviceData[]> {
-  return request<AppsDataDeviceData[]>("GET", `/api/v1/apps-data`, undefined, undefined, options)
+/** Run a read-only SQL statement on a live database */
+export function appsdataQuery(params: { package: string; user?: number; db: string }, body: AppsDataQueryBody, options?: RequestOptions): Promise<Result> {
+  return request<Result>("POST", `/api/v1/apps-data/${encodeURIComponent(String(params.package))}/query`, { "user": params.user, "db": params.db }, body, options)
 }
 
-/** Run a read-only SQL statement on a copied database */
-export function appsdataQuery(params: { id: string; package: string; db: string }, body: AppsDataQueryBody, options?: RequestOptions): Promise<Result> {
-  return request<Result>("POST", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/query`, { "db": params.db }, body, options)
+/** A page of rows of one table of a live database */
+export function appsdataRows(params: { package: string; user?: number; db: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
+  return request<Result>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.package))}/rows`, { "user": params.user, "db": params.db, "table": params.table, "limit": params.limit, "offset": params.offset }, undefined, options)
 }
 
-/** A page of rows of one table of a copied database */
-export function appsdataRows(params: { id: string; package: string; db: string; table: string; limit?: number; offset?: number }, options?: RequestOptions): Promise<Result> {
-  return request<Result>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/rows`, { "db": params.db, "table": params.table, "limit": params.limit, "offset": params.offset }, undefined, options)
-}
-
-/** Tables of one copied database with columns, indexes and row counts */
-export function appsdataTables(params: { id: string; package: string; db: string }, options?: RequestOptions): Promise<Table[]> {
-  return request<Table[]>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.id))}/${encodeURIComponent(String(params.package))}/tables`, { "db": params.db }, undefined, options)
+/** Tables of one live database with columns, indexes and row counts */
+export function appsdataTables(params: { package: string; user?: number; db: string }, options?: RequestOptions): Promise<Table[]> {
+  return request<Table[]>("GET", `/api/v1/apps-data/${encodeURIComponent(String(params.package))}/tables`, { "user": params.user, "db": params.db }, undefined, options)
 }
 
 /** The whole audit log as JSON lines, with a signed trailer */
@@ -4358,7 +4210,7 @@ export function backupsPin(params: { id: string }, body: BackupsPinRequest, opti
   return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
 }
 
-/** Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
+/** Start a restore in the background: the phone snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
 export function backupsRestore(params: { id: string }, body: RestoreRequest, options?: RequestOptions): Promise<BackupRestoreState> {
   return request<BackupRestoreState>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, body, options)
 }
@@ -4398,7 +4250,7 @@ export function calendarImport(body: CalendarImportRequest, options?: RequestOpt
   return request<CalendarImportResult>("POST", `/api/v1/calendar-import`, undefined, body, options)
 }
 
-/** Open a device event in the device's calendar app on its main screen */
+/** Open a phone event in the calendar app on display 0 */
 export function calendarOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/calendar/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
 }
@@ -4413,7 +4265,7 @@ export function calendarSources(options?: RequestOptions): Promise<CalendarSourc
   return request<CalendarSourcesResponse>("GET", `/api/v1/calendar-sources`, undefined, undefined, options)
 }
 
-/** Pull calendars from devices now */
+/** Pull calendars from the phone now */
 export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResult> {
   return request<CalendarSyncResult>("POST", `/api/v1/calendar-sync`, undefined, undefined, options)
 }
@@ -4488,9 +4340,9 @@ export function codesList(options?: RequestOptions): Promise<CodeList> {
   return request<CodeList>("GET", `/api/v1/codes`, undefined, undefined, options)
 }
 
-/** Apps on a device and which contacts each can read */
-export function contactsApps(params: { device: string }, options?: RequestOptions): Promise<ContactDeviceApps> {
-  return request<ContactDeviceApps>("GET", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps`, undefined, undefined, options)
+/** Apps on the phone and which contacts each can read */
+export function contactsApps(options?: RequestOptions): Promise<ContactApps> {
+  return request<ContactApps>("GET", `/api/v1/contacts-apps`, undefined, undefined, options)
 }
 
 /** Reads of contacts by tokens and changes to app access, newest first */
@@ -4506,16 +4358,6 @@ export function contactsCreate(body: ContactInput, options?: RequestOptions): Pr
 /** Delete a contact */
 export function contactsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
-/** Turn address book sync on or off for a device */
-export function contactsDeviceSet(params: { device: string }, body: ContactsDeviceSetRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}`, undefined, body, options)
-}
-
-/** Devices that can share the address book, with their sync state */
-export function contactsDevices(options?: RequestOptions): Promise<ContactDevicesResult> {
-  return request<ContactDevicesResult>("GET", `/api/v1/contacts-devices`, undefined, undefined, options)
 }
 
 /** Likely duplicate contacts */
@@ -4553,14 +4395,24 @@ export function contactsMerge(body: ContactMergeInput, options?: RequestOptions)
   return request<ContactItem>("POST", `/api/v1/contacts-merge`, undefined, body, options)
 }
 
-/** Add a contact to a device's address book now */
-export function contactsPush(params: { id: string }, body: ContactsPushRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, body, options)
+/** Add a contact to the phone's address book now */
+export function contactsPush(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/contacts/${encodeURIComponent(String(params.id))}/push`, undefined, undefined, options)
 }
 
-/** Sync address books with devices now */
+/** Sync the address book with the phone now */
 export function contactsSync(options?: RequestOptions): Promise<ContactSyncResult> {
   return request<ContactSyncResult>("POST", `/api/v1/contacts-sync`, undefined, undefined, options)
+}
+
+/** Phone address book sync status */
+export function contactsSyncGet(options?: RequestOptions): Promise<ContactSyncStatus> {
+  return request<ContactSyncStatus>("GET", `/api/v1/contacts-sync`, undefined, undefined, options)
+}
+
+/** Turn address book sync on or off for the phone */
+export function contactsSyncSet(body: ContactsSyncSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/contacts-sync`, undefined, body, options)
 }
 
 /** Change a contact */
@@ -4568,329 +4420,339 @@ export function contactsUpdate(params: { id: string }, body: ContactInput, optio
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** Choose which contacts an app on a device can read */
-export function contactsVisibilitySet(params: { device: string; package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
-  return request<ContactAppAccess>("PUT", `/api/v1/contacts-devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+/** Choose which contacts an app on the phone can read */
+export function contactsVisibilitySet(params: { package: string }, body: ContactVisibilityInput, options?: RequestOptions): Promise<ContactAppAccess> {
+  return request<ContactAppAccess>("PUT", `/api/v1/contacts-apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
 }
 
-/** Battery use, background data, overlay, unknown sources and links of an app */
-export function devicesAppsAccess(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppAccess> {
-  return request<DeviceAppAccess>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/access`, undefined, undefined, options)
-}
-
-/** Change the special access of an app */
-export function devicesAppsAccessSet(params: { id: string; package: string }, body: DeviceAppAccessSet, options?: RequestOptions): Promise<DeviceAppAccess> {
-  return request<DeviceAppAccess>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/access`, undefined, body, options)
-}
-
-/** Delete an app's cache */
-export function devicesAppsClearCache(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-cache`, undefined, undefined, options)
-}
-
-/** Delete an app's data */
-export function devicesAppsClearData(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/clear-data`, undefined, undefined, options)
-}
-
-/** Which contacts an app can see */
-export function devicesAppsContacts(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppContacts> {
-  return request<DeviceAppContacts>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, undefined, options)
-}
-
-/** Choose which contacts an app can see */
-export function devicesAppsContactsSet(params: { id: string; package: string }, body: DeviceAppContactsInput, options?: RequestOptions): Promise<DeviceAppContacts> {
-  return request<DeviceAppContacts>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, body, options)
-}
-
-/** Enable or disable an app */
-export function devicesAppsEnabledSet(params: { id: string; package: string }, body: DevicesAppsEnabledSetRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/enabled`, undefined, body, options)
-}
-
-/** Get an app icon */
-export function devicesAppsIcon(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
-}
-
-/** Launch an app on a display */
-export function devicesAppsLaunch(params: { id: string; package: string }, body: DevicesAppsLaunchRequest, options?: RequestOptions): Promise<DevicesAppsLaunchResponse> {
-  return request<DevicesAppsLaunchResponse>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/launch`, undefined, body, options)
-}
-
-/** List launchable apps */
-export function devicesAppsList(params: { id: string; hidden?: boolean }, options?: RequestOptions): Promise<DeviceApp[]> {
-  return request<DeviceApp[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps`, { "hidden": params.hidden }, undefined, options)
-}
-
-/** Android permission levels of an app */
-export function devicesAppsPermissions(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppPermissions> {
-  return request<DeviceAppPermissions>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/permissions`, undefined, undefined, options)
-}
-
-/** Change one permission group of an app */
-export function devicesAppsPermissionsSet(params: { id: string; package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
-  return request<DeviceAppPermissions>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, undefined, body, options)
-}
-
-/** An app's Popcan rules */
-export function devicesAppsPolicy(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppPolicy> {
-  return request<DeviceAppPolicy>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, undefined, options)
-}
-
-/** Change an app's Popcan rules */
-export function devicesAppsPolicySet(params: { id: string; package: string }, body: DeviceAppPolicyPatch, options?: RequestOptions): Promise<DeviceAppPolicy> {
-  return request<DeviceAppPolicy>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, body, options)
-}
-
-/** List running app processes */
-export function devicesAppsRunning(params: { id: string }, options?: RequestOptions): Promise<DeviceProcess[]> {
-  return request<DeviceProcess[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/running`, undefined, undefined, options)
-}
-
-/** Bytes an app takes for its code, data and cache */
-export function devicesAppsSize(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceAppSize> {
-  return request<DeviceAppSize>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/size`, undefined, undefined, options)
-}
-
-/** Force-stop an app */
-export function devicesAppsStop(params: { id: string; package: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/stop`, undefined, undefined, options)
-}
-
-/** Install the update found for an app */
-export function devicesAppsUpdate(params: { id: string; package: string }, options?: RequestOptions): Promise<DeviceInstallResult> {
-  return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/apps/${encodeURIComponent(String(params.package))}/update`, undefined, undefined, options)
-}
-
-/** Close the display's Chromium window */
-export function devicesBrowserClose(params: { id: string; display: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, undefined, options)
-}
-
-/** Open a URL in the display's Chromium window */
-export function devicesBrowserOpen(params: { id: string; display: number }, body: DevicesBrowserOpenRequest, options?: RequestOptions): Promise<DeviceBrowserOpened> {
-  return request<DeviceBrowserOpened>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, body, options)
-}
-
-/** What each camera shows */
-export function devicesCameraGet(params: { id: string }, options?: RequestOptions): Promise<DeviceCamera[]> {
-  return request<DeviceCamera[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/camera`, undefined, undefined, options)
-}
-
-/** Show colour bars, a black frame or a picture on a camera */
-export function devicesCameraSet(params: { id: string }, body: DevicesCameraSetRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/camera`, undefined, body, options)
-}
-
-/** Create a device */
-export function devicesCreate(body: DevicesCreateRequest, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/devices`, undefined, body, options)
-}
-
-/** Delete a device and its data */
-export function devicesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
-/** Create a Popcan display */
-export function devicesDisplaysCreate(params: { id: string }, body: DevicesDisplaysCreateRequest, options?: RequestOptions): Promise<DeviceDisplay> {
-  return request<DeviceDisplay>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, body, options)
-}
-
-/** List displays */
-export function devicesDisplaysList(params: { id: string }, options?: RequestOptions): Promise<DeviceDisplay[]> {
-  return request<DeviceDisplay[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays`, undefined, undefined, options)
-}
-
-/** Remove a Popcan display */
-export function devicesDisplaysRemove(params: { id: string; display: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
-}
-
-/** State of microG and Aurora Store on a device */
-export function devicesExtras(params: { id: string }, options?: RequestOptions): Promise<ExtraOverview> {
-  return request<ExtraOverview>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras`, undefined, undefined, options)
+/** State of microG and Aurora Store on the phone */
+export function deviceExtras(options?: RequestOptions): Promise<ExtraOverview> {
+  return request<ExtraOverview>("GET", `/api/v1/device/extras`, undefined, undefined, options)
 }
 
 /** Remove microG or Aurora Store (owner only) */
-export function devicesExtrasRemove(params: { id: string; name: "microg" | "aurora" }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+export function deviceExtrasRemove(params: { name: "microg" | "aurora" }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/extras/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
 }
 
 /** Install or update microG or Aurora Store (owner only) */
-export function devicesExtrasRun(params: { id: string; name: "microg" | "aurora" }, body: ExtraRequestBody, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/extras/${encodeURIComponent(String(params.name))}`, undefined, body, options)
+export function deviceExtrasRun(params: { name: "microg" | "aurora" }, body: ExtraRequestBody, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/extras/${encodeURIComponent(String(params.name))}`, undefined, body, options)
 }
 
-/** Get a device */
-export function devicesGet(params: { id: string }, options?: RequestOptions): Promise<Device> {
-  return request<Device>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+/** Get the phone */
+export function deviceGet(options?: RequestOptions): Promise<Device> {
+  return request<Device>("GET", `/api/v1/device`, undefined, undefined, options)
+}
+
+/** Restart the phone */
+export function deviceRestart(options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/device/restart`, undefined, undefined, options)
+}
+
+/** Start the phone */
+export function deviceStart(options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/device/start`, undefined, undefined, options)
+}
+
+/** Stop the phone */
+export function deviceStop(options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/device/stop`, undefined, undefined, options)
+}
+
+/** Rename the phone or change its resources */
+export function deviceUpdate(body: DeviceUpdateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("PATCH", `/api/v1/device`, undefined, body, options)
+}
+
+/** Battery use, background data, overlay, unknown sources and links of an app */
+export function devicesAppsAccess(params: { package: string }, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, undefined, undefined, options)
+}
+
+/** Change the special access of an app */
+export function devicesAppsAccessSet(params: { package: string }, body: DeviceAppAccessSet, options?: RequestOptions): Promise<DeviceAppAccess> {
+  return request<DeviceAppAccess>("PATCH", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, undefined, body, options)
+}
+
+/** Delete an app's cache */
+export function devicesAppsClearCache(params: { package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-cache`, undefined, undefined, options)
+}
+
+/** Delete an app's data */
+export function devicesAppsClearData(params: { package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/clear-data`, undefined, undefined, options)
+}
+
+/** Which contacts an app can see */
+export function devicesAppsContacts(params: { package: string }, options?: RequestOptions): Promise<DeviceAppContacts> {
+  return request<DeviceAppContacts>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, undefined, options)
+}
+
+/** Choose which contacts an app can see */
+export function devicesAppsContactsSet(params: { package: string }, body: DeviceAppContactsInput, options?: RequestOptions): Promise<DeviceAppContacts> {
+  return request<DeviceAppContacts>("PUT", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/contacts`, undefined, body, options)
+}
+
+/** Enable or disable an app */
+export function devicesAppsEnabledSet(params: { package: string }, body: DevicesAppsEnabledSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/enabled`, undefined, body, options)
+}
+
+/** Freeze or unfreeze an app for a profile */
+export function devicesAppsFreeze(params: { package: string; user?: number }, body: DevicesAppsFreezeRequest, options?: RequestOptions): Promise<DevicesAppsFreezeResponse> {
+  return request<DevicesAppsFreezeResponse>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/freeze`, { "user": params.user }, body, options)
+}
+
+/** Get an app icon */
+export function devicesAppsIcon(params: { package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/icon`, undefined, undefined, options)
+}
+
+/** Launch an app on a display */
+export function devicesAppsLaunch(params: { package: string }, body: DevicesAppsLaunchRequest, options?: RequestOptions): Promise<DevicesAppsLaunchResponse> {
+  return request<DevicesAppsLaunchResponse>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/launch`, undefined, body, options)
+}
+
+/** List launchable apps */
+export function devicesAppsList(params: { hidden?: boolean } = {}, options?: RequestOptions): Promise<DeviceApp[]> {
+  return request<DeviceApp[]>("GET", `/api/v1/device/apps`, { "hidden": params.hidden }, undefined, options)
+}
+
+/** Android permission levels of an app */
+export function devicesAppsPermissions(params: { package: string }, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions`, undefined, undefined, options)
+}
+
+/** Change one permission group of an app */
+export function devicesAppsPermissionsSet(params: { package: string; group: "contacts" | "phone" | "sms" | "calendar" | "camera" | "mic" | "location" | "files" | "notifications" | "nearby" | "activity" | "sensors" }, body: DevicesAppsPermissionsSetRequest, options?: RequestOptions): Promise<DeviceAppPermissions> {
+  return request<DeviceAppPermissions>("PUT", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/permissions/${encodeURIComponent(String(params.group))}`, undefined, body, options)
+}
+
+/** An app's Popcan rules */
+export function devicesAppsPolicy(params: { package: string }, options?: RequestOptions): Promise<DeviceAppPolicy> {
+  return request<DeviceAppPolicy>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, undefined, options)
+}
+
+/** Change an app's Popcan rules */
+export function devicesAppsPolicySet(params: { package: string }, body: DeviceAppPolicyPatch, options?: RequestOptions): Promise<DeviceAppPolicy> {
+  return request<DeviceAppPolicy>("PATCH", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, body, options)
+}
+
+/** List running app processes */
+export function devicesAppsRunning(options?: RequestOptions): Promise<DeviceProcess[]> {
+  return request<DeviceProcess[]>("GET", `/api/v1/device/apps/running`, undefined, undefined, options)
+}
+
+/** Bytes an app takes for its code, data and cache */
+export function devicesAppsSize(params: { package: string }, options?: RequestOptions): Promise<DeviceAppSize> {
+  return request<DeviceAppSize>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/size`, undefined, undefined, options)
+}
+
+/** Force-stop an app */
+export function devicesAppsStop(params: { package: string; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/stop`, { "user": params.user }, undefined, options)
+}
+
+/** Install the update found for an app */
+export function devicesAppsUpdate(params: { package: string }, options?: RequestOptions): Promise<DeviceInstallResult> {
+  return request<DeviceInstallResult>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/update`, undefined, undefined, options)
+}
+
+/** Close the display's Chromium window */
+export function devicesBrowserClose(params: { display: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, undefined, options)
+}
+
+/** Open a URL in the display's Chromium window */
+export function devicesBrowserOpen(params: { display: number }, body: DevicesBrowserOpenRequest, options?: RequestOptions): Promise<DeviceBrowserOpened> {
+  return request<DeviceBrowserOpened>("POST", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/browser`, undefined, body, options)
+}
+
+/** What each camera shows */
+export function devicesCameraGet(options?: RequestOptions): Promise<DeviceCamera[]> {
+  return request<DeviceCamera[]>("GET", `/api/v1/device/camera`, undefined, undefined, options)
+}
+
+/** Show colour bars, a black frame or a picture on a camera */
+export function devicesCameraSet(body: DevicesCameraSetRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/camera`, undefined, body, options)
+}
+
+/** Create a Popcan display */
+export function devicesDisplaysCreate(body: DevicesDisplaysCreateRequest, options?: RequestOptions): Promise<DeviceDisplay> {
+  return request<DeviceDisplay>("POST", `/api/v1/device/displays`, undefined, body, options)
+}
+
+/** List displays */
+export function devicesDisplaysList(options?: RequestOptions): Promise<DeviceDisplay[]> {
+  return request<DeviceDisplay[]>("GET", `/api/v1/device/displays`, undefined, undefined, options)
+}
+
+/** Remove a Popcan display */
+export function devicesDisplaysRemove(params: { display: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
 }
 
 /** Whether the server holds a live connection to the device */
-export function devicesHealth(params: { id: string }, options?: RequestOptions): Promise<DeviceHealth> {
-  return request<DeviceHealth>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/health`, undefined, undefined, options)
+export function devicesHealth(options?: RequestOptions): Promise<DeviceHealth> {
+  return request<DeviceHealth>("GET", `/api/v1/device/health`, undefined, undefined, options)
 }
 
-/** Snapshot the device, pull the configured image, recreate it on the same data and roll back if it does not come up */
-export function devicesImageUpdate(params: { id: string }, options?: RequestOptions): Promise<ImageUpdate> {
-  return request<ImageUpdate>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/image/update`, undefined, undefined, options)
+/** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up */
+export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdate> {
+  return request<ImageUpdate>("POST", `/api/v1/device/image/update`, undefined, undefined, options)
 }
 
 /** Press a key */
-export function devicesInputKey(params: { id: string; display: number }, body: DevicesInputKeyRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/key`, undefined, body, options)
+export function devicesInputKey(params: { display: number }, body: DevicesInputKeyRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/key`, undefined, body, options)
 }
 
 /** Swipe between two points */
-export function devicesInputSwipe(params: { id: string; display: number }, body: DevicesInputSwipeRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/swipe`, undefined, body, options)
+export function devicesInputSwipe(params: { display: number }, body: DevicesInputSwipeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/swipe`, undefined, body, options)
 }
 
 /** Tap a point */
-export function devicesInputTap(params: { id: string; display: number }, body: DevicesInputTapRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/tap`, undefined, body, options)
+export function devicesInputTap(params: { display: number }, body: DevicesInputTapRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/tap`, undefined, body, options)
 }
 
 /** Type text into the focused field */
-export function devicesInputText(params: { id: string }, body: DevicesInputTextRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/text`, undefined, body, options)
-}
-
-/** List devices */
-export function devicesList(options?: RequestOptions): Promise<Device[]> {
-  return request<Device[]>("GET", `/api/v1/devices`, undefined, undefined, options)
+export function devicesInputText(body: DevicesInputTextRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/text`, undefined, body, options)
 }
 
 /** Read the newest entries of the device's Android log */
-export function devicesLogs(params: { id: string; package?: string; level?: "V" | "D" | "I" | "W" | "E" | "F"; tags?: string[]; buffers?: ("main" | "radio" | "system" | "crash" | "kernel")[]; since?: number; max?: number }, options?: RequestOptions): Promise<DeviceLogs> {
-  return request<DeviceLogs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/logs`, { "package": params.package, "level": params.level, "tags": params.tags, "buffers": params.buffers, "since": params.since, "max": params.max }, undefined, options)
+export function devicesLogs(params: { package?: string; level?: "V" | "D" | "I" | "W" | "E" | "F"; tags?: string[]; buffers?: ("main" | "radio" | "system" | "crash" | "kernel")[]; since?: number; max?: number } = {}, options?: RequestOptions): Promise<DeviceLogs> {
+  return request<DeviceLogs>("GET", `/api/v1/device/logs`, { "package": params.package, "level": params.level, "tags": params.tags, "buffers": params.buffers, "since": params.since, "max": params.max }, undefined, options)
 }
 
 /** Run a notification action */
-export function devicesNotificationsAction(params: { id: string; key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
+export function devicesNotificationsAction(params: { key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
 }
 
 /** Dismiss every clearable notification */
-export function devicesNotificationsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+export function devicesNotificationsClear(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/notifications`, undefined, undefined, options)
 }
 
 /** Dismiss a notification */
-export function devicesNotificationsDismiss(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+export function devicesNotificationsDismiss(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
 }
 
 /** List notifications */
-export function devicesNotificationsList(params: { id: string }, options?: RequestOptions): Promise<DeviceNotification[]> {
-  return request<DeviceNotification[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications`, undefined, undefined, options)
+export function devicesNotificationsList(options?: RequestOptions): Promise<DeviceNotification[]> {
+  return request<DeviceNotification[]>("GET", `/api/v1/device/notifications`, undefined, undefined, options)
 }
 
 /** Open a notification */
-export function devicesNotificationsOpen(params: { id: string; key: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
+export function devicesNotificationsOpen(params: { key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
 }
 
 /** Install uploaded files and wait for the outcome */
-export function devicesPackagesInstall(params: { id: string }, body: DevicesPackagesInstallRequest, options?: RequestOptions): Promise<DeviceInstallResult> {
-  return request<DeviceInstallResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, undefined, body, options)
+export function devicesPackagesInstall(body: DevicesPackagesInstallRequest, options?: RequestOptions): Promise<DeviceInstallResult> {
+  return request<DeviceInstallResult>("POST", `/api/v1/device/packages`, undefined, body, options)
 }
 
 /** List installed packages */
-export function devicesPackagesList(params: { id: string; thirdParty?: boolean }, options?: RequestOptions): Promise<DevicePackage[]> {
-  return request<DevicePackage[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages`, { "thirdParty": params.thirdParty }, undefined, options)
+export function devicesPackagesList(params: { thirdParty?: boolean } = {}, options?: RequestOptions): Promise<DevicePackage[]> {
+  return request<DevicePackage[]>("GET", `/api/v1/device/packages`, { "thirdParty": params.thirdParty }, undefined, options)
 }
 
 /** Uninstall a package */
-export function devicesPackagesUninstall(params: { id: string; package: string; keepData?: boolean }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
+export function devicesPackagesUninstall(params: { package: string; keepData?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
 }
 
-/** Read the inspector settings of a device */
-export function devicesPrefsGet(params: { id: string }, options?: RequestOptions): Promise<DevicePrefs> {
-  return request<DevicePrefs>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, undefined, options)
+/** Read the inspector settings of the phone */
+export function devicesPrefsGet(options?: RequestOptions): Promise<DevicePrefs> {
+  return request<DevicePrefs>("GET", `/api/v1/device/prefs`, undefined, undefined, options)
 }
 
-/** Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of a device */
-export function devicesPrefsUpdate(params: { id: string }, body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
-  return request<DevicePrefs>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/prefs`, undefined, body, options)
+/** Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of the phone */
+export function devicesPrefsUpdate(body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
+  return request<DevicePrefs>("PATCH", `/api/v1/device/prefs`, undefined, body, options)
 }
 
-/** Restart a device */
-export function devicesRestart(params: { id: string }, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/restart`, undefined, undefined, options)
+/** Create or look up an Android profile */
+export function devicesProfilesCreate(body: DevicesProfilesCreateRequest, options?: RequestOptions): Promise<DeviceAndroidProfile> {
+  return request<DeviceAndroidProfile>("POST", `/api/v1/device/profiles`, undefined, body, options)
+}
+
+/** Install an existing app into an Android profile */
+export function devicesProfilesInstall(params: { user: number }, body: DevicesProfilesInstallRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/profiles/${encodeURIComponent(String(params.user))}/apps`, undefined, body, options)
+}
+
+/** List Android profiles */
+export function devicesProfilesList(options?: RequestOptions): Promise<DeviceAndroidProfile[]> {
+  return request<DeviceAndroidProfile[]>("GET", `/api/v1/device/profiles`, undefined, undefined, options)
+}
+
+/** Remove an Android profile */
+export function devicesProfilesRemove(params: { user: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/profiles/${encodeURIComponent(String(params.user))}`, undefined, undefined, options)
 }
 
 /** Take a screenshot of a display */
-export function devicesScreenshot(params: { id: string; display: number; format?: "png" | "jpeg"; maxSize?: number; quality?: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/displays/${encodeURIComponent(String(params.display))}/screenshot`, { "format": params.format, "maxSize": params.maxSize, "quality": params.quality }, undefined, options)
+export function devicesScreenshot(params: { display: number; format?: "png" | "jpeg"; maxSize?: number; quality?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/screenshot`, { "format": params.format, "maxSize": params.maxSize, "quality": params.quality }, undefined, options)
 }
 
 /** Change device settings */
-export function devicesSettings(params: { id: string }, body: DeviceSettings, options?: RequestOptions): Promise<void> {
-  return request<void>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}/settings`, undefined, body, options)
+export function devicesSettings(body: DeviceSettings, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/device/settings`, undefined, body, options)
 }
 
-/** Snapshot a stopped device */
-export function devicesSnapshotsCreate(params: { id: string }, body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<DeviceSnapshot> {
-  return request<DeviceSnapshot>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, body, options)
+/** Snapshot the stopped phone */
+export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<DeviceSnapshot> {
+  return request<DeviceSnapshot>("POST", `/api/v1/device/snapshots`, undefined, body, options)
 }
 
 /** Delete a snapshot */
-export function devicesSnapshotsDelete(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
+export function devicesSnapshotsDelete(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
 }
 
-/** List snapshots of a device */
-export function devicesSnapshotsList(params: { id: string }, options?: RequestOptions): Promise<DeviceSnapshot[]> {
-  return request<DeviceSnapshot[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots`, undefined, undefined, options)
+/** List snapshots of the phone */
+export function devicesSnapshotsList(options?: RequestOptions): Promise<DeviceSnapshot[]> {
+  return request<DeviceSnapshot[]>("GET", `/api/v1/device/snapshots`, undefined, undefined, options)
 }
 
-/** Restore a stopped device from a snapshot */
-export function devicesSnapshotsRestore(params: { id: string; snapshot: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
-}
-
-/** Start a device */
-export function devicesStart(params: { id: string }, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/start`, undefined, undefined, options)
+/** Restore the stopped phone from a snapshot */
+export function devicesSnapshotsRestore(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
 }
 
 /** Read the device state */
-export function devicesState(params: { id: string }, options?: RequestOptions): Promise<DeviceDeviceState> {
-  return request<DeviceDeviceState>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/state`, undefined, undefined, options)
-}
-
-/** Stop a device */
-export function devicesStop(params: { id: string }, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+export function devicesState(options?: RequestOptions): Promise<DeviceDeviceState> {
+  return request<DeviceDeviceState>("GET", `/api/v1/device/state`, undefined, undefined, options)
 }
 
 /** How much data the device holds */
-export function devicesStorage(params: { id: string }, options?: RequestOptions): Promise<DeviceStorage> {
-  return request<DeviceStorage>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/storage`, undefined, undefined, options)
+export function devicesStorage(options?: RequestOptions): Promise<DeviceStorage> {
+  return request<DeviceStorage>("GET", `/api/v1/device/storage`, undefined, undefined, options)
 }
 
 /** Act on an element */
-export function devicesUiAct(params: { id: string }, body: DeviceActRequest, options?: RequestOptions): Promise<DeviceActResult> {
-  return request<DeviceActResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/act`, undefined, body, options)
+export function devicesUiAct(body: DeviceActRequest, options?: RequestOptions): Promise<DeviceActResult> {
+  return request<DeviceActResult>("POST", `/api/v1/device/ui/act`, undefined, body, options)
 }
 
 /** Find elements by selector */
-export function devicesUiFind(params: { id: string }, body: DevicesUiFindRequest, options?: RequestOptions): Promise<DeviceNode[]> {
-  return request<DeviceNode[]>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui/find`, undefined, body, options)
+export function devicesUiFind(body: DevicesUiFindRequest, options?: RequestOptions): Promise<DeviceNode[]> {
+  return request<DeviceNode[]>("POST", `/api/v1/device/ui/find`, undefined, body, options)
 }
 
 /** Read the accessibility tree */
-export function devicesUiTree(params: { id: string; display?: number; compact?: boolean }, options?: RequestOptions): Promise<DeviceTree> {
-  return request<DeviceTree>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
-}
-
-/** Rename a device or change its resources */
-export function devicesUpdate(params: { id: string }, body: DevicesUpdateRequest, options?: RequestOptions): Promise<Device> {
-  return request<Device>("PATCH", `/api/v1/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+export function devicesUiTree(params: { display?: number; compact?: boolean } = {}, options?: RequestOptions): Promise<DeviceTree> {
+  return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
 }
 
 /** The services a device can get from outside Popcan */
@@ -4899,68 +4761,68 @@ export function extrasCatalog(options?: RequestOptions): Promise<ExtraCatalogEnt
 }
 
 /** Download files and folders as one ZIP archive */
-export function filesArchive(params: { id: string; path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
+export function filesArchive(params: { path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
 }
 
 /** Delete a file, an empty folder, or a tree with recursive */
-export function filesDelete(params: { id: string; path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
-  return request<FilesDeleteResponse>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
+export function filesDelete(params: { path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
+  return request<FilesDeleteResponse>("DELETE", `/api/v1/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
 }
 
 /** Download a file as an attachment */
-export function filesDownload(params: { id: string; path: string; size?: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "size": params.size }, undefined, options)
+export function filesDownload(params: { path: string; size?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/files/content`, { "path": params.path, "size": params.size }, undefined, options)
 }
 
-/** Upload an APK from this volume to a device for devices-packages-install */
-export function filesInstall(params: { id: string }, body: FilesInstallRequest, options?: RequestOptions): Promise<FilesInstallUpload> {
-  return request<FilesInstallUpload>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/install`, undefined, body, options)
+/** Stage an APK from storage into an upload for devices-packages-install */
+export function filesInstall(body: FilesInstallRequest, options?: RequestOptions): Promise<FilesInstallUpload> {
+  return request<FilesInstallUpload>("POST", `/api/v1/files/install`, undefined, body, options)
 }
 
-/** List a folder of the device's shared storage */
-export function filesList(params: { id: string; path?: string; offset?: number; limit?: number }, options?: RequestOptions): Promise<FilesListing> {
-  return request<FilesListing>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files`, { "path": params.path, "offset": params.offset, "limit": params.limit }, undefined, options)
+/** List a folder of the phone's storage */
+export function filesList(params: { path?: string; offset?: number; limit?: number } = {}, options?: RequestOptions): Promise<FilesListing> {
+  return request<FilesListing>("GET", `/api/v1/files`, { "path": params.path, "offset": params.offset, "limit": params.limit }, undefined, options)
 }
 
 /** Create a folder with its parents */
-export function filesMkdir(params: { id: string }, body: FilesMkdirRequest, options?: RequestOptions): Promise<FilesMkdirResponse> {
-  return request<FilesMkdirResponse>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/folders`, undefined, body, options)
+export function filesMkdir(body: FilesMkdirRequest, options?: RequestOptions): Promise<FilesMkdirResponse> {
+  return request<FilesMkdirResponse>("POST", `/api/v1/files/folders`, undefined, body, options)
 }
 
-/** Move a file or folder to another path on the same device */
-export function filesMove(params: { id: string }, body: FilesMoveRequest, options?: RequestOptions): Promise<FilesMoved> {
-  return request<FilesMoved>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/move`, undefined, body, options)
+/** Move a file or folder to another path */
+export function filesMove(body: FilesMoveRequest, options?: RequestOptions): Promise<FilesMoved> {
+  return request<FilesMoved>("POST", `/api/v1/files/move`, undefined, body, options)
 }
 
 /** Rename a file or folder in place; never overwrites */
-export function filesRename(params: { id: string }, body: FilesRenameRequest, options?: RequestOptions): Promise<FilesMoved> {
-  return request<FilesMoved>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/rename`, undefined, body, options)
+export function filesRename(body: FilesRenameRequest, options?: RequestOptions): Promise<FilesMoved> {
+  return request<FilesMoved>("POST", `/api/v1/files/rename`, undefined, body, options)
 }
 
 /** Describe one file or folder */
-export function filesStat(params: { id: string; path: string }, options?: RequestOptions): Promise<FilesInfo> {
-  return request<FilesInfo>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/stat`, { "path": params.path }, undefined, options)
+export function filesStat(params: { path: string }, options?: RequestOptions): Promise<FilesInfo> {
+  return request<FilesInfo>("GET", `/api/v1/files/stat`, { "path": params.path }, undefined, options)
 }
 
 /** A small JPEG of a picture, made on the server */
-export function filesThumbnail(params: { id: string; path: string; side?: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/thumbnail`, { "path": params.path, "side": params.side }, undefined, options)
+export function filesThumbnail(params: { path: string; side?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/files/thumbnail`, { "path": params.path, "side": params.side }, undefined, options)
 }
 
-/** Copy or move files and folders to a folder on this or another device */
-export function filesTransfer(params: { id: string }, body: FilesTransferRequest, options?: RequestOptions): Promise<FilesTransferResult> {
-  return request<FilesTransferResult>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/transfer`, undefined, body, options)
+/** Copy or move files and folders to another folder */
+export function filesTransfer(body: FilesTransferRequest, options?: RequestOptions): Promise<FilesTransferResult> {
+  return request<FilesTransferResult>("POST", `/api/v1/files/transfer`, undefined, body, options)
 }
 
 /** Upload a file; the body is the raw bytes and Content-Length is required */
-export function filesUpload(params: { id: string; path: string; overwrite?: boolean }, options?: RequestOptions): Promise<FilesUploaded> {
-  return request<FilesUploaded>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/content`, { "path": params.path, "overwrite": params.overwrite }, undefined, options)
+export function filesUpload(params: { path: string; overwrite?: boolean }, options?: RequestOptions): Promise<FilesUploaded> {
+  return request<FilesUploaded>("PUT", `/api/v1/files/content`, { "path": params.path, "overwrite": params.overwrite }, undefined, options)
 }
 
-/** How much of the volume's storage is used */
-export function filesUsage(params: { id: string }, options?: RequestOptions): Promise<FilesUsage> {
-  return request<FilesUsage>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/files/usage`, undefined, undefined, options)
+/** How much of the phone's storage is used */
+export function filesUsage(options?: RequestOptions): Promise<FilesUsage> {
+  return request<FilesUsage>("GET", `/api/v1/files/usage`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */
@@ -5033,9 +4895,24 @@ export function inboxMutesList(options?: RequestOptions): Promise<InboxMute[]> {
   return request<InboxMute[]>("GET", `/api/v1/inbox-mutes`, undefined, undefined, options)
 }
 
-/** Open the notification, or its app when it is gone, on its device (owner session only) */
+/** Open the notification, or its app when it is gone, on the phone (owner session only) */
 export function inboxOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
+}
+
+/** Mute notifications from the phone */
+export function inboxPhoneMute(options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/inbox/mute`, undefined, undefined, options)
+}
+
+/** Whether phone notifications are muted */
+export function inboxPhoneMuteGet(options?: RequestOptions): Promise<InboxPhoneMuteGetResponse> {
+  return request<InboxPhoneMuteGetResponse>("GET", `/api/v1/inbox/mute`, undefined, undefined, options)
+}
+
+/** Unmute notifications from the phone */
+export function inboxPhoneUnmute(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/inbox/mute`, undefined, undefined, options)
 }
 
 /** Mark an item as read */
@@ -5056,36 +4933,6 @@ export function inboxReply(params: { id: string }, body: InboxReplyRequest, opti
 /** Unmute a sender */
 export function inboxUnmute(params: { key: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/inbox-mutes/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
-}
-
-/** State of a join this server started */
-export function joinAttempt(params: { id: string }, options?: RequestOptions): Promise<Attempt> {
-  return request<Attempt>("GET", `/api/v1/servers/join/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
-/** Approve or decline a joining server */
-export function joinDecide(params: { id: string }, body: JoinDecideRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/servers/pending/${encodeURIComponent(String(params.id))}`, undefined, body, options)
-}
-
-/** Servers waiting for the owner to compare emoji and approve */
-export function joinPending(options?: RequestOptions): Promise<Pending[]> {
-  return request<Pending[]>("GET", `/api/v1/servers/pending`, undefined, undefined, options)
-}
-
-/** Join another server with its sync token */
-export function joinStart(body: JoinStartRequest, options?: RequestOptions): Promise<Attempt> {
-  return request<Attempt>("POST", `/api/v1/servers/join`, undefined, body, options)
-}
-
-/** Show a sync token another server can join with */
-export function joinTokenCreate(options?: RequestOptions): Promise<Token> {
-  return request<Token>("POST", `/api/v1/servers/tokens`, undefined, undefined, options)
-}
-
-/** Revoke a sync token */
-export function joinTokenRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/servers/tokens/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Achievements from the signed catalog and this ID's state */
@@ -5309,18 +5156,18 @@ export function mailSend(body: MailSendInput, options?: RequestOptions): Promise
 }
 
 /** Where an app's traffic goes */
-export function netAppExitGet(params: { device: string; package: string }, options?: RequestOptions): Promise<AppExit> {
-  return request<AppExit>("GET", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, undefined, options)
+export function netAppExitGet(params: { package: string }, options?: RequestOptions): Promise<AppExit> {
+  return request<AppExit>("GET", `/api/v1/network/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, undefined, options)
 }
 
 /** Choose where an app's traffic goes */
-export function netAppExitPut(params: { device: string; package: string }, body: NetAppExitPutRequest, options?: RequestOptions): Promise<AppExit> {
-  return request<AppExit>("PUT", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, body, options)
+export function netAppExitPut(params: { package: string }, body: NetAppExitPutRequest, options?: RequestOptions): Promise<AppExit> {
+  return request<AppExit>("PUT", `/api/v1/network/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, body, options)
 }
 
-/** Whether a device runs the current network plan */
-export function netApplyStatus(params: { device: string }, options?: RequestOptions): Promise<ApplyStatus> {
-  return request<ApplyStatus>("GET", `/api/v1/network/devices/${encodeURIComponent(String(params.device))}/status`, undefined, undefined, options)
+/** Whether the phone runs the current network plan */
+export function netApplyStatus(options?: RequestOptions): Promise<ApplyStatus> {
+  return request<ApplyStatus>("GET", `/api/v1/network/status`, undefined, undefined, options)
 }
 
 /** Always allow a domain */
@@ -5334,8 +5181,8 @@ export function netDnsGet(options?: RequestOptions): Promise<DNSSettings> {
 }
 
 /** Recent DNS lookups, newest first */
-export function netDnsLog(params: { device?: string; blocked?: boolean; after?: number; limit?: number } = {}, options?: RequestOptions): Promise<DNSLogEntry[]> {
-  return request<DNSLogEntry[]>("GET", `/api/v1/network/dns/log`, { "device": params.device, "blocked": params.blocked, "after": params.after, "limit": params.limit }, undefined, options)
+export function netDnsLog(params: { blocked?: boolean; after?: number; limit?: number } = {}, options?: RequestOptions): Promise<DNSLogEntry[]> {
+  return request<DNSLogEntry[]>("GET", `/api/v1/network/dns/log`, { "blocked": params.blocked, "after": params.after, "limit": params.limit }, undefined, options)
 }
 
 /** Change DNS settings */
@@ -5344,8 +5191,8 @@ export function netDnsPut(body: DNSInput, options?: RequestOptions): Promise<DNS
 }
 
 /** Today's DNS lookups */
-export function netDnsStats(params: { device?: string; page?: number; pageSize?: number } = {}, options?: RequestOptions): Promise<DNSStats> {
-  return request<DNSStats>("GET", `/api/v1/network/dns/stats`, { "device": params.device, "page": params.page, "pageSize": params.pageSize }, undefined, options)
+export function netDnsStats(params: { page?: number; pageSize?: number } = {}, options?: RequestOptions): Promise<DNSStats> {
+  return request<DNSStats>("GET", `/api/v1/network/dns/stats`, { "page": params.page, "pageSize": params.pageSize }, undefined, options)
 }
 
 /** A VPN connection's config without its keys */
@@ -5424,8 +5271,8 @@ export function netSafetyPut(body: SafetyInput, options?: RequestOptions): Promi
 }
 
 /** Where traffic went today */
-export function netTrafficToday(params: { device?: string } = {}, options?: RequestOptions): Promise<TrafficToday> {
-  return request<TrafficToday>("GET", `/api/v1/network/traffic/today`, { "device": params.device }, undefined, options)
+export function netTrafficToday(options?: RequestOptions): Promise<TrafficToday> {
+  return request<TrafficToday>("GET", `/api/v1/network/traffic/today`, undefined, undefined, options)
 }
 
 /** Connect a provider account and import its numbers */
@@ -5591,36 +5438,6 @@ export function runsRepair(params: { id: string }, options?: RequestOptions): Pr
 /** SkillRun a skill function */
 export function runsStart(params: { slug: string; fn: string }, body: StartBody, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/functions/${encodeURIComponent(String(params.fn))}/run`, undefined, body, options)
-}
-
-/** Apps data of the devices of the servers that joined this one */
-export function serversAppsData(options?: RequestOptions): Promise<ServerAppsData[]> {
-  return request<ServerAppsData[]>("GET", `/api/v1/servers/apps-data`, undefined, undefined, options)
-}
-
-/** Devices of the servers that joined this one */
-export function serversDevices(options?: RequestOptions): Promise<ServerDevices[]> {
-  return request<ServerDevices[]>("GET", `/api/v1/servers/devices`, undefined, undefined, options)
-}
-
-/** Create a device on a server that joined this one */
-export function serversDevicesCreate(body: CreateDevice, options?: RequestOptions): Promise<Device> {
-  return request<Device>("POST", `/api/v1/servers/devices`, undefined, body, options)
-}
-
-/** This server's id and the servers joined with it */
-export function serversList(options?: RequestOptions): Promise<Self> {
-  return request<Self>("GET", `/api/v1/servers`, undefined, undefined, options)
-}
-
-/** Forget a joined server */
-export function serversRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
-}
-
-/** Rotate this server's signing key */
-export function serversRotateKey(body: ServersRotateKeyRequest, options?: RequestOptions): Promise<Rotated> {
-  return request<Rotated>("POST", `/api/v1/servers/rotate-key`, undefined, body, options)
 }
 
 /** Sign out another browser */
@@ -5849,18 +5666,18 @@ export function skillsTypes(options?: RequestOptions): Promise<string> {
 }
 
 /** Pause, resume, stop, take over or release a display */
-export function slotsAction(params: { id: string; display: number; action: "pause" | "resume" | "stop" | "takeover" | "release" }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots/${encodeURIComponent(String(params.display))}/${encodeURIComponent(String(params.action))}`, undefined, undefined, options)
+export function slotsAction(params: { display: number; action: "pause" | "resume" | "stop" | "takeover" | "release" }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/slots/${encodeURIComponent(String(params.display))}/${encodeURIComponent(String(params.action))}`, undefined, undefined, options)
 }
 
-/** Displays, leases and the queue of a device */
-export function slotsGet(params: { id: string }, options?: RequestOptions): Promise<Snapshot> {
-  return request<Snapshot>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/slots`, undefined, undefined, options)
+/** Displays, leases and the queue of the phone */
+export function slotsGet(options?: RequestOptions): Promise<Snapshot> {
+  return request<Snapshot>("GET", `/api/v1/slots`, undefined, undefined, options)
 }
 
 /** Tell the scheduler the owner is using display 0 */
-export function slotsPresence(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/presence`, undefined, undefined, options)
+export function slotsPresence(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/slots/presence`, undefined, undefined, options)
 }
 
 /** Create an entry */
@@ -6018,74 +5835,74 @@ export function tracesList(params: { limit?: number } = {}, options?: RequestOpt
   return request<TraceSummary[]>("GET", `/api/v1/traces`, { "limit": params.limit }, undefined, options)
 }
 
-/** The device's interception CA certificate */
-export function trafficCa(params: { id: string }, options?: RequestOptions): Promise<CA> {
-  return request<CA>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+/** The phone's interception CA certificate */
+export function trafficCa(options?: RequestOptions): Promise<CA> {
+  return request<CA>("GET", `/api/v1/traffic/ca`, undefined, undefined, options)
 }
 
-/** Replace the device's interception CA */
-export function trafficCaRotate(params: { id: string }, options?: RequestOptions): Promise<CA> {
-  return request<CA>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/ca`, undefined, undefined, options)
+/** Replace the phone's interception CA */
+export function trafficCaRotate(options?: RequestOptions): Promise<CA> {
+  return request<CA>("POST", `/api/v1/traffic/ca`, undefined, undefined, options)
 }
 
 /** Whether an app's traffic is captured and decrypted, and why */
-export function trafficCapture(params: { id: string; package: string }, options?: RequestOptions): Promise<Capture> {
-  return request<Capture>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/capture/${encodeURIComponent(String(params.package))}`, undefined, undefined, options)
+export function trafficCapture(params: { package: string }, options?: RequestOptions): Promise<Capture> {
+  return request<Capture>("GET", `/api/v1/traffic/capture/${encodeURIComponent(String(params.package))}`, undefined, undefined, options)
 }
 
-/** Whether the device decrypts apps without a choice of their own, or needs a restart first */
-export function trafficCaptureDevice(params: { id: string }, options?: RequestOptions): Promise<DeviceCapture> {
-  return request<DeviceCapture>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/capture`, undefined, undefined, options)
+/** Whether the phone decrypts apps without a choice of their own, or needs a restart first */
+export function trafficCaptureDevice(options?: RequestOptions): Promise<DeviceCapture> {
+  return request<DeviceCapture>("GET", `/api/v1/traffic/capture`, undefined, undefined, options)
 }
 
 /** One connection with its captured bodies */
-export function trafficFlow(params: { id: string; flow: number }, options?: RequestOptions): Promise<FlowDetail> {
-  return request<FlowDetail>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows/${encodeURIComponent(String(params.flow))}`, undefined, undefined, options)
+export function trafficFlow(params: { flow: number }, options?: RequestOptions): Promise<FlowDetail> {
+  return request<FlowDetail>("GET", `/api/v1/traffic/flows/${encodeURIComponent(String(params.flow))}`, undefined, undefined, options)
 }
 
-/** Recent connections of a device */
-export function trafficFlows(params: { id: string; package?: string; host?: string; exit?: string; rule?: string; after?: number; limit?: number }, options?: RequestOptions): Promise<Flow[]> {
-  return request<Flow[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, { "package": params.package, "host": params.host, "exit": params.exit, "rule": params.rule, "after": params.after, "limit": params.limit }, undefined, options)
+/** Recent connections */
+export function trafficFlows(params: { package?: string; host?: string; exit?: string; rule?: string; after?: number; limit?: number } = {}, options?: RequestOptions): Promise<Flow[]> {
+  return request<Flow[]>("GET", `/api/v1/traffic/flows`, { "package": params.package, "host": params.host, "exit": params.exit, "rule": params.rule, "after": params.after, "limit": params.limit }, undefined, options)
 }
 
-/** Forget a device's captured connections */
-export function trafficFlowsClear(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/flows`, undefined, undefined, options)
+/** Forget captured connections */
+export function trafficFlowsClear(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/traffic/flows`, undefined, undefined, options)
 }
 
 /** Try decrypting a pinned host again */
-export function trafficPinForget(params: { id: string; package: string; host: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, { "package": params.package, "host": params.host }, undefined, options)
+export function trafficPinForget(params: { package: string; host: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/traffic/pins`, { "package": params.package, "host": params.host }, undefined, options)
 }
 
 /** Hosts passed through because the app pins certificates */
-export function trafficPins(params: { id: string }, options?: RequestOptions): Promise<Pin[]> {
-  return request<Pin[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/pins`, undefined, undefined, options)
+export function trafficPins(options?: RequestOptions): Promise<Pin[]> {
+  return request<Pin[]>("GET", `/api/v1/traffic/pins`, undefined, undefined, options)
 }
 
-/** Decrypt policies of a device */
-export function trafficPolicies(params: { id: string }, options?: RequestOptions): Promise<AppPolicy[]> {
-  return request<AppPolicy[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies`, undefined, undefined, options)
+/** Decrypt policies */
+export function trafficPolicies(options?: RequestOptions): Promise<AppPolicy[]> {
+  return request<AppPolicy[]>("GET", `/api/v1/traffic/policies`, undefined, undefined, options)
 }
 
 /** Set when an app's TLS is decrypted */
-export function trafficPolicyPut(params: { id: string; package: string }, body: TrafficPolicyPutRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("PUT", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/policies/${encodeURIComponent(String(params.package))}`, undefined, body, options)
+export function trafficPolicyPut(params: { package: string }, body: TrafficPolicyPutRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/traffic/policies/${encodeURIComponent(String(params.package))}`, undefined, body, options)
 }
 
 /** Close a decrypt window */
-export function trafficWindowClose(params: { id: string; window: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows/${encodeURIComponent(String(params.window))}`, undefined, undefined, options)
+export function trafficWindowClose(params: { window: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/traffic/windows/${encodeURIComponent(String(params.window))}`, undefined, undefined, options)
 }
 
 /** Decrypt an app's TLS for a while */
-export function trafficWindowOpen(params: { id: string }, body: TrafficWindowOpenRequest, options?: RequestOptions): Promise<Window> {
-  return request<Window>("POST", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, body, options)
+export function trafficWindowOpen(body: TrafficWindowOpenRequest, options?: RequestOptions): Promise<Window> {
+  return request<Window>("POST", `/api/v1/traffic/windows`, undefined, body, options)
 }
 
 /** Open decrypt windows */
-export function trafficWindows(params: { id: string }, options?: RequestOptions): Promise<Window[]> {
-  return request<Window[]>("GET", `/api/v1/devices/${encodeURIComponent(String(params.id))}/traffic/windows`, undefined, undefined, options)
+export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
+  return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
 }
 
 /** Token, run, client and device usage per day */
@@ -6123,7 +5940,7 @@ export function walletList(params: { kind: "card" | "order" | "ticket" | "subscr
   return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit, "live": params.live }, undefined, options)
 }
 
-/** Open the item's app on the device it came from (owner session only) */
+/** Open the item's app on the phone (owner session only) */
 export function walletOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
 }

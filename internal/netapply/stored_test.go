@@ -26,7 +26,7 @@ func uidsEvent(t *testing.T, e *env, added []deviceapi.NetUID, removed ...int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.a.UIDs("d1", b)
+	e.a.UIDs(b)
 }
 
 func neverDirectPkg(t *testing.T, n *deviceapitest.Net, from int, pkgs ...string) {
@@ -118,7 +118,7 @@ func TestLooseStoredChoiceOfAnUninstalledAppIsReplaced(t *testing.T) {
 			}
 			e.choose(t, "com.example.tv", e.exit(t))
 			e.sc.fail = !push
-			err := e.a.Apply(context.Background(), "d1")
+			err := e.a.Apply(context.Background())
 			if push != (err == nil) {
 				t.Fatal(err)
 			}
@@ -173,7 +173,7 @@ func TestStaleStoredChoicesGoOnlyAfterThePush(t *testing.T) {
 	e.choose(t, "com.example.tv", network.ExitDefault)
 	e.choose(t, "com.example.notes", network.ExitDefault)
 	e.sc.fail = true
-	if err := e.a.Apply(context.Background(), "d1"); err == nil {
+	if err := e.a.Apply(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
 	if c, ok := stored(e, "com.example.tv"); !ok || *c.Route != netplan.RouteID {
@@ -186,7 +186,7 @@ func TestStaleStoredChoicesGoOnlyAfterThePush(t *testing.T) {
 			t.Fatal("stale stored choice kept", p, c)
 		}
 	}
-	if st, err := e.fleet.devs["d1"].cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
+	if st, err := e.fleet.dev.cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
 		t.Fatal("new apps are still refused", st.NewApps, err)
 	}
 	noClear(t, e)
@@ -233,7 +233,7 @@ func TestEveryPartialStoredApplyIsFailClosed(t *testing.T) {
 					pushed = len(e.net().Steps())
 				}
 			}
-			err := e.a.Apply(context.Background(), "d1")
+			err := e.a.Apply(context.Background())
 			e.sc.onPut = nil
 			done = err == nil
 			neverDirectPkg(t, e.net(), from, "com.example.tv")
@@ -307,7 +307,7 @@ func TestDeviceThatDoesNotRejectNewAppsKeepsTheRouteDefault(t *testing.T) {
 		delete(m, "newApps")
 		return m, nil
 	})
-	if err := e.a.Apply(context.Background(), "d1"); netapply.ErrorCode(err) != "net.default.set:newApps" {
+	if err := e.a.Apply(context.Background()); netapply.ErrorCode(err) != "net.default.set:newApps" {
 		t.Fatal(err)
 	}
 	if e.net().Default() != netplan.RouteID {
@@ -347,7 +347,7 @@ func TestFailedApplyStoresChoicesOnADeviceWithoutApps(t *testing.T) {
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	o := e.o
 	o.Egress = func(context.Context) (netip.Addr, error) { return netip.Addr{}, errors.New("down") }
-	if err := netapply.New(o).Apply(context.Background(), "d1"); err == nil {
+	if err := netapply.New(o).Apply(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
 	if c, ok := stored(e, "com.example.tv"); !ok || *c.Route != netplan.RouteID {
@@ -389,7 +389,7 @@ func TestRoutedSharedLeftoverGoesWhenNothingProtectsIt(t *testing.T) {
 	if _, ok := stored(e, "shared:com.example.shared"); ok {
 		t.Fatal("the shared uid's routed leftover was kept")
 	}
-	if st, err := e.fleet.devs["d1"].cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
+	if st, err := e.fleet.dev.cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
 		t.Fatal("new apps are still refused", st.NewApps, err)
 	}
 	if e.net().Default() != deviceapitest.RouteDirect || e.net().Routes()[notesApp.UID] != deviceapitest.RouteDirect {

@@ -176,7 +176,7 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 		return netplan.Applied{}, err
 	}
 	prev := p.cur.Swap(st)
-	if prev == nil || prev.cfg.Device != s.Device {
+	if prev == nil {
 		p.names.clear()
 	}
 	p.dropPins(prev, st)
@@ -199,14 +199,14 @@ func (p *Plane) Apply(s netplan.Sidecar) (netplan.Applied, error) {
 const pinConfirm = time.Minute
 
 func (p *Plane) dropPins(prev, st *state) {
-	for _, pin := range p.pinning.List(st.cfg.Device) {
+	for _, pin := range p.pinning.List() {
 		k := [2]string{pin.Package, pin.Host}
 		if st.pins[k] {
 			continue
 		}
-		dropped := prev != nil && prev.cfg.Device == st.cfg.Device && prev.pins[k]
+		dropped := prev != nil && prev.pins[k]
 		if dropped || p.now().Sub(pin.Since) >= pinConfirm {
-			p.pinning.Forget(st.cfg.Device, pin.Package, pin.Host)
+			p.pinning.Forget(pin.Package, pin.Host)
 		}
 	}
 }

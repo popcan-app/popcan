@@ -80,7 +80,7 @@ func visible(sc schema) (shown []table, hidden []string) {
 	return shown, hidden
 }
 
-func (s *Service) counts(ctx context.Context, device, pkg string, d deviceapi.AppDatabase, tables []table) map[string]count {
+func (s *Service) counts(ctx context.Context, pkg string, user int, d deviceapi.AppDatabase, tables []table) map[string]count {
 	out := map[string]count{}
 	if d.WAL {
 		var parts []string
@@ -93,7 +93,7 @@ func (s *Service) counts(ctx context.Context, device, pkg string, d deviceapi.Ap
 		if len(parts) == 0 {
 			return out
 		}
-		res, err := s.run(ctx, device, pkg, d.Path, strings.Join(parts, " union all "), MaxLimit)
+		res, err := s.run(ctx, pkg, user, d.Path, strings.Join(parts, " union all "), MaxLimit)
 		if err == nil {
 			for _, r := range res.Rows {
 				if len(r) >= 2 {
@@ -103,7 +103,7 @@ func (s *Service) counts(ctx context.Context, device, pkg string, d deviceapi.Ap
 		}
 		return out
 	}
-	res, err := s.run(ctx, device, pkg, d.Path, "select tbl, stat from sqlite_stat1", MaxLimit)
+	res, err := s.run(ctx, pkg, user, d.Path, "select tbl, stat from sqlite_stat1", MaxLimit)
 	if err != nil {
 		return out
 	}
@@ -123,7 +123,7 @@ func (s *Service) counts(ctx context.Context, device, pkg string, d deviceapi.Ap
 	return out
 }
 
-func (s *Service) sample(ctx context.Context, device, pkg, db string, t table) map[string]string {
+func (s *Service) sample(ctx context.Context, pkg string, user int, db string, t table) map[string]string {
 	var cols []column
 	for _, c := range t.cols {
 		if !Sensitive(c.name) && len(cols) < summaryColumns {
@@ -137,7 +137,7 @@ func (s *Service) sample(ctx context.Context, device, pkg, db string, t table) m
 	for i, c := range cols {
 		names[i] = quote(c.name)
 	}
-	res, err := s.run(ctx, device, pkg, db, "select "+strings.Join(names, ", ")+" from "+quote(t.name)+" limit "+strconv.Itoa(sampleRows), sampleRows)
+	res, err := s.run(ctx, pkg, user, db, "select "+strings.Join(names, ", ")+" from "+quote(t.name)+" limit "+strconv.Itoa(sampleRows), sampleRows)
 	if err != nil {
 		return nil
 	}
@@ -262,15 +262,15 @@ func (c count) String() string {
 // tables with their row counts, columns with type hints from a few rows. Credential
 // columns are marked and never sampled. It is cached while the files keep their size and
 // time, for at most CacheFor.
-func (s *Service) Summary(ctx context.Context, device, pkg string) (string, error) {
-	if !deviceapi.ValidPackage(pkg) {
+func (s *Service) Summary(ctx context.Context, pkg string, user int) (string, error) {
+	if !deviceapi.ValidPackage(pkg) || !deviceapi.ValidProfileUser(user) {
 		return "", ErrInvalid
 	}
-	dbs, err := s.databases(ctx, device, pkg)
+	dbs, err := s.databases(ctx, pkg, user)
 	if err != nil {
 		return "", err
 	}
-	parts := []string{device, pkg}
+	parts := []string{pkg, itoa(int64(user))}
 	for _, d := range dbs {
 		parts = append(parts, d.Path, itoa(d.Size), itoa(d.Mtime))
 	}
@@ -282,7 +282,7 @@ func (s *Service) Summary(ctx context.Context, device, pkg string) (string, erro
 		return c.v, nil
 	}
 	s.mu.Unlock()
-	views, hidden := s.collect(ctx, device, pkg, dbs)
+	views, hidden := s.collect(ctx, pkg, user, dbs)
 	out := render(pkg, len(dbs), views, hidden)
 	s.mu.Lock()
 	putCapped(s.sums, key, cached[string]{out, now}, s.o.MaxCached)
@@ -290,7 +290,7 @@ func (s *Service) Summary(ctx context.Context, device, pkg string) (string, erro
 	return out, nil
 }
 
-func (s *Service) collect(ctx context.Context, device, pkg string, dbs []deviceapi.AppDatabase) ([]dbView, []string) {
+func (s *Service) collect(ctx context.Context, pkg string, user int, dbs []deviceapi.AppDatabase) ([]dbView, []string) {
 	var hidden []string
 	var app []deviceapi.AppDatabase
 	for _, d := range dbs {
@@ -309,7 +309,7 @@ func (s *Service) collect(ctx context.Context, device, pkg string, dbs []devicea
 			break
 		}
 		v := dbView{db: d}
-		sc, err := s.schema(ctx, device, pkg, d)
+		sc, err := s.schema(ctx, pkg, user, d)
 		if err != nil {
 			v.unreadable = true
 			views = append(views, v)
@@ -318,7 +318,7 @@ func (s *Service) collect(ctx context.Context, device, pkg string, dbs []devicea
 		v.room = slices.ContainsFunc(sc.tables, func(t table) bool { return t.name == "room_master_table" })
 		shown, hid := visible(sc)
 		v.hidden = hid
-		cs := s.counts(ctx, device, pkg, d, shown)
+		cs := s.counts(ctx, pkg, user, d, shown)
 		for _, t := range shown {
 			v.tables = append(v.tables, tableView{t: t, count: cs[t.name]})
 		}
@@ -335,7 +335,7 @@ func (s *Service) collect(ctx context.Context, device, pkg string, dbs []devicea
 			if j >= summaryTables {
 				break
 			}
-			v.tables[j].hints = s.sample(ctx, device, pkg, d.Path, v.tables[j].t)
+			v.tables[j].hints = s.sample(ctx, pkg, user, d.Path, v.tables[j].t)
 		}
 		views = append(views, v)
 	}

@@ -24,7 +24,6 @@ import {
   Download,
   Eye,
   Globe,
-  HardDrive,
   HardDriveDownload,
   KeyRound,
   Link,
@@ -58,7 +57,6 @@ import { Access, Security } from "./settings-account"
 import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
-import { Nodes } from "./settings-nodes"
 import { AppsOnDevices } from "./settings-apps"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 
@@ -67,7 +65,6 @@ type CategoryId =
   | "appearance"
   | "security"
   | "access"
-  | "nodes"
   | "network"
   | "notify"
   | "storage"
@@ -125,12 +122,6 @@ function categories(): Category[] {
       icon: <Plug />,
       keywords: t("settings.nav.access.keywords"),
       intro: t("settings.nav.access.intro"),
-    },
-    {
-      id: "nodes",
-      label: t("settings.nav.nodes.label"),
-      icon: <HardDrive />,
-      keywords: t("settings.nav.nodes.keywords"),
     },
     {
       id: "network",
@@ -561,8 +552,6 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
       return <Security s={s} now={now} guarded={guarded} />
     case "access":
       return <Access s={s} now={now} />
-    case "nodes":
-      return <Nodes s={s} guarded={guarded} />
     case "network":
       return <Network s={s} />
     case "notify":

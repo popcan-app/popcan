@@ -78,9 +78,8 @@ type outMsg struct {
 }
 
 func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
 	display, err := strconv.Atoi(r.PathValue("display"))
-	if !devices.ValidID(id) || err != nil || display < 0 || display > 1000000 {
+	if err != nil || display < 0 || display > 1000000 {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -94,13 +93,13 @@ func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.streams.done()
-	client, release, err := h.m.Acquire(r.Context(), id)
+	client, release, err := h.m.Acquire(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	defer release()
-	defer h.m.Watch(id)()
+	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
@@ -109,20 +108,20 @@ func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(maxInputMsg)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	code := h.runVideo(ctx, cancel, ws, id, client, display, p)
+	code := h.runVideo(ctx, cancel, ws, client, display, p)
 	if code != "" && ctx.Err() == nil {
 		_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
 	}
 	_ = ws.Close(websocket.StatusNormalClosure, code)
 }
 
-func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn, id string, c *deviceapi.Client, display int, p VideoParams) string {
+func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn, c *deviceapi.Client, display int, p VideoParams) string {
 	if !c.Hello().Has("screen") {
 		return "unsupported"
 	}
 	octx, ocancel := context.WithTimeout(ctx, videoOpenWait)
 	defer ocancel()
-	conn, err := h.m.Socket(octx, id, "screen")
+	conn, err := h.m.Socket(octx, "screen")
 	if err != nil {
 		if errors.Is(err, sidecar.ErrBusy) {
 			return "busy"

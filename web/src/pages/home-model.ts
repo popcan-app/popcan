@@ -6,7 +6,7 @@ import {
   type WidgetDefinition as KitWidget,
   type WidgetFieldDef,
 } from "@popcan/ui"
-import type { HomeWidget, InboxItem, Self, ServerStats } from "../api/api.gen"
+import type { HomeWidget, InboxItem, ServerStats } from "../api/api.gen"
 
 export const MAX_PROMPT = 2000
 export const STORAGE_PATH = "/settings/storage"
@@ -41,10 +41,6 @@ export const WIDGET_ICONS = [
 ] as const
 
 export type WidgetIcon = (typeof WIDGET_ICONS)[number]
-
-export function serverCount(self: Self | undefined): number {
-  return 1 + (self?.servers ?? []).filter((s) => s.id !== self?.id).length
-}
 
 const slugRe = /^[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?$/
 const fnRe = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/

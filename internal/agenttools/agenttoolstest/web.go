@@ -41,23 +41,11 @@ func pageClean(p agenttools.Page) bool {
 	return ok
 }
 
-func RunWeb(t *testing.T, factory func(t *testing.T) (agenttools.WebContent, string)) {
+func RunWeb(t *testing.T, factory func(t *testing.T) agenttools.WebContent) {
 	t.Helper()
-	t.Run("unknown device", func(t *testing.T) {
-		w, _ := factory(t)
-		if _, err := w.Pages(t.Context(), "no-such-device", nil); !errors.Is(err, agenttools.ErrNotFound) {
-			t.Fatalf("pages: %v", err)
-		}
-		if _, err := w.Page(t.Context(), "no-such-device", 0, agenttools.PageOptions{Format: "markdown"}); !errors.Is(err, agenttools.ErrNotFound) {
-			t.Fatalf("page: %v", err)
-		}
-		if _, err := w.Navigate(t.Context(), "no-such-device", 0, "", "https://example.com/"); !errors.Is(err, agenttools.ErrNotFound) && !errors.Is(err, agenttools.ErrInvalid) {
-			t.Fatalf("navigate: %v", err)
-		}
-	})
 	t.Run("pages are clean display text", func(t *testing.T) {
-		w, id := factory(t)
-		pages, err := w.Pages(t.Context(), id, nil)
+		w := factory(t)
+		pages, err := w.Pages(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,9 +56,9 @@ func RunWeb(t *testing.T, factory func(t *testing.T) (agenttools.WebContent, str
 		}
 	})
 	t.Run("formats", func(t *testing.T) {
-		w, id := factory(t)
+		w := factory(t)
 		for _, f := range []string{"markdown", "text", "html", "links", "images", "forms"} {
-			p, err := w.Page(t.Context(), id, 0, agenttools.PageOptions{Format: f, MaxBytes: 1024})
+			p, err := w.Page(t.Context(), 0, agenttools.PageOptions{Format: f, MaxBytes: 1024})
 			if err != nil {
 				t.Fatalf("%s: %v", f, err)
 			}
@@ -78,14 +66,14 @@ func RunWeb(t *testing.T, factory func(t *testing.T) (agenttools.WebContent, str
 				t.Fatalf("%s: not clean or over the cap", f)
 			}
 		}
-		if _, err := w.Page(t.Context(), id, 0, agenttools.PageOptions{Format: "eval"}); !errors.Is(err, agenttools.ErrInvalid) {
+		if _, err := w.Page(t.Context(), 0, agenttools.PageOptions{Format: "eval"}); !errors.Is(err, agenttools.ErrInvalid) {
 			t.Fatalf("unknown format: %v", err)
 		}
 	})
 	t.Run("navigate refuses other schemes", func(t *testing.T) {
-		w, id := factory(t)
+		w := factory(t)
 		for _, u := range hostileURLs {
-			if _, err := w.Navigate(t.Context(), id, 0, "", u); !errors.Is(err, agenttools.ErrInvalid) {
+			if _, err := w.Navigate(t.Context(), 0, "", u); !errors.Is(err, agenttools.ErrInvalid) {
 				t.Fatalf("%q: %v", u, err)
 			}
 		}

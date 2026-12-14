@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store"
@@ -124,7 +125,6 @@ type StashEntry struct {
 	Meta     StashMeta     `json:"meta"`
 	Sites    []string      `json:"sites"`
 	Apps     []string      `json:"apps"`
-	Devices  []string      `json:"devices"`
 	History  []StashChange `json:"history"`
 	Changes  int           `json:"changes"`
 	Snippet  string        `json:"snippet"`
@@ -155,7 +155,6 @@ type StashInput struct {
 	Meta     *StashMeta    `json:"meta,omitempty"`
 	Sites    []string      `json:"sites,omitempty" maxItems:"32"`
 	Apps     []string      `json:"apps,omitempty" maxItems:"32"`
-	Devices  []string      `json:"devices,omitempty" maxItems:"32"`
 }
 
 type Env func(string) string
@@ -241,6 +240,26 @@ func cleanList(in []string, n int) []string {
 	out := textcap.List(in, n, 200)
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+func cleanApps(in []string) ([]string, error) {
+	out := make([]string, 0, min(len(in), maxBindings))
+	for _, raw := range in {
+		if len(out) == maxBindings {
+			break
+		}
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		pkg, user, ok := deviceapi.ParseAppTarget(s)
+		if !ok {
+			return nil, ErrInvalid
+		}
+		out = append(out, deviceapi.FormatAppTarget(pkg, user))
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 func cleanFields(in []StashField) []StashField {
@@ -354,13 +373,17 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	if err != nil {
 		return "", err
 	}
+	apps, err := cleanApps(in.Apps)
+	if err != nil {
+		return "", err
+	}
 	meta := cardFromNumber(normalizeMeta(in.Meta, in.Kind), sec.Value)
 	now := s.now().Unix()
 	if err := q.StashInsert(ctx, db.StashInsertParams{
 		ID: id, Kind: string(in.Kind), Name: name, Slug: slug, Username: textcap.Line(in.Username, 300),
 		Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref, Meta: jsonOf(meta),
-		Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(cleanList(in.Apps, maxBindings)),
-		Devices: jsonOf(cleanList(in.Devices, maxBindings)), ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
+		Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(apps),
+		Devices: "[]", ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		return "", err
 	}
@@ -533,13 +556,12 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 	}
 	e := StashEntry{
 		StashSummary: summaryOf(db.StashListRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Ref: r.Ref, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}),
-		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Devices: []string{}, Created: r.CreatedAt,
+		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Created: r.CreatedAt,
 		Snippet: snippet(Kind(r.Kind), r.Slug), History: []StashChange{},
 	}
 	_ = json.Unmarshal([]byte(r.Meta), &e.Meta)
 	_ = json.Unmarshal([]byte(r.Sites), &e.Sites)
 	_ = json.Unmarshal([]byte(r.Apps), &e.Apps)
-	_ = json.Unmarshal([]byte(r.Devices), &e.Devices)
 	if sec, err := s.openSecret(r.ID, r.Sealed); err == nil {
 		e.HasValue = sec.Value != "" || r.Ref != ""
 		for _, f := range sec.Fields {
@@ -644,10 +666,14 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 			_ = json.Unmarshal([]byte(meta), &m)
 			meta = jsonOf(cardFromNumber(m, sec.Value))
 		}
+		apps, err := cleanApps(in.Apps)
+		if err != nil {
+			return err
+		}
 		if err := q.StashUpdate(ctx, db.StashUpdateParams{
 			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
-			Meta: meta, Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(cleanList(in.Apps, maxBindings)),
-			Devices: jsonOf(cleanList(in.Devices, maxBindings)), ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id,
+			Meta: meta, Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(apps),
+			Devices: "[]", ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id,
 		}); err != nil {
 			return err
 		}
@@ -868,7 +894,7 @@ func (s *Service) Duplicate(ctx context.Context, id string, by StashActor) (Stas
 		now := s.now().Unix()
 		if err := q.StashInsert(ctx, db.StashInsertParams{
 			ID: newID, Kind: r.Kind, Name: textcap.Line(r.Name+" copy", 200), Slug: slug, Username: r.Username, Note: r.Note,
-			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: r.Devices,
+			Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: "[]",
 			ByKind: by.Kind, ByName: by.Name, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err

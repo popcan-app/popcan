@@ -8,7 +8,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
 	"github.com/popcan-app/popcan/internal/signals"
@@ -64,8 +63,8 @@ func TestNotificationCodesBecomeSignals(t *testing.T) {
 	defer a.Close()
 	w, _ := a.Works.Begin(work.KindChat, "agent:x", "chat", 0)
 	defer a.Works.End(w)
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}, true)
+	b := &bridge{a: a, now: time.Now}
+	b.post(ctx, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}, true)
 	if _, err := a.Signals.Wait(ctx, w.ID, a.codeAccess(ctx, true, nil), signals.Query{App: "com.example.bank"}, 0); err == nil {
 		t.Fatal("a work that holds nothing got the code")
 	}

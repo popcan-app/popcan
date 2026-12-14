@@ -13,9 +13,12 @@ export function uploadId(name: string, random: () => number): string {
   return `${base || "upload"}-${suffix}`
 }
 
-export async function uploadPackage(device: string, id: string, file: Blob, name: string): Promise<void> {
-  const url = `/api/v1/devices/${encodeURIComponent(device)}/packages/uploads/${encodeURIComponent(id)}?${new URLSearchParams({ name })}`
-  const res = await fetch(url, {
+export function packageUploadUrl(id: string, name: string): string {
+  return `/api/v1/device/packages/uploads/${encodeURIComponent(id)}?${new URLSearchParams({ name })}`
+}
+
+export async function uploadPackage(id: string, file: Blob, name: string): Promise<void> {
+  const res = await fetch(packageUploadUrl(id, name), {
     method: "PUT",
     headers: { "X-Popcan": "1", "Content-Type": "application/octet-stream" },
     body: file,

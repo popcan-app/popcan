@@ -15,7 +15,7 @@ import (
 func lanEnv(t *testing.T, features []string, detected ...string) (*env, *netapply.Applier) {
 	t.Helper()
 	e := newEnv(t, features, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
-	e.fleet.devs["d1"].net.SetSubnets("172.31.0.0/16")
+	e.fleet.dev.net.SetSubnets("172.31.0.0/16")
 	o := e.o
 	o.LAN = func(context.Context) []netip.Prefix {
 		out := []netip.Prefix{}
@@ -39,7 +39,7 @@ func setLAN(t *testing.T, e *env, mode string, subnets ...string) {
 func TestLANGoesToTheDeviceAndTheGuard(t *testing.T) {
 	ctx := context.Background()
 	e, a := lanEnv(t, append(slices.Clone(allFeatures), "isolationSubnets"), "192.168.1.0/24")
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.srv().State().ExtraSubnets; !slices.Equal(got, []string{"192.168.1.0/24"}) {
@@ -55,7 +55,7 @@ func TestLANGoesToTheDeviceAndTheGuard(t *testing.T) {
 	}
 
 	setLAN(t, e, routing.LANCustom, "10.20.0.0/16", "192.168.1.0/24")
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.srv().State().ExtraSubnets; !slices.Equal(got, []string{"10.20.0.0/16", "192.168.1.0/24"}) {
@@ -66,13 +66,13 @@ func TestLANGoesToTheDeviceAndTheGuard(t *testing.T) {
 	}
 
 	setLAN(t, e, routing.LANOff)
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.srv().State().ExtraSubnets; got == nil || len(got) != 0 {
 		t.Fatalf("subnets %v", got)
 	}
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	g = e.sc.last()
@@ -85,7 +85,7 @@ func TestLANLeftOverOnTheDeviceLeavesTheGuard(t *testing.T) {
 	ctx := context.Background()
 	e, a := lanEnv(t, append(slices.Clone(allFeatures), "isolationSubnets"))
 	e.srv().Update(func(s *deviceapitest.State) { s.ExtraSubnets = []string{"192.168.9.0/24"} })
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if g := e.sc.last(); !g.Guarded(netip.MustParseAddr("192.168.9.1")) {
@@ -94,7 +94,7 @@ func TestLANLeftOverOnTheDeviceLeavesTheGuard(t *testing.T) {
 	if got := e.srv().State().ExtraSubnets; len(got) != 0 {
 		t.Fatal(got)
 	}
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if g := e.sc.last(); g.Guarded(netip.MustParseAddr("192.168.9.1")) {
@@ -105,7 +105,7 @@ func TestLANLeftOverOnTheDeviceLeavesTheGuard(t *testing.T) {
 func TestLANWithoutTheDeviceFeature(t *testing.T) {
 	ctx := context.Background()
 	e, a := lanEnv(t, allFeatures, "192.168.1.0/24")
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.srv().State().ExtraSubnets; got != nil {

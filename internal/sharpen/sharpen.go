@@ -13,12 +13,13 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/imgmatch"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 var (
-	ErrUnsupported = errors.New("sharpen: the device cannot list app images")
+	ErrUnsupported = errors.New("sharpen: the phone cannot list app images")
 	ErrGone        = errors.New("sharpen: the cached file is gone or no longer a picture")
 )
 
@@ -57,9 +58,9 @@ type Listing struct {
 }
 
 type Device interface {
-	TopApp(ctx context.Context, device string, display int) (string, error)
-	Images(ctx context.Context, device, pkg string, since int64, limit int) (Listing, error)
-	Image(ctx context.Context, device, pkg, path string, offset int64) ([]byte, error)
+	TopApp(ctx context.Context, display int) (pkg string, user int, err error)
+	Images(ctx context.Context, pkg string, user int, since int64, limit int) (Listing, error)
+	Image(ctx context.Context, pkg string, user int, path string, offset int64) ([]byte, error)
 }
 
 type Assets interface {
@@ -75,7 +76,7 @@ type Options struct {
 	Device  Device
 	Assets  Assets
 	Q       *db.Queries
-	Allowed func(ctx context.Context, device, pkg string) bool
+	Allowed func(ctx context.Context, pkg string, user int) bool
 	Now     func() time.Time
 	Pause   func(ctx context.Context, d time.Duration)
 	Wait    time.Duration
@@ -87,7 +88,6 @@ type Options struct {
 type Job struct {
 	Asset   string
 	Owner   string
-	Device  string
 	Display int
 	Width   int
 	Height  int
@@ -96,6 +96,7 @@ type Job struct {
 type request struct {
 	Job
 	pkg  string
+	user int
 	done chan struct{}
 }
 
@@ -191,12 +192,12 @@ func (s *Service) Request(ctx context.Context, j Job, saved assets.Asset) assets
 		return saved
 	}
 	tctx, cancel := context.WithTimeout(ctx, time.Second)
-	pkg, err := s.o.Device.TopApp(tctx, j.Device, j.Display)
+	pkg, user, err := s.o.Device.TopApp(tctx, j.Display)
 	cancel()
-	if err != nil || pkg == "" || (s.o.Allowed != nil && !s.o.Allowed(ctx, j.Device, pkg)) {
+	if err != nil || pkg == "" || !deviceapi.ValidProfileUser(user) || (s.o.Allowed != nil && !s.o.Allowed(ctx, pkg, user)) {
 		return saved
 	}
-	r := request{Job: j, pkg: pkg, done: make(chan struct{})}
+	r := request{Job: j, pkg: pkg, user: user, done: make(chan struct{})}
 	pending, err := s.o.Assets.MarkPending(ctx, j.Asset, imgmatch.Version)
 	if err != nil || pending.Upgrade != assets.UpgradePending {
 		return saved
@@ -268,7 +269,7 @@ func (s *Service) process(ctx context.Context, r request) error {
 	if !ok {
 		return errors.New("crop without contrast")
 	}
-	rows, err := s.sync(ctx, r.Device, r.pkg)
+	rows, err := s.sync(ctx, r.pkg, r.user)
 	if err != nil {
 		return err
 	}
@@ -301,9 +302,9 @@ func (s *Service) process(ctx context.Context, r request) error {
 		}
 		c := known[i].row
 		started := s.o.Now()
-		data, img, err := s.load(ctx, r.Device, r.pkg, c)
+		data, img, err := s.load(ctx, r.pkg, r.user, c)
 		if errors.Is(err, ErrGone) {
-			_ = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Device: r.Device, Package: r.pkg, Path: c.Path})
+			_ = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Package: r.pkg, UserID: int64(r.user), Path: c.Path})
 		}
 		if err == nil {
 			verified++
@@ -320,12 +321,12 @@ func (s *Service) process(ctx context.Context, r request) error {
 			break
 		}
 		started := s.o.Now()
-		data, img, err := s.load(ctx, r.Device, r.pkg, c.row)
+		data, img, err := s.load(ctx, r.pkg, r.user, c.row)
 		spent += c.row.Size - c.row.Start
 		var hashes []byte
 		switch {
 		case errors.Is(err, ErrGone):
-			_ = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Device: r.Device, Package: r.pkg, Path: c.row.Path})
+			_ = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Package: r.pkg, UserID: int64(r.user), Path: c.row.Path})
 		case err == nil:
 			ws := imgmatch.Hashes(imgmatch.Thumb(img, imgmatch.CandidateSide), img.Bounds().Dx(), img.Bounds().Dy())
 			hashes = imgmatch.EncodeHashes(ws)
@@ -341,7 +342,7 @@ func (s *Service) process(ctx context.Context, r request) error {
 			hashes = []byte{}
 		}
 		if hashes != nil {
-			_ = s.o.Q.SetAppImageHashes(ctx, db.SetAppImageHashesParams{Hashes: hashes, Device: r.Device, Package: r.pkg, Path: c.row.Path, Size: c.row.Size, Mtime: c.row.Mtime})
+			_ = s.o.Q.SetAppImageHashes(ctx, db.SetAppImageHashesParams{Hashes: hashes, Package: r.pkg, UserID: int64(r.user), Path: c.row.Path, Size: c.row.Size, Mtime: c.row.Mtime})
 		}
 		s.o.Pause(ctx, s.o.Now().Sub(started))
 	}
@@ -382,8 +383,8 @@ func (s *Service) process(ctx context.Context, r request) error {
 	return nil
 }
 
-func (s *Service) load(ctx context.Context, device, pkg string, row db.ListAppImagesRow) ([]byte, image.Image, error) {
-	data, err := s.o.Device.Image(ctx, device, pkg, row.Path, row.Start)
+func (s *Service) load(ctx context.Context, pkg string, user int, row db.ListAppImagesRow) ([]byte, image.Image, error) {
+	data, err := s.o.Device.Image(ctx, pkg, user, row.Path, row.Start)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -399,22 +400,23 @@ func (s *Service) load(ctx context.Context, device, pkg string, row db.ListAppIm
 	return data, img, nil
 }
 
-func (s *Service) sync(ctx context.Context, device, pkg string) ([]db.ListAppImagesRow, error) {
+func (s *Service) sync(ctx context.Context, pkg string, user int) ([]db.ListAppImagesRow, error) {
 	now := s.o.Now()
-	rows, err := s.o.Q.ListAppImages(ctx, db.ListAppImagesParams{Device: device, Package: pkg})
+	uid := int64(user)
+	rows, err := s.o.Q.ListAppImages(ctx, db.ListAppImagesParams{Package: pkg, UserID: uid})
 	if err != nil {
 		return nil, err
 	}
 	since := int64(0)
 	full := true
-	scan, err := s.o.Q.GetAppImageScan(ctx, db.GetAppImageScanParams{Device: device, Package: pkg})
+	scan, err := s.o.Q.GetAppImageScan(ctx, db.GetAppImageScanParams{Package: pkg, UserID: uid})
 	switch {
 	case err == nil && now.Sub(time.UnixMilli(scan.FullAt)) < FullEvery && len(rows) > 0:
 		since, full = rows[0].Mtime-listSlack.Milliseconds(), false
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
-	list, err := s.o.Device.Images(ctx, device, pkg, max(since, 0), ListMax)
+	list, err := s.o.Device.Images(ctx, pkg, user, max(since, 0), ListMax)
 	if err != nil {
 		return nil, err
 	}
@@ -429,9 +431,9 @@ func (s *Service) sync(ctx context.Context, device, pkg string) ([]db.ListAppIma
 		old, ok := stored[e.Path]
 		switch {
 		case e.Probed && (!ok || old.Size != e.Size || old.Mtime != e.Mtime || old.Start != e.Offset):
-			err = s.o.Q.UpsertAppImage(ctx, db.UpsertAppImageParams{Device: device, Package: pkg, Path: e.Path, Size: e.Size, Mtime: e.Mtime, Format: e.Format, Width: int64(e.Width), Height: int64(e.Height), Start: e.Offset})
+			err = s.o.Q.UpsertAppImage(ctx, db.UpsertAppImageParams{Package: pkg, UserID: uid, Path: e.Path, Size: e.Size, Mtime: e.Mtime, Format: e.Format, Width: int64(e.Width), Height: int64(e.Height), Start: e.Offset})
 		case !e.Probed && ok && (old.Size != e.Size || old.Mtime != e.Mtime):
-			err = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Device: device, Package: pkg, Path: e.Path})
+			err = s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Package: pkg, UserID: uid, Path: e.Path})
 		}
 		if err != nil {
 			return nil, err
@@ -446,7 +448,7 @@ func (s *Service) sync(ctx context.Context, device, pkg string) ([]db.ListAppIma
 	}
 	for _, r := range rows {
 		if !seen[r.Path] && r.Mtime > covered {
-			if err := s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Device: device, Package: pkg, Path: r.Path}); err != nil {
+			if err := s.o.Q.DeleteAppImage(ctx, db.DeleteAppImageParams{Package: pkg, UserID: uid, Path: r.Path}); err != nil {
 				return nil, err
 			}
 		}
@@ -455,16 +457,17 @@ func (s *Service) sync(ctx context.Context, device, pkg string) ([]db.ListAppIma
 	if !full {
 		fullAt = scan.FullAt
 	}
-	if err := s.o.Q.SetAppImageScan(ctx, db.SetAppImageScanParams{Device: device, Package: pkg, ListedAt: now.UnixMilli(), FullAt: fullAt}); err != nil {
+	if err := s.o.Q.SetAppImageScan(ctx, db.SetAppImageScanParams{Package: pkg, UserID: uid, ListedAt: now.UnixMilli(), FullAt: fullAt}); err != nil {
 		return nil, err
 	}
-	if err := s.trim(ctx, device, pkg); err != nil {
+	if err := s.trim(ctx, pkg, user); err != nil {
 		return nil, err
 	}
-	return s.o.Q.ListAppImages(ctx, db.ListAppImagesParams{Device: device, Package: pkg})
+	return s.o.Q.ListAppImages(ctx, db.ListAppImagesParams{Package: pkg, UserID: uid})
 }
 
-func (s *Service) trim(ctx context.Context, device, pkg string) error {
+func (s *Service) trim(ctx context.Context, pkg string, user int) error {
+	uid := int64(user)
 	for range 64 {
 		n, err := s.o.Q.CountAppImages(ctx)
 		if err != nil || n <= s.o.MaxRows {
@@ -474,23 +477,24 @@ func (s *Service) trim(ctx context.Context, device, pkg string) error {
 		if err != nil {
 			return err
 		}
-		if old.Device == device && old.Package == pkg {
-			return s.o.Q.TrimAppImages(ctx, db.TrimAppImagesParams{Device: device, Package: pkg, N: n - s.o.MaxRows})
+		if old.Package == pkg && old.UserID == uid {
+			return s.o.Q.TrimAppImages(ctx, db.TrimAppImagesParams{Package: pkg, UserID: uid, N: n - s.o.MaxRows})
 		}
-		if err := s.Forget(ctx, old.Device, old.Package); err != nil {
+		if err := s.Forget(ctx, old.Package, int(old.UserID)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) Forget(ctx context.Context, device, pkg string) error {
+func (s *Service) Forget(ctx context.Context, pkg string, user int) error {
+	uid := int64(user)
 	return errors.Join(
-		s.o.Q.ForgetAppImages(ctx, db.ForgetAppImagesParams{Device: device, Package: pkg}),
-		s.o.Q.ForgetAppImageScan(ctx, db.ForgetAppImageScanParams{Device: device, Package: pkg}),
+		s.o.Q.ForgetAppImages(ctx, db.ForgetAppImagesParams{Package: pkg, UserID: uid}),
+		s.o.Q.ForgetAppImageScan(ctx, db.ForgetAppImageScanParams{Package: pkg, UserID: uid}),
 	)
 }
 
-func (s *Service) ForgetDevice(ctx context.Context, device string) error {
-	return errors.Join(s.o.Q.ForgetDeviceAppImages(ctx, device), s.o.Q.ForgetDeviceAppImageScans(ctx, device))
+func (s *Service) Clear(ctx context.Context) error {
+	return errors.Join(s.o.Q.ClearAppImages(ctx), s.o.Q.ClearAppImageScans(ctx))
 }

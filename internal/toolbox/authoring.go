@@ -196,7 +196,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "runs_resume", Scope: "skills.run", Mutates: true,
-			Description: "Resume one of your failed runs on the current approved version, with the same parameters, device and display. Steps that finished return their recorded results without running again; by default it starts at the first step that did not finish, or at step from. A step that paid, sent or deleted is never run again.",
+			Description: "Resume one of your failed runs on the current approved version, with the same parameters, profile and display. Steps that finished return their recorded results without running again; by default it starts at the first step that did not finish, or at step from. A step that paid, sent or deleted is never run again.",
 			Schema:      obj(map[string]prop{"run": str("Run id", 64), "from": integer("Step number to start at (1 is the first step)", 1, runs.MaxSteps)}, "run"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -237,7 +237,7 @@ func authoringTools(d Deps) []Tool {
 					return Result{}, fmt.Errorf("%w: a step at or after %d paid, sent or deleted", ErrResume, max(in.From, 1))
 				}
 				req := runs.Request{
-					Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Device: old.Device, Display: old.Display,
+					Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Profile: old.Profile, Display: old.Display,
 					Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: old.ID,
 				}
 				if w, ok := work.From(ctx); ok && w.ID == old.Work {
@@ -262,12 +262,12 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_dryrun", Scope: draftScope, Mutates: true, Leased: true,
-			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on a device, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them; pinError says why when they were not. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
+			Description: "Run your draft: a function of your draft of a skill (main when you have no draft) runs for real on the phone, checkpoints included. A function that pays, sends or deletes stops before its first action that changes anything and answers stoppedBefore. Wallet and widget writes are checked but not saved: skills_call the applied function to save them. Your draft runs with its own needs and hosts when you hold all of them yourself, before any approval and for a new skill too; otherwise only with what the owner approved on main. With tape, the run's host calls are pinned in the draft's fixtures/tapes.json and skills_test replays them; pinError says why when they were not. A run still going after 2 minutes answers its progress and seq; wait for the end with runs_wait.",
 			Schema: obj(map[string]prop{
 				"slug":     slugProp(),
 				"function": str("Function name", 64),
 				"params":   anyValue("Parameters for the function"),
-				"device":   device(),
+				"profile":  profile(),
 				"display":  display(),
 				"tape":     str("Pin the run as a tape with this name", 80),
 			}, "slug", "function"),
@@ -276,7 +276,7 @@ func authoringTools(d Deps) []Tool {
 					Slug     string          `json:"slug"`
 					Function string          `json:"function"`
 					Params   json.RawMessage `json:"params"`
-					Device   string          `json:"device"`
+					Profile  int             `json:"profile"`
 					Display  *int            `json:"display"`
 					Tape     string          `json:"tape"`
 				}](args)
@@ -284,7 +284,7 @@ func authoringTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				sc := c.Skills()
-				req := runs.Request{Ref: in.Slug + "#" + in.Function, Params: in.Params, Caller: sc, CallerLabel: c.Label, Device: in.Device, Display: d.displayFor(ctx, in.Device, in.Display), Draft: true, DryRun: true}
+				req := runs.Request{Ref: in.Slug + "#" + in.Function, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile, Display: d.displayFor(ctx, in.Display), Draft: true, DryRun: true}
 				if w, ok := work.From(ctx); ok {
 					req.Work = w
 				}

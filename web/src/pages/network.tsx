@@ -126,7 +126,7 @@ export default function Page({ match }: RouteProps) {
       failed(dnsQ) ??
       failed(resolversQ) ??
       (dns && resolversQ.data ? (
-        <DnsView dns={dns} resolvers={resolvers} devices={dir.devices} names={dir} onSave={saveDns} onAllow={allow} />
+        <DnsView dns={dns} resolvers={resolvers} names={dir} onSave={saveDns} onAllow={allow} />
       ) : (
         <Loading />
       ))
@@ -139,9 +139,8 @@ export default function Page({ match }: RouteProps) {
           safety={safetyQ.data}
           safetyError={safetyQ.error}
           onSafetyRetry={safetyQ.reload}
-          devices={dir.devices}
+          device={dir.device}
           names={{
-            device: dir.device,
             app: dir.app,
             rule: (id) => {
               const i = rules?.rules.findIndex((r) => r.id === id) ?? -1
@@ -166,7 +165,7 @@ export default function Page({ match }: RouteProps) {
           view={rules}
           exits={choices}
           named={exits}
-          devices={dir.devices}
+          profiles={dir.profiles}
           apps={dir.apps}
           names={dir}
           link={link}

@@ -57,6 +57,7 @@ import {
 const skill = (slug: string): Skill => ({
   slug,
   commit: "c",
+  installed: true,
   treeHash: "t",
   state: "active",
   updatedAt: 0,
@@ -112,6 +113,7 @@ const run: SkillRun = {
     { level: "warn", text: "b" },
     { level: "weird", text: "c" },
   ],
+  profile: 0,
   queuedAt: 10,
   startedAt: 12,
   finishedAt: 15,

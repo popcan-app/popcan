@@ -50,13 +50,13 @@ func TestListMergesSourcesAndExpires(t *testing.T) {
 	svc := New(Options{Store: st, Now: func() time.Time { return clock }})
 	seed(t, st, now)
 	ctx := context.Background()
-	if svc.FromNotification(ctx, Notification{DeviceID: "d1", Device: "Pixel", App: "com.example.bank", AppLabel: "Bank", Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"}) != true {
+	if svc.FromNotification(ctx, Notification{App: "com.example.bank", AppLabel: "Bank", Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"}) != true {
 		t.Fatal("notification code not stored")
 	}
-	if svc.FromNotification(ctx, Notification{DeviceID: "d1", Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"}) {
+	if svc.FromNotification(ctx, Notification{Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"}) {
 		t.Fatal("same notification stored twice")
 	}
-	if svc.FromNotification(ctx, Notification{DeviceID: "d1", Key: "k2", Title: "Chat", Body: "See you at 10"}) {
+	if svc.FromNotification(ctx, Notification{Key: "k2", Title: "Chat", Body: "See you at 10"}) {
 		t.Fatal("text without a code stored")
 	}
 	l, err := svc.List(ctx, Access{Allowed: true})
@@ -99,7 +99,7 @@ func TestStoredCap(t *testing.T) {
 	svc := New(Options{Store: st, Now: func() time.Time { return now }})
 	ctx := context.Background()
 	for i := range maxStored + 5 {
-		svc.FromNotification(ctx, Notification{DeviceID: "d", Key: "k" + string(rune('a'+i%26)) + time.Duration(i).String(), Body: "code 4821"})
+		svc.FromNotification(ctx, Notification{Key: "k" + string(rune('a'+i%26)) + time.Duration(i).String(), Body: "code 4821"})
 	}
 	if n, _ := st.Q.CodeCount(ctx); n != maxStored {
 		t.Fatalf("stored %d", n)
@@ -133,7 +133,7 @@ func TestAPIAccess(t *testing.T) {
 		t.Fatalf("agent without permission: %d", c)
 	}
 	allow = true
-	svc.FromNotification(context.Background(), Notification{DeviceID: "d1", Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"})
+	svc.FromNotification(context.Background(), Notification{Key: "k1", Title: "Bank", Body: "Your verification code is 5521 09"})
 	sources := func() string {
 		t.Helper()
 		c, body := a.Do(http.MethodGet, "/api/v1/codes", "")

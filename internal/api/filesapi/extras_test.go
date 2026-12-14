@@ -11,7 +11,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,22 +18,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/fleet"
-	"github.com/popcan-app/popcan/internal/sharedfiles"
 )
-
-func sharedEnv(t *testing.T) *env {
-	t.Helper()
-	s := sharedfiles.New(sharedfiles.Options{Dir: filepath.Join(t.TempDir(), "shared")})
-	t.Cleanup(func() { _ = s.Close() })
-	return newEnv(t, Options{Shared: s})
-}
-
-func (e *env) put(vol, p string, body []byte) {
-	e.T.Helper()
-	if code, _, b := e.raw(http.MethodPut, "/api/v1/devices/"+vol+"/files/content?path="+q(p), bytes.NewReader(body), int64(len(body))); code != http.StatusOK {
-		e.T.Fatalf("put %s: %d %s", p, code, b)
-	}
-}
 
 func pngOf(w, h int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -60,64 +44,13 @@ func bombPNG() []byte {
 	return b.Bytes()
 }
 
-func TestSharedVolume(t *testing.T) {
-	e := sharedEnv(t)
-	id, dev := e.device()
-	base := "/api/v1/devices/shared/files"
-	e.put("shared", "/Documents/plan.txt", []byte("plan"))
-	e.put("shared", "/hello.txt", []byte("hi"))
-	var l Listing
-	e.json(http.MethodGet, base, "", http.StatusOK, &l)
-	if len(l.Entries) != 2 || l.Entries[0].Name != "Documents" || l.Entries[1].Name != "hello.txt" || l.Cached {
-		t.Fatalf("%+v", l)
-	}
-	code, _, b := e.raw(http.MethodGet, base+"/content?path="+q("/Documents/plan.txt"), nil, 0)
-	if code != http.StatusOK || string(b) != "plan" {
-		t.Fatalf("download %d %q", code, b)
-	}
-	if code, _, _ := e.raw(http.MethodPut, base+"/content?path="+q("/hello.txt"), strings.NewReader("x"), 1); code != http.StatusConflict {
-		t.Fatalf("overwrite without consent: %d", code)
-	}
-	e.json(http.MethodPost, base+"/rename", `{"path":"/hello.txt","name":"hi.txt"}`, http.StatusOK, nil)
-	e.json(http.MethodPost, base+"/folders", `{"path":"/Scans"}`, http.StatusOK, nil)
-	var r TransferResult
-	e.json(http.MethodPost, base+"/transfer", `{"mode":"copy","paths":["/Documents","/hi.txt"],"toDevice":"`+id+`","toFolder":"/Download"}`, http.StatusOK, &r)
-	if len(r.Done) != 2 || len(r.Failed) != 0 {
-		t.Fatalf("to device %+v", r)
-	}
-	if got, ok := dev.FileData("/Download/Documents/plan.txt"); !ok || string(got) != "plan" {
-		t.Fatal("folder did not reach the device")
-	}
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/files/transfer", `{"mode":"move","paths":["/Download/hi.txt"],"toDevice":"shared","toFolder":"/Scans"}`, http.StatusOK, &r)
-	if len(r.Done) != 1 {
-		t.Fatalf("to shared %+v", r)
-	}
-	if _, ok := dev.FileData("/Download/hi.txt"); ok {
-		t.Fatal("move left the source")
-	}
-	e.json(http.MethodGet, base+"/stat?path="+q("/Scans/hi.txt"), "", http.StatusOK, nil)
-	var u Usage
-	e.json(http.MethodGet, base+"/usage", "", http.StatusOK, &u)
-	if !u.Known || u.Used != 8 || u.Total < u.Used {
-		t.Fatalf("usage %+v", u)
-	}
-	e.json(http.MethodDelete, base+"?path="+q("/Scans")+"&recursive=true", "", http.StatusOK, nil)
-	e.json(http.MethodGet, base+"?path="+q("/../etc"), "", http.StatusUnprocessableEntity, nil)
-	e.json(http.MethodGet, base+"/content?path="+q("/Android/data/x"), "", http.StatusUnprocessableEntity, nil)
-}
-
-func TestNoSharedVolume(t *testing.T) {
-	e := newEnv(t, Options{})
-	e.json(http.MethodGet, "/api/v1/devices/shared/files", "", http.StatusNotFound, nil)
-}
-
 func TestCachedListingWhileStopped(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, _ := e.device()
-	base := "/api/v1/devices/" + id + "/files"
+	e.device()
+	base := "/api/v1/files"
 	var live Listing
 	e.json(http.MethodGet, base+"?path="+q("/Download"), "", http.StatusOK, &live)
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/stop", "", http.StatusOK, nil)
+	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
 	var l Listing
 	e.json(http.MethodGet, base+"?path="+q("/Download"), "", http.StatusOK, &l)
 	if !l.Cached || l.CachedAt == 0 || len(l.Entries) != len(live.Entries) {
@@ -125,32 +58,31 @@ func TestCachedListingWhileStopped(t *testing.T) {
 	}
 	e.json(http.MethodGet, base+"?path="+q("/Pictures"), "", http.StatusConflict, nil)
 	e.json(http.MethodPost, base+"/folders", `{"path":"/Download/x"}`, http.StatusConflict, nil)
-	e.json(http.MethodDelete, "/api/v1/devices/"+id, "", http.StatusNoContent, nil)
-	e.json(http.MethodGet, base+"?path="+q("/Download"), "", http.StatusNotFound, nil)
 }
 
 func TestListingCacheIsBounded(t *testing.T) {
 	c := newListingCache(2, func() time.Time { return time.UnixMilli(5) })
 	for i, p := range []string{"/a", "/b", "/c"} {
-		c.put(listingKey{device: "dx", path: p}, Listing{Path: p, Total: i})
+		c.put(listingKey{path: p}, Listing{Path: p, Total: i})
 	}
 	if c.order.Len() != 2 {
 		t.Fatalf("%d cached", c.order.Len())
 	}
-	if _, ok := c.get(listingKey{device: "dx", path: "/a"}, fleet.ErrNotRunning); ok {
+	if _, ok := c.get(listingKey{path: "/a"}, fleet.ErrNotRunning); ok {
 		t.Fatal("oldest listing kept")
 	}
-	if _, ok := c.get(listingKey{device: "dx", path: "/c"}, io.EOF); ok {
+	if _, ok := c.get(listingKey{path: "/c"}, io.EOF); ok {
 		t.Fatal("cache answered for an error that is not a stopped device")
 	}
 }
 
 func TestThumbnail(t *testing.T) {
-	e := sharedEnv(t)
-	e.put("shared", "/wide.png", pngOf(600, 300))
-	e.put("shared", "/notes.txt", []byte("<svg onload=alert(1)>"))
-	e.put("shared", "/bomb.png", bombPNG())
-	base := "/api/v1/devices/shared/files/thumbnail?path="
+	e := newEnv(t, Options{})
+	_, dev := e.device()
+	dev.PutFile("/wide.png", pngOf(600, 300))
+	dev.PutFile("/notes.txt", []byte("<svg onload=alert(1)>"))
+	dev.PutFile("/bomb.png", bombPNG())
+	base := "/api/v1/files/thumbnail?path="
 	code, hdr, b := e.raw(http.MethodGet, base+q("/wide.png")+"&side=128", nil, 0)
 	if code != http.StatusOK || hdr.Get("Content-Type") != "image/jpeg" || hdr.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("%d %v", code, hdr)
@@ -173,11 +105,12 @@ func TestThumbnail(t *testing.T) {
 }
 
 func TestArchive(t *testing.T) {
-	e := sharedEnv(t)
-	e.put("shared", "/Trip/day1/a.txt", []byte("alpha"))
-	e.put("shared", "/Trip/b.txt", []byte("beta"))
-	e.put("shared", "/c.txt", []byte("gamma"))
-	code, hdr, b := e.raw(http.MethodGet, "/api/v1/devices/shared/files/archive?path="+q("/Trip")+"&path="+q("/c.txt")+"&name=Holiday", nil, 0)
+	e := newEnv(t, Options{})
+	_, dev := e.device()
+	dev.PutFile("/Trip/day1/a.txt", []byte("alpha"))
+	dev.PutFile("/Trip/b.txt", []byte("beta"))
+	dev.PutFile("/c.txt", []byte("gamma"))
+	code, hdr, b := e.raw(http.MethodGet, "/api/v1/files/archive?path="+q("/Trip")+"&path="+q("/c.txt")+"&name=Holiday", nil, 0)
 	if code != http.StatusOK || hdr.Get("Content-Type") != "application/zip" || !strings.Contains(hdr.Get("Content-Disposition"), "Holiday.zip") {
 		t.Fatalf("%d %v", code, hdr)
 	}
@@ -199,41 +132,34 @@ func TestArchive(t *testing.T) {
 		t.Fatalf("%v %v", names, got)
 	}
 	for _, bad := range []string{"/../c.txt", "/missing", "/"} {
-		if code, _, _ := e.raw(http.MethodGet, "/api/v1/devices/shared/files/archive?path="+q(bad), nil, 0); code < 400 {
+		if code, _, _ := e.raw(http.MethodGet, "/api/v1/files/archive?path="+q(bad), nil, 0); code < 400 {
 			t.Fatalf("%s: %d", bad, code)
 		}
 	}
-	small := sharedfiles.New(sharedfiles.Options{Dir: filepath.Join(t.TempDir(), "s")})
-	defer small.Close()
-	e2 := newEnv(t, Options{Shared: small, MaxCopyItems: 2})
-	e2.put("shared", "/x/1.txt", []byte("1"))
-	e2.put("shared", "/x/2.txt", []byte("2"))
-	code, _, b = e2.raw(http.MethodGet, "/api/v1/devices/shared/files/archive?path="+q("/x"), nil, 0)
+	e2 := newEnv(t, Options{MaxCopyItems: 2})
+	_, dev2 := e2.device()
+	dev2.PutFile("/x/1.txt", []byte("1"))
+	dev2.PutFile("/x/2.txt", []byte("2"))
+	code, _, b = e2.raw(http.MethodGet, "/api/v1/files/archive?path="+q("/x"), nil, 0)
 	if _, err := zip.NewReader(bytes.NewReader(b), int64(len(b))); code == http.StatusOK && err == nil {
 		t.Fatal("an archive over the item limit looked complete")
 	}
 }
 
 func TestInstallFromFiles(t *testing.T) {
-	e := sharedEnv(t)
-	id, dev := e.device()
+	e := newEnv(t, Options{})
+	_, dev := e.device()
 	dev.PutFile("/Download/Tool.apk", bytes.Repeat([]byte{1}, 2048))
-	e.put("shared", "/apps/Tool.apk", bytes.Repeat([]byte{2}, 1024))
 	var up InstallUpload
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/files/install", `{"path":"/Download/Tool.apk"}`, http.StatusOK, &up)
-	if up.Device != id || up.Size != 2048 || !strings.HasPrefix(up.Upload, "files-") {
+	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download/Tool.apk"}`, http.StatusOK, &up)
+	if up.Size != 2048 || !strings.HasPrefix(up.Upload, "files-") {
 		t.Fatalf("%+v", up)
 	}
 	var r devicesapi.InstallResult
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/packages", `{"uploads":["`+up.Upload+`"]}`, http.StatusOK, &r)
+	e.json(http.MethodPost, "/api/v1/device/packages", `{"uploads":["`+up.Upload+`"]}`, http.StatusOK, &r)
 	if !r.Installed || r.Package == "" {
 		t.Fatalf("%+v", r)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/shared/files/install", `{"path":"/apps/Tool.apk","toDevice":"`+id+`"}`, http.StatusOK, &up)
-	if up.Device != id || up.Size != 1024 {
-		t.Fatalf("from shared %+v", up)
-	}
-	e.json(http.MethodPost, "/api/v1/devices/shared/files/install", `{"path":"/apps/Tool.apk"}`, http.StatusUnprocessableEntity, nil)
-	e.json(http.MethodPost, "/api/v1/devices/shared/files/install", `{"path":"/apps","toDevice":"`+id+`"}`, http.StatusUnprocessableEntity, nil)
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/files/install", `{"path":"/../Tool.apk"}`, http.StatusUnprocessableEntity, nil)
+	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download"}`, http.StatusUnprocessableEntity, nil)
+	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/../Tool.apk"}`, http.StatusUnprocessableEntity, nil)
 }

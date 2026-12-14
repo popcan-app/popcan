@@ -26,20 +26,10 @@ import {
   type StorageSelection,
   type TransferMode,
 } from "@popcan/ui"
+import { FileQuestion, Folder, FolderPlus, Power, Search, SearchX, Smartphone, Tablet, Upload } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import {
-  Cloud,
-  FileQuestion,
-  Folder,
-  FolderPlus,
-  Power,
-  Search,
-  SearchX,
-  Smartphone,
-  Tablet,
-  Upload,
-} from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import {
+  deviceGet,
   devicesPackagesInstall,
   filesDelete,
   filesInstall,
@@ -50,8 +40,8 @@ import {
   filesUsage,
   type Device,
 } from "../api/api.gen"
-import { ApiError } from "../api/request"
 import { downloadFile, downloadUrl, readFileStart, uploadFile, type FileUpload } from "../api/files"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
@@ -69,7 +59,6 @@ import {
   gigabytes,
   IMAGE_PREVIEW_BYTES,
   imageType,
-  installTarget,
   joinPath,
   LIST_LIMIT,
   MAX_UPLOAD_BYTES,
@@ -79,15 +68,14 @@ import {
   previewKind,
   segments,
   selectionPath,
-  SHARED_ID,
   TEXT_PREVIEW_BYTES,
   toEntry,
   topFolder,
   where,
   withThumbnails,
 } from "./files-model"
-import { listEveryDevice } from "./nodes-model"
 
+const PHONE_ROOT = "phone"
 const inspectorActions: readonly FileAction[] = ["rename", "copy", "move", "delete"]
 
 function errorText(err: unknown): string {
@@ -102,15 +90,15 @@ function errorText(err: unknown): string {
   return t("app.error")
 }
 
-function go(id: string, p: string) {
-  navigate(filesHref(id, p))
+function go(p: string) {
+  navigate(filesHref(p))
 }
 
-async function deleteAll(device: string, ids: readonly string[]): Promise<unknown> {
+async function deleteAll(ids: readonly string[]): Promise<unknown> {
   let failed: unknown
   for (const id of ids) {
     try {
-      await filesDelete({ id: device, path: id, recursive: true })
+      await filesDelete({ path: id, recursive: true })
     } catch (err) {
       failed = err
     }
@@ -118,12 +106,12 @@ async function deleteAll(device: string, ids: readonly string[]): Promise<unknow
   return failed
 }
 
-function deviceIcon(d: Device) {
-  return d.kind === "tablet" ? <Tablet /> : <Smartphone />
+function deviceIcon(d: Device | undefined) {
+  return d?.kind === "tablet" ? <Tablet /> : <Smartphone />
 }
 
-function isLive(d: Device): boolean {
-  return d.state === "running" && d.connected
+function isLive(d: Device | undefined): boolean {
+  return d !== undefined && d.state === "running" && d.connected
 }
 
 interface Preview {
@@ -132,17 +120,17 @@ interface Preview {
   loading: boolean
 }
 
-function usePreview(device: string, entry: FileEntry | null, version: number): Preview {
+function usePreview(entry: FileEntry | null, version: number): Preview {
   const kind = entry ? previewKind(entry) : "none"
   const path = entry && kind !== "none" ? entry.id : ""
-  const key = path ? `${device}\u0000${path}\u0000${version}` : ""
+  const key = path ? `${path}\u0000${version}` : ""
   const [state, setState] = useState<{ key: string; text?: string; imageSrc?: string }>({ key: "" })
   useEffect(() => {
     if (!key) return () => {}
     const ctrl = new AbortController()
     let url: string | undefined
     const size = kind === "image" ? IMAGE_PREVIEW_BYTES : TEXT_PREVIEW_BYTES
-    readFileStart(device, path, size, ctrl.signal)
+    readFileStart(path, size, ctrl.signal)
       .then((buf) => {
         if (kind === "image") {
           url = URL.createObjectURL(new Blob([buf], { type: imageType(nameOf(path)) ?? "application/octet-stream" }))
@@ -158,38 +146,34 @@ function usePreview(device: string, entry: FileEntry | null, version: number): P
       ctrl.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [key, device, path, kind])
+  }, [key, path, kind])
   if (!key) return { loading: false }
   if (state.key !== key) return { loading: true }
   return { text: state.text, imageSrc: state.imageSrc, loading: false }
 }
 
 function Inspector({
-  device,
   entry,
   location,
   version,
   now,
   alive,
-  target,
   onInstall,
   onOpen,
   onAction,
   onSaved,
 }: {
-  device: string
   entry: FileEntry | null
   location: string
   version: number
   now: number
   alive: boolean
-  target?: { id: string; name: string }
-  onInstall: (entry: FileEntry, target: { id: string; name: string }) => void
+  onInstall: (entry: FileEntry) => void
   onOpen: (entry: FileEntry) => void
   onAction: (action: FileAction, id: string) => void
   onSaved: (message?: string) => void
 }) {
-  const preview = usePreview(device, alive ? entry : null, version)
+  const preview = usePreview(alive ? entry : null, version)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState("")
   const [saving, setSaving] = useState(false)
@@ -197,7 +181,7 @@ function Inspector({
   const save = () => {
     if (!entry) return
     setSaving(true)
-    uploadFile(device, entry.id, new Blob([draft], { type: "text/plain" }), true, () => {})
+    uploadFile(entry.id, new Blob([draft], { type: "text/plain" }), true, () => {})
       .done.then(() => {
         setEditing(false)
         onSaved()
@@ -242,13 +226,13 @@ function Inspector({
         entry?.kind === "apk"
           ? {
               appName: entry.name,
-              packageName: target ? t("apps.install.device", { device: target.name }) : t("apps.install.noDevice"),
-              onInstall: target && alive ? () => onInstall(entry, target) : undefined,
+              packageName: alive ? t("apps.install.device") : t("apps.install.noDevice"),
+              onInstall: alive ? () => onInstall(entry) : undefined,
             }
           : undefined
       }
       onOpen={entry?.kind === "folder" ? () => onOpen(entry) : undefined}
-      onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(device, entry.id) : undefined}
+      onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
       onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
       actions={
         alive && entry ? (
@@ -272,16 +256,14 @@ interface Transfer {
 
 function TransferDialog({
   transfer,
-  device,
   path,
-  roots,
+  root,
   onClose,
   onDone,
 }: {
   transfer: Transfer
-  device: string
   path: string
-  roots: readonly StorageRoot[]
+  root: StorageRoot
   onClose: () => void
   onDone: (message?: string) => void
 }) {
@@ -290,21 +272,14 @@ function TransferDialog({
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string>()
   const names = transfer.ids.map(nameOf)
-  const destKey = destination ? `${destination.rootId}\u0000${selectionPath(destination)}` : ""
-  const there = useQuery(`files-dest:${destKey}`, () =>
-    destination
-      ? filesList({ id: destination.rootId, path: selectionPath(destination), limit: LIST_LIMIT }).then(
-          (l) => l.entries,
-        )
-      : Promise.resolve([]),
-  )
   const destPath = destination ? selectionPath(destination) : "/"
-  const below = (there.data ?? []).filter((e) => e.type === "dir").map((e) => joinPath(destPath, e.name))
-  const choices = roots.map((r) =>
-    r.id === destination?.rootId
-      ? { ...r, folders: mergeFolders(r.folders ?? [], [...folderChain(destPath), ...below]) }
-      : r,
+  const there = useQuery(`files-dest:${destination ? destPath : ""}`, () =>
+    destination ? filesList({ path: destPath, limit: LIST_LIMIT }).then((l) => l.entries) : Promise.resolve([]),
   )
+  const below = (there.data ?? []).filter((e) => e.type === "dir").map((e) => joinPath(destPath, e.name))
+  const choices = [
+    destination ? { ...root, folders: mergeFolders(root.folders ?? [], [...folderChain(destPath), ...below]) } : root,
+  ]
   const itemName =
     names.length > 2
       ? t("files.transfer.moreItems", { names: names.slice(0, 2).join(", "), count: names.length - 2 })
@@ -312,10 +287,7 @@ function TransferDialog({
   const confirm = (dest: StorageSelection, p: ConflictPolicy) => {
     setWorking(true)
     setError(undefined)
-    filesTransfer(
-      { id: device },
-      { mode: transfer.mode, paths: transfer.ids, toDevice: dest.rootId, toFolder: selectionPath(dest), policy: p },
-    )
+    filesTransfer({ mode: transfer.mode, paths: transfer.ids, toFolder: selectionPath(dest), policy: p })
       .then((r) => {
         if (r.failed.length > 0) {
           setError(t("files.transfer.failed", { count: r.failed.length }))
@@ -341,7 +313,7 @@ function TransferDialog({
       itemCount={names.length}
       itemName={itemName}
       roots={choices}
-      source={{ rootId: device, folderId: path === "/" ? undefined : path }}
+      source={{ rootId: PHONE_ROOT, folderId: path === "/" ? undefined : path }}
       destination={destination}
       onDestinationChange={setDestination}
       conflicts={
@@ -362,13 +334,11 @@ function TransferDialog({
 }
 
 function Uploader({
-  device,
   path,
   label,
   disabled,
   onUploaded,
 }: {
-  device: string
   path: string
   label: string
   disabled: boolean
@@ -392,7 +362,7 @@ function Uploader({
       })),
     ])
     for (const { file, id } of fresh) {
-      const job = uploadFile(device, joinPath(path, file.name), file, false, (progress) => patch(id, { progress }))
+      const job = uploadFile(joinPath(path, file.name), file, false, (progress) => patch(id, { progress }))
       running.current.set(id, job)
       job.done
         .then(() => {
@@ -440,15 +410,11 @@ interface Scoped<T> {
 
 export default function FilesPage({ match }: RouteProps) {
   const now = useNow(60_000)
-  const list = useQuery("every-device", () => listEveryDevice(), 10_000)
-  const all = list.data ?? []
-  const live = all.filter(isLive)
-  const wanted = match.query.get("device")
-  const device = wanted === SHARED_ID ? undefined : all.find((d) => d.id === wanted)
-  const deviceId = device?.id ?? (wanted && !list.data ? wanted : SHARED_ID)
-  const alive = device ? isLive(device) : deviceId === SHARED_ID
+  const phone = useQuery("device", () => deviceGet(), 10_000)
+  const device = phone.data
+  const alive = isLive(device)
   const path = match.query.get("path") ?? "/"
-  const loc = `${deviceId}\u0000${path}`
+  const loc = path
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<FileBrowserView>("list")
   const [query, setQuery] = useState("")
@@ -463,64 +429,44 @@ export default function FilesPage({ match }: RouteProps) {
   const reload = () => setVersion((v) => v + 1)
   const say = (message?: string) => setNotice({ key: loc, value: message })
 
-  const listing = useQuery(`files:${loc}:${alive}:${version}`, () =>
-    filesList({ id: deviceId, path, limit: LIST_LIMIT }),
-  )
-  const liveIds = live.map((d) => d.id).join(",")
-  const allIds = all.map((d) => d.id).join(",")
-  const tops = useQuery(`files-roots:${allIds}:${liveIds}:${version}`, async () => {
-    const pairs = await Promise.all(
-      [SHARED_ID, ...all.map((d) => d.id)].map(async (id) => {
-        const awake = id === SHARED_ID || live.some((d) => d.id === id)
-        const [folders, usage] = await Promise.all([
-          filesList({ id, path: "/", limit: LIST_LIMIT }).then(
-            (l) => l.entries.filter((e) => e.type === "dir").map((e) => e.name),
-            () => [] as string[],
-          ),
-          awake ? filesUsage({ id }).catch(() => undefined) : undefined,
-        ])
-        return [id, { folders, usage: usage?.known && usage.total > 0 ? usage : undefined }] as const
-      }),
-    )
-    return new Map(pairs)
+  const listing = useQuery(`files:${loc}:${alive}:${version}`, () => filesList({ path, limit: LIST_LIMIT }))
+  const rootInfo = useQuery(`files-root:${alive}:${version}`, async () => {
+    const [folders, usage] = await Promise.all([
+      filesList({ path: "/", limit: LIST_LIMIT }).then(
+        (l) => l.entries.filter((e) => e.type === "dir").map((e) => e.name),
+        () => [] as string[],
+      ),
+      alive ? filesUsage().catch(() => undefined) : undefined,
+    ])
+    return { folders, usage: usage?.known && usage.total > 0 ? usage : undefined }
   })
 
   const plain = (listing.data?.entries ?? []).map((e) => toEntry(e, path))
-  const entries = alive ? withThumbnails(deviceId, plain) : plain
+  const entries = alive ? withThumbnails(plain) : plain
   const selectedId = selected.key === loc ? selected.value : null
   const checkedIds = checked.key === loc ? checked.value : []
   const current = entries.find((e) => e.id === selectedId) ?? null
-  const label = device?.name ?? t("files.volume.shared.label")
-  const target = installTarget(deviceId, live)
+  const label = device?.name ?? t("files.volume.internal")
   const location = where(path, label)
+  const usage = rootInfo.data?.usage
 
-  const rootOf = (id: string, name: string, subtitle: string, icon: ReactNode): StorageRoot => {
-    const top = tops.data?.get(id)
-    return {
-      id,
-      label: name,
-      subtitle,
-      icon,
-      tone: id === deviceId ? "primary" : "muted",
-      used: top?.usage?.used,
-      total: top?.usage?.total,
-      folders: (top?.folders ?? []).map((folder) => ({
-        id: `/${folder}`,
-        name: folder,
-        system: id !== SHARED_ID && folder === "Android",
-      })),
-    }
+  const root: StorageRoot = {
+    id: PHONE_ROOT,
+    label,
+    subtitle: alive ? t("files.volume.internal") : t("files.volume.internalAsleep"),
+    icon: deviceIcon(device),
+    tone: "primary",
+    used: usage?.used,
+    total: usage?.total,
+    folders: (rootInfo.data?.folders ?? []).map((folder) => ({
+      id: `/${folder}`,
+      name: folder,
+      system: folder === "Android",
+    })),
   }
-  const roots: StorageRoot[] = [
-    rootOf(SHARED_ID, t("files.volume.shared.label"), t("files.volume.shared.server"), <Cloud />),
-    ...all.map((d) =>
-      rootOf(d.id, d.name, isLive(d) ? t("files.volume.internal") : t("files.volume.internalAsleep"), deviceIcon(d)),
-    ),
-  ]
-  const usage = tops.data?.get(deviceId)?.usage
 
   const open = (entry: FileEntry) => {
-    if (entry.kind === "folder") go(deviceId, entry.id)
+    if (entry.kind === "folder") go(entry.id)
     else setSelected({ key: loc, value: entry.id })
   }
   const onAction = (action: FileAction, id: string) => {
@@ -528,7 +474,7 @@ export default function FilesPage({ match }: RouteProps) {
     if (!entry) return
     if (action === "open") open(entry)
     else if (!alive) return
-    else if (action === "download") downloadFile(deviceId, id)
+    else if (action === "download") downloadFile(id)
     else if (action === "rename") setRenaming(id)
     else if (action === "copy" || action === "move") setTransfer({ mode: action, ids: [id] })
     else setDeleting([id])
@@ -538,10 +484,10 @@ export default function FilesPage({ match }: RouteProps) {
     reload()
   }
 
-  const install = (entry: FileEntry, to: { id: string; name: string }) => {
+  const install = (entry: FileEntry) => {
     say(t("apps.install.uploading", { name: entry.name }))
-    filesInstall({ id: deviceId }, { path: entry.id, toDevice: to.id })
-      .then((up) => devicesPackagesInstall({ id: up.device }, { uploads: [up.upload] }))
+    filesInstall({ path: entry.id })
+      .then((up) => devicesPackagesInstall({ uploads: [up.upload] }))
       .then((r) =>
         say(
           r.installed
@@ -553,8 +499,8 @@ export default function FilesPage({ match }: RouteProps) {
   }
   const download = () => {
     const bulk = bulkDownload(checkedIds, entries)
-    if (bulk.kind === "archive") downloadUrl(archiveUrl(deviceId, bulk.ids, path === "/" ? label : nameOf(path)))
-    else for (const id of bulk.ids) downloadFile(deviceId, id)
+    if (bulk.kind === "archive") downloadUrl(archiveUrl(bulk.ids, path === "/" ? label : nameOf(path)))
+    else for (const id of bulk.ids) downloadFile(id)
   }
 
   const renamed = renaming ? (entries.find((e) => e.id === renaming) ?? null) : null
@@ -573,7 +519,7 @@ export default function FilesPage({ match }: RouteProps) {
   )
   const actions = (
     <>
-      <Uploader key={loc} device={deviceId} path={path} label={location} disabled={!alive} onUploaded={reload} />
+      <Uploader key={loc} path={path} label={location} disabled={!alive} onUploaded={reload} />
       <NewFolderDialog
         {...kitProps.newFolderDialog}
         open={folderOpen}
@@ -588,7 +534,7 @@ export default function FilesPage({ match }: RouteProps) {
         creating={busy}
         onCreate={(name) => {
           setBusy(true)
-          filesMkdir({ id: deviceId }, { path: joinPath(path, name) })
+          filesMkdir({ path: joinPath(path, name) })
             .then(() => {
               setFolderOpen(false)
               afterChange()
@@ -600,10 +546,10 @@ export default function FilesPage({ match }: RouteProps) {
     </>
   )
 
-  if (list.error && !list.data) {
+  if (phone.error && !phone.data) {
     return (
       <PageShell section="files">
-        <LoadError {...kitProps.loadError} onRetry={list.reload} />
+        <LoadError {...kitProps.loadError} onRetry={phone.reload} />
       </PageShell>
     )
   }
@@ -628,13 +574,11 @@ export default function FilesPage({ match }: RouteProps) {
       inspector={
         <Inspector
           key={`${loc}\u0000${current?.id ?? ""}`}
-          device={deviceId}
           entry={current}
           location={location}
           version={version}
           now={now}
           alive={alive}
-          target={target}
           onInstall={install}
           onOpen={open}
           onAction={onAction}
@@ -649,9 +593,9 @@ export default function FilesPage({ match }: RouteProps) {
           <StorageTree
             {...kitProps.storageTree}
             label={t("files.tree.label")}
-            roots={roots}
-            selected={{ rootId: deviceId, folderId: topFolder(path) }}
-            onSelect={(s) => go(s.rootId, selectionPath(s))}
+            roots={[root]}
+            selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
+            onSelect={(s) => go(selectionPath(s))}
           />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -660,7 +604,7 @@ export default function FilesPage({ match }: RouteProps) {
               {...kitProps.breadcrumbs}
               className="min-w-0 flex-1"
               segments={segments(path, label)}
-              onNavigate={(id) => go(deviceId, id)}
+              onNavigate={go}
             />
             <Input
               type="search"
@@ -708,7 +652,7 @@ export default function FilesPage({ match }: RouteProps) {
                 device && !alive ? (
                   <Empty
                     icon={<Power />}
-                    title={t("files.list.asleep.title", { name: label })}
+                    title={t("files.list.asleep.title")}
                     description={
                       listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
                     }
@@ -751,7 +695,7 @@ export default function FilesPage({ match }: RouteProps) {
           renaming={busy}
           onRename={(name) => {
             setBusy(true)
-            filesRename({ id: deviceId }, { path: renamed.id, name })
+            filesRename({ path: renamed.id, name })
               .then((r) => {
                 setRenaming(null)
                 setSelected({ key: loc, value: r.to })
@@ -773,7 +717,7 @@ export default function FilesPage({ match }: RouteProps) {
           deleting={busy}
           onConfirm={() => {
             setBusy(true)
-            void deleteAll(deviceId, deleting)
+            void deleteAll(deleting)
               .then((failed) => {
                 setDeleting(null)
                 setChecked({ key: loc, value: checkedIds.filter((id) => !deleting.includes(id)) })
@@ -786,9 +730,8 @@ export default function FilesPage({ match }: RouteProps) {
       {transfer ? (
         <TransferDialog
           transfer={transfer}
-          device={deviceId}
           path={path}
-          roots={roots.filter((r) => r.id === SHARED_ID || live.some((d) => d.id === r.id))}
+          root={root}
           onClose={() => setTransfer(null)}
           onDone={(message) => {
             if (!message) setTransfer(null)

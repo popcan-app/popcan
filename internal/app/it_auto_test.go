@@ -160,9 +160,9 @@ func newAutoBench(t *testing.T) *autoBench {
 	}
 	s.ok(t, http.MethodPost, "/api/v1/agent/connections", `{"name":"Fake","provider":"anthropic","model":"fake-model","baseUrl":"`+ms.URL+`","apiKey":"not-a-real-key"}`, nil)
 	var d fleet.Device
-	s.ok(t, http.MethodPost, "/api/v1/devices", `{"name":"IT automation","kind":"phone","start":true}`, &d)
-	t.Cleanup(func() { _ = a.Fleet.Delete(context.Background(), d.ID) })
-	s.awake(t, d.ID)
+	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
+	s.awake(t)
 	return &autoBench{s: s, dev: d.ID, model: model}
 }
 
@@ -189,7 +189,7 @@ func (b *autoBench) approved(t *testing.T, slug, src string) skills.Skill {
 
 func (b *autoBench) start(t *testing.T, slug, fn, source string) runs.SkillRun {
 	t.Helper()
-	body := `{"device":"` + b.dev + `","params":{"device":"` + b.dev + `"}`
+	body := `{"params":{"profile":0}`
 	if source != "" {
 		body += `,"source":"` + source + `"`
 	}

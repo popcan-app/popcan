@@ -45,12 +45,12 @@ var (
 )
 
 type Fleet interface {
-	Get(ctx context.Context, id string) (fleet.Device, error)
-	Restart(ctx context.Context, id string) error
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
-	Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
-	Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error)
-	Hold(id string) func()
+	Get(ctx context.Context) (fleet.Device, error)
+	Restart(ctx context.Context) error
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
+	Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error)
+	Hold() func()
 }
 
 type Repos interface {
@@ -72,7 +72,7 @@ type Options struct {
 	ReadyWait    time.Duration
 	ReadyPoll    time.Duration
 	Poll         time.Duration
-	BeforeUpdate func(ctx context.Context, device, what string) error
+	BeforeUpdate func(ctx context.Context, what string) error
 }
 
 type Version struct {
@@ -118,7 +118,8 @@ type Service struct {
 	wg     sync.WaitGroup
 
 	mu      sync.Mutex
-	running map[string]string
+	active  bool
+	running string
 	latest  map[string]*latest
 	index   singleflight.Group
 }
@@ -140,7 +141,7 @@ func New(o Options) *Service {
 		o.Poll = pollEvery
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{o: o, cat: Catalog(), ctx: ctx, cancel: cancel, running: map[string]string{}, latest: map[string]*latest{}}
+	return &Service{o: o, cat: Catalog(), ctx: ctx, cancel: cancel, latest: map[string]*latest{}}
 }
 
 func (s *Service) Close() error {
@@ -172,7 +173,7 @@ func (s *Service) Check(names []string, consent map[string]int) error {
 	return nil
 }
 
-func (s *Service) Request(ctx context.Context, device, name, want string, consent int, actor string) error {
+func (s *Service) Request(ctx context.Context, name, want string, consent int, actor string) error {
 	x, ok := s.extra(name)
 	if !ok {
 		return ErrUnknown
@@ -182,47 +183,18 @@ func (s *Service) Request(ctx context.Context, device, name, want string, consen
 	} else if consent != x.Warning {
 		return ErrConsent
 	}
-	seq, err := s.o.Queries.DeviceExtraWant(ctx, db.DeviceExtraWantParams{Device: device, Extra: name, Want: want, Consent: int64(consent), UpdatedAt: s.o.Now().Unix()})
+	seq, err := s.o.Queries.DeviceExtraWant(ctx, db.DeviceExtraWantParams{Device: fleet.PhoneID, Extra: name, Want: want, Consent: int64(consent), UpdatedAt: s.o.Now().Unix()})
 	if err != nil {
 		return err
 	}
 	if want != WantRemove && s.o.Audit != nil {
-		if err := s.o.Audit.Record(ctx, actor, "extras-consent."+x.Name+".v"+strconv.Itoa(x.Warning), device, 200); err != nil {
-			_ = s.finish(device, name, seq, "")
+		if err := s.o.Audit.Record(ctx, actor, "extras-consent."+x.Name+".v"+strconv.Itoa(x.Warning), fleet.PhoneID, 200); err != nil {
+			_ = s.finish(name, seq, "")
 			return err
 		}
 	}
-	s.kick(device)
+	s.kick()
 	return nil
-}
-
-func (s *Service) CheckCreate(ctx context.Context, names []string, consent map[string]int) error {
-	if len(names) == 0 {
-		return nil
-	}
-	if _, err := Owner(ctx); err != nil {
-		return err
-	}
-	return APIErr(s.Check(names, consent))
-}
-
-func (s *Service) Plan(ctx context.Context, device string, names []string, consent map[string]int) error {
-	actor, err := Owner(ctx)
-	if err != nil {
-		return err
-	}
-	for _, x := range s.cat {
-		if slices.Contains(names, x.Name) {
-			if err := s.Request(ctx, device, x.Name, WantInstall, consent[x.Name], actor); err != nil {
-				return APIErr(err)
-			}
-		}
-	}
-	return nil
-}
-
-func (s *Service) Forget(ctx context.Context, device string) error {
-	return s.o.Queries.DeviceExtraForget(ctx, device)
 }
 
 func (s *Service) Run(ctx context.Context) {
@@ -246,47 +218,52 @@ func (s *Service) resume(ctx context.Context) {
 		return
 	}
 	for _, r := range rows {
-		if d, err := s.o.Fleet.Get(ctx, r.Device); err == nil && d.State == devices.Running {
-			s.kick(r.Device)
+		if r.Device == fleet.PhoneID {
+			if d, err := s.o.Fleet.Get(ctx); err == nil && d.State == devices.Running {
+				s.kick()
+			}
+			return
 		}
 	}
 }
 
-func (s *Service) kick(device string) {
+func (s *Service) kick() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, busy := s.running[device]; busy || s.ctx.Err() != nil {
+	if s.active || s.ctx.Err() != nil {
 		return
 	}
-	s.running[device] = ""
-	s.wg.Go(func() { s.drain(device) })
+	s.active = true
+	s.running = ""
+	s.wg.Go(s.drain)
 }
 
-func (s *Service) setRunning(device, what string) {
+func (s *Service) setRunning(what string) {
 	s.mu.Lock()
-	s.running[device] = what
+	s.running = what
 	s.mu.Unlock()
 }
 
-func (s *Service) drain(device string) {
+func (s *Service) drain() {
 	defer func() {
 		s.mu.Lock()
-		delete(s.running, device)
+		s.active = false
+		s.running = ""
 		s.mu.Unlock()
 	}()
-	defer s.o.Fleet.Hold(device)()
+	defer s.o.Fleet.Hold()()
 	var r db.DeviceExtra
 	defer func() {
 		if p := recover(); p != nil {
-			s.o.Log.Error("extras job panicked", "device", device, "extra", r.Extra)
+			s.o.Log.Error("extras job panicked", "extra", r.Extra)
 			if r.Want != "" {
-				_ = s.finish(device, r.Extra, r.Seq, "failed")
+				_ = s.finish(r.Extra, r.Seq, "failed")
 			}
 		}
 	}()
 	done := map[string]bool{}
 	for s.ctx.Err() == nil {
-		rows, err := s.o.Queries.DeviceExtraList(s.ctx, device)
+		rows, err := s.o.Queries.DeviceExtraList(s.ctx, fleet.PhoneID)
 		if err != nil {
 			return
 		}
@@ -304,37 +281,37 @@ func (s *Service) drain(device string) {
 			return
 		}
 		done[key(r)] = true
-		if !s.up(device) {
+		if !s.up() {
 			return
 		}
-		s.setRunning(device, r.Extra+":"+r.Want)
-		err = s.run(s.ctx, device, x, r.Want)
-		s.setRunning(device, "")
-		if errors.Is(err, errNotReady) || err != nil && !s.up(device) {
+		s.setRunning(r.Extra + ":" + r.Want)
+		err = s.run(s.ctx, x, r.Want)
+		s.setRunning("")
+		if errors.Is(err, errNotReady) || err != nil && !s.up() {
 			return
 		}
 		if err != nil {
-			attrs := []any{"device", device, "extra", x.Name, "action", r.Want, "code", errorCode(err)}
+			attrs := []any{"extra", x.Name, "action", r.Want, "code", errorCode(err)}
 			if se, ok := errors.AsType[*signerError](err); ok {
 				attrs = append(attrs, "package", se.pkg, "signers", se.signers, "pinned", x.Signer)
 			}
 			s.o.Log.Warn("extra not applied", attrs...)
 		}
-		_ = s.finish(device, r.Extra, r.Seq, errorCode(err))
+		_ = s.finish(r.Extra, r.Seq, errorCode(err))
 	}
 }
 
-func (s *Service) up(device string) bool {
-	d, err := s.o.Fleet.Get(s.ctx, device)
+func (s *Service) up() bool {
+	d, err := s.o.Fleet.Get(s.ctx)
 	return err == nil && d.State == devices.Running
 }
 
-func (s *Service) finish(device, extra string, seq int64, code string) error {
-	return s.o.Queries.DeviceExtraDone(context.WithoutCancel(s.ctx), db.DeviceExtraDoneParams{Error: code, UpdatedAt: s.o.Now().Unix(), Device: device, Extra: extra, Seq: seq})
+func (s *Service) finish(extra string, seq int64, code string) error {
+	return s.o.Queries.DeviceExtraDone(context.WithoutCancel(s.ctx), db.DeviceExtraDoneParams{Error: code, UpdatedAt: s.o.Now().Unix(), Device: fleet.PhoneID, Extra: extra, Seq: seq})
 }
 
-func (s *Service) busy(device string) string {
+func (s *Service) busy() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.running[device]
+	return s.running
 }

@@ -10,7 +10,7 @@ import (
 func TestScoring(t *testing.T) {
 	at := clock
 	sms := rec{kind: KindOTP, channel: ChannelSMS, at: at, sender: "Greenleaf", line: "tl_1", number: "+15550100", hasCode: true, addresses: []string{"+15550100"}}
-	note := rec{kind: KindOTP, channel: ChannelNotification, at: at, sender: "Greenleaf", app: "com.greenleaf", device: "pixel-1", hasCode: true}
+	note := rec{kind: KindOTP, channel: ChannelNotification, at: at, sender: "Greenleaf", app: "com.greenleaf", hasCode: true}
 	mail := rec{kind: KindLink, channel: ChannelMail, at: at, sender: "Greenleaf", mailbox: "ma_1", hasLink: true, addresses: []string{"me@example.com"}, hosts: []string{"greenleaf.example"}}
 	smsOnly := Access{SMS: true}
 	cases := []struct {
@@ -20,8 +20,9 @@ func TestScoring(t *testing.T) {
 		score float64
 	}{
 		{"nothing", sms, candidate{access: smsOnly}, 0},
-		{"leased app", note, candidate{apps: []string{"pixel-1/com.greenleaf"}}, 0.5},
-		{"same app other device", note, candidate{access: Access{Notifications: true}, apps: []string{"pixel-2/com.greenleaf"}}, 0},
+		{"leased app", note, candidate{apps: []string{"com.greenleaf"}}, 0.5},
+		{"leased profile app", note, candidate{apps: []string{"com.greenleaf@10"}}, 0.5},
+		{"other app", note, candidate{access: Access{Notifications: true}, apps: []string{"com.other"}}, 0},
 		{"sender host in flows", mail, candidate{access: Access{Mail: true}, flows: []Flow{{Host: "api.greenleaf.example", Method: "GET", At: at.Add(-time.Hour)}}}, 0.4},
 		{"typed number long ago", sms, candidate{access: smsOnly, typed: []typed{{value: "5550100", at: at.Add(-time.Hour)}}}, 0.4},
 		{"typed number just now", sms, candidate{access: smsOnly, typed: []typed{{value: "15550100", at: at.Add(-time.Minute)}}}, 0.6},
@@ -31,7 +32,7 @@ func TestScoring(t *testing.T) {
 		{"login post", sms, candidate{access: smsOnly, flows: []Flow{{Host: "x.example", Method: "POST", Path: "/api/login", At: at.Add(-30 * time.Second)}}}, 0.2},
 		{"login post after", sms, candidate{access: smsOnly, flows: []Flow{{Host: "x.example", Method: "POST", Path: "/api/login", At: at.Add(time.Second)}}}, 0},
 		{"everything is capped", note, candidate{
-			apps: []string{"pixel-1/com.greenleaf"}, expects: []expect{{at: at, until: at.Add(time.Minute)}},
+			apps: []string{"com.greenleaf"}, expects: []expect{{at: at, until: at.Add(time.Minute)}},
 			flows: []Flow{{Host: "greenleaf.example", Method: "POST", Path: "/otp", At: at}},
 		}, 1},
 	}

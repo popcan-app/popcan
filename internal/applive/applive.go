@@ -34,8 +34,8 @@ const (
 )
 
 type Querier interface {
-	Databases(ctx context.Context, device, pkg string) ([]deviceapi.AppDatabase, error)
-	Query(ctx context.Context, device string, q deviceapi.AppQuery) (deviceapi.AppQueryResult, error)
+	Databases(ctx context.Context, pkg string, user int) ([]deviceapi.AppDatabase, error)
+	Query(ctx context.Context, q deviceapi.AppQuery) (deviceapi.AppQueryResult, error)
 }
 
 type Options struct {
@@ -138,18 +138,18 @@ func mapDeviceErr(err error) error {
 	return err
 }
 
-func (s *Service) run(ctx context.Context, device, pkg, db, sql string, limit int) (deviceapi.AppQueryResult, error) {
+func (s *Service) run(ctx context.Context, pkg string, user int, db, sql string, limit int) (deviceapi.AppQueryResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutMs*time.Millisecond+2*time.Second)
 	defer cancel()
-	res, err := s.q.Query(ctx, device, deviceapi.AppQuery{Package: pkg, DB: db, SQL: sql, MaxRows: limit, TimeoutMs: QueryTimeoutMs})
+	res, err := s.q.Query(ctx, deviceapi.AppQuery{Package: pkg, User: user, DB: db, SQL: sql, MaxRows: limit, TimeoutMs: QueryTimeoutMs})
 	if err != nil {
 		return res, mapDeviceErr(err)
 	}
 	return res, nil
 }
 
-func (s *Service) databases(ctx context.Context, device, pkg string) ([]deviceapi.AppDatabase, error) {
-	dbs, err := s.q.Databases(ctx, device, pkg)
+func (s *Service) databases(ctx context.Context, pkg string, user int) ([]deviceapi.AppDatabase, error) {
+	dbs, err := s.q.Databases(ctx, pkg, user)
 	if err != nil {
 		return nil, mapDeviceErr(err)
 	}
@@ -175,8 +175,8 @@ func resolve(dbs []deviceapi.AppDatabase, db string) (deviceapi.AppDatabase, err
 
 // Query runs one read statement on the live database. With mask, credential columns
 // are refused in the statement and masked in the answer.
-func (s *Service) Query(ctx context.Context, device, pkg, db, sql string, args []any, limit int, mask bool) (Rows, error) {
-	if !deviceapi.ValidPackage(pkg) {
+func (s *Service) Query(ctx context.Context, pkg string, user int, db, sql string, args []any, limit int, mask bool) (Rows, error) {
+	if !deviceapi.ValidPackage(pkg) || !deviceapi.ValidProfileUser(user) {
 		return Rows{}, ErrInvalid
 	}
 	if limit <= 0 {
@@ -194,7 +194,7 @@ func (s *Service) Query(ctx context.Context, device, pkg, db, sql string, args [
 	if err != nil {
 		return Rows{}, err
 	}
-	dbs, err := s.databases(ctx, device, pkg)
+	dbs, err := s.databases(ctx, pkg, user)
 	if err != nil {
 		return Rows{}, err
 	}
@@ -203,7 +203,7 @@ func (s *Service) Query(ctx context.Context, device, pkg, db, sql string, args [
 		return Rows{}, err
 	}
 	if mask {
-		sc, err := s.schema(ctx, device, pkg, d)
+		sc, err := s.schema(ctx, pkg, user, d)
 		if err != nil {
 			return Rows{}, err
 		}
@@ -214,7 +214,7 @@ func (s *Service) Query(ctx context.Context, device, pkg, db, sql string, args [
 			return Rows{}, err
 		}
 	}
-	res, err := s.run(ctx, device, pkg, d.Path, bound, limit)
+	res, err := s.run(ctx, pkg, user, d.Path, bound, limit)
 	if err != nil {
 		return Rows{}, err
 	}
@@ -310,8 +310,8 @@ func (sc schema) isSensitive(name string) bool {
 	return sc.sensitive[l] || Sensitive(name) && !sc.names[l]
 }
 
-func (s *Service) schema(ctx context.Context, device, pkg string, d deviceapi.AppDatabase) (schema, error) {
-	key := strings.Join([]string{device, pkg, d.Path, itoa(d.Size), itoa(d.Mtime)}, "\x00")
+func (s *Service) schema(ctx context.Context, pkg string, user int, d deviceapi.AppDatabase) (schema, error) {
+	key := strings.Join([]string{pkg, itoa(int64(user)), d.Path, itoa(d.Size), itoa(d.Mtime)}, "\x00")
 	now := s.o.Now()
 	s.mu.Lock()
 	if c, ok := s.schemas[key]; ok && now.Sub(c.at) < s.o.CacheFor {
@@ -319,7 +319,7 @@ func (s *Service) schema(ctx context.Context, device, pkg string, d deviceapi.Ap
 		return c.v, nil
 	}
 	s.mu.Unlock()
-	sc, err := s.loadSchema(ctx, device, pkg, d.Path)
+	sc, err := s.loadSchema(ctx, pkg, user, d.Path)
 	if err != nil {
 		return schema{}, err
 	}
@@ -348,12 +348,12 @@ const (
 	fkSQL      = `select m.name, f."from", f."table", f."to" from sqlite_master m join pragma_foreign_key_list(m.name) f where m.type = 'table'`
 )
 
-func (s *Service) loadSchema(ctx context.Context, device, pkg, db string) (schema, error) {
-	master, err := s.run(ctx, device, pkg, db, masterSQL, schemaRows)
+func (s *Service) loadSchema(ctx context.Context, pkg string, user int, db string) (schema, error) {
+	master, err := s.run(ctx, pkg, user, db, masterSQL, schemaRows)
 	if err != nil {
 		return schema{}, err
 	}
-	cols, err := s.run(ctx, device, pkg, db, columnsSQL, schemaRows)
+	cols, err := s.run(ctx, pkg, user, db, columnsSQL, schemaRows)
 	if err != nil {
 		return schema{}, err
 	}
@@ -386,7 +386,7 @@ func (s *Service) loadSchema(ctx context.Context, device, pkg, db string) (schem
 			sc.sensitive[lower(c)] = true
 		}
 	}
-	if fk, err := s.run(ctx, device, pkg, db, fkSQL, schemaRows); err == nil {
+	if fk, err := s.run(ctx, pkg, user, db, fkSQL, schemaRows); err == nil {
 		for _, r := range fk.Rows {
 			if len(r) >= 4 {
 				if i, ok := idx[str(r[0])]; ok {

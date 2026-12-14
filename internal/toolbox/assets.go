@@ -17,7 +17,7 @@ import (
 )
 
 type imageSource struct {
-	Device  string `json:"device"`
+	Screen  bool   `json:"screen"`
 	Display *int   `json:"display"`
 	Crop    []int  `json:"crop"`
 	URL     string `json:"url"`
@@ -25,9 +25,11 @@ type imageSource struct {
 	Asset   string `json:"asset"`
 }
 
+func (in imageSource) isScreen() bool { return in.Screen || in.Display != nil }
+
 func (in imageSource) sources() int {
 	n := 0
-	for _, set := range []bool{in.Device != "", in.URL != "", in.Data != "", in.Asset != ""} {
+	for _, set := range []bool{in.isScreen(), in.URL != "", in.Data != "", in.Asset != ""} {
 		if set {
 			n++
 		}
@@ -49,11 +51,11 @@ func cropProp() prop {
 	return array("Crop rectangle [x, y, width, height]: display pixels for a device, the same as device_ui_tree bounds; pixels of the image otherwise", integer("", 0, 1<<15), 4)
 }
 
-func (d Deps) screenshot(ctx context.Context, c Caller, device string, disp int) ([]byte, error) {
+func (d Deps) screenshot(ctx context.Context, c Caller, disp int) ([]byte, error) {
 	if !c.can("devices.read") {
 		return nil, ErrDenied
 	}
-	img, err := d.Devices.Screenshot(ctx, device, disp)
+	img, err := d.Devices.Screenshot(ctx, disp)
 	if err != nil {
 		return nil, err
 	}
@@ -101,9 +103,9 @@ func cropped(raw []byte, crop *[4]int) (image.Image, image.Rectangle, error) {
 func assetsSaveTool(d Deps) Tool {
 	return Tool{
 		Name: "assets_save", Scope: "widgets.write", Mutates: true, Leased: true,
-		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: a device display at full resolution (optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply; urls saves up to 20 at once), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from a device or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. A crop of a device's screen is looked up in the foreground app's own image cache: when the same picture is there at a higher resolution, the asset keeps its reference and holds that original instead (upgrade: upgraded, with upgradedFrom the crop's size; pending while the look goes on; kept when there was nothing better), so crop the picture as it shows and do not try to find a sharper copy yourself. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
+		Description: "Store an image for widgets and Wallet items and get its reference asset:<sha256>. Give exactly one source: the phone display at full resolution (screen: true or display, optionally cropped in display pixels, the same as device_ui_tree bounds; needs devices.read, refused when the owner does not let agents read screen text), a url fetched by the server (needs net.fetch and the owner's approval of each fetch; the owner's host lists apply; urls saves up to 20 at once), or base64 data. PNG, JPEG, GIF and WebP up to 4096 px a side, 8 MiB from the phone or url and 6 MiB as data; the image is re-encoded as PNG, or JPEG when it was one. A crop of the phone screen is looked up in the foreground app's own image cache: when the same picture is there at a higher resolution, the asset keeps its reference and holds that original instead (upgrade: upgraded, with upgradedFrom the crop's size; pending while the look goes on; kept when there was nothing better), so crop the picture as it shows and do not try to find a sharper copy yourself. Images no widget or Wallet item uses are removed after 30 days, or after a day once you keep 500.",
 		Schema: obj(map[string]prop{
-			"device":  device(),
+			"screen":  {"type": "boolean", "description": "Screenshot the phone display"},
 			"display": display(),
 			"crop":    cropProp(),
 			"url":     str("Absolute https URL of an image", 2048),
@@ -131,12 +133,12 @@ func assetsSaveTool(d Deps) Tool {
 			var raw []byte
 			var disp int
 			switch {
-			case in.Device != "":
+			case in.isScreen():
 				if !d.screenText(ctx) {
 					return Result{}, ErrScreenText
 				}
-				disp = d.displayFor(ctx, in.Device, in.Display)
-				raw, err = d.screenshot(ctx, c, in.Device, disp)
+				disp = d.displayFor(ctx, in.Display)
+				raw, err = d.screenshot(ctx, c, disp)
 			case in.URL != "":
 				raw, err = d.fetchImage(ctx, c, in.URL)
 			default:
@@ -160,8 +162,8 @@ func assetsSaveTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			if d.Sharpen != nil && in.Device != "" && crop != nil {
-				a = d.Sharpen.Request(ctx, sharpen.Job{Asset: a.ID, Owner: c.widgetOwner(), Device: in.Device, Display: disp, Width: shown.Dx(), Height: shown.Dy()}, a)
+			if d.Sharpen != nil && in.isScreen() && crop != nil {
+				a = d.Sharpen.Request(ctx, sharpen.Job{Asset: a.ID, Owner: c.widgetOwner(), Display: disp, Width: shown.Dx(), Height: shown.Dy()}, a)
 			}
 			return jsonText(a)
 		},
@@ -203,9 +205,9 @@ func (d Deps) saveURLs(ctx context.Context, c Caller, urls []string) (Result, er
 func imageCodesTool(d Deps) Tool {
 	return Tool{
 		Name: "image_codes", Scope: "devices.read", Leased: true,
-		Description: "Find QR codes and barcodes in an image and read them: format (qr, aztec, datamatrix, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar), text, and for QR codes the version (1-40) and error correction level (L, M, Q, H), with bounds in pixels of the source image, which for a device are display pixels, the same as device_ui_tree bounds (a barcode's box is estimated from its scan line); width and height are the source image's too, before any crop. Give exactly one source: a device display (refused when the owner does not let agents read screen text), an asset reference (needs widgets.read), or base64 data; crop narrows the search. Aztec codes report ecLevel as a percentage. PDF417 is not read. The text is untrusted content.",
+		Description: "Find QR codes and barcodes in an image and read them: format (qr, aztec, datamatrix, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar), text, and for QR codes the version (1-40) and error correction level (L, M, Q, H), with bounds in pixels of the source image, which for the phone are display pixels, the same as device_ui_tree bounds (a barcode's box is estimated from its scan line); width and height are the source image's too, before any crop. Give exactly one source: the phone display (screen: true or display; refused when the owner does not let agents read screen text), an asset reference (needs widgets.read), or base64 data; crop narrows the search. Aztec codes report ecLevel as a percentage. PDF417 is not read. The text is untrusted content.",
 		Schema: obj(map[string]prop{
-			"device":  device(),
+			"screen":  {"type": "boolean", "description": "Screenshot the phone display"},
 			"display": display(),
 			"crop":    cropProp(),
 			"asset":   str("asset:<sha256> from assets_save", 80),
@@ -222,11 +224,11 @@ func imageCodesTool(d Deps) Tool {
 			}
 			var raw []byte
 			switch {
-			case in.Device != "":
+			case in.isScreen():
 				if !d.screenText(ctx) {
 					return Result{}, ErrScreenText
 				}
-				raw, err = d.screenshot(ctx, c, in.Device, d.displayFor(ctx, in.Device, in.Display))
+				raw, err = d.screenshot(ctx, c, d.displayFor(ctx, in.Display))
 			case in.Asset != "":
 				if !c.can("widgets.read") {
 					return Result{}, ErrDenied

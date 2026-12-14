@@ -19,12 +19,12 @@ const navSkill = `import { fn, devices } from "popcan"
 export const meta = { name: "Nav", app: "com.greenleaf.example", needs: ["devices", "devices.control", "apps:com.greenleaf.example"] }
 export const open = fn({ why: "Open promos", needs: ["devices", "devices.control", "apps:com.greenleaf.example"], mutates: true }, () => {
   step("launch", () => {
-    devices.launch("pixel-1", 0, "com.greenleaf.example")
+    devices.launch(0, "com.greenleaf.example")
     checkpoint("home", { app: "com.greenleaf.example", timeoutMs: 100 })
   })
   step("promos", () => {
-    devices.act("pixel-1", 0, { text: "Promos" }, { kind: "click" })
-    devices.text("pixel-1", 0, "a secret note")
+    devices.act(0, { text: "Promos" }, { kind: "click" })
+    devices.text(0, "a secret note")
     checkpoint("list", { ui: { text: "TARGET" }, timeoutMs: 60 })
   })
   return Date.now() > 0
@@ -38,7 +38,7 @@ func (e cpEnv) run(t *testing.T, ref, run string, h skills.Hooks) (*work.Work, s
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { e.works.End(w) })
-	h.RunID, h.Device = run, "pixel-1"
+	h.RunID = run
 	out, err := e.svc.Call(work.With(t.Context(), w), owner, ref, nil, h)
 	return w, string(out), err
 }
@@ -84,8 +84,8 @@ func TestTapesRecordAndReplay(t *testing.T) {
 		ok       bool
 	}{
 		"same code":     {ok: true},
-		"other element": {from: `{ text: "Promos" }, { kind`, to: `{ text: "Offers" }, { kind`, diverged: `diverged at call 3: recorded devices.act("pixel-1", 0, {"text":"Promos"}, {"kind":"click"}), got devices.act("pixel-1", 0, {"text":"Offers"}, {"kind":"click"})`},
-		"other text":    {from: "a secret note", to: "another note", diverged: `diverged at call 4: recorded devices.text("pixel-1", 0, {"sha256":`},
+		"other element": {from: `{ text: "Promos" }, { kind`, to: `{ text: "Offers" }, { kind`, diverged: `diverged at call 3: recorded devices.act(0, {"text":"Promos"}, {"kind":"click"}), got devices.act(0, {"text":"Offers"}, {"kind":"click"})`},
+		"other text":    {from: "a secret note", to: "another note", diverged: `diverged at call 4: recorded devices.text(0, {"sha256":`},
 		"new checkpoint": {from: `    devices.text(`, to: `    checkpoint("extra", { app: "x" })
     devices.text(`, diverged: `diverged at call 4: recorded devices.text(`},
 		"no clock":   {from: `  return Date.now() > 0`, to: `  return true`, ok: true},
@@ -173,7 +173,7 @@ func TestDraftRunsWithTheApprovedNeedsOnly(t *testing.T) {
 	}
 	defer e.works.End(w)
 	call := func() (string, error) {
-		out, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_draft", Device: "pixel-1", Draft: true, DryRun: true})
+		out, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_draft", Draft: true, DryRun: true})
 		return string(out), err
 	}
 	save(strings.Replace(files["index.ts"], "return Date.now() > 0", "return false", 1))
@@ -200,9 +200,9 @@ func TestRegressionOnTheRunThatBroke(t *testing.T) {
 		from, to string
 		applied  bool
 	}{
-		{"the fix changes the step that broke", `devices.text("pixel-1", 0, "a secret note")`, `devices.text("pixel-1", 0, "another note")`, true},
-		{"the fix changes a step that worked", `devices.launch("pixel-1", 0, "com.greenleaf.example")`, `devices.key("pixel-1", 0, "home")
-    devices.launch("pixel-1", 0, "com.greenleaf.example")`, false},
+		{"the fix changes the step that broke", `devices.text(0, "a secret note")`, `devices.text(0, "another note")`, true},
+		{"the fix changes a step that worked", `devices.launch(0, "com.greenleaf.example")`, `devices.key(0, "home")
+    devices.launch(0, "com.greenleaf.example")`, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -309,18 +309,18 @@ func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
 	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "x"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_new", Device: "pixel-1", Draft: true})
+	out, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_new", Draft: true})
 	if err != nil || string(out) != "7" {
 		t.Fatalf("a function the owner never approved did not run in the agent's draft: %s %v", out, err)
 	}
-	if _, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_tok", Device: "pixel-1", Draft: true}); err == nil {
+	if _, err := e.svc.Call(work.With(ctx, w), agent, "com-greenleaf-example#fresh", nil, skills.Hooks{RunID: "run_tok", Draft: true}); err == nil {
 		t.Fatal("a caller without the rights ran an unapproved draft")
 	}
 	shell := strings.ReplaceAll(src, `"apps:com.greenleaf.example"]`, `"apps:com.greenleaf.example", "devices.shell"]`)
 	if _, _, err := e.svc.SaveDraft(ctx, builtin, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &shell}}, false, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_shell", Device: "pixel-1", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
+	if _, err := e.svc.Call(work.With(ctx, w), builtin, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_shell", Draft: true, DryRun: true}); !errors.Is(err, skills.ErrDenied) {
 		t.Fatalf("a draft that needs more than the agent holds ran: %v", err)
 	}
 }
@@ -336,7 +336,7 @@ func TestRunTapeSaysWhenTheTraceIsFull(t *testing.T) {
 	if err := e.traces.Add(ctx, w.ID, "filler", nil, make([]byte, trace.MaxTraceBytes)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_full", Device: "pixel-1"}); err != nil {
+	if _, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_full"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.svc.RunTape(ctx, w.ID, "run_full"); !errors.Is(err, skills.ErrTapeDropped) {
@@ -359,11 +359,11 @@ func TestRegressionForgetsAFailureALaterRunGotPast(t *testing.T) {
 		t.Fatal(err)
 	}
 	approveAll(t, e.svc, "com-greenleaf-example")
-	if out, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_fixed", Device: "pixel-1"}); err != nil || string(out) != "true" {
+	if out, err := e.svc.Call(work.With(ctx, w), owner, "com-greenleaf-example#open", nil, skills.Hooks{RunID: "run_fixed"}); err != nil || string(out) != "true" {
 		t.Fatal(string(out), err)
 	}
-	src := strings.Replace(fixed, `devices.launch("pixel-1", 0, "com.greenleaf.example")`, `devices.key("pixel-1", 0, "home")
-    devices.launch("pixel-1", 0, "com.greenleaf.example")`, 1)
+	src := strings.Replace(fixed, `devices.launch(0, "com.greenleaf.example")`, `devices.key(0, "home")
+    devices.launch(0, "com.greenleaf.example")`, 1)
 	if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "com-greenleaf-example", []skills.FileChange{{Path: "index.ts", Content: &src}}, true, "more"); err != nil {
 		t.Fatal(err)
 	}

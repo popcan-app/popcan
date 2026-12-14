@@ -15,9 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/api"
-	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 )
 
 const (
@@ -33,12 +31,10 @@ type ThumbResponse struct {
 }
 
 type InstallRequest struct {
-	Path     string `json:"path" minLength:"2" maxLength:"4096"`
-	ToDevice string `json:"toDevice,omitempty" maxLength:"32" doc:"Device to upload the APK to; empty means the device the file is on"`
+	Path string `json:"path" minLength:"2" maxLength:"4096"`
 }
 
 type InstallUpload struct {
-	Device string `json:"device"`
 	Upload string `json:"upload" doc:"Upload id to pass to devices-packages-install"`
 	Size   int64  `json:"size"`
 }
@@ -82,7 +78,7 @@ func (h *Handler) waitThumb(ctx context.Context) bool {
 }
 
 func (h *Handler) registerExtras(s *api.Server) {
-	th := op("files-thumbnail", http.MethodGet, "/api/v1/devices/{id}/files/thumbnail", "A small JPEG of a picture, made on the server", ScopeRead)
+	th := op("files-thumbnail", http.MethodGet, "/api/v1/files/thumbnail", "A small JPEG of a picture, made on the server", ScopeRead)
 	th.Responses = map[string]*huma.Response{"200": {Description: "JPEG bytes", Content: map[string]*huma.MediaType{"image/jpeg": {}}}}
 	api.Register(s, th, func(ctx context.Context, in *struct {
 		PathQuery
@@ -93,15 +89,11 @@ func (h *Handler) registerExtras(s *api.Server) {
 		if err != nil {
 			return nil, Err(err)
 		}
-		v, err := h.vol(in.ID)
-		if err != nil {
-			return nil, Err(err)
-		}
 		if !h.waitThumb(ctx) {
 			return nil, huma.Error503ServiceUnavailable("too many thumbnails")
 		}
 		defer func() { <-h.thumbs }()
-		fi, err := v.stat(ctx, p)
+		fi, err := h.statFile(ctx, p)
 		if err != nil {
 			return nil, Err(err)
 		}
@@ -111,7 +103,7 @@ func (h *Handler) registerExtras(s *api.Server) {
 		if fi.Size > images.MaxInputBytes {
 			return nil, huma.Error413RequestEntityTooLarge("picture too large for a thumbnail")
 		}
-		_, body, err := v.read(ctx, p, images.MaxInputBytes)
+		_, body, err := h.readFile(ctx, p, images.MaxInputBytes)
 		if err != nil {
 			return nil, Err(err)
 		}
@@ -127,10 +119,9 @@ func (h *Handler) registerExtras(s *api.Server) {
 		return &ThumbResponse{ContentType: "image/jpeg", CacheControl: "private, max-age=300", NoSniff: "nosniff", Body: out}, nil
 	})
 
-	ar := op("files-archive", http.MethodGet, "/api/v1/devices/{id}/files/archive", "Download files and folders as one ZIP archive", ScopeRead)
+	ar := op("files-archive", http.MethodGet, "/api/v1/files/archive", "Download files and folders as one ZIP archive", ScopeRead)
 	ar.Responses = map[string]*huma.Response{"200": {Description: "ZIP bytes", Content: map[string]*huma.MediaType{"application/zip": {}}}}
 	api.Register(s, ar, func(ctx context.Context, in *struct {
-		devicesapi.DeviceID
 		Paths []string `query:"path,explode" required:"true" minItems:"1" maxItems:"100"`
 		Name  string   `query:"name" maxLength:"200" doc:"File name of the archive, without .zip"`
 	},
@@ -138,17 +129,13 @@ func (h *Handler) registerExtras(s *api.Server) {
 		if len(in.Paths) > h.o.MaxBatchPaths {
 			return nil, huma.Error422UnprocessableEntity("too many paths")
 		}
-		v, err := h.vol(in.ID)
-		if err != nil {
-			return nil, Err(err)
-		}
 		items := make([]deviceapi.FileInfo, 0, len(in.Paths))
 		for _, raw := range in.Paths {
 			p, err := cleanItem(raw)
 			if err != nil {
 				return nil, Err(err)
 			}
-			fi, err := v.stat(ctx, p)
+			fi, err := h.statFile(ctx, p)
 			if err != nil {
 				return nil, Err(err)
 			}
@@ -172,7 +159,7 @@ func (h *Handler) registerExtras(s *api.Server) {
 			b := &budget{maxItems: h.o.MaxCopyItems, maxBytes: h.o.MaxCopyBytes}
 			for _, fi := range items {
 				_, base := deviceapi.SplitPath(fi.Path)
-				if err := h.zipTree(hc.Context(), zw, v, fi, base, b); err != nil {
+				if err := h.zipTree(hc.Context(), zw, fi, base, b); err != nil {
 					return
 				}
 			}
@@ -180,28 +167,16 @@ func (h *Handler) registerExtras(s *api.Server) {
 		}}, nil
 	})
 
-	api.Register(s, op("files-install", http.MethodPost, "/api/v1/devices/{id}/files/install", "Upload an APK from this volume to a device for devices-packages-install", ScopeWrite),
+	api.Register(s, op("files-install", http.MethodPost, "/api/v1/files/install", "Stage an APK from storage into an upload for devices-packages-install", ScopeWrite),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Body InstallRequest
 		},
 		) (*struct{ Body InstallUpload }, error) {
-			to := in.Body.ToDevice
-			if to == "" {
-				to = in.ID
-			}
-			if to == SharedID || !devices.ValidID(to) {
-				return nil, huma.Error422UnprocessableEntity("invalid destination device")
-			}
 			p, err := cleanItem(in.Body.Path)
 			if err != nil {
 				return nil, Err(err)
 			}
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			fi, err := v.stat(ctx, p)
+			fi, err := h.statFile(ctx, p)
 			if err != nil {
 				return nil, Err(err)
 			}
@@ -217,19 +192,19 @@ func (h *Handler) registerExtras(s *api.Server) {
 				return nil, huma.Error503ServiceUnavailable("too many transfers")
 			}
 			defer h.release()
-			info, body, err := v.read(ctx, p, 0)
+			info, body, err := h.readFile(ctx, p, 0)
 			if err != nil {
 				return nil, Err(err)
 			}
 			defer body.Close()
-			if _, err := h.f.Upload(ctx, to, deviceapi.UploadHeader{ID: id, Name: name, Size: info.Size}, body); err != nil {
+			if _, err := h.f.Upload(ctx, deviceapi.UploadHeader{ID: id, Name: name, Size: info.Size}, body); err != nil {
 				return nil, Err(err)
 			}
-			return &struct{ Body InstallUpload }{Body: InstallUpload{Device: to, Upload: id, Size: info.Size}}, nil
+			return &struct{ Body InstallUpload }{Body: InstallUpload{Upload: id, Size: info.Size}}, nil
 		})
 }
 
-func (h *Handler) zipTree(ctx context.Context, zw *zip.Writer, v volume, fi deviceapi.FileInfo, name string, b *budget) error {
+func (h *Handler) zipTree(ctx context.Context, zw *zip.Writer, fi deviceapi.FileInfo, name string, b *budget) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -243,7 +218,7 @@ func (h *Handler) zipTree(ctx context.Context, zw *zip.Writer, v volume, fi devi
 		if b.bytes+fi.Size > b.maxBytes {
 			return errLimit
 		}
-		info, body, err := v.read(ctx, fi.Path, 0)
+		info, body, err := h.readFile(ctx, fi.Path, 0)
 		if err != nil {
 			return err
 		}
@@ -270,9 +245,9 @@ func (h *Handler) zipTree(ctx context.Context, zw *zip.Writer, v volume, fi devi
 	}
 	b.depth++
 	defer func() { b.depth-- }()
-	return walk(ctx, v, fi.Path, func(child string, e deviceapi.FileEntry) error {
+	return h.walk(ctx, fi.Path, func(child string, e deviceapi.FileEntry) error {
 		if p, err := deviceapi.JoinPath(fi.Path, child); err == nil {
-			return h.zipTree(ctx, zw, v, deviceapi.FileInfo{Path: p, Type: e.Type, Size: e.Size, Mtime: e.Mtime}, name+"/"+child, b)
+			return h.zipTree(ctx, zw, deviceapi.FileInfo{Path: p, Type: e.Type, Size: e.Size, Mtime: e.Mtime}, name+"/"+child, b)
 		}
 		return nil
 	})

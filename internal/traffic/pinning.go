@@ -13,7 +13,6 @@ const (
 )
 
 type Pin struct {
-	Device  string    `json:"device"`
 	Package string    `json:"package"`
 	Host    string    `json:"host"`
 	Since   time.Time `json:"since"`
@@ -26,7 +25,7 @@ type Pinning struct {
 	pinned  map[pinKey]time.Time
 }
 
-type pinKey struct{ device, pkg, host string }
+type pinKey struct{ pkg, host string }
 
 func NewPinning(now func() time.Time) *Pinning {
 	return &Pinning{now: now, strikes: map[pinKey][]time.Time{}, pinned: map[pinKey]time.Time{}}
@@ -34,18 +33,18 @@ func NewPinning(now func() time.Time) *Pinning {
 
 // Alert records a client-sent TLS alert after our leaf was offered. Resets and timeouts
 // during the handshake happen for many unrelated reasons and do not count.
-func (p *Pinning) Alert(device, pkg, host string, alert uint8) bool {
+func (p *Pinning) Alert(pkg, host string, alert uint8) bool {
 	if !pinAlert(alert) {
 		return false
 	}
-	return p.strike(pinKey{device, pkg, host})
+	return p.strike(pinKey{pkg, host})
 }
 
 // Closed records a client that completed the handshake with our leaf and closed the
 // connection at once without sending a byte, as certificate pinners checking the chain
 // after the handshake (OkHttp's CertificatePinner) do.
-func (p *Pinning) Closed(device, pkg, host string) bool {
-	return p.strike(pinKey{device, pkg, host})
+func (p *Pinning) Closed(pkg, host string) bool {
+	return p.strike(pinKey{pkg, host})
 }
 
 func (p *Pinning) strike(k pinKey) bool {
@@ -87,28 +86,26 @@ func pinAlert(a uint8) bool {
 	return false
 }
 
-func (p *Pinning) Pinned(device, pkg, host string) bool {
+func (p *Pinning) Pinned(pkg, host string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	_, ok := p.pinned[pinKey{device, pkg, host}]
+	_, ok := p.pinned[pinKey{pkg, host}]
 	return ok
 }
 
-func (p *Pinning) Forget(device, pkg, host string) {
+func (p *Pinning) Forget(pkg, host string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	delete(p.pinned, pinKey{device, pkg, host})
-	delete(p.strikes, pinKey{device, pkg, host})
+	delete(p.pinned, pinKey{pkg, host})
+	delete(p.strikes, pinKey{pkg, host})
 }
 
-func (p *Pinning) List(device string) []Pin {
+func (p *Pinning) List() []Pin {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var out []Pin
 	for k, t := range p.pinned {
-		if device == "" || k.device == device {
-			out = append(out, Pin{Device: k.device, Package: k.pkg, Host: k.host, Since: t})
-		}
+		out = append(out, Pin{Package: k.pkg, Host: k.host, Since: t})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Package != out[j].Package {

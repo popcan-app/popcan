@@ -45,7 +45,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
-import { SERVER, attemptsOf, kindOf, labelOf, restoringFor, rowsOf, type LabelText } from "./backups-model"
+import { PHONE, SERVER, attemptsOf, kindOf, labelOf, restoringFor, rowsOf, type LabelText } from "./backups-model"
 
 const KEEP = ["3", "7", "14", "30", "90"]
 
@@ -94,7 +94,7 @@ export default function Page() {
   const [reauth, setReauth] = useState<null | (() => void)>(null)
   const st = status.data
   const items = list.data?.items ?? []
-  const rows = rowsOf(items, t("backups.row.server"))
+  const rows = rowsOf(items, t("backups.row.server"), t("backups.devices.title"))
   const row = rows.find((r) => r.key === selected) ?? rows[0]
   const rowKey = row?.key ?? SERVER
   const shown = (row?.items ?? []).filter((b) => b.status !== "running")
@@ -123,10 +123,10 @@ export default function Page() {
     setBusy(false)
     reload()
   }
-  const restore = (b: BackupItem, device?: string, recoveryKey?: string) =>
+  const restore = (b: BackupItem, phoneOnly?: boolean, recoveryKey?: string) =>
     void guarded(async () => {
       const before = last?.finished ?? 0
-      await backupsRestore({ id: b.id }, { device, recoveryKey: recoveryKey || undefined })
+      await backupsRestore({ id: b.id }, { phoneOnly: phoneOnly || undefined, recoveryKey: recoveryKey || undefined })
       setWatch({ id: b.id, before })
     }).then(reload)
   const schedule = settings.get("backups.schedule")
@@ -134,7 +134,7 @@ export default function Page() {
   const keep = settings.get("backups.keep")
   const beforeUpdates = settings.get("backups.beforeUpdates") === "true"
   const zone = -new Date(now).getTimezoneOffset()
-  const deviceName = (key?: string) => rows.find((r) => r.key === key)?.name ?? key ?? ""
+  const phoneRowName = rows.find((r) => r.key === PHONE)?.name ?? t("backups.devices.title")
 
   const inspector = (
     <div className="min-w-0">
@@ -279,8 +279,8 @@ export default function Page() {
     last && last.finished && last.finished > seen && !st?.restoring
       ? last.error
         ? t(`backups.restore.error.${last.error}`)
-        : last.device
-          ? t("backups.restore.deviceDone", { device: deviceName(last.device) })
+        : last.phoneOnly
+          ? t("backups.restore.deviceDone", { device: phoneRowName })
           : last.devicesSkipped
             ? t("backups.restore.devicesSkipped")
             : null
@@ -398,7 +398,7 @@ export default function Page() {
                 if (rowKey === SERVER) {
                   setRecovery("")
                   setConfirm(b)
-                } else restore(b, rowKey)
+                } else restore(b, true)
               }}
               onDownload={
                 rowKey === SERVER

@@ -32,8 +32,6 @@ import {
   contactsAudit,
   contactsCreate,
   contactsDelete,
-  contactsDevices,
-  contactsDeviceSet,
   contactsDuplicates,
   contactsGet,
   contactsImport,
@@ -42,13 +40,15 @@ import {
   contactsMerge,
   contactsPush,
   contactsSync,
+  contactsSyncGet,
+  contactsSyncSet,
   contactsUpdate,
   contactsVisibilitySet,
+  type ContactApps,
   type ContactAuditEntry,
-  type ContactDeviceApps,
   type ContactInput,
   type ContactItem,
-  type ContactSyncDevice,
+  type ContactSyncStatus,
   type CallRecord,
   type ContactValue,
 } from "../api/api.gen"
@@ -83,7 +83,6 @@ import {
   conflictRule,
   conflictSetting,
   contactForPeer,
-  deviceName,
   duplicatesOf,
   joinLabels,
   labelsSetting,
@@ -92,10 +91,7 @@ import {
   phoneLabelKey,
   primaryPeer,
   readLevel,
-  splitRowId,
-  syncedDevices,
   updateApp,
-  visibilityDevices,
   visibilityInput,
   type AppMode,
   type AppRow,
@@ -111,8 +107,8 @@ function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue
   return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
 }
 
-function useDevices() {
-  return useQuery("contacts-devices", () => contactsDevices())
+function useSyncStatus() {
+  return useQuery("contacts-sync", () => contactsSyncGet())
 }
 
 function Editor({
@@ -215,7 +211,8 @@ interface CallLines {
   outgoing: string
 }
 
-function PeopleTab({ devices, focus, calls }: { devices: ContactSyncDevice[]; focus?: string; calls: CallLines }) {
+function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
+  const phoneLabel = t("shell.section.devices")
   const { dial } = usePhone()
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
@@ -268,13 +265,13 @@ function PeopleTab({ devices, focus, calls }: { devices: ContactSyncDevice[]; fo
         reload()
       })
       .catch(() => setNote(t("contacts.dup.failed")))
-  const addToDevice = (id: string, device: string) =>
-    void contactsPush({ id }, { device })
+  const addToDevice = (id: string) =>
+    void contactsPush({ id })
       .then(() => {
-        setNote(t("contacts.push.done", { device: deviceName(devices, device) }))
+        setNote(t("contacts.push.done", { device: phoneLabel }))
         detail.reload()
       })
-      .catch(() => setNote(t("contacts.push.failed", { device: deviceName(devices, device) })))
+      .catch(() => setNote(t("contacts.push.failed", { device: phoneLabel })))
   const phones = (person?.phones ?? []).map((p) => {
     const key = phoneLabelKey(p.label ?? "")
     return { label: key ? t(key) : (p.label ?? ""), value: p.value }
@@ -331,7 +328,7 @@ function PeopleTab({ devices, focus, calls }: { devices: ContactSyncDevice[]; fo
               organization={[person.title, person.org].filter(Boolean).join(" · ") || undefined}
               phones={phones}
               emails={person.emails.map((e) => ({ value: e.value }))}
-              devices={cardDevices(devices, person)}
+              devices={cardDevices(sync, person, phoneLabel)}
               note={person.note || undefined}
               notice={
                 other.data && other.data.id === otherId ? (
@@ -342,7 +339,7 @@ function PeopleTab({ devices, focus, calls }: { devices: ContactSyncDevice[]; fo
               onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
               onEdit={() => setEditing(person)}
               onCopyValue={(v) => void navigator.clipboard.writeText(v)}
-              onAddToDevice={(device) => addToDevice(person.id, device)}
+              onAddToDevice={() => addToDevice(person.id)}
             />
             {peer && !callLine ? (
               <p className="px-5.5 pt-2 text-center text-xs text-muted-foreground">{t("callsp.noVoice")}</p>
@@ -645,7 +642,7 @@ function Picker({
       <DialogContent
         {...kitProps.dialogContent}
         title={t("contacts.pick.title", { app: row.app.label })}
-        description={t("contacts.pick.description", { device: row.deviceName })}
+        description={t("contacts.pick.description", { device: t("shell.section.devices") })}
       >
         <div className="grid gap-3">
           <SettingsGroup title={t("contacts.pick.labels")}>
@@ -684,21 +681,19 @@ function Picker({
   )
 }
 
-function useApps(devices: ContactSyncDevice[]) {
-  const ids = devices.map((d) => d.id)
-  const q = useQuery(`contacts-apps:${ids.join(",")}`, () =>
-    Promise.all(
-      ids.map((device) =>
-        contactsApps({ device }).catch((): ContactDeviceApps => ({ device, supported: false, ready: false, apps: [] })),
-      ),
-    ),
+function useApps(enabled: boolean) {
+  const q = useQuery(`contacts-apps:${enabled ? "on" : "off"}`, () =>
+    enabled
+      ? contactsApps().catch((): ContactApps => ({ supported: false, ready: false, apps: [] }))
+      : Promise.resolve<ContactApps>({ supported: false, ready: false, apps: [] }),
   )
-  const [local, setLocal] = useState<{ key: unknown; apps: ContactDeviceApps[] }>({ key: undefined, apps: [] })
-  const apps = local.key === q.data ? local.apps : (q.data ?? [])
-  return { apps, set: (next: ContactDeviceApps[]) => setLocal({ key: q.data, apps: next }), reload: q.reload }
+  const [local, setLocal] = useState<{ key: unknown; apps?: ContactApps }>({ key: undefined })
+  const apps = local.key === q.data ? local.apps : q.data
+  return { apps, set: (next: ContactApps) => setLocal({ key: q.data, apps: next }), reload: q.reload }
 }
 
 function auditText(e: ContactAuditEntry): string {
+  const phoneLabel = t("shell.section.devices")
   const who =
     e.kind === "owner"
       ? t("contacts.audit.owner")
@@ -714,7 +709,7 @@ function auditText(e: ContactAuditEntry): string {
       : a.kind === "visibility"
         ? t("contacts.audit.visibility", {
             pkg: a.pkg,
-            device: a.device,
+            device: phoneLabel,
             mode:
               a.mode === "all"
                 ? t("contacts.access.level.allApp")
@@ -772,25 +767,17 @@ function AuditLog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boo
   )
 }
 
-function AccessTab({
-  devices,
-  available,
-  reload,
-}: {
-  devices: ContactSyncDevice[]
-  available: boolean
-  reload: () => void
-}) {
+function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload: () => void }) {
   const settings = useSettings()
-  const [device, setDevice] = useState("all")
   const [note, setNote] = useState<string>()
   const [picking, setPicking] = useState<AppRow>()
   const [audit, setAudit] = useState(false)
-  const visible = visibilityDevices(devices)
-  const { apps, set: setApps, reload: reloadApps } = useApps(visible)
+  const phoneLabel = t("shell.section.devices")
+  const canVisibility = Boolean(status?.visibility && status?.connected)
+  const available = Boolean(status?.available)
+  const { apps, set: setApps, reload: reloadApps } = useApps(canVisibility)
   const opts = levelOptions()
-  const filter = visible.some((d) => d.id === device) ? device : "all"
-  const rows = appRows(devices, apps, filter)
+  const rows = appRows(apps)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const clientRows: AccessRow<Level>[] = clientKinds.map((k) => ({
     id: k,
@@ -810,27 +797,27 @@ function AccessTab({
     description:
       r.app.mode === "some"
         ? t("contacts.access.apps.chosen", {
-            device: r.deviceName,
+            device: phoneLabel,
             labels: r.app.groups.length,
             contacts: r.app.contacts.length,
           })
         : r.app.visible !== undefined && r.app.mode !== "all"
-          ? t("contacts.access.apps.visible", { device: r.deviceName, count: r.app.visible })
-          : r.deviceName,
+          ? t("contacts.access.apps.visible", { device: phoneLabel, count: r.app.visible })
+          : phoneLabel,
     icon: <AppIcon name={r.app.label} />,
     levels: { contacts: r.app.mode, calls: "none", place: "none" },
   }))
   const setVisibility = (row: AppRow, mode: AppMode, groups: string[] = [], ids: string[] = []) =>
-    void contactsVisibilitySet({ device: row.device, package: row.app.package }, visibilityInput(mode, groups, ids))
+    void contactsVisibilitySet({ package: row.app.package }, visibilityInput(mode, groups, ids))
       .then((next) => {
-        setApps(updateApp(apps, row.device, next))
+        if (apps) setApps(updateApp(apps, next))
         setNote(undefined)
       })
       .catch(() => setNote(t("contacts.access.apps.failed")))
-  const sync = () =>
+  const runSync = () =>
     void contactsSync()
       .then((r) => {
-        setNote(t("contacts.sync.done", { devices: r.devices, added: r.added, updated: r.updated, pushed: r.pushed }))
+        setNote(t("contacts.sync.done", { devices: 1, added: r.added, updated: r.updated, pushed: r.pushed }))
         reload()
       })
       .catch((e: unknown) =>
@@ -880,20 +867,8 @@ function AccessTab({
           <h2 className="min-w-0 flex-1 truncate text-label font-semibold text-muted-foreground">
             {t("inbox.contacts.access.apps.title")}
           </h2>
-          <SegmentedControl
-            aria-label={t("inbox.contacts.access.device.label")}
-            value={filter}
-            onValueChange={setDevice}
-          >
-            <SegmentedControlItem value="all">{t("inbox.contacts.access.device.all")}</SegmentedControlItem>
-            {visible.map((d) => (
-              <SegmentedControlItem key={d.id} value={d.id}>
-                <bdi>{d.name || d.id}</bdi>
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
         </div>
-        {notReady(apps, filter) ? (
+        {notReady(apps) ? (
           <p role="status" className="px-1 text-xs text-warn">
             {t("contacts.access.apps.notReady")}
           </p>
@@ -903,41 +878,43 @@ function AccessTab({
           label={t("inbox.contacts.access.apps.title")}
           capabilities={capabilities(opts.app, opts.notYet)}
           rows={appMatrixRows}
-          empty={visible.length ? t("inbox.contacts.access.apps.empty") : t("contacts.access.apps.unsupported")}
+          empty={canVisibility ? t("inbox.contacts.access.apps.empty") : t("contacts.access.apps.unsupported")}
           onLevelChange={(rowId, capId, level) => {
             const row = byId.get(rowId)
-            if (capId !== "contacts" || !row || !splitRowId(rowId)) return
+            if (capId !== "contacts" || !row) return
             if (level === "some") setPicking(row)
             else setVisibility(row, level)
           }}
         />
       </section>
       <SettingsGroup title={t("inbox.contacts.sync.title")}>
-        {devices.length === 0 ? <SettingsRow label={t("contacts.sync.noDevices")} /> : null}
-        {devices.map((d) => {
-          const name = d.name || d.id
-          const status = !d.supported
-            ? t("contacts.sync.unsupported")
-            : d.error
-              ? t("contacts.sync.failed", { code: d.error })
-              : d.syncedAt
-                ? t("contacts.sync.lastAt", { count: d.count, at: dateTime(d.syncedAt) })
-                : d.connected
-                  ? d.enabled
-                    ? t("inbox.contacts.sync.shared")
-                    : t("inbox.contacts.sync.own")
-                  : t("contacts.sync.offline")
-          return (
-            <SettingsRow key={d.id} label={<bdi>{name}</bdi>} description={status}>
-              <Switch
-                aria-label={t("inbox.contacts.sync.toggle", { device: name })}
-                checked={d.supported && d.enabled}
-                disabled={!d.supported}
-                onCheckedChange={(on) => void contactsDeviceSet({ device: d.id }, { enabled: on }).then(reload)}
-              />
-            </SettingsRow>
-          )
-        })}
+        {!status ? (
+          <SettingsRow label={t("contacts.sync.noDevices")} />
+        ) : (
+          <SettingsRow
+            label={<bdi>{phoneLabel}</bdi>}
+            description={
+              !status.supported
+                ? t("contacts.sync.unsupported")
+                : status.error
+                  ? t("contacts.sync.failed", { code: status.error })
+                  : status.syncedAt
+                    ? t("contacts.sync.lastAt", { count: status.count, at: dateTime(status.syncedAt) })
+                    : status.connected
+                      ? status.enabled
+                        ? t("inbox.contacts.sync.shared")
+                        : t("inbox.contacts.sync.own")
+                      : t("contacts.sync.offline")
+            }
+          >
+            <Switch
+              aria-label={t("inbox.contacts.sync.toggle", { device: phoneLabel })}
+              checked={status.supported && status.enabled}
+              disabled={!status.supported}
+              onCheckedChange={(on) => void contactsSyncSet({ enabled: on }).then(reload)}
+            />
+          </SettingsRow>
+        )}
         <SettingsRow label={t("inbox.contacts.sync.conflict.label")}>
           <SettingsSelect
             label={t("inbox.contacts.sync.conflict.aria")}
@@ -955,7 +932,7 @@ function AccessTab({
           label={t("contacts.sync.now")}
           description={available ? t("contacts.sync.nowHint") : t("contacts.sync.unavailable")}
         >
-          <Button size="sm" disabled={!available} onClick={sync}>
+          <Button size="sm" disabled={!available} onClick={runSync}>
             <RefreshCw aria-hidden />
             {t("contacts.sync.button")}
           </Button>
@@ -1025,8 +1002,8 @@ export default function Page() {
     setTab("people")
   }
   const count = useQuery("contacts-count", () => contactsList({ limit: 1 }))
-  const devs = useDevices()
-  const devices = devs.data?.devices ?? []
+  const syncStatus = useSyncStatus()
+  const sync = syncStatus.data
   const tabs = useMemo(
     () => (
       <SegmentedControl aria-label={t("inbox.contacts.tabs.label")} value={tab} onValueChange={(v) => setTab(v as Tab)}>
@@ -1045,16 +1022,16 @@ export default function Page() {
       tabs={tabs}
       status={t("inbox.contacts.status", {
         contacts: count.data?.total ?? 0,
-        devices: syncedDevices(devices),
+        devices: sync?.supported && sync?.enabled ? 1 : 0,
         calls: 0,
       })}
     >
       {tab === "people" ? (
-        <PeopleTab key={focus ?? "people"} devices={devices} focus={focus} calls={calls} />
+        <PeopleTab key={focus ?? "people"} sync={sync} focus={focus} calls={calls} />
       ) : tab === "calls" ? (
         <CallsTab calls={calls} missed={callLines.missed} onOpenContact={openContact} />
       ) : (
-        <AccessTab devices={devices} available={devs.data?.available ?? false} reload={devs.reload} />
+        <AccessTab sync={sync} reload={syncStatus.reload} />
       )}
     </PageShell>
   )

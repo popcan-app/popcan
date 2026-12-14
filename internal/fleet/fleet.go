@@ -4,15 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
-	"maps"
 	"math"
 	"net"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,9 +28,9 @@ var (
 )
 
 const (
+	PhoneID        = "phone"
 	desiredRunning = "running"
 	desiredStopped = "stopped"
-	maxDevices     = 64
 )
 
 type Device struct {
@@ -49,13 +47,6 @@ type Device struct {
 	Connected bool              `json:"connected"`
 	Ready     bool              `json:"ready"`
 	Features  []string          `json:"features"`
-}
-
-type CreateInput struct {
-	Name      string
-	Kind      devices.Kind
-	Resources devices.Resources
-	Identity  map[string]string
 }
 
 type Options struct {
@@ -96,9 +87,7 @@ type Manager struct {
 	checked  map[string]revival
 	reviving sync.WaitGroup
 	wake     *wakeState
-
-	hookMu   sync.Mutex
-	onDelete []func(ctx context.Context, id string)
+	ensureMu sync.Mutex
 }
 
 func New(o Options) *Manager {
@@ -126,38 +115,75 @@ func New(o Options) *Manager {
 	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}, wake: newWakeState()}
 }
 
-var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
-
-func (m *Manager) newID() (string, error) {
-	b := make([]byte, 6)
-	if _, err := io.ReadFull(m.rnd, b); err != nil {
-		return "", err
-	}
-	return "d" + idEncoding.EncodeToString(b), nil
-}
-
 func (m *Manager) newToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := io.ReadFull(m.rnd, b); err != nil {
 		return "", err
 	}
-	return "pcs_" + strings.ToLower(idEncoding.EncodeToString(b)), nil
+	return "pcs_" + hex.EncodeToString(b), nil
 }
 
-func (m *Manager) row(ctx context.Context, id string) (db.Device, error) {
-	if !devices.ValidID(id) {
-		return db.Device{}, devices.ErrNotFound
+func (m *Manager) EnsurePhone(ctx context.Context) (db.Device, error) {
+	r, err := m.q.GetDevice(ctx, PhoneID)
+	if err == nil {
+		return r, nil
 	}
-	r, err := m.q.GetDevice(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return db.Device{}, devices.ErrNotFound
+	if !errors.Is(err, sql.ErrNoRows) {
+		return db.Device{}, err
 	}
-	return r, err
+	m.ensureMu.Lock()
+	defer m.ensureMu.Unlock()
+	r, err = m.q.GetDevice(ctx, PhoneID)
+	if err == nil {
+		return r, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return db.Device{}, err
+	}
+	tok, err := m.newToken()
+	if err != nil {
+		return db.Device{}, err
+	}
+	now := m.now().Unix()
+	if err := m.q.CreateDevice(ctx, db.CreateDeviceParams{
+		ID: PhoneID, Name: "Phone", Kind: string(devices.Phone), State: desiredStopped,
+		Identity: "{}", SidecarToken: tok, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		if r2, err2 := m.q.GetDevice(ctx, PhoneID); err2 == nil {
+			return r2, nil
+		}
+		return db.Device{}, err
+	}
+	return m.q.GetDevice(ctx, PhoneID)
+}
+
+func (m *Manager) row(ctx context.Context) (db.Device, error) {
+	return m.EnsurePhone(ctx)
+}
+
+func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
+	if _, err := m.p.Get(ctx, PhoneID); err == nil {
+		return nil
+	} else if !errors.Is(err, devices.ErrNotFound) {
+		return err
+	}
+	ident := map[string]string{}
+	_ = json.Unmarshal([]byte(r.Identity), &ident)
+	spec := devices.Spec{
+		ID:           PhoneID,
+		Name:         r.Name,
+		Kind:         devices.Phone,
+		Resources:    devices.Resources{CPUMillis: int(r.CpuMillis), MemoryMiB: int(r.MemoryMib)},
+		Identity:     ident,
+		SidecarToken: r.SidecarToken,
+	}
+	_, err := m.p.Create(ctx, spec)
+	return err
 }
 
 func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	out := Device{
-		ID: r.ID, Name: r.Name, Kind: devices.Kind(r.Kind), State: devices.Missing, Desired: r.State,
+		ID: r.ID, Name: r.Name, Kind: devices.Phone, State: devices.Missing, Desired: r.State,
 		Resources: devices.Resources{CPUMillis: int(r.CpuMillis), MemoryMiB: int(r.MemoryMib)},
 		Identity:  map[string]string{}, Created: time.Unix(r.CreatedAt, 0).UTC(), Features: []string{},
 	}
@@ -177,41 +203,12 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	return out
 }
 
-func (m *Manager) List(ctx context.Context) ([]Device, error) {
-	rows, err := m.q.ListDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	live := map[string]devices.Device{}
-	if list, err := m.p.List(ctx); err == nil {
-		for _, d := range list {
-			live[d.ID] = d
-		}
-		m.mu.Lock()
-		m.cache = maps.Clone(live)
-		m.mu.Unlock()
-	} else {
-		m.mu.Lock()
-		live = maps.Clone(m.cache)
-		m.mu.Unlock()
-	}
-	out := make([]Device, 0, len(rows))
-	for _, r := range rows {
-		var d *devices.Device
-		if x, ok := live[r.ID]; ok {
-			d = &x
-		}
-		out = append(out, m.view(r, d))
-	}
-	return out, nil
-}
-
-func (m *Manager) Get(ctx context.Context, id string) (Device, error) {
-	r, err := m.row(ctx, id)
+func (m *Manager) Get(ctx context.Context) (Device, error) {
+	r, err := m.row(ctx)
 	if err != nil {
 		return Device{}, err
 	}
-	d, err := m.p.Get(ctx, id)
+	d, err := m.p.Get(ctx, PhoneID)
 	switch {
 	case err == nil:
 		return m.view(r, &d), nil
@@ -221,58 +218,11 @@ func (m *Manager) Get(ctx context.Context, id string) (Device, error) {
 	return Device{}, err
 }
 
-func (m *Manager) Counts(ctx context.Context) (total, running int) {
-	n, err := m.q.CountDevices(ctx)
-	if err != nil {
-		return 0, 0
-	}
+func (m *Manager) Running() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, d := range m.cache {
-		if d.State == devices.Running {
-			running++
-		}
-	}
-	return int(n), min(running, int(n))
-}
-
-func (m *Manager) Create(ctx context.Context, in CreateInput) (Device, error) {
-	id, err := m.newID()
-	if err != nil {
-		return Device{}, err
-	}
-	tok, err := m.newToken()
-	if err != nil {
-		return Device{}, err
-	}
-	if in.Identity == nil {
-		in.Identity = map[string]string{}
-	}
-	spec := devices.Spec{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind, Resources: in.Resources, Identity: in.Identity, SidecarToken: tok}
-	if err := spec.Validate(); err != nil {
-		return Device{}, err
-	}
-	n, err := m.q.CountDevices(ctx)
-	if err != nil {
-		return Device{}, err
-	}
-	if n >= maxDevices {
-		return Device{}, devices.ErrLimit
-	}
-	ident, _ := json.Marshal(spec.Identity)
-	now := m.now().Unix()
-	if err := m.q.CreateDevice(ctx, db.CreateDeviceParams{
-		ID: id, Name: spec.Name, Kind: string(spec.Kind), State: desiredStopped, CpuMillis: int64(spec.Resources.CPUMillis), MemoryMib: int64(spec.Resources.MemoryMiB),
-		Identity: string(ident), SidecarToken: tok, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		return Device{}, err
-	}
-	if _, err := m.p.Create(ctx, spec); err != nil {
-		_ = m.q.DeleteDevice(context.WithoutCancel(ctx), id)
-		return Device{}, err
-	}
-	m.log.Info("device created", "device", id)
-	return m.Get(ctx, id)
+	d, ok := m.cache[PhoneID]
+	return ok && d.State == devices.Running
 }
 
 type UpdateInput struct {
@@ -280,8 +230,8 @@ type UpdateInput struct {
 	Resources *devices.Resources
 }
 
-func (m *Manager) Update(ctx context.Context, id string, in UpdateInput) (Device, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) Update(ctx context.Context, in UpdateInput) (Device, error) {
+	if _, err := m.row(ctx); err != nil {
 		return Device{}, err
 	}
 	if in.Name != nil {
@@ -289,7 +239,7 @@ func (m *Manager) Update(ctx context.Context, id string, in UpdateInput) (Device
 		if !devices.ValidName(name) {
 			return Device{}, devices.ErrInvalid
 		}
-		if err := m.q.RenameDevice(ctx, db.RenameDeviceParams{Name: name, UpdatedAt: m.now().Unix(), ID: id}); err != nil {
+		if err := m.q.RenameDevice(ctx, db.RenameDeviceParams{Name: name, UpdatedAt: m.now().Unix(), ID: PhoneID}); err != nil {
 			return Device{}, err
 		}
 	}
@@ -297,18 +247,18 @@ func (m *Manager) Update(ctx context.Context, id string, in UpdateInput) (Device
 		if !in.Resources.Valid() {
 			return Device{}, devices.ErrInvalid
 		}
-		if err := m.p.Update(ctx, id, *in.Resources); err != nil {
+		if err := m.p.Update(ctx, PhoneID, *in.Resources); err != nil && !errors.Is(err, devices.ErrNotFound) {
 			return Device{}, err
 		}
-		if err := m.q.SetDeviceResources(ctx, db.SetDeviceResourcesParams{CpuMillis: int64(in.Resources.CPUMillis), MemoryMib: int64(in.Resources.MemoryMiB), UpdatedAt: m.now().Unix(), ID: id}); err != nil {
+		if err := m.q.SetDeviceResources(ctx, db.SetDeviceResourcesParams{CpuMillis: int64(in.Resources.CPUMillis), MemoryMib: int64(in.Resources.MemoryMiB), UpdatedAt: m.now().Unix(), ID: PhoneID}); err != nil {
 			return Device{}, err
 		}
 	}
-	return m.Get(ctx, id)
+	return m.Get(ctx)
 }
 
-func (m *Manager) setDesired(ctx context.Context, id, state string) error {
-	return m.q.SetDeviceState(ctx, db.SetDeviceStateParams{State: state, UpdatedAt: m.now().Unix(), ID: id})
+func (m *Manager) setDesired(ctx context.Context, state string) error {
+	return m.q.SetDeviceState(ctx, db.SetDeviceStateParams{State: state, UpdatedAt: m.now().Unix(), ID: PhoneID})
 }
 
 func (m *Manager) op(id string) *sync.Mutex {
@@ -322,102 +272,78 @@ func (m *Manager) lock(id string) func() {
 	return mu.Unlock
 }
 
-func (m *Manager) Start(ctx context.Context, id string) error {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) Start(ctx context.Context) error {
+	r, err := m.row(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.lock(id)()
-	if err := m.p.Start(ctx, id); err != nil {
+	defer m.lock(PhoneID)()
+	if err := m.ensureContainer(ctx, r); err != nil {
 		return err
 	}
-	if err := m.setDesired(ctx, id, desiredRunning); err != nil {
+	if err := m.p.Start(ctx, PhoneID); err != nil {
 		return err
 	}
-	m.refresh(ctx, id)
+	if err := m.setDesired(ctx, desiredRunning); err != nil {
+		return err
+	}
+	m.refresh(ctx, PhoneID)
 	return nil
 }
 
-func (m *Manager) Stop(ctx context.Context, id string) error {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) Stop(ctx context.Context) error {
+	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	defer m.lock(id)()
-	m.drop(id)
-	if err := m.p.Stop(ctx, id); err != nil {
+	defer m.lock(PhoneID)()
+	m.drop(PhoneID)
+	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return err
 	}
-	if err := m.setDesired(ctx, id, desiredStopped); err != nil {
+	if err := m.setDesired(ctx, desiredStopped); err != nil {
 		return err
 	}
-	m.refresh(ctx, id)
+	m.refresh(ctx, PhoneID)
 	return nil
 }
 
-func (m *Manager) Restart(ctx context.Context, id string) error {
-	if err := m.Stop(ctx, id); err != nil {
+func (m *Manager) Restart(ctx context.Context) error {
+	if err := m.Stop(ctx); err != nil {
 		return err
 	}
-	return m.Start(ctx, id)
+	return m.Start(ctx)
 }
 
-func (m *Manager) Delete(ctx context.Context, id string) error {
-	if _, err := m.row(ctx, id); err != nil {
-		return err
-	}
-	defer m.lock(id)()
-	m.drop(id)
-	if err := m.p.Delete(ctx, id); err != nil && !errors.Is(err, devices.ErrNotFound) {
-		return err
-	}
-	m.mu.Lock()
-	delete(m.cache, id)
-	delete(m.revived, id)
-	delete(m.checked, id)
-	m.mu.Unlock()
-	if err := m.q.DeleteDevice(ctx, id); err != nil {
-		return err
-	}
-	m.hookMu.Lock()
-	hooks := slices.Clone(m.onDelete)
-	m.hookMu.Unlock()
-	for _, f := range hooks {
-		f(context.WithoutCancel(ctx), id)
-	}
-	return nil
-}
-
-func (m *Manager) OnDelete(f func(ctx context.Context, id string)) {
-	m.hookMu.Lock()
-	m.onDelete = append(m.onDelete, f)
-	m.hookMu.Unlock()
-}
-
-func (m *Manager) Snapshots(ctx context.Context, id string) ([]devices.Snapshot, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
+	if _, err := m.row(ctx); err != nil {
 		return nil, err
 	}
-	return m.p.ListSnapshots(ctx, id)
+	return m.p.ListSnapshots(ctx, PhoneID)
 }
 
-func (m *Manager) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error) {
+	r, err := m.row(ctx)
+	if err != nil {
 		return devices.Snapshot{}, err
 	}
-	return m.p.CreateSnapshot(ctx, id, strings.TrimSpace(name))
+	if err := m.ensureContainer(ctx, r); err != nil {
+		return devices.Snapshot{}, err
+	}
+	return m.p.CreateSnapshot(ctx, PhoneID, strings.TrimSpace(name))
 }
 
-func (m *Manager) RestoreSnapshot(ctx context.Context, id, snap string) error {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
+	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	return m.p.RestoreSnapshot(ctx, id, snap)
+	return m.p.RestoreSnapshot(ctx, PhoneID, snap)
 }
 
-func (m *Manager) DeleteSnapshot(ctx context.Context, id, snap string) error {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) DeleteSnapshot(ctx context.Context, snap string) error {
+	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	return m.p.DeleteSnapshot(ctx, id, snap)
+	return m.p.DeleteSnapshot(ctx, PhoneID, snap)
 }
 
 func (m *Manager) refresh(ctx context.Context, id string) {
@@ -449,7 +375,7 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 	if ok {
 		m.drop(id)
 	}
-	r, err := m.row(ctx, id)
+	r, err := m.row(ctx)
 	if err != nil {
 		return
 	}
@@ -488,19 +414,19 @@ func (m *Manager) drop(id string) {
 	}
 }
 
-func (m *Manager) conn(ctx context.Context, id string) (*conn, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) conn(ctx context.Context) (*conn, error) {
+	if _, err := m.row(ctx); err != nil {
 		return nil, err
 	}
 	m.mu.Lock()
-	c, ok := m.conns[id]
+	c, ok := m.conns[PhoneID]
 	m.mu.Unlock()
 	if ok {
 		return c, nil
 	}
-	m.refresh(ctx, id)
+	m.refresh(ctx, PhoneID)
 	m.mu.Lock()
-	c, ok = m.conns[id]
+	c, ok = m.conns[PhoneID]
 	m.mu.Unlock()
 	if !ok {
 		return nil, ErrNotRunning
@@ -508,16 +434,16 @@ func (m *Manager) conn(ctx context.Context, id string) (*conn, error) {
 	return c, nil
 }
 
-func (m *Manager) Acquire(ctx context.Context, id string) (*deviceapi.Client, func(), error) {
-	c, err := m.conn(ctx, id)
+func (m *Manager) Acquire(ctx context.Context) (*deviceapi.Client, func(), error) {
+	c, err := m.conn(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	return c.acquire(ctx)
 }
 
-func (m *Manager) Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error {
-	c, release, err := m.Acquire(ctx, id)
+func (m *Manager) Do(ctx context.Context, f func(*deviceapi.Client) error) error {
+	c, release, err := m.Acquire(ctx)
 	if err != nil {
 		return err
 	}
@@ -525,24 +451,24 @@ func (m *Manager) Do(ctx context.Context, id string, f func(*deviceapi.Client) e
 	return f(c)
 }
 
-func (m *Manager) Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
-	c, err := m.conn(ctx, id)
+func (m *Manager) Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
+	c, err := m.conn(ctx)
 	if err != nil {
 		return deviceapi.UploadResult{}, err
 	}
 	return c.sidecar().Upload(ctx, h, body)
 }
 
-func (m *Manager) NetClient(ctx context.Context, id string) (netplan.Client, error) {
-	c, err := m.conn(ctx, id)
+func (m *Manager) NetClient(ctx context.Context) (netplan.Client, error) {
+	c, err := m.conn(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return c.sidecar(), nil
 }
 
-func (m *Manager) Socket(ctx context.Context, id, name string) (net.Conn, error) {
-	c, err := m.conn(ctx, id)
+func (m *Manager) Socket(ctx context.Context, name string) (net.Conn, error) {
+	c, err := m.conn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -571,8 +497,8 @@ func (s *sideConn) Close() error {
 	return err
 }
 
-func (m *Manager) Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error) {
-	c, err := m.conn(ctx, id)
+func (m *Manager) Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error) {
+	c, err := m.conn(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -604,7 +530,9 @@ func (m *Manager) Run(ctx context.Context) {
 				events = nil
 				continue
 			}
-			m.refresh(ctx, ev.DeviceID)
+			if ev.DeviceID == PhoneID {
+				m.refresh(ctx, PhoneID)
+			}
 		case <-t.C:
 			m.reconcile(ctx)
 		}
@@ -612,48 +540,43 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 func (m *Manager) resume(ctx context.Context) {
-	rows, err := m.q.ListDevices(ctx)
-	if err != nil {
+	r, err := m.EnsurePhone(ctx)
+	if err != nil || r.State != desiredRunning {
 		return
 	}
-	for _, r := range rows {
-		if r.State != desiredRunning {
-			continue
+	d, err := m.p.Get(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		if err := m.ensureContainer(ctx, r); err != nil {
+			m.log.Warn("device container not created", "device", PhoneID)
+			return
 		}
-		if d, err := m.p.Get(ctx, r.ID); err == nil && d.State == devices.Stopped {
-			if err := m.p.Start(ctx, r.ID); err != nil {
-				m.log.Warn("device did not resume", "device", r.ID)
-			}
+		d, err = m.p.Get(ctx, PhoneID)
+	}
+	if err == nil && d.State == devices.Stopped {
+		if err := m.p.Start(ctx, PhoneID); err != nil {
+			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}
 }
 
 func (m *Manager) reconcile(ctx context.Context) {
-	list, err := m.p.List(ctx)
+	d, err := m.p.Get(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		m.mu.Lock()
+		delete(m.cache, PhoneID)
+		m.mu.Unlock()
+		m.drop(PhoneID)
+		return
+	}
 	if err != nil {
 		return
 	}
-	live := map[string]devices.Device{}
-	for _, d := range list {
-		live[d.ID] = d
-	}
 	m.mu.Lock()
-	m.cache = maps.Clone(live)
-	ids := make([]string, 0, len(m.conns))
-	for id := range m.conns {
-		ids = append(ids, id)
-	}
+	m.cache = map[string]devices.Device{PhoneID: d}
 	m.mu.Unlock()
-	for _, id := range ids {
-		if _, ok := live[id]; !ok {
-			m.drop(id)
-		}
-	}
-	for id, d := range live {
-		m.ensure(ctx, id, d)
-		m.revive(ctx, id, d)
-		m.updateSidecar(ctx, id, d)
-	}
+	m.ensure(ctx, PhoneID, d)
+	m.revive(ctx, PhoneID, d)
+	m.updateSidecar(ctx, PhoneID, d)
 }
 
 func (m *Manager) closeAll() {

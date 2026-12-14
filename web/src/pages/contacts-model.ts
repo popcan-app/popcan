@@ -1,9 +1,9 @@
 import type {
   ContactAppAccess,
-  ContactDeviceApps,
+  ContactApps,
   ContactDuplicate,
   ContactItem,
-  ContactSyncDevice,
+  ContactSyncStatus,
   ContactVisibilityInput,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
@@ -105,63 +105,25 @@ export interface CardDevice {
 }
 
 export function cardDevices(
-  devices: readonly ContactSyncDevice[],
-  contact: Pick<ContactItem, "devices">,
+  sync: ContactSyncStatus | undefined,
+  contact: Pick<ContactItem, "source">,
+  name: string,
 ): CardDevice[] {
-  return devices
-    .filter((d) => d.supported)
-    .map((d) => ({
-      id: d.id,
-      name: d.name || d.id,
-      kind: d.kind === "tablet" ? "tablet" : "phone",
-      synced: contact.devices.includes(d.id),
-    }))
-}
-
-export function deviceName(devices: readonly ContactSyncDevice[], id: string): string {
-  return devices.find((d) => d.id === id)?.name || id
-}
-
-export function visibilityDevices(devices: readonly ContactSyncDevice[]): ContactSyncDevice[] {
-  return devices.filter((d) => d.visibility && d.connected)
-}
-
-export const rowSep = "\u0000"
-
-export function rowId(device: string, pkg: string): string {
-  return `${device}${rowSep}${pkg}`
-}
-
-export function splitRowId(id: string): { device: string; pkg: string } | undefined {
-  const i = id.indexOf(rowSep)
-  if (i <= 0 || i === id.length - 1) return undefined
-  return { device: id.slice(0, i), pkg: id.slice(i + 1) }
+  if (!sync?.supported) return []
+  return [{ id: "phone", name, kind: "phone", synced: contact.source === "device" }]
 }
 
 export interface AppRow {
   id: string
-  device: string
-  deviceName: string
   app: ContactAppAccess
 }
 
-export function appRows(
-  devices: readonly ContactSyncDevice[],
-  apps: readonly ContactDeviceApps[],
-  filter: string,
-): AppRow[] {
-  const out: AppRow[] = []
-  for (const d of apps) {
-    if (filter !== "all" && d.device !== filter) continue
-    for (const a of d.apps) {
-      out.push({ id: rowId(d.device, a.package), device: d.device, deviceName: deviceName(devices, d.device), app: a })
-    }
-  }
-  return out
+export function appRows(apps: ContactApps | undefined): AppRow[] {
+  return (apps?.apps ?? []).map((app) => ({ id: app.package, app }))
 }
 
-export function notReady(apps: readonly ContactDeviceApps[], filter: string): boolean {
-  return apps.some((d) => d.supported && !d.ready && (filter === "all" || d.device === filter))
+export function notReady(apps: ContactApps | undefined): boolean {
+  return Boolean(apps?.supported && !apps.ready)
 }
 
 export function visibilityInput(
@@ -173,21 +135,16 @@ export function visibilityInput(
   return { mode, groups: [...new Set(groups)].slice(0, 500), contacts: [...new Set(contacts)].slice(0, 10000) }
 }
 
-export function updateApp(
-  apps: readonly ContactDeviceApps[],
-  device: string,
-  next: ContactAppAccess,
-): ContactDeviceApps[] {
-  return apps.map((d) =>
-    d.device !== device
-      ? d
-      : { ...d, apps: d.apps.map((a) => (a.package === next.package ? { ...a, ...next, label: a.label } : a)) },
-  )
+export function updateApp(apps: ContactApps, next: ContactAppAccess): ContactApps {
+  return {
+    ...apps,
+    apps: apps.apps.map((a) => (a.package === next.package ? { ...a, ...next, label: a.label } : a)),
+  }
 }
 
 export type AuditAction =
   | { kind: "read"; what: "list" | "get" | "export" | "duplicates" }
-  | { kind: "visibility"; mode: AppMode; device: string; pkg: string }
+  | { kind: "visibility"; mode: AppMode; pkg: string }
   | { kind: "merge"; keep: string; drop: string }
   | { kind: "other" }
 
@@ -197,16 +154,11 @@ export function auditAction(e: { action: string; target: string }): AuditAction 
     return { kind: "read", what: tail }
   }
   if (head === "visibility" && (appModes as readonly string[]).includes(tail ?? "")) {
-    const [device = "", pkg = ""] = e.target.split(" ", 2)
-    return { kind: "visibility", mode: tail as AppMode, device, pkg }
+    return { kind: "visibility", mode: tail as AppMode, pkg: e.target.trim() }
   }
   if (head === "merge") {
     const [keep = "", drop = ""] = e.target.split(" ", 2)
     return { kind: "merge", keep, drop }
   }
   return { kind: "other" }
-}
-
-export function syncedDevices(devices: readonly ContactSyncDevice[]): number {
-  return devices.filter((d) => d.supported && d.enabled).length
 }

@@ -28,10 +28,10 @@ func TestIsolationOnConnectKeepsTheLANSubnets(t *testing.T) {
 			})
 			ctx := context.Background()
 			d := e.create(t)
-			if err := e.m.Start(ctx, d.ID); err != nil {
+			if err := e.m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); err != nil {
+			if err := e.m.Do(ctx, func(*deviceapi.Client) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
 			dev := e.p.Device(d.ID)

@@ -29,7 +29,7 @@ import (
 const promo = `import { fn, devices } from "popcan"
 export const meta = { name: "Promo", needs: ["devices", "devices.control"]REPAIR }
 export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], mutates: true }, () => {
-  const opened = step("open", () => { devices.tap("pixel-1", 0, 1, 1); return "opened" })
+  const opened = step("open", () => { devices.tap(0, 1, 1); return "opened" })
   const seen = step("find", () => checkpoint("promos", { ui: { text: "Promoz" }, timeoutMs: 50 }).node.text)
   return opened + ":" + seen
 })
@@ -94,7 +94,7 @@ func (l leases) Hold(ctx context.Context, req runs.Request, label string) (conte
 		}
 		release = func() { l.w.End(w) }
 	}
-	if err := l.w.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display}}}, time.Second); err != nil {
+	if err := l.w.Acquire(ctx, w, work.Need{Display: req.Display, DisplaySet: true}, time.Second); err != nil {
 		release()
 		return nil, "", nil, err
 	}
@@ -139,10 +139,10 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	t.Cleanup(func() { _ = st.Close() })
 	now := time.Now
 	m := slots.NewManager(nil, now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	works := work.New(work.Options{Slots: m})
 	dev := fake.New()
-	dev.SetTree("pixel-1", agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Promos", Package: "com.greenleaf.example"}}})
+	dev.SetTree(agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Promos", Package: "com.greenleaf.example"}}})
 	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: dev, Traces: trace.New(st.Q, t.TempDir(), now)}, now)
 	meta := ""
 	if policy != "" {
@@ -201,7 +201,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 
 func (b *bench) claim() runs.SkillRun {
 	b.t.Helper()
-	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget", Device: "pixel-1"})
+	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget"})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		if rep := b.repaired(); rep.Status != repair.StatusFixed {
 			t.Fatalf("%+v", rep)
 		}
-		b.dev.SetTree("pixel-1", agenttools.UINode{Children: []agenttools.UINode{{Text: "Offers"}}})
+		b.dev.SetTree(agenttools.UINode{Children: []agenttools.UINode{{Text: "Offers"}}})
 		again := b.claim()
 		if again.Failure == nil {
 			t.Fatalf("%+v", again)

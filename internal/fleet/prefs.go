@@ -103,11 +103,11 @@ func prefsOf(r db.DevicePref) Prefs {
 	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode, WakeForPush: Wake(r.WakeForPush), WakeMinutes: int(r.WakeMinutes), Grants: r.GrantPermissions}
 }
 
-func (m *Manager) Prefs(ctx context.Context, id string) (Prefs, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) Prefs(ctx context.Context) (Prefs, error) {
+	if _, err := m.row(ctx); err != nil {
 		return Prefs{}, err
 	}
-	r, err := m.q.GetDevicePrefs(ctx, id)
+	r, err := m.q.GetDevicePrefs(ctx, PhoneID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultPrefs(), nil
 	}
@@ -117,8 +117,8 @@ func (m *Manager) Prefs(ctx context.Context, id string) (Prefs, error) {
 	return prefsOf(r), nil
 }
 
-func (m *Manager) SetPrefs(ctx context.Context, id string, x PrefsPatch) (Prefs, error) {
-	p, err := m.Prefs(ctx, id)
+func (m *Manager) SetPrefs(ctx context.Context, x PrefsPatch) (Prefs, error) {
+	p, err := m.Prefs(ctx)
 	if err != nil {
 		return Prefs{}, err
 	}
@@ -127,13 +127,13 @@ func (m *Manager) SetPrefs(ctx context.Context, id string, x PrefsPatch) (Prefs,
 		return Prefs{}, devices.ErrInvalid
 	}
 	err = m.q.UpsertDevicePrefs(ctx, db.UpsertDevicePrefsParams{
-		DeviceID: id, Mode: string(p.Mode), IdleMinutes: int64(p.IdleMinutes), KeyboardMode: p.KeyboardMode,
+		DeviceID: PhoneID, Mode: string(p.Mode), IdleMinutes: int64(p.IdleMinutes), KeyboardMode: p.KeyboardMode,
 		Camera: p.Camera, CameraMode: p.CameraMode, WakeForPush: string(p.WakeForPush), WakeMinutes: int64(p.WakeMinutes), GrantPermissions: p.Grants, UpdatedAt: m.now().Unix(),
 	})
 	if err != nil {
 		return Prefs{}, err
 	}
-	m.Touch(id)
+	m.Touch()
 	return p, nil
 }
 
@@ -142,20 +142,20 @@ type activity struct {
 	viewers int
 }
 
-func (m *Manager) Touch(id string) {
+func (m *Manager) Touch() {
 	m.act.Lock()
 	defer m.act.Unlock()
-	a := m.activity[id]
+	a := m.activity[PhoneID]
 	a.last = m.now()
-	m.activity[id] = a
+	m.activity[PhoneID] = a
 }
 
-func (m *Manager) Watch(id string) func() {
+func (m *Manager) Watch() func() {
 	m.act.Lock()
-	a := m.activity[id]
+	a := m.activity[PhoneID]
 	a.viewers++
 	a.last = m.now()
-	m.activity[id] = a
+	m.activity[PhoneID] = a
 	m.act.Unlock()
 	var done bool
 	return func() {
@@ -165,10 +165,10 @@ func (m *Manager) Watch(id string) func() {
 			return
 		}
 		done = true
-		a := m.activity[id]
+		a := m.activity[PhoneID]
 		a.viewers--
 		a.last = m.now()
-		m.activity[id] = a
+		m.activity[PhoneID] = a
 	}
 }
 
@@ -179,47 +179,39 @@ func IdleExpired(p Prefs, last time.Time, viewers, leases int, now time.Time) bo
 	return !last.IsZero() && now.Sub(last) >= time.Duration(p.IdleMinutes)*time.Minute
 }
 
-func (m *Manager) SleepIdle(ctx context.Context, leases func(id string) int) []string {
-	rows, err := m.q.ListDevicePrefs(ctx)
-	if err != nil {
-		return nil
+func (m *Manager) SleepIdle(ctx context.Context, leases func() int) bool {
+	p, err := m.Prefs(ctx)
+	if err != nil || p.Mode == ModeAlwaysOn {
+		return false
 	}
 	now := m.now()
-	var stopped []string
-	for _, r := range rows {
-		p := prefsOf(r)
-		if p.Mode == ModeAlwaysOn {
-			continue
-		}
-		m.mu.Lock()
-		d, ok := m.cache[r.DeviceID]
-		m.mu.Unlock()
-		if !ok || d.State != devices.Running || m.inWindow(r.DeviceID) {
-			continue
-		}
-		m.act.Lock()
-		a, seen := m.activity[r.DeviceID]
-		if !seen {
-			a.last = now
-			m.activity[r.DeviceID] = a
-		}
-		m.act.Unlock()
-		n := 0
-		if leases != nil {
-			n = leases(r.DeviceID)
-		}
-		if !IdleExpired(p, a.last, a.viewers, n, now) {
-			continue
-		}
-		if err := m.Stop(ctx, r.DeviceID); err != nil {
-			m.log.Warn("idle device did not stop", "device", r.DeviceID)
-			continue
-		}
-		m.act.Lock()
-		delete(m.activity, r.DeviceID)
-		m.act.Unlock()
-		m.log.Info("idle device stopped", "device", r.DeviceID)
-		stopped = append(stopped, r.DeviceID)
+	m.mu.Lock()
+	d, ok := m.cache[PhoneID]
+	m.mu.Unlock()
+	if !ok || d.State != devices.Running || m.inWindow(PhoneID) {
+		return false
 	}
-	return stopped
+	m.act.Lock()
+	a, seen := m.activity[PhoneID]
+	if !seen {
+		a.last = now
+		m.activity[PhoneID] = a
+	}
+	m.act.Unlock()
+	n := 0
+	if leases != nil {
+		n = leases()
+	}
+	if !IdleExpired(p, a.last, a.viewers, n, now) {
+		return false
+	}
+	if err := m.Stop(ctx); err != nil {
+		m.log.Warn("idle device did not stop", "device", PhoneID)
+		return false
+	}
+	m.act.Lock()
+	delete(m.activity, PhoneID)
+	m.act.Unlock()
+	m.log.Info("idle device stopped", "device", PhoneID)
+	return true
 }

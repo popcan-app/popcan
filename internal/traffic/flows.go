@@ -14,7 +14,6 @@ const (
 
 type Flow struct {
 	ID        uint64            `json:"id"`
-	Device    string            `json:"device"`
 	Package   string            `json:"package"`
 	Work      string            `json:"work,omitempty" doc:"The work that held the app when the flow ended"`
 	UID       int               `json:"uid"`
@@ -41,7 +40,6 @@ type Flow struct {
 }
 
 type FlowFilter struct {
-	Device  string
 	Package string
 	Work    string
 	Host    string
@@ -134,7 +132,7 @@ func (r *Ring) List(f FlowFilter) []Flow {
 	out := []Flow{}
 	for i := len(src) - 1; i >= 0 && len(out) < f.Limit; i-- {
 		x := src[i]
-		if x.ID <= f.After || (f.Device != "" && x.Device != f.Device) || (f.Package != "" && x.Package != f.Package) || (f.Work != "" && x.Work != f.Work) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) || !f.exitMatches(x) || (f.Rule != "" && x.Rule != f.Rule) {
+		if x.ID <= f.After || (f.Package != "" && x.Package != f.Package) || (f.Work != "" && x.Work != f.Work) || (f.Host != "" && !strings.Contains(x.Host, f.Host)) || !f.exitMatches(x) || (f.Rule != "" && x.Rule != f.Rule) {
 			continue
 		}
 		x.ReqBody, x.RespBody = nil, nil
@@ -192,28 +190,18 @@ func (r *Ring) Get(id uint64) (Flow, bool) {
 	return Flow{}, false
 }
 
-func (r *Ring) Clear(device string) {
+func (r *Ring) Clear() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range r.buf {
-		if device == "" || r.buf[i].Device == device {
-			r.buf[i].ReqBody, r.buf[i].RespBody = nil, nil
-			r.buf[i].ReqHead, r.buf[i].RespHead = nil, nil
-			r.buf[i].URL = ""
-			r.buf[i].ID = 0
-		}
-	}
-	src := r.all()
-	keep := make([]Flow, 0, len(src))
-	for _, x := range src {
-		if x.ID != 0 {
-			keep = append(keep, x)
-		}
+		r.buf[i].ReqBody, r.buf[i].RespBody = nil, nil
+		r.buf[i].ReqHead, r.buf[i].RespHead = nil, nil
+		r.buf[i].URL = ""
+		r.buf[i].ID = 0
 	}
 	r.buf = make([]Flow, len(r.buf))
-	copy(r.buf, keep)
-	r.next = len(keep) % len(r.buf)
-	r.full = len(keep) == len(r.buf)
+	r.next = 0
+	r.full = false
 }
 
 func (r *Ring) Subscribe() (<-chan Flow, func()) {

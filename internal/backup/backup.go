@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/cron"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -40,7 +41,7 @@ type BackupDeviceSnapshot struct {
 
 type Devices interface {
 	Snapshot(ctx context.Context, backupID string) ([]BackupDeviceSnapshot, error)
-	SnapshotDevice(ctx context.Context, device, backupID string) (BackupDeviceSnapshot, error)
+	SnapshotPhone(ctx context.Context, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
 }
@@ -55,7 +56,7 @@ type BackupItem struct {
 	Parts     []string               `json:"parts"`
 	Devices   []BackupDeviceSnapshot `json:"devices"`
 	Error     string                 `json:"error,omitempty"`
-	Device    string                 `json:"device,omitempty" doc:"Set for a backup of one device; its snapshot is the only part"`
+	PhoneOnly bool                   `json:"phoneOnly,omitempty" doc:"Set for a backup of the phone only; its snapshot is the only part"`
 	Label     string                 `json:"label,omitempty" doc:"What the backup was taken for: image, or app:<package>"`
 	Pinned    bool                   `json:"pinned"`
 	Encrypted bool                   `json:"encrypted"`
@@ -84,14 +85,14 @@ type BackupStatus struct {
 }
 
 type BackupRestoreState struct {
-	ID       string `json:"id"`
-	Device   string `json:"device,omitempty"`
-	Progress *int   `json:"progress,omitempty" doc:"Percent of the archive read; absent while a device copy runs"`
+	ID        string `json:"id"`
+	PhoneOnly bool   `json:"phoneOnly,omitempty"`
+	Progress  *int   `json:"progress,omitempty" doc:"Percent of the archive read; absent while a phone copy runs"`
 }
 
 type BackupRestore struct {
 	ID             string `json:"id"`
-	Device         string `json:"device,omitempty"`
+	PhoneOnly      bool   `json:"phoneOnly,omitempty"`
 	NeedsRestart   bool   `json:"needsRestart"`
 	DevicesSkipped bool   `json:"devicesSkipped"`
 	Error          string `json:"error,omitempty" enum:"failed,damaged,key"`
@@ -230,8 +231,8 @@ func ValidLabel(label string) bool {
 	return true
 }
 
-func (s *Service) CreateDevice(ctx context.Context, device, label string) (BackupItem, error) {
-	if device == "" || len(device) > 64 || !ValidLabel(label) {
+func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, error) {
+	if !ValidLabel(label) {
 		return BackupItem{}, ErrInvalid
 	}
 	devs, err := s.begin()
@@ -243,17 +244,19 @@ func (s *Service) CreateDevice(ctx context.Context, device, label string) (Backu
 		return BackupItem{}, ErrInvalid
 	}
 	id := ids.New(idPrefix)
-	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: "before-update", CreatedAt: s.now().UnixMilli(), Device: device, Label: label}); err != nil {
+	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: "before-update", CreatedAt: s.now().UnixMilli(), Device: fleet.PhoneID, Label: label}); err != nil {
 		return BackupItem{}, err
 	}
-	snap, err := devs.SnapshotDevice(ctx, device, id)
+	snap, err := devs.SnapshotPhone(ctx, id)
 	if err != nil {
 		if _, ferr := s.fail(ctx, id, "failed"); ferr != nil {
 			return BackupItem{}, ferr
 		}
 		return BackupItem{}, err
 	}
-	snap.Device = device
+	if snap.Device == "" {
+		snap.Device = fleet.PhoneID
+	}
 	parts, _ := json.Marshal([]string{"devices"})
 	devJSON, _ := json.Marshal([]BackupDeviceSnapshot{snap})
 	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: max(snap.Size, 0), Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
@@ -361,7 +364,7 @@ func compare(a, b string) int {
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, Device: r.Device, Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	if it.Parts == nil {
@@ -464,7 +467,7 @@ func (s *Service) Open(ctx context.Context, id string) (io.ReadCloser, int64, er
 	if it.Status != "done" {
 		return nil, 0, ErrNotDone
 	}
-	if it.Device != "" {
+	if it.PhoneOnly {
 		return nil, 0, ErrNoArchive
 	}
 	f, err := os.Open(s.file(id))

@@ -125,7 +125,7 @@ export function runSummary(r: SkillRun, started: (at: number) => string): RunSum
   return {
     id: r.id,
     label: r.function,
-    device: r.device ?? "—",
+    device: r.profile > 0 ? t("tasks.profile.item", { id: r.profile }) : "—",
     startedText: started(begun),
     durationMs: r.finishedAt !== undefined && r.finishedAt >= begun ? (r.finishedAt - begun) * 1000 : null,
     result: results[r.status],

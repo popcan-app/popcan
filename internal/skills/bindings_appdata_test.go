@@ -9,20 +9,27 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
-type liveRows struct{ args []any }
+type liveRows struct {
+	args    []any
+	profile int
+}
 
-func (l *liveRows) Query(_ context.Context, _, _, _, _ string, args []any, _ int) (agenttools.AppRows, error) {
+func (l *liveRows) Query(_ context.Context, _ string, profile int, _, _ string, args []any, _ int) (agenttools.AppRows, error) {
 	l.args = args
+	l.profile = profile
 	return agenttools.AppRows{Columns: []string{"token"}, Rows: [][]any{{"tok"}}, PossiblyIncomplete: true}, nil
 }
 
-func (l *liveRows) Summary(context.Context, string, string) (string, error) { return "summary", nil }
+func (l *liveRows) Summary(_ context.Context, _ string, profile int) (string, error) {
+	l.profile = profile
+	return "summary", nil
+}
 
-func (l *liveRows) Grep(context.Context, string, string, string, string) ([]agenttools.AppHit, error) {
+func (l *liveRows) Grep(context.Context, string, int, string, string) ([]agenttools.AppHit, error) {
 	return nil, nil
 }
 
-func (l *liveRows) Diff(context.Context, string, string, string) (agenttools.AppDiff, error) {
+func (l *liveRows) Diff(context.Context, string, int, string) (agenttools.AppDiff, error) {
 	return agenttools.AppDiff{}, nil
 }
 
@@ -38,7 +45,7 @@ func TestAppDataNeedsAndModule(t *testing.T) {
 	ctx := t.Context()
 	l := &liveRows{}
 	query := func(granted []string, pkg string) (any, error) {
-		return appDataModule(l, granted)["query"].Call(ctx, []any{"pixel-1", pkg, "notes.db", "select token from s where id = ?", []any{float64(1)}})
+		return appDataModule(l, granted, 0)["query"].Call(ctx, []any{pkg, "notes.db", "select token from s where id = ?", []any{float64(1)}, map[string]any{"profile": 10}})
 	}
 	for _, tc := range []struct {
 		name    string
@@ -58,13 +65,13 @@ func TestAppDataNeedsAndModule(t *testing.T) {
 			}
 			if err == nil {
 				m := out.(map[string]any)
-				if m["possiblyIncomplete"] != true || len(l.args) != 1 {
-					t.Fatalf("%v %v", m, l.args)
+				if m["possiblyIncomplete"] != true || len(l.args) != 1 || l.profile != 10 {
+					t.Fatalf("%v %v %d", m, l.args, l.profile)
 				}
 			}
 		})
 	}
-	if _, err := appDataModule(nil, []string{"*"})["summary"].Call(ctx, []any{"pixel-1", "com.example.notes"}); !errors.Is(err, scripthost.ErrScript) {
+	if _, err := appDataModule(nil, []string{"*"}, 0)["summary"].Call(ctx, []any{"com.example.notes"}); !errors.Is(err, scripthost.ErrScript) {
 		t.Fatalf("unwired: %v", err)
 	}
 }

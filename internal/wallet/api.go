@@ -202,7 +202,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			}
 			return &struct{}{}, apiErr(svc.RunAction(ctx, in.ID, action))
 		})
-	api.Register(s, op("wallet-open", http.MethodPost, "/api/v1/wallet/items/{id}/open", "Open the item's app on the device it came from (owner session only)", "wallet.write"),
+	api.Register(s, op("wallet-open", http.MethodPost, "/api/v1/wallet/items/{id}/open", "Open the item's app on the phone (owner session only)", "wallet.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err

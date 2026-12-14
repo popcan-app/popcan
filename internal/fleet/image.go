@@ -26,90 +26,96 @@ type ImageUpdate struct {
 	Snapshot   string `json:"snapshot,omitempty"`
 }
 
-func (m *Manager) UpdateImage(ctx context.Context, id string, health time.Duration) (ImageUpdate, error) {
+func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageUpdate, error) {
 	u, ok := m.p.(devices.ImageUpdater)
 	if !ok {
 		return ImageUpdate{}, ErrUnsupported
 	}
-	if _, busy := m.updating.LoadOrStore(id, struct{}{}); busy {
+	if _, busy := m.updating.LoadOrStore(PhoneID, struct{}{}); busy {
 		return ImageUpdate{}, devices.ErrState
 	}
-	defer m.updating.Delete(id)
-	defer m.Hold(id)()
-	d, err := m.Get(ctx, id)
+	defer m.updating.Delete(PhoneID)
+	defer m.Hold()()
+	d, err := m.Get(ctx)
 	if err != nil {
 		return ImageUpdate{}, err
 	}
 	wasRunning := d.State == devices.Running || d.State == devices.Starting || d.Desired == desiredRunning
-	if err := m.Stop(ctx, id); err != nil {
+	if err := m.Stop(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
 	resume := func() {
 		if wasRunning {
-			_ = m.Start(context.WithoutCancel(ctx), id)
+			_ = m.Start(context.WithoutCancel(ctx))
 		}
 	}
-	snap, err := m.p.CreateSnapshot(ctx, id, updateSnapshotName)
+	r, err := m.row(ctx)
+	if err != nil {
+		return ImageUpdate{}, err
+	}
+	if err := m.ensureContainer(ctx, r); err != nil {
+		resume()
+		return ImageUpdate{}, err
+	}
+	snap, err := m.p.CreateSnapshot(ctx, PhoneID, updateSnapshotName)
 	if err != nil {
 		resume()
 		return ImageUpdate{}, err
 	}
-	ch, err := u.UpdateImage(ctx, id, "")
+	ch, err := u.UpdateImage(ctx, PhoneID, "")
 	if err != nil {
-		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), id, snap.ID)
+		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), PhoneID, snap.ID)
 		resume()
 		return ImageUpdate{}, err
 	}
 	out := ImageUpdate{From: ch.From, To: ch.To, Changed: ch.Changed, Snapshot: snap.ID}
 	if !ch.Changed {
-		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), id, snap.ID)
+		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), PhoneID, snap.ID)
 		out.Snapshot = ""
 		resume()
 		return out, nil
 	}
-	if m.healthy(ctx, id, health) {
-		m.log.Info("device image updated", "device", id)
+	if m.healthy(ctx, health) {
+		m.log.Info("device image updated", "device", PhoneID)
 		if !wasRunning {
-			return out, m.Stop(ctx, id)
+			return out, m.Stop(ctx)
 		}
 		return out, nil
 	}
 	bg := context.WithoutCancel(ctx)
-	_ = m.Stop(bg, id)
-	if err := m.p.RestoreSnapshot(bg, id, snap.ID); err != nil {
-		m.log.Error("image rollback could not restore data", "device", id)
+	_ = m.Stop(bg)
+	if err := m.p.RestoreSnapshot(bg, PhoneID, snap.ID); err != nil {
+		m.log.Error("image rollback could not restore data", "device", PhoneID)
 		return out, err
 	}
-	if _, err := u.UpdateImage(bg, id, ch.From); err != nil {
-		m.log.Error("image rollback could not restore the image", "device", id)
+	if _, err := u.UpdateImage(bg, PhoneID, ch.From); err != nil {
+		m.log.Error("image rollback could not restore the image", "device", PhoneID)
 		return out, err
 	}
 	resume()
-	m.log.Warn("device image update rolled back", "device", id)
+	m.log.Warn("device image update rolled back", "device", PhoneID)
 	out.RolledBack = true
 	return out, ErrUpdateFailed
 }
 
-func (m *Manager) healthy(ctx context.Context, id string, wait time.Duration) bool {
-	return m.StartReady(ctx, id, wait) == nil
+func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {
+	return m.StartReady(ctx, wait) == nil
 }
 
-// StartReady starts a device and waits until its events connection is up and the device
-// reported ready, at most wait (3 minutes when not positive); then it returns ErrNotRunning.
-func (m *Manager) StartReady(ctx context.Context, id string, wait time.Duration) error {
+func (m *Manager) StartReady(ctx context.Context, wait time.Duration) error {
 	if wait <= 0 {
 		wait = 3 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	if err := m.Start(ctx, id); err != nil {
+	if err := m.Start(ctx); err != nil {
 		return err
 	}
 	t := time.NewTicker(healthPoll)
 	defer t.Stop()
 	for {
-		m.refresh(ctx, id)
-		if m.ready(id) {
+		m.refresh(ctx, PhoneID)
+		if m.ready(PhoneID) {
 			return nil
 		}
 		select {
@@ -120,13 +126,13 @@ func (m *Manager) StartReady(ctx context.Context, id string, wait time.Duration)
 	}
 }
 
-func (m *Manager) DataUsage(ctx context.Context, id string) (int64, error) {
-	if _, err := m.row(ctx, id); err != nil {
+func (m *Manager) DataUsage(ctx context.Context) (int64, error) {
+	if _, err := m.row(ctx); err != nil {
 		return 0, err
 	}
 	r, ok := m.p.(devices.StorageReader)
 	if !ok {
 		return 0, ErrUnsupported
 	}
-	return r.DataUsage(ctx, id)
+	return r.DataUsage(ctx, PhoneID)
 }

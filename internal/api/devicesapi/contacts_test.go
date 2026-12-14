@@ -8,7 +8,8 @@ import (
 
 func TestAppContacts(t *testing.T) {
 	e := newEnv(t)
-	base := "/api/v1/devices/" + e.running() + "/apps/com.example.notes/contacts"
+	e.running()
+	base := "/api/v1/device/apps/com.example.notes/contacts"
 	var got AppContacts
 	e.json(http.MethodGet, base, "", http.StatusOK, &got)
 	if got.Mode != "everyone" {
@@ -40,8 +41,5 @@ func TestAppContacts(t *testing.T) {
 		if code, _ := e.Do(http.MethodPut, base, bad); code != http.StatusUnprocessableEntity {
 			t.Fatalf("%s: %d", bad, code)
 		}
-	}
-	if code, _ := e.Do(http.MethodPut, "/api/v1/devices/"+"dnope"+"/apps/com.example.notes/contacts", `{"mode":"none"}`); code != http.StatusNotFound {
-		t.Fatalf("unknown device %d", code)
 	}
 }

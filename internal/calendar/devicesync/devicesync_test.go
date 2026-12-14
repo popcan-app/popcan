@@ -24,11 +24,11 @@ type fakeDev struct {
 }
 
 type fakeFleet struct {
-	mu   sync.Mutex
-	devs []*fakeDev
+	mu  sync.Mutex
+	dev *fakeDev
 }
 
-func (f *fakeFleet) add(t *testing.T, id string, features ...string) *fakeDev {
+func (f *fakeFleet) set(t *testing.T, features ...string) *fakeDev {
 	st := deviceapitest.Default()
 	st.Features = append(st.Features, features...)
 	srv := deviceapitest.New(st)
@@ -37,35 +37,30 @@ func (f *fakeFleet) add(t *testing.T, id string, features ...string) *fakeDev {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cl.Close() })
-	d := &fakeDev{d: fleet.Device{ID: id, Name: "Phone " + id, Kind: devices.Phone, State: devices.Running, Connected: true, Features: st.Features}, srv: srv, cl: cl}
+	d := &fakeDev{d: fleet.Device{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, State: devices.Running, Connected: true, Features: st.Features}, srv: srv, cl: cl}
 	f.mu.Lock()
-	f.devs = append(f.devs, d)
+	f.dev = d
 	f.mu.Unlock()
 	return d
 }
 
-func (f *fakeFleet) List(context.Context) ([]fleet.Device, error) {
+func (f *fakeFleet) Get(context.Context) (fleet.Device, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := []fleet.Device{}
-	for _, d := range f.devs {
-		out = append(out, d.d)
+	if f.dev == nil {
+		return fleet.Device{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, State: devices.Stopped}, nil
 	}
-	return out, nil
+	return f.dev.d, nil
 }
 
-func (f *fakeFleet) Do(_ context.Context, id string, fn func(*deviceapi.Client) error) error {
+func (f *fakeFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.devs {
-		if d.d.ID == id {
-			if d.d.State != devices.Running {
-				return fleet.ErrNotRunning
-			}
-			return fn(d.cl)
-		}
+	d := f.dev
+	f.mu.Unlock()
+	if d == nil || d.d.State != devices.Running {
+		return fleet.ErrNotRunning
 	}
-	return fleet.ErrNotRunning
+	return fn(d.cl)
 }
 
 func raw(s string) func(*deviceapitest.Call) (any, error) {
@@ -89,7 +84,7 @@ func setup(t *testing.T) (*calendar.Service, *Engine, *fakeFleet) {
 func TestMirrorAndOpen(t *testing.T) {
 	svc, _, fl := setup(t)
 	ctx := t.Context()
-	phone := fl.add(t, "dv_a", FeatureCalendar)
+	phone := fl.set(t, FeatureCalendar)
 	phone.srv.Handle("calendar.calendars", raw(`{"calendars":[{"localId":1,"name":"Work","visible":true},{"localId":2,"name":"Empty"}]}`))
 	var offsets []int
 	phone.srv.Handle("calendar.list", func(c *deviceapitest.Call) (any, error) {
@@ -111,9 +106,8 @@ func TestMirrorAndOpen(t *testing.T) {
 		_ = json.Unmarshal(c.Params, &launched)
 		return map[string]any{"component": "com.android.calendar/.EventInfoActivity"}, nil
 	})
-	fl.add(t, "dv_b")
 	res, err := svc.SyncNow(ctx)
-	if err != nil || res.Devices != 1 || res.Added != 3 {
+	if err != nil || res.Added != 3 {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if len(offsets) != 2 || offsets[1] != 4 {
@@ -122,9 +116,9 @@ func TestMirrorAndOpen(t *testing.T) {
 	src, _ := svc.Sources(ctx)
 	names := []string{}
 	for _, s := range src {
-		names = append(names, s.Name+"/"+s.DeviceName)
+		names = append(names, s.Name)
 	}
-	if strings.Join(names, ",") != "Device/Phone dv_a,Work/Phone dv_a" {
+	if strings.Join(names, ",") != "Phone,Work" {
 		t.Fatalf("%v", names)
 	}
 	from := time.UnixMilli(1796716800000).Unix()
@@ -151,14 +145,14 @@ func TestMirrorAndOpen(t *testing.T) {
 		t.Fatalf("asleep %v", err)
 	}
 	if res, _ := svc.SyncNow(ctx); res.Removed != 0 {
-		t.Fatal("a stopped device keeps its events")
+		t.Fatal("a stopped phone keeps its events")
 	}
 }
 
 func TestHostileDevice(t *testing.T) {
 	svc, _, fl := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "dv_a", FeatureCalendar)
+	d := fl.set(t, FeatureCalendar)
 	d.srv.Handle("calendar.calendars", raw(`{"calendars":[]}`))
 	calls := 0
 	d.srv.Handle("calendar.list", func(*deviceapitest.Call) (any, error) {
@@ -168,10 +162,8 @@ func TestHostileDevice(t *testing.T) {
 	d.srv.Handle("display.launch", func(*deviceapitest.Call) (any, error) {
 		return nil, &deviceapi.Error{Code: "not_found"}
 	})
-	broken := fl.add(t, "dv_b", FeatureCalendar)
-	broken.srv.Handle("calendar.calendars", raw(`[1,2]`))
 	res, err := svc.SyncNow(ctx)
-	if err != nil || res.Devices != 1 {
+	if err != nil {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if calls > maxRounds {
@@ -196,18 +188,15 @@ func TestSilentDeviceDoesNotHoldThePass(t *testing.T) {
 	svc, e, fl := setup(t)
 	e.wait = 50 * time.Millisecond
 	ctx := t.Context()
-	silent := fl.add(t, "dv_a", FeatureCalendar)
+	silent := fl.set(t, FeatureCalendar)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	silent.srv.Handle("calendar.calendars", func(*deviceapitest.Call) (any, error) {
 		<-release
 		return nil, nil
 	})
-	good := fl.add(t, "dv_b", FeatureCalendar)
-	good.srv.Handle("calendar.calendars", raw(`{"calendars":[]}`))
-	good.srv.Handle("calendar.list", raw(`{"events":[{"localId":1,"event":{"title":"Kept","start":1796716800000,"end":1796720400000}}],"total":1}`))
 	res, err := svc.SyncNow(ctx)
-	if err != nil || res.Devices != 1 || res.Added != 1 {
+	if err != nil || res.Added != 0 {
 		t.Fatalf("%+v %v", res, err)
 	}
 }

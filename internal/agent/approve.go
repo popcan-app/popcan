@@ -36,7 +36,6 @@ type Approval struct {
 	Title    string
 	Body     string
 	Details  string
-	Device   string
 	GrantKey string
 	TTL      time.Duration
 	Chat     string
@@ -119,7 +118,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	item, always, err := s.d.Approvals.Request(ctx, Approval{
 		Ref: ref, Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
-		Device: chat.Device, GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
+		GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
 	})
 	if err != nil {
 		return ErrStepDenied

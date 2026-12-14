@@ -1,6 +1,6 @@
 # netplan
 
-Pure compiler and evaluator of a device's network plan (DECISIONS 53).
+Pure compiler and evaluator of the phone's network plan (DECISIONS 53).
 No I/O, no clock: the caller passes `Input.Now` and the generation. Time zones come from the embedded `time/tzdata`.
 
 ## Data plane
@@ -27,8 +27,8 @@ the egress listener on the server's management-network address, not a device por
 
 ## Compile
 
-`Compile(Input) (Plan, error)` turns the server's state for one device (DNS settings, safety, rules, exits, per-app exit
-choices, decrypt policies with consent, whether every other app is captured (`Input.Capture`), open windows, pinned hosts, the device's uid map, its CA, its egress address and
+`Compile(Input) (Plan, error)` turns the server's state (DNS settings, safety, rules, exits, per-app exit
+choices — per package or per profile `pkg@<user>` — decrypt policies with consent, whether every other app is captured (`Input.Capture`), open windows, pinned hosts, the phone's uid map, its CA, its egress address and
 token, the subnets the sidecar must never dial, the sidecar's API port, block list hashes and the device's features)
 into:
 
@@ -57,17 +57,17 @@ Guarantees:
   nothing else that tells the two apart.
 - No UDP for any app that may leave non-direct. An app stays direct in the kernel only when its own exit (or the
   global default when it has none) is `direct` for every package of its uid and no enabled rule with another exit could
-  match it: a rule can match unless one of its `app` or `device` conditions excludes the app or the device; `domain`,
+  match it: a rule can match unless one of its `app` conditions excludes the app; `domain`,
   `net` and `time` conditions never exclude. `block` and removed exits count as non-direct. Every other app goes to
   `popcan`, whose missing `udp` makes the device reject its non-DNS UDP (QUIC falls back to TCP, UDP-only calls fail),
   so nothing it sends leaves from the server's real address outside the sidecar's decision. Unsteered apps keep UDP.
 - Fresh installs are steered. The default route is `popcan` when an app with no own choice could leave, or when any
   package with a non-direct own exit or a non-direct `app` rule has no uid yet: the device gives a fresh install the
   default until the next compile, and every installed app already has its own choice, so this costs installed apps
-  nothing. A rule for another device makes nothing wait. With `PendingChoices` a missing protected package does not
+  nothing. With `PendingChoices` a missing protected package does not
   route the default: it gets a stored `popcan` choice in `Pending` (names that cannot be packages are skipped), which the
   device applies from the app's first packet. A name the device cannot store (a segment after the first that starts
-  with a digit, which the device's package check refuses) is left out of `Pending` and routes the default instead. When the installed and missing choices together pass the device's 4096
+  with a digit, which the device's package check refuses, or a profile-qualified target) is left out of `Pending` and routes the default instead. When the installed and missing choices together pass the device's 4096
   stored choices, the plan is compiled as without the feature (`Stored` false).
 - A missing package never routes installed shared uids: an uninstalled app with a saved exit, or a rule naming an app the
   device never had, leaves unrelated shared-uid apps their UDP. A package that joins a shared uid follows that uid's choice
@@ -82,14 +82,14 @@ Guarantees:
 
 `Decode` reads at most `MaxConfig` (1 MiB), refuses unknown fields, trailing data and any other `Version`, and runs
 `Validate`: four distinct listener ports, a location of at most 64 bytes that `time.LoadLocation` knows, a unicast,
-non-loopback IP literal egress address, a 32 to 128 character token, at most 4096 uids in 10000-29999 with valid package
-names and no package under two uids, rules that `routing.Check` accepts, exit ids that are not `direct` or `block`, no
-duplicate app exits, decrypt policies, windows or pins, at most 64 masked guard prefixes, DNS upstreams (`system`,
+non-loopback IP literal egress address, a 32 to 128 character token, at most 4096 uids (`user*100000+app`, `user` 0–999, `app` 10000–29999) with valid package
+names and no package under two uids of the same user, rules that `routing.Check` accepts, exit ids that are not `direct` or `block`, no
+duplicate app exits, decrypt policies, windows or pins (supporting `pkg` or `pkg@<user>`), at most 64 masked guard prefixes, DNS upstreams (`system`,
 `plain` IP, `dot` IP with a server name, `doh` https URL without user info), at most the three known block lists by
 SHA-256, and a CA certificate (with CA basic constraints) and matching key up to 16 KiB each, required exactly when
 something is to be decrypted. `Encode` validates before it marshals.
 
-`String`, `GoString` and `LogValue` print only the device and generation, never the CA key or the egress token. The
+`String`, `GoString` and `LogValue` print only the generation, never the CA key or the egress token. The
 config travels over plain HTTP on the `popcan-devices` bridge, which only the server and the sidecars join.
 
 `Guarded(addr)` is true for loopback, unspecified, multicast and link-local addresses (`169.254.0.0/16`, `fe80::/10`),
@@ -104,7 +104,7 @@ dry run and the data plane cannot disagree. The `Sidecar` must not change after 
 indexes.
 
 - Packages: `Conn.Packages` when set (the route test for an app not installed), else the uid map, else for an SDK
-  sandbox uid (20000-29999) the packages of uid − 10000.
+  sandbox uid (`uid%100000` in 20000-29999) the packages of uid − 10000. Per-profile UIDs resolve `pkg@<user>` and fall back to `pkg`.
 - A uid with no packages (not in the map, system uids, -1 when the owner lookup failed) gives `block` with source `uid`
   and reason `uid-unknown` while any app-specific policy (a non-direct own exit or an enabled non-direct `app` rule)
   exists: it may be a fresh install or reinstall that policy is for. Without one it is decided as an app with no
@@ -137,7 +137,7 @@ the sidecar holds no config and every steered lookup and connection fails closed
 `Guard` are those of the config it holds, `Policy` and `UIDs` the digests from `Sidecar.Prints`) and `NetEvents` (calls `fn` for each decoded
 `traffic.Event` until the context ends or the stream breaks).
 
-`Sidecar.Prints()` gives two SHA-256 digests: of the policy (device, kill switch, rules, app exits, exits) and of the uid
+`Sidecar.Prints()` gives two SHA-256 digests: of the policy (kill switch, rules, app exits, exits) and of the uid
 map. They survive `Encode` and `Decode` unchanged and ignore the generation, listeners, egress, guard, DNS and decryption,
 so the server can tell whether a sidecar already holds the rules it wants.
 

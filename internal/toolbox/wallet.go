@@ -127,7 +127,7 @@ func walletItemProps() map[string]prop {
 		"actionRef":    str("Skill function slug#fn the primary action runs", 200),
 		"actions":      walletActionsProp(),
 		"package":      str("Android package of the app; the card then shows the app's launcher icon and colour (an offer without one takes its card's)", 200),
-		"device":       str("Device id the item was read on", 120),
+		"profile":      profile(),
 		"sourceRef":    str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
 		"secret":       str("A PIN or entry code, sealed in Stash; an item that already has one keeps it", 256),
 		"data":         walletDataProp(),

@@ -111,18 +111,18 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 	}
 	switch name {
 	case "devices.text":
-		if len(out) > 2 {
-			if s, ok := out[2].(string); ok {
-				out[2] = hashText(stubbed(s))
+		if len(out) > 1 {
+			if s, ok := out[1].(string); ok {
+				out[1] = hashText(stubbed(s))
 			}
 		}
 	case "devices.act":
-		if len(out) > 3 {
-			if m, ok := out[3].(map[string]any); ok {
+		if len(out) > 2 {
+			if m, ok := out[2].(map[string]any); ok {
 				if s, ok := m["text"].(string); ok {
 					m = maps.Clone(m)
 					m["text"] = hashText(stubbed(s))
-					out[3] = m
+					out[2] = m
 				}
 			}
 		}
@@ -408,7 +408,7 @@ func (s *Service) Replay(ctx context.Context, files scripthost.Files, t *Tape) R
 		return ReplayResult{Error: "the tape names no function"}
 	}
 	r := &replayer{tape: t}
-	mods := s.modules(slug, nil, nil)
+	mods := s.modules(slug, nil, nil, 0)
 	mods["artifacts"] = s.runArtifacts(slug, nil, Hooks{}, &life{ended: true})
 	for name, m := range mods {
 		for fname, f := range m {

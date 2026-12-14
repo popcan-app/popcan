@@ -13,5 +13,5 @@ test("shows the points widget", async () => {
 })
 
 test("opens the promos tab", async () => {
-  expect(await openPromos({ device: "pixel-1" })).toBe(true)
+  expect(await openPromos({})).toBe(true)
 })

@@ -11,7 +11,6 @@ import (
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/store"
@@ -61,11 +60,11 @@ func TestBridgeCollectsCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}, true)
-	b.post(ctx, fleet.Device{ID: "d1", Name: "Phone"}, deviceapi.Notification{Key: "k2", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Lunch at 12?"}, true)
+	b := &bridge{a: a, now: time.Now}
+	b.post(ctx, deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}, true)
+	b.post(ctx, deviceapi.Notification{Key: "k2", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Lunch at 12?"}, true)
 	l, err := a.Surfaces.Codes.List(ctx, codes.Access{Allowed: true})
-	if err != nil || len(l.Items) != 1 || l.Items[0].Code != "381 204" || l.Items[0].App != "com.example.bank" || l.Items[0].Device != "Phone" {
+	if err != nil || len(l.Items) != 1 || l.Items[0].Code != "381 204" || l.Items[0].App != "com.example.bank" {
 		t.Fatalf("codes %+v %v", l, err)
 	}
 }

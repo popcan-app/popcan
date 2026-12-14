@@ -9,11 +9,10 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
-	"github.com/popcan-app/popcan/internal/traffic"
 )
 
-func (a *Applier) schedule(ctx context.Context, id string) {
-	d := a.dev(id)
+func (a *Applier) schedule(ctx context.Context) {
+	d := &a.d
 	d.dmu.Lock()
 	if d.running {
 		d.dirty = true
@@ -34,7 +33,7 @@ func (a *Applier) schedule(ctx context.Context, id string) {
 			}
 		}()
 		for {
-			_ = a.Apply(ctx, id)
+			_ = a.Apply(ctx)
 			d.dmu.Lock()
 			if !d.dirty || ctx.Err() != nil {
 				d.running = false
@@ -52,7 +51,7 @@ func (a *Applier) Run(ctx context.Context) {
 	poll := time.NewTicker(PollEvery)
 	defer scan.Stop()
 	defer poll.Stop()
-	defer a.stopWatches()
+	defer a.stopWatch()
 	_ = a.ApplyExits(ctx)
 	a.scan(ctx)
 	for {
@@ -61,14 +60,10 @@ func (a *Applier) Run(ctx context.Context) {
 			_ = a.o.Network.Flush(context.WithoutCancel(ctx))
 			return
 		case <-a.signal:
-			global, ids := a.takeKicks()
-			if global {
+			if a.takeKick() {
 				_ = a.ApplyExits(ctx)
-				ids = a.connectedIDs()
-			}
-			for _, id := range ids {
-				if a.isWatched(id) {
-					a.schedule(ctx, id)
+				if a.isWatched() {
+					a.schedule(ctx)
 				}
 			}
 		case <-scan.C:
@@ -81,86 +76,63 @@ func (a *Applier) Run(ctx context.Context) {
 	}
 }
 
-func (a *Applier) isWatched(id string) bool {
+func (a *Applier) isWatched() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, ok := a.watched[id]
-	return ok
+	return a.watched
 }
 
-func (a *Applier) connectedIDs() []string {
+func (a *Applier) stopWatch() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	out := make([]string, 0, len(a.watched))
-	for id := range a.watched {
-		out = append(out, id)
-	}
-	slices.Sort(out)
-	return out
-}
-
-func (a *Applier) stopWatches() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for id, cancel := range a.watched {
+	cancel := a.watchCancel
+	a.watched = false
+	a.watchCancel = nil
+	a.mu.Unlock()
+	if cancel != nil {
 		cancel()
-		delete(a.watched, id)
 	}
 }
 
 func (a *Applier) scan(ctx context.Context) {
-	list, err := a.o.Fleet.List(ctx)
+	fd, err := a.o.Fleet.Get(ctx)
 	if err != nil {
 		return
 	}
-	for _, fd := range list {
-		if (fd.Connected && !has(fd.Features, "net")) || (!fd.Connected && fd.State != devices.Running) {
-			continue
-		}
-		d := a.dev(fd.ID)
-		d.dmu.Lock()
-		was := d.connected
-		d.connected = fd.Connected
-		d.dmu.Unlock()
-		a.mu.Lock()
-		_, ok := a.watched[fd.ID]
-		var wctx context.Context
-		if !ok {
-			var cancel context.CancelFunc
-			wctx, cancel = context.WithCancel(ctx)
-			a.watched[fd.ID] = cancel
-		}
-		a.mu.Unlock()
-		if !ok {
-			go a.watch(wctx, fd.ID, fd.Connected)
-		} else if fd.Connected && !was {
-			a.Connected(fd.ID)
-		}
-	}
-	for _, fd := range list {
+	d := &a.d
+	if (fd.Connected && !has(fd.Features, "net")) || (!fd.Connected && fd.State != devices.Running) {
 		if !fd.Connected {
-			d := a.dev(fd.ID)
 			d.dmu.Lock()
 			d.connected = false
 			d.dmu.Unlock()
 		}
+		return
 	}
-}
-
-func (a *Applier) unwatch(id string) {
+	d.dmu.Lock()
+	was := d.connected
+	d.connected = fd.Connected
+	d.dmu.Unlock()
 	a.mu.Lock()
-	if cancel, ok := a.watched[id]; ok {
-		cancel()
-		delete(a.watched, id)
+	ok := a.watched
+	var wctx context.Context
+	if !ok {
+		var cancel context.CancelFunc
+		wctx, cancel = context.WithCancel(ctx)
+		a.watched = true
+		a.watchCancel = cancel
 	}
 	a.mu.Unlock()
+	if !ok {
+		go a.watch(wctx, fd.Connected)
+	} else if fd.Connected && !was {
+		a.Connected()
+	}
 }
 
-func (a *Applier) hello(ctx context.Context, id string) ([]string, error) {
+func (a *Applier) hello(ctx context.Context) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, HelloWait)
 	defer cancel()
 	var features []string
-	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := a.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		features = slices.Clone(c.Hello().Features)
 		return nil
 	})
@@ -173,14 +145,14 @@ func (d *device) setEarly(features []string) {
 	d.dmu.Unlock()
 }
 
-func (a *Applier) answered(ctx context.Context, id string) bool {
+func (a *Applier) answered(ctx context.Context) bool {
 	for {
-		features, err := a.hello(ctx, id)
+		features, err := a.hello(ctx)
 		if err == nil {
 			if !has(features, "net") {
 				return false
 			}
-			a.dev(id).setEarly(features)
+			a.d.setEarly(features)
 			return true
 		}
 		if errors.Is(err, fleet.ErrNotRunning) {
@@ -194,18 +166,18 @@ func (a *Applier) answered(ctx context.Context, id string) bool {
 	}
 }
 
-func (a *Applier) watch(ctx context.Context, id string, connected bool) {
-	defer a.unwatch(id)
-	d := a.dev(id)
+func (a *Applier) watch(ctx context.Context, connected bool) {
+	defer a.stopWatch()
+	d := &a.d
 	defer d.setEarly(nil)
 	if !connected {
-		if !a.answered(ctx, id) {
+		if !a.answered(ctx) {
 			return
 		}
-		a.Connected(id)
-		a.schedule(ctx, id)
+		a.Connected()
+		a.schedule(ctx)
 	}
-	ch, cancel, err := a.o.Fleet.Subscribe(ctx, id)
+	ch, cancel, err := a.o.Fleet.Subscribe(ctx)
 	if err != nil {
 		return
 	}
@@ -213,9 +185,9 @@ func (a *Applier) watch(ctx context.Context, id string, connected bool) {
 	d.dmu.Lock()
 	d.connected, d.early = true, nil
 	d.dmu.Unlock()
-	a.Connected(id)
-	a.schedule(ctx, id)
-	go a.events(ctx, id)
+	a.Connected()
+	a.schedule(ctx)
+	go a.events(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -226,34 +198,34 @@ func (a *Applier) watch(ctx context.Context, id string, connected bool) {
 			}
 			switch ev.Name {
 			case deviceapi.EventNetUIDs:
-				a.UIDs(id, ev.Data)
+				a.UIDs(ev.Data)
 			case deviceapi.EventNetChanged:
-				a.Available(id, ev.Data)
+				a.Available(ev.Data)
 				continue
 			case deviceapi.EventDeviceReady, fleet.EventReconnected:
-				a.Connected(id)
+				a.Connected()
 			case deviceapi.EventNetHelper:
 				if up, err := deviceapi.DecodeNetHelper(ev.Data); err == nil && up {
-					a.Connected(id)
+					a.Connected()
 				}
 			default:
 				continue
 			}
-			a.schedule(ctx, id)
+			a.schedule(ctx)
 		}
 	}
 }
 
-func (a *Applier) events(ctx context.Context, id string) {
+func (a *Applier) events(ctx context.Context) {
 	if a.o.Sidecar == nil {
 		return
 	}
 	wait := time.Second
 	for ctx.Err() == nil {
-		if c, err := a.sidecar(ctx, id); err == nil {
-			a.PollOne(ctx, id)
+		if c, err := a.sidecar(ctx); err == nil {
+			a.PollOne(ctx)
 			opened := a.o.Now()
-			_ = c.NetEvents(ctx, func(ev traffic.Event) { a.Ingest(id, ev) })
+			_ = c.NetEvents(ctx, a.Ingest)
 			if a.o.Now().Sub(opened) >= RetryMax {
 				wait = time.Second
 			}
@@ -268,44 +240,43 @@ func (a *Applier) events(ctx context.Context, id string) {
 }
 
 func (a *Applier) retry(ctx context.Context) {
+	if !a.isWatched() {
+		return
+	}
 	now := a.o.Now()
-	for _, id := range a.connectedIDs() {
-		d := a.dev(id)
-		d.dmu.Lock()
-		due := d.failures > 0 && !d.retryAt.After(now) && !d.running
-		d.dmu.Unlock()
-		if due {
-			a.schedule(ctx, id)
-		}
+	d := &a.d
+	d.dmu.Lock()
+	due := d.failures > 0 && !d.retryAt.After(now) && !d.running
+	d.dmu.Unlock()
+	if due {
+		a.schedule(ctx)
 	}
 }
 
 func (a *Applier) poll(ctx context.Context) {
-	if a.o.Sidecar == nil {
+	if a.o.Sidecar == nil || !a.isWatched() {
 		return
 	}
-	for _, id := range a.connectedIDs() {
-		d := a.dev(id)
-		d.dmu.Lock()
-		busy := d.polling
-		d.polling = true
-		d.dmu.Unlock()
-		if busy {
-			continue
-		}
-		go func() {
-			defer func() {
-				d.dmu.Lock()
-				d.polling = false
-				d.dmu.Unlock()
-			}()
-			a.PollOne(ctx, id)
-		}()
+	d := &a.d
+	d.dmu.Lock()
+	busy := d.polling
+	d.polling = true
+	d.dmu.Unlock()
+	if busy {
+		return
 	}
+	go func() {
+		defer func() {
+			d.dmu.Lock()
+			d.polling = false
+			d.dmu.Unlock()
+		}()
+		a.PollOne(ctx)
+	}()
 }
 
-func (a *Applier) PollOne(ctx context.Context, id string) {
-	c, err := a.sidecar(ctx, id)
+func (a *Applier) PollOne(ctx context.Context) {
+	c, err := a.sidecar(ctx)
 	if err != nil {
 		return
 	}
@@ -313,12 +284,12 @@ func (a *Applier) PollOne(ctx context.Context, id string) {
 	if err != nil {
 		return
 	}
-	rec, err := a.o.Network.NetRecord(ctx, id)
+	rec, err := a.o.Network.NetRecord(ctx)
 	if err != nil {
 		return
 	}
 	if st.Generation == 0 || st.Generation != rec.Applied {
-		a.Force(id)
-		a.schedule(ctx, id)
+		a.Force()
+		a.schedule(ctx)
 	}
 }

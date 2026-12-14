@@ -20,7 +20,7 @@ func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
 			label = t.Name
 		}
 		st.Activity.Scheduled = append(st.Activity.Scheduled, shell.Run{
-			ID: t.ID, Skill: label, Agent: t.Name, Device: t.Device, DeviceID: t.Device, Display: t.Display,
+			ID: t.ID, Skill: label, Agent: t.Name, Display: t.Display, Profile: t.Profile,
 			Steps: []shell.Step{}, Status: "waiting", Time: time.Unix(t.NextAt, 0).In(s.location()).Format("Mon 15:04"),
 		})
 	}

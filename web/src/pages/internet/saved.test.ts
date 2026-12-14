@@ -240,7 +240,6 @@ describe("two windows", () => {
       allow: [],
       blocks: { ads: false, adult: false, malware: false },
       custom: [],
-      devices: {},
       fallback: false,
       lists: [],
       protocol: "doh",

@@ -24,7 +24,7 @@ func ShellRun(r SkillRun, position int) shell.Run {
 	if r.Status == StatusQueued {
 		status = "waiting"
 	}
-	out := shell.Run{ID: r.ID, Skill: r.Ref, Agent: r.Caller, Device: r.Device, DeviceID: r.Device, Display: r.Display, Steps: steps, Status: status}
+	out := shell.Run{ID: r.ID, Skill: r.Ref, Agent: r.Caller, Display: r.Display, Profile: r.Profile, Steps: steps, Status: status}
 	if position > 0 {
 		out.Position = "#" + strconv.Itoa(position)
 	}
@@ -43,7 +43,9 @@ func (s *Service) Contribute(ctx context.Context, st *shell.Status) {
 	for i, r := range queued {
 		st.Activity.Queued = append(st.Activity.Queued, ShellRun(r, i+1))
 	}
-	st.Running += len(running)
+	if len(running) > 0 {
+		st.Running = true
+	}
 }
 
 func errHTTP(err error) error {
@@ -60,7 +62,7 @@ const sourceWidget = "widget"
 
 type StartBody struct {
 	Params  json.RawMessage `json:"params,omitempty"`
-	Device  string          `json:"device,omitempty" maxLength:"64"`
+	Profile int             `json:"profile,omitempty" minimum:"0" maximum:"999"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
 	WaitMs  int             `json:"waitMs,omitempty" minimum:"0" maximum:"60000" doc:"Wait up to this long for the run to finish"`
 	Source  string          `json:"source,omitempty" enum:"widget" doc:"Set when a widget named the function: the run then has the rights of an agent, not of the owner"`
@@ -122,7 +124,7 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 			if _, err := sk.Authorize(ctx, caller, in.Slug, in.Fn); err != nil {
 				return nil, errHTTP(err)
 			}
-			r, err := svc.Submit(ctx, Request{Ref: ref, Params: in.Body.Params, Caller: caller, CallerLabel: label, Device: in.Body.Device, Display: in.Body.Display})
+			r, err := svc.Submit(ctx, Request{Ref: ref, Params: in.Body.Params, Caller: caller, CallerLabel: label, Profile: in.Body.Profile, Display: in.Body.Display})
 			if err != nil {
 				return nil, errHTTP(err)
 			}

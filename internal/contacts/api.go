@@ -167,18 +167,17 @@ func Register(s *api.Server, svc *Service) {
 				_, _ = hc.BodyWriter().Write(b)
 			}}, nil
 		})
-	api.Register(s, op("contacts-devices", http.MethodGet, "/api/v1/contacts-devices", "Devices that can share the address book, with their sync state", "contacts.read"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body ContactDevicesResult }, error) {
-			d, err := svc.SyncDevices(ctx)
+	api.Register(s, op("contacts-sync-get", http.MethodGet, "/api/v1/contacts-sync", "Phone address book sync status", "contacts.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ContactSyncStatus }, error) {
+			st, err := svc.SyncStatus(ctx)
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body ContactDevicesResult }{Body: ContactDevicesResult{Available: svc.Available(), Devices: d}}, nil
+			return &struct{ Body ContactSyncStatus }{Body: st}, nil
 		})
-	api.Register(s, op("contacts-device-set", http.MethodPut, "/api/v1/contacts-devices/{device}", "Turn address book sync on or off for a device", "contacts.write"),
+	api.Register(s, op("contacts-sync-set", http.MethodPut, "/api/v1/contacts-sync", "Turn address book sync on or off for the phone", "contacts.write"),
 		func(ctx context.Context, in *struct {
-			Device string `path:"device" maxLength:"100"`
-			Body   struct {
+			Body struct {
 				Enabled bool `json:"enabled"`
 			}
 		},
@@ -186,9 +185,9 @@ func Register(s *api.Server, svc *Service) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.SetDeviceSync(ctx, in.Device, in.Body.Enabled))
+			return &struct{}{}, apiErr(svc.SetSyncEnabled(ctx, in.Body.Enabled))
 		})
-	api.Register(s, op("contacts-sync", http.MethodPost, "/api/v1/contacts-sync", "Sync address books with devices now", "contacts.write"),
+	api.Register(s, op("contacts-sync", http.MethodPost, "/api/v1/contacts-sync", "Sync the address book with the phone now", "contacts.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body ContactSyncResult }, error) {
 			r, err := svc.SyncNow(ctx)
 			if err != nil {
@@ -196,18 +195,12 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body ContactSyncResult }{Body: r}, nil
 		})
-	api.Register(s, op("contacts-push", http.MethodPost, "/api/v1/contacts/{id}/push", "Add a contact to a device's address book now", "contacts.write"),
-		func(ctx context.Context, in *struct {
-			ID   string `path:"id" maxLength:"40"`
-			Body struct {
-				Device string `json:"device" maxLength:"100"`
-			}
-		},
-		) (*struct{}, error) {
+	api.Register(s, op("contacts-push", http.MethodPost, "/api/v1/contacts/{id}/push", "Add a contact to the phone's address book now", "contacts.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			if err := svc.reachable(ctx, in.ID); err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{}{}, apiErr(svc.PushToDevice(ctx, in.ID, in.Body.Device))
+			return &struct{}{}, apiErr(svc.PushToPhone(ctx, in.ID))
 		})
 	api.Register(s, op("contacts-duplicates", http.MethodGet, "/api/v1/contacts-duplicates", "Likely duplicate contacts", "contacts.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []ContactDuplicate }, error) {
@@ -245,23 +238,19 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body []string }{Body: l}, nil
 		})
-	api.Register(s, op("contacts-apps", http.MethodGet, "/api/v1/contacts-devices/{device}/apps", "Apps on a device and which contacts each can read", "contacts.read"),
-		func(ctx context.Context, in *struct {
-			Device string `path:"device" maxLength:"100"`
-		},
-		) (*struct{ Body ContactDeviceApps }, error) {
+	api.Register(s, op("contacts-apps", http.MethodGet, "/api/v1/contacts-apps", "Apps on the phone and which contacts each can read", "contacts.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ContactApps }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			r, err := svc.ContactDeviceApps(ctx, in.Device)
+			r, err := svc.Apps(ctx)
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body ContactDeviceApps }{Body: r}, nil
+			return &struct{ Body ContactApps }{Body: r}, nil
 		})
-	api.Register(s, op("contacts-visibility-set", http.MethodPut, "/api/v1/contacts-devices/{device}/apps/{package}", "Choose which contacts an app on a device can read", "contacts.write"),
+	api.Register(s, op("contacts-visibility-set", http.MethodPut, "/api/v1/contacts-apps/{package}", "Choose which contacts an app on the phone can read", "contacts.write"),
 		func(ctx context.Context, in *struct {
-			Device  string `path:"device" maxLength:"100"`
 			Package string `path:"package" maxLength:"255"`
 			Body    ContactVisibilityInput
 		},
@@ -270,7 +259,7 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			kind, actor := caller(ctx)
-			r, err := svc.SetVisibility(ctx, kind, actor, in.Device, in.Package, in.Body)
+			r, err := svc.SetVisibility(ctx, kind, actor, in.Package, in.Body)
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -291,9 +280,4 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body ContactAuditPage }{Body: r}, nil
 		})
-}
-
-type ContactDevicesResult struct {
-	Available bool                `json:"available"`
-	Devices   []ContactSyncDevice `json:"devices"`
 }

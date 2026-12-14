@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -17,20 +16,19 @@ import (
 )
 
 const (
-	Owner      = "wallet:apps"
-	cacheFor   = time.Hour
-	failFor    = time.Minute
-	perDevice  = 2 * time.Second
-	maxCache   = 256
-	maxDevices = 4
-	minShare   = 0.05
+	Owner     = "wallet:apps"
+	cacheFor  = time.Hour
+	failFor   = time.Minute
+	perDevice = 2 * time.Second
+	maxCache  = 256
+	minShare  = 0.05
 )
 
-var ErrNoApp = errors.New("applook: no running device has the app")
+var ErrNoApp = errors.New("applook: the phone does not have the app")
 
 type Devices interface {
-	Running(ctx context.Context) []string
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Running() bool
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
 type Saver interface {
@@ -57,12 +55,12 @@ func New(dev Devices, a Saver, now func() time.Time) *Service {
 	return &Service{dev: dev, assets: a, now: now, cache: map[string]entry{}}
 }
 
-func (s *Service) Look(ctx context.Context, device, pkg string) (wallet.WalletLook, error) {
+func (s *Service) Look(ctx context.Context, pkg string, user int) (wallet.WalletLook, error) {
 	if e, ok := s.cached(pkg); ok {
 		return e.look, e.err
 	}
 	v, err, _ := s.group.Do(pkg, func() (any, error) {
-		l, err := s.find(ctx, device, pkg)
+		l, err := s.find(ctx, pkg)
 		if err == nil || ctx.Err() == nil {
 			s.keep(pkg, l, err)
 		}
@@ -72,37 +70,19 @@ func (s *Service) Look(ctx context.Context, device, pkg string) (wallet.WalletLo
 	return l, err
 }
 
-func (s *Service) find(ctx context.Context, device, pkg string) (wallet.WalletLook, error) {
-	running := s.dev.Running(ctx)
-	ids := []string{}
-	if device != "" && slices.Contains(running, device) {
-		ids = append(ids, device)
+func (s *Service) find(ctx context.Context, pkg string) (wallet.WalletLook, error) {
+	if !s.dev.Running() {
+		return wallet.WalletLook{}, ErrNoApp
 	}
-	for _, id := range running {
-		if id != device && len(ids) < maxDevices {
-			ids = append(ids, id)
-		}
-	}
-	err := ErrNoApp
-	for _, id := range ids {
-		dctx, cancel := context.WithTimeout(ctx, perDevice)
-		var l wallet.WalletLook
-		l, err = s.read(dctx, id, pkg)
-		cancel()
-		if err == nil {
-			return l, nil
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	return wallet.WalletLook{}, err
+	dctx, cancel := context.WithTimeout(ctx, perDevice)
+	defer cancel()
+	return s.read(dctx, pkg)
 }
 
-func (s *Service) read(ctx context.Context, device, pkg string) (wallet.WalletLook, error) {
+func (s *Service) read(ctx context.Context, pkg string) (wallet.WalletLook, error) {
 	var png []byte
 	var declared deviceapi.AppColors
-	err := s.dev.Do(ctx, device, func(c *deviceapi.Client) error {
+	err := s.dev.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		if png, err = c.AppIcon(ctx, pkg); err != nil {
 			return err

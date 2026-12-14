@@ -3,8 +3,8 @@ import { wsUrl } from "../api/request"
 export const FEED_INTERVAL_MS = 100
 export const FEED_WIDTH = 640
 
-export function feedPath(device: string, camera: string): string {
-  return `/api/v1/devices/${encodeURIComponent(device)}/camera/feed?camera=${encodeURIComponent(camera)}`
+export function feedPath(camera: string): string {
+  return `/api/v1/device/camera/feed?camera=${encodeURIComponent(camera)}`
 }
 
 export function feedSize(width: number, height: number): { width: number; height: number } | undefined {
@@ -15,11 +15,7 @@ export function feedSize(width: number, height: number): { width: number; height
 
 export type FeedEnd = "denied" | "error" | "stopped"
 
-export async function startCameraFeed(
-  device: string,
-  camera: string,
-  onEnd: (why: FeedEnd) => void,
-): Promise<() => void> {
+export async function startCameraFeed(camera: string, onEnd: (why: FeedEnd) => void): Promise<() => void> {
   let media: MediaStream
   try {
     media = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
@@ -32,7 +28,7 @@ export async function startCameraFeed(
   video.playsInline = true
   video.srcObject = media
   const canvas = document.createElement("canvas")
-  const sock = new WebSocket(wsUrl(feedPath(device, camera)))
+  const sock = new WebSocket(wsUrl(feedPath(camera)))
   let stopped = false
   let busy = false
   const timer = setInterval(() => {

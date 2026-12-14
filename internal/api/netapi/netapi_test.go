@@ -29,13 +29,15 @@ const (
 
 type noFleet struct{}
 
-func (noFleet) List(context.Context) ([]fleet.Device, error) { return []fleet.Device{}, nil }
+func (noFleet) Get(context.Context) (fleet.Device, error) {
+	return fleet.Device{}, fleet.ErrNotRunning
+}
 
-func (noFleet) Do(context.Context, string, func(*deviceapi.Client) error) error {
+func (noFleet) Do(context.Context, func(*deviceapi.Client) error) error {
 	return fleet.ErrNotRunning
 }
 
-func (noFleet) Subscribe(context.Context, string) (<-chan deviceapi.Event, func(), error) {
+func (noFleet) Subscribe(context.Context) (<-chan deviceapi.Event, func(), error) {
 	return nil, nil, fleet.ErrNotRunning
 }
 
@@ -116,10 +118,10 @@ func TestDNS(t *testing.T) {
 	if c != 200 || !strings.Contains(b, `"resolver":"default"`) || !strings.Contains(b, `"all":false`) || !strings.Contains(b, `"id":"adult"`) {
 		t.Fatal(b)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/network/dns", `{"resolver":"custom","custom":[],"protocol":"plain","fallback":false,"blocks":{"ads":true,"malware":true,"adult":false},"allow":[],"devices":{},"all":false}`); c != 422 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/network/dns", `{"resolver":"custom","custom":[],"protocol":"plain","fallback":false,"blocks":{"ads":true,"malware":true,"adult":false},"allow":[],"all":false}`); c != 422 {
 		t.Fatalf("custom without servers %d", c)
 	}
-	if c, b := e.Do(http.MethodPut, "/api/v1/network/dns", `{"resolver":"quad9","custom":[],"protocol":"doh","fallback":true,"blocks":{"ads":true,"malware":true,"adult":false},"allow":["ok.example.com"],"devices":{"d1":"cloudflare"},"all":true}`); c != 200 || !strings.Contains(b, `"all":true`) {
+	if c, b := e.Do(http.MethodPut, "/api/v1/network/dns", `{"resolver":"quad9","custom":[],"protocol":"doh","fallback":true,"blocks":{"ads":true,"malware":true,"adult":false},"allow":["ok.example.com"],"all":true}`); c != 200 || !strings.Contains(b, `"all":true`) {
 		t.Fatalf("dns %d %s", c, b)
 	}
 	if c, b := e.Do(http.MethodPost, "/api/v1/network/dns/allow", `{"domain":"Tracker.Example.net"}`); c != 200 || !strings.Contains(b, "tracker.example.net") {
@@ -128,15 +130,15 @@ func TestDNS(t *testing.T) {
 	if c, _ := e.Do(http.MethodPost, "/api/v1/network/dns/allow", `{"domain":"bad domain"}`); c != 422 {
 		t.Fatal("bad domain allowed", c)
 	}
-	n.RecordDNS("d1", traffic.DNSQuery{Package: "com.example.tv", Name: "ads.example.com", Blocked: "ads", Ms: 10})
-	n.RecordDNS("d1", traffic.DNSQuery{Package: "com.example.tv", Name: "video.example.com", Ms: 20})
-	n.RecordDNS("d1", traffic.DNSQuery{Package: "com.example.tv", Name: "video.example.com", Ms: 30})
+	n.RecordDNS(traffic.DNSQuery{Package: "com.example.tv", Name: "ads.example.com", Blocked: "ads", Ms: 10})
+	n.RecordDNS(traffic.DNSQuery{Package: "com.example.tv", Name: "video.example.com", Ms: 20})
+	n.RecordDNS(traffic.DNSQuery{Package: "com.example.tv", Name: "video.example.com", Ms: 30})
 	var st network.DNSStats
-	c, b = e.Do(http.MethodGet, "/api/v1/network/dns/stats?device=d1&page=1&pageSize=1", "")
+	c, b = e.Do(http.MethodGet, "/api/v1/network/dns/stats?page=1&pageSize=1", "")
 	if c != 200 || json.Unmarshal([]byte(b), &st) != nil {
 		t.Fatal(c, b)
 	}
-	if st.Total != 3 || st.Blocked != 1 || st.AverageMs != 20 || len(st.Trend) != 24 || st.DomainsTotal != 2 || len(st.Domains) != 1 || st.Domains[0].Domain != "video.example.com" || st.ResolverName != "Cloudflare" {
+	if st.Total != 3 || st.Blocked != 1 || st.AverageMs != 20 || len(st.Trend) != 24 || st.DomainsTotal != 2 || len(st.Domains) != 1 || st.Domains[0].Domain != "video.example.com" || st.ResolverName != "Quad9" {
 		t.Fatalf("%+v", st)
 	}
 	var log []network.DNSLogEntry
@@ -152,7 +154,7 @@ func TestDNS(t *testing.T) {
 func TestDNSAndSafetyVersions(t *testing.T) {
 	e, _ := setup(t, false)
 	for _, r := range []struct{ path, body string }{
-		{"/api/v1/network/dns", `"resolver":"quad9","custom":[],"protocol":"doh","fallback":true,"blocks":{"ads":true,"malware":true,"adult":false},"allow":[],"devices":{},"all":true}`},
+		{"/api/v1/network/dns", `"resolver":"quad9","custom":[],"protocol":"doh","fallback":true,"blocks":{"ads":true,"malware":true,"adult":false},"allow":[],"all":true}`},
 		{"/api/v1/network/safety", `"killSwitch":false,"vpnDns":true,"reconnect":30}`},
 	} {
 		if _, b := e.Do(http.MethodGet, r.path, ""); !strings.Contains(b, `"version":0`) {
@@ -207,15 +209,15 @@ func TestRules(t *testing.T) {
 	if _, b := e.Do(http.MethodGet, "/api/v1/network/rules", ""); !strings.Contains(b, `"version":1`) || !strings.Contains(b, `"hits":{}`) {
 		t.Fatal("invalid rules were stored", b)
 	}
-	c, b = e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"device":"d1","app":"com.example.tv","host":"video.example.com"}`)
+	c, b = e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"app":"com.example.tv","host":"video.example.com"}`)
 	if c != 200 || !strings.Contains(b, `"rule":"r2"`) || !strings.Contains(b, `"exit":"`+ex.ID+`"`) || !strings.Contains(b, `"source":"rule"`) || !strings.Contains(b, `"index":1`) {
 		t.Fatal(c, b)
 	}
-	if _, b := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"device":"d1","app":"com.example.mail","host":"x.ads.example"}`); !strings.Contains(b, `"exit":"block"`) {
-		t.Fatal(b)
+	if c, b := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"app":"com.example.tv@10","host":"video.example.com"}`); c != 200 || !strings.Contains(b, `"exit":"`+ex.ID+`"`) {
+		t.Fatal(c, b)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"device":"../d1","app":"com.example.tv","host":"x"}`); c != 422 {
-		t.Fatal("bad device", c)
+	if _, b := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"app":"com.example.mail","host":"x.ads.example"}`); !strings.Contains(b, `"exit":"block"`) {
+		t.Fatal(b)
 	}
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/network/exits/"+ex.ID, ""); c != 204 {
 		t.Fatal("remove")
@@ -223,7 +225,7 @@ func TestRules(t *testing.T) {
 	if _, b := e.Do(http.MethodGet, "/api/v1/network/rules", ""); !strings.Contains(b, `"r2":"exit"`) {
 		t.Fatalf("removed exit not reported: %s", b)
 	}
-	if _, b := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"device":"d1","app":"com.example.tv","host":"video.example.com"}`); !strings.Contains(b, `"exit":"block"`) || !strings.Contains(b, `"reason":"exit-missing"`) {
+	if _, b := e.Do(http.MethodPost, "/api/v1/network/rules/test", `{"app":"com.example.tv","host":"video.example.com"}`); !strings.Contains(b, `"exit":"block"`) || !strings.Contains(b, `"reason":"exit-missing"`) {
 		t.Fatal("removed exit with kill switch did not block", b)
 	}
 }
@@ -262,7 +264,7 @@ func TestExits(t *testing.T) {
 	if c, _ := e.Do(http.MethodPatch, "/api/v1/network/exits/"+ex.ID, `{"enabled":false}`); c != 200 {
 		t.Fatalf("patch %d", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/network/devices/d1/apps/com.example.tv/exit", `{"exit":"`+other.ID+`"}`); c != 200 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/network/apps/com.example.tv/exit", `{"exit":"`+other.ID+`"}`); c != 200 {
 		t.Fatal(c)
 	}
 	var list []netapi.ExitView
@@ -315,38 +317,38 @@ func TestProbeWithoutPool(t *testing.T) {
 func TestAppExitTrafficStatus(t *testing.T) {
 	e, n := setup(t, false)
 	_, ex := importExit(t, e, "Home", key)
-	path := "/api/v1/network/devices/d1/apps/com.example.tv/exit"
+	path := "/api/v1/network/apps/com.example.tv/exit"
 	if _, b := e.Do(http.MethodGet, path, ""); !strings.Contains(b, `"exit":"default"`) || !strings.Contains(b, `"steered":false`) {
 		t.Fatal(b)
 	}
 	if c, b := e.Do(http.MethodPut, path, `{"exit":"`+ex.ID+`"}`); c != 200 || !strings.Contains(b, `"steered":true`) || !strings.Contains(b, `"effective":"`+ex.ID+`"`) {
 		t.Fatal(c, b)
 	}
+	if c, b := e.Do(http.MethodPut, "/api/v1/network/apps/com.example.tv@10/exit", `{"exit":"block"}`); c != 200 || !strings.Contains(b, `"effective":"block"`) {
+		t.Fatal(c, b)
+	}
 	if c, _ := e.Do(http.MethodPut, path, `{"exit":"wg-nothere"}`); c != 422 {
 		t.Fatal("unknown exit accepted", c)
 	}
-	if c, _ := e.Do(http.MethodPut, "/api/v1/network/devices/d1/apps/bad%20name/exit", `{"exit":"direct"}`); c != 422 {
+	if c, _ := e.Do(http.MethodPut, "/api/v1/network/apps/bad%20name/exit", `{"exit":"direct"}`); c != 422 {
 		t.Fatal("bad package accepted", c)
 	}
 	if c, b := e.Do(http.MethodPut, path, `{"exit":"default"}`); c != 200 || !strings.Contains(b, `"exit":"default"`) {
 		t.Fatal(c, b)
 	}
-	n.RecordFlow("d1", traffic.Flow{Exit: "direct", ReqSize: 100, RespSize: 900, Rule: "r1"})
-	n.RecordFlow("d1", traffic.Flow{Exit: "block"})
-	n.Add("d1", ex.ID, 5000)
-	c, b := e.Do(http.MethodGet, "/api/v1/network/traffic/today?device=d1", "")
+	n.RecordFlow(traffic.Flow{Exit: "direct", ReqSize: 100, RespSize: 900, Rule: "r1"})
+	n.RecordFlow(traffic.Flow{Exit: "block"})
+	n.Add(fleet.PhoneID, ex.ID, 5000)
+	c, b := e.Do(http.MethodGet, "/api/v1/network/traffic/today", "")
 	if c != 200 || !strings.Contains(b, `"total":6000`) || !strings.Contains(b, `"measuredDirectOnlyForRouted":true`) || !strings.Contains(b, `{"exit":"block","bytes":0,"connections":1}`) {
 		t.Fatal(c, b)
 	}
 	if _, b := e.Do(http.MethodGet, "/api/v1/network/rules", ""); !strings.Contains(b, `"hits":{"r1":1}`) {
 		t.Fatal(b)
 	}
-	c, b = e.Do(http.MethodGet, "/api/v1/network/devices/d1/status", "")
+	c, b = e.Do(http.MethodGet, "/api/v1/network/status", "")
 	if c != 200 || !strings.Contains(b, `"generation":0`) || !strings.Contains(b, `"warnings":[]`) {
 		t.Fatal(c, b)
-	}
-	if c, _ := e.Do(http.MethodGet, "/api/v1/network/devices/bad!/status", ""); c != 422 {
-		t.Fatal("bad device", c)
 	}
 }
 
@@ -363,7 +365,7 @@ func TestScopes(t *testing.T) {
 	for _, w := range []struct{ method, path, body string }{
 		{http.MethodPost, "/api/v1/network/dns/allow", `{"domain":"a.example.com"}`},
 		{http.MethodPut, "/api/v1/network/rules", `{"version":0,"default":"direct","rules":[]}`},
-		{http.MethodPut, "/api/v1/network/devices/d1/apps/com.example.tv/exit", `{"exit":"direct"}`},
+		{http.MethodPut, "/api/v1/network/apps/com.example.tv/exit", `{"exit":"direct"}`},
 		{http.MethodPost, "/api/v1/network/exits/wg-1/probe", ""},
 	} {
 		if c, _ := e.Do(w.method, w.path, w.body); c != 403 {

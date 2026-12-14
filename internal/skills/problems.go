@@ -165,8 +165,8 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 		Hosts:    meta.Hosts,
 		HostArgs: map[string]int{"http.fetch": 0},
 		Packages: map[string]scripthost.LintPackage{
-			"devices.launch": {Arg: 2, Need: "apps:"}, "devices.stop": {Arg: 1, Need: "apps:"},
-			"appdata.query": {Arg: 1, Need: "appdata:"}, "appdata.summary": {Arg: 1, Need: "appdata:"},
+			"devices.launch": {Arg: 1, Need: "apps:"}, "devices.stop": {Arg: 0, Need: "apps:"},
+			"appdata.query": {Arg: 0, Need: "appdata:"}, "appdata.summary": {Arg: 0, Need: "appdata:"},
 		},
 		Sources:   []string{"codes"},
 		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},

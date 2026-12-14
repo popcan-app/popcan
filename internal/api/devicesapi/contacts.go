@@ -86,10 +86,10 @@ func validContactID(id string) bool {
 }
 
 func (h *Handler) registerContacts(s *api.Server) {
-	api.Register(s, op("devices-apps-contacts", http.MethodGet, "/api/v1/devices/{id}/apps/{package}/contacts", "Which contacts an app can see", scopeRead),
+	api.Register(s, op("devices-apps-contacts", http.MethodGet, "/api/v1/device/apps/{package}/contacts", "Which contacts an app can see", scopeRead),
 		func(ctx context.Context, in *PackagePath) (*struct{ Body AppContacts }, error) {
 			var l deviceapi.ContactsVisibilityList
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			if err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				l, err = c.ContactsVisibilityList(ctx)
 				return err
@@ -103,7 +103,7 @@ func (h *Handler) registerContacts(s *api.Server) {
 			return &struct{ Body AppContacts }{Body: appContactsOf(v)}, nil
 		})
 
-	api.Register(s, op("devices-apps-contacts-set", http.MethodPut, "/api/v1/devices/{id}/apps/{package}/contacts", "Choose which contacts an app can see", scopeWrite),
+	api.Register(s, op("devices-apps-contacts-set", http.MethodPut, "/api/v1/device/apps/{package}/contacts", "Choose which contacts an app can see", scopeWrite),
 		func(ctx context.Context, in *struct {
 			PackagePath
 			Body AppContactsInput
@@ -114,7 +114,7 @@ func (h *Handler) registerContacts(s *api.Server) {
 				return nil, Err(deviceapi.ErrInvalid)
 			}
 			var out deviceapi.ContactsVisibility
-			if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			if err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out, err = c.ContactsVisibilitySet(ctx, v)
 				return err

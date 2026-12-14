@@ -15,10 +15,20 @@ func (s *Service) Index(ctx context.Context, base string, wanted map[string]bool
 
 func (s *Service) Fetch(ctx context.Context, base string, v Version) (io.ReadCloser, error) {
 	u, ok := CleanURL(base)
-	if !ok || !validFile(v.File) || v.Size <= 0 || v.Size > MaxAPKBytes {
+	if !ok || v.Size <= 0 || v.Size > MaxAPKBytes {
 		return nil, ErrInvalid
 	}
-	body, n, err := s.get(ctx, u, v.File, v.Size)
+	var body io.ReadCloser
+	var n int64
+	var err error
+	if _, host, gh := parseGitHubRepo(u); gh && validDownloadURL(v.File, host) {
+		body, n, err = s.getURL(ctx, v.File, v.Size)
+	} else {
+		if !validFile(v.File) {
+			return nil, ErrInvalid
+		}
+		body, n, err = s.get(ctx, u, v.File, v.Size)
+	}
 	if err != nil {
 		return nil, err
 	}

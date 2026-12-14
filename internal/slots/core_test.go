@@ -157,6 +157,8 @@ func TestValidate(t *testing.T) {
 		{Holder: Holder{Kind: KindRun, ID: "a"}, Surface: "display:-1"},
 		{Holder: Holder{Kind: KindRun, ID: "a"}, Surface: SurfaceAny, Resources: []Resource{"laser"}},
 		{Holder: Holder{Kind: KindRun, ID: "a"}, Surface: SurfaceAny, AtomicMax: time.Hour},
+		{Holder: Holder{Kind: KindRun, ID: "a"}, Surface: SurfaceAny, Apps: []string{"com.example.app@0"}},
+		{Holder: Holder{Kind: KindRun, ID: "a"}, Surface: SurfaceAny, Apps: []string{"com.example.app@1000"}},
 	}
 	for i, r := range bad {
 		if !errors.Is(r.Validate(), ErrInvalid) {
@@ -278,5 +280,22 @@ func TestCloneSlotsConcurrency(t *testing.T) {
 	ds, err := c.Release(d1.Lease.ID, t0.Add(time.Second))
 	if err != nil || len(ds) != 1 || ds[0].Lease.CloneSlots["com.example.app"] != 0 {
 		t.Fatalf("woke up third agent: %+v %v", ds, err)
+	}
+}
+
+func TestProfileTargetsSeparateAndExclusivePerUser(t *testing.T) {
+	c := NewCore(4)
+	c.MaxClones = 2
+	d0, err := c.Submit(req(KindAgent, "a0", SurfaceAny, "com.example.app"), t0)
+	if err != nil || d0.Lease == nil {
+		t.Fatalf("user 0: %+v %v", d0, err)
+	}
+	d10, err := c.Submit(req(KindAgent, "a10", SurfaceAny, "com.example.app@10"), t0)
+	if err != nil || d10.Lease == nil || d10.Lease.Users["com.example.app@10"] != 10 {
+		t.Fatalf("user 10: %+v %v", d10, err)
+	}
+	dup, err := c.Submit(req(KindAgent, "a10b", SurfaceAny, "com.example.app@10"), t0)
+	if err != nil || dup.Lease != nil || dup.Waiter == nil {
+		t.Fatalf("duplicate @10 should queue: %+v %v", dup, err)
 	}
 }

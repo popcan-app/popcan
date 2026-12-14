@@ -13,7 +13,7 @@ const maxAgentLogs = 1000
 
 type agentLogs struct{ m *fleet.Manager }
 
-func (l agentLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) (agenttools.LogResult, error) {
+func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.LogResult, error) {
 	if q.Package != "" && !agenttools.ValidPackage(q.Package) {
 		return agenttools.LogResult{}, agenttools.ErrInvalid
 	}
@@ -25,7 +25,7 @@ func (l agentLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) (
 		return agenttools.LogResult{}, agenttools.ErrInvalid
 	}
 	out := agenttools.LogResult{Entries: []agenttools.LogEntry{}}
-	err := mapDeviceErr(l.m.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := mapDeviceErr(l.m.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeatureLogs) {
 			return agenttools.ErrUnsupported
 		}

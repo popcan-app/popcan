@@ -33,7 +33,7 @@ export const soft = fn({ why: "Soft", needs: ["devices"] }, () => { checkpoint.s
 export const bad = fn({ why: "Bad", returns: s.number() }, () => "text")
 export const noNeed = fn({ why: "No need" }, () => checkpoint("x", { ui: { text: "a" } }))
 export const pay = fn({ why: "Pay", needs: ["devices", "devices.control"], mutates: true, risk: ["pays"] }, () => {
-  const a = step("open", () => { devices.tap("pixel-1", 0, 1, 1); return 7 })
+  const a = step("open", () => { devices.tap(0, 1, 1); return 7 })
   const b = step("read", () => a + 1)
   step("confirm", () => checkpoint("paid", { ui: { text: "Paid" }, timeoutMs: 30 }))
   return b
@@ -55,7 +55,7 @@ func newCPEnv(t *testing.T) cpEnv {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	d := fake.New()
-	d.SetTree("pixel-1", agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{
+	d.SetTree(agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{
 		{Class: "android.widget.TextView", Text: "Promos", Resource: "com.greenleaf.example:id/title", Package: "com.greenleaf.example"},
 		{Class: "android.widget.TextView", Text: "Offers", Package: "com.greenleaf.example"},
 	}})
@@ -83,7 +83,7 @@ func (e cpEnv) call(t *testing.T, fn string, resume *skills.Resume) (string, *sk
 	}
 	var got *skills.Failure
 	out, err := e.svc.Call(work.With(t.Context(), w), owner, "com-greenleaf-example#"+fn, nil, skills.Hooks{
-		RunID: "run_" + fn, Device: "pixel-1", Resume: resume, Failed: func(f skills.Failure) { got = &f },
+		RunID: "run_" + fn, Resume: resume, Failed: func(f skills.Failure) { got = &f },
 	})
 	return string(out), got, w.ID, err
 }
@@ -170,7 +170,7 @@ func TestResumeSkipsDoneSteps(t *testing.T) {
 		t.Fatalf("from %d %v", from, err)
 	}
 	taps := len(e.devices.Log())
-	e.devices.SetTree("pixel-1", agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Paid"}}})
+	e.devices.SetTree(agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Paid"}}})
 	out, f, _, err := e.call(t, "pay", &skills.Resume{From: from, Steps: steps})
 	if err != nil || out != "8" || f != nil {
 		t.Fatalf("resumed %s %v %+v", out, err, f)

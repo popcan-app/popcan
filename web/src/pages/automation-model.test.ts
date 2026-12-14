@@ -71,8 +71,7 @@ test("inRun leaves runs that are still going open-ended", () => {
   expect(inRun(rec(1, 5_000_000, "step", { run: "run_2" }), live)).toBe(false)
 })
 
-const lease = (device: string, apps: string[], paused = false): LeaseView => ({
-  device,
+const lease = (apps: string[], paused = false): LeaseView => ({
   display: 0,
   apps,
   resources: [],
@@ -89,7 +88,7 @@ test("holdersOf lists who holds the app first, then waiters by place", () => {
       label: "Daily promos",
       started: 1,
       lastUsed: 1,
-      leases: [lease("d1", ["com.example.shop"])],
+      leases: [lease(["com.example.shop"])],
       named: [],
     },
     {
@@ -98,7 +97,7 @@ test("holdersOf lists who holds the app first, then waiters by place", () => {
       label: "Chat",
       started: 1,
       lastUsed: 1,
-      leases: [lease("d2", ["com.example.shop"])],
+      leases: [lease(["com.example.other"])],
       named: [],
     },
     {
@@ -109,7 +108,7 @@ test("holdersOf lists who holds the app first, then waiters by place", () => {
       lastUsed: 1,
       leases: [],
       named: [],
-      waiting: { need: [lease("d1", ["com.example.shop"])], keys: [], since: 1, position: 2, heldBy: [] },
+      waiting: { need: [lease(["com.example.shop"])], keys: [], since: 1, position: 2, heldBy: [] },
     },
     {
       id: "wk_d",
@@ -120,7 +119,7 @@ test("holdersOf lists who holds the app first, then waiters by place", () => {
       leases: [],
       named: [],
       waiting: {
-        need: [lease("d1", ["com.example.shop", "com.example.auth"])],
+        need: [lease(["com.example.shop", "com.example.auth"])],
         keys: [],
         since: 1,
         position: 1,
@@ -133,19 +132,19 @@ test("holdersOf lists who holds the app first, then waiters by place", () => {
       label: "Paused",
       started: 1,
       lastUsed: 1,
-      leases: [lease("d1", ["com.example.shop"], true)],
+      leases: [lease(["com.example.shop"], true)],
       named: [],
     },
   ]
   const h = { works, named: { leases: [], queue: [] } } as unknown as Holdings
-  expect(holdersOf(h, "d1", "com.example.shop").map((x) => [x.id, x.state, x.position])).toEqual([
+  expect(holdersOf(h, "com.example.shop").map((x) => [x.id, x.state, x.position])).toEqual([
     ["wk_a", "using", undefined],
     ["wk_e", "paused", undefined],
     ["wk_d", "waiting", 1],
     ["wk_c", "waiting", 2],
   ])
-  expect(holdersOf(h, "d1", "com.example.other")).toEqual([])
-  expect(holdersOf(undefined, "d1", "x")).toEqual([])
+  expect(holdersOf(h, "com.example.missing")).toEqual([])
+  expect(holdersOf(undefined, "x")).toEqual([])
 })
 
 test("patchLines reads a unified diff", () => {

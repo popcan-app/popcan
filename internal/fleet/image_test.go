@@ -30,23 +30,22 @@ func TestUpdateImage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, p, _ := clocked(t)
-			d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-			if err != nil {
+			if err := m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if tc.running {
-				if err := m.Start(ctx, d.ID); err != nil {
+			if !tc.running {
+				if err := m.Stop(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if tc.publish != "" {
 				p.PublishImage(fake.DefaultImage, tc.publish, tc.healthy)
 			}
-			u, err := m.UpdateImage(ctx, d.ID, 5*time.Second)
+			u, err := m.UpdateImage(ctx, 5*time.Second)
 			if !errors.Is(err, tc.want) || u.Changed != tc.changed || u.RolledBack != tc.rolledBack {
 				t.Fatalf("%+v %v", u, err)
 			}
-			got, _ := m.Get(ctx, d.ID)
+			got, _ := m.Get(ctx)
 			if got.ImageID != tc.finalImage {
 				t.Fatalf("image %s", got.ImageID)
 			}
@@ -57,7 +56,7 @@ func TestUpdateImage(t *testing.T) {
 			if got.State != wantState {
 				t.Fatalf("state %s, want %s", got.State, wantState)
 			}
-			if s, _ := m.Snapshots(ctx, d.ID); len(s) != tc.snapshots {
+			if s, _ := m.Snapshots(ctx); len(s) != tc.snapshots {
 				t.Fatalf("snapshots %v", s)
 			}
 		})
@@ -67,19 +66,15 @@ func TestUpdateImage(t *testing.T) {
 func TestUpdateImageGuards(t *testing.T) {
 	m, _, _ := clocked(t)
 	ctx := context.Background()
-	if _, err := m.UpdateImage(ctx, "dnosuch", time.Second); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal(err)
-	}
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.updating.Store(d.ID, struct{}{})
-	if _, err := m.UpdateImage(ctx, d.ID, time.Second); !errors.Is(err, devices.ErrState) {
+	m.updating.Store(PhoneID, struct{}{})
+	if _, err := m.UpdateImage(ctx, time.Second); !errors.Is(err, devices.ErrState) {
 		t.Fatalf("concurrent update: %v", err)
 	}
-	m.updating.Delete(d.ID)
-	if n, err := m.DataUsage(ctx, d.ID); err != nil || n <= 0 {
+	m.updating.Delete(PhoneID)
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := m.DataUsage(ctx); err != nil || n <= 0 {
 		t.Fatal(n, err)
 	}
 }

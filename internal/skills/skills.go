@@ -96,8 +96,8 @@ type Skill struct {
 	Tests     *TestRun   `json:"tests,omitempty"`
 	UpdatedAt int64      `json:"updatedAt"`
 	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
-	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is installed on no device, held while it came back with another signing key"`
-	MissingOn []string   `json:"missingOn,omitempty" doc:"Devices the app is not installed on"`
+	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is not installed on the phone, held while it came back with another signing key"`
+	Installed bool       `json:"installed" doc:"Whether the skill's app is installed on the phone"`
 }
 
 type Caller struct {
@@ -169,7 +169,7 @@ type Service struct {
 	onState []func(context.Context, StateChange)
 	hooks   []DeleteHook
 	rename  func(old, new string) error
-	relist  func(ctx context.Context, device string)
+	relist  func(ctx context.Context)
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
 }
@@ -672,7 +672,7 @@ type Hooks struct {
 	Step    func(label string)
 	Log     func(scripthost.Line)
 	RunID   string
-	Device  string
+	Profile int
 	Display int
 	Resume  *Resume
 	Failed  func(Failure)
@@ -760,7 +760,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := scripthost.Validate(g.Function.Params, params, 1<<20); err != nil {
 		return nil, err
 	}
-	if err := s.Ready(ctx, c, ref, h.Device); err != nil {
+	if err := s.Ready(ctx, c, ref); err != nil {
 		return nil, err
 	}
 	alive := s.lives.of(slug)
@@ -777,8 +777,8 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if g.Function.Timeout > 0 {
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
-	mods := s.modules(slug, g.Needs, g.Hosts)
-	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), device: h.Device, display: h.Display}))
+	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
+	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
@@ -800,7 +800,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	} else if err == nil {
 		err = checkReturns(g.Function.Returns, out)
 	} else {
-		err = s.goneDuringRun(ctx, h.Device, runApps(g.Skill.Meta, g.Needs), err)
+		err = s.goneDuringRun(ctx, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {
 		st.finish(ctx, err)

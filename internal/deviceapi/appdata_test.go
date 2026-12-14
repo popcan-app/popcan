@@ -1,7 +1,6 @@
 package deviceapi_test
 
 import (
-	"archive/tar"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -74,7 +73,7 @@ func TestAppDatabases(t *testing.T) {
 	}
 }
 
-func TestExportAppData(t *testing.T) {
+func TestReadAppDataFile(t *testing.T) {
 	srv := deviceapitest.New(deviceapitest.Default())
 	open := func() io.ReadWriteCloser {
 		c, ok := srv.SidePipe("appdata")
@@ -84,54 +83,57 @@ func TestExportAppData(t *testing.T) {
 		t.Cleanup(func() { _ = c.Close() })
 		return c
 	}
-	r, err := deviceapi.ExportAppData(t.Context(), open(), deviceapi.AppDataExport{Package: "com.example.notes", Parts: []string{"data", "user_de"}})
+	info, r, err := deviceapi.ReadAppDataFile(t.Context(), open(), deviceapi.AppDataRead{Package: "com.example.notes", Path: "data/databases/notes.db"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := tar.NewReader(r)
-	found := false
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if h.Name == "data/databases/notes.db" {
-			head := make([]byte, 16)
-			if _, err := io.ReadFull(tr, head); err != nil || string(head) != "SQLite format 3\x00" {
-				t.Fatalf("%q %v", head, err)
-			}
-			found = true
-		}
+	head := make([]byte, 16)
+	if _, err := io.ReadFull(r, head); err != nil || string(head) != "SQLite format 3\x00" {
+		t.Fatalf("%q %v", head, err)
 	}
-	if !found {
-		t.Fatal("database missing from the export")
+	if _, err := io.Copy(io.Discard, r); err != nil || info.Size != info.Total {
+		t.Fatalf("%+v %v", info, err)
 	}
-	if _, err := deviceapi.ExportAppData(t.Context(), open(), deviceapi.AppDataExport{Package: "com.example.missing"}); deviceapi.Code(err) != "not_found" {
+	srv.PutAppDataUser("com.example.notes", 12, "data/databases/notes.db", []byte("clone-db"))
+	info2, r2, err := deviceapi.ReadAppDataFile(t.Context(), open(), deviceapi.AppDataRead{Package: "com.example.notes", User: 12, Path: "data/databases/notes.db", Offset: 6, Size: 2})
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []deviceapi.AppDataExport{{Package: "x"}, {Package: "com.example.notes", Parts: []string{"root"}}, {Package: "com.example.notes", Parts: []string{"data", "data"}}} {
-		if _, err := deviceapi.ExportAppData(t.Context(), open(), bad); !errors.Is(err, deviceapi.ErrInvalid) {
+	tail, err := io.ReadAll(r2)
+	if err != nil || string(tail) != "db" || info2.Size != 2 || info2.Total != 8 || info2.Offset != 6 {
+		t.Fatalf("%q %+v %v", tail, info2, err)
+	}
+	if _, _, err := deviceapi.ReadAppDataFile(t.Context(), open(), deviceapi.AppDataRead{Package: "com.example.missing", Path: "data/databases/notes.db"}); deviceapi.Code(err) != "not_found" {
+		t.Fatal(err)
+	}
+	for _, bad := range []deviceapi.AppDataRead{
+		{Package: "x", Path: "data/a.db"},
+		{Package: "com.example.notes", User: -1, Path: "data/a.db"},
+		{Package: "com.example.notes", User: deviceapi.MaxProfileUser + 1, Path: "data/a.db"},
+		{Package: "com.example.notes", Path: "external/a.db"},
+		{Package: "com.example.notes", Path: "data/../x.db"},
+		{Package: "com.example.notes", Path: "data/a.db", Offset: -1},
+	} {
+		if _, _, err := deviceapi.ReadAppDataFile(t.Context(), open(), bad); !errors.Is(err, deviceapi.ErrInvalid) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
 }
 
-func TestExportAppDataHostileDevice(t *testing.T) {
+func TestReadAppDataFileHostileDevice(t *testing.T) {
 	for reply, want := range map[string]error{
-		`{"ok":false,"error":{"code":"rejected"}}`:              &deviceapi.Error{Code: "rejected"},
-		`{"ok":false,"error":{"code":"<b>"}}`:                   &deviceapi.Error{Code: "internal"},
-		`{"size":1}`:                                            deviceapi.ErrProtocol,
-		`tar bytes without a header`:                            deviceapi.ErrProtocol,
+		`{"ok":false,"error":{"code":"rejected"}}`:   &deviceapi.Error{Code: "rejected"},
+		`{"ok":false,"error":{"code":"<b>"}}`:        &deviceapi.Error{Code: "internal"},
+		`{"size":1}`:                                 deviceapi.ErrProtocol,
+		`{"ok":true,"size":10,"total":5,"offset":0}`: deviceapi.ErrProtocol,
+		`not json`: deviceapi.ErrProtocol,
 		`{"ok":true,"pad":"` + strings.Repeat("x", 5000) + `"}`: deviceapi.ErrTooLarge,
 	} {
 		conn := scripted(t, func(r *bufio.Reader, w io.Writer) {
 			_, _ = r.ReadString('\n')
 			_, _ = io.WriteString(w, reply+"\n")
 		})
-		if _, err := deviceapi.ExportAppData(t.Context(), conn, deviceapi.AppDataExport{Package: "com.example.notes"}); !errors.Is(err, want) {
+		if _, _, err := deviceapi.ReadAppDataFile(t.Context(), conn, deviceapi.AppDataRead{Package: "com.example.notes", Path: "data/databases/notes.db"}); !errors.Is(err, want) {
 			t.Errorf("%.40s: got %v want %v", reply, err, want)
 		}
 	}

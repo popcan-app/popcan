@@ -44,7 +44,6 @@ export function ChatRequest({ item, onDone }: { item: InboxItem; onDone: () => v
             {...kitProps.approvalCard}
             title={item.title}
             requester={item.sender}
-            device={item.device || undefined}
             details={item.details ? <Details text={item.details} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}

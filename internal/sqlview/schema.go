@@ -2,6 +2,7 @@ package sqlview
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -36,6 +37,9 @@ func AsInt(v any) int64 {
 		return x
 	case float64:
 		return int64(x)
+	case json.Number:
+		n, _ := x.Int64()
+		return n
 	}
 	return 0
 }

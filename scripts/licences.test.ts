@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseTree, permitted, refused, render } from "./licences"
+import { permitted } from "./licences"
 
 test("permissive expressions pass", () => {
   for (const e of [
@@ -29,12 +29,4 @@ test("copyleft, unknown and malformed expressions are refused", () => {
   ]) {
     expect(permitted(e)).toBe(false)
   }
-})
-
-test("the tree is deduplicated and sorted", () => {
-  const crates = parseTree(
-    "popcan-link v0.1.0 (/src)|Apache-2.0\nb v1.0.0|MIT\na v2.0.0 (proc-macro)|GPL-3.0-only\nb v1.0.0|MIT (*)\n\na v1.0.0|\n",
-  )
-  expect(render(crates)).toBe("a v1.0.0 \na v2.0.0 GPL-3.0-only\nb v1.0.0 MIT\n")
-  expect(refused(crates).map((c) => c.version)).toEqual(["v1.0.0", "v2.0.0"])
 })

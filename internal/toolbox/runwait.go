@@ -106,12 +106,12 @@ func elapsed(r runs.SkillRun) int64 {
 // queues behind the run's lease, and only while the owner lets agents read screen text.
 func (d Deps) screen(ctx context.Context, r runs.SkillRun) []string {
 	w, ok := work.From(ctx)
-	if !ok || r.Work == "" || w.ID != r.Work || r.Device == "" || !d.screenText(ctx) {
+	if !ok || r.Work == "" || w.ID != r.Work || !d.screenText(ctx) {
 		return nil
 	}
 	sctx, cancel := context.WithTimeout(ctx, screenTimeout)
 	defer cancel()
-	root, err := d.Devices.UITree(sctx, r.Device, r.Display)
+	root, err := d.Devices.UITree(sctx, r.Display)
 	if err != nil {
 		return nil
 	}

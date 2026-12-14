@@ -90,13 +90,13 @@ func eventually(t *testing.T, what string, limit time.Duration, f func() bool) {
 	t.Fatalf("timed out: %s", what)
 }
 
-func (s *itServer) awake(t *testing.T, id string) {
+func (s *itServer) awake(t *testing.T) {
 	t.Helper()
 	eventually(t, "device ready", 10*time.Minute, func() bool {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		ready := false
-		_ = s.a.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+		_ = s.a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			st, err := c.State(ctx)
 			ready = err == nil && (st.Ready == nil || *st.Ready)
 			return err
@@ -142,44 +142,42 @@ func TestITDeviceScreens(t *testing.T) {
 		}
 	}
 	var d fleet.Device
-	s.ok(t, http.MethodPost, "/api/v1/devices", `{"name":"IT screens","kind":"phone","start":true}`, &d)
-	dev := "/api/v1/devices/" + d.ID
-	t.Cleanup(func() { _ = a.Fleet.Delete(context.Background(), d.ID) })
-	s.awake(t, d.ID)
+	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	dev := "/api/v1/device"
+	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
+	s.awake(t)
 
 	t.Run("files", func(t *testing.T) {
 		var pic bytes.Buffer
 		_ = png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 600, 300)))
-		for _, vol := range []string{"shared", d.ID} {
-			base := "/api/v1/devices/" + vol + "/files"
-			if code, b := s.do(t, http.MethodPut, base+"/content?path=%2FPictures%2Fwide.png", pic.Bytes(), nil); code != http.StatusOK {
-				t.Fatalf("%s upload: %d %s", vol, code, b)
-			}
-			if code, b := s.do(t, http.MethodGet, base+"/thumbnail?path=%2FPictures%2Fwide.png", nil, nil); code != http.StatusOK || !strings.HasPrefix(b, "\xff\xd8") {
-				t.Fatalf("%s thumbnail: %d", vol, code)
-			}
-			if code, b := s.do(t, http.MethodGet, base+"/archive?path=%2FPictures", nil, nil); code != http.StatusOK || !strings.HasPrefix(b, "PK") {
-				t.Fatalf("%s archive: %d", vol, code)
-			}
-			var u filesapi.Usage
-			s.ok(t, http.MethodGet, base+"/usage", "", &u)
-			if !u.Known || u.Used <= 0 || u.Total <= u.Used {
-				t.Fatalf("%s usage %+v", vol, u)
-			}
+		base := "/api/v1/files"
+		if code, b := s.do(t, http.MethodPut, base+"/content?path=%2FPictures%2Fwide.png", pic.Bytes(), nil); code != http.StatusOK {
+			t.Fatalf("upload: %d %s", code, b)
+		}
+		if code, b := s.do(t, http.MethodGet, base+"/thumbnail?path=%2FPictures%2Fwide.png", nil, nil); code != http.StatusOK || !strings.HasPrefix(b, "\xff\xd8") {
+			t.Fatalf("thumbnail: %d", code)
+		}
+		if code, b := s.do(t, http.MethodGet, base+"/archive?path=%2FPictures", nil, nil); code != http.StatusOK || !strings.HasPrefix(b, "PK") {
+			t.Fatalf("archive: %d", code)
+		}
+		var u filesapi.Usage
+		s.ok(t, http.MethodGet, base+"/usage", "", &u)
+		if !u.Known || u.Used <= 0 || u.Total <= u.Used {
+			t.Fatalf("usage %+v", u)
 		}
 		var r filesapi.TransferResult
-		s.ok(t, http.MethodPost, "/api/v1/devices/shared/files/transfer", `{"mode":"copy","paths":["/Pictures"],"toDevice":"`+d.ID+`","toFolder":"/Download"}`, &r)
+		s.ok(t, http.MethodPost, base+"/transfer", `{"mode":"copy","paths":["/Pictures"],"toFolder":"/Download"}`, &r)
 		if len(r.Done) != 1 || len(r.Failed) != 0 {
-			t.Fatalf("shared to device %+v", r)
+			t.Fatalf("files transfer %+v", r)
 		}
 	})
 
 	t.Run("install", func(t *testing.T) {
-		if code, b := s.do(t, http.MethodPut, "/api/v1/devices/shared/files/content?path=%2Fprobe.apk", apk, nil); code != http.StatusOK {
+		if code, b := s.do(t, http.MethodPut, "/api/v1/files/content?path=%2Fprobe.apk", apk, nil); code != http.StatusOK {
 			t.Fatalf("upload: %d %s", code, b)
 		}
 		var up filesapi.InstallUpload
-		s.ok(t, http.MethodPost, "/api/v1/devices/shared/files/install", `{"path":"/probe.apk","toDevice":"`+d.ID+`"}`, &up)
+		s.ok(t, http.MethodPost, "/api/v1/files/install", `{"path":"/probe.apk"}`, &up)
 		var r devicesapi.InstallResult
 		s.ok(t, http.MethodPost, dev+"/packages", `{"uploads":["`+up.Upload+`"]}`, &r)
 		if !r.Installed || r.Package != probe {
@@ -230,7 +228,7 @@ func TestITDeviceScreens(t *testing.T) {
 	})
 
 	t.Run("app data", func(t *testing.T) {
-		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		if err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			_, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: probe, Activity: probe + ".WebActivity"})
 			return err
 		}); err != nil {
@@ -238,23 +236,23 @@ func TestITDeviceScreens(t *testing.T) {
 		}
 		eventually(t, "the app wrote a database", 2*time.Minute, func() bool {
 			var dbs []deviceapi.AppDatabase
-			_ = a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+			_ = a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 				var err error
 				dbs, err = c.AppDatabases(ctx, probe)
 				return err
 			})
 			return len(dbs) > 0
 		})
-		var got appdataapi.App
-		s.ok(t, http.MethodPost, "/api/v1/apps-data/"+d.ID+"/"+probe+"/copy", "", &got)
-		if len(got.Databases) == 0 {
-			t.Fatalf("copy %+v", got)
+		var got appdataapi.PhoneData
+		s.ok(t, http.MethodGet, "/api/v1/apps-data", "", &got)
+		if !slices.ContainsFunc(got.Apps, func(app appdataapi.App) bool { return app.Package == probe && len(app.Databases) > 0 }) {
+			t.Fatalf("live apps-data %+v", got)
 		}
 	})
 
 	t.Run("calendar", func(t *testing.T) {
 		start := time.Now().Add(24 * time.Hour).Truncate(time.Hour)
-		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		if err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			if err := c.Call(ctx, "calendar.pushCalendars", map[string]any{"calendars": []any{map[string]any{"id": "it", "name": "IT", "color": "#336699"}}}, nil); err != nil {
 				return err
 			}
@@ -270,7 +268,7 @@ func TestITDeviceScreens(t *testing.T) {
 		q := url.Values{"from": {strconv.FormatInt(start.Add(-time.Hour).Unix(), 10)}, "to": {strconv.FormatInt(start.Add(2*time.Hour).Unix(), 10)}}
 		s.ok(t, http.MethodGet, "/api/v1/calendar?"+q.Encode(), "", &rg)
 		i := slices.IndexFunc(rg.Events, func(e calendar.CalendarEventItem) bool { return e.Title == "Dentist" })
-		if i < 0 || rg.Events[i].Start != start.Unix() || rg.Events[i].Device != d.ID || !rg.Events[i].OnDevice {
+		if i < 0 || rg.Events[i].Start != start.Unix() || !rg.Events[i].OnDevice {
 			t.Fatalf("sync %+v range %+v", sync, rg)
 		}
 		open := "/api/v1/calendar/" + rg.Events[i].EventID + "/open"
@@ -282,14 +280,14 @@ func TestITDeviceScreens(t *testing.T) {
 	})
 
 	t.Run("backup and restore", func(t *testing.T) {
-		marker := dev + "/files/content?path=%2FDownload%2Fmarker.txt"
+		marker := "/api/v1/files/content?path=%2FDownload%2Fmarker.txt"
 		if code, b := s.do(t, http.MethodPut, marker, []byte("before"), nil); code != http.StatusOK {
 			t.Fatalf("marker: %d %s", code, b)
 		}
-		s.ok(t, http.MethodGet, dev+"/files?path=%2FDownload", "", nil)
+		s.ok(t, http.MethodGet, "/api/v1/files?path=%2FDownload", "", nil)
 		s.ok(t, http.MethodPost, dev+"/stop", "", nil)
 		var l filesapi.Listing
-		s.ok(t, http.MethodGet, dev+"/files?path=%2FDownload", "", &l)
+		s.ok(t, http.MethodGet, "/api/v1/files?path=%2FDownload", "", &l)
 		if !l.Cached {
 			t.Errorf("a stopped device's listing is not marked cached: %+v", l)
 		}
@@ -299,23 +297,23 @@ func TestITDeviceScreens(t *testing.T) {
 			s.ok(t, http.MethodGet, "/api/v1/backups/"+b.ID, "", &b)
 			return b.Status != "running"
 		})
-		if b.Status != "done" || len(b.Devices) != 1 || b.Devices[0].Device != d.ID {
+		if b.Status != "done" || len(b.Devices) != 1 || b.Devices[0].Device != fleet.PhoneID {
 			t.Fatalf("backup %+v", b)
 		}
 		s.ok(t, http.MethodPost, dev+"/start", "", nil)
-		s.awake(t, d.ID)
-		s.ok(t, http.MethodDelete, dev+"/files?path=%2FDownload%2Fmarker.txt", "", nil)
-		s.ok(t, http.MethodPost, "/api/v1/backups/"+b.ID+"/restore", `{"device":"`+d.ID+`"}`, nil)
+		s.awake(t)
+		s.ok(t, http.MethodDelete, "/api/v1/files?path=%2FDownload%2Fmarker.txt", "", nil)
+		s.ok(t, http.MethodPost, "/api/v1/backups/"+b.ID+"/restore", `{"phoneOnly":true}`, nil)
 		var st backup.BackupStatus
 		eventually(t, "restore finished", 10*time.Minute, func() bool {
 			st = backup.BackupStatus{}
 			s.ok(t, http.MethodGet, "/api/v1/backups-status", "", &st)
 			return st.Restoring == nil && st.LastRestore != nil
 		})
-		if st.LastRestore.Error != "" || st.LastRestore.Device != d.ID {
+		if st.LastRestore.Error != "" {
 			t.Fatalf("restore %+v", st.LastRestore)
 		}
-		s.awake(t, d.ID)
+		s.awake(t)
 		if code, body := s.do(t, http.MethodGet, marker, nil, nil); code != http.StatusOK || body != "before" {
 			t.Fatalf("marker after the restore: %d %q", code, body)
 		}

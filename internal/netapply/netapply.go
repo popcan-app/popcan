@@ -64,9 +64,9 @@ var placeholderEgress = netip.MustParseAddr("192.0.2.1")
 const dryToken = "dry-run-only-never-sent-to-a-sidecar"
 
 type Fleet interface {
-	List(ctx context.Context) ([]fleet.Device, error)
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
-	Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error)
+	Get(ctx context.Context) (fleet.Device, error)
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error)
 }
 
 type Blocklists interface {
@@ -76,7 +76,7 @@ type Blocklists interface {
 type Options struct {
 	Network    *network.Service
 	Fleet      Fleet
-	Sidecar    func(ctx context.Context, device string) (netplan.Client, error)
+	Sidecar    func(ctx context.Context) (netplan.Client, error)
 	Pool       exits.Pool
 	Egress     func(ctx context.Context) (netip.Addr, error)
 	Guard      func(ctx context.Context) []netip.Prefix
@@ -88,7 +88,7 @@ type Options struct {
 	APIPort    int
 	Now        func() time.Time
 	Log        *slog.Logger
-	WorkOf     func(device, pkg string) string
+	WorkOf     func(pkg string) string
 }
 
 type Status struct {
@@ -132,13 +132,14 @@ type Applier struct {
 	lists  chan struct{}
 	signal chan struct{}
 
-	kmu     sync.Mutex
-	pending map[string]bool
-	global  bool
+	kmu    sync.Mutex
+	kicked bool
 
-	mu      sync.Mutex
-	devs    map[string]*device
-	watched map[string]context.CancelFunc
+	d device
+
+	mu          sync.Mutex
+	watched     bool
+	watchCancel context.CancelFunc
 }
 
 func New(o Options) *Applier {
@@ -151,21 +152,14 @@ func New(o Options) *Applier {
 	if o.APIPort == 0 {
 		o.APIPort = DefaultAPIPort
 	}
-	a := &Applier{o: o, speed: make(chan struct{}, 1), sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), pending: map[string]bool{}, devs: map[string]*device{}, watched: map[string]context.CancelFunc{}}
+	a := &Applier{o: o, speed: make(chan struct{}, 1), sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1)}
 	o.Network.Watch(a.Kick)
 	return a
 }
 
-func (a *Applier) Kick(dev string) {
+func (a *Applier) Kick() {
 	a.kmu.Lock()
-	switch {
-	case dev == "":
-		a.global = true
-	case len(a.pending) < MaxPending:
-		a.pending[dev] = true
-	default:
-		a.global = true
-	}
+	a.kicked = true
 	a.kmu.Unlock()
 	select {
 	case a.signal <- struct{}{}:
@@ -173,53 +167,22 @@ func (a *Applier) Kick(dev string) {
 	}
 }
 
-func (a *Applier) takeKicks() (bool, []string) {
+func (a *Applier) takeKick() bool {
 	a.kmu.Lock()
 	defer a.kmu.Unlock()
-	global := a.global
-	ids := make([]string, 0, len(a.pending))
-	for id := range a.pending {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	a.global = false
-	clear(a.pending)
-	return global, ids
-}
-
-func (a *Applier) dev(id string) *device {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	d, ok := a.devs[id]
-	if !ok {
-		d = &device{}
-		a.devs[id] = d
-	}
-	return d
-}
-
-func (a *Applier) peek(id string) *device {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if d, ok := a.devs[id]; ok {
-		return d
-	}
-	return &device{}
+	k := a.kicked
+	a.kicked = false
+	return k
 }
 
 func has(features []string, f string) bool { return slices.Contains(features, f) }
 
-func (a *Applier) fleetDevice(ctx context.Context, id string) (fleet.Device, bool) {
-	list, err := a.o.Fleet.List(ctx)
+func (a *Applier) fleetDevice(ctx context.Context) (fleet.Device, bool) {
+	d, err := a.o.Fleet.Get(ctx)
 	if err != nil {
 		return fleet.Device{}, false
 	}
-	for _, d := range list {
-		if d.ID == id {
-			return d, true
-		}
-	}
-	return fleet.Device{}, false
+	return d, true
 }
 
 func toUIDs(in []deviceapi.NetUID) []netplan.UID {
@@ -230,7 +193,8 @@ func toUIDs(in []deviceapi.NetUID) []netplan.UID {
 	return out
 }
 
-func (a *Applier) load(ctx context.Context, id string, features []string, d *device) error {
+func (a *Applier) load(ctx context.Context, features []string) error {
+	d := &a.d
 	var uids []deviceapi.NetUID
 	var av deviceapi.NetAvailable
 	var iso deviceapi.IsolationState
@@ -240,7 +204,7 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	d.dmu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, DeviceWait)
 	defer cancel()
-	err := a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := a.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		if uids, err = c.NetUIDs(ctx); err != nil {
 			return err
@@ -273,13 +237,13 @@ func (a *Applier) load(ctx context.Context, id string, features []string, d *dev
 	d.uids, d.available, d.subnets, d.extra, d.guarded = toUIDs(uids), av, iso.Subnets, iso.Extra, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
-	a.o.Network.NoteSystemCA(id, bootCA(cas, a.caSHA(ctx, id)), has(features, "caCerts"))
+	a.o.Network.NoteSystemCA(bootCA(cas, a.caSHA(ctx)), has(features, "caCerts"))
 	return nil
 }
 
-func (a *Applier) policy(ctx context.Context, id string, d *device) (netplan.Input, error) {
-	n := a.o.Network
-	in := netplan.Input{Device: id, Generation: 1, APIPort: a.o.APIPort, Location: "UTC", Now: a.o.Now(), Egress: egressTo(placeholderEgress, dryToken)}
+func (a *Applier) policy(ctx context.Context) (netplan.Input, error) {
+	n, d := a.o.Network, &a.d
+	in := netplan.Input{Generation: 1, APIPort: a.o.APIPort, Location: "UTC", Now: a.o.Now(), Egress: egressTo(placeholderEgress, dryToken)}
 	d.dmu.Lock()
 	in.UIDs = slices.Clone(d.uids)
 	d.dmu.Unlock()
@@ -295,7 +259,7 @@ func (a *Applier) policy(ctx context.Context, id string, d *device) (netplan.Inp
 	for _, e := range list {
 		in.Exits = append(in.Exits, netplan.Exit{ID: e.ID, Enabled: e.Enabled, DNS: e.DNS})
 	}
-	in.AppExits, err = n.AppExits(ctx, id)
+	in.AppExits, err = n.AppExits(ctx)
 	return in, err
 }
 
@@ -303,8 +267,8 @@ func egressTo(addr netip.Addr, token string) netplan.Egress {
 	return netplan.Egress{Addr: netip.AddrPortFrom(addr, netplan.PortEgress).String(), Token: token}
 }
 
-func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token string, features []string, dry bool) (netplan.Input, error, error) {
-	n, id := a.o.Network, in.Device
+func (a *Applier) input(ctx context.Context, in netplan.Input, token string, features []string, dry bool) (netplan.Input, error, error) {
+	n, d := a.o.Network, &a.d
 	var soft error
 	if !dry {
 		in.Egress = netplan.Egress{Token: token}
@@ -330,12 +294,12 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, d *device, token 
 	if in.Safety, err = n.Safety(ctx); err != nil {
 		return in, soft, err
 	}
-	in.Policies = n.Pol.List(id)
-	in.Windows = n.Pol.Windows(id)
-	in.Pins = n.Pins.List(id)
-	in.Capture = n.DefaultOn(ctx, id)
+	in.Policies = n.Pol.List()
+	in.Windows = n.Pol.Windows()
+	in.Pins = n.Pins.List()
+	in.Capture = n.DefaultOn(ctx)
 	if in.Capture || slices.ContainsFunc(in.Policies, func(p traffic.AppPolicy) bool { return p.Consent && p.Mode != traffic.Never }) || len(in.Windows) > 0 {
-		if in.CertPEM, in.KeyPEM, err = n.CAPEM(ctx, id); err != nil {
+		if in.CertPEM, in.KeyPEM, err = n.CAPEM(ctx); err != nil {
 			if dry {
 				return in, nil, err
 			}
@@ -434,8 +398,8 @@ func warnings(features []string, av deviceapi.NetAvailable, p netplan.Plan) []st
 	return out
 }
 
-func (a *Applier) caSHA(ctx context.Context, id string) string {
-	cert, _, err := a.o.Network.CAPEM(ctx, id)
+func (a *Applier) caSHA(ctx context.Context) string {
+	cert, _, err := a.o.Network.CAPEM(ctx)
 	if err != nil {
 		return ""
 	}
@@ -540,10 +504,11 @@ func (d *device) listener(part string, up bool) bool {
 	return true
 }
 
-func (a *Applier) callDevice(ctx context.Context, id string, features []string, d *device, plan netplan.Plan) error {
+func (a *Applier) callDevice(ctx context.Context, features []string, plan netplan.Plan) error {
+	d := &a.d
 	ctx, cancel := context.WithTimeout(ctx, DeviceWait)
 	defer cancel()
-	return a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error {
+	return a.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		if has(features, "isolation") {
 			var lan []string
 			if has(features, "isolationSubnets") {
@@ -553,7 +518,7 @@ func (a *Applier) callDevice(ctx context.Context, id string, features []string, 
 				return step("net.isolation.set", err)
 			}
 			if lan != nil && d.extraSent(lan) {
-				defer a.Kick(id)
+				defer a.Kick()
 			}
 		}
 		if len(plan.CAPEM) > 0 && has(features, "caCerts") {
@@ -638,18 +603,17 @@ func steeredFirst(apps []deviceapi.NetAppChoice) []deviceapi.NetAppChoice {
 	return out
 }
 
-func (a *Applier) plan(ctx context.Context, id string) (netplan.Plan, error) {
-	if _, err := a.o.Network.PeekRecord(ctx, id); err != nil {
+func (a *Applier) plan(ctx context.Context) (netplan.Plan, error) {
+	if _, err := a.o.Network.PeekRecord(ctx); err != nil {
 		return netplan.Plan{}, err
 	}
 	var features []string
-	if fd, ok := a.fleetDevice(ctx, id); ok {
+	if fd, ok := a.fleetDevice(ctx); ok {
 		features = fd.Features
 	}
-	d := a.peek(id)
-	in, err := a.policy(ctx, id, d)
+	in, err := a.policy(ctx)
 	if err == nil {
-		in, _, err = a.input(ctx, in, d, dryToken, features, true)
+		in, _, err = a.input(ctx, in, dryToken, features, true)
 	}
 	if err != nil {
 		return netplan.Plan{}, err
@@ -657,8 +621,8 @@ func (a *Applier) plan(ctx context.Context, id string) (netplan.Plan, error) {
 	return compile(in)
 }
 
-func (a *Applier) Test(ctx context.Context, id string, c netplan.Conn) (netplan.Decision, error) {
-	p, err := a.plan(ctx, id)
+func (a *Applier) Test(ctx context.Context, c netplan.Conn) (netplan.Decision, error) {
+	p, err := a.plan(ctx)
 	if err != nil {
 		return netplan.Decision{}, err
 	}
@@ -668,30 +632,45 @@ func (a *Applier) Test(ctx context.Context, id string, c netplan.Conn) (netplan.
 	return netplan.NewIndex(&p.Sidecar).Decide(c), nil
 }
 
-func (a *Applier) Steered(ctx context.Context, id, pkg string) (string, bool, error) {
-	p, err := a.plan(ctx, id)
+func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error) {
+	p, err := a.plan(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	pkgs := []string{pkg}
+	base, user, ok := deviceapi.ParseAppTarget(pkg)
+	if !ok {
+		return "", false, network.ErrPackage
+	}
+	targets := []string{pkg}
+	uid := user * 100000
 	for _, u := range p.Sidecar.UIDs {
-		if slices.Contains(u.Packages, pkg) {
-			pkgs = u.Packages
+		if u.UID/100000 == user && slices.Contains(u.Packages, base) {
+			uid = u.UID
+			targets = make([]string, len(u.Packages))
+			for i, up := range u.Packages {
+				targets[i] = deviceapi.FormatAppTarget(up, user)
+			}
+			break
 		}
 	}
 	ix := netplan.NewIndex(&p.Sidecar)
-	d := ix.Decide(netplan.Conn{Packages: pkgs, Time: a.o.Now()})
-	steered := slices.ContainsFunc(p.Apps, func(c deviceapi.NetAppChoice) bool { return slices.Contains(pkgs, c.Package) && routed(c) })
-	return d.Exit, steered || ix.MayLeaveDirect(pkgs), nil
+	d := ix.Decide(netplan.Conn{UID: uid, Packages: targets, Time: a.o.Now()})
+	steered := slices.ContainsFunc(p.Apps, func(c deviceapi.NetAppChoice) bool {
+		return c.UID/100000 == user && slices.ContainsFunc(targets, func(t string) bool {
+			tp, _, _ := deviceapi.ParseAppTarget(t)
+			return tp == c.Package
+		}) && routed(c)
+	})
+	return d.Exit, steered || ix.MayLeaveDirect(targets), nil
 }
 
-func (a *Applier) Status(ctx context.Context, id string) (Status, error) {
-	rec, err := a.o.Network.PeekRecord(ctx, id)
+func (a *Applier) Status(ctx context.Context) (Status, error) {
+	rec, err := a.o.Network.PeekRecord(ctx)
 	if err != nil {
 		return Status{}, err
 	}
 	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
-	if fd, ok := a.fleetDevice(ctx, id); ok {
+	if fd, ok := a.fleetDevice(ctx); ok {
 		st.Features = slices.Clone(fd.Features)
 	}
 	return st, nil
@@ -788,49 +767,47 @@ func (a *Applier) ApplyExits(ctx context.Context) error {
 	return a.o.Pool.Apply(ctx, specs)
 }
 
-func (a *Applier) Ingest(id string, ev traffic.Event) {
+func (a *Applier) Ingest(ev traffic.Event) {
 	n := a.o.Network
 	switch {
 	case ev.Flow != nil:
 		f := *ev.Flow
-		f.Device = id
 		f.Work = ""
 		if a.o.WorkOf != nil && f.Package != "" {
-			f.Work = a.o.WorkOf(id, f.Package)
+			f.Work = a.o.WorkOf(f.Package)
 		}
-		n.AddFlow(id, f)
+		n.AddFlow(f)
 	case ev.DNS != nil:
-		n.RecordDNS(id, *ev.DNS)
+		n.RecordDNS(*ev.DNS)
 	case ev.Alert != nil:
 		al := ev.Alert
-		if al.Closed && n.Pins.Closed(id, al.Package, al.Host) || !al.Closed && n.Pins.Alert(id, al.Package, al.Host, al.Code) {
-			a.Kick(id)
+		if al.Closed && n.Pins.Closed(al.Package, al.Host) || !al.Closed && n.Pins.Alert(al.Package, al.Host, al.Code) {
+			a.Kick()
 		}
 	case ev.Health != nil:
 		if ev.Health.Part == "config" && (!ev.Health.Up || ev.Health.Generation == 0) {
-			a.Force(id)
+			a.Force()
 		}
-		if a.dev(id).listener(ev.Health.Part, ev.Health.Up) {
-			a.Force(id)
+		if a.d.listener(ev.Health.Part, ev.Health.Up) {
+			a.Force()
 		}
 	}
 }
 
-func (a *Applier) Force(id string) {
-	d := a.dev(id)
-	d.dmu.Lock()
-	d.fp = ""
-	d.force++
-	d.dmu.Unlock()
-	a.Kick(id)
+func (a *Applier) Force() {
+	a.d.dmu.Lock()
+	a.d.fp = ""
+	a.d.force++
+	a.d.dmu.Unlock()
+	a.Kick()
 }
 
-func (a *Applier) Available(id string, data json.RawMessage) {
+func (a *Applier) Available(data json.RawMessage) {
 	av, err := deviceapi.DecodeNetAvailable(data)
 	if err != nil {
 		return
 	}
-	d := a.dev(id)
+	d := &a.d
 	d.dmu.Lock()
 	changed := d.loaded && d.available != av
 	if changed {
@@ -838,16 +815,16 @@ func (a *Applier) Available(id string, data json.RawMessage) {
 	}
 	d.dmu.Unlock()
 	if changed {
-		a.Force(id)
+		a.Force()
 	}
 }
 
-func (a *Applier) UIDs(id string, data json.RawMessage) {
+func (a *Applier) UIDs(data json.RawMessage) {
 	e, err := deviceapi.DecodeNetUIDsEvent(data)
 	if err != nil {
 		return
 	}
-	d := a.dev(id)
+	d := &a.d
 	d.dmu.Lock()
 	d.uidSeq++
 	removed := map[int]bool{}
@@ -860,12 +837,16 @@ func (a *Applier) UIDs(id string, data json.RawMessage) {
 	d.uids = slices.DeleteFunc(d.uids, func(u netplan.UID) bool { return removed[u.UID] })
 	added := map[string]bool{}
 	for _, u := range e.Added {
+		user := u.UID / 100000
 		for _, p := range u.Packages {
-			added[p] = true
+			added[deviceapi.FormatAppTarget(p, user)] = true
 		}
 	}
 	for i := range d.uids {
-		d.uids[i].Packages = slices.DeleteFunc(slices.Clone(d.uids[i].Packages), func(p string) bool { return added[p] })
+		user := d.uids[i].UID / 100000
+		d.uids[i].Packages = slices.DeleteFunc(slices.Clone(d.uids[i].Packages), func(p string) bool {
+			return added[deviceapi.FormatAppTarget(p, user)]
+		})
 	}
 	d.uids = slices.DeleteFunc(d.uids, func(u netplan.UID) bool { return len(u.Packages) == 0 })
 	for _, u := range toUIDs(e.Added) {
@@ -874,14 +855,14 @@ func (a *Applier) UIDs(id string, data json.RawMessage) {
 		}
 	}
 	d.dmu.Unlock()
-	a.Kick(id)
+	a.Kick()
 }
 
-func (a *Applier) Connected(id string) {
-	d := a.dev(id)
+func (a *Applier) Connected() {
+	d := &a.d
 	d.dmu.Lock()
 	d.loaded, d.fp, d.caSHA = false, "", ""
 	d.force++
 	d.dmu.Unlock()
-	a.Kick(id)
+	a.Kick()
 }

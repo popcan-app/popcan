@@ -32,16 +32,15 @@ type Extra struct {
 
 var catalog = []Extra{
 	{
-		Name:        MicroG,
-		Repo:        "https://microg.org/fdroid/repo",
-		Packages:    []string{"com.google.android.gms", "com.android.vending"},
-		Signer:      "9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165",
-		IndexSigner: "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
-		Spoofed:     "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
-		System:      true,
-		Spoof:       true,
-		Access:      map[string]Access{"com.google.android.gms": {Battery: "unrestricted"}},
-		Warning:     1,
+		Name:     MicroG,
+		Repo:     "https://github.com/popcan-app/services",
+		Packages: []string{"com.google.android.gms", "com.android.vending"},
+		Signer:   "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334",
+		Spoofed:  "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
+		System:   true,
+		Spoof:    true,
+		Access:   map[string]Access{"com.google.android.gms": {Battery: "unrestricted"}},
+		Warning:  1,
 	},
 	{
 		Name:     Aurora,

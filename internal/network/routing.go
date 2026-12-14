@@ -123,7 +123,7 @@ func (s *Service) putDNS(ctx context.Context, d routing.DNS, all bool, version *
 	if err := s.putJSON(ctx, "dns", d); err != nil {
 		return DNSView{}, err
 	}
-	s.changed("")
+	s.changed()
 	return DNSView{DNS: d, All: all, Version: next}, nil
 }
 
@@ -170,7 +170,7 @@ func (s *Service) SetSafety(ctx context.Context, v routing.Safety, version *int6
 	if err := s.putJSON(ctx, "safety", v); err != nil {
 		return SafetyView{}, err
 	}
-	s.changed("")
+	s.changed()
 	return SafetyView{Safety: v, Version: next}, nil
 }
 
@@ -254,7 +254,7 @@ func (s *Service) SetRules(ctx context.Context, r routing.Rules, version int64) 
 	if err := s.putJSON(ctx, "rulesVersion", cur+1); err != nil {
 		return RulesView{}, err
 	}
-	s.changed("")
+	s.changed()
 	hits, err := s.RuleHits(ctx)
 	if err != nil {
 		hits = map[string]int64{}
@@ -320,7 +320,7 @@ func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit,
 	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(row)); err != nil {
 		return Exit{}, err
 	}
-	s.changed("")
+	s.changed()
 	return toExit(row), nil
 }
 
@@ -384,7 +384,7 @@ func (s *Service) ChangeExit(ctx context.Context, id string, ch ExitChange) (Exi
 	if cleanup != nil {
 		cleanup()
 	}
-	s.changed("")
+	s.changed()
 	return toExit(r), nil
 }
 
@@ -401,7 +401,7 @@ func (s *Service) RemoveExit(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	s.dropLogin(ctx, secret)
-	s.changed("")
+	s.changed()
 	return nil
 }
 

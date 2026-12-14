@@ -21,7 +21,7 @@ import (
 )
 
 func TestAppDataLiveForAgentsAndSkills(t *testing.T) {
-	m, srv, id := fleetDevice(t)
+	m, srv := fleetDevice(t)
 	db, err := deviceapitest.SQLite(
 		"CREATE TABLE session (user_id TEXT, token TEXT)",
 		"INSERT INTO session VALUES ('u-1', 'tok-SECRET')",
@@ -45,36 +45,36 @@ func TestAppDataLiveForAgentsAndSkills(t *testing.T) {
 	agents := newAppData(live, true, func(context.Context) bool { return on })
 	skill := newAppData(live, false, nil)
 
-	if _, err := agents.Query(ctx, id, "com.example.notes", "auth.db", "select user_id from session", nil, 0); !errors.Is(err, agenttools.ErrLease) || !errors.Is(err, work.ErrNoLease) {
+	if _, err := agents.Query(ctx, "com.example.notes", 0, "auth.db", "select user_id from session", nil, 0); !errors.Is(err, agenttools.ErrLease) || !errors.Is(err, work.ErrNoLease) {
 		t.Fatalf("without a work: %v", err)
 	}
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	wctx := work.With(ctx, w)
-	r, err := agents.Query(wctx, id, "com.example.notes", "auth.db", "select * from session", nil, 0)
+	r, err := agents.Query(wctx, "com.example.notes", 0, "auth.db", "select * from session", nil, 0)
 	if err != nil || len(r.Rows) != 1 || r.Rows[0][1] != applive.Masked || !strings.Contains(r.Summary, "token TEXT ⚠") {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if !ws.Holds(w, id, "com.example.notes") {
+	if !ws.Holds(w, "com.example.notes") {
 		t.Fatal("the query did not lease the app")
 	}
-	if r, err := agents.Query(wctx, id, "com.example.notes", "auth.db", "select user_id from session", nil, 0); err != nil || r.Summary != "" {
+	if r, err := agents.Query(wctx, "com.example.notes", 0, "auth.db", "select user_id from session", nil, 0); err != nil || r.Summary != "" {
 		t.Fatalf("summary twice: %+v %v", r, err)
 	}
-	if _, err := agents.Query(wctx, id, "com.example.notes", "auth.db", "select token from session", nil, 0); !errors.Is(err, agenttools.ErrInvalid) || !errors.Is(err, applive.ErrCredential) {
+	if _, err := agents.Query(wctx, "com.example.notes", 0, "auth.db", "select token from session", nil, 0); !errors.Is(err, agenttools.ErrInvalid) || !errors.Is(err, applive.ErrCredential) {
 		t.Fatalf("credential: %v", err)
 	}
-	if r, err := skill.Query(wctx, id, "com.example.notes", "auth.db", "select token from session", nil, 0); err != nil || r.Rows[0][0] != "tok-SECRET" {
+	if r, err := skill.Query(wctx, "com.example.notes", 0, "auth.db", "select token from session", nil, 0); err != nil || r.Rows[0][0] != "tok-SECRET" {
 		t.Fatalf("skill read: %+v %v", r, err)
 	}
 	on = false
-	if _, err := agents.Query(wctx, id, "com.example.notes", "auth.db", "select user_id from session", nil, 0); !errors.Is(err, agenttools.ErrDenied) {
+	if _, err := agents.Query(wctx, "com.example.notes", 0, "auth.db", "select user_id from session", nil, 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatalf("switched off: %v", err)
 	}
 	on = true
-	if err := pol.SetAgentsAllowed(ctx, id, "com.example.notes", false); err != nil {
+	if err := pol.SetAgentsAllowed(ctx, "com.example.notes", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := agents.Summary(wctx, id, "com.example.notes"); !errors.Is(err, agenttools.ErrDenied) {
+	if _, err := agents.Summary(wctx, "com.example.notes", 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatalf("blocked app: %v", err)
 	}
 }
@@ -90,14 +90,14 @@ func TestRunLeasesTakeAppDataApps(t *testing.T) {
 	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
 	src := `import { fn, appdata, devices } from "popcan"
 export const meta = { name: "Orders", app: "com.greenleaf.example", apps: ["com.authenticator.example"] }
-export const orders = fn({ why: "Orders", needs: ["appdata:com.example.notes", "apps:com.greenleaf.example"] }, () => appdata.query("pixel-1", "com.example.notes", "notes.db", "select 1"))
-export const code = fn({ why: "Code", mutates: true }, () => devices.paste("pixel-1", 0, "1"))
+export const orders = fn({ why: "Orders", needs: ["appdata:com.example.notes", "apps:com.greenleaf.example"] }, () => appdata.query("com.example.notes", "notes.db", "select 1"))
+export const code = fn({ why: "Code", mutates: true }, () => devices.paste(0, "1"))
 `
 	if _, err := sk.Save(ctx, "com-greenleaf-example", scripthost.Files{"index.ts": src}, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	got := runLeases{skills: sk}.need(ctx, runs.Request{Ref: "com-greenleaf-example#orders", Device: "pixel-1", Display: 2})
-	if got.Device != "pixel-1" || got.Display != 2 || !slices.Equal(got.Apps, []string{"com.authenticator.example", "com.example.notes", "com.greenleaf.example"}) || !slices.Equal(got.Resources, []slots.Resource{slots.Clipboard}) {
+	got := runLeases{skills: sk}.need(ctx, runs.Request{Ref: "com-greenleaf-example#orders", Display: 2})
+	if got.Display != 2 || !got.DisplaySet || !slices.Equal(got.Apps, []string{"com.authenticator.example", "com.example.notes", "com.greenleaf.example"}) || !slices.Equal(got.Resources, []slots.Resource{slots.Clipboard}) {
 		t.Fatalf("%+v", got)
 	}
 }

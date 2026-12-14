@@ -48,41 +48,35 @@ func TestToolOutput(t *testing.T) {
 func TestCallTarget(t *testing.T) {
 	cases := []struct {
 		in      string
-		device  string
 		display int
 		ok      bool
 	}{
-		{`{"device":"pixel-1"}`, "pixel-1", 0, true},
-		{`{"device":"d1","display":3}`, "d1", 3, true},
-		{`{"device":"srv.d1","display":2.5}`, "srv.d1", 0, true},
-		{`{"device":"d1","display":-1}`, "d1", 0, true},
-		{`{"device":"d1","display":65}`, "d1", 0, true},
-		{`{"device":"d1","display":"2"}`, "d1", 0, true},
-		{`{"device":""}`, "", 0, false},
-		{`{"device":"../etc"}`, "", 0, false},
-		{`{"device":"a b"}`, "", 0, false},
-		{`{"device":"` + strings.Repeat("a", 65) + `"}`, "", 0, false},
-		{`{"device":7}`, "", 0, false},
-		{`{"url":"https://example.com"}`, "", 0, false},
-		{`[]`, "", 0, false},
-		{``, "", 0, false},
+		{`{"display":0}`, 0, true},
+		{`{"display":3}`, 3, true},
+		{`{"display":2.5}`, 0, false},
+		{`{"display":-1}`, 0, false},
+		{`{"display":65}`, 0, false},
+		{`{"display":"2"}`, 0, false},
+		{`{"url":"https://example.com"}`, 0, false},
+		{`[]`, 0, false},
+		{``, 0, false},
 	}
 	for _, tc := range cases {
-		dev, disp, ok := callTarget(json.RawMessage(tc.in))
-		if dev != tc.device || disp != tc.display || ok != tc.ok {
-			t.Fatalf("%s: got %q %d %v", tc.in, dev, disp, ok)
+		disp, ok := callTarget(json.RawMessage(tc.in))
+		if disp != tc.display || ok != tc.ok {
+			t.Fatalf("%s: got %d %v", tc.in, disp, ok)
 		}
 	}
 }
 
 func FuzzCallTarget(f *testing.F) {
-	f.Add(`{"device":"pixel-1","display":1}`)
-	f.Add(`{"device":"x","display":1e308}`)
-	f.Add(`{"device":null}`)
+	f.Add(`{"display":1}`)
+	f.Add(`{"display":1e308}`)
+	f.Add(`{"display":null}`)
 	f.Fuzz(func(t *testing.T, in string) {
-		dev, disp, ok := callTarget(json.RawMessage(in))
-		if ok != (dev != "") || (ok && !deviceRef(dev)) || disp < 0 || disp > 64 {
-			t.Fatalf("%q %d %v", dev, disp, ok)
+		disp, ok := callTarget(json.RawMessage(in))
+		if (!ok && disp != 0) || disp < 0 || disp > 64 {
+			t.Fatalf("%d %v", disp, ok)
 		}
 	})
 }

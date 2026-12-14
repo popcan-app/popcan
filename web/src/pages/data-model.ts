@@ -1,50 +1,54 @@
 import type { CellValue, DataColumn, Status } from "@popcan/ui"
-import type { AppsDataApp, AppsDataDatabase, AppsDataDeviceData } from "../api/api.gen"
+import type { AppsDataApp, AppsDataDatabase, AppsDataPhoneData } from "../api/api.gen"
 
 export interface Stack {
   key: string
-  device: string
+  user: number
   app: AppsDataApp
 }
 
-export interface Group {
-  device: AppsDataDeviceData
-  status: Status
-  copiedAt: number
-  stacks: Stack[]
-}
-
-const devicePattern = /^[a-z][a-z0-9]{1,31}$/
 const packagePattern = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/
 
-export function stackKey(device: string, pkg: string): string {
-  return `${device}/${pkg}`
+export function stackKey(pkg: string, user = 0): string {
+  return user > 0 ? `${pkg}@${user}` : pkg
+}
+
+export function userOf(location: string): number {
+  const search = location.includes("?") ? location.slice(location.indexOf("?")) : ""
+  const raw = new URLSearchParams(search).get("user")
+  if (!raw || !/^\d{1,3}$/.test(raw)) return 0
+  const n = Number(raw)
+  return n >= 0 && n <= 999 ? n : 0
 }
 
 export function targetOf(location: string): string | undefined {
   const search = location.includes("?") ? location.slice(location.indexOf("?")) : ""
   const q = new URLSearchParams(search)
-  const device = q.get("device") ?? ""
   const pkg = q.get("package") ?? ""
-  if (!devicePattern.test(device) || pkg.length > 255 || !packagePattern.test(pkg)) return undefined
-  return stackKey(device, pkg)
+  if (pkg.length > 255 || !packagePattern.test(pkg)) return undefined
+  return stackKey(pkg, userOf(location))
 }
 
-export function appsDataHref(device: string, pkg: string): string {
-  return `/apps-data?${new URLSearchParams({ device, package: pkg }).toString()}`
+export function appsDataHref(pkg: string, user = 0): string {
+  const q = new URLSearchParams({ package: pkg })
+  if (user > 0) q.set("user", String(user))
+  return `/apps-data?${q.toString()}`
 }
 
 export function appName(app: AppsDataApp): string {
   return app.label || app.package
 }
 
-export function groupsOf(devices: readonly AppsDataDeviceData[]): Group[] {
-  return devices.map((device) => ({
-    device,
-    status: device.online ? "ok" : "off",
-    copiedAt: device.apps.reduce((n, a) => Math.max(n, a.copiedAt ?? 0), 0),
-    stacks: device.apps.map((app) => ({ key: stackKey(device.id, app.package), device: device.id, app })),
-  }))
+export function phoneStatus(data: AppsDataPhoneData | undefined): Status {
+  return data?.online ? "ok" : "off"
+}
+
+export function stacksOf(data: AppsDataPhoneData | undefined): Stack[] {
+  const defaultUser = data?.user ?? 0
+  return (data?.apps ?? []).map((app) => {
+    const user = app.user ?? defaultUser
+    return { key: stackKey(app.package, user), user, app }
+  })
 }
 
 export function filterStacks(stacks: readonly Stack[], query: string): Stack[] {
@@ -68,15 +72,18 @@ export function fileLabels(dbs: readonly AppsDataDatabase[]): Map<string, string
   return new Map(dbs.map((d) => [d.path, (counts.get(baseName(d.path)) ?? 0) > 1 ? d.path : baseName(d.path)]))
 }
 
-export function devicePath(pkg: string, path: string): string {
+export function devicePath(pkg: string, path: string, user = 0): string {
   const slash = path.indexOf("/")
   const part = path.slice(0, slash)
   const rest = path.slice(slash + 1)
-  return part === "user_de" ? `/data/user_de/0/${pkg}/${rest}` : `/data/data/${pkg}/${rest}`
+  if (part === "user_de") return `/data/user_de/${user}/${pkg}/${rest}`
+  return user > 0 ? `/data/user/${user}/${pkg}/${rest}` : `/data/data/${pkg}/${rest}`
 }
 
-export function downloadPath(device: string, pkg: string, db: string): string {
-  return `/api/v1/apps-data/${encodeURIComponent(device)}/${encodeURIComponent(pkg)}/download?${new URLSearchParams({ db }).toString()}`
+export function downloadUrl(pkg: string, db: string, user?: number): string {
+  const q = new URLSearchParams({ db })
+  if (user !== undefined && user > 0) q.set("user", String(user))
+  return `/api/v1/apps-data/${encodeURIComponent(pkg)}/download?${q.toString()}`
 }
 
 function looksJson(v: string): boolean {

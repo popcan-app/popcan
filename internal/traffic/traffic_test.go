@@ -145,23 +145,30 @@ func TestPolicyModes(t *testing.T) {
 	c := newClock()
 	pins := NewPinning(c.now)
 	p := NewPolicies(c.now, pins)
-	if d := p.Decide("d1", "app.a", "x.example.com"); d.Decrypt || d.Reason != "policy" {
+	if d := p.Decide("app.a", "x.example.com"); d.Decrypt || d.Reason != "policy" {
 		t.Fatalf("%+v", d)
 	}
-	if err := p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: "sometimes"}); !errors.Is(err, ErrMode) {
+	if err := p.Set(AppPolicy{Package: "app.a", Mode: "sometimes"}); !errors.Is(err, ErrMode) {
 		t.Fatal("bad mode accepted")
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Always})
-	if d := p.Decide("d1", "app.a", "x.example.com"); d.Decrypt || d.Reason != "consent" {
+	_ = p.Set(AppPolicy{Package: "app.a", Mode: Always})
+	if d := p.Decide("app.a", "x.example.com"); d.Decrypt || d.Reason != "consent" {
 		t.Fatalf("no consent: %+v", d)
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Always, Consent: true})
-	if d := p.Decide("d1", "app.a", "x.example.com"); !d.Decrypt {
+	_ = p.Set(AppPolicy{Package: "app.a", Mode: Always, Consent: true})
+	if d := p.Decide("app.a", "x.example.com"); !d.Decrypt {
 		t.Fatalf("always: %+v", d)
 	}
-	pins.Alert("d1", "app.a", "x.example.com", 48)
-	pins.Alert("d1", "app.a", "x.example.com", 48)
-	if d := p.Decide("d1", "app.a", "x.example.com"); d.Decrypt || d.Reason != "pinned" {
+	if d := p.Decide("app.a@10", "x.example.com"); !d.Decrypt {
+		t.Fatalf("profile inherits base: %+v", d)
+	}
+	_ = p.Set(AppPolicy{Package: "app.a@10", Mode: Never, Consent: true})
+	if d := p.Decide("app.a@10", "x.example.com"); d.Decrypt || d.Reason != "policy" {
+		t.Fatalf("profile override: %+v", d)
+	}
+	pins.Alert("app.a", "x.example.com", 48)
+	pins.Alert("app.a", "x.example.com", 48)
+	if d := p.Decide("app.a", "x.example.com"); d.Decrypt || d.Reason != "pinned" {
 		t.Fatalf("pinned: %+v", d)
 	}
 }
@@ -169,31 +176,31 @@ func TestPolicyModes(t *testing.T) {
 func TestPolicyDefault(t *testing.T) {
 	c := newClock()
 	p := NewPolicies(c.now, NewPinning(c.now))
-	if got := p.Get("d1", "app.a"); got.Mode != Never || !got.Default || got.Consent {
+	if got := p.Get("app.a"); got.Mode != Never || !got.Default || got.Consent {
 		t.Fatalf("default off: %+v", got)
 	}
 	p.SetDefault(Always)
-	if got := p.Get("d1", "app.a"); got.Mode != Always || !got.Default || !got.Consent {
+	if got := p.Get("app.a"); got.Mode != Always || !got.Default || !got.Consent {
 		t.Fatalf("default on: %+v", got)
 	}
-	if d := p.Decide("d1", "app.a", "h"); !d.Decrypt || d.Reason != "always" {
+	if d := p.Decide("app.a", "h"); !d.Decrypt || d.Reason != "always" {
 		t.Fatalf("default decrypts: %+v", d)
 	}
-	if _, err := p.Open("d1", "app.a", "L1", time.Minute); err != nil {
+	if _, err := p.Open("app.a", "L1", time.Minute); err != nil {
 		t.Fatalf("window under the default: %v", err)
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Never, Consent: true})
-	if d := p.Decide("d1", "app.a", "h"); d.Decrypt || d.Reason != "policy" {
+	_ = p.Set(AppPolicy{Package: "app.a", Mode: Never, Consent: true})
+	if d := p.Decide("app.a", "h"); d.Decrypt || d.Reason != "policy" {
 		t.Fatalf("owner's never must win: %+v", d)
 	}
-	if got := p.List("d1"); len(got) != 1 || got[0].Mode != Never || got[0].Consent || got[0].Default || len(p.Windows("d1")) != 0 {
+	if got := p.List(); len(got) != 1 || got[0].Mode != Never || got[0].Consent || got[0].Default || len(p.Windows()) != 0 {
 		t.Fatalf("never kept: %+v", got)
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Task})
-	if d := p.Decide("d1", "app.b", "h"); d.Decrypt || d.Reason != "consent" {
+	_ = p.Set(AppPolicy{Package: "app.b", Mode: Task})
+	if d := p.Decide("app.b", "h"); d.Decrypt || d.Reason != "consent" {
 		t.Fatalf("an explicit choice without consent wins over the default: %+v", d)
 	}
-	if err := p.Set(AppPolicy{Device: "d1", Package: "app.a", Mode: Inherit}); err != nil || !p.Get("d1", "app.a").Default {
+	if err := p.Set(AppPolicy{Package: "app.a", Mode: Inherit}); err != nil || !p.Get("app.a").Default {
 		t.Fatal("inherit drops the app's choice")
 	}
 	p.SetDefault("sometimes")
@@ -205,45 +212,45 @@ func TestPolicyDefault(t *testing.T) {
 func TestTaskWindows(t *testing.T) {
 	c := newClock()
 	p := NewPolicies(c.now, nil)
-	if _, err := p.Open("d1", "app.b", "L1", time.Minute); !errors.Is(err, ErrMode) {
+	if _, err := p.Open("app.b", "L1", time.Minute); !errors.Is(err, ErrMode) {
 		t.Fatal("window without policy")
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Task})
-	if _, err := p.Open("d1", "app.b", "L1", time.Minute); !errors.Is(err, ErrConsent) {
+	_ = p.Set(AppPolicy{Package: "app.b", Mode: Task})
+	if _, err := p.Open("app.b", "L1", time.Minute); !errors.Is(err, ErrConsent) {
 		t.Fatal("window without consent")
 	}
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Task, Consent: true})
-	if d := p.Decide("d1", "app.b", "h"); d.Decrypt || d.Reason != "no-window" {
+	_ = p.Set(AppPolicy{Package: "app.b", Mode: Task, Consent: true})
+	if d := p.Decide("app.b", "h"); d.Decrypt || d.Reason != "no-window" {
 		t.Fatalf("%+v", d)
 	}
-	w, err := p.Open("d1", "app.b", "L1", 2*time.Hour)
+	w, err := p.Open("app.b", "L1", 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w.Until.Sub(c.now()) != MaxWindow {
 		t.Fatal("ttl not capped")
 	}
-	_, _ = p.Open("d1", "app.b", "L2", time.Minute)
-	if !p.Decide("d1", "app.b", "h").Decrypt {
+	_, _ = p.Open("app.b", "L2", time.Minute)
+	if !p.Decide("app.b", "h").Decrypt {
 		t.Fatal("window ignored")
 	}
 	if p.CloseLease("L1") != 1 {
 		t.Fatal("close lease")
 	}
 	c.add(2 * time.Minute)
-	if p.Decide("d1", "app.b", "h").Decrypt {
+	if p.Decide("app.b", "h").Decrypt {
 		t.Fatal("expired window still decrypts")
 	}
-	if len(p.Windows("")) != 0 {
+	if len(p.Windows()) != 0 {
 		t.Fatal("expired window listed")
 	}
-	w3, _ := p.Open("d1", "app.b", "L3", 0)
+	w3, _ := p.Open("app.b", "L3", 0)
 	if err := p.Close(w3.ID); err != nil || p.Close(w3.ID) == nil {
 		t.Fatal("close")
 	}
-	_, _ = p.Open("d1", "app.b", "L4", 0)
-	_ = p.Set(AppPolicy{Device: "d1", Package: "app.b", Mode: Never})
-	if l := p.List("d1"); len(p.Windows("d1")) != 0 || len(l) != 1 || l[0].Mode != Never {
+	_, _ = p.Open("app.b", "L4", 0)
+	_ = p.Set(AppPolicy{Package: "app.b", Mode: Never})
+	if l := p.List(); len(p.Windows()) != 0 || len(l) != 1 || l[0].Mode != Never {
 		t.Fatal("never must drop windows")
 	}
 }
@@ -251,22 +258,22 @@ func TestTaskWindows(t *testing.T) {
 func TestPinningNeedsTwoAlertsInWindow(t *testing.T) {
 	c := newClock()
 	p := NewPinning(c.now)
-	if p.Alert("d", "a", "h", 0) {
+	if p.Alert("a", "h", 0) {
 		t.Fatal("close_notify is no evidence")
 	}
-	p.Alert("d", "a", "h", 42)
+	p.Alert("a", "h", 42)
 	c.add(11 * time.Minute)
-	if p.Alert("d", "a", "h", 42) {
+	if p.Alert("a", "h", 42) {
 		t.Fatal("strikes must age out")
 	}
-	if !p.Alert("d", "a", "h", 46) || !p.Pinned("d", "a", "h") {
+	if !p.Alert("a", "h", 46) || !p.Pinned("a", "h") {
 		t.Fatal("expected pin")
 	}
-	if l := p.List("d"); len(l) != 1 || l[0].Host != "h" {
+	if l := p.List(); len(l) != 1 || l[0].Host != "h" {
 		t.Fatalf("%v", l)
 	}
-	p.Forget("d", "a", "h")
-	if p.Pinned("d", "a", "h") {
+	p.Forget("a", "h")
+	if p.Pinned("a", "h") {
 		t.Fatal("forget")
 	}
 }
@@ -274,22 +281,22 @@ func TestPinningNeedsTwoAlertsInWindow(t *testing.T) {
 func TestPinningCountsSilentClosesWithAlerts(t *testing.T) {
 	c := newClock()
 	p := NewPinning(c.now)
-	if p.Closed("d", "a", "h") || p.Pinned("d", "a", "h") {
+	if p.Closed("a", "h") || p.Pinned("a", "h") {
 		t.Fatal("one close pinned the host")
 	}
-	if p.Closed("d", "b", "h") {
+	if p.Closed("b", "h") {
 		t.Fatal("strikes leaked across apps")
 	}
 	c.add(time.Minute)
-	if !p.Closed("d", "a", "h") || !p.Pinned("d", "a", "h") {
+	if !p.Closed("a", "h") || !p.Pinned("a", "h") {
 		t.Fatal("two closes must pin")
 	}
-	p.Closed("d", "a", "k")
-	if !p.Alert("d", "a", "k", 48) {
+	p.Closed("a", "k")
+	if !p.Alert("a", "k", 48) {
 		t.Fatal("a close and an alert are two strikes")
 	}
-	p.Forget("d", "a", "h")
-	if p.Pinned("d", "a", "h") || p.Closed("d", "a", "h") {
+	p.Forget("a", "h")
+	if p.Pinned("a", "h") || p.Closed("a", "h") {
 		t.Fatal("forget must clear strikes too")
 	}
 }
@@ -299,12 +306,12 @@ func TestRing(t *testing.T) {
 	ch, stop := r.Subscribe()
 	defer stop()
 	big := make([]byte, BodyCap+10)
-	r.Add(Flow{Device: "d1", Host: "a.example.com", ReqHead: map[string]string{"Authorization": "Bearer x", "Accept": "*/*"}, RespBody: big})
+	r.Add(Flow{Host: "a.example.com", ReqHead: map[string]string{"Authorization": "Bearer x", "Accept": "*/*"}, RespBody: big})
 	if f := <-ch; f.ID != 1 || f.ReqHead["Authorization"] != "[redacted]" || !f.Truncated || len(f.RespBody) != BodyCap {
 		t.Fatalf("%+v", f.ReqHead)
 	}
 	for _, h := range []string{"b", "c", "d"} {
-		r.Add(Flow{Device: "d2", Host: h + ".example.com"})
+		r.Add(Flow{Host: h + ".example.com"})
 	}
 	all := r.List(FlowFilter{})
 	if len(all) != 3 || all[0].ID != 4 || all[2].ID != 2 {
@@ -316,13 +323,13 @@ func TestRing(t *testing.T) {
 	if got := r.List(FlowFilter{Host: "c.", After: 2}); len(got) != 1 || got[0].ID != 3 {
 		t.Fatalf("filter %v", got)
 	}
-	r.Add(Flow{Device: "d1", Host: "e.example.com"})
-	r.Clear("d2")
-	if got := r.List(FlowFilter{}); len(got) != 1 || got[0].Device != "d1" {
+	r.Add(Flow{Host: "e.example.com"})
+	r.Clear()
+	if got := r.List(FlowFilter{}); len(got) != 0 {
 		t.Fatalf("clear %v", got)
 	}
-	r.Add(Flow{Device: "d1"})
-	if got := r.List(FlowFilter{Device: "d1"}); len(got) != 2 {
+	r.Add(Flow{Package: "a.b"})
+	if got := r.List(FlowFilter{Package: "a.b"}); len(got) != 1 {
 		t.Fatalf("after clear %v", got)
 	}
 }

@@ -26,11 +26,8 @@ import (
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
-	"github.com/popcan-app/popcan/internal/link/iroh"
-	"github.com/popcan-app/popcan/internal/mesh"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
-	"github.com/popcan-app/popcan/internal/peers"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signals"
@@ -49,11 +46,7 @@ type App struct {
 	API      *api.Server
 	Log      *slog.Logger
 	Shell    *shell.Registry
-	Peers    *peers.Service
 	DDNS     *ddns.Service
-	Iroh     *iroh.Link
-	Node     *mesh.Node
-	Hub      *mesh.Hub
 	Network  *network.Service
 	Surfaces Surfaces
 	Agents   Agents
@@ -74,10 +67,10 @@ type App struct {
 }
 
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
-	return build(ctx, cfg, dbPath, log, nil)
+	return build(ctx, cfg, dbPath, log)
 }
 
-func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger, relay func(*iroh.Options)) (*App, error) {
+func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		return nil, err
@@ -97,19 +90,11 @@ func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
-	if err := a.wireLink(ctx); err != nil {
-		_ = a.Close()
-		return nil, err
-	}
 	if err := a.wire(ctx); err != nil {
 		_ = a.Close()
 		return nil, err
 	}
 	a.wireNetApply(ctx)
-	if err := a.wireRelay(ctx, relay); err != nil {
-		_ = a.Close()
-		return nil, err
-	}
 	return a, nil
 }
 
@@ -124,10 +109,6 @@ func (a *App) Close() error {
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
 	return a.DDNS.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if mesh.Remote(r.URL.Path) {
-			a.Hub.ServeHTTP(w, r)
-			return
-		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
@@ -170,7 +151,6 @@ func (a *App) Serve(ctx context.Context) error {
 	a.Log.Info("listening", "addr", ln.Addr().String())
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })
-	a.background(ctx, a.Iroh.Run)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

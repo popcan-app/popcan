@@ -1,12 +1,11 @@
 import { Button, Callout, Checkbox, InspectorBox, InspectorGroup, RiskAcceptDialog } from "@popcan/ui"
 import { useId, useState } from "react"
 import {
+  deviceExtras,
+  deviceExtrasRemove,
+  deviceExtrasRun,
   devicesAppsStop,
-  devicesExtras,
-  devicesExtrasRemove,
-  devicesExtrasRun,
   devicesPackagesList,
-  type Device,
   type ExtraCatalogEntry,
   type ExtraStatus,
 } from "../api/api.gen"
@@ -104,19 +103,19 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-async function stopApps(device: string): Promise<boolean> {
-  const pkgs = await devicesPackagesList({ id: device, thirdParty: true })
-  const results = await Promise.allSettled(pkgs.map((p) => devicesAppsStop({ id: device, package: p.package })))
+async function stopApps(): Promise<boolean> {
+  const pkgs = await devicesPackagesList({ thirdParty: true })
+  const results = await Promise.allSettled(pkgs.map((p) => devicesAppsStop({ package: p.package })))
   return results.every((r) => r.status === "fulfilled")
 }
 
-function RestartApps({ device }: { device: string }) {
+function RestartApps() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const run = () => {
     setBusy(true)
     setFailed(false)
-    stopApps(device)
+    stopApps()
       .then((ok) => setFailed(!ok))
       .catch(() => setFailed(true))
       .finally(() => setBusy(false))
@@ -134,17 +133,7 @@ function RestartApps({ device }: { device: string }) {
   )
 }
 
-function ExtraCard({
-  s,
-  device,
-  running,
-  onAsk,
-}: {
-  s: ExtraStatus
-  device: string
-  running: boolean
-  onAsk: (p: Pending) => void
-}) {
+function ExtraCard({ s, running, onAsk }: { s: ExtraStatus; running: boolean; onAsk: (p: Pending) => void }) {
   const a = extraActions(s, running)
   const version = s.versionName || (s.versionCode ? String(s.versionCode) : "")
   const update = s.update ? s.update.versionName || String(s.update.versionCode) : ""
@@ -192,13 +181,13 @@ function ExtraCard({
         </ul>
       ) : null}
       {s.error && !isBusy(s) ? <p className="text-danger">{t(EXTRA_ERRORS[s.error])}</p> : null}
-      {s.name === "microg" && s.state === "installed" && running ? <RestartApps device={device} /> : null}
+      {s.name === "microg" && s.state === "installed" && running ? <RestartApps /> : null}
     </div>
   )
 }
 
-export function ExtrasSection({ device, running }: { device: Device; running: boolean }) {
-  const overview = useQuery(`device-extras:${device.id}:${running}`, () => devicesExtras({ id: device.id }), 5_000)
+export function ExtrasSection({ running }: { running: boolean }) {
+  const overview = useQuery(`device-extras:${running}`, () => deviceExtras(), 5_000)
   const [pending, setPending] = useState<Pending>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -209,8 +198,8 @@ export function ExtrasSection({ device, running }: { device: Device; running: bo
     setError(undefined)
     const req =
       p.action === "remove"
-        ? devicesExtrasRemove({ id: device.id, name: p.name })
-        : devicesExtrasRun({ id: device.id, name: p.name }, { action: p.action, consent: p.warning })
+        ? deviceExtrasRemove({ name: p.name })
+        : deviceExtrasRun({ name: p.name }, { action: p.action, consent: p.warning })
     req
       .then(() => {
         setPending(undefined)
@@ -232,7 +221,7 @@ export function ExtrasSection({ device, running }: { device: Device; running: bo
       <InspectorBox>
         <p className="text-muted-foreground">{t("devices.extras.hint")}</p>
         {extras.map((s) => (
-          <ExtraCard key={s.name} s={s} device={device.id} running={running} onAsk={setPending} />
+          <ExtraCard key={s.name} s={s} running={running} onAsk={setPending} />
         ))}
         {error ? <p className="text-danger">{error}</p> : null}
       </InspectorBox>

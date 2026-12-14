@@ -1,6 +1,6 @@
 import { Button, Field, Input } from "@popcan/ui"
 import { useState } from "react"
-import { devicesBrowserClose, devicesBrowserOpen, type Device } from "../api/api.gen"
+import { devicesBrowserClose, devicesBrowserOpen } from "../api/api.gen"
 import { t } from "../i18n"
 import { browserURL } from "../lib/devices-model"
 
@@ -8,7 +8,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : t("app.error")
 }
 
-export function DeviceBrowser({ device, display }: { device: Device; display: number }) {
+export function DeviceBrowser({ display }: { display: number }) {
   const [url, setUrl] = useState("")
   const [busy, setBusy] = useState(false)
   const [invalid, setInvalid] = useState(false)
@@ -31,7 +31,7 @@ export function DeviceBrowser({ device, display }: { device: Device; display: nu
         setInvalid(target === null)
         if (target === null) return
         run(
-          devicesBrowserOpen({ id: device.id, display }, { url: target }).then((o) =>
+          devicesBrowserOpen({ display }, { url: target }).then((o) =>
             o.watched ? t("devices.browser.opened") : t("devices.browser.openedUnwatched"),
           ),
         )
@@ -61,7 +61,7 @@ export function DeviceBrowser({ device, display }: { device: Device; display: nu
           size="sm"
           variant="flat"
           disabled={busy}
-          onClick={() => run(devicesBrowserClose({ id: device.id, display }).then(() => t("devices.browser.closed")))}
+          onClick={() => run(devicesBrowserClose({ display }).then(() => t("devices.browser.closed")))}
         >
           {t("devices.browser.close")}
         </Button>

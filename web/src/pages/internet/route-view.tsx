@@ -8,12 +8,12 @@ import {
   type RouteTestResult,
   type RoutingRule,
 } from "@popcan/ui"
-import { AppWindow, Clock, Link, Network, Smartphone } from "lucide-react"
+import { AppWindow, Clock, Link, Network } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
   netRulesTest,
   netTrafficToday,
-  type Device,
+  type DeviceAndroidProfile,
   type Rule,
   type RulesInput,
   type RulesView,
@@ -33,8 +33,10 @@ import {
   defaultProblem,
   draftOf,
   hitsText,
+  joinAppTarget,
   MAX_RULES,
   ruleErrors,
+  splitAppTarget,
   staleText,
   testNote,
   testRuleNumber,
@@ -47,7 +49,6 @@ import {
 
 const whenIcons: Record<ConditionKind, ReactNode> = {
   app: <AppWindow />,
-  device: <Smartphone />,
   domain: <Link />,
   net: <Network />,
   time: <Clock />,
@@ -104,13 +105,13 @@ function Traffic({ exits }: { exits: readonly Named[] }) {
 }
 
 function RouteTest({
-  devices,
+  profiles,
   apps,
   exits,
   link,
   version,
 }: {
-  devices: readonly Device[]
+  profiles: readonly DeviceAndroidProfile[]
   apps: readonly AppOption[]
   exits: readonly RouteExit[]
   link: DeepLink
@@ -120,24 +121,35 @@ function RouteTest({
   const [outcome, setOutcome] = useState<{ stamp: string; result?: RouteTestResult; error?: string }>()
   const [testing, setTesting] = useState(false)
   const shown = outcome?.stamp === stamp ? outcome : undefined
+  const target = splitAppTarget(link.app)
   const appOptions = apps.map((a) => ({ value: a.pkg, label: a.label }))
-  if (link.app && !apps.some((a) => a.pkg === link.app)) appOptions.unshift({ value: link.app, label: link.app })
-  const deviceOptions = devices.map((d) => ({ value: d.id, label: d.name }))
+  if (target.pkg && !apps.some((a) => a.pkg === target.pkg))
+    appOptions.unshift({ value: target.pkg, label: target.pkg })
+  const profileOptions = [
+    { value: "0", label: t("tasks.profile.main") },
+    ...profiles
+      .filter((p) => p.user > 0)
+      .map((p) => ({ value: String(p.user), label: p.name || t("tasks.profile.item", { id: p.user }) })),
+  ]
+  if (target.user && target.user !== "0" && !profileOptions.some((o) => o.value === target.user)) {
+    profileOptions.push({ value: target.user, label: t("tasks.profile.item", { id: Number(target.user) }) })
+  }
   return (
     <>
       <RouteTestForm
         {...kitProps.routeTestForm}
-        key={`${link.device}|${link.app}`}
-        devices={deviceOptions}
+        labels={{ ...kitProps.routeTestForm.labels, device: t("internet.routing.test.profile") }}
+        key={link.app}
+        devices={profileOptions}
         apps={appOptions}
-        defaultDevice={link.device || undefined}
-        defaultApp={link.app || undefined}
+        defaultDevice={target.user || "0"}
+        defaultApp={target.pkg || undefined}
         result={shown?.result ?? null}
         testing={testing}
         onTest={(req) => {
           setTesting(true)
           setOutcome(undefined)
-          netRulesTest({ device: req.device, app: req.app, host: req.host })
+          netRulesTest({ app: joinAppTarget(req.app, req.device), host: req.host })
             .then((r) => {
               const note = testNote(r)
               const exit = (
@@ -161,7 +173,7 @@ export interface RouteViewProps {
   view: RulesView
   exits: readonly RouteExit[]
   named: readonly Named[]
-  devices: readonly Device[]
+  profiles: readonly DeviceAndroidProfile[]
   apps: readonly AppOption[]
   names: ConditionNames
   link: DeepLink
@@ -182,7 +194,7 @@ export function RouteView({
   view,
   exits,
   named,
-  devices,
+  profiles,
   apps,
   names,
   link,
@@ -230,13 +242,13 @@ export function RouteView({
         }}
       />
       <UdpNote />
-      <RouteTest devices={devices} apps={apps} exits={exits} link={link} version={view.version} />
+      <RouteTest profiles={profiles} apps={apps} exits={exits} link={link} version={view.version} />
       {editing ? (
         <RuleDialog
           initial={editing.draft}
           isNew={editing.isNew}
           exits={exits}
-          devices={devices}
+          profiles={profiles}
           apps={apps}
           onClose={() => setEditing(undefined)}
           onSave={(draft) => saveDraft(editing, draft)}

@@ -13,7 +13,6 @@ import (
 const MaxPanelLogs = 2000
 
 type LogsInput struct {
-	DeviceID
 	Package string   `query:"package" maxLength:"255" pattern:"^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$" doc:"Only the processes of this app"`
 	Level   string   `query:"level" enum:"V,D,I,W,E,F" doc:"The lowest level kept"`
 	Tags    []string `query:"tags,explode" maxItems:"32" doc:"Only these exact tags"`
@@ -31,14 +30,14 @@ func (in LogsInput) query() deviceapi.LogQuery {
 }
 
 func (h *Handler) registerLogs(s *api.Server) {
-	api.Register(s, op("devices-logs", http.MethodGet, "/api/v1/devices/{id}/logs", "Read the newest entries of the device's Android log", scopeRead),
+	api.Register(s, op("devices-logs", http.MethodGet, "/api/v1/device/logs", "Read the newest entries of the device's Android log", scopeRead),
 		func(ctx context.Context, in *LogsInput) (*struct{ Body deviceapi.Logs }, error) {
 			q := in.query()
 			if q.Validate() != nil {
 				return nil, huma.Error422UnprocessableEntity("invalid log filter")
 			}
 			var out deviceapi.Logs
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				if !c.Hello().Has(deviceapi.FeatureLogs) {
 					return huma.Error501NotImplemented("this device cannot read its log")
 				}

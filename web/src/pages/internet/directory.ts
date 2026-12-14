@@ -1,4 +1,11 @@
-import { devicesAppsList, devicesList, type Device } from "../../api/api.gen"
+import {
+  deviceGet,
+  devicesAppsList,
+  devicesProfilesList,
+  type Device,
+  type DeviceAndroidProfile,
+} from "../../api/api.gen"
+import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
 
 export interface AppEntry {
@@ -7,10 +14,11 @@ export interface AppEntry {
 }
 
 export interface Directory {
-  devices: Device[]
+  device: Device | undefined
+  profiles: DeviceAndroidProfile[]
   apps: AppEntry[]
-  device: (id: string) => string
   app: (pkg: string) => string
+  profile: (user: number) => string
 }
 
 export function mergeApps(lists: readonly (readonly { package: string; label: string }[])[]): AppEntry[] {
@@ -22,18 +30,42 @@ export function mergeApps(lists: readonly (readonly { package: string; label: st
 }
 
 export function useDirectory(): Directory {
-  const devices = useQuery("net:devices", () => devicesList(), 60_000)
-  const list = devices.data ?? []
-  const connected = list.filter((d) => d.connected)
-  const apps = useQuery(`net:apps:${connected.map((d) => d.id).join(",")}`, () =>
-    Promise.all(connected.map((d) => devicesAppsList({ id: d.id }).catch(() => []))).then(mergeApps),
+  const device = useQuery("net:device", () => deviceGet(), 60_000)
+  const connected = device.data?.connected === true
+  const apps = useQuery(`net:apps:${connected}`, () =>
+    connected
+      ? devicesAppsList({}).then(
+          (l) => mergeApps([l]),
+          () => [],
+        )
+      : Promise.resolve([]),
   )
-  const deviceNames = new Map(list.map((d) => [d.id, d.name]))
+  const profilesQ = useQuery(`net:profiles:${connected}`, () =>
+    connected ? devicesProfilesList().catch(() => []) : Promise.resolve([]),
+  )
+  const profiles = profilesQ.data ?? []
   const appNames = new Map((apps.data ?? []).map((a) => [a.pkg, a.label]))
+  const profileNames = new Map(profiles.map((p) => [p.user, p.name]))
+  const profile = (user: number) => {
+    if (user === 0) return t("tasks.profile.main")
+    return profileNames.get(user) || t("tasks.profile.item", { id: user })
+  }
+  const app = (target: string) => {
+    const at = target.lastIndexOf("@")
+    if (at > 0) {
+      const pkg = target.slice(0, at)
+      const user = Number(target.slice(at + 1))
+      if (Number.isInteger(user) && user > 0) {
+        return `${appNames.get(pkg) || pkg} (${profile(user)})`
+      }
+    }
+    return appNames.get(target) || target
+  }
   return {
-    devices: list,
+    device: device.data,
+    profiles,
     apps: apps.data ?? [],
-    device: (id) => deviceNames.get(id) || id,
-    app: (pkg) => appNames.get(pkg) || pkg,
+    app,
+    profile,
   }
 }

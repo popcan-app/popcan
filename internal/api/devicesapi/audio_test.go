@@ -27,10 +27,10 @@ func TestEncodeAudio(t *testing.T) {
 func TestAudio(t *testing.T) {
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureAudioOut)
-	id := e.running()
-	e.connected(id)
+	e.running()
+	e.connected()
 	hdr := http.Header{"Authorization": {"Bearer " + e.Token}}
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/audio", hdr)
+	ws, err := dialStream(t, e, "/api/v1/device/audio", hdr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,10 +57,10 @@ func TestAudio(t *testing.T) {
 
 func TestAudioRefusals(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	e.connected(id)
+	e.running()
+	e.connected()
 	hdr := http.Header{"Authorization": {"Bearer " + e.Token}}
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/audio", hdr)
+	ws, err := dialStream(t, e, "/api/v1/device/audio", hdr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,14 +70,11 @@ func TestAudioRefusals(t *testing.T) {
 		t.Fatalf("without audioOut: %s %v", b, err)
 	}
 	_ = ws.CloseNow()
-	if _, err := dialStream(t, e, "/api/v1/devices/BAD/audio", hdr); err == nil {
-		t.Fatal("bad id accepted")
-	}
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dialStream(t, e, "/api/v1/devices/"+id+"/audio", http.Header{"Authorization": {"Bearer " + tok}}); err == nil || !strings.Contains(err.Error(), "403") {
+	if _, err := dialStream(t, e, "/api/v1/device/audio", http.Header{"Authorization": {"Bearer " + tok}}); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("read-only token: %v", err)
 	}
 }

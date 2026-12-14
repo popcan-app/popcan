@@ -15,16 +15,9 @@ import (
 
 var shellBase = []string{"pm.list", "resolve-activity", "am.force-stop", "pm.clear", "wm.size", "wm.density"}
 
-func (d agentDevices) ShellCommands(ctx context.Context, id string) ([]string, error) {
+func (d agentDevices) ShellCommands(ctx context.Context) ([]string, error) {
 	out := slices.Clone(shellBase)
-	if id == "" {
-		out = append(out, "logcat")
-		if d.dataAllowed(ctx) {
-			out = append(out, "ls")
-		}
-		return out, nil
-	}
-	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+	err := d.do(ctx, func(c *deviceapi.Client) error {
 		if c.Hello().Has(deviceapi.FeatureLogs) {
 			out = append(out, "logcat")
 		}
@@ -36,31 +29,40 @@ func (d agentDevices) ShellCommands(ctx context.Context, id string) ([]string, e
 	return out, err
 }
 
-func (d agentDevices) Shell(ctx context.Context, id string, cmd agenttools.Command) (agenttools.CommandResult, error) {
+func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agenttools.CommandResult, error) {
 	arg := func(i int) string {
 		if i < len(cmd.Args) {
 			return cmd.Args[i]
 		}
 		return ""
 	}
-	display := d.anyDisplay(ctx, id)
+	display := d.anyDisplay(ctx)
 	var apps []string
+	user := 0
 	if cmd.ID == "am.force-stop" || cmd.ID == "pm.clear" {
-		apps = []string{arg(0)}
+		if p := arg(1); p != "" {
+			u, err := strconv.Atoi(p)
+			if err != nil || !deviceapi.ValidProfileUser(u) {
+				return agenttools.CommandResult{}, agenttools.ErrInvalid
+			}
+			user = u
+		}
+		target := deviceapi.FormatAppTarget(arg(0), user)
+		apps = []string{target}
 		if cmd.ID == "pm.clear" && d.policy != nil {
-			if ok, err := d.policy.AgentsAllowed(ctx, id, arg(0)); err != nil || !ok {
-				return agenttools.CommandResult{}, fmt.Errorf("%w: agents may not use %s on this device (Apps settings)", agenttools.ErrDenied, arg(0))
+			if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
+				return agenttools.CommandResult{}, fmt.Errorf("%w: agents may not use %s on the phone (Apps settings)", agenttools.ErrDenied, target)
 			}
 		}
 	}
 	if cmd.ID == "ls" && !d.dataAllowed(ctx) {
 		return agenttools.CommandResult{}, fmt.Errorf("%w: the owner does not let agents read device data (Settings › Privacy), so ls does not run", agenttools.ErrDenied)
 	}
-	if err := d.lease(ctx, id, display, "shell."+cmd.ID, apps, nil); err != nil {
+	if err := d.lease(ctx, display, "shell."+cmd.ID, apps, nil); err != nil {
 		return agenttools.CommandResult{}, err
 	}
 	var b strings.Builder
-	err := d.do(ctx, id, func(c *deviceapi.Client) error {
+	err := d.do(ctx, func(c *deviceapi.Client) error {
 		switch cmd.ID {
 		case "pm.list":
 			pkgs, err := c.Packages(ctx, arg(0) == "third-party")
@@ -82,11 +84,11 @@ func (d agentDevices) Shell(ctx context.Context, id string, cmd agenttools.Comma
 			}
 			i := slices.IndexFunc(list, func(a deviceapi.App) bool { return a.Package == arg(0) })
 			if i < 0 || list[i].Activity == "" {
-				return fmt.Errorf("%w: %s has no launcher activity on this device", agenttools.ErrNotFound, arg(0))
+				return fmt.Errorf("%w: %s has no launcher activity on the phone", agenttools.ErrNotFound, arg(0))
 			}
 			b.WriteString(textcap.Line(list[i].Package+"/"+list[i].Activity, 600))
 		case "am.force-stop":
-			return c.StopApp(ctx, arg(0))
+			return c.StopAppUser(ctx, arg(0), user)
 		case "pm.clear":
 			if err := c.ClearAppData(ctx, arg(0)); err != nil {
 				return err
@@ -157,5 +159,5 @@ func (d agentDevices) dataAllowed(ctx context.Context) bool {
 }
 
 func unsupportedShell(id string) error {
-	return fmt.Errorf("%w: %s does not run on this device; terminal_catalog with the device lists the commands that do", agenttools.ErrUnsupported, id)
+	return fmt.Errorf("%w: %s is not available on the phone; terminal_catalog lists the commands that are", agenttools.ErrUnsupported, id)
 }

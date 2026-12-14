@@ -14,18 +14,14 @@ const at = (d: Date) => Math.floor(d.getTime() / 1000)
 test("metaOf joins the parts that exist with the day and time", () => {
   const now = new Date(2026, 11, 5, 14, 12).getTime()
   const cases: [Parameters<typeof metaOf>[0], RegExp][] = [
-    [
-      { sender: "Chatterly", device: "Phone", createdAt: at(new Date(2026, 11, 5, 14, 5)) },
-      /^Chatterly · Phone · Today \S+/,
-    ],
+    [{ sender: "Chatterly", createdAt: at(new Date(2026, 11, 5, 14, 5)) }, /^Chatterly · Today \S+/],
     [
       {
         sender: "Built-in agent",
         task: "Track parcels",
-        device: "Daily",
         createdAt: at(new Date(2026, 11, 4, 18, 22)),
       },
-      /^Built-in agent · Track parcels · Daily · Yesterday \S+/,
+      /^Built-in agent · Track parcels · Yesterday \S+/,
     ],
     [{ sender: "", createdAt: at(new Date(2026, 10, 1, 9, 0)) }, /^Earlier \S+/],
   ]

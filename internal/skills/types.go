@@ -52,11 +52,10 @@ const Declarations = `declare module "popcan" {
     page?: { text: string; format?: "text" | "markdown" }
     flow?: FlowFilter
     shape?: Schema
-    sql?: { app: string; db: string; query: string; args?: (string | number | boolean | null)[] }
+    sql?: { app: string; profile?: number; db: string; query: string; args?: (string | number | boolean | null)[] }
     code?: CodeQuery
     timeoutMs?: number
     hint?: string
-    device?: string
     display?: number
   }
   export interface CheckResult { node?: { text?: string; desc?: string; resource?: string; class?: string; package?: string; bounds: number[] }; flow?: Flow; body?: unknown; rows?: { columns: string[]; rows: unknown[][] }; code?: CodeSignal; page?: { url: string; title: string } }
@@ -66,32 +65,32 @@ const Declarations = `declare module "popcan" {
   export interface Selector { text?: string; resource?: string; desc?: string; class?: string; index?: number }
   export interface Action { kind: "click" | "longClick" | "setText" | "scroll" | "focus"; text?: string; direction?: "up" | "down" | "left" | "right" }
   export const devices: {
-    list(): { id: string; name: string; state: string; displays: { id: number; width: number; height: number }[] }[]
-    screenshot(device: string, display?: number): Image
-    tree(device: string, display?: number): unknown
-    apps(device: string): { package: string; label: string; system: boolean }[]
+    status(): { state: string; asleep?: boolean; displays: { id: number; width: number; height: number; holder?: string }[]; features?: string[]; profiles?: { user: number; type: string; name?: string; running: boolean; created: boolean }[] }
+    screenshot(display?: number): Image
+    tree(display?: number): unknown
+    apps(profile?: number): { package: string; label: string; system: boolean; frozen?: boolean }[]
     /** tap and swipe reach what is under a dialog's dim or another app's overlay, and go again (waiting about a second more) when a sheet the app was closing after Back took the touch; a refusal names what is over the point, so read the screen instead of sleeping and retrying. */
-    tap(device: string, display: number, x: number, y: number): void
-    swipe(device: string, display: number, x1: number, y1: number, x2: number, y2: number, ms?: number): void
-    key(device: string, display: number, key: string): void
-    text(device: string, display: number, text: string): void
-    act(device: string, display: number, selector: Selector, action: Action): void
-    launch(device: string, display: number, pkg: string): void
-    stop(device: string, pkg: string): void
-    shell(device: string, command: string, args?: Record<string, string>): { exitCode: number; output: string; truncated: boolean }
-    page(device: string, display?: number, format?: "markdown" | "html" | "links" | "images"): { url: string; title: string; markdown?: string; html?: string; links?: { href: string; text: string }[]; images?: { src: string; alt: string }[] }
-    paste(device: string, display: number, text: string): void
+    tap(display: number, x: number, y: number): void
+    swipe(display: number, x1: number, y1: number, x2: number, y2: number, ms?: number): void
+    key(display: number, key: string): void
+    text(display: number, text: string): void
+    act(display: number, selector: Selector, action: Action): void
+    launch(display: number, pkg: string, opts?: { profile?: number }): void
+    stop(pkg: string, opts?: { profile?: number }): void
+    shell(command: string, args?: Record<string, string>): { exitCode: number; output: string; truncated: boolean }
+    page(display?: number, format?: "markdown" | "html" | "links" | "images"): { url: string; title: string; markdown?: string; html?: string; links?: { href: string; text: string }[]; images?: { src: string; alt: string }[] }
+    paste(display: number, text: string): void
     withApp<R>(pkg: string, f: () => R): R
     switchTo(pkg: string): void
-    open(uri: string, opts?: { package?: string; action?: string; type?: string }): void
+    open(uri: string, opts?: { package?: string; profile?: number; action?: string; type?: string }): void
     atomic<R>(f: () => R): R
   }
   export const withApp: typeof devices.withApp
   export const switchTo: typeof devices.switchTo
   export const atomic: typeof devices.atomic
   export const appdata: {
-    query(device: string, pkg: string, db: string, sql: string, args?: (string | number | boolean | null)[]): { columns: string[]; rows: unknown[][]; truncated: boolean; possiblyIncomplete: boolean }
-    summary(device: string, pkg: string): string
+    query(pkg: string, db: string, sql: string, args?: (string | number | boolean | null)[], opts?: { profile?: number }): { columns: string[]; rows: unknown[][]; truncated: boolean; possiblyIncomplete: boolean }
+    summary(pkg: string, opts?: { profile?: number }): string
   }
   export const http: {
     fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
@@ -251,7 +250,7 @@ const Declarations = `declare module "popcan" {
     actions?: Record<string, string>
     /** The app's package: the item shows its launcher icon and colour (an offer without one takes its card's). */
     package?: string
-    device?: string
+    profile?: number
     sourceRef?: string
     secret?: string
     data?: WalletData
@@ -272,7 +271,7 @@ const Declarations = `declare module "popcan" {
     json<T = unknown>(name: string, fallback?: T): T
     text(name: string, text: string): Artifact
     text(name: string): string | null
-    screenshot(name: string, device?: string, display?: number): Artifact
+    screenshot(name: string, display?: number): Artifact
     list(): Artifact[]
   }
   export interface SendResult { status: "sent" | "pending_approval"; id: string }
@@ -308,7 +307,7 @@ const Declarations = `declare module "popcan" {
    * For many items (receipts, orders), trigger the list once in the app, then replay the app's own detail request per id
    * instead of opening each item: traffic.replay({ host: "api.shop.example", path: "/v1/orders" }, { path: "/v1/orders/" + id }).
    * replay re-sends a decrypted GET or HEAD the app sent in this run (a flow, its id, or the newest flow matching a filter)
-   * with another path and/or query only, through the device and the app's exit, with the app's own headers, which the skill
+   * with another path and/or query only, through the phone and the app's exit, with the app's own headers, which the skill
    * never sees; it needs apps:<package> of that app and the host in meta.hosts, works up to 15 minutes after the app sent
    * the request (make the app send it again after that), at most 200 times a run, and returns the decoded JSON like json
    * (null for HEAD). A status outside 2xx throws; the response is recorded as a flow with replay: true.

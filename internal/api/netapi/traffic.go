@@ -16,11 +16,8 @@ type TrafficToday struct {
 
 func registerTraffic(s *api.Server, n *network.Service) {
 	api.Register(s, operation("net-traffic-today", http.MethodGet, "/traffic/today", "Where traffic went today", "network.read"),
-		func(ctx context.Context, in *struct {
-			Device string `query:"device" maxLength:"64"`
-		},
-		) (*struct{ Body TrafficToday }, error) {
-			items, total, err := n.TrafficToday(ctx, in.Device)
+		func(ctx context.Context, _ *struct{}) (*struct{ Body TrafficToday }, error) {
+			items, total, err := n.TrafficToday(ctx)
 			if err != nil {
 				return nil, api.Err(err)
 			}

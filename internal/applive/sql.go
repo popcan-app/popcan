@@ -214,8 +214,17 @@ func literal(v any) (string, error) {
 	return "", ErrInvalid
 }
 
-// bind puts args into the positional ? parameters as SQL literals: the device protocol
-// takes no parameters.
+func BindReadSQL(q string, args []any) (string, error) {
+	toks, err := tokenize(q)
+	if err != nil {
+		return "", err
+	}
+	if err := checkSQL(toks, nil); err != nil {
+		return "", err
+	}
+	return bind(q, toks, args)
+}
+
 func bind(q string, toks []token, args []any) (string, error) {
 	if len(args) > maxArgs {
 		return "", ErrInvalid

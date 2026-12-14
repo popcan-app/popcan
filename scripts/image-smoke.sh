@@ -45,7 +45,7 @@ jq -e '.hasOwner == true' "$work/session.json" >/dev/null || fail "the owner did
 
 docker cp "$name:/usr/share/doc/popcan" "$work/doc"
 doc="$work/doc"
-for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web THIRD-PARTY-popcan-link licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt; do
+for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt; do
 	[ -s "$doc/$f" ] || fail "missing $f"
 done
 for a in openvpn lzo lz4 libcap-ng; do
@@ -62,7 +62,4 @@ done <"$doc/THIRD-PARTY-go"
 while read -r pkg ver _; do
 	grep -qF "## $pkg - $ver " "$doc/licenses/web.md" || fail "web.md lacks $pkg $ver"
 done <"$doc/THIRD-PARTY-web"
-while read -r crate ver _; do
-	[ -d "$doc/licenses/popcan-link/$crate-${ver#v}" ] || fail "no licence for crate $crate $ver"
-done <"$doc/THIRD-PARTY-popcan-link"
-echo "image-smoke: $image serves the panel, keeps its owner across a restart and carries $go_dirs Go module, $(wc -l <"$doc/THIRD-PARTY-web") npm and $(wc -l <"$doc/THIRD-PARTY-popcan-link") crate licences"
+echo "image-smoke: $image serves the panel, keeps its owner across a restart and carries $go_dirs Go module and $(wc -l <"$doc/THIRD-PARTY-web") npm licences"

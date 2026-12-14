@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/store"
@@ -105,7 +106,6 @@ type Signal struct {
 	From       string `json:"from"`
 	To         string `json:"to"`
 	App        string `json:"app,omitempty"`
-	Device     string `json:"device,omitempty"`
 	Code       string `json:"code,omitempty"`
 	CodeLength int    `json:"codeLength,omitempty"`
 	Link       *Link  `json:"link,omitempty"`
@@ -206,7 +206,6 @@ type SMS struct {
 }
 
 type Notification struct {
-	Device   string
 	App      string
 	AppLabel string
 	Key      string
@@ -256,11 +255,14 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) {
 		label = textcap.Line(n.App, 100)
 	}
 	h := sha256.Sum256([]byte(text))
-	ref := textcap.Line(n.Device, 64) + ":" + textcap.Line(n.Key, 200) + ":" + hex.EncodeToString(h[:8])
-	app, dev := textcap.Line(n.App, 255), textcap.Line(n.Device, 64)
+	ref := textcap.Line(n.Key, 200) + ":" + hex.EncodeToString(h[:8])
+	app := textcap.Line(n.App, 255)
+	if p, u, ok := deviceapi.ParseAppTarget(app); ok {
+		app = deviceapi.FormatAppTarget(p, u)
+	}
 	s.add(ctx, incoming{
-		p: db.SignalInsertParams{Channel: ChannelNotification, Ref: ref, Sender: label, Recipient: dev, App: app, Device: dev, Code: code},
-		r: rec{channel: ChannelNotification, sender: label, app: app, device: dev},
+		p: db.SignalInsertParams{Channel: ChannelNotification, Ref: ref, Sender: label, Recipient: "", App: app, Device: "", Code: code},
+		r: rec{channel: ChannelNotification, sender: label, app: app},
 	}, text, nil, msgscan.Lure(text))
 }
 
@@ -359,9 +361,7 @@ func (s *Service) candidates() (map[string]string, []candidate) {
 		}
 		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed}
 		for _, l := range v.Leases {
-			for _, a := range l.Apps {
-				c.apps = append(c.apps, appKey(l.Device, a))
-			}
+			c.apps = append(c.apps, l.Apps...)
 		}
 		if s.o.Flows != nil {
 			c.flows = s.o.Flows(v.ID)
@@ -538,9 +538,7 @@ func (s *Service) appsOf(wk string) []string {
 			continue
 		}
 		for _, l := range v.Leases {
-			for _, a := range l.Apps {
-				out = append(out, appKey(l.Device, a))
-			}
+			out = append(out, l.Apps...)
 		}
 	}
 	return out
@@ -630,7 +628,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 }
 
 func recOf(r db.Signal) rec {
-	out := rec{kind: r.Kind, channel: r.Channel, at: time.Unix(r.At, 0), sender: r.Sender, mailbox: r.Mailbox, line: r.Line, app: r.App, device: r.Device, hasCode: r.Code != "", hasLink: r.LinkUrl != ""}
+	out := rec{kind: r.Kind, channel: r.Channel, at: time.Unix(r.At, 0), sender: r.Sender, mailbox: r.Mailbox, line: r.Line, app: r.App, hasCode: r.Code != "", hasLink: r.LinkUrl != ""}
 	_ = json.Unmarshal([]byte(r.Addresses), &out.addresses)
 	_ = json.Unmarshal([]byte(r.Hosts), &out.hosts)
 	if r.Channel == ChannelSMS {
@@ -642,7 +640,7 @@ func recOf(r db.Signal) rec {
 func view(r db.Signal, now time.Time) Signal {
 	claimed := r.ConsumedBy != "" && r.ConsumedBy == r.Work
 	v := Signal{
-		ID: r.ID, Kind: r.Kind, Channel: r.Channel, At: r.At, From: r.Sender, To: r.Recipient, App: r.App, Device: r.Device,
+		ID: r.ID, Kind: r.Kind, Channel: r.Channel, At: r.At, From: r.Sender, To: r.Recipient, App: r.App,
 		Excerpt: r.Excerpt, Lure: r.Lure == 1, ExpiresIn: int(max(0, r.At+int64(Visible/time.Second)-now.Unix())), Claimed: claimed,
 	}
 	if r.Code != "" {

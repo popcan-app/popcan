@@ -54,19 +54,19 @@ func TestAgentTrafficVisibleWithoutSettings(t *testing.T) {
 
 func TestARunBorrowedFromATurnOutlivesIt(t *testing.T) {
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	a := &App{Works: work.New(work.Options{Slots: m})}
 	ctx, done := a.chatWork(context.Background(), agent.Chat{Title: "c"})
 	w, _ := work.From(ctx)
-	if err := a.Works.Acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{{Device: "pixel-1"}}}, time.Second); err != nil {
+	if err := a.Works.Acquire(ctx, w, work.Need{Display: 0, DisplaySet: true}, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	rctx, id, release, err := runLeases{works: a.Works}.Hold(context.Background(), runs.Request{Device: "pixel-1", Work: w}, "run")
+	rctx, id, release, err := runLeases{works: a.Works}.Hold(context.Background(), runs.Request{Work: w}, "run")
 	if err != nil || id != w.ID {
 		t.Fatal(id, err)
 	}
 	done()
-	if err := a.Works.Use(rctx, "pixel-1", 0, nil, nil, time.Second); err != nil {
+	if err := a.Works.Use(rctx, 0, nil, nil, time.Second); err != nil {
 		t.Fatalf("the run lost its lease with the turn: %v", err)
 	}
 	release()

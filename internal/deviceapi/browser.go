@@ -15,6 +15,19 @@ type BrowserClosed struct {
 	Reason  string `json:"reason"`
 }
 
+func ValidBrowserSlot(s string) bool {
+	if len(s) < 1 || len(s) > 32 {
+		return false
+	}
+	for _, c := range s {
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func DecodeBrowserClosed(data []byte) (BrowserClosed, error) {
 	var b BrowserClosed
 	if len(data) > maxBrowserEvent || json.Unmarshal(data, &b) != nil {

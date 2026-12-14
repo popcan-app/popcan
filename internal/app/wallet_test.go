@@ -55,11 +55,11 @@ func TestWalletRunner(t *testing.T) {
 
 type fakeDoer struct{ err error }
 
-func (f fakeDoer) Do(context.Context, string, func(*deviceapi.Client) error) error { return f.err }
+func (f fakeDoer) Do(context.Context, func(*deviceapi.Client) error) error { return f.err }
 
 func TestWalletLauncherPassesDeviceErrors(t *testing.T) {
 	boom := errors.New("gone")
-	if err := (walletLauncher{m: fakeDoer{err: boom}}).LaunchApp(t.Context(), "dev", "com.example.app"); !errors.Is(err, boom) {
+	if err := (walletLauncher{m: fakeDoer{err: boom}}).LaunchApp(t.Context(), "com.example.app", 0); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }

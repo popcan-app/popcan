@@ -53,7 +53,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		func(ctx context.Context, in *struct {
 			Kind   string `query:"kind" enum:"password,otp,passkey,key,variable,persona,card,"`
 			Q      string `query:"q" maxLength:"100"`
-			App    string `query:"app" maxLength:"255" doc:"Only entries bound to this app package"`
+			App    string `query:"app" maxLength:"255" doc:"Only entries bound to this app target (\"com.pkg\" or \"com.pkg@<user>\")"`
 			Cursor string `query:"cursor" maxLength:"512"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 		},

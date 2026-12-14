@@ -9,7 +9,7 @@ import (
 
 func TestEventRoundTrip(t *testing.T) {
 	f := Flow{
-		Device: "d1", Package: "com.example.shop", UID: 10123, Host: "api.example.com", Dst: "203.0.113.7:443", Decrypted: true, Reason: "always",
+		Package: "com.example.shop", UID: 10123, Host: "api.example.com", Dst: "203.0.113.7:443", Decrypted: true, Reason: "always",
 		Method: "GET", URL: "https://api.example.com/v1", Status: 200, ReqHead: map[string]string{"Accept": "*/*"}, ReqBody: []byte("q"), RespBody: bytes.Repeat([]byte("x"), BodyCap+10),
 		Start: time.Unix(1_700_000_000, 0).UTC(), Duration: time.Second,
 	}

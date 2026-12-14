@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,38 +38,36 @@ type fakeDevice struct {
 }
 
 type fakeFleet struct {
-	mu   sync.Mutex
-	devs map[string]*fakeDevice
+	mu  sync.Mutex
+	dev *fakeDevice
 }
 
-func (f *fakeFleet) List(context.Context) ([]fleet.Device, error) {
+func (f *fakeFleet) Get(context.Context) (fleet.Device, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := []fleet.Device{}
-	for id, d := range f.devs {
-		out = append(out, fleet.Device{ID: id, Connected: d.connected, Features: slices.Clone(d.features)})
+	if f.dev == nil {
+		return fleet.Device{}, fleet.ErrNotRunning
 	}
-	return out, nil
+	return fleet.Device{ID: fleet.PhoneID, Connected: f.dev.connected, Features: slices.Clone(f.dev.features)}, nil
 }
 
-func (f *fakeFleet) Do(_ context.Context, id string, fn func(*deviceapi.Client) error) error {
+func (f *fakeFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error {
 	f.mu.Lock()
-	d, ok := f.devs[id]
+	d := f.dev
 	f.mu.Unlock()
-	if !ok || !d.connected {
+	if d == nil || !d.connected {
 		return fleet.ErrNotRunning
 	}
 	return fn(d.cl)
 }
 
-func (f *fakeFleet) Subscribe(_ context.Context, id string) (<-chan deviceapi.Event, func(), error) {
+func (f *fakeFleet) Subscribe(context.Context) (<-chan deviceapi.Event, func(), error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	d, ok := f.devs[id]
-	if !ok {
+	if f.dev == nil {
 		return nil, nil, fleet.ErrNotRunning
 	}
-	return d.events, func() {}, nil
+	return f.dev.events, func() {}, nil
 }
 
 type fakeSidecar struct {
@@ -201,7 +198,7 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.Holds = func(_, _, lease string) bool { return lease == "lease1" }
+	n.Holds = func(_, lease string) bool { return lease == "lease1" }
 	ds := deviceapitest.Default()
 	ds.Features = features
 	srv := deviceapitest.New(ds)
@@ -211,11 +208,11 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cl.Close() })
-	f := &fakeFleet{devs: map[string]*fakeDevice{"d1": {srv: srv, net: nd, cl: cl, features: features, connected: true, events: make(chan deviceapi.Event, 8)}}}
+	f := &fakeFleet{dev: &fakeDevice{srv: srv, net: nd, cl: cl, features: features, connected: true, events: make(chan deviceapi.Event, 8)}}
 	sc := &fakeSidecar{put: make(chan struct{}, 1)}
 	o := netapply.Options{
 		Network: n, Fleet: f, Now: clock,
-		Sidecar:  func(context.Context, string) (netplan.Client, error) { return sc, nil },
+		Sidecar:  func(context.Context) (netplan.Client, error) { return sc, nil },
 		Egress:   func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
 		Guard:    func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} },
 		Location: func(context.Context) string { return "Europe/Berlin" },
@@ -223,7 +220,7 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 	return &env{n: n, fleet: f, sc: sc, a: netapply.New(o), o: o, now: now}
 }
 
-func (e *env) srv() *deviceapitest.Server { return e.fleet.devs["d1"].srv }
+func (e *env) srv() *deviceapitest.Server { return e.fleet.dev.srv }
 
 func (e *env) exit(t *testing.T) string {
 	t.Helper()
@@ -249,10 +246,10 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.tv"}}, {UID: 10101, Packages: []string{"com.example.notes"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
 	ex := e.exit(t)
-	if err := e.n.SetAppExit(ctx, "d1", "com.example.tv", ex); err != nil {
+	if err := e.n.SetAppExit(ctx, "com.example.tv", ex); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got := mutating(e.srv().Calls())
@@ -272,10 +269,10 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 	if routes := e.srv().State().Net.Routes; len(routes) != 1 || routes[0].ID != netplan.RouteID {
 		t.Fatal("no route for routed apps", routes)
 	}
-	if eff, steered, err := e.a.Steered(ctx, "d1", "com.example.tv"); err != nil || !steered || eff != ex {
+	if eff, steered, err := e.a.Steered(ctx, "com.example.tv"); err != nil || !steered || eff != ex {
 		t.Fatal("routed app not on the route", eff, steered, err)
 	}
-	if r := e.fleet.devs["d1"].net.Routes(); r[10100] != netplan.RouteID || r[10101] != deviceapitest.RouteDirect {
+	if r := e.fleet.dev.net.Routes(); r[10100] != netplan.RouteID || r[10101] != deviceapitest.RouteDirect {
 		t.Fatal("effective routes on the device", r)
 	}
 	for _, r := range e.srv().State().Net.Routes {
@@ -290,23 +287,23 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 		t.Fatal(d)
 	}
 	before := len(e.srv().Calls())
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.srv().Calls()) != before || e.sc.count() != 1 {
 		t.Fatalf("re-apply made calls: %v", e.srv().Calls()[before:])
 	}
-	st, err := e.a.Status(ctx, "d1")
+	st, err := e.a.Status(ctx)
 	if err != nil || st.Applied != 1 || st.Generation != 1 || st.Error != "" || !slices.Contains(st.Warnings, netapply.WarnUDPBlocked) {
 		t.Fatal(st, err)
 	}
 	if slices.Contains(st.Warnings, netapply.WarnNoDNSSteering) || slices.Contains(st.Warnings, netapply.WarnLookupsDirect) {
 		t.Fatal(st.Warnings)
 	}
-	if err := e.n.SetAppExit(ctx, "d1", "com.example.tv", "default"); err != nil {
+	if err := e.n.SetAppExit(ctx, "com.example.tv", "default"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.sc.count() != 2 || e.sc.last().Generation != 2 {
@@ -317,17 +314,17 @@ func TestApplyOrderAndIdempotence(t *testing.T) {
 func TestMissingFeaturesGetNoCalls(t *testing.T) {
 	e := newEnv(t, []string{"net"}, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}}, deviceapi.NetAvailable{Redirect: true})
 	ctx := context.Background()
-	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
+	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	dns, _ := e.n.DNS(ctx)
 	if _, err := e.n.SetDNSSettings(ctx, dns, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range e.srv().Calls() {
@@ -335,7 +332,7 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 			t.Fatalf("device without the feature got %s", c)
 		}
 	}
-	st, _ := e.a.Status(ctx, "d1")
+	st, _ := e.a.Status(ctx)
 	if !slices.Contains(st.Warnings, netapply.WarnNoDNSSteering) || !slices.Contains(st.Warnings, netapply.WarnLookupsDirect) {
 		t.Fatal(st.Warnings)
 	}
@@ -347,19 +344,19 @@ func TestMissingFeaturesGetNoCalls(t *testing.T) {
 func TestDecryptWindowsAndCA(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.sc.last().Mitm.KeyPEM) != 0 {
 		t.Fatal("CA key pushed without consent or window")
 	}
-	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
+	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.n.OpenWindow(t.Context(), "d1", "com.example.shop", "lease1", 10*time.Minute); err != nil {
+	if _, err := e.n.OpenWindow(t.Context(), "com.example.shop", "lease1", 10*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	calls := mutating(e.srv().Calls())
@@ -369,8 +366,8 @@ func TestDecryptWindowsAndCA(t *testing.T) {
 	if len(e.srv().State().CAs) != 1 {
 		t.Fatal("ca not added once")
 	}
-	e.a.Force("d1")
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.Force()
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.srv().State().CAs) != 1 {
@@ -382,46 +379,46 @@ func TestCaptureByDefaultNeedsASystemCA(t *testing.T) {
 	uids := []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}, {UID: 10101, Packages: []string{"com.example.notes"}}}
 	e := newEnv(t, allFeatures, uids, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if m := e.sc.last().Mitm; m.Default != "" || len(m.KeyPEM) != 0 {
 		t.Fatal("capture without a system CA would break apps that ignore user CAs", m.Default)
 	}
-	cert, _, err := e.n.CAPEM(ctx, "d1")
+	cert, _, err := e.n.CAPEM(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	boot, _ := deviceapitest.BootCA(cert)
 	e.srv().Update(func(st *deviceapitest.State) { st.CAs = append(st.CAs, boot) })
-	e.a.Connected("d1")
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.Connected()
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	m := e.sc.last().Mitm
-	if m.Default != traffic.Always || len(m.KeyPEM) == 0 || !e.n.DefaultOn(ctx, "d1") {
+	if m.Default != traffic.Always || len(m.KeyPEM) == 0 || !e.n.DefaultOn(ctx) {
 		t.Fatalf("capture with a system CA: %+v", m.Default)
 	}
-	if st, _ := e.fleet.devs["d1"].cl.NetState(ctx); !slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm && a.Decrypt == "always" }) {
+	if st, _ := e.fleet.dev.cl.NetState(ctx); !slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm && a.Decrypt == "always" }) {
 		t.Fatalf("every app is sent to the proxy: %+v", st.Apps)
 	}
 	if slices.Contains(mutating(e.srv().Calls()), "ca.add") {
 		t.Fatal("a CA the device trusts at boot is added again")
 	}
-	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.notes", Mode: traffic.Never}); err != nil {
+	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.notes", Mode: traffic.Never}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if m := e.sc.last().Mitm; !slices.Equal(m.Never, []string{"com.example.notes"}) {
 		t.Fatalf("the owner's never: %+v", m.Never)
 	}
-	if st, _ := e.fleet.devs["d1"].cl.NetState(ctx); slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm }) {
+	if st, _ := e.fleet.dev.cl.NetState(ctx); slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm }) {
 		t.Fatal("an app the owner turned off still goes to the proxy")
 	}
 	e.n.SetDefault(false)
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if m := e.sc.last().Mitm; m.Default != "" || len(m.KeyPEM) != 0 {
@@ -433,10 +430,10 @@ func TestCaptureOnAnImageWithoutSystemCAs(t *testing.T) {
 	features := slices.DeleteFunc(slices.Clone(allFeatures), func(f string) bool { return f == "caCerts" })
 	e := newEnv(t, features, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.n.DeviceCapture(ctx, "d1"); got != network.CaptureUnsupported {
+	if got := e.n.DeviceCapture(ctx); got != network.CaptureUnsupported {
 		t.Fatal("a device that cannot trust a system CA is promised a restart", got)
 	}
 }
@@ -444,14 +441,14 @@ func TestCaptureOnAnImageWithoutSystemCAs(t *testing.T) {
 func TestRestartedSidecarGetsFullPush(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.sc.mu.Lock()
 	e.sc.state.Generation = 0
 	e.sc.mu.Unlock()
-	e.a.Ingest("d1", traffic.Event{Health: &traffic.Health{Part: "config", Up: false}})
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.Ingest(traffic.Event{Health: &traffic.Health{Part: "config", Up: false}})
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.sc.count() != 2 || e.sc.last().Generation != 2 {
@@ -460,8 +457,8 @@ func TestRestartedSidecarGetsFullPush(t *testing.T) {
 	e.sc.mu.Lock()
 	e.sc.state.Generation = 9
 	e.sc.mu.Unlock()
-	e.a.Force("d1")
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.Force()
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.sc.last().Generation != 10 {
@@ -473,31 +470,31 @@ func TestFailedPushRecordsErrorAndLeavesAnUnprotectedDeviceAlone(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
 	e.sc.fail = true
-	if err := e.a.Apply(ctx, "d1"); err == nil {
+	if err := e.a.Apply(ctx); err == nil {
 		t.Fatal("no error")
 	}
 	if slices.Contains(e.srv().Calls(), "net.routes.set") {
 		t.Fatal("device without protected apps steered")
 	}
-	st, _ := e.a.Status(ctx, "d1")
+	st, _ := e.a.Status(ctx)
 	if st.Error != "sidecar" || st.Applied != 0 {
 		t.Fatal(st)
 	}
 	e.sc.fail = false
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := e.a.Status(ctx, "d1"); st.Error != "" || st.Applied == 0 {
+	if st, _ := e.a.Status(ctx); st.Error != "" || st.Applied == 0 {
 		t.Fatal(st)
 	}
 }
 
 func TestUnsupportedDevice(t *testing.T) {
 	e := newEnv(t, []string{"apps"}, nil, deviceapi.NetAvailable{})
-	if err := e.a.Apply(context.Background(), "d1"); err == nil {
+	if err := e.a.Apply(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
-	if st, _ := e.a.Status(context.Background(), "d1"); st.Error != "unsupported" {
+	if st, _ := e.a.Status(context.Background()); st.Error != "unsupported" {
 		t.Fatal(st)
 	}
 	if e.sc.count() != 0 {
@@ -507,11 +504,11 @@ func TestUnsupportedDevice(t *testing.T) {
 
 func TestNoEgressNoPush(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
-	a := netapply.New(netapply.Options{Network: e.n, Fleet: e.fleet, Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil }})
-	if err := a.Apply(context.Background(), "d1"); !errors.Is(err, netapply.ErrNoEgress) {
+	a := netapply.New(netapply.Options{Network: e.n, Fleet: e.fleet, Sidecar: func(context.Context) (netplan.Client, error) { return e.sc, nil }})
+	if err := a.Apply(context.Background()); !errors.Is(err, netapply.ErrNoEgress) {
 		t.Fatal(err)
 	}
-	d, err := a.Test(context.Background(), "d1", netplan.Conn{Packages: []string{"com.example.tv"}, Host: "example.com"})
+	d, err := a.Test(context.Background(), netplan.Conn{Packages: []string{"com.example.tv"}, Host: "example.com"})
 	if err != nil || d.Exit != routing.ExitDirect {
 		t.Fatal(d, err)
 	}
@@ -520,19 +517,19 @@ func TestNoEgressNoPush(t *testing.T) {
 func TestUIDEventsRecompile(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.notes"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	if err := e.n.SetAppExit(ctx, "d1", "com.example.tv", routing.ExitBlock); err != nil {
+	if err := e.n.SetAppExit(ctx, "com.example.tv", routing.ExitBlock); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if e.fleet.devs["d1"].net.Default() != netplan.RouteID {
+	if e.fleet.dev.net.Default() != netplan.RouteID {
 		t.Fatal("pending install not steered by default")
 	}
-	nd := e.fleet.devs["d1"].net
+	nd := e.fleet.dev.net
 	nd.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
-	e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.UIDs([]byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(e.sc.last().UIDs, func(u netplan.UID) bool { return u.UID == 10200 }) {
@@ -540,14 +537,14 @@ func TestUIDEventsRecompile(t *testing.T) {
 	}
 	nd.Remove(10200)
 	nd.Install(deviceapi.NetUID{UID: 10300, Packages: []string{"com.example.tv"}})
-	e.a.UIDs("d1", []byte(`{"added":[{"uid":10300,"packages":["com.example.tv"]}],"removed":[10200]}`))
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	e.a.UIDs([]byte(`{"added":[{"uid":10300,"packages":["com.example.tv"]}],"removed":[10200]}`))
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if slices.ContainsFunc(e.sc.last().UIDs, func(u netplan.UID) bool { return u.UID == 10200 }) {
 		t.Fatal("removed uid kept")
 	}
-	e.a.UIDs("d1", []byte(`junk`))
+	e.a.UIDs([]byte(`junk`))
 }
 
 func TestRouteTestAndKillSwitch(t *testing.T) {
@@ -558,21 +555,21 @@ func TestRouteTestAndKillSwitch(t *testing.T) {
 	if _, err := e.n.SetRules(ctx, rules, 0); err != nil {
 		t.Fatal(err)
 	}
-	d, err := e.a.Test(ctx, "d9", netplan.Conn{Packages: []string{"com.example.tv"}, Host: "video.example.com"})
+	d, err := e.a.Test(ctx, netplan.Conn{Packages: []string{"com.example.tv"}, Host: "video.example.com"})
 	if err != nil || d.Exit != ex || d.Rule != "tv" || d.Source != netplan.SourceRule {
 		t.Fatal(d, err)
 	}
-	eff, steered, err := e.a.Steered(ctx, "d1", "com.example.tv")
+	eff, steered, err := e.a.Steered(ctx, "com.example.tv")
 	if err != nil || !steered || eff != ex {
 		t.Fatal(eff, steered, err)
 	}
-	if _, steered, _ := e.a.Steered(ctx, "d1", "com.example.notes"); steered {
+	if _, steered, _ := e.a.Steered(ctx, "com.example.notes"); steered {
 		t.Fatal("unrelated app steered")
 	}
 	if err := e.n.RemoveExit(ctx, ex); err != nil {
 		t.Fatal(err)
 	}
-	d, _ = e.a.Test(ctx, "d1", netplan.Conn{Packages: []string{"com.example.tv"}})
+	d, _ = e.a.Test(ctx, netplan.Conn{Packages: []string{"com.example.tv"}})
 	if d.Exit != routing.ExitBlock || d.Reason != netplan.ReasonMissing {
 		t.Fatal("kill switch did not block a removed exit", d)
 	}
@@ -581,17 +578,17 @@ func TestRouteTestAndKillSwitch(t *testing.T) {
 func TestIngest(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{})
 	ctx := context.Background()
-	e.a.Ingest("d1", traffic.Event{Flow: &traffic.Flow{Device: "forged", Package: "com.example.tv", Exit: "direct", Rule: "r1", ReqSize: 10, RespSize: 90}})
-	e.a.Ingest("d1", traffic.Event{DNS: &traffic.DNSQuery{Package: "com.example.tv", Name: "Ads.Example.com.", Blocked: "ads", Ms: 4}})
-	e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.example.tv", Host: "pinned.example.com", Code: 48}})
-	if fl := e.n.Ring.List(traffic.FlowFilter{Device: "d1"}); len(fl) != 1 || fl[0].Device != "d1" {
+	e.a.Ingest(traffic.Event{Flow: &traffic.Flow{Package: "com.example.tv", Exit: "direct", Rule: "r1", ReqSize: 10, RespSize: 90}})
+	e.a.Ingest(traffic.Event{DNS: &traffic.DNSQuery{Package: "com.example.tv", Name: "Ads.Example.com.", Blocked: "ads", Ms: 4}})
+	e.a.Ingest(traffic.Event{Alert: &traffic.Alert{Package: "com.example.tv", Host: "pinned.example.com", Code: 48}})
+	if fl := e.n.Ring.List(traffic.FlowFilter{}); len(fl) != 1 || fl[0].Package != "com.example.tv" {
 		t.Fatal(fl)
 	}
-	items, total, err := e.n.TrafficToday(ctx, "d1")
+	items, total, err := e.n.TrafficToday(ctx)
 	if err != nil || total != 100 || len(items) != 1 {
 		t.Fatal(items, total, err)
 	}
-	log := e.n.DNSLog("d1", true, 0, 5)
+	log := e.n.DNSLog(true, 0, 5)
 	if len(log) != 1 || log[0].Name != "ads.example.com" {
 		t.Fatal(log)
 	}
@@ -600,8 +597,8 @@ func TestIngest(t *testing.T) {
 func TestIngestTagsFlowsWithTheirWork(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{})
 	o := e.o
-	o.WorkOf = func(device, pkg string) string {
-		if device == "d1" && pkg == "com.example.tv" {
+	o.WorkOf = func(pkg string) string {
+		if pkg == "com.example.tv" {
 			return "wk_1"
 		}
 		return ""
@@ -612,9 +609,9 @@ func TestIngestTagsFlowsWithTheirWork(t *testing.T) {
 		{Package: "com.example.notes", Work: "wk_forged"},
 		{Work: "wk_forged"},
 	} {
-		a.Ingest("d1", traffic.Event{Flow: &f})
+		a.Ingest(traffic.Event{Flow: &f})
 	}
-	fl := e.n.Ring.List(traffic.FlowFilter{Device: "d1"})
+	fl := e.n.Ring.List(traffic.FlowFilter{})
 	if len(fl) != 3 || fl[2].Work != "wk_1" || fl[1].Work != "" || fl[0].Work != "" {
 		t.Fatalf("%+v", fl)
 	}
@@ -654,13 +651,13 @@ func TestBlocklistsPushedByHash(t *testing.T) {
 	if err := e.n.RecordBlocklist(ctx, "ads", sha, 1); err != nil {
 		t.Fatal(err)
 	}
-	e.fleet.devs["d1"].net.SetSubnets("172.31.0.0/16")
+	e.fleet.dev.net.SetSubnets("172.31.0.0/16")
 	a := netapply.New(netapply.Options{
 		Network: e.n, Fleet: e.fleet, Blocklists: lists{"ads": body},
-		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
+		Sidecar: func(context.Context) (netplan.Client, error) { return e.sc, nil },
 		Egress:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
 	})
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.sc.blocklists) != 1 || e.sc.blocklists[0].SHA256 != sha {
@@ -693,22 +690,22 @@ func TestGuardComesFromTheDeviceAndIsRequired(t *testing.T) {
 	ctx := context.Background()
 	opts := netapply.Options{
 		Network: e.n, Fleet: e.fleet,
-		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
+		Sidecar: func(context.Context) (netplan.Client, error) { return e.sc, nil },
 		Egress:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
 	}
 	a := netapply.New(opts)
-	if err := a.Apply(ctx, "d1"); !errors.Is(err, netapply.ErrNoGuard) {
+	if err := a.Apply(ctx); !errors.Is(err, netapply.ErrNoGuard) {
 		t.Fatal(err)
 	}
 	if e.sc.count() != 0 || len(mutating(e.srv().Calls())) != 0 {
 		t.Fatal("pushed or steered without a guard")
 	}
-	if st, _ := a.Status(ctx, "d1"); st.Error != "guard" {
+	if st, _ := a.Status(ctx); st.Error != "guard" {
 		t.Fatal(st)
 	}
-	e.fleet.devs["d1"].net.SetSubnets("172.31.0.0/16", "169.254.0.0/16")
+	e.fleet.dev.net.SetSubnets("172.31.0.0/16", "169.254.0.0/16")
 	a = netapply.New(opts)
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	pushed := e.sc.last()
@@ -725,13 +722,13 @@ func TestGuardComesFromTheDeviceAndIsRequired(t *testing.T) {
 
 func TestPinnedHostRecompiles(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
-	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Device: "d1", Package: "com.example.shop", Mode: traffic.Always, Consent: true}); err != nil {
+	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Always, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
 	runEnv(t, e)
 	waitPut(t, e.sc, "no apply on connect")
 	for range 3 {
-		e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.example.shop", Host: "pinned.example.com", Code: 48}})
+		e.a.Ingest(traffic.Event{Alert: &traffic.Alert{Package: "com.example.shop", Host: "pinned.example.com", Code: 48}})
 	}
 	waitPut(t, e.sc, "pin did not recompile")
 	if !slices.ContainsFunc(e.sc.last().Mitm.Pins, func(p netplan.Pin) bool { return p.Host == "pinned.example.com" }) {
@@ -741,21 +738,21 @@ func TestPinnedHostRecompiles(t *testing.T) {
 
 func TestSilentClosesPinAndRecompile(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.aurora.store"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
-	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Device: "d1", Package: "com.aurora.store", Mode: traffic.Always, Consent: true}); err != nil {
+	if err := e.n.SetPolicy(context.Background(), traffic.AppPolicy{Package: "com.aurora.store", Mode: traffic.Always, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
 	runEnv(t, e)
 	waitPut(t, e.sc, "no apply on connect")
-	e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
-	if e.n.Pins.Pinned("d1", "com.aurora.store", "auroraoss.com") {
+	e.a.Ingest(traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
+	if e.n.Pins.Pinned("com.aurora.store", "auroraoss.com") {
 		t.Fatal("one close pinned")
 	}
-	e.a.Ingest("d1", traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
+	e.a.Ingest(traffic.Event{Alert: &traffic.Alert{Package: "com.aurora.store", Host: "auroraoss.com", Closed: true}})
 	waitPut(t, e.sc, "pin did not recompile")
 	if !slices.ContainsFunc(e.sc.last().Mitm.Pins, func(p netplan.Pin) bool { return p.Host == "auroraoss.com" }) {
 		t.Fatal(e.sc.last().Mitm.Pins)
 	}
-	e.n.ForgetPin("d1", "com.aurora.store", "auroraoss.com")
+	e.n.ForgetPin("com.aurora.store", "auroraoss.com")
 	waitPut(t, e.sc, "forgetting a pin did not recompile")
 	if len(e.sc.last().Mitm.Pins) != 0 {
 		t.Fatal(e.sc.last().Mitm.Pins)
@@ -784,7 +781,7 @@ func TestNetChangedTurnsOnKernelDNS(t *testing.T) {
 	if slices.Contains(e.srv().Calls(), "net.dns.set") {
 		t.Fatal("dns steered before popcan-net is ready")
 	}
-	e.fleet.devs["d1"].events <- deviceapi.Event{Name: deviceapi.EventNetChanged, Data: []byte(`{"available":{"redirect":true,"dns":true},"routes":[]}`)}
+	e.fleet.dev.events <- deviceapi.Event{Name: deviceapi.EventNetChanged, Data: []byte(`{"available":{"redirect":true,"dns":true},"routes":[]}`)}
 	waitCall(t, e, 0, "net.dns.set")
 }
 
@@ -804,12 +801,12 @@ func TestForceDuringApplyIsKept(t *testing.T) {
 	ctx := context.Background()
 	var once sync.Once
 	e.sc.mu.Lock()
-	e.sc.onPut = func() { once.Do(func() { e.a.Force("d1") }) }
+	e.sc.onPut = func() { once.Do(func() { e.a.Force() }) }
 	e.sc.mu.Unlock()
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.sc.count() != 2 {
@@ -820,18 +817,18 @@ func TestForceDuringApplyIsKept(t *testing.T) {
 func TestUIDEventDuringLoadIsKept(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.notes"}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	ctx := context.Background()
-	nd := e.fleet.devs["d1"].net
+	nd := e.fleet.dev.net
 	var once sync.Once
 	nd.AfterUIDs(func() {
 		once.Do(func() {
 			nd.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
-			e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
+			e.a.UIDs([]byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]}],"removed":[]}`))
 		})
 	})
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Apply(ctx, "d1"); err != nil {
+	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(e.sc.last().UIDs, func(u netplan.UID) bool { return u.UID == 10200 }) {
@@ -845,7 +842,7 @@ func TestDeviceReadyReloads(t *testing.T) {
 	waitPut(t, e.sc, "no apply on connect")
 	waitCall(t, e, 0, "net.routes.set")
 	before := len(e.srv().Calls())
-	e.fleet.devs["d1"].events <- deviceapi.Event{Name: deviceapi.EventDeviceReady, Data: []byte(`{}`)}
+	e.fleet.dev.events <- deviceapi.Event{Name: deviceapi.EventDeviceReady, Data: []byte(`{}`)}
 	waitCall(t, e, before, "net.uids", "net.routes.set")
 }
 
@@ -863,20 +860,20 @@ func TestMissingBlocklistStillSteers(t *testing.T) {
 	}
 	a := netapply.New(netapply.Options{
 		Network: e.n, Fleet: e.fleet, Blocklists: lists{},
-		Sidecar: func(context.Context, string) (netplan.Client, error) { return e.sc, nil },
+		Sidecar: func(context.Context) (netplan.Client, error) { return e.sc, nil },
 		Egress:  func(context.Context) (netip.Addr, error) { return netip.MustParseAddr("198.51.100.10"), nil },
 		Guard:   func(context.Context) []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16")} },
 	})
-	if err := a.Apply(ctx, "d1"); err != nil {
+	if err := a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.sc.last().DNS.Blocklists) != 0 || !slices.Contains(e.srv().Calls(), "net.routes.set") {
 		t.Fatal("missing list blocked the apply or was referenced")
 	}
-	if st, _ := a.Status(ctx, "d1"); st.Error != "" || !slices.Contains(st.Warnings, netapply.WarnBlocklist) {
+	if st, _ := a.Status(ctx); st.Error != "" || !slices.Contains(st.Warnings, netapply.WarnBlocklist) {
 		t.Fatal(st)
 	}
-	if err := a.Apply(ctx, "d1"); err != nil || e.sc.count() != 2 {
+	if err := a.Apply(ctx); err != nil || e.sc.count() != 2 {
 		t.Fatal("degraded apply not retried", err, e.sc.count())
 	}
 }
@@ -894,14 +891,13 @@ func (p *countingPool) Apply(ctx context.Context, specs []exits.Spec) error {
 	return p.Pool.Apply(ctx, specs)
 }
 
-func TestKicksCoalesceAndNeverDropAGlobalChange(t *testing.T) {
+func TestKicksCoalesceAndNeverDropAChange(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
 	pool := &countingPool{Pool: fake.New(), applied: make(chan struct{}, 8)}
 	a := netapply.New(netapply.Options{Network: e.n, Fleet: e.fleet, Pool: pool})
-	for i := range 5000 {
-		a.Kick("dev" + strconv.Itoa(i))
+	for range 5000 {
+		a.Kick()
 	}
-	a.Kick("")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { a.Run(ctx); close(done) }()

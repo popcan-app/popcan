@@ -96,23 +96,19 @@ func halfEnv(t *testing.T) (*Manager, *halfProvider, *testClock, string) {
 		_ = p.Close()
 		_ = st.Close()
 	})
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Start(ctx, d.ID); err != nil {
-		t.Fatal(err)
-	}
-	return m, p, c, d.ID
+	return m, p, c, PhoneID
 }
 
 func TestDeadSidecarIsStartedAgain(t *testing.T) {
-	m, p, _, id := halfEnv(t)
+	m, p, _, _ := halfEnv(t)
 	ctx := context.Background()
 	p.set(true, false)
 	m.reconcile(ctx)
 	m.reviving.Wait()
-	if d, err := m.Get(ctx, id); err != nil || d.State != devices.Running || p.count() != 2 {
+	if d, err := m.Get(ctx); err != nil || d.State != devices.Running || p.count() != 2 {
 		t.Fatal(d.State, p.count(), err)
 	}
 }
@@ -132,19 +128,19 @@ func TestReviveBacksOff(t *testing.T) {
 }
 
 func TestReviveLeavesStoppedDevicesAlone(t *testing.T) {
-	m, p, _, id := halfEnv(t)
+	m, p, _, _ := halfEnv(t)
 	ctx := context.Background()
 	p.onStop = func() {
 		p.set(true, false)
 		m.reconcile(ctx)
 	}
-	if err := m.Stop(ctx, id); err != nil {
+	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	m.reviving.Wait()
 	m.reconcile(ctx)
 	m.reviving.Wait()
-	if d, _ := m.Get(ctx, id); d.State != devices.Stopped || p.count() != 1 {
+	if d, _ := m.Get(ctx); d.State != devices.Stopped || p.count() != 1 {
 		t.Fatal("a device being stopped was started", d.State, p.count())
 	}
 }

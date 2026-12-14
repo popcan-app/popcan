@@ -13,7 +13,6 @@ import (
 const trailCap = 32
 
 type origin struct {
-	device  string
 	display int
 	scale   float64
 	crop    bool
@@ -68,7 +67,7 @@ func (t *trail) sharpen(ctx context.Context, sh *sharpen.Service, owner, b64 str
 	if !ok || !o.crop || sh == nil {
 		return saved
 	}
-	return sh.Request(ctx, sharpen.Job{Asset: saved.ID, Owner: owner, Device: o.device, Display: o.display, Width: int(math.Round(o.w)), Height: int(math.Round(o.h))}, saved)
+	return sh.Request(ctx, sharpen.Job{Asset: saved.ID, Owner: owner, Display: o.display, Width: int(math.Round(o.w)), Height: int(math.Round(o.h))}, saved)
 }
 
 func b64Arg(args []any, i int) string {

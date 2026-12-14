@@ -15,20 +15,20 @@ const (
 )
 
 type appIn struct {
-	Device string `json:"device"`
-	App    string `json:"app"`
-	DB     string `json:"db"`
-	SQL    string `json:"sql"`
-	Args   []any  `json:"args"`
-	Limit  int    `json:"limit"`
-	Value  string `json:"value"`
-	Since  string `json:"since"`
+	App     string `json:"app"`
+	Profile int    `json:"profile"`
+	DB      string `json:"db"`
+	SQL     string `json:"sql"`
+	Args    []any  `json:"args"`
+	Limit   int    `json:"limit"`
+	Value   string `json:"value"`
+	Since   string `json:"since"`
 }
 
 func appProps(extra map[string]prop) map[string]prop {
 	p := map[string]prop{
-		"device": device(),
-		"app":    str("Android package", 255),
+		"app":     str("Android package", 255),
+		"profile": profile(),
 	}
 	maps.Copy(p, extra)
 	return p
@@ -45,14 +45,14 @@ func appDataTools(d Deps) []Tool {
 				"sql":   str("One read statement", 16<<10),
 				"args":  array("Values for ? placeholders, in order, as text: SQLite converts one to a number only when it is compared with a numeric column; write numbers compared with expressions, and NULL, directly in sql", str("", 4096), 32),
 				"limit": integer("Most rows (default 50)", 1, applive.MaxLimit),
-			}), "device", "app"),
+			}), "app"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[appIn](args)
 				if err != nil {
 					return Result{}, err
 				}
 				if in.SQL == "" {
-					s, err := a.Summary(ctx, in.Device, in.App)
+					s, err := a.Summary(ctx, in.App, in.Profile)
 					if err != nil {
 						return Result{}, err
 					}
@@ -61,7 +61,7 @@ func appDataTools(d Deps) []Tool {
 				if in.DB == "" {
 					return Result{}, ErrArgs
 				}
-				rows, err := a.Query(ctx, in.Device, in.App, in.DB, in.SQL, in.Args, in.Limit)
+				rows, err := a.Query(ctx, in.App, in.Profile, in.DB, in.SQL, in.Args, in.Limit)
 				if err != nil {
 					return Result{}, err
 				}
@@ -74,13 +74,13 @@ func appDataTools(d Deps) []Tool {
 			Schema: obj(appProps(map[string]prop{
 				"value": str("Text to look for, case-sensitive", applive.MaxGrepValue),
 				"db":    str("Only this database", 1024),
-			}), "device", "app", "value"),
+			}), "app", "value"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[appIn](args)
 				if err != nil {
 					return Result{}, err
 				}
-				hits, err := a.Grep(ctx, in.Device, in.App, in.Value, in.DB)
+				hits, err := a.Grep(ctx, in.App, in.Profile, in.Value, in.DB)
 				if err != nil {
 					return Result{}, err
 				}
@@ -92,13 +92,13 @@ func appDataTools(d Deps) []Tool {
 			Description: "What an app wrote: call without since to take a mark, act, then call with since set to that mark to see which tables changed (row counts, or the largest rowid where counting would block the app) and up to 5 new rows. Every answer carries a new mark.",
 			Schema: obj(appProps(map[string]prop{
 				"since": str("Mark from an earlier appdata_diff", 32),
-			}), "device", "app"),
+			}), "app"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[appIn](args)
 				if err != nil {
 					return Result{}, err
 				}
-				diff, err := a.Diff(ctx, in.Device, in.App, in.Since)
+				diff, err := a.Diff(ctx, in.App, in.Profile, in.Since)
 				if err != nil {
 					return Result{}, err
 				}

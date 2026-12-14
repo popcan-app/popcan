@@ -11,7 +11,6 @@ import {
   needsLook,
   promptOf,
   refOf,
-  serverCount,
   serverView,
   skillOf,
   skillPath,
@@ -119,26 +118,6 @@ test("server stats become card values", () => {
   expect(fresh?.cpu).toEqual([5])
   expect(fresh?.cpuNow).toBe(0)
   expect(serverView(stats({ diskTotal: 0, diskUsed: 0, memoryTotal: -1 }))?.disk).toEqual({ used: 0, total: 0 })
-})
-
-const server = (id: string) => ({ id, name: id, role: "member", short: id, address: "", addedAt: "", epoch: 0 })
-
-test("the server count includes this server once", () => {
-  expect(serverCount(undefined)).toBe(1)
-  expect(
-    serverCount({ id: "a", short: "a", publicKey: "", relay: "off", rotating: false, keySince: "", servers: [] }),
-  ).toBe(1)
-  expect(
-    serverCount({
-      id: "a",
-      short: "a",
-      publicKey: "",
-      relay: "off",
-      rotating: false,
-      keySince: "",
-      servers: [server("a"), server("b"), server("c")],
-    }),
-  ).toBe(3)
 })
 
 const definition = {

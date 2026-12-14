@@ -17,15 +17,15 @@ import (
 type fakeAccess struct {
 	tokens  map[string][]string
 	paused  bool
-	missing string
+	missing bool
 }
 
-func (f fakeAccess) Ready(_ context.Context, _ skills.Caller, _, device string) error {
+func (f fakeAccess) Ready(_ context.Context, _ skills.Caller, _ string) error {
 	if f.paused {
 		return &skills.AppMissingError{Paused: true, Message: "paused"}
 	}
-	if device != "" && device == f.missing {
-		return &skills.AppMissingError{Message: "com.example is not installed on " + device}
+	if f.missing {
+		return &skills.AppMissingError{Message: "com.example is not installed on the phone"}
 	}
 	return nil
 }
@@ -303,14 +303,12 @@ func TestTaskSkipsWhenTheAppIsMissing(t *testing.T) {
 	cases := []struct {
 		name    string
 		access  fakeAccess
-		device  string
 		status  string
 		submits int
 	}{
-		{"installed", fakeAccess{}, "pixel", tasks.StatusStarted, 1},
-		{"missing on the pinned device", fakeAccess{missing: "pixel"}, "pixel", tasks.StatusAppMissing, 0},
-		{"missing on another device", fakeAccess{missing: "other"}, "pixel", tasks.StatusStarted, 1},
-		{"paused everywhere", fakeAccess{paused: true}, "", tasks.StatusPaused, 0},
+		{"installed", fakeAccess{}, tasks.StatusStarted, 1},
+		{"missing on the phone", fakeAccess{missing: true}, tasks.StatusAppMissing, 0},
+		{"paused", fakeAccess{paused: true}, tasks.StatusPaused, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -323,7 +321,7 @@ func TestTaskSkipsWhenTheAppIsMissing(t *testing.T) {
 			refused := 0
 			svc := tasks.New(st.Q, fr, tasks.Access{Skills: c.access, Tokens: c.access}, time.Now, time.UTC)
 			svc.OnRefused(func(tasks.Task, string) { refused++ })
-			task, err := svc.Create(t.Context(), owner, tasks.Input{Name: "Sync", Kind: "script", Enabled: true, Ref: "com-example#sync", Event: "apk-installed", Device: c.device})
+			task, err := svc.Create(t.Context(), owner, tasks.Input{Name: "Sync", Kind: "script", Enabled: true, Ref: "com-example#sync", Event: "apk-installed"})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -23,24 +23,24 @@ type fakeUpdates struct {
 	done []string
 }
 
-func (f *fakeUpdates) Open(_ context.Context, device, pkg string) (appupdates.Update, io.ReadCloser, error) {
+func (f *fakeUpdates) Open(_ context.Context, pkg string) (appupdates.Update, io.ReadCloser, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if pkg != "com.example.notes" {
 		return appupdates.Update{}, nil, appupdates.ErrNotFound
 	}
-	u := appupdates.Update{Device: device, Package: pkg, Version: appupdates.Version{Package: pkg, VersionCode: 200, SHA256: f.hash, Size: int64(len(f.body))}}
+	u := appupdates.Update{Package: pkg, Version: appupdates.Version{Package: pkg, VersionCode: 200, SHA256: f.hash, Size: int64(len(f.body))}}
 	return u, io.NopCloser(bytes.NewReader(f.body)), nil
 }
 
-func (f *fakeUpdates) Find(_, pkg string) (appupdates.Update, bool) {
+func (f *fakeUpdates) Find(pkg string) (appupdates.Update, bool) {
 	return appupdates.Update{Package: pkg}, pkg == "com.example.notes"
 }
 
-func (f *fakeUpdates) Done(device, pkg string) {
+func (f *fakeUpdates) Done(pkg string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.done = append(f.done, device+"/"+pkg)
+	f.done = append(f.done, pkg)
 }
 
 func TestAppUpdate(t *testing.T) {
@@ -53,19 +53,19 @@ func TestAppUpdate(t *testing.T) {
 	up.mu.Unlock()
 	id := e.running()
 	var r InstallResult
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.notes/update", "", http.StatusOK, &r)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.notes/update", "", http.StatusOK, &r)
 	up.mu.Lock()
 	n := len(up.done)
 	up.mu.Unlock()
 	if !r.Installed || n != 1 {
 		t.Fatalf("%+v %v", r, up.done)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.other/update", "", http.StatusNotFound, nil)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.other/update", "", http.StatusNotFound, nil)
 
 	up.mu.Lock()
 	up.hash = hex.EncodeToString(make([]byte, 32))
 	up.mu.Unlock()
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.notes/update", "", http.StatusBadGateway, nil)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.notes/update", "", http.StatusBadGateway, nil)
 	if len(up.done) != 1 || !slices.Contains(e.p.Device(id).Calls(), "packages.discard") {
 		t.Fatalf("tampered update kept: %v %v", up.done, e.p.Device(id).Calls())
 	}
@@ -75,10 +75,10 @@ func TestBackupBeforeUpdates(t *testing.T) {
 	var mu sync.Mutex
 	var calls []string
 	fail := false
-	e := newEnvWith(t, Options{MaxStreams: 1, UpdateHealth: 5 * time.Second, BeforeUpdate: func(_ context.Context, device, what string) error {
+	e := newEnvWith(t, Options{MaxStreams: 1, UpdateHealth: 5 * time.Second, BeforeUpdate: func(_ context.Context, what string) error {
 		mu.Lock()
 		defer mu.Unlock()
-		calls = append(calls, device+" "+what)
+		calls = append(calls, what)
 		if fail {
 			return errors.New("backup failed")
 		}
@@ -91,20 +91,19 @@ func TestBackupBeforeUpdates(t *testing.T) {
 	up.body, up.hash = body, hex.EncodeToString(h[:])
 	up.mu.Unlock()
 	id := e.running()
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.other/update", "", http.StatusNotFound, nil)
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.notes/update", "", http.StatusOK, nil)
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/image/update", "", http.StatusOK, nil)
-	e.json(http.MethodPost, "/api/v1/devices/dnosuch/image/update", "", http.StatusNotFound, nil)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.other/update", "", http.StatusNotFound, nil)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.notes/update", "", http.StatusOK, nil)
+	e.json(http.MethodPost, "/api/v1/device/image/update", "", http.StatusOK, nil)
 	mu.Lock()
 	got := slices.Clone(calls)
 	fail = true
 	mu.Unlock()
-	if len(got) != 2 || got[0] != id+" app:com.example.notes" || got[1] != id+" image" {
+	if len(got) != 2 || got[0] != "app:com.example.notes" || got[1] != "image" {
 		t.Fatalf("%v", got)
 	}
 	installs := slices.Index(e.p.Device(id).Calls(), "packages.install")
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/apps/com.example.notes/update", "", http.StatusConflict, nil)
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/image/update", "", http.StatusConflict, nil)
+	e.json(http.MethodPost, "/api/v1/device/apps/com.example.notes/update", "", http.StatusConflict, nil)
+	e.json(http.MethodPost, "/api/v1/device/image/update", "", http.StatusConflict, nil)
 	if c := e.p.Device(id).Calls(); slices.Index(c[installs+1:], "packages.install") >= 0 {
 		t.Fatal("updated although the backup failed")
 	}

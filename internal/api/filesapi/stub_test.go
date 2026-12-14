@@ -17,7 +17,7 @@ import (
 
 type stubFleet struct{ srv *deviceapitest.Server }
 
-func (s stubFleet) Do(ctx context.Context, _ string, f func(*deviceapi.Client) error) error {
+func (s stubFleet) Do(ctx context.Context, f func(*deviceapi.Client) error) error {
 	c, err := deviceapi.New(ctx, s.srv.Pipe(), deviceapi.Options{})
 	if err != nil {
 		return err
@@ -26,7 +26,7 @@ func (s stubFleet) Do(ctx context.Context, _ string, f func(*deviceapi.Client) e
 	return f(c)
 }
 
-func (s stubFleet) Socket(context.Context, string, string) (net.Conn, error) {
+func (s stubFleet) Socket(context.Context, string) (net.Conn, error) {
 	c, ok := s.srv.SidePipe("files")
 	if !ok {
 		return nil, net.ErrClosed
@@ -34,7 +34,7 @@ func (s stubFleet) Socket(context.Context, string, string) (net.Conn, error) {
 	return c, nil
 }
 
-func (stubFleet) Upload(context.Context, string, deviceapi.UploadHeader, io.Reader) (deviceapi.UploadResult, error) {
+func (stubFleet) Upload(context.Context, deviceapi.UploadHeader, io.Reader) (deviceapi.UploadResult, error) {
 	return deviceapi.UploadResult{}, net.ErrClosed
 }
 
@@ -52,7 +52,7 @@ func TestDeviceWithoutFilesFeature(t *testing.T) {
 	st := deviceapitest.Default()
 	st.Features = slices.DeleteFunc(st.Features, func(f string) bool { return f == "files" })
 	e, _, _ := stubEnv(t, st, Options{})
-	e.json(http.MethodGet, "/api/v1/devices/ab/files", "", http.StatusNotImplemented, nil)
+	e.json(http.MethodGet, "/api/v1/files", "", http.StatusNotImplemented, nil)
 }
 
 func TestBusyAndDeviceRefusals(t *testing.T) {
@@ -60,10 +60,10 @@ func TestBusyAndDeviceRefusals(t *testing.T) {
 	if !h.acquire() {
 		t.Fatal("slot")
 	}
-	if code, _, _ := e.raw(http.MethodGet, "/api/v1/devices/ab/files/content?path=%2FDownload%2Fnotes.txt", nil, 0); code != http.StatusServiceUnavailable {
+	if code, _, _ := e.raw(http.MethodGet, "/api/v1/files/content?path=%2FDownload%2Fnotes.txt", nil, 0); code != http.StatusServiceUnavailable {
 		t.Fatalf("busy download: %d", code)
 	}
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/devices/ab/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusServiceUnavailable {
+	if code, _, _ := e.raw(http.MethodPut, "/api/v1/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusServiceUnavailable {
 		t.Fatalf("busy upload: %d", code)
 	}
 	h.release()
@@ -74,11 +74,11 @@ func TestBusyAndDeviceRefusals(t *testing.T) {
 		})
 	}
 	refuse("storage")
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/devices/ab/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusInsufficientStorage {
+	if code, _, _ := e.raw(http.MethodPut, "/api/v1/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusInsufficientStorage {
 		t.Fatalf("full storage: %d", code)
 	}
 	refuse("rejected")
-	if code, _, _ := e.raw(http.MethodGet, "/api/v1/devices/ab/files/content?path=%2Fa", nil, 0); code != http.StatusForbidden {
+	if code, _, _ := e.raw(http.MethodGet, "/api/v1/files/content?path=%2Fa", nil, 0); code != http.StatusForbidden {
 		t.Fatalf("rejected: %d", code)
 	}
 	if len(h.slots) != 0 {

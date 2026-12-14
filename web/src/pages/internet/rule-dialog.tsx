@@ -15,7 +15,7 @@ import {
 } from "@popcan/ui"
 import { Plus, Trash2 } from "lucide-react"
 import { useId, useState } from "react"
-import type { Condition, Device } from "../../api/api.gen"
+import type { Condition, DeviceAndroidProfile } from "../../api/api.gen"
 import { type MessageKey, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import type { RuleProblems } from "./errors"
@@ -24,10 +24,12 @@ import {
   CONDITION_KINDS,
   draftProblems,
   draftReady,
+  joinAppTarget,
   joinTime,
   MAX_CONDITIONS,
   MAX_NOTE,
   nextKey,
+  splitAppTarget,
   splitTime,
   type ConditionKind,
   type RuleDraft,
@@ -40,7 +42,6 @@ export interface AppOption {
 
 export const whenKeys: Record<ConditionKind, MessageKey> = {
   app: "internet.routing.when.app",
-  device: "internet.routing.when.device",
   domain: "internet.routing.when.domain",
   net: "internet.routing.when.ipRange",
   time: "internet.routing.when.time",
@@ -54,30 +55,58 @@ const hintKeys: Partial<Record<ConditionKind, MessageKey>> = {
 
 function ValueEditor({
   condition,
-  devices,
+  profiles,
   appsId,
   invalid,
   onChange,
 }: {
   condition: Condition
-  devices: readonly Device[]
+  profiles: readonly DeviceAndroidProfile[]
   appsId: string
   invalid: boolean
   onChange: (value: string) => void
 }) {
   const label = t("internetp.rule.value", { kind: t(whenKeys[condition.kind]) })
-  if (condition.kind === "device") {
+  if (condition.kind === "app") {
+    const { pkg, user } = splitAppTarget(condition.value)
+    const extraProfiles = profiles.filter((p) => p.user > 0)
+    const showProfile = extraProfiles.length > 0 || (user !== "" && user !== "0")
+    const selectedProfile = user && user !== "0" ? user : "*"
+    const hasSelected = selectedProfile === "*" || extraProfiles.some((p) => String(p.user) === selectedProfile)
     return (
-      <Select value={condition.value} onValueChange={onChange}>
-        <SelectTrigger aria-label={label} aria-invalid={invalid || undefined} className="w-56 max-w-full" />
-        <SelectContent>
-          {devices.map((d) => (
-            <SelectItem key={d.id} value={d.id}>
-              {d.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <Input
+          aria-label={label}
+          aria-invalid={invalid || undefined}
+          value={pkg}
+          placeholder={t("internetp.rule.placeholder.app")}
+          list={appsId}
+          dir="ltr"
+          spellCheck={false}
+          autoComplete="off"
+          maxLength={255}
+          className="w-56 max-w-full font-mono"
+          onChange={(e) => onChange(joinAppTarget(e.currentTarget.value, selectedProfile))}
+        />
+        {showProfile ? (
+          <Select value={selectedProfile} onValueChange={(nextUser) => onChange(joinAppTarget(pkg, nextUser))}>
+            <SelectTrigger aria-label={t("internet.routing.when.profile")} className="w-36" />
+            <SelectContent>
+              <SelectItem value="*">{t("apps.profile.all")}</SelectItem>
+              {extraProfiles.map((p) => (
+                <SelectItem key={p.user} value={String(p.user)}>
+                  {p.name || t("tasks.profile.item", { id: p.user })}
+                </SelectItem>
+              ))}
+              {!hasSelected ? (
+                <SelectItem value={selectedProfile}>
+                  {t("tasks.profile.item", { id: Number(selectedProfile) })}
+                </SelectItem>
+              ) : null}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </span>
     )
   }
   if (condition.kind === "time") {
@@ -105,18 +134,13 @@ function ValueEditor({
     )
   }
   const placeholder =
-    condition.kind === "domain"
-      ? t("internetp.rule.placeholder.domain")
-      : condition.kind === "net"
-        ? t("internetp.rule.placeholder.net")
-        : t("internetp.rule.placeholder.app")
+    condition.kind === "domain" ? t("internetp.rule.placeholder.domain") : t("internetp.rule.placeholder.net")
   return (
     <Input
       aria-label={label}
       aria-invalid={invalid || undefined}
       value={condition.value}
       placeholder={placeholder}
-      list={condition.kind === "app" ? appsId : undefined}
       dir="ltr"
       spellCheck={false}
       autoComplete="off"
@@ -127,11 +151,18 @@ function ValueEditor({
   )
 }
 
+function freshCondition(kind: ConditionKind): Condition {
+  return {
+    kind,
+    value: kind === "time" ? "22:00-07:00" : kind === "net" ? "local" : "",
+  }
+}
+
 export function RuleDialog({
   initial,
   isNew,
   exits,
-  devices,
+  profiles,
   apps,
   onClose,
   onSave,
@@ -139,7 +170,7 @@ export function RuleDialog({
   initial: RuleDraft
   isNew: boolean
   exits: readonly RouteExit[]
-  devices: readonly Device[]
+  profiles: readonly DeviceAndroidProfile[]
   apps: readonly AppOption[]
   onClose: () => void
   onSave: (draft: RuleDraft) => Promise<RuleProblems | undefined>
@@ -171,10 +202,7 @@ export function RuleDialog({
     setRefused((r) => r.filter((k) => k !== key))
     setDraft((d) => ({ ...d, conditions: d.conditions.map((x, k) => (k === i ? { ...c, key: x.key } : x)) }))
   }
-  const fresh = (kind: ConditionKind): Condition => ({
-    kind,
-    value: kind === "device" ? (devices[0]?.id ?? "") : kind === "time" ? "22:00-07:00" : kind === "net" ? "local" : "",
-  })
+  const fresh = freshCondition
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
       <DialogContent
@@ -222,7 +250,7 @@ export function RuleDialog({
                     </Select>
                     <ValueEditor
                       condition={c}
-                      devices={devices}
+                      profiles={profiles}
                       appsId={appsId}
                       invalid={bad.has(i)}
                       onChange={(value) => setCondition(i, { kind: c.kind, value })}

@@ -114,7 +114,7 @@ func inContainer(stat func(string) (os.FileInfo, error)) bool {
 	return false
 }
 
-func watchLAN(lan func(context.Context) []netip.Prefix, kick func(string), every time.Duration) func(context.Context) {
+func watchLAN(lan func(context.Context) []netip.Prefix, kick func(), every time.Duration) func(context.Context) {
 	return func(ctx context.Context) {
 		last := lan(ctx)
 		t := time.NewTicker(every)
@@ -127,7 +127,7 @@ func watchLAN(lan func(context.Context) []netip.Prefix, kick func(string), every
 			}
 			if now := lan(ctx); !slices.Equal(now, last) {
 				last = now
-				kick("")
+				kick()
 			}
 		}
 	}
@@ -152,7 +152,7 @@ func (a *App) wireNetApply(ctx context.Context) {
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == "server.timeZone" {
 			n.ZoneChanged()
-			ap.Kick("")
+			ap.Kick()
 		}
 	})
 	netapi.RegisterApply(a.API, n, ap)
@@ -162,7 +162,7 @@ func (a *App) wireNetApply(ctx context.Context) {
 
 func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 	guard := localGuard(net.InterfaceAddrs, eg.Addr.EgressAddr)
-	var workOf func(device, pkg string) string
+	var workOf func(pkg string) string
 	if a.Works != nil {
 		workOf = a.Works.HolderOf
 	}
@@ -195,9 +195,9 @@ type netReplayer interface {
 	NetReplay(ctx context.Context, r traffic.ReplayRequest) (traffic.Flow, error)
 }
 
-func replaySender(client func(ctx context.Context, device string) (netplan.Client, error)) network.ReplaySender {
-	return func(ctx context.Context, device string, r traffic.ReplayRequest) (traffic.Flow, error) {
-		c, err := client(ctx, device)
+func replaySender(client func(ctx context.Context) (netplan.Client, error)) network.ReplaySender {
+	return func(ctx context.Context, r traffic.ReplayRequest) (traffic.Flow, error) {
+		c, err := client(ctx)
 		if err != nil {
 			return traffic.Flow{}, traffic.ErrReplayOff
 		}

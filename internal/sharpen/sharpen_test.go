@@ -74,6 +74,7 @@ type file struct {
 type fakeDevice struct {
 	mu     sync.Mutex
 	top    string
+	user   int
 	files  []file
 	reads  atomic.Int64
 	lists  atomic.Int64
@@ -83,9 +84,11 @@ type fakeDevice struct {
 	gone   map[string]bool
 }
 
-func (d *fakeDevice) TopApp(context.Context, string, int) (string, error) { return d.top, nil }
+func (d *fakeDevice) TopApp(context.Context, int) (string, int, error) {
+	return d.top, d.user, nil
+}
 
-func (d *fakeDevice) Images(_ context.Context, _, p string, since int64, limit int) (sharpen.Listing, error) {
+func (d *fakeDevice) Images(_ context.Context, p string, _ int, since int64, limit int) (sharpen.Listing, error) {
 	d.lists.Add(1)
 	if d.fail != nil {
 		return sharpen.Listing{}, d.fail
@@ -113,7 +116,7 @@ func (d *fakeDevice) Images(_ context.Context, _, p string, since int64, limit i
 	return out, nil
 }
 
-func (d *fakeDevice) Image(_ context.Context, _, _, path string, offset int64) ([]byte, error) {
+func (d *fakeDevice) Image(_ context.Context, _ string, _ int, path string, offset int64) ([]byte, error) {
 	d.reads.Add(1)
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -160,7 +163,7 @@ func setupRows(t testing.TB, dev *fakeDevice, allowed bool, maxRows int64) *env 
 	e.assets = a
 	e.svc = sharpen.New(sharpen.Options{
 		Device: dev, Assets: a, Q: st.Q, Now: clock, Wait: 5 * time.Minute, JobTime: 5 * time.Minute,
-		Allowed: func(context.Context, string, string) bool { return allowed },
+		Allowed: func(context.Context, string, int) bool { return allowed },
 		Pause:   func(context.Context, time.Duration) {},
 		MaxRows: maxRows,
 	})
@@ -180,7 +183,7 @@ func (e *env) save(t testing.TB, crop image.Image) assets.Asset {
 		t.Fatal(err)
 	}
 	b := crop.Bounds()
-	return e.svc.Request(context.Background(), sharpen.Job{Asset: a.ID, Owner: "agent:builtin", Device: "dev1", Width: b.Dx(), Height: b.Dy()}, a)
+	return e.svc.Request(context.Background(), sharpen.Job{Asset: a.ID, Owner: "agent:builtin", Width: b.Dx(), Height: b.Dy()}, a)
 }
 
 func withBadge(img *image.RGBA) *image.RGBA {
@@ -327,7 +330,7 @@ func TestDeviceWithoutTheMethod(t *testing.T) {
 }
 
 func (e *env) paths(t *testing.T) []string {
-	rows, err := e.q.ListAppImages(context.Background(), db.ListAppImagesParams{Device: "dev1", Package: pkg})
+	rows, err := e.q.ListAppImages(context.Background(), db.ListAppImagesParams{Package: pkg, UserID: int64(e.dev.user)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,8 +426,38 @@ func TestOnlyTheOwnersAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := e.svc.Request(context.Background(), sharpen.Job{Asset: a.ID, Owner: "agent:builtin", Device: "dev1", Width: 240, Height: 180}, a); got.Upgrade != "" || dev.lists.Load() != 0 {
+	if got := e.svc.Request(context.Background(), sharpen.Job{Asset: a.ID, Owner: "agent:builtin", Width: 240, Height: 180}, a); got.Upgrade != "" || dev.lists.Load() != 0 {
 		t.Fatalf("another owner's asset was looked at: %+v", got)
+	}
+}
+
+func TestProfileIndexIsolationAndClear(t *testing.T) {
+	orig0 := photo(480, 360, 1.3)
+	orig10 := photo(480, 360, 2.5)
+	dev := &fakeDevice{top: pkg, user: 0}
+	dev.add("data/cache/p0.0", 1_799_999_000_000, encode(t, orig0, "jpeg"), 0)
+	e := setup(t, dev, true)
+	if a := e.save(t, scaled(orig0, orig0.Bounds(), 240, 180)); a.Upgrade != assets.UpgradeDone {
+		t.Fatalf("user 0: %+v", a)
+	}
+	dev.user = 10
+	dev.files = nil
+	dev.add("data/cache/p10.0", 1_799_999_001_000, encode(t, orig10, "jpeg"), 0)
+	if a := e.save(t, scaled(orig10, orig10.Bounds(), 240, 180)); a.Upgrade != assets.UpgradeDone {
+		t.Fatalf("user 10: %+v", a)
+	}
+	if got := e.paths(t); !slices.Equal(got, []string{"data/cache/p10.0"}) {
+		t.Fatalf("user 10 paths %v", got)
+	}
+	dev.user = 0
+	if got := e.paths(t); !slices.Equal(got, []string{"data/cache/p0.0"}) {
+		t.Fatalf("user 0 paths %v", got)
+	}
+	if err := e.svc.Clear(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.q.CountAppImages(context.Background()); err != nil || n != 0 {
+		t.Fatalf("after clear: n=%d err=%v", n, err)
 	}
 }
 

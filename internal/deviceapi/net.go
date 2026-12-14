@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/netip"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 type Route struct {
@@ -91,6 +93,31 @@ var (
 )
 
 func ValidPackage(p string) bool { return len(p) <= 255 && packageName.MatchString(p) }
+
+func ParseAppTarget(s string) (pkg string, user int, ok bool) {
+	p, rest, hasAt := strings.Cut(s, "@")
+	if !ValidPackage(p) {
+		return "", 0, false
+	}
+	if !hasAt {
+		return p, 0, true
+	}
+	if rest == "" || (len(rest) > 1 && rest[0] == '0') {
+		return "", 0, false
+	}
+	u, err := strconv.Atoi(rest)
+	if err != nil || !ValidProfileUser(u) || u == 0 {
+		return "", 0, false
+	}
+	return p, u, true
+}
+
+func FormatAppTarget(pkg string, user int) string {
+	if user <= 0 {
+		return pkg
+	}
+	return pkg + "@" + strconv.Itoa(user)
+}
 
 func StorablePackage(p string) bool { return len(p) <= 255 && storable.MatchString(p) }
 

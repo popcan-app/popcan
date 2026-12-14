@@ -12,7 +12,6 @@ export function dnsInput(s: DNSSettings): Required<DNSInput> {
     allow: [...s.allow],
     blocks: { ...s.blocks },
     custom: [...s.custom],
-    devices: { ...s.devices },
     fallback: s.fallback,
     protocol: s.protocol,
     resolver: s.resolver,
@@ -62,13 +61,11 @@ function followsProtocol(resolver: string): boolean {
   return resolver !== "default" && resolver !== "custom"
 }
 
-export function protocolScope(dns: Pick<DNSSettings, "resolver" | "devices">): {
+export function protocolScope(dns: Pick<DNSSettings, "resolver">): {
   applies: boolean
   note: string | undefined
 } {
   if (followsProtocol(dns.resolver)) return { applies: true, note: undefined }
-  if (Object.values(dns.devices).some(followsProtocol))
-    return { applies: true, note: t("internetp.dns.protocol.devicesOnly") }
   return {
     applies: false,
     note: dns.resolver === "custom" ? t("internetp.dns.protocol.custom") : t("internetp.dns.protocol.default"),
@@ -181,13 +178,6 @@ export function customMissing(rows: readonly ServerRow[]): boolean {
   return rows.some((r) => r.touched) && customServers(rows.map((r) => r.value)).length === 0
 }
 
-export function withDeviceResolver(devices: Readonly<Record<string, string>>, device: string, resolver: string) {
-  const next: Record<string, string> = { ...devices }
-  if (resolver === "" || resolver === "default") delete next[device]
-  else next[device] = resolver
-  return next
-}
-
 const label = /^[a-z0-9-]+$/
 
 export function validDomain(raw: string): boolean {
@@ -222,15 +212,13 @@ export function parseAllowList(text: string): { domains: string[]; invalid: stri
 }
 
 export interface LogNames {
-  device: (id: string) => string
   app: (pkg: string) => string
 }
 
-export function logDetail(e: DNSLogEntry, names: LogNames): { app: string; device: string; time: string } {
+export function logDetail(e: DNSLogEntry, names: LogNames): { app: string; time: string } {
   const at = Date.parse(e.time)
   return {
     app: e.package ? names.app(e.package) : t("internetp.dns.log.system"),
-    device: names.device(e.device),
     time: Number.isFinite(at) ? clock(at / 1000) : "",
   }
 }

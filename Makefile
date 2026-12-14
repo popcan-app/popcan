@@ -3,16 +3,12 @@ BUN ?= bun
 FORMULA_DIR ?= ../formula
 LABEL_DIR ?= ../label
 TRANSLATIONS_DIR ?= ../translations
-LINK_CRATE := crates/popcan-link
-IROH_VERSION := $(shell sed -n 's/^iroh = { version = "=\([0-9.]*\)".*/\1/p' $(LINK_CRATE)/Cargo.toml)
-IROH_RELAY := target/tools/iroh-relay-$(IROH_VERSION)/bin/iroh-relay
-export CARGO_TARGET_DIR := $(CURDIR)/target
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations gen gen-check web it \
-	rust-check link link-it crate-licences go-licences web-licences licence-check e2e load
+	go-licences web-licences licence-check e2e load
 
-check: clean-web gen-check go-check rust-check ts-check licence-check vendor-check formula
+check: clean-web gen-check go-check ts-check licence-check vendor-check formula
 
 go-check: lint vet test cross build
 
@@ -49,7 +45,6 @@ release: web build
 
 fmt: node_modules
 	golangci-lint fmt ./...
-	cd $(LINK_CRATE) && cargo fmt
 	$(BUN) run fmt
 
 fuzz:
@@ -58,15 +53,6 @@ fuzz:
 vuln:
 	$(GO) mod verify
 	govulncheck ./...
-
-rust-check:
-	cd $(LINK_CRATE) && cargo fmt --check
-	cd $(LINK_CRATE) && cargo clippy --locked --all-targets -- -D warnings
-	cd $(LINK_CRATE) && cargo test --locked
-	$(BUN) scripts/crate-licences.ts check
-
-crate-licences:
-	$(BUN) scripts/crate-licences.ts write
 
 go-licences:
 	$(BUN) scripts/go-licences.ts write
@@ -80,17 +66,7 @@ licence-check: web
 	$(BUN) scripts/web-licences.ts check
 	$(MAKE) clean-web
 
-link:
-	cd $(LINK_CRATE) && cargo build --release --locked
-	mkdir -p bin && cp target/release/popcan-link bin/popcan-link
-
-$(IROH_RELAY):
-	cargo install iroh-relay --version $(IROH_VERSION) --locked --features server --root $(CURDIR)/target/tools/iroh-relay-$(IROH_VERSION)
-
-link-it: link $(IROH_RELAY)
-	IROH_RELAY_BIN=$(CURDIR)/$(IROH_RELAY) POPCAN_LINK_BIN=$(CURDIR)/bin/popcan-link $(GO) test -tags it -race -count=1 -run TestRealHelpers ./internal/link/iroh ./internal/app
-
-it: link-it
+it:
 	$(GO) test -tags it -race -count=1 ./...
 
 e2e:

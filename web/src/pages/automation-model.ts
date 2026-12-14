@@ -103,14 +103,14 @@ export interface Holding {
   position?: number
 }
 
-export function holdersOf(h: Holdings | undefined, device: string, pkg: string): Holding[] {
+export function holdersOf(h: Holdings | undefined, pkg: string): Holding[] {
   if (!h) return []
   const using: Holding[] = []
   const waiting: Holding[] = []
   for (const w of h.works) {
-    const lease = w.leases.find((l) => l.device === device && l.apps.includes(pkg))
+    const lease = w.leases.find((l) => l.apps.includes(pkg))
     if (lease) using.push({ id: w.id, label: w.label, kind: w.kind, state: lease.paused ? "paused" : "using" })
-    else if (w.waiting?.need.some((l) => l.device === device && l.apps.includes(pkg)))
+    else if (w.waiting?.need.some((l) => l.apps.includes(pkg)))
       waiting.push({ id: w.id, label: w.label, kind: w.kind, state: "waiting", position: w.waiting.position })
   }
   return [...using, ...waiting.toSorted((a, b) => (a.position ?? 0) - (b.position ?? 0))]

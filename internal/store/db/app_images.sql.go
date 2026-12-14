@@ -9,6 +9,24 @@ import (
 	"context"
 )
 
+const clearAppImageScans = `-- name: ClearAppImageScans :exec
+DELETE FROM app_image_scans
+`
+
+func (q *Queries) ClearAppImageScans(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearAppImageScans)
+	return err
+}
+
+const clearAppImages = `-- name: ClearAppImages :exec
+DELETE FROM app_image_index
+`
+
+func (q *Queries) ClearAppImages(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearAppImages)
+	return err
+}
+
 const countAppImages = `-- name: CountAppImages :one
 SELECT count(*) FROM app_image_index
 `
@@ -21,73 +39,55 @@ func (q *Queries) CountAppImages(ctx context.Context) (int64, error) {
 }
 
 const deleteAppImage = `-- name: DeleteAppImage :exec
-DELETE FROM app_image_index WHERE device = ? AND package = ? AND path = ?
+DELETE FROM app_image_index WHERE package = ? AND user_id = ? AND path = ?
 `
 
 type DeleteAppImageParams struct {
-	Device  string
 	Package string
+	UserID  int64
 	Path    string
 }
 
 func (q *Queries) DeleteAppImage(ctx context.Context, arg DeleteAppImageParams) error {
-	_, err := q.db.ExecContext(ctx, deleteAppImage, arg.Device, arg.Package, arg.Path)
+	_, err := q.db.ExecContext(ctx, deleteAppImage, arg.Package, arg.UserID, arg.Path)
 	return err
 }
 
 const forgetAppImageScan = `-- name: ForgetAppImageScan :exec
-DELETE FROM app_image_scans WHERE device = ? AND package = ?
+DELETE FROM app_image_scans WHERE package = ? AND user_id = ?
 `
 
 type ForgetAppImageScanParams struct {
-	Device  string
 	Package string
+	UserID  int64
 }
 
 func (q *Queries) ForgetAppImageScan(ctx context.Context, arg ForgetAppImageScanParams) error {
-	_, err := q.db.ExecContext(ctx, forgetAppImageScan, arg.Device, arg.Package)
+	_, err := q.db.ExecContext(ctx, forgetAppImageScan, arg.Package, arg.UserID)
 	return err
 }
 
 const forgetAppImages = `-- name: ForgetAppImages :exec
-DELETE FROM app_image_index WHERE device = ? AND package = ?
+DELETE FROM app_image_index WHERE package = ? AND user_id = ?
 `
 
 type ForgetAppImagesParams struct {
-	Device  string
 	Package string
+	UserID  int64
 }
 
 func (q *Queries) ForgetAppImages(ctx context.Context, arg ForgetAppImagesParams) error {
-	_, err := q.db.ExecContext(ctx, forgetAppImages, arg.Device, arg.Package)
-	return err
-}
-
-const forgetDeviceAppImageScans = `-- name: ForgetDeviceAppImageScans :exec
-DELETE FROM app_image_scans WHERE device = ?
-`
-
-func (q *Queries) ForgetDeviceAppImageScans(ctx context.Context, device string) error {
-	_, err := q.db.ExecContext(ctx, forgetDeviceAppImageScans, device)
-	return err
-}
-
-const forgetDeviceAppImages = `-- name: ForgetDeviceAppImages :exec
-DELETE FROM app_image_index WHERE device = ?
-`
-
-func (q *Queries) ForgetDeviceAppImages(ctx context.Context, device string) error {
-	_, err := q.db.ExecContext(ctx, forgetDeviceAppImages, device)
+	_, err := q.db.ExecContext(ctx, forgetAppImages, arg.Package, arg.UserID)
 	return err
 }
 
 const getAppImageScan = `-- name: GetAppImageScan :one
-SELECT listed_at, full_at FROM app_image_scans WHERE device = ? AND package = ?
+SELECT listed_at, full_at FROM app_image_scans WHERE package = ? AND user_id = ?
 `
 
 type GetAppImageScanParams struct {
-	Device  string
 	Package string
+	UserID  int64
 }
 
 type GetAppImageScanRow struct {
@@ -96,19 +96,19 @@ type GetAppImageScanRow struct {
 }
 
 func (q *Queries) GetAppImageScan(ctx context.Context, arg GetAppImageScanParams) (GetAppImageScanRow, error) {
-	row := q.db.QueryRowContext(ctx, getAppImageScan, arg.Device, arg.Package)
+	row := q.db.QueryRowContext(ctx, getAppImageScan, arg.Package, arg.UserID)
 	var i GetAppImageScanRow
 	err := row.Scan(&i.ListedAt, &i.FullAt)
 	return i, err
 }
 
 const listAppImages = `-- name: ListAppImages :many
-SELECT path, size, mtime, format, width, height, start, hashes FROM app_image_index WHERE device = ? AND package = ? ORDER BY mtime DESC, path
+SELECT path, size, mtime, format, width, height, start, hashes FROM app_image_index WHERE package = ? AND user_id = ? ORDER BY mtime DESC, path
 `
 
 type ListAppImagesParams struct {
-	Device  string
 	Package string
+	UserID  int64
 }
 
 type ListAppImagesRow struct {
@@ -123,7 +123,7 @@ type ListAppImagesRow struct {
 }
 
 func (q *Queries) ListAppImages(ctx context.Context, arg ListAppImagesParams) ([]ListAppImagesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAppImages, arg.Device, arg.Package)
+	rows, err := q.db.QueryContext(ctx, listAppImages, arg.Package, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -155,29 +155,29 @@ func (q *Queries) ListAppImages(ctx context.Context, arg ListAppImagesParams) ([
 }
 
 const oldestAppImageScan = `-- name: OldestAppImageScan :one
-SELECT device, package FROM app_image_scans ORDER BY listed_at, device, package LIMIT 1
+SELECT package, user_id FROM app_image_scans ORDER BY listed_at, package, user_id LIMIT 1
 `
 
 type OldestAppImageScanRow struct {
-	Device  string
 	Package string
+	UserID  int64
 }
 
 func (q *Queries) OldestAppImageScan(ctx context.Context) (OldestAppImageScanRow, error) {
 	row := q.db.QueryRowContext(ctx, oldestAppImageScan)
 	var i OldestAppImageScanRow
-	err := row.Scan(&i.Device, &i.Package)
+	err := row.Scan(&i.Package, &i.UserID)
 	return i, err
 }
 
 const setAppImageHashes = `-- name: SetAppImageHashes :exec
-UPDATE app_image_index SET hashes = ? WHERE device = ? AND package = ? AND path = ? AND size = ? AND mtime = ?
+UPDATE app_image_index SET hashes = ? WHERE package = ? AND user_id = ? AND path = ? AND size = ? AND mtime = ?
 `
 
 type SetAppImageHashesParams struct {
 	Hashes  []byte
-	Device  string
 	Package string
+	UserID  int64
 	Path    string
 	Size    int64
 	Mtime   int64
@@ -186,8 +186,8 @@ type SetAppImageHashesParams struct {
 func (q *Queries) SetAppImageHashes(ctx context.Context, arg SetAppImageHashesParams) error {
 	_, err := q.db.ExecContext(ctx, setAppImageHashes,
 		arg.Hashes,
-		arg.Device,
 		arg.Package,
+		arg.UserID,
 		arg.Path,
 		arg.Size,
 		arg.Mtime,
@@ -196,21 +196,21 @@ func (q *Queries) SetAppImageHashes(ctx context.Context, arg SetAppImageHashesPa
 }
 
 const setAppImageScan = `-- name: SetAppImageScan :exec
-INSERT INTO app_image_scans (device, package, listed_at, full_at) VALUES (?, ?, ?, ?)
-ON CONFLICT (device, package) DO UPDATE SET listed_at = excluded.listed_at, full_at = excluded.full_at
+INSERT INTO app_image_scans (package, user_id, listed_at, full_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (package, user_id) DO UPDATE SET listed_at = excluded.listed_at, full_at = excluded.full_at
 `
 
 type SetAppImageScanParams struct {
-	Device   string
 	Package  string
+	UserID   int64
 	ListedAt int64
 	FullAt   int64
 }
 
 func (q *Queries) SetAppImageScan(ctx context.Context, arg SetAppImageScanParams) error {
 	_, err := q.db.ExecContext(ctx, setAppImageScan,
-		arg.Device,
 		arg.Package,
+		arg.UserID,
 		arg.ListedAt,
 		arg.FullAt,
 	)
@@ -219,30 +219,30 @@ func (q *Queries) SetAppImageScan(ctx context.Context, arg SetAppImageScanParams
 
 const trimAppImages = `-- name: TrimAppImages :exec
 DELETE FROM app_image_index WHERE rowid IN (
-  SELECT i.rowid FROM app_image_index AS i WHERE i.device = ?1 AND i.package = ?2 ORDER BY i.mtime, i.path LIMIT ?3)
+  SELECT i.rowid FROM app_image_index AS i WHERE i.package = ?1 AND i.user_id = ?2 ORDER BY i.mtime, i.path LIMIT ?3)
 `
 
 type TrimAppImagesParams struct {
-	Device  string
 	Package string
+	UserID  int64
 	N       int64
 }
 
 func (q *Queries) TrimAppImages(ctx context.Context, arg TrimAppImagesParams) error {
-	_, err := q.db.ExecContext(ctx, trimAppImages, arg.Device, arg.Package, arg.N)
+	_, err := q.db.ExecContext(ctx, trimAppImages, arg.Package, arg.UserID, arg.N)
 	return err
 }
 
 const upsertAppImage = `-- name: UpsertAppImage :exec
-INSERT INTO app_image_index (device, package, path, size, mtime, format, width, height, start, hashes)
+INSERT INTO app_image_index (package, user_id, path, size, mtime, format, width, height, start, hashes)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-ON CONFLICT (device, package, path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, format = excluded.format,
+ON CONFLICT (package, user_id, path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime, format = excluded.format,
   width = excluded.width, height = excluded.height, start = excluded.start, hashes = NULL
 `
 
 type UpsertAppImageParams struct {
-	Device  string
 	Package string
+	UserID  int64
 	Path    string
 	Size    int64
 	Mtime   int64
@@ -254,8 +254,8 @@ type UpsertAppImageParams struct {
 
 func (q *Queries) UpsertAppImage(ctx context.Context, arg UpsertAppImageParams) error {
 	_, err := q.db.ExecContext(ctx, upsertAppImage,
-		arg.Device,
 		arg.Package,
+		arg.UserID,
 		arg.Path,
 		arg.Size,
 		arg.Mtime,

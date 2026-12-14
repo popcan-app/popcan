@@ -50,6 +50,22 @@ func (q *Queries) AppPolicyDelete(ctx context.Context, arg AppPolicyDeleteParams
 	return err
 }
 
+const appPolicyGet = `-- name: AppPolicyGet :one
+SELECT agents_blocked FROM app_policies WHERE device = ? AND package = ?
+`
+
+type AppPolicyGetParams struct {
+	Device  string
+	Package string
+}
+
+func (q *Queries) AppPolicyGet(ctx context.Context, arg AppPolicyGetParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, appPolicyGet, arg.Device, arg.Package)
+	var agents_blocked int64
+	err := row.Scan(&agents_blocked)
+	return agents_blocked, err
+}
+
 const appPolicyIsBlocked = `-- name: AppPolicyIsBlocked :one
 SELECT COUNT(*) FROM app_policies WHERE device = ? AND package = ? AND agents_blocked = 1
 `

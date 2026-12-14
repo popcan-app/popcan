@@ -40,11 +40,7 @@ func clocked(t *testing.T) (*Manager, *fake.Provider, *testClock) {
 func TestPrefs(t *testing.T) {
 	m, _, _ := clocked(t)
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p, err := m.Prefs(ctx, d.ID); err != nil || p != DefaultPrefs() {
+	if p, err := m.Prefs(ctx); err != nil || p != DefaultPrefs() {
 		t.Fatalf("defaults %+v %v", p, err)
 	}
 	for _, tc := range []struct {
@@ -64,24 +60,15 @@ func TestPrefs(t *testing.T) {
 		{"bad grants", PrefsPatch{Grants: new("some")}, devices.ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := m.SetPrefs(ctx, d.ID, tc.patch); !errors.Is(err, tc.want) {
+			if _, err := m.SetPrefs(ctx, tc.patch); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
 		})
 	}
-	got, _ := m.Prefs(ctx, d.ID)
+	got, _ := m.Prefs(ctx)
 	want := Prefs{Mode: ModeOnDemand, IdleMinutes: 5, KeyboardMode: "passthrough", Camera: "front", CameraMode: "file", WakeForPush: WakeEvery30, WakeMinutes: 3, Grants: "off"}
 	if got != want {
 		t.Fatalf("stored %+v", got)
-	}
-	if _, err := m.Prefs(ctx, "dnosuch"); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal(err)
-	}
-	if err := m.Delete(ctx, d.ID); err != nil {
-		t.Fatal(err)
-	}
-	if rows, _ := m.q.ListDevicePrefs(ctx); len(rows) != 0 {
-		t.Fatal("prefs outlived the device")
 	}
 }
 
@@ -116,53 +103,48 @@ func TestIdleExpired(t *testing.T) {
 func TestSleepIdle(t *testing.T) {
 	m, _, c := clocked(t)
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	always, err := m.Create(ctx, CreateInput{Name: "Always", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{d.ID, always.ID} {
-		if err := m.Start(ctx, id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeOnDemand), IdleMinutes: new(5)}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.SetPrefs(ctx, always.ID, PrefsPatch{IdleMinutes: new(1)}); err != nil {
+	m.reconcile(ctx)
+	if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeOnDemand), IdleMinutes: new(5)}); err != nil {
 		t.Fatal(err)
 	}
 	leases := 0
-	count := func(string) int { return leases }
-	stop := m.Watch(d.ID)
+	count := func() int { return leases }
+	stop := m.Watch()
 	c.add(time.Hour)
-	if got := m.SleepIdle(ctx, count); len(got) != 0 {
-		t.Fatalf("stopped a watched device: %v", got)
+	if m.SleepIdle(ctx, count) {
+		t.Fatal("stopped a watched device")
 	}
 	stop()
 	stop()
 	leases = 1
 	c.add(time.Hour)
-	if got := m.SleepIdle(ctx, count); len(got) != 0 {
-		t.Fatalf("stopped a leased device: %v", got)
+	if m.SleepIdle(ctx, count) {
+		t.Fatal("stopped a leased device")
 	}
 	leases = 0
-	m.Touch(d.ID)
+	m.Touch()
 	c.add(4 * time.Minute)
-	if got := m.SleepIdle(ctx, count); len(got) != 0 {
-		t.Fatalf("stopped too early: %v", got)
+	if m.SleepIdle(ctx, count) {
+		t.Fatal("stopped too early")
 	}
 	c.add(time.Minute)
-	if got := m.SleepIdle(ctx, count); len(got) != 1 || got[0] != d.ID {
-		t.Fatalf("idle device not stopped: %v", got)
+	if !m.SleepIdle(ctx, count) {
+		t.Fatal("idle device not stopped")
 	}
-	if g, _ := m.Get(ctx, d.ID); g.State != devices.Stopped || g.Desired != desiredStopped {
+	if g, _ := m.Get(ctx); g.State != devices.Stopped || g.Desired != desiredStopped {
 		t.Fatalf("after sleep %+v", g)
 	}
-	if g, _ := m.Get(ctx, always.ID); g.State != devices.Running {
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeAlwaysOn), IdleMinutes: new(1)}); err != nil {
+		t.Fatal(err)
+	}
+	c.add(time.Hour)
+	if m.SleepIdle(ctx, count) {
 		t.Fatal("always-on device stopped")
 	}
 }

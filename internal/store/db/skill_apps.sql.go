@@ -101,6 +101,28 @@ func (q *Queries) DevicePresence(ctx context.Context, package_ string) ([]Device
 	return items, nil
 }
 
+const getDevicePackage = `-- name: GetDevicePackage :one
+SELECT signers, enabled, seen_at FROM device_packages WHERE device = ? AND package = ?
+`
+
+type GetDevicePackageParams struct {
+	Device  string
+	Package string
+}
+
+type GetDevicePackageRow struct {
+	Signers string
+	Enabled int64
+	SeenAt  int64
+}
+
+func (q *Queries) GetDevicePackage(ctx context.Context, arg GetDevicePackageParams) (GetDevicePackageRow, error) {
+	row := q.db.QueryRowContext(ctx, getDevicePackage, arg.Device, arg.Package)
+	var i GetDevicePackageRow
+	err := row.Scan(&i.Signers, &i.Enabled, &i.SeenAt)
+	return i, err
+}
+
 const getSkillApp = `-- name: GetSkillApp :one
 SELECT slug, package, signers, state, changed_at FROM skill_apps WHERE slug = ?
 `
@@ -116,6 +138,17 @@ func (q *Queries) GetSkillApp(ctx context.Context, slug string) (SkillApp, error
 		&i.ChangedAt,
 	)
 	return i, err
+}
+
+const hasDevicePackages = `-- name: HasDevicePackages :one
+SELECT EXISTS (SELECT 1 FROM device_packages WHERE device = ?)
+`
+
+func (q *Queries) HasDevicePackages(ctx context.Context, device string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasDevicePackages, device)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listSkillApps = `-- name: ListSkillApps :many

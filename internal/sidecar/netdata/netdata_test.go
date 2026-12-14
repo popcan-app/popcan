@@ -653,8 +653,8 @@ func TestDecrypt(t *testing.T) {
 			t.Fatalf("%+v: %+v", c, d)
 		}
 	}
-	w.p.pinning.Alert("d1", "com.example.free", "learned.example", 48)
-	w.p.pinning.Alert("d1", "com.example.free", "learned.example", 48)
+	w.p.pinning.Alert("com.example.free", "learned.example", 48)
+	w.p.pinning.Alert("com.example.free", "learned.example", 48)
 	if d := w.p.decrypt(st, pk(uidFree), "learned.example"); d.Decrypt {
 		t.Fatal("decrypting a host that pinned")
 	}

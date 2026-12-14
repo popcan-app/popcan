@@ -51,32 +51,6 @@ export function permitted(expression: string, extra: ReadonlySet<string> = new S
   return result && at === tokens.length
 }
 
-export interface Crate {
-  name: string
-  version: string
-  licence: string
-}
-
-export function parseTree(out: string): Crate[] {
-  const seen = new Map<string, Crate>()
-  for (const raw of out.split("\n")) {
-    const line = raw.replace(/ \(\*\)$/, "").trim()
-    if (line === "") continue
-    const [crate = "", licence = ""] = line.split("|")
-    const [name = "", version = ""] = crate.split(" ")
-    if (name === "popcan-link") continue
-    seen.set(`${name} ${version}`, { name, version, licence })
-  }
-  return [...seen.values()].toSorted((a, b) => {
-    const [x, y] = [`${a.name} ${a.version}`, `${b.name} ${b.version}`]
-    return x < y ? -1 : x > y ? 1 : 0
-  })
-}
-
-export const refused = (crates: Crate[]) => crates.filter((c) => !permitted(c.licence))
-
-export const render = (crates: Crate[]) => crates.map((c) => `${c.name} ${c.version} ${c.licence}\n`).join("")
-
 const markers: [RegExp, string][] = [
   [/MIT No Attribution/i, "MIT-0"],
   [/Mozilla Public License,? (version )?2\.0/i, "MPL-2.0"],

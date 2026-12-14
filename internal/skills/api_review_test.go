@@ -63,7 +63,7 @@ func TestAPIProblemsArtifactsReview(t *testing.T) {
 	if _, err := svc.Call(t.Context(), skills.Caller{Kind: "owner"}, "demo#keep", nil, skills.Hooks{RunID: "run_1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Call(t.Context(), skills.Caller{Kind: "owner"}, "demo#shot", nil, skills.Hooks{RunID: "run_1", Device: "pixel-1"}); err != nil {
+	if _, err := svc.Call(t.Context(), skills.Caller{Kind: "owner"}, "demo#shot", nil, skills.Hooks{RunID: "run_1"}); err != nil {
 		t.Fatal(err)
 	}
 	c, b = e.Do(http.MethodGet, "/api/v1/skills/demo/artifacts", "")

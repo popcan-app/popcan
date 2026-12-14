@@ -337,14 +337,7 @@ function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
               <li key={e.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2 text-sm">
                 <span className="text-xs text-muted-foreground tabular-nums">{dateTime(e.at)}</span>
                 <span className="min-w-0 truncate">
-                  <bdi>
-                    {who.kind === "owner"
-                      ? t("settings.panel.audit.you")
-                      : who.kind === "server"
-                        ? t("nodes.audit.server", { name: who.name })
-                        : who.name}
-                  </bdi>{" "}
-                  · <Mono>{e.action}</Mono>
+                  <bdi>{who.kind === "owner" ? t("settings.panel.audit.you") : who.name}</bdi> · <Mono>{e.action}</Mono>
                   {e.target ? (
                     <>
                       {" "}

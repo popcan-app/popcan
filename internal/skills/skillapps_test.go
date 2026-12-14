@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
@@ -55,7 +56,8 @@ func appSkill(name, app string) scripthost.Files {
 	}
 	return scripthost.Files{"index.ts": `import { fn, devices } from "popcan"
 export const meta = { ` + meta + `, needs: ["devices.control", "apps:com.shop.example"] }
-export const open = fn({ why: "Open", needs: ["devices.control", "apps:com.shop.example"], mutates: true }, () => devices.launch("pixel-1", 0, "com.shop.example"))
+export const check = fn({ why: "Check" }, () => true)
+export const open = fn({ why: "Open", needs: ["devices.control", "apps:com.shop.example"], mutates: true }, () => devices.launch(0, "com.shop.example"))
 `}
 }
 
@@ -109,25 +111,20 @@ func newPresenceEnv(t *testing.T) *presenceEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	p := &presenceEnv{st: st, svc: skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)}
 	p.svc.OnState(func(_ context.Context, c skills.StateChange) { p.changes = append(p.changes, c) })
-	for _, id := range []string{"pixel-1", "pixel-2"} {
-		if _, err := st.DB.ExecContext(t.Context(), `INSERT INTO devices (id, name, kind, sidecar_token, created_at, updated_at) VALUES (?, ?, 'redroid', 't', 0, 0)`, id, strings.ToUpper(id)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := p.svc.Save(t.Context(), "com-shop-example", appSkill("Shop", "com.shop.example"), "x", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
 
-func (p *presenceEnv) list(t *testing.T, device string, signers string, pkgs ...string) {
+func (p *presenceEnv) list(t *testing.T, signers string, pkgs ...string) {
 	t.Helper()
 	ctx := t.Context()
-	if err := p.st.Q.DeleteDevicePackages(ctx, device); err != nil {
+	if err := p.st.Q.DeleteDevicePackages(ctx, fleet.PhoneID); err != nil {
 		t.Fatal(err)
 	}
 	for _, pkg := range append([]string{"com.android.settings"}, pkgs...) {
-		if err := p.st.Q.PutDevicePackage(ctx, db.PutDevicePackageParams{Device: device, Package: pkg, Signers: signers, Enabled: 1, SeenAt: 1}); err != nil {
+		if err := p.st.Q.PutDevicePackage(ctx, db.PutDevicePackageParams{Device: fleet.PhoneID, Package: pkg, Signers: signers, Enabled: 1, SeenAt: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,70 +145,61 @@ func (p *presenceEnv) state(t *testing.T) string {
 func TestSkillFollowsItsApp(t *testing.T) {
 	p := newPresenceEnv(t)
 	ctx := t.Context()
-	p.list(t, "pixel-1", `["aa"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateActive {
-		t.Fatalf("a device not listed yet paused the skill: %s", s)
+		t.Fatalf("unlisted phone paused the skill: %s", s)
 	}
-	p.list(t, "pixel-2", `["aa"]`)
+	p.list(t, `["aa"]`, "com.shop.example")
 	sk, _ := p.svc.Get(ctx, "com-shop-example")
-	if sk.State != skills.StateActive || len(sk.MissingOn) != 1 || sk.MissingOn[0] != "PIXEL-2" {
+	if sk.State != skills.StateActive || !sk.Installed {
 		t.Fatalf("%+v", sk)
 	}
-	if err := p.svc.Ready(ctx, agent, "com-shop-example#open", "pixel-2"); !errors.Is(err, skills.ErrAppMissing) || !strings.Contains(err.Error(), "not installed on PIXEL-2") {
-		t.Fatalf("ran on a device without the app: %v", err)
-	}
-	if err := p.svc.Ready(ctx, agent, "com-shop-example#open", "pixel-1"); err != nil {
+	if err := p.svc.Ready(ctx, agent, "com-shop-example#open"); err != nil {
 		t.Fatal(err)
 	}
 
-	p.list(t, "pixel-1", `["aa"]`)
+	p.list(t, `["aa"]`)
 	if s := p.state(t); s != skills.StatePaused || len(p.changes) != 1 || !p.changes[0].Seen {
 		t.Fatalf("%s %+v", s, p.changes)
 	}
+	sk, _ = p.svc.Get(ctx, "com-shop-example")
+	if sk.Installed {
+		t.Fatalf("expected installed=false after removal: %+v", sk)
+	}
 	var missing *skills.AppMissingError
-	if err := p.svc.Ready(ctx, agent, "com-shop-example#open", ""); !errors.As(err, &missing) || !missing.Paused {
+	if err := p.svc.Ready(ctx, agent, "com-shop-example#open"); !errors.As(err, &missing) || !missing.Paused {
 		t.Fatalf("a paused skill ran: %v", err)
 	}
 	if _, err := p.svc.Authorize(ctx, agent, "com-shop-example", "open"); !errors.Is(err, skills.ErrAppMissing) {
 		t.Fatalf("a paused skill was authorized: %v", err)
 	}
-	if err := p.svc.Ready(ctx, owner, "com-shop-example#open", ""); err != nil {
+	if err := p.svc.Ready(ctx, owner, "com-shop-example#check"); err != nil {
 		t.Fatalf("the owner cannot try a paused skill: %v", err)
 	}
 	if !p.svc.PausedRef(ctx, "com-shop-example#open") {
 		t.Fatal("PausedRef")
 	}
-	if _, err := p.st.DB.ExecContext(ctx, `INSERT INTO devices (id, name, kind, sidecar_token, created_at, updated_at) VALUES ('pixel-3', 'PIXEL-3', 'redroid', 't', 0, 0)`); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.svc.Reconcile(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if s := p.state(t); s != skills.StatePaused || len(p.changes) != 1 {
-		t.Fatalf("a device not listed yet resumed a paused skill: %s %+v", s, p.changes)
-	}
 
-	p.list(t, "pixel-1", `["aa"]`, "com.shop.example")
+	p.list(t, `["aa"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateActive || len(p.changes) != 2 {
 		t.Fatalf("%s %+v", s, p.changes)
 	}
 
-	p.list(t, "pixel-1", `["bb"]`, "com.shop.example")
+	p.list(t, `["bb"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateHeld || len(p.changes) != 3 {
 		t.Fatalf("another signer did not hold the skill: %s", s)
 	}
-	if err := p.svc.Ready(ctx, agent, "com-shop-example#open", "pixel-1"); !errors.As(err, &missing) || !missing.Held {
+	if err := p.svc.Ready(ctx, agent, "com-shop-example#open"); !errors.As(err, &missing) || !missing.Held {
 		t.Fatalf("a held skill ran: %v", err)
 	}
-	p.list(t, "pixel-1", `["bb"]`)
-	p.list(t, "pixel-1", `["bb"]`, "com.shop.example")
+	p.list(t, `["bb"]`)
+	p.list(t, `["bb"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateHeld {
 		t.Fatalf("a reinstall cleared the hold: %s", s)
 	}
 	if sk, err := p.svc.Resume(ctx, "com-shop-example"); err != nil || sk.State != skills.StateActive {
 		t.Fatalf("%+v %v", sk, err)
 	}
-	p.list(t, "pixel-1", `["bb"]`, "com.shop.example")
+	p.list(t, `["bb"]`, "com.shop.example")
 	if s := p.state(t); s != skills.StateActive {
 		t.Fatalf("the resumed signer is not trusted: %s", s)
 	}
@@ -234,7 +222,7 @@ func TestDeleteIntegration(t *testing.T) {
 		Delete: func(_ context.Context, slug string) error { deleted = append(deleted, slug); return nil },
 	})
 	f, err := p.svc.Footprint(ctx, "com-shop-example")
-	if err != nil || f.App != "com.shop.example" || !f.Code || len(f.Functions) != 1 || len(f.Tasks) != 1 {
+	if err != nil || f.App != "com.shop.example" || !f.Code || len(f.Functions) != 2 || len(f.Tasks) != 1 {
 		t.Fatalf("%+v %v", f, err)
 	}
 	if err := p.svc.Delete(ctx, "com-shop-example", "Owner"); err != nil || len(deleted) != 1 {
@@ -254,27 +242,27 @@ func TestDeleteIntegration(t *testing.T) {
 func TestAppUninstalledDuringRun(t *testing.T) {
 	p := newPresenceEnv(t)
 	ctx := t.Context()
-	p.list(t, "pixel-1", `["aa"]`, "com.shop.example")
-	p.list(t, "pixel-2", `["aa"]`, "com.shop.example")
-	var relisted []string
-	p.svc.SetRelist(func(ctx context.Context, device string) {
-		relisted = append(relisted, device)
-		p.list(t, device, `["aa"]`)
+	p.list(t, `["aa"]`, "com.shop.example")
+	var relists int
+	p.svc.SetRelist(func(ctx context.Context) {
+		relists++
+		p.list(t, `["aa"]`)
 	})
 	var failed bool
-	_, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{Device: "pixel-1", Failed: func(skills.Failure) { failed = true }})
+	_, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{Failed: func(skills.Failure) { failed = true }})
 	var missing *skills.AppMissingError
-	if !errors.As(err, &missing) || missing.Paused || !strings.Contains(err.Error(), "not installed on PIXEL-1") {
+	if !errors.As(err, &missing) || missing.Paused || !strings.Contains(err.Error(), "not installed on the phone") {
 		t.Fatalf("a run whose app was uninstalled on the phone failed as a script: %v", err)
 	}
-	if len(relisted) != 1 || relisted[0] != "pixel-1" || !failed {
-		t.Fatal(relisted, failed)
+	if relists != 1 || !failed {
+		t.Fatal(relists, failed)
 	}
-	if s := p.state(t); s != skills.StateActive {
-		t.Fatalf("the app is still on PIXEL-2: %s", s)
+	if s := p.state(t); s != skills.StatePaused {
+		t.Fatalf("the uninstalled app did not pause: %s", s)
 	}
-	p.svc.SetRelist(func(context.Context, string) { relisted = append(relisted, "again") })
-	if _, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{Device: "pixel-2"}); err == nil || errors.Is(err, skills.ErrAppMissing) {
+	p.list(t, `["aa"]`, "com.shop.example")
+	p.svc.SetRelist(func(context.Context) { relists++ })
+	if _, err := p.svc.Call(ctx, owner, "com-shop-example#open", nil, skills.Hooks{}); err == nil || errors.Is(err, skills.ErrAppMissing) {
 		t.Fatalf("a script failure with the app installed became app_missing: %v", err)
 	}
 }

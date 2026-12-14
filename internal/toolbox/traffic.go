@@ -148,7 +148,7 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 	var b strings.Builder
 	for _, l := range d.Works.View(w).Leases {
 		for _, pkg := range l.Apps {
-			c := cp.Capture(ctx, l.Device, pkg)
+			c := cp.Capture(ctx, pkg)
 			switch c.State {
 			case "on", "window":
 				if seen[pkg] == 0 {
@@ -157,9 +157,9 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 					fmt.Fprintf(&b, "%s: captured, %d decrypted requests in this work.\n", pkg, seen[pkg])
 				}
 			case "restart":
-				fmt.Fprintf(&b, "%s: not captured yet; the device decrypts apps after its next restart. Read the screen instead.\n", pkg)
+				fmt.Fprintf(&b, "%s: not captured yet; the phone decrypts apps after its next restart. Read the screen instead.\n", pkg)
 			case "unsupported":
-				fmt.Fprintf(&b, "%s: not captured; this device's image cannot decrypt apps until the owner updates it. Read the screen instead.\n", pkg)
+				fmt.Fprintf(&b, "%s: not captured; the phone's image cannot decrypt apps until the owner updates it. Read the screen instead.\n", pkg)
 			default:
 				fmt.Fprintf(&b, "%s: the owner keeps this app's traffic private. Read the screen instead; do not ask to change it.\n", pkg)
 			}

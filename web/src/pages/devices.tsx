@@ -10,7 +10,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Empty,
   Field,
   IconButton,
   Input,
@@ -22,6 +21,7 @@ import {
   Meter,
   SegmentedControl,
   SegmentedControlItem,
+  SegmentedRow,
   Select,
   SelectContent,
   SelectItem,
@@ -30,55 +30,55 @@ import {
   StageControls,
   StageOverlay,
   StatusDot,
-  SegmentedRow,
   SwitchRow,
+  Tag,
   type CameraInputStatus,
   type DeviceControl,
   type LauncherApp,
 } from "@popcan/ui"
-import { Camera, Ellipsis, Monitor, Plus, Power, RotateCw, Smartphone, Trash2 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react"
+import { Camera, Ellipsis, Monitor, Power, RotateCw } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import {
+  deviceGet,
+  deviceRestart,
   devicesAppsLaunch,
   devicesAppsList,
   devicesAppsStop,
   devicesCameraSet,
-  devicesCreate,
-  devicesDelete,
   devicesDisplaysCreate,
   devicesDisplaysList,
   devicesImageUpdate,
-  devicesList,
   devicesNotificationsDismiss,
   devicesNotificationsList,
   devicesNotificationsOpen,
   devicesPackagesUninstall,
   devicesPrefsGet,
   devicesPrefsUpdate,
-  devicesRestart,
+  devicesProfilesCreate,
+  devicesProfilesInstall,
+  devicesProfilesList,
+  devicesProfilesRemove,
   devicesSettings,
   devicesSnapshotsCreate,
   devicesSnapshotsDelete,
   devicesSnapshotsList,
   devicesSnapshotsRestore,
-  devicesStart,
   devicesState,
-  devicesStop,
   devicesStorage,
-  extrasCatalog,
-  serversDevices,
-  serversDevicesCreate,
+  deviceStart,
+  deviceStop,
   slotsAction,
   slotsGet,
   type Device,
-  type ServerDevices,
+  type DeviceApp,
   type DeviceDisplay,
   type DevicePrefs,
   type DevicePrefsPatch,
 } from "../api/api.gen"
 import { t } from "../i18n"
-import { createRequest, type ExtraName } from "../lib/extras"
-import { ExtrasPicker, ExtrasSection } from "./device-extras"
+import { kitProps } from "../i18n/kit.gen"
+import { startCameraFeed } from "../lib/camera-feed"
+import { audioAvailable, startDeviceAudio } from "../lib/device-audio"
 import {
   gesture,
   KEY_BACK,
@@ -90,8 +90,6 @@ import {
   useDeviceStream,
   type DeviceStream,
 } from "../lib/device-stream"
-import { startCameraFeed } from "../lib/camera-feed"
-import { audioAvailable, startDeviceAudio } from "../lib/device-audio"
 import {
   CAMERA_TYPES,
   cameraFileProblem,
@@ -101,18 +99,15 @@ import {
   streamFps,
   type Driver,
 } from "../lib/devices-model"
-import { formText } from "../lib/form"
 import { bytes, dateTime } from "../lib/format"
-import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { DeviceBrowser } from "./device-browser"
+import { ExtrasSection } from "./device-extras"
 import { DeviceLogs } from "./device-logs"
 import { WakeInput } from "./device-wake"
 import { ScreenFrame } from "./screen-frame"
-import { allDevices, isRemote, pickDevice } from "./nodes-model"
-import { kitProps } from "../i18n/kit.gen"
 
 const ROTATIONS = ["0", "1", "2", "3"] as const
 
@@ -174,141 +169,6 @@ function Screen({ stream, label, keys }: { stream: DeviceStream; label: string; 
   )
 }
 
-function NewDeviceDialog({
-  open,
-  servers,
-  onOpenChange,
-  onCreated,
-}: {
-  open: boolean
-  servers: readonly ServerDevices[]
-  onOpenChange: (o: boolean) => void
-  onCreated: (d: Device) => void
-}) {
-  const [kind, setKind] = useState<Device["kind"]>("phone")
-  const [start, setStart] = useState(true)
-  const [server, setServer] = useState("")
-  const [error, setError] = useState<string>()
-  const [extras, setExtras] = useState<ReadonlySet<ExtraName>>(new Set())
-  const [accepted, setAccepted] = useState(false)
-  const catalog = useQuery(`extras-catalog:${open}`, () => (open ? extrasCatalog() : Promise.resolve([])))
-  const online = servers.filter((s) => s.state === "online")
-  const target = online.some((s) => s.id === server) ? server : ""
-  const extrasReq = target ? {} : createRequest(extras, catalog.data, accepted)
-  const openChange = (o: boolean) => {
-    if (!o) {
-      setExtras(new Set())
-      setAccepted(false)
-    }
-    onOpenChange(o)
-  }
-  return (
-    <Dialog open={open} onOpenChange={openChange}>
-      <DialogContent {...kitProps.dialogContent} title={t("devices.new.title")}>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const name = formText(e.currentTarget, "name").trim()
-            ;(target
-              ? serversDevicesCreate({ server: target, name, kind, start })
-              : devicesCreate({ name, kind, start, ...extrasReq })
-            )
-              .then((d) => {
-                openChange(false)
-                onCreated(d)
-              })
-              .catch((err: unknown) => setError(errorText(err)))
-          }}
-        >
-          <Field label={t("devices.new.name")}>
-            <Input name="name" required maxLength={64} defaultValue="Pixel" />
-          </Field>
-          {online.length > 0 ? (
-            <Field label={t("devices.new.server")}>
-              <Select value={target || "self"} onValueChange={(v) => setServer(v === "self" ? "" : v)}>
-                <SelectTrigger />
-                <SelectContent>
-                  <SelectItem value="self">{t("devices.new.thisServer")}</SelectItem>
-                  {online.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      <bdi>{s.name}</bdi>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : null}
-          <Field label={t("devices.new.kind.label")}>
-            <Select value={kind} onValueChange={(v) => setKind(v === "tablet" ? "tablet" : "phone")}>
-              <SelectTrigger />
-              <SelectContent>
-                <SelectItem value="phone">{t("devices.new.kind.phone")}</SelectItem>
-                <SelectItem value="tablet">{t("devices.new.kind.tablet")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <SwitchRow label={t("devices.new.start")} checked={start} onCheckedChange={setStart} />
-          {target ? (
-            <p className="text-muted-foreground">{t("devices.extras.new.joinedServer")}</p>
-          ) : (
-            <ExtrasPicker
-              catalog={catalog.data}
-              selected={extras}
-              accepted={accepted}
-              onSelected={setExtras}
-              onAccepted={setAccepted}
-            />
-          )}
-          {error ? <p className="text-danger">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={extrasReq === undefined}>
-            {t("devices.new.create")}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DeleteDialog({
-  device,
-  onOpenChange,
-  onDeleted,
-}: {
-  device: Device | undefined
-  onOpenChange: (o: boolean) => void
-  onDeleted: () => void
-}) {
-  const [error, setError] = useState<string>()
-  return (
-    <Dialog open={device !== undefined} onOpenChange={onOpenChange}>
-      <DialogContent
-        {...kitProps.dialogContent}
-        title={t("devices.delete.title", { name: device?.name ?? "" })}
-        description={t("devices.delete.description")}
-        footer={
-          <Button
-            variant="danger"
-            onClick={() => {
-              if (!device) return
-              devicesDelete({ id: device.id })
-                .then(() => {
-                  onOpenChange(false)
-                  onDeleted()
-                })
-                .catch((err: unknown) => setError(errorText(err)))
-            }}
-          >
-            {t("devices.delete.confirm")}
-          </Button>
-        }
-      >
-        {error ? <p className="text-danger">{error}</p> : null}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 async function readBase64(file: File): Promise<string> {
   const buf = new Uint8Array(await file.arrayBuffer())
   let out = ""
@@ -327,12 +187,10 @@ function isCamera(v: string): v is DevicePrefs["camera"] {
 const GRANTS = ["default", "all", "off"] as const
 
 function CameraInput({
-  device,
   running,
   prefs,
   onPrefs,
 }: {
-  device: Device
   running: boolean
   prefs: DevicePrefs | undefined
   onPrefs: (p: DevicePrefsPatch) => void
@@ -360,7 +218,7 @@ function CameraInput({
     setPending(true)
     let run: Promise<unknown>
     if (mode === "live") {
-      run = startCameraFeed(device.id, camera, (why) => {
+      run = startCameraFeed(camera, (why) => {
         feed.current = null
         setStatus(why === "stopped" ? "idle" : why)
       }).then((stop) => {
@@ -373,19 +231,17 @@ function CameraInput({
         return
       }
       run = readBase64(file)
-        .then((data) => devicesCameraSet({ id: device.id }, { camera, source: "image", data }))
+        .then((data) => devicesCameraSet({ camera, source: "image", data }))
         .then(() => setStatus("active"))
     } else {
-      run = devicesCameraSet({ id: device.id }, { camera, source: mode === "none" ? "black" : "bars" }).then(() =>
-        setStatus("active"),
-      )
+      run = devicesCameraSet({ camera, source: mode === "none" ? "black" : "bars" }).then(() => setStatus("active"))
     }
     run.catch(fail).finally(() => setPending(false))
   }
   const stop = () => {
     stopFeed()
     setPending(true)
-    devicesCameraSet({ id: device.id }, { camera, source: "bars" })
+    devicesCameraSet({ camera, source: "bars" })
       .then(() => setStatus("idle"))
       .catch(fail)
       .finally(() => setPending(false))
@@ -445,9 +301,206 @@ function CameraInput({
   )
 }
 
+function ProfilesSection({ running, apps }: { running: boolean; apps: readonly DeviceApp[] }) {
+  const profiles = useQuery(
+    `device-profiles:${running}`,
+    () => (running ? devicesProfilesList() : Promise.resolve([])),
+    10_000,
+  )
+  const [creating, setCreating] = useState(false)
+  const [name, setName] = useState("")
+  const [deleteUser, setDeleteUser] = useState<number>()
+  const [installUser, setInstallUser] = useState<number>()
+  const [installPkg, setInstallPkg] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const installable = useMemo(
+    () => [...apps].toSorted((a, b) => (a.label || a.package).localeCompare(b.label || b.package)),
+    [apps],
+  )
+  if (!running) return null
+  const list = profiles.data ?? []
+  const secondary = list.filter((p) => p.user >= 1 && p.user <= 999)
+  return (
+    <InspectorGroup
+      title={t("devices.profiles.title")}
+      action={
+        <Button
+          size="sm"
+          variant="flat"
+          disabled={busy}
+          onClick={() => {
+            setError(undefined)
+            setName("")
+            setCreating(true)
+          }}
+        >
+          {t("devices.profiles.create")}
+        </Button>
+      }
+    >
+      <InspectorBox>
+        {list.length > 0 ? (
+          <p className="text-muted-foreground tabular-nums">{t("devices.profiles.count", { count: list.length })}</p>
+        ) : null}
+        {list.map((p) => (
+          <div key={p.user} className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium" dir="auto">
+                  {p.user === 0 ? t("devices.profiles.main") : p.name || t("devices.profiles.user", { id: p.user })}
+                </p>
+                {p.user > 0 && p.name ? (
+                  <p className="text-muted-foreground tabular-nums">{t("devices.profiles.user", { id: p.user })}</p>
+                ) : null}
+              </div>
+              <Tag size="sm" tone={p.running ? "ok" : "neutral"}>
+                {t(p.running ? "devices.status.running" : "devices.status.stopped")}
+              </Tag>
+            </div>
+            {p.user >= 1 && p.user <= 999 ? (
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  size="sm"
+                  variant="flat"
+                  disabled={busy || installable.length === 0}
+                  onClick={() => {
+                    setError(undefined)
+                    setInstallPkg(installable[0]?.package ?? "")
+                    setInstallUser(p.user)
+                  }}
+                >
+                  {t("devices.profiles.addApp")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="flat"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(undefined)
+                    setDeleteUser(p.user)
+                  }}
+                >
+                  {t("devices.profiles.delete")}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {secondary.length === 0 ? <p className="text-muted-foreground">{t("devices.profiles.empty")}</p> : null}
+      </InspectorBox>
+      <Dialog open={creating} onOpenChange={setCreating}>
+        <DialogContent {...kitProps.dialogContent} title={t("devices.profiles.create")}>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const trimmed = name.trim()
+              setBusy(true)
+              setError(undefined)
+              devicesProfilesCreate(trimmed ? { name: trimmed } : {})
+                .then(() => {
+                  setCreating(false)
+                  profiles.reload()
+                })
+                .catch((err: unknown) => setError(errorText(err)))
+                .finally(() => setBusy(false))
+            }}
+          >
+            <Field label={t("devices.new.name")}>
+              <Input value={name} maxLength={64} onChange={(e) => setName(e.currentTarget.value)} />
+            </Field>
+            {error ? (
+              <p role="alert" className="text-danger">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" variant="primary" disabled={busy}>
+              {t("devices.profiles.create")}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={installUser !== undefined} onOpenChange={(o) => !o && setInstallUser(undefined)}>
+        <DialogContent {...kitProps.dialogContent} title={t("devices.profiles.addApp")}>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (installUser === undefined || !installPkg) return
+              setBusy(true)
+              setError(undefined)
+              devicesProfilesInstall({ user: installUser }, { package: installPkg })
+                .then(() => {
+                  setInstallUser(undefined)
+                  profiles.reload()
+                })
+                .catch((err: unknown) => setError(errorText(err)))
+                .finally(() => setBusy(false))
+            }}
+          >
+            <Field label={t("devices.profiles.user", { id: installUser ?? 0 })}>
+              <Select value={installPkg} onValueChange={setInstallPkg}>
+                <SelectTrigger />
+                <SelectContent>
+                  {installable.map((a) => (
+                    <SelectItem key={a.package} value={a.package}>
+                      <bdi>{a.label || a.package}</bdi>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            {error ? (
+              <p role="alert" className="text-danger">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" variant="primary" disabled={busy || !installPkg}>
+              {t("devices.profiles.addApp")}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={deleteUser !== undefined} onOpenChange={(o) => !o && setDeleteUser(undefined)}>
+        <DialogContent
+          {...kitProps.dialogContent}
+          title={t("devices.profiles.delete")}
+          description={t("devices.profiles.deleteConfirm", { id: deleteUser ?? 0 })}
+          footer={
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                if (deleteUser === undefined) return
+                setBusy(true)
+                setError(undefined)
+                devicesProfilesRemove({ user: deleteUser })
+                  .then(() => {
+                    setDeleteUser(undefined)
+                    profiles.reload()
+                  })
+                  .catch((err: unknown) => setError(errorText(err)))
+                  .finally(() => setBusy(false))
+              }}
+            >
+              {t("devices.profiles.delete")}
+            </Button>
+          }
+        >
+          {error ? (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </InspectorGroup>
+  )
+}
+
 function Inspector({
   device,
-  server,
   running,
   display,
   displays,
@@ -459,7 +512,6 @@ function Inspector({
   onChanged,
 }: {
   device: Device
-  server: string | undefined
   running: boolean
   display: number
   displays: readonly DeviceDisplay[]
@@ -470,19 +522,15 @@ function Inspector({
   onDisplayChange: (id: number) => void
   onChanged: () => void
 }) {
-  const snapshots = useQuery(`device-snapshots:${device.id}`, () => devicesSnapshotsList({ id: device.id }))
-  const apps = useQuery(`device-apps:${device.id}:${running}`, () =>
-    running ? devicesAppsList({ id: device.id }) : Promise.resolve([]),
-  )
+  const snapshots = useQuery("device-snapshots", () => devicesSnapshotsList())
+  const apps = useQuery(`device-apps:${running}`, () => (running ? devicesAppsList() : Promise.resolve([])))
   const notes = useQuery(
-    `device-notes:${device.id}:${running}`,
-    () => (running ? devicesNotificationsList({ id: device.id }) : Promise.resolve([])),
+    `device-notes:${running}`,
+    () => (running ? devicesNotificationsList() : Promise.resolve([])),
     running ? 10_000 : 0,
   )
-  const state = useQuery(`device-state:${device.id}:${running}`, () =>
-    running ? devicesState({ id: device.id }) : Promise.resolve(undefined),
-  )
-  const storage = useQuery(`device-storage:${device.id}:${running}`, () => devicesStorage({ id: device.id }))
+  const state = useQuery(`device-state:${running}`, () => (running ? devicesState() : Promise.resolve(undefined)))
+  const storage = useQuery(`device-storage:${running}`, () => devicesStorage())
   const [error, setError] = useState<string>()
   const [note, setNote] = useState<string>()
   const [updating, setUpdating] = useState(false)
@@ -497,25 +545,24 @@ function Inspector({
           id: a.package,
           name: a.label || a.package,
           system: a.system,
-          src: `/api/v1/devices/${encodeURIComponent(device.id)}/apps/${encodeURIComponent(a.package)}/icon`,
+          src: `/api/v1/device/apps/${encodeURIComponent(a.package)}/icon`,
         })),
       },
     ],
-    [apps.data, device.id],
+    [apps.data],
   )
   const location = (on: boolean) => {
     setError(undefined)
     if (!on) {
-      act(devicesSettings({ id: device.id }, { reset: ["location"] }), state.reload)
+      act(devicesSettings({ reset: ["location"] }), state.reload)
       return
     }
     navigator.geolocation.getCurrentPosition(
       (p) =>
         act(
-          devicesSettings(
-            { id: device.id },
-            { location: { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy } },
-          ),
+          devicesSettings({
+            location: { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy },
+          }),
           state.reload,
         ),
       () => setError(t("devices.location.denied")),
@@ -525,7 +572,7 @@ function Inspector({
     setUpdating(true)
     setError(undefined)
     setNote(undefined)
-    devicesImageUpdate({ id: device.id })
+    devicesImageUpdate()
       .then((u) => {
         if (u.rolledBack) setNote(t("devices.image.rolledBack", { from: u.from }))
         else setNote(u.changed ? t("devices.image.updated", { from: u.from, to: u.to }) : t("devices.image.current"))
@@ -541,7 +588,6 @@ function Inspector({
   const details = (
     <>
       <KeyValueRow label={t("devices.details.status")} value={statusDot(device)} />
-      {server ? <KeyValueRow label={t("devices.details.server")} value={<bdi>{server}</bdi>} /> : null}
       <KeyValueRow label={t("devices.details.image")} value={device.image ?? "—"} mono />
       <KeyValueRow label={t("devices.details.id")} value={device.id} mono />
       <KeyValueRow
@@ -613,7 +659,7 @@ function Inspector({
       </InspectorGroup>
       <WakeInput prefs={prefs} onPrefs={onPrefs} />
       <InspectorGroup>
-        <CameraInput device={device} running={running} prefs={prefs} onPrefs={onPrefs} />
+        <CameraInput running={running} prefs={prefs} onPrefs={onPrefs} />
       </InspectorGroup>
       <InspectorGroup title={t("devices.storage.title")}>
         <InspectorBox>
@@ -661,12 +707,13 @@ function Inspector({
             variant="panel"
             sections={sections}
             loading={apps.loading && !apps.data}
-            onOpen={(a) => act(devicesAppsLaunch({ id: device.id, package: a.id }, { display }), () => undefined)}
-            onStop={(a) => act(devicesAppsStop({ id: device.id, package: a.id }), () => undefined)}
-            onUninstall={(a) => act(devicesPackagesUninstall({ id: device.id, package: a.id }), apps.reload)}
+            onOpen={(a) => act(devicesAppsLaunch({ package: a.id }, { display }), () => undefined)}
+            onStop={(a) => act(devicesAppsStop({ package: a.id }), () => undefined)}
+            onUninstall={(a) => act(devicesPackagesUninstall({ package: a.id }), apps.reload)}
           />
         </InspectorGroup>
       ) : null}
+      <ProfilesSection running={running} apps={apps.data ?? []} />
       {running ? (
         <InspectorGroup title={t("devices.notifications.title")}>
           <InspectorBox>
@@ -688,7 +735,7 @@ function Inspector({
                       <Button
                         size="sm"
                         variant="flat"
-                        onClick={() => act(devicesNotificationsOpen({ id: device.id, key: n.key }), notes.reload)}
+                        onClick={() => act(devicesNotificationsOpen({ key: n.key }), notes.reload)}
                       >
                         {t("devices.notifications.open")}
                       </Button>
@@ -697,7 +744,7 @@ function Inspector({
                       <Button
                         size="sm"
                         variant="flat"
-                        onClick={() => act(devicesNotificationsDismiss({ id: device.id, key: n.key }), notes.reload)}
+                        onClick={() => act(devicesNotificationsDismiss({ key: n.key }), notes.reload)}
                       >
                         {t("devices.notifications.dismiss")}
                       </Button>
@@ -712,11 +759,11 @@ function Inspector({
       {running ? (
         <InspectorGroup title={t("devices.browser.title")}>
           <InspectorBox>
-            <DeviceBrowser device={device} display={display} />
+            <DeviceBrowser display={display} />
           </InspectorBox>
         </InspectorGroup>
       ) : null}
-      <ExtrasSection device={device} running={running} />
+      <ExtrasSection running={running} />
       <InspectorGroup title={t("devices.logs.title")}>
         <InspectorBox>
           <DeviceLogs device={device} running={running} />
@@ -742,7 +789,7 @@ function Inspector({
                     variant="flat"
                     disabled={running}
                     onClick={() =>
-                      act(devicesSnapshotsRestore({ id: device.id, snapshot: s.id }), () => {
+                      act(devicesSnapshotsRestore({ snapshot: s.id }), () => {
                         snapshots.reload()
                         onChanged()
                       })
@@ -753,7 +800,7 @@ function Inspector({
                   <Button
                     size="sm"
                     variant="flat"
-                    onClick={() => act(devicesSnapshotsDelete({ id: device.id, snapshot: s.id }), snapshots.reload)}
+                    onClick={() => act(devicesSnapshotsDelete({ snapshot: s.id }), snapshots.reload)}
                   >
                     {t("devices.snapshot.delete")}
                   </Button>
@@ -773,38 +820,31 @@ function Inspector({
 }
 
 export default function DevicesPage({ match }: RouteProps) {
-  const list = useQuery("devices", () => devicesList(), 5_000)
-  const [creating, setCreating] = useState(false)
-  const [deleting, setDeleting] = useState<Device>()
+  const deviceQuery = useQuery("device", () => deviceGet(), 5_000)
   const [chosenDisplay, setChosenDisplay] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const others = useQuery("servers-devices", () => serversDevices(), 5_000)
-  const devices = allDevices(list.data ?? [], others.data ?? [])
-  const picked = pickDevice(devices, match.params["id"])
-  const device = picked?.device
-  const reload = () => {
-    list.reload()
-    others.reload()
-  }
+  const device = deviceQuery.data
+  const reload = () => deviceQuery.reload()
   const running = device?.state === "running"
   const live = device?.state === "running" && device.connected
-  const displays = useQuery(`device-displays:${device?.id ?? ""}:${live}`, () =>
-    device && live ? devicesDisplaysList({ id: device.id }) : Promise.resolve([]),
-  )
-  const display = pickDisplay(displays.data, chosenDisplay)
+  const displays = useQuery(`device-displays:${live}`, () => (live ? devicesDisplaysList() : Promise.resolve([])))
+  const queryDisplay = match.query.get("display")
+  const requestedDisplay =
+    chosenDisplay ?? (queryDisplay !== null && /^\d+$/.test(queryDisplay) ? Number(queryDisplay) : undefined)
+  const display = pickDisplay(displays.data, requestedDisplay)
   const prefs = useQuery(
-    `device-prefs:${device?.id ?? ""}`,
-    () => (device ? devicesPrefsGet({ id: device.id }) : Promise.resolve(undefined)),
+    `device-prefs:${Boolean(device)}`,
+    () => (device ? devicesPrefsGet() : Promise.resolve(undefined)),
     30_000,
   )
   const slots = useQuery(
-    `device-slots:${device?.id ?? ""}:${live}`,
-    () => (device && live ? slotsGet({ id: device.id }) : Promise.resolve(undefined)),
+    `device-slots:${live}`,
+    () => (live ? slotsGet() : Promise.resolve(undefined)),
     live ? 5_000 : 0,
   )
   const driver = driverOf(slots.data)
-  const [soundFor, setSoundFor] = useState<string>()
+  const [soundOn, setSoundOn] = useState(false)
   const soundStop = useRef<(() => void) | null>(null)
   useEffect(
     () => () => {
@@ -816,37 +856,33 @@ export default function DevicesPage({ match }: RouteProps) {
   const setSound = (on: boolean) => {
     soundStop.current?.()
     soundStop.current = null
-    if (!on || !device) {
-      setSoundFor(undefined)
+    if (!on) {
+      setSoundOn(false)
       return
     }
-    const id = device.id
-    setSoundFor(id)
-    soundStop.current = startDeviceAudio(id, (why) => {
+    setSoundOn(true)
+    soundStop.current = startDeviceAudio((why) => {
       soundStop.current = null
-      setSoundFor((cur) => (cur === id ? undefined : cur))
+      setSoundOn(false)
       if (why === "error") setError(t("devices.sound.failed"))
       if (why === "unsupported") setError(t("devices.sound.unsupported"))
     })
   }
   const stream = useDeviceStream(
-    device?.id,
     display,
     live,
     device?.features.includes("screen") ?? false,
     streamFps(prefs.data?.mode),
   )
   const setPrefs = (patch: DevicePrefsPatch) => {
-    if (!device) return
     setError(undefined)
-    devicesPrefsUpdate({ id: device.id }, patch)
+    devicesPrefsUpdate(patch)
       .then(prefs.reload)
       .catch((err: unknown) => setError(errorText(err)))
   }
   const setControl = (c: DeviceControl) => {
-    if (!device) return
     setError(undefined)
-    slotsAction({ id: device.id, display: 0, action: c === "you" ? "takeover" : "release" })
+    slotsAction({ display: 0, action: c === "you" ? "takeover" : "release" })
       .then(slots.reload)
       .catch((err: unknown) => setError(errorText(err)))
   }
@@ -858,141 +894,56 @@ export default function DevicesPage({ match }: RouteProps) {
       .finally(() => setBusy(false))
   }
   const rotate = () => {
-    if (!device) return
     act(
-      devicesState({ id: device.id }).then((st) => {
+      devicesState().then((st) => {
         const i = Math.max(
           0,
           ROTATIONS.findIndex((r) => r === st.rotation),
         )
-        return devicesSettings({ id: device.id }, { rotation: ROTATIONS[(i + 1) % ROTATIONS.length] })
+        return devicesSettings({ rotation: ROTATIONS[(i + 1) % ROTATIONS.length] })
       }),
     )
   }
   const screenshot = () => {
-    if (!device) return
-    window.open(
-      `/api/v1/devices/${encodeURIComponent(device.id)}/displays/${display}/screenshot`,
-      "_blank",
-      "noopener,noreferrer",
-    )
+    window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
   }
   const newDisplay = () => {
-    if (!device) return
     act(
-      devicesDisplaysCreate({ id: device.id }, {}).then((d) => {
+      devicesDisplaysCreate({}).then((d) => {
         setChosenDisplay(d.id)
         displays.reload()
       }),
     )
   }
   const power = () => {
-    if (!device) return
-    act(running ? devicesStop({ id: device.id }) : devicesStart({ id: device.id }))
+    act(running ? deviceStop() : deviceStart())
   }
   const snapshot = () => {
-    if (!device) return
     act(
-      devicesSnapshotsCreate(
-        { id: device.id },
-        { name: t("devices.snapshot.default", { date: new Date().toISOString().slice(0, 16).replace("T", " ") }) },
-      ),
+      devicesSnapshotsCreate({
+        name: t("devices.snapshot.default", { date: new Date().toISOString().slice(0, 16).replace("T", " ") }),
+      }),
     )
   }
 
-  if (list.error && !list.data) {
+  if (deviceQuery.error && !device) {
     return (
       <PageShell section="devices" title={t("shell.section.devices")}>
-        <LoadError {...kitProps.loadError} onRetry={list.reload} />
+        <LoadError {...kitProps.loadError} onRetry={deviceQuery.reload} />
       </PageShell>
     )
   }
-
-  const newButton = (
-    <IconButton label={t("devices.new.open")} onClick={() => setCreating(true)}>
-      <Plus aria-hidden />
-    </IconButton>
-  )
-  const dialogs = (
-    <>
-      <NewDeviceDialog
-        open={creating}
-        servers={others.data ?? []}
-        onOpenChange={setCreating}
-        onCreated={(d) => {
-          reload()
-          navigate(`/devices/${d.id}`)
-        }}
-      />
-      <DeleteDialog
-        device={deleting}
-        onOpenChange={(o) => !o && setDeleting(undefined)}
-        onDeleted={() => {
-          reload()
-          navigate("/devices", true)
-        }}
-      />
-    </>
-  )
 
   if (!device) {
-    const away = isRemote(match.params["id"] ?? "")
-    if (away) {
-      return (
-        <PageShell section="devices" title={t("shell.section.devices")} actions={newButton}>
-          {others.loading || others.data?.some((s) => s.state === "connecting") ? null : (
-            <Empty
-              icon={<Smartphone />}
-              title={t("devices.away.title")}
-              description={t("devices.away.description")}
-              action={<Button onClick={() => navigate("/devices")}>{t("devices.away.back")}</Button>}
-            />
-          )}
-          {dialogs}
-        </PageShell>
-      )
-    }
     return (
-      <PageShell section="devices" title={t("shell.section.devices")} actions={newButton}>
-        {list.loading ? null : (
-          <Empty
-            icon={<Smartphone />}
-            title={t("devices.empty.title")}
-            description={t("devices.empty.description")}
-            action={
-              <Button variant="primary" onClick={() => setCreating(true)}>
-                {t("devices.new.open")}
-              </Button>
-            }
-          />
-        )}
-        {dialogs}
+      <PageShell section="devices" title={t("shell.section.devices")}>
+        {null}
       </PageShell>
     )
   }
-
-  const tabs =
-    devices.length > 1 ? (
-      <SegmentedControl
-        aria-label={t("devices.tabs.label")}
-        value={device.id}
-        onValueChange={(v) => {
-          setChosenDisplay(undefined)
-          setSound(false)
-          navigate(`/devices/${v}`)
-        }}
-      >
-        {devices.map(({ device: d, server }) => (
-          <SegmentedControlItem key={d.id} value={d.id}>
-            <bdi>{server ? t("devices.tabs.remote", { name: d.name, server }) : d.name}</bdi>
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    ) : undefined
 
   const actions = (
     <>
-      {newButton}
       <IconButton label={t("devices.actions.power")} onClick={power} disabled={busy || device.state === "missing"}>
         <Power aria-hidden />
       </IconButton>
@@ -1019,13 +970,9 @@ export default function DevicesPage({ match }: RouteProps) {
             {t("devices.menu.newDisplay")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={busy} onSelect={() => act(devicesRestart({ id: device.id }))}>
+          <DropdownMenuItem disabled={busy} onSelect={() => act(deviceRestart())}>
             <Power aria-hidden />
             {t("devices.menu.restart")}
-          </DropdownMenuItem>
-          <DropdownMenuItem tone="danger" onSelect={() => setDeleting(device)}>
-            <Trash2 aria-hidden />
-            {t("devices.menu.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -1046,7 +993,7 @@ export default function DevicesPage({ match }: RouteProps) {
         state="failed"
         description={t(device.state === "failed" ? "devices.stage.failed" : "devices.stage.missing")}
         error={error}
-        onRetry={device.state === "failed" ? () => act(devicesRestart({ id: device.id })) : undefined}
+        onRetry={device.state === "failed" ? () => act(deviceRestart()) : undefined}
         retrying={busy}
       />
     )
@@ -1077,7 +1024,7 @@ export default function DevicesPage({ match }: RouteProps) {
       onPower={() => stream.send({ type: "key", code: KEY_POWER })}
       onRotate={rotate}
       onScreenshot={screenshot}
-      sound={soundFor === device.id}
+      sound={soundOn}
       onSoundChange={setSound}
       disabledReasons={{
         sound: !device.features.includes("audioOut")
@@ -1097,13 +1044,10 @@ export default function DevicesPage({ match }: RouteProps) {
       section="devices"
       title={<bdi>{device.name}</bdi>}
       subtitle={error ?? t(`devices.status.${device.state}`)}
-      tabs={tabs}
       actions={actions}
       inspector={
         <Inspector
-          key={device.id}
           device={device}
-          server={picked?.server}
           running={running && device.connected}
           display={display}
           displays={displays.data ?? []}
@@ -1122,7 +1066,7 @@ export default function DevicesPage({ match }: RouteProps) {
       })}
     >
       <DeviceStage
-        key={`${device.id}:${display}`}
+        key={display}
         label={t("devices.stage.label", { name: device.name })}
         kind={device.kind}
         aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
@@ -1153,7 +1097,6 @@ export default function DevicesPage({ match }: RouteProps) {
           />
         ) : null}
       </DeviceStage>
-      {dialogs}
     </PageShell>
   )
 }

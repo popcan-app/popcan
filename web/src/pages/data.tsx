@@ -28,10 +28,10 @@ import {
   type DataColumn,
   type GridCell,
 } from "@popcan/ui"
-import { Database, Download, KeyRound, RefreshCw, Search } from "lucide-react"
+import { Database, Download, KeyRound, Search } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import {
-  appsdataCopy,
+  appsdataList,
   appsdataQuery,
   appsdataRows,
   appsdataTables,
@@ -41,26 +41,25 @@ import {
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
-import { bytes, when } from "../lib/format"
-import { useNow } from "../lib/use-now"
-import { useQuery } from "../lib/use-query"
+import { bytes } from "../lib/format"
 import { useLocation } from "../lib/router"
+import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { columnsOf, resultColumns, toRows } from "./agentdata-model"
 import {
   appName,
   baseName,
   devicePath,
-  downloadPath,
+  downloadUrl,
   fileLabels,
   filterStacks,
-  groupsOf,
+  phoneStatus,
   refineColumns,
+  stacksOf,
   targetOf,
-  type Group,
+  userOf,
   type Stack,
 } from "./data-model"
-import { listEveryAppsData } from "./nodes-model"
 
 type View = "data" | "schema" | "sql"
 
@@ -72,10 +71,13 @@ const formatTime = makeTimeFormatter(timeZone)
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 function iconOf(stack: Stack, online: boolean, size: "sm" | "md" = "sm") {
-  const src = online
-    ? `/api/v1/devices/${encodeURIComponent(stack.device)}/apps/${encodeURIComponent(stack.app.package)}/icon`
-    : undefined
+  const src = online ? `/api/v1/device/apps/${encodeURIComponent(stack.app.package)}/icon` : undefined
   return <AppIcon name={appName(stack.app)} src={src} size={size} />
+}
+
+function profileLabel(user: number, name?: string): string {
+  if (user === 0) return t("data.profile.main")
+  return name ? `${name} (${user})` : t("data.profile.item", { id: user })
 }
 
 function ColumnRow({ column }: { column: DataColumn }) {
@@ -114,43 +116,18 @@ interface InspectorProps {
   view: View
   copied: boolean
   onCopy: (text: string) => void
-  onRefreshed: () => void
 }
 
-function Inspector({
-  stack,
-  online,
-  db,
-  table,
-  columns,
-  rows,
-  offset,
-  cell,
-  view,
-  copied,
-  onCopy,
-  onRefreshed,
-}: InspectorProps) {
-  const now = useNow(60_000)
-  const [busy, setBusy] = useState(false)
+function Inspector({ stack, online, db, table, columns, rows, offset, cell, view, copied, onCopy }: InspectorProps) {
   const [error, setError] = useState<string>()
   const column = view === "data" ? columns[cell.col] : undefined
   const value = column ? rows[cell.row - offset]?.[cell.col] : undefined
   const text = column ? cellCopyText(value ?? null, column, formatTime, "stored") : null
-  const copiedAt = stack.app.copiedAt ?? 0
-  const refresh = () => {
-    setBusy(true)
-    setError(undefined)
-    appsdataCopy({ id: stack.device, package: stack.app.package })
-      .then(onRefreshed)
-      .catch((err: unknown) => setError(errText(err)))
-      .finally(() => setBusy(false))
-  }
   const save = () => {
     if (!db) return
     setError(undefined)
-    download(downloadPath(stack.device, stack.app.package, db.path), baseName(db.path)).catch((err: unknown) =>
-      setError(errText(err)),
+    download(downloadUrl(stack.app.package, db.path, stack.user > 0 ? stack.user : undefined), baseName(db.path)).catch(
+      (err: unknown) => setError(errText(err)),
     )
   }
   return (
@@ -216,40 +193,16 @@ function Inspector({
               label={t("data.file.journal")}
               value={db.wal ? t("appsdata.journal.wal") : t("appsdata.journal.rollback")}
             />
-            <KeyValueRow
-              label={t("data.file.copied")}
-              value={
-                <span className="tabular-nums">
-                  {copiedAt && db.copied ? when(copiedAt, now) : t("appsdata.never")}
-                </span>
-              }
-            />
-            {db.copied && (
-              <KeyValueRow
-                label={t("data.file.userVersion")}
-                value={<span className="tabular-nums">{db.userVersion}</span>}
-              />
-            )}
           </KeyValueList>
-          {stack.app.skipped ? (
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {t("appsdata.skipped", { count: stack.app.skipped })}
-            </p>
-          ) : null}
         </InspectorGroup>
       )}
       <InspectorGroup>
         <div className="flex min-w-0 flex-wrap gap-1.5">
-          <Button onClick={refresh} disabled={busy || !online}>
-            <RefreshCw aria-hidden />
-            {busy ? t("appsdata.refreshing") : t("data.file.refresh")}
-          </Button>
-          <Button onClick={save} disabled={!db?.copied}>
+          <Button onClick={save} disabled={!db || !online}>
             <Download aria-hidden />
             {t("appsdata.download")}
           </Button>
         </div>
-        {!online && <p className="mt-1.5 text-xs text-muted-foreground">{t("appsdata.refreshAsleep")}</p>}
         {error && (
           <p role="alert" className="mt-1.5 text-sm text-danger">
             {error}
@@ -261,17 +214,17 @@ function Inspector({
 }
 
 function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
-  const now = useNow(60_000)
   const [query, setQuery] = useState("")
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string>()
   const [history, setHistory] = useState<string[]>([])
   const [result, setResult] = useState<{ names: string[]; rows: CellValue[][]; ms: number; truncated: boolean }>()
+  const userParam = stack.user > 0 ? { user: stack.user } : {}
   const run = (sql: string) => {
     setRunning(true)
     setError(undefined)
     const started = performance.now()
-    appsdataQuery({ id: stack.device, package: stack.app.package, db: db.path }, { sql })
+    appsdataQuery({ package: stack.app.package, db: db.path, ...userParam }, { sql })
       .then((r) => {
         setResult({ names: r.columns, rows: toRows(r.rows), ms: performance.now() - started, truncated: r.truncated })
         setHistory((h) => [sql, ...h.filter((x) => x !== sql)].slice(0, 20))
@@ -291,7 +244,7 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
         onRun={run}
         running={running}
         error={error}
-        note={t("data.sql.note", { time: when(stack.app.copiedAt ?? 0, now) })}
+        note={t("data.sql.note")}
         history={history}
         onHistorySelect={setQuery}
         maxQueryLength={100_000}
@@ -319,24 +272,23 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
 
 interface WorkspaceProps {
   sidebar: ReactNode
+  tabs: ReactNode
   status: string
+  online: boolean
   stack: Stack | undefined
-  group: Group | undefined
   db: AppsDataDatabase | undefined
   view: View
   onView: (v: View) => void
   onFile: (path: string) => void
-  onRefreshed: () => void
   fallback: ReactNode
 }
 
-function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, onRefreshed, fallback }: WorkspaceProps) {
-  const copiedAt = stack?.app.copiedAt ?? 0
-  const ready = Boolean(stack && db?.copied)
-  const base = stack && db ? `${stack.key}/${db.path}/${copiedAt}` : ""
-  const tables = useQuery(`appsdata-tables:${base}`, () =>
-    stack && db && ready
-      ? appsdataTables({ id: stack.device, package: stack.app.package, db: db.path })
+function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onFile, fallback }: WorkspaceProps) {
+  const userParam = stack && stack.user > 0 ? { user: stack.user } : {}
+  const base = stack && db ? `${stack.key}/${db.path}` : ""
+  const tables = useQuery(`appsdata-tables:${base}:${online}`, () =>
+    stack && db && online
+      ? appsdataTables({ package: stack.app.package, db: db.path, ...userParam })
       : Promise.resolve(undefined),
   )
   const [picked, setPicked] = useState<string>()
@@ -346,15 +298,15 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
   const [widths, setWidths] = useState<Record<string, readonly number[]>>({})
   const list = tables.data ?? []
   const table = list.find((x) => x.name === picked) ?? list[0]
-  const rowsQuery = useQuery(`appsdata-rows:${base}/${table?.name ?? ""}/${offset}`, () =>
-    stack && db && table
+  const rowsQuery = useQuery(`appsdata-rows:${base}/${table?.name ?? ""}/${offset}:${online}`, () =>
+    stack && db && table && online
       ? appsdataRows({
-          id: stack.device,
           package: stack.app.package,
           db: db.path,
           table: table.name,
           limit: PAGE,
           offset,
+          ...userParam,
         })
       : Promise.resolve(undefined),
   )
@@ -364,19 +316,10 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text).then(() => setCopiedKey(cellKey))
   }
-  const online = group?.device.online ?? false
   const widthKey = `${base}/${table?.name ?? ""}`
 
   let content: ReactNode
-  if (!stack || !db) content = fallback
-  else if (!db.copied)
-    content = (
-      <Empty
-        icon={<Database />}
-        title={t("appsdata.noCopy.title")}
-        description={online ? t("appsdata.noCopy.description") : t("appsdata.noCopy.asleep")}
-      />
-    )
+  if (!stack || !db || !online) content = fallback
   else if (view === "sql") content = <SqlView key={base} stack={stack} db={db} />
   else if (tables.error && !tables.data) content = <LoadError {...kitProps.loadError} onRetry={tables.reload} />
   else if (tables.loading && !tables.data)
@@ -461,6 +404,7 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
     <PageShell
       section="data"
       subtitle={t("data.page.subtitle")}
+      tabs={tabs}
       status={status}
       inspector={
         stack ? (
@@ -476,7 +420,6 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
             view={view}
             copied={copiedKey === cellKey}
             onCopy={copy}
-            onRefreshed={onRefreshed}
           />
         ) : undefined
       }
@@ -498,9 +441,9 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
                   <span
                     className="truncate font-mono text-2xs text-muted-foreground"
                     dir="auto"
-                    title={devicePath(stack.app.package, db.path)}
+                    title={devicePath(stack.app.package, db.path, stack.user)}
                   >
-                    {devicePath(stack.app.package, db.path)}
+                    {devicePath(stack.app.package, db.path, stack.user)}
                   </span>
                 </div>
                 <SegmentedControl
@@ -535,19 +478,47 @@ function Workspace({ sidebar, status, stack, group, db, view, onView, onFile, on
 
 export default function AppsDataPage() {
   const location = useLocation()
-  const list = useQuery("every-appsdata", () => listEveryAppsData(), 30_000)
-  const now = useNow(60_000)
+  const [pickedUser, setPickedUser] = useState<number>()
+  const user = pickedUser ?? userOf(location)
+  const list = useQuery(`appsdata:${user}`, () => appsdataList(user > 0 ? { user } : {}), 30_000)
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<string>()
   const [file, setFile] = useState<string>()
   const [view, setView] = useState<View>("data")
-  const groups = groupsOf(list.data ?? [])
-  const stacks = groups.flatMap((g) => g.stacks)
+
+  const phone = list.data
+  const online = phone?.online ?? false
+  const stacks = stacksOf(phone)
   const wanted = picked ?? targetOf(location)
   const stack = stacks.find((s) => s.key === wanted) ?? stacks[0]
-  const group = groups.find((g) => g.device.id === stack?.device)
   const db = stack?.app.databases.find((d) => d.path === file) ?? stack?.app.databases[0]
   const fileCount = stacks.reduce((n, s) => n + s.app.databases.length, 0)
+  const shown = filterStacks(stacks, query)
+  const shownFiles = shown.reduce((n, s) => n + s.app.databases.length, 0)
+  const secondaryProfiles = (phone?.profiles ?? [])
+    .filter((p) => p.user > 0 && p.user <= 999)
+    .toSorted((a, b) => a.user - b.user)
+
+  const tabs =
+    secondaryProfiles.length > 0 || user > 0 ? (
+      <SegmentedControl
+        aria-label={t("data.profile.label")}
+        value={String(user)}
+        onValueChange={(v) => {
+          const next = /^\d{1,3}$/.test(v) ? Number(v) : 0
+          setPickedUser(next)
+          setPicked(undefined)
+          setFile(undefined)
+        }}
+      >
+        <SegmentedControlItem value="0">{t("data.profile.main")}</SegmentedControlItem>
+        {secondaryProfiles.map((p) => (
+          <SegmentedControlItem key={p.user} value={String(p.user)}>
+            <bdi>{profileLabel(p.user, p.name)}</bdi>
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    ) : undefined
 
   const fallback =
     list.error && !list.data ? (
@@ -556,10 +527,11 @@ export default function AppsDataPage() {
       <Empty
         icon={<Database />}
         title={list.loading ? t("app.loading") : t("appsdata.empty.title")}
-        description={t("appsdata.empty.description")}
+        description={!online && phone ? t("appsdata.asleepNote") : t("appsdata.empty.description")}
       />
     )
 
+  const note = phone && !online ? t("appsdata.asleepNote") : phone?.error ? t("appsdata.liveError") : undefined
   const sidebar = (
     <div className="flex w-75 min-w-0 shrink-0 flex-col border-e border-border bg-background">
       <div className="flex min-h-9.5 min-w-0 items-center border-b border-border px-3 py-1.5">
@@ -574,51 +546,34 @@ export default function AppsDataPage() {
           className="flex-1"
         />
       </div>
-      <div className="grid min-h-0 min-w-0 flex-1 content-start gap-6 overflow-y-auto px-4.5 pt-6.5 pb-4">
-        {groups.map((g) => {
-          const shown = filterStacks(g.stacks, query)
-          const files = shown.reduce((n, s) => n + s.app.databases.length, 0)
-          let note: string | undefined
-          if (!g.device.online)
-            note = g.copiedAt ? t("appsdata.asleepNote", { time: when(g.copiedAt, now) }) : t("appsdata.asleepNoCopy")
-          else if (g.device.source === "copy") note = t("appsdata.liveError")
-          return (
-            <section key={g.device.id} aria-label={g.device.name} className="grid min-w-0 gap-2">
-              <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <StatusDot
-                  status={g.status}
-                  label={g.device.online ? t("data.group.online") : t("data.group.asleep")}
-                />
-                <span className="min-w-0 flex-1 truncate" dir="auto" title={g.device.name}>
-                  {g.device.name}
-                </span>
-                <span className="font-medium tabular-nums">{t("data.group.files", { count: files })}</span>
-              </div>
-              {note && <p className="-mt-0.5 text-xs text-muted-foreground">{note}</p>}
-              {shown.length ? (
-                <DatabaseStackGrid>
-                  {shown.map((s) => (
-                    <DatabaseStack
-                      {...kitProps.databaseStack}
-                      key={s.key}
-                      name={appName(s.app)}
-                      description={s.app.label ? s.app.package : undefined}
-                      icon={iconOf(s, g.device.online)}
-                      files={s.app.databases.map((d) => ({ name: baseName(d.path), size: bytes(d.size) }))}
-                      selected={stack ? s.key === stack.key : false}
-                      onClick={() => {
-                        setPicked(s.key)
-                        setFile(undefined)
-                      }}
-                    />
-                  ))}
-                </DatabaseStackGrid>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t("data.group.noMatches")}</p>
-              )}
-            </section>
-          )
-        })}
+      <div className="grid min-h-0 min-w-0 flex-1 content-start gap-2 overflow-y-auto px-4.5 pt-4.5 pb-4">
+        <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
+          <StatusDot status={phoneStatus(phone)} label={online ? t("data.group.online") : t("data.group.asleep")} />
+          <span className="min-w-0 flex-1 truncate">{online ? t("data.group.online") : t("data.group.asleep")}</span>
+          <span className="font-medium tabular-nums">{t("data.group.files", { count: shownFiles })}</span>
+        </div>
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        {shown.length ? (
+          <DatabaseStackGrid>
+            {shown.map((s) => (
+              <DatabaseStack
+                {...kitProps.databaseStack}
+                key={s.key}
+                name={appName(s.app)}
+                description={s.app.label ? s.app.package : undefined}
+                icon={iconOf(s, online)}
+                files={s.app.databases.map((d) => ({ name: baseName(d.path), size: bytes(d.size) }))}
+                selected={stack ? s.key === stack.key : false}
+                onClick={() => {
+                  setPicked(s.key)
+                  setFile(undefined)
+                }}
+              />
+            ))}
+          </DatabaseStackGrid>
+        ) : stacks.length > 0 ? (
+          <p className="text-sm text-muted-foreground">{t("data.group.noMatches")}</p>
+        ) : null}
       </div>
     </div>
   )
@@ -627,14 +582,14 @@ export default function AppsDataPage() {
     <Workspace
       key={stack && db ? `${stack.key}/${db.path}` : "none"}
       sidebar={sidebar}
+      tabs={tabs}
       status={t("data.page.status", { count: stacks.length, databases: fileCount })}
+      online={online}
       stack={stack}
-      group={group}
       db={db}
       view={view}
       onView={setView}
       onFile={setFile}
-      onRefreshed={list.reload}
       fallback={fallback}
     />
   )

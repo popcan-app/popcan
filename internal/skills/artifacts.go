@@ -384,7 +384,6 @@ type artifactRun struct {
 	store   ArtifactStore
 	slug    string
 	runID   string
-	device  string
 	display int
 	devices agenttools.Devices
 	granted []string
@@ -424,14 +423,11 @@ func (r artifactRun) read(ctx context.Context, name, kind string) ([]byte, bool,
 	return content, true, nil
 }
 
-func (r artifactRun) screenshotPNG(ctx context.Context, device string, display int) ([]byte, error) {
+func (r artifactRun) screenshotPNG(ctx context.Context, display int) ([]byte, error) {
 	if !slices.Contains(r.granted, "devices") && !slices.Contains(r.granted, "*") {
 		return nil, fmt.Errorf("%w: needs devices", scripthost.ErrCapability)
 	}
-	if device == "" {
-		return nil, errArgs
-	}
-	img, err := agenttools.DevicesOr(r.devices).Screenshot(ctx, device, display)
+	img, err := agenttools.DevicesOr(r.devices).Screenshot(ctx, display)
 	if err != nil {
 		return nil, toolErr(err)
 	}
@@ -526,11 +522,11 @@ func artifactModule(r artifactRun) scripthost.Module {
 			if _, err := ArtifactID(name, ArtifactPNG); err != nil {
 				return nil, errArgs
 			}
-			device, display := r.device, r.display
-			if d := optStr(a, 1); d != "" {
-				device, display = d, optNum(a, 2)
+			display := r.display
+			if len(a) > 1 && a[1] != nil {
+				display = optNum(a, 1)
 			}
-			b, err := r.screenshotPNG(ctx, device, display)
+			b, err := r.screenshotPNG(ctx, display)
 			if err != nil {
 				return nil, err
 			}
@@ -548,14 +544,14 @@ func artifactModule(r artifactRun) scripthost.Module {
 
 func (s *Service) runArtifacts(slug string, granted []string, h Hooks, alive *life) scripthost.Module {
 	return artifactModule(artifactRun{
-		store: livingArtifacts{ArtifactStore: s.arts, lives: &s.lives, life: alive}, slug: slug, runID: h.RunID, device: h.Device, display: h.Display,
+		store: livingArtifacts{ArtifactStore: s.arts, lives: &s.lives, life: alive}, slug: slug, runID: h.RunID, display: h.Display,
 		devices: s.deps.Devices, granted: granted, now: s.now,
 	})
 }
 
 func testArtifacts(slug string) scripthost.Module {
 	return artifactModule(artifactRun{
-		store: MemoryArtifacts(), slug: slug, runID: "test", device: "pixel-1",
+		store: MemoryArtifacts(), slug: slug, runID: "test",
 		devices: fake.New(), granted: []string{"*"}, now: fixedTestClock,
 	})
 }

@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/popcan-app/popcan/internal/api"
-	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
@@ -21,7 +20,7 @@ type Listing struct {
 	Entries  []Entry `json:"entries"`
 	Total    int     `json:"total" doc:"Entries in the folder, including ones not on this page"`
 	Skipped  int     `json:"skipped" doc:"Entries left out because their names are unsafe or the folder is restricted"`
-	Cached   bool    `json:"cached,omitempty" doc:"The device is not running; this is the last listing the server saw"`
+	Cached   bool    `json:"cached,omitempty" doc:"The phone is not running; this is the last listing the server saw"`
 	CachedAt int64   `json:"cachedAt,omitempty" doc:"When the cached listing was taken, milliseconds since the epoch"`
 }
 
@@ -33,8 +32,7 @@ type Info struct {
 }
 
 type PathQuery struct {
-	devicesapi.DeviceID
-	Path string `query:"path" required:"true" minLength:"1" maxLength:"4096" doc:"Path relative to the shared storage root, starting with /"`
+	Path string `query:"path" required:"true" minLength:"1" maxLength:"4096" doc:"Path relative to the storage root, starting with /"`
 }
 
 type Moved struct {
@@ -51,28 +49,23 @@ func entries(l deviceapi.FileList) []Entry {
 }
 
 type Usage struct {
-	Known bool  `json:"known" doc:"False when the volume cannot tell its usage"`
+	Known bool  `json:"known" doc:"False when the phone cannot tell its usage"`
 	Used  int64 `json:"used"`
 	Total int64 `json:"total" doc:"0 when unknown"`
 }
 
 func (h *Handler) registerControl(s *api.Server) {
-	api.Register(s, op("files-usage", http.MethodGet, "/api/v1/devices/{id}/files/usage", "How much of the volume's storage is used", ScopeRead),
-		func(ctx context.Context, in *devicesapi.DeviceID) (*struct{ Body Usage }, error) {
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			u, err := v.usage(ctx)
+	api.Register(s, op("files-usage", http.MethodGet, "/api/v1/files/usage", "How much of the phone's storage is used", ScopeRead),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Usage }, error) {
+			u, err := h.usage(ctx)
 			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Usage }{Body: u}, nil
 		})
 
-	api.Register(s, op("files-list", http.MethodGet, "/api/v1/devices/{id}/files", "List a folder of the device's shared storage", ScopeRead),
+	api.Register(s, op("files-list", http.MethodGet, "/api/v1/files", "List a folder of the phone's storage", ScopeRead),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Path   string `query:"path" default:"/" maxLength:"4096"`
 			Offset int    `query:"offset" minimum:"0" maximum:"1000000"`
 			Limit  int    `query:"limit" minimum:"0" maximum:"1000" doc:"0 means the device default (500)"`
@@ -82,12 +75,8 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			key := listingKey{in.ID, dir, in.Offset, in.Limit}
-			l, err := v.list(ctx, dir, in.Offset, in.Limit)
+			key := listingKey{dir, in.Offset, in.Limit}
+			l, err := h.listFiles(ctx, dir, in.Offset, in.Limit)
 			if err != nil {
 				if c, ok := h.cache.get(key, err); ok {
 					return &struct{ Body Listing }{Body: c}, nil
@@ -95,37 +84,29 @@ func (h *Handler) registerControl(s *api.Server) {
 				return nil, Err(err)
 			}
 			out := Listing{Path: l.Path, Entries: entries(l), Total: l.Total, Skipped: l.Skipped}
-			if in.ID != SharedID {
-				h.cache.put(key, out)
-			}
+			h.cache.put(key, out)
 			return &struct{ Body Listing }{Body: out}, nil
 		})
 
-	api.Register(s, op("files-stat", http.MethodGet, "/api/v1/devices/{id}/files/stat", "Describe one file or folder", ScopeRead),
+	api.Register(s, op("files-stat", http.MethodGet, "/api/v1/files/stat", "Describe one file or folder", ScopeRead),
 		func(ctx context.Context, in *PathQuery) (*struct{ Body Info }, error) {
 			p, err := cleanPath(in.Path)
 			if err != nil {
 				return nil, Err(err)
 			}
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			fi, err := v.stat(ctx, p)
+			fi, err := h.statFile(ctx, p)
 			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Info }{Body: Info(fi)}, nil
 		})
 
-	api.Register(s, op("files-mkdir", http.MethodPost, "/api/v1/devices/{id}/files/folders", "Create a folder with its parents", ScopeWrite),
+	api.Register(s, op("files-mkdir", http.MethodPost, "/api/v1/files/folders", "Create a folder with its parents", ScopeWrite),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Body struct {
 				Path string `json:"path" minLength:"2" maxLength:"4096"`
 			}
-		},
-		) (*struct {
+		}) (*struct {
 			Body struct {
 				Path    string `json:"path"`
 				Created bool   `json:"created"`
@@ -143,19 +124,14 @@ func (h *Handler) registerControl(s *api.Server) {
 				}
 			}{}
 			out.Body.Path = p
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			if out.Body.Created, err = v.mkdir(ctx, p); err != nil {
+			if out.Body.Created, err = h.mkdir(ctx, p); err != nil {
 				return nil, Err(err)
 			}
 			return out, nil
 		})
 
-	api.Register(s, op("files-rename", http.MethodPost, "/api/v1/devices/{id}/files/rename", "Rename a file or folder in place; never overwrites", ScopeWrite),
+	api.Register(s, op("files-rename", http.MethodPost, "/api/v1/files/rename", "Rename a file or folder in place; never overwrites", ScopeWrite),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Body struct {
 				Path string `json:"path" minLength:"2" maxLength:"4096"`
 				Name string `json:"name" minLength:"1" maxLength:"255"`
@@ -174,19 +150,14 @@ func (h *Handler) registerControl(s *api.Server) {
 			if to == from {
 				return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
 			}
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			if err := v.move(ctx, from, to, false); err != nil {
+			if err := h.moveFile(ctx, from, to, false); err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
 		})
 
-	api.Register(s, op("files-move", http.MethodPost, "/api/v1/devices/{id}/files/move", "Move a file or folder to another path on the same device", ScopeWrite),
+	api.Register(s, op("files-move", http.MethodPost, "/api/v1/files/move", "Move a file or folder to another path", ScopeWrite),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Body struct {
 				From      string `json:"from" minLength:"2" maxLength:"4096"`
 				To        string `json:"to" minLength:"2" maxLength:"4096"`
@@ -202,22 +173,17 @@ func (h *Handler) registerControl(s *api.Server) {
 			if err != nil {
 				return nil, Err(err)
 			}
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			if err := v.move(ctx, from, to, in.Body.Overwrite); err != nil {
+			if err := h.moveFile(ctx, from, to, in.Body.Overwrite); err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Moved }{Body: Moved{From: from, To: to}}, nil
 		})
 
-	api.Register(s, op("files-delete", http.MethodDelete, "/api/v1/devices/{id}/files", "Delete a file, an empty folder, or a tree with recursive", ScopeWrite),
+	api.Register(s, op("files-delete", http.MethodDelete, "/api/v1/files", "Delete a file, an empty folder, or a tree with recursive", ScopeWrite),
 		func(ctx context.Context, in *struct {
 			PathQuery
 			Recursive bool `query:"recursive"`
-		},
-		) (*struct {
+		}) (*struct {
 			Body struct {
 				Path    string `json:"path"`
 				Deleted bool   `json:"deleted"`
@@ -235,11 +201,7 @@ func (h *Handler) registerControl(s *api.Server) {
 				}
 			}{}
 			out.Body.Path = p
-			v, err := h.vol(in.ID)
-			if err != nil {
-				return nil, Err(err)
-			}
-			n, err := v.remove(ctx, p, in.Recursive)
+			n, err := h.removeFile(ctx, p, in.Recursive)
 			if err != nil {
 				return nil, Err(err)
 			}

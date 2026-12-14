@@ -11,7 +11,6 @@ import (
 )
 
 type listingKey struct {
-	device        string
 	path          string
 	offset, limit int
 }
@@ -56,7 +55,7 @@ func (c *listingCache) put(k listingKey, l Listing) {
 
 func (c *listingCache) get(k listingKey, cause error) (Listing, bool) {
 	if errors.Is(cause, devices.ErrNotFound) {
-		c.forget(k.device)
+		c.clear()
 	}
 	if !asleep(cause) {
 		return Listing{}, false
@@ -71,13 +70,9 @@ func (c *listingCache) get(k listingKey, cause error) (Listing, bool) {
 	return e.Value.(cached).l, true
 }
 
-func (c *listingCache) forget(device string) {
+func (c *listingCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for k, e := range c.items {
-		if k.device == device {
-			c.order.Remove(e)
-			delete(c.items, k)
-		}
-	}
+	c.order.Init()
+	clear(c.items)
 }

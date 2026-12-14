@@ -18,11 +18,11 @@ const pkg = "com.greenleaf.example"
 
 type querier struct{ c *deviceapi.Client }
 
-func (q querier) Databases(ctx context.Context, _, p string) ([]deviceapi.AppDatabase, error) {
-	return q.c.AppDatabases(ctx, p)
+func (q querier) Databases(ctx context.Context, p string, user int) ([]deviceapi.AppDatabase, error) {
+	return q.c.AppDatabasesUser(ctx, p, user)
 }
 
-func (q querier) Query(ctx context.Context, _ string, aq deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
+func (q querier) Query(ctx context.Context, aq deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
 	return q.c.AppQuery(ctx, aq)
 }
 
@@ -105,7 +105,7 @@ func TestQueryMasksAndRefusesCredentials(t *testing.T) {
 		{"unterminated", "select 'x from promos", nil, applive.ErrInvalid, nil, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := s.Query(t.Context(), "d1", pkg, "main.db", tc.sql, tc.args, 0, true)
+			r, err := s.Query(t.Context(), pkg, 0, "main.db", tc.sql, tc.args, 0, true)
 			if !errors.Is(err, tc.err) {
 				t.Fatalf("err %v, want %v", err, tc.err)
 			}
@@ -126,7 +126,7 @@ func TestQueryMasksAndRefusesCredentials(t *testing.T) {
 			t.Errorf("refused statement reached the device: %s", q)
 		}
 	}
-	r, err := s.Query(t.Context(), "d1", pkg, "main.db", "select token from session", nil, 0, false)
+	r, err := s.Query(t.Context(), pkg, 0, "main.db", "select token from session", nil, 0, false)
 	if err != nil || r.Rows[0][0] != "tok-SECRET-123" {
 		t.Fatalf("unmasked read for skill code: %+v %v", r, err)
 	}
@@ -143,7 +143,7 @@ func TestQueryTextArgsMatchNumbersOnlyAgainstNumericColumns(t *testing.T) {
 		{"select title from promos where until / 1000 > ?", []any{"1765400000"}, 0},
 		{"select title from promos where until / 1000 > 1765400000", nil, 2},
 	} {
-		r, err := s.Query(t.Context(), "d1", pkg, "main.db", tc.sql, tc.args, 0, true)
+		r, err := s.Query(t.Context(), pkg, 0, "main.db", tc.sql, tc.args, 0, true)
 		if err != nil || len(r.Rows) != tc.rows {
 			t.Errorf("%s: %d rows, %v; want %d", tc.sql, len(r.Rows), err, tc.rows)
 		}
@@ -153,21 +153,21 @@ func TestQueryTextArgsMatchNumbersOnlyAgainstNumericColumns(t *testing.T) {
 func TestQueryDeviceAnswers(t *testing.T) {
 	s, srv := setup(t, false)
 	ctx := t.Context()
-	if _, err := s.Query(ctx, "d1", pkg, "data/databases/main.db", "with x as (select 1) delete from promos", nil, 0, true); !errors.Is(err, applive.ErrRefused) {
+	if _, err := s.Query(ctx, pkg, 0, "data/databases/main.db", "with x as (select 1) delete from promos", nil, 0, true); !errors.Is(err, applive.ErrRefused) {
 		t.Fatalf("write: %v", err)
 	}
-	if _, err := s.Query(ctx, "d1", pkg, "missing.db", "select 1", nil, 0, true); !errors.Is(err, applive.ErrNotFound) {
+	if _, err := s.Query(ctx, pkg, 0, "missing.db", "select 1", nil, 0, true); !errors.Is(err, applive.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
-	if _, err := s.Query(ctx, "d1", "../x", "main.db", "select 1", nil, 0, true); !errors.Is(err, applive.ErrInvalid) {
+	if _, err := s.Query(ctx, "../x", 0, "main.db", "select 1", nil, 0, true); !errors.Is(err, applive.ErrInvalid) {
 		t.Fatalf("package: %v", err)
 	}
-	r, err := s.Query(ctx, "d1", pkg, "main.db", "select id from promos", nil, 2, true)
+	r, err := s.Query(ctx, pkg, 0, "main.db", "select id from promos", nil, 2, true)
 	if err != nil || len(r.Rows) != 2 || !r.Truncated || r.PossiblyIncomplete {
 		t.Fatalf("%+v %v", r, err)
 	}
 	srv.SetAppDataImmutable(pkg, true)
-	if r, err := s.Query(ctx, "d1", pkg, "main.db", "select id from promos", nil, 0, true); err != nil || !r.PossiblyIncomplete {
+	if r, err := s.Query(ctx, pkg, 0, "main.db", "select id from promos", nil, 0, true); err != nil || !r.PossiblyIncomplete {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
@@ -192,7 +192,7 @@ func TestSummary(t *testing.T) {
 		t.Run(map[bool]string{true: "wal", false: "rollback"}[wal], func(t *testing.T) {
 			s, srv := setup(t, wal)
 			srv.PutAppData(pkg, "data/databases/androidx.work.workdb", shopDB(t))
-			out, err := s.Summary(t.Context(), "d1", pkg)
+			out, err := s.Summary(t.Context(), pkg, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +222,7 @@ func TestSummary(t *testing.T) {
 				t.Errorf("unknown count:\n%s", out)
 			}
 			n := len(srv.AppQueries())
-			if again, _ := s.Summary(t.Context(), "d1", pkg); again != out || len(srv.AppQueries()) != n {
+			if again, _ := s.Summary(t.Context(), pkg, 0); again != out || len(srv.AppQueries()) != n {
 				t.Fatal("summary not cached")
 			}
 		})
@@ -249,7 +249,7 @@ func TestSummaryFitsBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	out, err := applive.New(querier{c}, applive.Options{}).Summary(t.Context(), "d1", pkg)
+	out, err := applive.New(querier{c}, applive.Options{}).Summary(t.Context(), pkg, 0)
 	if err != nil || len(out) > applive.MaxSummary || !strings.Contains(out, "tables") {
 		t.Fatalf("%d %v\n%s", len(out), err, out)
 	}
@@ -257,17 +257,17 @@ func TestSummaryFitsBudget(t *testing.T) {
 
 func TestGrep(t *testing.T) {
 	s, _ := setup(t, true)
-	hits, err := s.Grep(t.Context(), "d1", pkg, "Basil", "")
+	hits, err := s.Grep(t.Context(), pkg, 0, "Basil", "")
 	if err != nil || len(hits) != 2 {
 		t.Fatalf("%+v %v", hits, err)
 	}
 	if hits[0].Table != "products" || hits[0].Column != "title" || hits[0].Context != "Basil" {
 		t.Fatalf("%+v", hits)
 	}
-	if hits, err := s.Grep(t.Context(), "d1", pkg, "SECRET", ""); err != nil || len(hits) != 0 {
+	if hits, err := s.Grep(t.Context(), pkg, 0, "SECRET", ""); err != nil || len(hits) != 0 {
 		t.Fatalf("credential column searched: %+v %v", hits, err)
 	}
-	if _, err := s.Grep(t.Context(), "d1", pkg, "", ""); !errors.Is(err, applive.ErrInvalid) {
+	if _, err := s.Grep(t.Context(), pkg, 0, "", ""); !errors.Is(err, applive.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -275,7 +275,7 @@ func TestGrep(t *testing.T) {
 func TestDiff(t *testing.T) {
 	s, srv := setup(t, true)
 	ctx := t.Context()
-	first, err := s.Diff(ctx, "d1", pkg, "")
+	first, err := s.Diff(ctx, pkg, 0, "")
 	if err != nil || first.Mark == "" || len(first.Changes) != 0 {
 		t.Fatalf("%+v %v", first, err)
 	}
@@ -283,7 +283,7 @@ func TestDiff(t *testing.T) {
 		`INSERT INTO promos (title, until, image_url, seen, kind) VALUES ('Mint days', 1765609200000, 'https://cdn.example.com/e.png', 0, 'card')`,
 		`INSERT INTO session VALUES ('u-2', 'tok-SECRET-789', 'ref-SECRET-000')`,
 	))
-	d, err := s.Diff(ctx, "d1", pkg, first.Mark)
+	d, err := s.Diff(ctx, pkg, 0, first.Mark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,10 +297,10 @@ func TestDiff(t *testing.T) {
 	if strings.Contains(string(b), "SECRET") {
 		t.Fatalf("credential leaked: %s", b)
 	}
-	if _, err := s.Diff(ctx, "d1", "com.example.other", first.Mark); !errors.Is(err, applive.ErrMark) {
+	if _, err := s.Diff(ctx, "com.example.other", 0, first.Mark); !errors.Is(err, applive.ErrMark) {
 		t.Fatal(err)
 	}
-	if _, err := s.Diff(ctx, "d1", pkg, "mk999"); !errors.Is(err, applive.ErrMark) {
+	if _, err := s.Diff(ctx, pkg, 0, "mk999"); !errors.Is(err, applive.ErrMark) {
 		t.Fatal(err)
 	}
 }
@@ -319,8 +319,8 @@ func TestSensitive(t *testing.T) {
 
 type cutSchema struct{ querier }
 
-func (q cutSchema) Query(ctx context.Context, d string, aq deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
-	r, err := q.querier.Query(ctx, d, aq)
+func (q cutSchema) Query(ctx context.Context, aq deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
+	r, err := q.querier.Query(ctx, aq)
 	if strings.Contains(aq.SQL, "pragma_table_info") {
 		r.Truncated = true
 	}
@@ -336,10 +336,10 @@ func TestQueryRefusesWhenSchemaIsCut(t *testing.T) {
 	}
 	defer c.Close()
 	s := applive.New(cutSchema{querier{c}}, applive.Options{})
-	if _, err := s.Query(t.Context(), "d1", pkg, "main.db", "select id from promos", nil, 0, true); !errors.Is(err, applive.ErrSchema) {
+	if _, err := s.Query(t.Context(), pkg, 0, "main.db", "select id from promos", nil, 0, true); !errors.Is(err, applive.ErrSchema) {
 		t.Fatalf("%v", err)
 	}
-	if _, err := s.Query(t.Context(), "d1", pkg, "main.db", "select id from promos", nil, 0, false); err != nil {
+	if _, err := s.Query(t.Context(), pkg, 0, "main.db", "select id from promos", nil, 0, false); err != nil {
 		t.Fatalf("unmasked: %v", err)
 	}
 }

@@ -13,21 +13,22 @@ import (
 // read, outside any agent's lease: it neither shows nor changes anything on the device.
 type cacheImages struct{ m *fleet.Manager }
 
-func (c cacheImages) TopApp(ctx context.Context, device string, display int) (string, error) {
+func (c cacheImages) TopApp(ctx context.Context, display int) (string, int, error) {
 	var top string
-	err := c.m.Do(ctx, device, func(cl *deviceapi.Client) error {
+	var user int
+	err := c.m.Do(ctx, func(cl *deviceapi.Client) error {
 		tasks, err := cl.Tasks(ctx, &display)
 		if t, ok := deviceapi.Foreground(tasks, display); ok {
-			top = t.Package
+			top, user = t.Package, t.User
 		}
 		return err
 	})
-	return top, err
+	return top, user, err
 }
 
-func (c cacheImages) Images(ctx context.Context, device, pkg string, since int64, limit int) (sharpen.Listing, error) {
+func (c cacheImages) Images(ctx context.Context, pkg string, _ int, since int64, limit int) (sharpen.Listing, error) {
 	var out sharpen.Listing
-	err := c.m.Do(ctx, device, func(cl *deviceapi.Client) error {
+	err := c.m.Do(ctx, func(cl *deviceapi.Client) error {
 		if !cl.Hello().Has(deviceapi.FeatureAppImages) {
 			return sharpen.ErrUnsupported
 		}
@@ -45,9 +46,9 @@ func (c cacheImages) Images(ctx context.Context, device, pkg string, since int64
 	return out, err
 }
 
-func (c cacheImages) Image(ctx context.Context, device, pkg, path string, offset int64) ([]byte, error) {
+func (c cacheImages) Image(ctx context.Context, pkg string, _ int, path string, offset int64) ([]byte, error) {
 	var out []byte
-	err := c.m.Do(ctx, device, func(cl *deviceapi.Client) error {
+	err := c.m.Do(ctx, func(cl *deviceapi.Client) error {
 		var err error
 		out, err = cl.AppImage(ctx, pkg, path, offset)
 		return err
@@ -64,18 +65,17 @@ func (a *App) wireSharpen(ctx context.Context) {
 	}
 	svc := sharpen.New(sharpen.Options{
 		Device: cacheImages{m: a.Fleet}, Assets: a.Agents.Assets, Q: a.Store.Q, Log: a.Log,
-		Allowed: func(ctx context.Context, device, pkg string) bool {
+		Allowed: func(ctx context.Context, pkg string, user int) bool {
 			if pkg == deviceShell || !a.Settings.Bool(ctx, "privacy.agentData") {
 				return false
 			}
 			if a.Apps == nil {
 				return true
 			}
-			ok, err := a.Apps.AgentsAllowed(ctx, device, pkg)
+			ok, err := a.Apps.AgentsAllowed(ctx, deviceapi.FormatAppTarget(pkg, user))
 			return err == nil && ok
 		},
 	})
 	a.Agents.Sharpen = svc
-	a.Fleet.OnDelete(func(ctx context.Context, id string) { _ = svc.ForgetDevice(ctx, id) })
 	a.background(ctx, svc.Run)
 }

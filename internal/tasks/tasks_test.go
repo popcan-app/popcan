@@ -89,7 +89,7 @@ func TestValidate(t *testing.T) {
 		{"empty prompt", tasks.Input{Name: "x", Kind: "agent", Prompt: "\x00\x01 ", Cron: "@daily"}, false},
 		{"bad kind", tasks.Input{Name: "x", Kind: "shell", Ref: "a#b", Cron: "@daily"}, false},
 		{"bad params", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "@daily", Params: json.RawMessage("{")}, false},
-		{"bad device", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "@daily", Device: "a b"}, false},
+		{"bad profile", tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Cron: "@daily", Profile: 1000}, false},
 		{"control name", tasks.Input{Name: "\x1b\x07", Kind: "script", Ref: "a#b", Cron: "@daily"}, false},
 	}
 	for _, c := range cases {
@@ -103,7 +103,7 @@ func TestValidate(t *testing.T) {
 func TestScheduler(t *testing.T) {
 	svc, fr, c := setup(t)
 	ctx := t.Context()
-	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Device: "pixel-1"})
+	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *", Profile: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestScheduler(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	req := fr.got[0]
-	if req.Caller.Kind != "task" || req.Caller.ID != task.ID || req.TaskID != task.ID || req.Device != "pixel-1" {
+	if req.Caller.Kind != "task" || req.Caller.ID != task.ID || req.TaskID != task.ID || req.Profile != 10 {
 		t.Fatalf("%+v", req)
 	}
 	svc.Report(ctx, task.ID, "run_other", runs.StatusDone)

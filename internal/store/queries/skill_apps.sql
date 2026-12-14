@@ -32,6 +32,12 @@ DELETE FROM device_packages WHERE device = ?;
 -- name: DeleteDevicePackage :exec
 DELETE FROM device_packages WHERE device = ? AND package = ?;
 
+-- name: GetDevicePackage :one
+SELECT signers, enabled, seen_at FROM device_packages WHERE device = ? AND package = ?;
+
+-- name: HasDevicePackages :one
+SELECT EXISTS (SELECT 1 FROM device_packages WHERE device = ?);
+
 -- name: PackageInstalls :many
 SELECT p.device, p.signers, p.enabled, d.name FROM device_packages p JOIN devices d ON d.id = p.device
 WHERE p.package = ? ORDER BY d.name, p.device;

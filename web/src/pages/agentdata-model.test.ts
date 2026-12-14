@@ -69,7 +69,16 @@ const owners: OwnerInfo[] = [
 
 test("owner names and filter", () => {
   const tasks: Task[] = [
-    { id: "tsk_1", name: "Track parcels", createdAt: 0, updatedAt: 0, display: 0, enabled: true, kind: "agent" },
+    {
+      id: "tsk_1",
+      name: "Track parcels",
+      createdAt: 0,
+      updatedAt: 0,
+      display: 0,
+      enabled: true,
+      kind: "agent",
+      profile: 0,
+    },
   ]
   expect(ownerName(owners[0] as OwnerInfo, tasks)).toBe("Track parcels")
   expect(ownerName(owners[0] as OwnerInfo, undefined)).toBe("tsk_1")

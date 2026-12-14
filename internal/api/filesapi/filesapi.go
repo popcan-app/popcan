@@ -26,9 +26,9 @@ const (
 )
 
 type Fleet interface {
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
-	Socket(ctx context.Context, id, name string) (net.Conn, error)
-	Upload(ctx context.Context, id string, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Socket(ctx context.Context, name string) (net.Conn, error)
+	Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
 }
 
 type Options struct {
@@ -40,7 +40,6 @@ type Options struct {
 	MaxBatchPaths int
 	MaxCached     int
 	MaxThumbs     int
-	Shared        Shared
 	Now           func() time.Time
 	Log           *slog.Logger
 }
@@ -136,10 +135,10 @@ func cleanItem(p string) (string, error) {
 	return c, err
 }
 
-func (h *Handler) do(ctx context.Context, id string, f func(context.Context, *deviceapi.Client) error) error {
+func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Client) error) error {
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
-	return h.f.Do(ctx, id, func(c *deviceapi.Client) error {
+	return h.f.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has("files") {
 			return &deviceapi.Error{Code: "unsupported"}
 		}

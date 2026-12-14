@@ -21,10 +21,10 @@ type Overview struct {
 
 type CatalogEntry struct {
 	Name        string   `json:"name" enum:"microg,aurora"`
-	Repo        string   `json:"repo" doc:"The F-Droid repository Popcan downloads from"`
+	Repo        string   `json:"repo" doc:"The source repository Popcan downloads from"`
 	Packages    []string `json:"packages"`
-	Signer      string   `json:"signer" doc:"SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it (an installed microG package with the signature override may also report the certificate it spoofs on device images before the fix)"`
-	IndexSigner string   `json:"indexSigner" doc:"The signer the repository's index lists for these packages, used only to choose versions from it; for microG it is the certificate microG spoofs, not the one it is signed with"`
+	Signer      string   `json:"signer" doc:"SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it"`
+	IndexSigner string   `json:"indexSigner" doc:"The signer the repository's index lists for these packages, used only to choose versions from an F-Droid index"`
 	System      bool     `json:"system" doc:"Installed as a privileged system app, with the signature override"`
 	Warning     int      `json:"warning" doc:"Version of the warning the owner must accept"`
 }
@@ -35,13 +35,12 @@ type requestBody struct {
 }
 
 type ExtraPath struct {
-	ID   string `path:"id" pattern:"^[a-z][a-z0-9]{1,31}$" doc:"Device id"`
 	Name string `path:"name" enum:"microg,aurora"`
 }
 
 func Owner(ctx context.Context) (string, error) {
 	p, _ := api.PrincipalFrom(ctx)
-	if p.Kind != "owner" && p.Kind != "server" {
+	if p.Kind != "owner" {
 		return "", huma.Error403Forbidden("only the owner's own session can do this")
 	}
 	return audit.Actor(api.Event{Principal: p}), nil
@@ -73,45 +72,42 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body []CatalogEntry }{Body: out}, nil
 		})
-	api.Register(s, op("devices-extras", http.MethodGet, "/api/v1/devices/{id}/extras", "State of microG and Aurora Store on a device", "devices.read"),
-		func(ctx context.Context, in *struct {
-			ID string `path:"id" pattern:"^[a-z][a-z0-9]{1,31}$" doc:"Device id"`
-		},
-		) (*struct{ Body Overview }, error) {
-			list, err := svc.Statuses(ctx, in.ID)
+	api.Register(s, op("device-extras", http.MethodGet, "/api/v1/device/extras", "State of microG and Aurora Store on the phone", "devices.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Overview }, error) {
+			list, err := svc.Statuses(ctx)
 			if err != nil {
 				return nil, APIErr(err)
 			}
 			return &struct{ Body Overview }{Body: Overview{Extras: list, Warnings: Warnings()}}, nil
 		})
-	run := op("devices-extras-run", http.MethodPost, "/api/v1/devices/{id}/extras/{name}", "Install or update microG or Aurora Store (owner only)", "devices.write")
+	run := op("device-extras-run", http.MethodPost, "/api/v1/device/extras/{name}", "Install or update microG or Aurora Store (owner only)", "devices.write")
 	run.DefaultStatus = http.StatusAccepted
 	api.Register(s, run, func(ctx context.Context, in *struct {
 		ExtraPath
 		Body requestBody
 	},
 	) (*struct{ Body Status }, error) {
-		return svc.handle(ctx, in.ID, in.Name, in.Body.Action, in.Body.Consent)
+		return svc.handle(ctx, in.Name, in.Body.Action, in.Body.Consent)
 	})
-	rm := op("devices-extras-remove", http.MethodDelete, "/api/v1/devices/{id}/extras/{name}", "Remove microG or Aurora Store (owner only)", "devices.write")
+	rm := op("device-extras-remove", http.MethodDelete, "/api/v1/device/extras/{name}", "Remove microG or Aurora Store (owner only)", "devices.write")
 	rm.DefaultStatus = http.StatusAccepted
 	api.Register(s, rm, func(ctx context.Context, in *ExtraPath) (*struct{ Body Status }, error) {
-		return svc.handle(ctx, in.ID, in.Name, WantRemove, 0)
+		return svc.handle(ctx, in.Name, WantRemove, 0)
 	})
 }
 
-func (s *Service) handle(ctx context.Context, device, name, want string, consent int) (*struct{ Body Status }, error) {
+func (s *Service) handle(ctx context.Context, name, want string, consent int) (*struct{ Body Status }, error) {
 	actor, err := Owner(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.o.Fleet.Get(ctx, device); err != nil {
+	if _, err := s.o.Fleet.Get(ctx); err != nil {
 		return nil, APIErr(err)
 	}
-	if err := s.Request(ctx, device, name, want, consent, actor); err != nil {
+	if err := s.Request(ctx, name, want, consent, actor); err != nil {
 		return nil, APIErr(err)
 	}
-	list, err := s.Statuses(ctx, device)
+	list, err := s.Statuses(ctx)
 	if err != nil {
 		return nil, APIErr(err)
 	}

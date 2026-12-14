@@ -11,6 +11,7 @@ import {
   draftProblems,
   draftReady,
   hitsText,
+  joinAppTarget,
   joinTime,
   nextKey,
   nextRuleId,
@@ -19,6 +20,7 @@ import {
   routingLink,
   ruleErrors,
   ruleOf,
+  splitAppTarget,
   splitTime,
   staleText,
   testNote,
@@ -30,14 +32,13 @@ import {
 
 const rules: Rule[] = [
   { id: "r1", enabled: true, conditions: [{ kind: "app", value: "com.example.bank" }], exit: "direct" },
-  { id: "r2", enabled: false, conditions: [{ kind: "device", value: "d1" }], exit: "wg", note: "Tablet" },
+  { id: "r2", enabled: false, conditions: [{ kind: "domain", value: "example.com" }], exit: "wg", note: "Example" },
 ]
 
 describe("links", () => {
-  test("view, device and app come from the query, bounded", () => {
-    expect(deepLink(new URLSearchParams("view=route&device=d1&app=com.example.tv"))).toEqual({
+  test("view and app come from the query, bounded", () => {
+    expect(deepLink(new URLSearchParams("view=route&app=com.example.tv"))).toEqual({
       view: "route",
-      device: "d1",
       app: "com.example.tv",
     })
     expect(deepLink(new URLSearchParams("view=evil")).view).toBe("dns")
@@ -47,20 +48,19 @@ describe("links", () => {
   })
 
   test("the Apps page's Routing button opens the route test for the app", () => {
-    const link = routingLink("d 1", "com.example.tv")
-    expect(link).toBe("/internet?view=route&device=d+1&app=com.example.tv")
+    const link = routingLink("com.example.tv@10")
+    expect(link).toBe("/internet?view=route&app=com.example.tv%4010")
     expect(deepLink(new URLSearchParams(link.split("?")[1]))).toEqual({
       view: "route",
-      device: "d 1",
-      app: "com.example.tv",
+      app: "com.example.tv@10",
     })
   })
 
   test("switching views keeps the route test's prefill only on Routing", () => {
-    const q = new URLSearchParams("view=route&device=d1&app=com.example.tv")
+    const q = new URLSearchParams("view=route&app=com.example.tv")
     expect(viewPath("dns", q)).toBe("/internet")
     expect(viewPath("vpn", q)).toBe("/internet?view=vpn")
-    expect(viewPath("route", q)).toBe("/internet?view=route&device=d1&app=com.example.tv")
+    expect(viewPath("route", q)).toBe("/internet?view=route&app=com.example.tv")
     expect(viewPath("route")).toBe("/internet?view=route")
   })
 })
@@ -69,7 +69,7 @@ describe("conditions", () => {
   test("values follow the server's rules", () => {
     const ok = [
       { kind: "app", value: "com.example.app" },
-      { kind: "device", value: "d1" },
+      { kind: "app", value: "com.example.app@10" },
       { kind: "domain", value: "*.Example.com." },
       { kind: "domain", value: "example.com" },
       { kind: "net", value: "local" },
@@ -81,6 +81,8 @@ describe("conditions", () => {
     for (const c of ok) expect(checkCondition(c)).toBe(true)
     const bad = [
       { kind: "app", value: "" },
+      { kind: "app", value: "@10" },
+      { kind: "app", value: "com.example.app@abc" },
       { kind: "app", value: "a".repeat(256) },
       { kind: "domain", value: "exa mple.com" },
       { kind: "domain", value: "*." },
@@ -92,6 +94,14 @@ describe("conditions", () => {
       { kind: "time", value: "7:00-8:00" },
     ] as const
     for (const c of bad) expect(checkCondition(c)).toBe(false)
+  })
+
+  test("app target splits and joins optional profile", () => {
+    expect(splitAppTarget("com.example.app")).toEqual({ pkg: "com.example.app", user: "" })
+    expect(splitAppTarget("com.example.app@10")).toEqual({ pkg: "com.example.app", user: "10" })
+    expect(joinAppTarget("com.example.app", "*")).toBe("com.example.app")
+    expect(joinAppTarget("com.example.app", "0")).toBe("com.example.app")
+    expect(joinAppTarget("com.example.app", "10")).toBe("com.example.app@10")
   })
 
   test("normalizing lowercases domains and tidies times", () => {
@@ -110,9 +120,8 @@ describe("conditions", () => {
   })
 
   test("shown values use names", () => {
-    const names = { device: () => "Tablet", app: () => "Bankly" }
+    const names = { app: () => "Bankly" }
     expect(conditionValue({ kind: "app", value: "com.example.bank" }, names)).toBe("Bankly")
-    expect(conditionValue({ kind: "device", value: "d1" }, names)).toBe("Tablet")
     expect(conditionValue({ kind: "net", value: "local" }, names)).toBe("Local network")
     expect(conditionValue({ kind: "net", value: "192.0.2.0/24" }, names)).toBe("192.0.2.0/24")
     expect(conditionValue({ kind: "time", value: "22:00-07:00" }, names)).toBe("22:00–07:00")
@@ -137,7 +146,7 @@ describe("rule drafts", () => {
   test("editing keeps the rule and saving normalizes it", () => {
     const d = draftOf(rules[1], "ignored", "x")
     expect(d.id).toBe("r2")
-    expect(d.note).toBe("Tablet")
+    expect(d.note).toBe("Example")
     expect(draftReady(d)).toBe(true)
     d.conditions.push({ kind: "domain", value: "Ads.Example.com", key: nextKey(d.conditions) })
     d.note = "  "
@@ -147,7 +156,7 @@ describe("rule drafts", () => {
       enabled: false,
       exit: "wg",
       conditions: [
-        { kind: "device", value: "d1" },
+        { kind: "domain", value: "example.com" },
         { kind: "domain", value: "ads.example.com" },
       ],
     })
@@ -217,7 +226,7 @@ describe("editor changes", () => {
       ["r2", true, "block"],
       ["r1", false, "direct"],
     ])
-    expect(next[0]?.note).toBe("Tablet")
+    expect(next[0]?.note).toBe("Example")
     expect(applyKitRules(rules, [{ id: "r1", enabled: true, exitId: "direct" }])).toHaveLength(1)
   })
 
@@ -244,7 +253,7 @@ describe("editor changes", () => {
 
 describe("route test", () => {
   test("a result belongs to one version of the rules and one link", () => {
-    const link = { view: "route" as const, device: "d1", app: "com.example.tv" }
+    const link = { view: "route" as const, app: "com.example.tv" }
     expect(testStamp(1, link)).toBe(testStamp(1, { ...link }))
     expect(testStamp(1, link)).not.toBe(testStamp(2, link))
     expect(testStamp(1, link)).not.toBe(testStamp(1, { ...link, app: "com.example.bank" }))

@@ -47,7 +47,7 @@ func TestReinstalledAppForgetsItsOldDirectChoice(t *testing.T) {
 			e.choose(t, "com.example.chat", routing.ExitBlock)
 			e.apply(t)
 			e.net().Remove(tvApp.UID)
-			e.a.UIDs("d1", []byte(`{"added":[],"removed":[10100]}`))
+			e.a.UIDs([]byte(`{"added":[],"removed":[10100]}`))
 			from := len(e.net().Steps())
 			f(t, e)
 			e.apply(t)
@@ -58,7 +58,7 @@ func TestReinstalledAppForgetsItsOldDirectChoice(t *testing.T) {
 			e.net().Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
 			neverDirect(t, e.net(), 0, 10200)
 			before := len(e.srv().Calls())
-			e.a.Force("d1")
+			e.a.Force()
 			e.apply(t)
 			if slices.Contains(e.srv().Calls()[before:], "net.apps.clear") {
 				t.Fatal("choices cleared again without a reason")
@@ -71,7 +71,7 @@ func TestOldDirectChoiceStaysWhileNothingProtectsTheApp(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, chatApp}, kernel)
 	e.apply(t)
 	e.net().Remove(tvApp.UID)
-	e.a.UIDs("d1", []byte(`{"added":[],"removed":[10100]}`))
+	e.a.UIDs([]byte(`{"added":[],"removed":[10100]}`))
 	e.choose(t, "com.example.chat", routing.ExitBlock)
 	e.choose(t, "com.example.pending", routing.ExitBlock)
 	e.apply(t)
@@ -91,7 +91,7 @@ func TestPackageJoiningASharedUIDIsRoutedOnItsEvent(t *testing.T) {
 	joined := shared
 	joined.Packages = []string{"com.example.a", "com.example.b"}
 	e.net().Install(joined)
-	e.a.UIDs("d1", []byte(`{"added":[{"uid":10110,"packages":["com.example.a","com.example.b"]}],"removed":[]}`))
+	e.a.UIDs([]byte(`{"added":[{"uid":10110,"packages":["com.example.a","com.example.b"]}],"removed":[]}`))
 	from := len(e.net().Steps())
 	e.apply(t)
 	neverDirect(t, e.net(), from, shared.UID)
@@ -110,7 +110,7 @@ func TestEveryFailureBeforeSteeringStillProtects(t *testing.T) {
 		setup func(*env, *netapply.Options)
 	}{
 		"sidecar": {"sidecar", func(_ *env, o *netapply.Options) {
-			o.Sidecar = func(context.Context, string) (netplan.Client, error) { return nil, down }
+			o.Sidecar = func(context.Context) (netplan.Client, error) { return nil, down }
 		}},
 		"push": {"sidecar", func(e *env, _ *netapply.Options) { e.sc.fail = true }},
 		"egress": {"egress", func(_ *env, o *netapply.Options) {
@@ -130,16 +130,16 @@ func TestEveryFailureBeforeSteeringStillProtects(t *testing.T) {
 			e.choose(t, "com.example.chat", routing.ExitDirect)
 			e.choose(t, "com.example.tv", routing.ExitBlock)
 			e.choose(t, "com.example.pending", routing.ExitBlock)
-			if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.notes", Mode: traffic.Always, Consent: true}); err != nil {
+			if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.notes", Mode: traffic.Always, Consent: true}); err != nil {
 				t.Fatal(err)
 			}
 			o := e.o
 			c.setup(e, &o)
 			a := netapply.New(o)
-			if err := a.Apply(ctx, "d1"); err == nil {
+			if err := a.Apply(ctx); err == nil {
 				t.Fatal("no error")
 			}
-			if st, _ := a.Status(ctx, "d1"); st.Error != c.code {
+			if st, _ := a.Status(ctx); st.Error != c.code {
 				t.Fatal(st.Error)
 			}
 			r := e.net().Routes()
@@ -153,7 +153,7 @@ func TestEveryFailureBeforeSteeringStillProtects(t *testing.T) {
 				t.Fatal("an app nothing protects was steered", r)
 			}
 			before := len(e.srv().Calls())
-			_ = a.Apply(ctx, "d1")
+			_ = a.Apply(ctx)
 			for _, m := range e.srv().Calls()[before:] {
 				if m == "net.default.set" || m == "net.apps.set" || m == "net.apps.clear" {
 					t.Fatal("a retry sent what the device already has", m)
@@ -168,7 +168,7 @@ func TestFailedApplyOnAFreshDeviceKeepsOthersDirect(t *testing.T) {
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	e.choose(t, "com.example.pending", routing.ExitBlock)
 	e.sc.fail = true
-	if err := e.a.Apply(context.Background(), "d1"); err == nil {
+	if err := e.a.Apply(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
 	if r := e.net().Routes(); r[tvApp.UID] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect || e.net().Default() != netplan.RouteID {
@@ -180,17 +180,17 @@ func TestClearDuringAFailureKeepsEveryOtherChoice(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, chatApp, notesApp}, kernel)
 	ctx := context.Background()
 	e.choose(t, "com.example.chat", routing.ExitBlock)
-	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: "com.example.notes", Mode: traffic.Task, Consent: true}); err != nil {
+	if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.notes", Mode: traffic.Task, Consent: true}); err != nil {
 		t.Fatal(err)
 	}
 	e.apply(t)
 	e.net().Remove(tvApp.UID)
-	e.a.UIDs("d1", []byte(`{"added":[],"removed":[10100]}`))
+	e.a.UIDs([]byte(`{"added":[],"removed":[10100]}`))
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	e.choose(t, "com.example.chat", routing.ExitDirect)
 	e.sc.fail = true
 	from := len(e.net().Steps())
-	if err := e.a.Apply(ctx, "d1"); err == nil {
+	if err := e.a.Apply(ctx); err == nil {
 		t.Fatal("no error")
 	}
 	neverDirect(t, e.net(), from, chatApp.UID)
@@ -217,11 +217,11 @@ func (s slowSidecar) NetState(ctx context.Context) (netplan.State, error) {
 func TestAppIsProtectedWhileTheSidecarIsSlow(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp}, kernel)
 	sc := slowSidecar{e.sc, make(chan struct{}), make(chan struct{})}
-	e.o.Sidecar = func(context.Context, string) (netplan.Client, error) { return sc, nil }
+	e.o.Sidecar = func(context.Context) (netplan.Client, error) { return sc, nil }
 	a := netapply.New(e.o)
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	done := make(chan error, 1)
-	go func() { done <- a.Apply(context.Background(), "d1") }()
+	go func() { done <- a.Apply(context.Background()) }()
 	<-sc.entered
 	r := e.net().Routes()
 	close(sc.release)
@@ -256,9 +256,9 @@ func TestFailedBlocklistUploadStillSteers(t *testing.T) {
 	e.sc.state.Blocklists = []netplan.BlocklistRef{old}
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	e.o.Blocklists = lists{"ads": body}
-	e.o.Sidecar = func(context.Context, string) (netplan.Client, error) { return refusingLists{e.sc}, nil }
+	e.o.Sidecar = func(context.Context) (netplan.Client, error) { return refusingLists{e.sc}, nil }
 	a := netapply.New(e.o)
-	if err := a.Apply(ctx, "d1"); err == nil {
+	if err := a.Apply(ctx); err == nil {
 		t.Fatal("no error")
 	}
 	if r := e.net().Routes(); r[tvApp.UID] != netplan.RouteID || r[chatApp.UID] != deviceapitest.RouteDirect || e.sc.count() != 1 {
@@ -267,7 +267,7 @@ func TestFailedBlocklistUploadStillSteers(t *testing.T) {
 	if !slices.Equal(e.sc.last().DNS.Blocklists, []netplan.BlocklistRef{old}) {
 		t.Fatal("the list the sidecar still has was dropped", e.sc.last().DNS.Blocklists)
 	}
-	if st, _ := a.Status(ctx, "d1"); st.Error != "blocklist" || st.Applied != st.Generation || !slices.Contains(st.Warnings, netapply.WarnBlocklist) {
+	if st, _ := a.Status(ctx); st.Error != "blocklist" || st.Applied != st.Generation || !slices.Contains(st.Warnings, netapply.WarnBlocklist) {
 		t.Fatal(st)
 	}
 }
@@ -278,32 +278,30 @@ type bootingFleet struct {
 	slow    time.Duration
 }
 
-func (f bootingFleet) List(ctx context.Context) ([]fleet.Device, error) {
-	list, err := f.fakeFleet.List(ctx)
-	for i := range list {
-		list[i].State = devices.Running
-		if time.Now().Before(f.answers.Add(f.slow)) {
-			list[i].Connected, list[i].Features = false, []string{}
-		}
+func (f bootingFleet) Get(ctx context.Context) (fleet.Device, error) {
+	d, err := f.fakeFleet.Get(ctx)
+	d.State = devices.Running
+	if time.Now().Before(f.answers.Add(f.slow)) {
+		d.Connected, d.Features = false, []string{}
 	}
-	return list, err
+	return d, err
 }
 
-func (f bootingFleet) Do(ctx context.Context, id string, fn func(*deviceapi.Client) error) error {
+func (f bootingFleet) Do(ctx context.Context, fn func(*deviceapi.Client) error) error {
 	if time.Now().Before(f.answers) {
 		return errors.New("booting")
 	}
-	return f.fakeFleet.Do(ctx, id, fn)
+	return f.fakeFleet.Do(ctx, fn)
 }
 
-func (f bootingFleet) Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error) {
+func (f bootingFleet) Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error) {
 	select {
 	case <-ctx.Done():
 		return nil, nil, ctx.Err()
 	case <-time.After(20 * time.Second):
 		return nil, nil, errors.New("unavailable")
 	case <-time.After(time.Until(f.answers.Add(f.slow))):
-		return f.fakeFleet.Subscribe(ctx, id)
+		return f.fakeFleet.Subscribe(ctx)
 	}
 }
 

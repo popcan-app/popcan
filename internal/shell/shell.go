@@ -18,9 +18,8 @@ type Run struct {
 	ID       string   `json:"id"`
 	Skill    string   `json:"skill"`
 	Agent    string   `json:"agent"`
-	Device   string   `json:"device"`
-	DeviceID string   `json:"deviceId,omitempty"`
 	Display  int      `json:"display"`
+	Profile  int      `json:"profile,omitempty"`
 	App      string   `json:"app,omitempty"`
 	Steps    []Step   `json:"steps"`
 	Total    int      `json:"total,omitempty"`
@@ -45,8 +44,7 @@ type Activity struct {
 type Status struct {
 	ServerName string            `json:"serverName"`
 	Host       string            `json:"host"`
-	Devices    int               `json:"devices"`
-	Running    int               `json:"running"`
+	Running    bool              `json:"running"`
 	Agents     int               `json:"agents"`
 	FreeBytes  int64             `json:"freeBytes"`
 	Counts     map[string]int    `json:"counts"`

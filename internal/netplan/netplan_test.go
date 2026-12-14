@@ -52,7 +52,6 @@ var testCA = sync.OnceValues(func() ([]byte, []byte) {
 func input() Input {
 	cert, key := testCA()
 	return Input{
-		Device:     "d1",
 		Generation: 3,
 		APIPort:    7300,
 		Guard:      []netip.Prefix{netip.MustParsePrefix("172.30.0.0/16"), netip.MustParsePrefix("192.0.2.0/24")},
@@ -64,22 +63,20 @@ func input() Input {
 		Rules: routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{
 			{ID: "bank", Enabled: true, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.bank"}}, Exit: "wg-home"},
 			{ID: "ads", Enabled: true, Conditions: []routing.Condition{{Kind: "domain", Value: "*.ads.example"}}, Exit: routing.ExitBlock},
-			{ID: "other", Enabled: true, Conditions: []routing.Condition{{Kind: "device", Value: "d2"}}, Exit: "wg-home"},
 			{ID: "gone", Enabled: true, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.video"}}, Exit: "removed"},
 			{ID: "off", Enabled: false, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.chat"}}, Exit: "wg-home"},
 		}},
 		Exits:    []Exit{{ID: "wg-home", Enabled: true, DNS: []string{"10.64.0.1", "not-an-ip"}}, {ID: "nl-1", Enabled: false}},
 		AppExits: map[string]string{"com.example.shop": "wg-home"},
 		Policies: []traffic.AppPolicy{
-			{Device: "d1", Package: "com.example.shop", Mode: traffic.Task, Consent: true},
-			{Device: "d1", Package: "com.example.chat", Mode: traffic.Always, Consent: false},
-			{Device: "d2", Package: "com.example.bank", Mode: traffic.Always, Consent: true},
+			{Package: "com.example.shop", Mode: traffic.Task, Consent: true},
+			{Package: "com.example.chat", Mode: traffic.Always, Consent: false},
 		},
 		Windows: []traffic.Window{
-			{Device: "d1", Package: "com.example.shop", Until: noon.Add(5 * time.Minute)},
-			{Device: "d1", Package: "com.example.chat", Until: noon.Add(-time.Minute)},
+			{Package: "com.example.shop", Until: noon.Add(5 * time.Minute)},
+			{Package: "com.example.chat", Until: noon.Add(-time.Minute)},
 		},
-		Pins: []traffic.Pin{{Device: "d1", Package: "com.example.shop", Host: "pay.example"}},
+		Pins: []traffic.Pin{{Package: "com.example.shop", Host: "pay.example"}},
 		UIDs: []UID{
 			{UID: 10120, Packages: []string{"com.example.video"}},
 			{UID: 10100, Packages: []string{"com.example.bank"}},
@@ -236,11 +233,6 @@ func TestCompileFeatures(t *testing.T) {
 		t.Fatalf("%+v", p.Sidecar.DNS.Upstreams)
 	}
 	in.DNS = routing.DNS{Resolver: "custom", Custom: []string{"192.0.2.53", "https://dns.example/q"}, Protocol: "plain"}
-	in.DNS.Devices = map[string]string{"d1": "quad9"}
-	if p, _ = Compile(in); p.Sidecar.DNS.Upstreams[0].Addr != "9.9.9.9" {
-		t.Fatalf("device resolver ignored: %+v", p.Sidecar.DNS.Upstreams)
-	}
-	in.DNS.Devices = nil
 	if p, _ = Compile(in); len(p.Sidecar.DNS.Upstreams) != 2 || p.Sidecar.DNS.Upstreams[0].Protocol != "doh" {
 		t.Fatalf("custom %+v", p.Sidecar.DNS.Upstreams)
 	}
@@ -293,7 +285,6 @@ func TestValidateRefusesBadConfigs(t *testing.T) {
 	for name, mut := range map[string]func(s *Sidecar){
 		"version":      func(s *Sidecar) { s.Version = 2 },
 		"generation":   func(s *Sidecar) { s.Generation = 0 },
-		"device":       func(s *Sidecar) { s.Device = "../x" },
 		"location":     func(s *Sidecar) { s.Location = "../../etc/passwd" },
 		"no such zone": func(s *Sidecar) { s.Location = "Europe/Example" },
 		"long zone":    func(s *Sidecar) { s.Location = "Europe/" + strings.Repeat("a", 64) },
@@ -316,6 +307,8 @@ func TestValidateRefusesBadConfigs(t *testing.T) {
 		"many guards":  func(s *Sidecar) { s.Guard = make([]netip.Prefix, MaxGuard+1) },
 		"egress token": func(s *Sidecar) { s.Egress.Token = "short" },
 		"uid low":      func(s *Sidecar) { s.UIDs[0].UID = 1000 },
+		"uid user cap": func(s *Sidecar) { s.UIDs[0].UID = 1000*100000 + 10100 },
+		"uid app cap":  func(s *Sidecar) { s.UIDs[0].UID = 10*100000 + 30000 },
 		"uid dup":      func(s *Sidecar) { s.UIDs[1].UID = s.UIDs[0].UID },
 		"package":      func(s *Sidecar) { s.UIDs[0].Packages = []string{"not a package"} },
 		"app exit":     func(s *Sidecar) { s.Apps = []AppExit{{Package: "com.a.b", Exit: "Bad!"}} },
@@ -435,7 +428,7 @@ func TestCompileSteersEveryAppThatMayLeave(t *testing.T) {
 		exit string
 	}{
 		"app rule": {func(in *Input) {
-			in.Rules.Rules = []routing.Rule{rule(routing.Condition{Kind: "device", Value: "d1"}, "wg-home")}
+			in.Rules.Rules = []routing.Rule{{ID: "r", Enabled: true, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.app"}}, Exit: "wg-home"}}
 		}, Conn{Host: "a.example"}, "wg-home"},
 		"domain rule only": {func(in *Input) {
 			in.Rules.Rules = []routing.Rule{rule(routing.Condition{Kind: "domain", Value: "*.vpn.example"}, "wg-home")}
@@ -447,7 +440,7 @@ func TestCompileSteersEveryAppThatMayLeave(t *testing.T) {
 			in.Rules.Rules = []routing.Rule{rule(routing.Condition{Kind: "time", Value: "00:00-23:59"}, routing.ExitBlock)}
 		}, Conn{}, routing.ExitBlock},
 		"rule to removed": {func(in *Input) {
-			in.Rules.Rules = []routing.Rule{rule(routing.Condition{Kind: "device", Value: "d1"}, "gone")}
+			in.Rules.Rules = []routing.Rule{{ID: "r", Enabled: true, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.app"}}, Exit: "gone"}}
 		}, Conn{}, routing.ExitBlock},
 		"own exit removed": {func(in *Input) { in.AppExits["com.example.app"] = "gone" }, Conn{}, routing.ExitBlock},
 		"own exit block":   {func(in *Input) { in.AppExits["com.example.app"] = routing.ExitBlock }, Conn{}, routing.ExitBlock},
@@ -604,12 +597,12 @@ func TestCompileKeepsSharedUIDsDirectWhileAPackageIsMissing(t *testing.T) {
 		t.Fatal(d, shared, alone)
 	}
 	in.AppExits = nil
-	rule := routing.Rule{ID: "late", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}, {Kind: "device", Value: "other"}}}
+	rule := routing.Rule{ID: "late", Enabled: false, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}}}
 	in.Rules.Rules = []routing.Rule{rule}
 	if d, shared, alone := routes(); d != routing.ExitDirect || shared != routing.ExitDirect || alone != routing.ExitDirect {
-		t.Fatal("another device's rule steers this one", d, shared, alone)
+		t.Fatal("disabled rule steers the phone", d, shared, alone)
 	}
-	rule.Conditions[1].Value = in.Device
+	in.Rules.Rules[0].Enabled = true
 	if d, shared, _ := routes(); d != RouteID || shared != routing.ExitDirect {
 		t.Fatal(d, shared)
 	}
@@ -713,7 +706,7 @@ func TestAfterRefusal(t *testing.T) {
 
 func TestCompileMitmMaterial(t *testing.T) {
 	in := input()
-	in.Windows = append(in.Windows, traffic.Window{Device: "d1", Package: "com.example.shop", Until: noon.Add(3 * time.Hour)})
+	in.Windows = append(in.Windows, traffic.Window{Package: "com.example.shop", Until: noon.Add(3 * time.Hour)})
 	p, err := Compile(in)
 	if err != nil {
 		t.Fatal(err)
@@ -737,7 +730,7 @@ func TestCompileMitmMaterial(t *testing.T) {
 
 func TestCompileCaptureByDefault(t *testing.T) {
 	in := input()
-	in.Policies = append(in.Policies, traffic.AppPolicy{Device: "d1", Package: "com.example.video", Mode: traffic.Never})
+	in.Policies = append(in.Policies, traffic.AppPolicy{Package: "com.example.video", Mode: traffic.Never})
 	in.Capture = true
 	p, err := Compile(in)
 	if err != nil {
@@ -785,7 +778,7 @@ func TestCompileCaptureByDefault(t *testing.T) {
 
 func TestCaptureLimits(t *testing.T) {
 	in := input()
-	in.Windows = append(in.Windows, traffic.Window{Device: "d1", Package: "com.example.video", Until: in.Now.Add(5 * time.Minute)})
+	in.Windows = append(in.Windows, traffic.Window{Package: "com.example.video", Until: in.Now.Add(5 * time.Minute)})
 	p, err := Compile(in)
 	if err != nil {
 		t.Fatal(err)
@@ -799,7 +792,7 @@ func TestCaptureLimits(t *testing.T) {
 	}
 	in.Windows = nil
 	for i := range MaxAppExits {
-		in.Policies = append(in.Policies, traffic.AppPolicy{Device: "d1", Package: fmt.Sprintf("com.example.n%d", i), Mode: traffic.Never})
+		in.Policies = append(in.Policies, traffic.AppPolicy{Package: fmt.Sprintf("com.example.n%d", i), Mode: traffic.Never})
 	}
 	if p, err = Compile(in); err != nil {
 		t.Fatal(err)
@@ -820,5 +813,56 @@ func TestSidecarNeverPrintsSecrets(t *testing.T) {
 		if strings.Contains(out, "PRIVATE KEY") || strings.Contains(out, s.Egress.Token) {
 			t.Fatalf("secret printed: %.80s", out)
 		}
+	}
+}
+
+func TestMultiProfileUIDsAndTargets(t *testing.T) {
+	in := input()
+	in.Rules.Rules = []routing.Rule{in.Rules.Rules[0]}
+	in.UIDs = append(in.UIDs,
+		UID{UID: 1010100, Packages: []string{"com.example.bank"}},
+		UID{UID: 1010110, Packages: []string{"com.example.shop"}},
+		UID{UID: 1010130, Packages: []string{"com.example.chat"}},
+	)
+	in.AppExits["com.example.bank@10"] = routing.ExitBlock
+	in.AppExits["com.example.chat@10"] = "wg-home"
+	in.Policies = append(in.Policies,
+		traffic.AppPolicy{Package: "com.example.bank", Mode: traffic.Always, Consent: true},
+		traffic.AppPolicy{Package: "com.example.bank@10", Mode: traffic.Never},
+		traffic.AppPolicy{Package: "com.example.shop@10", Mode: traffic.Always, Consent: true},
+	)
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byUID := map[int]deviceapi.NetAppChoice{}
+	for _, a := range p.Apps {
+		byUID[a.UID] = a
+	}
+	if a := byUID[1010100]; a.Package != "com.example.bank" || *a.Route != RouteID || *a.Mitm {
+		t.Fatalf("work bank: %+v", a)
+	}
+	if a := byUID[10100]; a.Package != "com.example.bank" || *a.Route != RouteID || !*a.Mitm {
+		t.Fatalf("personal bank: %+v", a)
+	}
+	if a := byUID[1010110]; a.Package != "com.example.shop" || *a.Route != RouteID || *a.Decrypt != "always" {
+		t.Fatalf("work shop: %+v", a)
+	}
+	if a := byUID[1010130]; a.Package != "com.example.chat" || *a.Route != RouteID {
+		t.Fatalf("work chat: %+v", a)
+	}
+	if a := byUID[10130]; *a.Route != routing.ExitDirect {
+		t.Fatalf("personal chat should stay direct: %+v", a)
+	}
+	ix := NewIndex(&p.Sidecar)
+	ad := netip.MustParseAddr("203.0.113.7")
+	if d := ix.Decide(Conn{UID: 1010100, Addr: ad, Time: noon}); d.Exit != "wg-home" || d.Rule != "bank" {
+		t.Fatalf("base app rule must match profile uid: %+v", d)
+	}
+	if d := ix.Decide(Conn{UID: 1020110, Addr: ad, Time: noon}); d.Exit != "wg-home" || d.Source != SourceApp {
+		t.Fatalf("work profile sandbox uid fallback to base exit: %+v", d)
+	}
+	if d := ix.Decide(Conn{UID: 1020130, Addr: ad, Time: noon}); d.Exit != "wg-home" || d.Source != SourceApp {
+		t.Fatalf("work profile sandbox uid exact exit: %+v", d)
 	}
 }

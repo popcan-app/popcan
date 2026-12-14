@@ -160,28 +160,28 @@ export default function Page() {
     soon.reload()
     sources.reload()
   }
+  const phoneLabel = t("shell.section.devices")
   const visible = (items: readonly CalendarEventItem[]) => items.filter((e) => !hidden.has(sourceKey(e)))
   const shown = visible(range.data?.events ?? [])
-  const events = shown.map(toEvent)
-  const upcoming = visible(soon.data?.events ?? []).map(toEvent)
+  const events = shown.map((e) => toEvent(e, phoneLabel))
+  const upcoming = visible(soon.data?.events ?? []).map((e) => toEvent(e, phoneLabel))
   const byId = new Map([...(range.data?.events ?? []), ...(soon.data?.events ?? [])].map((e) => [e.id, e]))
   const select = (e: CalendarEvent) => {
     setOpenError(undefined)
     setSelected(byId.get(e.id) ?? null)
   }
-  const names = { popcan: t("calendar.sources.popcan"), imported: t("calendar.sources.imported") }
+  const names = { popcan: t("calendar.sources.popcan"), imported: t("calendar.sources.imported"), device: phoneLabel }
   const openOnDevice = (item: CalendarEventItem) => {
     setOpening(true)
     setOpenError(undefined)
     calendarOpen({ id: item.eventId })
       .catch((e: unknown) => {
-        const device = item.deviceName || item.device || ""
         setOpenError(
           e instanceof ApiError && e.status === 409
-            ? t("calendar.open.asleep", { device })
+            ? t("calendar.open.asleep", { device: phoneLabel })
             : e instanceof ApiError && e.status === 501
-              ? t("calendar.open.noApp", { device })
-              : t("calendar.open.failed", { device }),
+              ? t("calendar.open.noApp", { device: phoneLabel })
+              : t("calendar.open.failed", { device: phoneLabel }),
         )
       })
       .finally(() => setOpening(false))

@@ -3,6 +3,7 @@ package wallet
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -15,10 +16,10 @@ type fakeLooker struct {
 	calls []string
 }
 
-func (f *fakeLooker) Look(_ context.Context, device, pkg string) (WalletLook, error) {
+func (f *fakeLooker) Look(_ context.Context, pkg string, user int) (WalletLook, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, device+"/"+pkg)
+	f.calls = append(f.calls, fmt.Sprintf("%s@%d", pkg, user))
 	l, ok := f.looks[pkg]
 	if !ok {
 		return WalletLook{}, errors.New("no such app")
@@ -55,7 +56,7 @@ func lookSvc(t *testing.T) (*Service, *fakeLooker, *time.Time) {
 
 func withPackage(k Keyed, pkg string) Keyed {
 	k.Package = &pkg
-	k.Device = "d1"
+	k.Profile = 10
 	return k
 }
 
@@ -69,7 +70,7 @@ func TestCardTakesItsAppLookAndOffersInheritIt(t *testing.T) {
 	if c.Item.Look == nil || *c.Item.Look != (WalletLook{Icon: ikiIcon, Color: "#0b6e4f", From: "theme"}) {
 		t.Fatalf("look %+v", c.Item.Look)
 	}
-	if f.calls[0] != "d1/lt.iki.app" {
+	if f.calls[0] != "lt.iki.app@10" {
 		t.Fatalf("calls %v", f.calls)
 	}
 	o, err := s.SetOffers(ctx, agentOwner, "iki", []Keyed{offer("o1", "Coffee -50%")}, agent)

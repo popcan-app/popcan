@@ -4,19 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"sync"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type DisplayOps interface {
-	CreateDisplay(ctx context.Context, device string) (int, error)
-	RemoveDisplay(ctx context.Context, device string, display int) error
+	CreateDisplay(ctx context.Context) (int, error)
+	RemoveDisplay(ctx context.Context, display int) error
 }
 
 type ProfileOps interface {
-	EnsureClone(ctx context.Context, device, slotName, pkg string) (int, error)
-	FreezeApp(ctx context.Context, device, pkg string, user int, frozen bool) error
+	EnsureClone(ctx context.Context, slotName, pkg string) (int, error)
+	FreezeApp(ctx context.Context, pkg string, user int, frozen bool) error
 }
 
 type Manager struct {
@@ -25,17 +26,19 @@ type Manager struct {
 	now      func() time.Time
 
 	mu      sync.Mutex
-	devices map[string]*device
-}
-
-type device struct {
 	core    *Core
 	waiting map[string]chan Decision
 	changed chan struct{}
 }
 
 func NewManager(ops DisplayOps, now func() time.Time) *Manager {
-	return &Manager{ops: ops, now: now, devices: map[string]*device{}}
+	return &Manager{
+		ops:     ops,
+		now:     now,
+		core:    NewCore(0),
+		waiting: map[string]chan Decision{},
+		changed: make(chan struct{}),
+	}
 }
 
 func (m *Manager) SetProfileOps(p ProfileOps) {
@@ -44,75 +47,60 @@ func (m *Manager) SetProfileOps(p ProfileOps) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) dev(id string) *device {
-	d, ok := m.devices[id]
-	if !ok {
-		d = &device{core: NewCore(0), waiting: map[string]chan Decision{}, changed: make(chan struct{})}
-		m.devices[id] = d
-	}
-	return d
-}
-
-func (m *Manager) SetBudget(device string, p Profile) {
+func (m *Manager) SetBudget(p Profile) {
 	m.mu.Lock()
-	d := m.dev(device)
-	d.core.MaxDisplays = p.MaxDisplays()
-	d.core.MaxClones = p.MaxClones
-	m.deliver(device, d, d.core.Pump(m.now()))
+	m.core.MaxDisplays = p.MaxDisplays()
+	m.core.MaxClones = p.MaxClones
+	m.deliver(m.core.Pump(m.now()))
 	m.mu.Unlock()
 }
 
-func (m *Manager) notify(d *device) {
-	close(d.changed)
-	d.changed = make(chan struct{})
+func (m *Manager) notify() {
+	close(m.changed)
+	m.changed = make(chan struct{})
 }
 
-func (m *Manager) deliver(id string, d *device, ds []Decision) {
+func (m *Manager) deliver(ds []Decision) {
 	for _, dec := range ds {
 		if dec.Waiter == nil {
 			continue
 		}
-		if ch, ok := d.waiting[dec.Waiter.ID]; ok {
+		if ch, ok := m.waiting[dec.Waiter.ID]; ok {
 			ch <- dec
-			delete(d.waiting, dec.Waiter.ID)
+			delete(m.waiting, dec.Waiter.ID)
 		} else if dec.Lease != nil {
-			_, _ = d.core.Release(dec.Lease.ID, m.now())
+			_, _ = m.core.Release(dec.Lease.ID, m.now())
 		}
 	}
-	m.notify(d)
+	m.notify()
 }
 
 type Handle struct {
-	m      *Manager
-	device string
-	lease  Lease
+	m     *Manager
+	lease Lease
 }
 
 func (h *Handle) Display() int   { return h.lease.Display }
 func (h *Handle) ID() string     { return h.lease.ID }
-func (h *Handle) Device() string { return h.device }
 func (h *Handle) Holder() Holder { return h.lease.Holder }
 
-// Lease is the current state of the lease; false once it is released.
 func (h *Handle) Lease() (Lease, bool) {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()
-	return h.m.dev(h.device).core.Lease(h.lease.ID)
+	return h.m.core.Lease(h.lease.ID)
 }
 
 func (h *Handle) Check() error {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()
-	return h.m.dev(h.device).core.Check(h.lease.ID, h.m.now())
+	return h.m.core.Check(h.lease.ID, h.m.now())
 }
 
-// Active waits while the owner has the lease paused and returns Check's answer otherwise.
 func (h *Handle) Active(ctx context.Context) error {
 	for {
 		h.m.mu.Lock()
-		d := h.m.dev(h.device)
-		err := d.core.Check(h.lease.ID, h.m.now())
-		changed := d.changed
+		err := h.m.core.Check(h.lease.ID, h.m.now())
+		changed := h.m.changed
 		h.m.mu.Unlock()
 		if !errors.Is(err, ErrPaused) {
 			return err
@@ -131,43 +119,45 @@ func (h *Handle) Atomic(fn func() error) error {
 	return fn()
 }
 
-// EnterAtomic starts a section a preemption waits for, at most the lease's AtomicMax.
 func (h *Handle) EnterAtomic() {
 	h.m.mu.Lock()
-	h.m.dev(h.device).core.EnterAtomic(h.lease.ID, h.m.now())
+	h.m.core.EnterAtomic(h.lease.ID, h.m.now())
 	h.m.mu.Unlock()
 }
 
 func (h *Handle) LeaveAtomic() {
 	h.m.mu.Lock()
-	h.m.dev(h.device).core.LeaveAtomic(h.lease.ID)
+	h.m.core.LeaveAtomic(h.lease.ID)
 	h.m.mu.Unlock()
 }
 
 func (h *Handle) Release() {
 	h.m.mu.Lock()
-	d := h.m.dev(h.device)
-	snap, _ := d.core.Lease(h.lease.ID)
+	snap, _ := h.m.core.Lease(h.lease.ID)
 	profiles := h.m.profiles
-	ds, err := d.core.Release(h.lease.ID, h.m.now())
+	ds, err := h.m.core.Release(h.lease.ID, h.m.now())
 	if err == nil {
-		h.m.deliver(h.device, d, ds)
+		h.m.deliver(ds)
 	}
 	h.m.mu.Unlock()
 	if err == nil && profiles != nil && snap.Display > 0 && len(snap.Apps) > 0 {
 		fctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		for _, pkg := range snap.Apps {
-			user := snap.Users[pkg]
-			_ = profiles.FreezeApp(fctx, h.device, pkg, user, true)
+		for _, target := range snap.Apps {
+			pkg, user, ok := deviceapi.ParseAppTarget(target)
+			if !ok {
+				pkg = target
+			}
+			if u := snap.Users[target]; u > 0 {
+				user = u
+			}
+			_ = profiles.FreezeApp(fctx, pkg, user, true)
 		}
 	}
 }
 
-// Ticket is a submitted request: granted at once or waiting in the queue.
 type Ticket struct {
 	m      *Manager
-	device string
 	dec    Decision
 	waiter string
 	ch     chan Decision
@@ -175,33 +165,29 @@ type Ticket struct {
 
 func (t *Ticket) Granted() bool { return t.dec.Lease != nil && t.ch == nil }
 
-// Waiter is the queue id while the ticket waits.
 func (t *Ticket) Waiter() string { return t.waiter }
 
-// Enqueue submits a request without blocking.
-func (m *Manager) Enqueue(device string, r Request) (*Ticket, error) {
+func (m *Manager) Enqueue(r Request) (*Ticket, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	d := m.dev(device)
-	dec, err := d.core.Submit(r, m.now())
+	dec, err := m.core.Submit(r, m.now())
 	if err != nil {
 		return nil, err
 	}
-	return m.ticket(device, d, dec), nil
+	return m.ticket(dec), nil
 }
 
-func (m *Manager) ticket(device string, d *device, dec Decision) *Ticket {
-	t := &Ticket{m: m, device: device, dec: dec}
+func (m *Manager) ticket(dec Decision) *Ticket {
+	t := &Ticket{m: m, dec: dec}
 	if dec.Lease == nil {
 		t.ch = make(chan Decision, 1)
 		t.waiter = dec.Waiter.ID
-		d.waiting[t.waiter] = t.ch
+		m.waiting[t.waiter] = t.ch
 	}
-	m.notify(d)
+	m.notify()
 	return t
 }
 
-// Wait blocks until the ticket is granted or ctx ends; on ctx's end the waiter leaves the queue.
 func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 	m := t.m
 	dec := t.dec
@@ -214,21 +200,20 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 		}
 	}
 	m.mu.Lock()
-	d := m.dev(t.device)
 	l := *dec.Lease
 	if dec.CreateDisplay {
 		placeholder := l.Display
 		m.mu.Unlock()
-		real, err := m.ops.CreateDisplay(ctx, t.device)
+		real, err := m.ops.CreateDisplay(ctx)
 		m.mu.Lock()
 		if err != nil {
-			d.core.Forget(placeholder)
-			ds, _ := d.core.Release(l.ID, m.now())
-			m.deliver(t.device, d, ds)
+			m.core.Forget(placeholder)
+			ds, _ := m.core.Release(l.ID, m.now())
+			m.deliver(ds)
 			m.mu.Unlock()
 			return nil, err
 		}
-		_ = d.core.BindDisplay(placeholder, real)
+		_ = m.core.BindDisplay(placeholder, real)
 		l.Display = real
 	}
 	profiles := m.profiles
@@ -239,17 +224,16 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 			if slot <= 0 || l.Users[pkg] > 0 {
 				continue
 			}
-			user, err := profiles.EnsureClone(ctx, t.device, fmt.Sprintf("slot-%d", slot), pkg)
+			user, err := profiles.EnsureClone(ctx, fmt.Sprintf("slot-%d", slot), pkg)
 			if err != nil {
 				m.mu.Lock()
-				d := m.dev(t.device)
-				ds, _ := d.core.Release(l.ID, m.now())
-				m.deliver(t.device, d, ds)
+				ds, _ := m.core.Release(l.ID, m.now())
+				m.deliver(ds)
 				m.mu.Unlock()
 				return nil, err
 			}
 			m.mu.Lock()
-			m.dev(t.device).core.SetAppUser(l.ID, pkg, user)
+			m.core.SetAppUser(l.ID, pkg, user)
 			m.mu.Unlock()
 			if l.Users == nil {
 				l.Users = map[string]int{}
@@ -257,10 +241,9 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 			l.Users[pkg] = user
 		}
 	}
-	return &Handle{m: m, device: t.device, lease: l}, nil
+	return &Handle{m: m, lease: l}, nil
 }
 
-// Cancel leaves the queue; a grant that raced with it is given back.
 func (t *Ticket) Cancel() {
 	if t.ch == nil {
 		return
@@ -268,43 +251,38 @@ func (t *Ticket) Cancel() {
 	m := t.m
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	d := m.dev(t.device)
-	delete(d.waiting, t.waiter)
-	if !d.core.Cancel(t.waiter) {
+	delete(m.waiting, t.waiter)
+	if !m.core.Cancel(t.waiter) {
 		select {
 		case dec := <-t.ch:
 			if dec.Lease != nil {
-				ds, _ := d.core.Release(dec.Lease.ID, m.now())
-				m.deliver(t.device, d, ds)
+				ds, _ := m.core.Release(dec.Lease.ID, m.now())
+				m.deliver(ds)
 			}
 		default:
 		}
 	}
-	m.notify(d)
+	m.notify()
 }
 
-// Acquire blocks until the request is granted, the context ends, or creating a display
-// fails. Position updates are visible through Snapshot while it waits.
-func (m *Manager) Acquire(ctx context.Context, device string, r Request) (*Handle, error) {
-	t, err := m.Enqueue(device, r)
+func (m *Manager) Acquire(ctx context.Context, r Request) (*Handle, error) {
+	t, err := m.Enqueue(r)
 	if err != nil {
 		return nil, err
 	}
 	return t.Wait(ctx)
 }
 
-// Blockers are the holders a waiting ticket waits for.
-func (m *Manager) Blockers(device, waiter string) []Holder {
+func (m *Manager) Blockers(waiter string) []Holder {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.dev(device).core.Blockers(waiter)
+	return m.core.Blockers(waiter)
 }
 
-// Waiting is the queue entry of a waiting ticket.
-func (m *Manager) Waiting(device, waiter string) (Waiter, bool) {
+func (m *Manager) Waiting(waiter string) (Waiter, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, w := range m.dev(device).core.queue {
+	for _, w := range m.core.queue {
 		if w.ID == waiter {
 			return *w, true
 		}
@@ -312,47 +290,34 @@ func (m *Manager) Waiting(device, waiter string) (Waiter, bool) {
 	return Waiter{}, false
 }
 
-// AppHolder is the holder of pkg on device, if any.
-func (m *Manager) AppHolder(device, pkg string) (Holder, bool) {
+func (m *Manager) AppHolder(pkg string) (Holder, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	l, ok := m.dev(device).core.AppHolder(pkg)
+	l, ok := m.core.AppHolder(pkg)
 	return l.Holder, ok
 }
 
-func (m *Manager) Snapshot(device string) Snapshot {
+func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.dev(device).core.Snapshot(m.now())
+	return m.core.Snapshot(m.now())
 }
 
-func (m *Manager) Devices() []string {
+func (m *Manager) OwnerActivity() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]string, 0, len(m.devices))
-	for id := range m.devices {
-		out = append(out, id)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func (m *Manager) OwnerActivity(device string) {
-	m.mu.Lock()
-	m.dev(device).core.OwnerActivity(m.now())
+	m.core.OwnerActivity(m.now())
 	m.mu.Unlock()
 }
 
-func (m *Manager) PinOwner(device string, on bool) {
+func (m *Manager) PinOwner(on bool) {
 	m.mu.Lock()
-	d := m.dev(device)
-	d.core.PinOwner(on)
-	m.deliver(device, d, d.core.Pump(m.now()))
+	m.core.PinOwner(on)
+	m.deliver(m.core.Pump(m.now()))
 	m.mu.Unlock()
 }
 
-func (m *Manager) leaseOn(d *device, display int) *Lease {
-	return d.core.holderOf(display)
+func (m *Manager) leaseOn(display int) *Lease {
+	return m.core.holderOf(display)
 }
 
 type Action string
@@ -365,19 +330,18 @@ const (
 	ActionRelease  Action = "release"
 )
 
-func (m *Manager) OwnerAction(device string, display int, a Action) error {
+func (m *Manager) OwnerAction(display int, a Action) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	d := m.dev(device)
 	pin := a == ActionTakeover || a == ActionRelease
 	if pin && display == 0 {
-		d.core.PinOwner(a == ActionTakeover)
+		m.core.PinOwner(a == ActionTakeover)
 	}
-	l := m.leaseOn(d, display)
+	l := m.leaseOn(display)
 	if l == nil {
 		if pin {
-			d.core.PinOwner(a == ActionTakeover)
-			m.deliver(device, d, d.core.Pump(m.now()))
+			m.core.PinOwner(a == ActionTakeover)
+			m.deliver(m.core.Pump(m.now()))
 			return nil
 		}
 		return ErrUnknown
@@ -385,67 +349,48 @@ func (m *Manager) OwnerAction(device string, display int, a Action) error {
 	var err error
 	switch a {
 	case ActionPause, ActionTakeover:
-		err = d.core.Pause(l.ID, true)
+		err = m.core.Pause(l.ID, true)
 		if a == ActionTakeover {
-			d.core.OwnerActivity(m.now())
+			m.core.OwnerActivity(m.now())
 		}
 	case ActionResume, ActionRelease:
-		err = d.core.Pause(l.ID, false)
+		err = m.core.Pause(l.ID, false)
 	case ActionStop:
-		err = d.core.Revoke(l.ID)
+		err = m.core.Revoke(l.ID)
 	default:
 		err = ErrInvalid
 	}
-	m.notify(d)
+	m.notify()
 	return err
 }
 
-func (m *Manager) DisplaysPresent(device string, present []int) []string {
+func (m *Manager) DisplaysPresent(present []int) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	d := m.dev(device)
 	for _, id := range present {
-		d.core.AddDisplay(id)
+		m.core.AddDisplay(id)
 	}
-	lost := d.core.DisplaysLost(present)
-	m.notify(d)
+	lost := m.core.DisplaysLost(present)
+	m.notify()
 	return lost
 }
 
-// Sweep removes idle virtual displays from every device; run it every half minute.
 func (m *Manager) Sweep(ctx context.Context) {
 	m.mu.Lock()
-	type job struct {
-		device  string
-		display int
+	var displays []int
+	for _, disp := range m.core.Idle(m.now()) {
+		m.core.Forget(disp)
+		displays = append(displays, disp)
 	}
-	var jobs []job
-	for _, id := range sortedKeys(m.devices) {
-		d := m.devices[id]
-		for _, disp := range d.core.Idle(m.now()) {
-			d.core.Forget(disp)
-			jobs = append(jobs, job{id, disp})
-		}
-		m.deliver(id, d, d.core.Pump(m.now()))
-	}
+	m.deliver(m.core.Pump(m.now()))
 	m.mu.Unlock()
-	for _, j := range jobs {
-		_ = m.ops.RemoveDisplay(ctx, j.device, j.display)
+	for _, disp := range displays {
+		_ = m.ops.RemoveDisplay(ctx, disp)
 	}
 }
 
-func sortedKeys[V any](mp map[string]V) []string {
-	out := make([]string, 0, len(mp))
-	for k := range mp {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// AddDisplay makes an existing device display known before the next sync lists it.
-func (m *Manager) AddDisplay(device string, id int) {
+func (m *Manager) AddDisplay(id int) {
 	m.mu.Lock()
-	m.dev(device).core.AddDisplay(id)
+	m.core.AddDisplay(id)
 	m.mu.Unlock()
 }

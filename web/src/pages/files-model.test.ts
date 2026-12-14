@@ -8,14 +8,12 @@ import {
   folderChain,
   gigabytes,
   imageType,
-  installTarget,
   joinPath,
   mergeFolders,
   nameOf,
   parentOf,
   previewKind,
   segments,
-  SHARED_ID,
   thumbnailUrl,
   toEntry,
   topFolder,
@@ -82,33 +80,25 @@ test("previews only for raster images and text", () => {
 })
 
 test("URLs carry hostile paths as query values", () => {
-  expect(filesHref("ab1", "/")).toBe("/files?device=ab1")
-  expect(filesHref("ab1", "/DCIM")).toBe("/files?device=ab1&path=%2FDCIM")
+  expect(filesHref("/")).toBe("/files")
+  expect(filesHref("/DCIM")).toBe("/files?path=%2FDCIM")
 })
 
 test("conflicts and text decoding", () => {
   expect(conflicts(["a", "b", "c"], ["b", "c", "d"])).toBe(2)
-  expect(decodeText(new Uint8Array([0x3c, 0x62, 0x3e, 0xff]).buffer)).toBe("<b>�")
+  expect(decodeText(new Uint8Array([0x3c, 0x62, 0x3e, 0xff]).buffer)).toBe("<b>\ufffd")
 })
 
 test("thumbnail and archive URLs keep hostile paths in the query", () => {
-  expect(thumbnailUrl("ab1", "/a&b=c/../x.png", 128)).toBe(
-    "/api/v1/devices/ab1/files/thumbnail?path=%2Fa%26b%3Dc%2F..%2Fx.png&side=256&v=128",
+  expect(thumbnailUrl("/a&b=c/../x.png", 128)).toBe(
+    "/api/v1/files/thumbnail?path=%2Fa%26b%3Dc%2F..%2Fx.png&side=256&v=128",
   )
-  expect(archiveUrl(SHARED_ID, ["/a,b", "/c d"], "Photos")).toBe(
-    "/api/v1/devices/shared/files/archive?path=%2Fa%2Cb&path=%2Fc+d&name=Photos",
-  )
-  expect(archiveUrl("ab1", ["/x"], "n".repeat(500))).toContain(`name=${"n".repeat(200)}`)
+  expect(archiveUrl(["/a,b", "/c d"], "Photos")).toBe("/api/v1/files/archive?path=%2Fa%2Cb&path=%2Fc+d&name=Photos")
+  expect(archiveUrl(["/x"], "n".repeat(500))).toContain(`name=${"n".repeat(200)}`)
 })
 
 test("only small raster pictures get thumbnails", () => {
-  const out = withThumbnails("ab1", [
-    e("a.png"),
-    e("b.txt"),
-    e("big.jpg", 64 * 1024 * 1024),
-    e("zero.png", 0),
-    e("x.svg"),
-  ])
+  const out = withThumbnails([e("a.png"), e("b.txt"), e("big.jpg", 64 * 1024 * 1024), e("zero.png", 0), e("x.svg")])
   expect(out.map((x) => x.thumbnailSrc !== undefined)).toEqual([true, false, false, false, false])
 })
 
@@ -142,15 +132,4 @@ test("deeper destinations join the top folders once, sorted", () => {
     "Download",
   ])
   expect(mergeFolders([], [])).toEqual([])
-})
-
-test("APKs install on their device or the first running one", () => {
-  const live = [
-    { id: "da", name: "A" },
-    { id: "db", name: "B" },
-  ]
-  expect(installTarget("db", live)?.id).toBe("db")
-  expect(installTarget(SHARED_ID, live)?.id).toBe("da")
-  expect(installTarget("dz", live)).toBeUndefined()
-  expect(installTarget(SHARED_ID, [])).toBeUndefined()
 })

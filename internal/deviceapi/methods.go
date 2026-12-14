@@ -377,9 +377,16 @@ func (c *Client) CameraClear(ctx context.Context, camera string) error {
 	return c.Call(ctx, "camera.clear", map[string]string{"camera": camera}, nil)
 }
 
-func (c *Client) OpenBrowser(ctx context.Context, display int, url string, newWindow bool) (BrowserWindow, error) {
+func (c *Client) OpenBrowser(ctx context.Context, display int, url string, newWindow bool, slot ...string) (BrowserWindow, error) {
+	req := map[string]any{"display": display, "url": url, "newWindow": newWindow}
+	if len(slot) > 0 && slot[0] != "" {
+		if !ValidBrowserSlot(slot[0]) {
+			return BrowserWindow{}, ErrInvalid
+		}
+		req["slot"] = slot[0]
+	}
 	var out BrowserWindow
-	err := c.Call(ctx, "browser.open", map[string]any{"display": display, "url": url, "newWindow": newWindow}, &out)
+	err := c.Call(ctx, "browser.open", req, &out)
 	return out, err
 }
 

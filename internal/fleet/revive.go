@@ -58,7 +58,7 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 }
 
 func (m *Manager) halfUp(ctx context.Context, id string) bool {
-	row, err := m.row(ctx, id)
+	row, err := m.row(ctx)
 	if err != nil || row.State != desiredRunning {
 		return false
 	}

@@ -3,6 +3,8 @@ package backup
 import (
 	"context"
 	"sync"
+
+	"github.com/popcan-app/popcan/internal/fleet"
 )
 
 type FakeDevices struct {
@@ -29,14 +31,14 @@ func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDevi
 	return out, nil
 }
 
-func (f *FakeDevices) SnapshotDevice(_ context.Context, device, backupID string) (BackupDeviceSnapshot, error) {
+func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Err != nil {
 		return BackupDeviceSnapshot{}, f.Err
 	}
-	f.Single = append(f.Single, device)
-	return BackupDeviceSnapshot{Device: device, Name: "Device " + device, Ref: backupID + "/" + device}, nil
+	f.Single = append(f.Single, fleet.PhoneID)
+	return BackupDeviceSnapshot{Device: fleet.PhoneID, Name: "Phone", Ref: backupID + "/" + fleet.PhoneID}, nil
 }
 
 func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) error {

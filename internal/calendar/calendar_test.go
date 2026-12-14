@@ -92,12 +92,12 @@ func TestImportExportSync(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	fake := &FakeSync{Calendars: []DeviceCalendar{
-		{Device: "pixel", DeviceName: "Pixel", Name: "Personal", Events: []DeviceEvent{{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), LocalID: "41"}, {UID: "b", Title: "Call", Start: at, End: at, LocalID: "42"}}},
-		{Device: "pixel", Name: "Work", Events: []DeviceEvent{{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}},
+		{Name: "Personal", Events: []DeviceEvent{{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), LocalID: "41"}, {UID: "b", Title: "Call", Start: at, End: at, LocalID: "42"}}},
+		{Name: "Work", Events: []DeviceEvent{{UID: "c", Title: "Review", Start: at, End: at.Add(time.Hour)}}},
 	}}
 	s.SetSync(fake)
 	sr, err := s.SyncNow(ctx)
-	if err != nil || sr.Added != 3 || sr.Devices != 1 {
+	if err != nil || sr.Added != 3 {
 		t.Fatalf("%+v %v", sr, err)
 	}
 	fake.Calendars = fake.Calendars[:1]
@@ -107,7 +107,7 @@ func TestImportExportSync(t *testing.T) {
 		t.Fatalf("mirror %+v", sr)
 	}
 	rg, _ := s.Range(ctx, at.Unix()-60, at.Unix()+7200)
-	if len(rg.Events) != 1 || rg.Events[0].Source != "device" || rg.Events[0].DeviceName != "Pixel" || !rg.Events[0].OnDevice {
+	if len(rg.Events) != 1 || rg.Events[0].Source != "device" || !rg.Events[0].OnDevice {
 		t.Fatalf("%+v", rg.Events)
 	}
 	if _, err := s.Update(ctx, rg.Events[0].ID, CalendarInput{Title: "x", Start: 1, End: 2}); !errors.Is(err, ErrInvalid) {
@@ -116,12 +116,12 @@ func TestImportExportSync(t *testing.T) {
 }
 
 type fakeOpener struct {
-	device, local string
-	err           error
+	local string
+	err   error
 }
 
-func (f *fakeOpener) Open(_ context.Context, device, local string) error {
-	f.device, f.local = device, local
+func (f *fakeOpener) Open(_ context.Context, local string) error {
+	f.local = local
 	return f.err
 }
 
@@ -129,7 +129,7 @@ func TestOpenOnDevice(t *testing.T) {
 	s := svc(t)
 	ctx := context.Background()
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
-	s.SetSync(&FakeSync{Calendars: []DeviceCalendar{{Device: "dv_1", DeviceName: "Phone", Name: "Personal", Events: []DeviceEvent{
+	s.SetSync(&FakeSync{Calendars: []DeviceCalendar{{Name: "Personal", Events: []DeviceEvent{
 		{UID: "a", Title: "Gym", Start: at, End: at.Add(time.Hour), RRule: "FREQ=DAILY", LocalID: "17"},
 		{UID: "b", Title: "Hostile ref", Start: at, End: at.Add(time.Hour), LocalID: "17/../../1"},
 		{UID: "c", Title: "Huge ref", Start: at, End: at.Add(time.Hour), LocalID: strings.Repeat("9", 40)},
@@ -148,7 +148,7 @@ func TestOpenOnDevice(t *testing.T) {
 	}
 	op := &fakeOpener{}
 	s.SetOpener(op)
-	if err := s.OpenOnDevice(ctx, byTitle["Gym"].ID); err != nil || op.device != "dv_1" || op.local != "17" {
+	if err := s.OpenOnDevice(ctx, byTitle["Gym"].ID); err != nil || op.local != "17" {
 		t.Fatalf("%v %+v", err, op)
 	}
 	for _, title := range []string{"Hostile ref", "Huge ref"} {
@@ -172,7 +172,7 @@ func TestOpenOnDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	src, _ := s.Sources(ctx)
-	if len(src) != 2 || src[0].DeviceName != "Phone" || src[1].DeviceName != "" {
+	if len(src) != 2 || src[0].Name != "Personal" || src[1].Name != "Popcan" {
 		t.Fatalf("%+v", src)
 	}
 }

@@ -316,8 +316,9 @@ type Camera struct {
 }
 
 type BrowserWindow struct {
-	Display int  `json:"display"`
-	TaskID  int  `json:"taskId"`
-	Created bool `json:"created,omitempty"`
-	Routed  bool `json:"routed,omitempty"`
+	Display int    `json:"display"`
+	TaskID  int    `json:"taskId"`
+	Created bool   `json:"created,omitempty"`
+	Routed  bool   `json:"routed,omitempty"`
+	Slot    string `json:"slot,omitempty"`
 }

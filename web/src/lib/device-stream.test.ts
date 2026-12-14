@@ -8,9 +8,9 @@ test("pickMode uses H.264 only with the screen feature and WebCodecs, and falls 
   expect(pickMode(true, true, true)).toBe("jpeg")
 })
 
-test("streamPath picks the endpoint and escapes the device id", () => {
-  expect(streamPath("pixel1", 0, "video", 8)).toBe("/api/v1/devices/pixel1/displays/0/video")
-  expect(streamPath("a/b", 2, "jpeg", 8)).toBe("/api/v1/devices/a%2Fb/displays/2/stream?fps=8")
+test("streamPath picks the endpoint for the display", () => {
+  expect(streamPath(0, "video", 8)).toBe("/api/v1/device/displays/0/video")
+  expect(streamPath(2, "jpeg", 8)).toBe("/api/v1/device/displays/2/stream?fps=8")
 })
 
 test("toDevice maps letterboxed clicks to display pixels", () => {

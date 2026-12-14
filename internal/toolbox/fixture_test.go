@@ -47,7 +47,7 @@ func TestSkillsFixture(t *testing.T) {
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	r := &ring{Ring: traffic.NewRing(100), visible: true}
 	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Devices: gated{fake.New(), ws}, Works: ws, Traffic: r, Wait: time.Second})
@@ -162,7 +162,7 @@ func TestSkillsFixtureBatchKeepsParallelRequestsApart(t *testing.T) {
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	r := &ring{Ring: traffic.NewRing(100), visible: true}
 	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Devices: gated{fake.New(), ws}, Works: ws, Traffic: r, Wait: time.Second})

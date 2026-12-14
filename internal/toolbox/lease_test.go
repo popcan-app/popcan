@@ -25,24 +25,24 @@ type gated struct {
 	w *work.Service
 }
 
-func (g gated) Tap(ctx context.Context, id string, display, x, y int) error {
-	if err := g.w.Use(ctx, id, display, nil, nil, 20*time.Millisecond); err != nil {
+func (g gated) Tap(ctx context.Context, display, x, y int) error {
+	if err := g.w.Use(ctx, display, nil, nil, 20*time.Millisecond); err != nil {
 		return err
 	}
-	return g.Devices.Tap(ctx, id, display, x, y)
+	return g.Devices.Tap(ctx, display, x, y)
 }
 
-func (g gated) LaunchApp(ctx context.Context, id string, display int, pkg string) error {
-	if err := g.w.Use(ctx, id, display, []string{pkg}, nil, 20*time.Millisecond); err != nil {
+func (g gated) LaunchApp(ctx context.Context, display int, pkg string, profile int) error {
+	if err := g.w.Use(ctx, display, []string{pkg}, nil, 20*time.Millisecond); err != nil {
 		return err
 	}
-	return g.Devices.LaunchApp(ctx, id, display, pkg)
+	return g.Devices.LaunchApp(ctx, display, pkg, profile)
 }
 
 func leaseBox(t *testing.T) (*toolbox.Box, *work.Service, *fake.Devices) {
 	t.Helper()
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	dev := fake.New()
 	box, err := toolbox.Default(toolbox.Deps{Devices: gated{dev, ws}, Works: ws})
@@ -65,7 +65,7 @@ func call(t *testing.T, box *toolbox.Box, c toolbox.Caller, tool, args string) (
 
 func TestCallWithoutWorkTakesALeaseForItself(t *testing.T) {
 	box, ws, dev := leaseBox(t)
-	if _, err := call(t, box, owner, "device_tap", `{"device":"pixel-1","x":1,"y":1}`); err != nil {
+	if _, err := call(t, box, owner, "device_tap", `{"x":1,"y":1}`); err != nil {
 		t.Fatal(err)
 	}
 	if len(dev.Log()) != 1 || len(ws.List()) != 0 {
@@ -77,7 +77,7 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 	box, ws, dev := leaseBox(t)
 	a := toolbox.Caller{Kind: "token", ID: "tok_a", Label: "A", Can: scopes("devices.read", "devices.control")}
 	b := toolbox.Caller{Kind: "token", ID: "tok_b", Label: "B", Can: scopes("devices.read", "devices.control")}
-	got, err := call(t, box, a, "lease_request", `{"device":"pixel-1","apps":["com.greenleaf.example"],"resources":["keyboard","line:1"],"waitMs":1000}`)
+	got, err := call(t, box, a, "lease_request", `{"apps":["com.greenleaf.example"],"resources":["keyboard","line:1"],"waitMs":1000}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,15 +85,15 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 	if !strings.HasPrefix(wa, "wk_") || len(got["named"].([]any)) != 1 {
 		t.Fatalf("%+v", got)
 	}
-	q, err := call(t, box, b, "lease_request", `{"device":"pixel-1","apps":["com.greenleaf.example"],"waitMs":10}`)
+	q, err := call(t, box, b, "lease_request", `{"apps":["com.greenleaf.example"],"waitMs":10}`)
 	if err != nil || q["queued"] != true || q["position"].(float64) != 1 || q["heldBy"].(map[string]any)["name"] != "A" {
 		t.Fatalf("queued answer: %v %+v", err, q)
 	}
 	wb := q["work"].(string)
-	if _, err := call(t, box, b, "device_launch_app", `{"device":"pixel-1","package":"com.greenleaf.example","work":"`+wa+`"}`); !errors.Is(err, work.ErrNotFound) {
+	if _, err := call(t, box, b, "device_launch_app", `{"package":"com.greenleaf.example","work":"`+wa+`"}`); !errors.Is(err, work.ErrNotFound) {
 		t.Fatalf("B used A's work: %v", err)
 	}
-	if _, err := call(t, box, a, "device_launch_app", `{"device":"pixel-1","package":"com.greenleaf.example","work":"`+wa+`"}`); err != nil {
+	if _, err := call(t, box, a, "device_launch_app", `{"package":"com.greenleaf.example","work":"`+wa+`"}`); err != nil {
 		t.Fatal(err)
 	}
 	st, err := call(t, box, b, "lease_status", `{"work":"`+wb+`"}`)
@@ -103,15 +103,15 @@ func TestExplicitLeaseAcrossMCPCalls(t *testing.T) {
 	if _, err := call(t, box, a, "lease_release", `{"work":"`+wa+`"}`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = call(t, box, b, "lease_request", `{"work":"`+wb+`","device":"pixel-1","apps":["com.greenleaf.example"],"waitMs":1000}`)
+	got, err = call(t, box, b, "lease_request", `{"work":"`+wb+`","apps":["com.greenleaf.example"],"waitMs":1000}`)
 	if err != nil || got["id"] != wb || len(got["leases"].([]any)) != 1 {
 		t.Fatalf("B after A released: %v %+v", err, got)
 	}
 	if len(dev.Log()) != 1 || len(ws.List()) != 1 {
 		t.Fatalf("%v %d", dev.Log(), len(ws.List()))
 	}
-	if _, err := call(t, box, a, "lease_request", `{"apps":["com.greenleaf.example"]}`); !errors.Is(err, toolbox.ErrArgs) {
-		t.Fatal("apps without a device", err)
+	if _, err := call(t, box, a, "lease_request", `{}`); !errors.Is(err, toolbox.ErrArgs) {
+		t.Fatal("empty lease request accepted", err)
 	}
 }
 
@@ -131,11 +131,11 @@ func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := work.WithTurn(t.Context(), w)
-	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`)); err != nil {
+	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"x":1,"y":1}`)); err != nil {
 		t.Fatal(err)
 	}
 	ws.End(w)
-	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":2,"y":2}`)); err != nil {
+	if _, err := box.Call(ctx, agent, "device_tap", json.RawMessage(`{"x":2,"y":2}`)); err != nil {
 		t.Fatalf("the turn's next call failed: %v", err)
 	}
 	cur, ok := work.From(ctx)
@@ -155,7 +155,7 @@ func TestATurnKeepsWorkingAfterItsWorkEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.End(run)
-	if _, err := box.Call(work.With(t.Context(), run), agent, "device_tap", json.RawMessage(`{"device":"pixel-1","x":1,"y":1}`)); !errors.Is(err, work.ErrEnded) {
+	if _, err := box.Call(work.With(t.Context(), run), agent, "device_tap", json.RawMessage(`{"x":1,"y":1}`)); !errors.Is(err, work.ErrEnded) {
 		t.Fatalf("an ended run went on: %v", err)
 	}
 }
@@ -175,10 +175,10 @@ func (l runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		}
 		acquire, release = l.w.Acquire, func() { l.w.End(wk) }
 	}
-	if err := acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display}}}, 50*time.Millisecond); err != nil {
+	if err := acquire(ctx, wk, work.Need{Display: req.Display, DisplaySet: true}, 50*time.Millisecond); err != nil {
 		release()
 		if q, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
+			return nil, "", nil, runs.QueueTimeout(req.Display, q)
 		}
 		return nil, "", nil, err
 	}
@@ -200,15 +200,15 @@ func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
 		err    error
 		says   []string
 	}{
-		{"mcp lease without work", a, false, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
-		{"mcp lease named as work", a, false, 0, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
-		{"chat work holding the display", ag, true, 0, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
-		{"another display", a, false, 0, `"device":"pixel-1","display":1`, runs.StatusDone, false, nil, nil},
-		{"mcp lease on display 1 without display", a, false, 1, `"device":"pixel-1"`, runs.StatusDone, true, nil, nil},
-		{"named work on display 1 without display", a, false, 1, `"device":"pixel-1","work":"$W"`, runs.StatusDone, true, nil, nil},
-		{"named work on another display", a, false, 0, `"device":"pixel-1","display":1,"work":"$W"`, "", false, agenttools.ErrInvalid, nil},
-		{"another caller queues", b, false, 0, `"device":"pixel-1"`, runs.StatusTimedOut, false, nil, []string{"$W", "lease_release"}},
-		{"another caller's work", b, false, 0, `"device":"pixel-1","work":"$W"`, "", false, work.ErrNotFound, nil},
+		{"mcp lease without work", a, false, 0, ``, runs.StatusDone, true, nil, nil},
+		{"mcp lease named as work", a, false, 0, `,"work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"chat work holding the display", ag, true, 0, ``, runs.StatusDone, true, nil, nil},
+		{"another display", a, false, 0, `,"display":1`, runs.StatusDone, false, nil, nil},
+		{"mcp lease on display 1 without display", a, false, 1, ``, runs.StatusDone, true, nil, nil},
+		{"named work on display 1 without display", a, false, 1, `,"work":"$W"`, runs.StatusDone, true, nil, nil},
+		{"named work on another display", a, false, 0, `,"display":1,"work":"$W"`, "", false, agenttools.ErrInvalid, nil},
+		{"another caller queues", b, false, 0, ``, runs.StatusTimedOut, false, nil, []string{"$W", "lease_release"}},
+		{"another caller's work", b, false, 0, `,"work":"$W"`, "", false, work.ErrNotFound, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -218,7 +218,7 @@ func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = st.Close() })
 			m := slots.NewManager(nil, time.Now)
-			m.DisplaysPresent("pixel-1", []int{0, 1})
+			m.DisplaysPresent([]int{0, 1})
 			ws := work.New(work.Options{Slots: m})
 			sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{}, time.Now)
 			if _, err := sk.Save(ctx, "iki", scripthost.Files{"index.ts": `import { fn } from "popcan"
@@ -245,11 +245,11 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 					t.Fatal(err)
 				}
 				ctx = work.WithTurn(ctx, held)
-				if err := ws.Acquire(ctx, held, work.Need{Devices: []work.DeviceNeed{{Device: "pixel-1"}}}, time.Second); err != nil {
+				if err := ws.Acquire(ctx, held, work.Need{DisplaySet: true}, time.Second); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				got, err := call(t, box, a, "lease_request", fmt.Sprintf(`{"device":"pixel-1","display":%d,"waitMs":1000}`, tc.on))
+				got, err := call(t, box, a, "lease_request", fmt.Sprintf(`{"display":%d,"waitMs":1000}`, tc.on))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -257,7 +257,7 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 					t.Fatal(err)
 				}
 			}
-			args := strings.ReplaceAll(`{"ref":"iki#refresh",`+tc.args+`}`, "$W", held.ID)
+			args := strings.ReplaceAll(`{"ref":"iki#refresh"`+tc.args+`}`, "$W", held.ID)
 			res, err := box.Call(ctx, tc.caller, "skills_call", json.RawMessage(args))
 			if tc.err != nil {
 				if !errors.Is(err, tc.err) {
@@ -273,7 +273,7 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 			if out.Status != tc.status || (out.Work == held.ID) != tc.inside || held.Ended() {
 				t.Fatalf("%s: %+v", res.Text, held.ID)
 			}
-			if n, ok := ws.DisplayOf(held, "pixel-1"); tc.inside && (!ok || n != tc.on) {
+			if n, ok := ws.DisplayOf(held); tc.inside && (!ok || n != tc.on) {
 				t.Fatalf("the run moved the caller's lease to display %d (held %v)", n, ok)
 			}
 			for _, s := range tc.says {

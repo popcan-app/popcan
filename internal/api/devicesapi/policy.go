@@ -7,12 +7,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 )
 
 type Policy interface {
-	AgentsAllowed(ctx context.Context, device, pkg string) (bool, error)
-	SetAgentsAllowed(ctx context.Context, device, pkg string, allowed bool) error
+	AgentsAllowed(ctx context.Context, pkg string) (bool, error)
+	SetAgentsAllowed(ctx context.Context, pkg string, allowed bool) error
 }
 
 type AppForwarding interface {
@@ -22,7 +23,7 @@ type AppForwarding interface {
 
 type AppPolicy struct {
 	Agents  bool `json:"agents" doc:"Agents may open the app, tap it and read its screen"`
-	Forward bool `json:"forward" doc:"Its notifications go to Inbox (for this package on every device)"`
+	Forward bool `json:"forward" doc:"Its notifications go to Inbox (for this package)"`
 }
 
 type AppPolicyPatch struct {
@@ -31,53 +32,62 @@ type AppPolicyPatch struct {
 	Label   string `json:"label,omitempty" maxLength:"200" doc:"The app's label, shown in Inbox's mute list"`
 }
 
-func (h *Handler) appPolicy(ctx context.Context, id, pkg string) (AppPolicy, error) {
-	if _, err := h.m.Get(ctx, id); err != nil {
-		return AppPolicy{}, Err(err)
+type AppTargetPath struct {
+	Package string `path:"package" maxLength:"260"`
+}
+
+func (h *Handler) appPolicy(ctx context.Context, target string) (AppPolicy, string, error) {
+	base, _, ok := deviceapi.ParseAppTarget(target)
+	if !ok {
+		return AppPolicy{}, "", Err(devices.ErrInvalid)
+	}
+	if _, err := h.m.Get(ctx); err != nil {
+		return AppPolicy{}, "", Err(err)
 	}
 	if h.policy == nil || h.forwarding == nil {
-		return AppPolicy{}, huma.Error501NotImplemented("app rules are not available")
+		return AppPolicy{}, "", huma.Error501NotImplemented("app rules are not available")
 	}
-	agents, err := h.policy.AgentsAllowed(ctx, id, pkg)
+	agents, err := h.policy.AgentsAllowed(ctx, target)
 	if err != nil {
-		return AppPolicy{}, Err(devices.ErrInvalid)
+		return AppPolicy{}, "", Err(devices.ErrInvalid)
 	}
-	fwd, err := h.forwarding.AppForwarding(ctx, pkg)
+	fwd, err := h.forwarding.AppForwarding(ctx, base)
 	if err != nil {
-		return AppPolicy{}, Err(err)
+		return AppPolicy{}, "", Err(err)
 	}
-	return AppPolicy{Agents: agents, Forward: fwd}, nil
+	return AppPolicy{Agents: agents, Forward: fwd}, base, nil
 }
 
 func (h *Handler) registerPolicy(s *api.Server) {
-	api.Register(s, op("devices-apps-policy", http.MethodGet, "/api/v1/devices/{id}/apps/{package}/policy", "An app's Popcan rules", scopeRead),
-		func(ctx context.Context, in *PackagePath) (*struct{ Body AppPolicy }, error) {
-			p, err := h.appPolicy(ctx, in.ID, in.Package)
+	api.Register(s, op("devices-apps-policy", http.MethodGet, "/api/v1/device/apps/{package}/policy", "An app's Popcan rules", scopeRead),
+		func(ctx context.Context, in *AppTargetPath) (*struct{ Body AppPolicy }, error) {
+			p, _, err := h.appPolicy(ctx, in.Package)
 			if err != nil {
 				return nil, err
 			}
 			return &struct{ Body AppPolicy }{Body: p}, nil
 		})
-	api.Register(s, op("devices-apps-policy-set", http.MethodPatch, "/api/v1/devices/{id}/apps/{package}/policy", "Change an app's Popcan rules", scopeWrite),
+	api.Register(s, op("devices-apps-policy-set", http.MethodPatch, "/api/v1/device/apps/{package}/policy", "Change an app's Popcan rules", scopeWrite),
 		func(ctx context.Context, in *struct {
-			PackagePath
+			AppTargetPath
 			Body AppPolicyPatch
 		},
 		) (*struct{ Body AppPolicy }, error) {
-			if _, err := h.appPolicy(ctx, in.ID, in.Package); err != nil {
+			_, base, err := h.appPolicy(ctx, in.Package)
+			if err != nil {
 				return nil, err
 			}
 			if in.Body.Agents != nil {
-				if err := h.policy.SetAgentsAllowed(ctx, in.ID, in.Package, *in.Body.Agents); err != nil {
+				if err := h.policy.SetAgentsAllowed(ctx, in.Package, *in.Body.Agents); err != nil {
 					return nil, Err(devices.ErrInvalid)
 				}
 			}
 			if in.Body.Forward != nil {
-				if err := h.forwarding.SetAppForwarding(ctx, in.Package, in.Body.Label, *in.Body.Forward); err != nil {
+				if err := h.forwarding.SetAppForwarding(ctx, base, in.Body.Label, *in.Body.Forward); err != nil {
 					return nil, Err(err)
 				}
 			}
-			p, err := h.appPolicy(ctx, in.ID, in.Package)
+			p, _, err := h.appPolicy(ctx, in.Package)
 			if err != nil {
 				return nil, err
 			}

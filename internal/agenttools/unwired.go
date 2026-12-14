@@ -45,49 +45,57 @@ func SandboxOr(s Sandbox) Sandbox {
 	return s
 }
 
-func (u unavailable) List(context.Context) ([]Device, error) { return nil, u.err }
-func (u unavailable) Screenshot(context.Context, string, int) (Image, error) {
+func (u unavailable) Status(context.Context) (DeviceStatus, error) { return DeviceStatus{}, u.err }
+func (u unavailable) Screenshot(context.Context, int) (Image, error) {
 	return Image{}, u.err
 }
-func (u unavailable) Tap(context.Context, string, int, int, int) error { return u.err }
-func (u unavailable) Swipe(context.Context, string, int, int, int, int, int, int) error {
+func (u unavailable) Tap(context.Context, int, int, int) error { return u.err }
+func (u unavailable) Swipe(context.Context, int, int, int, int, int, int) error {
 	return u.err
 }
-func (u unavailable) Key(context.Context, string, int, string) error  { return u.err }
-func (u unavailable) Text(context.Context, string, int, string) error { return u.err }
-func (u unavailable) UITree(context.Context, string, int) (UINode, error) {
+func (u unavailable) Key(context.Context, int, string) error  { return u.err }
+func (u unavailable) Text(context.Context, int, string) error { return u.err }
+func (u unavailable) UITree(context.Context, int) (UINode, error) {
 	return UINode{}, u.err
 }
 
-func (u unavailable) Act(context.Context, string, int, Selector, Action) error { return u.err }
+func (u unavailable) Act(context.Context, int, Selector, Action) error { return u.err }
 
-func (u unavailable) LaunchApp(context.Context, string, int, string) error { return u.err }
+func (u unavailable) LaunchApp(context.Context, int, string, int) error { return u.err }
 
-func (u unavailable) StopApp(context.Context, string, string) error { return u.err }
+func (u unavailable) StopApp(context.Context, string, int) error { return u.err }
 
-func (u unavailable) Apps(context.Context, string) ([]App, error) { return nil, u.err }
+func (u unavailable) Apps(context.Context, int) ([]App, error) { return nil, u.err }
 
-func (u unavailable) Shell(context.Context, string, Command) (CommandResult, error) {
+func (u unavailable) Profiles(context.Context) ([]Profile, error) { return nil, u.err }
+
+func (u unavailable) EnsureProfile(context.Context, string) (Profile, error) {
+	return Profile{}, u.err
+}
+
+func (u unavailable) FreezeApp(context.Context, string, int, bool) error { return u.err }
+
+func (u unavailable) Shell(context.Context, Command) (CommandResult, error) {
 	return CommandResult{}, u.err
 }
 
-func (u unavailable) Page(context.Context, string, int, PageOptions) (Page, error) {
+func (u unavailable) Page(context.Context, int, PageOptions) (Page, error) {
 	return Page{}, u.err
 }
 
-func (u unavailable) Pages(context.Context, string, *int) ([]WebPage, error) {
+func (u unavailable) Pages(context.Context, *int) ([]WebPage, error) {
 	return nil, u.err
 }
 
-func (u unavailable) Navigate(context.Context, string, int, string, string) (Navigation, error) {
+func (u unavailable) Navigate(context.Context, int, string, string) (Navigation, error) {
 	return Navigation{}, u.err
 }
 
-func (u unavailable) OpenBrowser(context.Context, string, int) (string, error) {
+func (u unavailable) OpenBrowser(context.Context, int, ...string) (string, error) {
 	return "", u.err
 }
 
-func (u unavailable) Read(context.Context, string, LogQuery) (LogResult, error) {
+func (u unavailable) Read(context.Context, LogQuery) (LogResult, error) {
 	return LogResult{}, u.err
 }
 
@@ -113,6 +121,19 @@ func ValidPackage(pkg string) bool {
 	return true
 }
 
+func ValidBrowserSlot(s string) bool {
+	if len(s) < 1 || len(s) > 32 {
+		return false
+	}
+	for _, c := range s {
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidNavigateURL(raw string) bool {
 	if raw == "about:blank" {
 		return true
@@ -130,16 +151,4 @@ func ValidNavigateURL(raw string) bool {
 		return false
 	}
 	return strings.HasPrefix(raw[len(u.Scheme):], "://")
-}
-
-func ValidDeviceID(id string) bool {
-	if id == "" || len(id) > 64 {
-		return false
-	}
-	for _, c := range id {
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' {
-			return false
-		}
-	}
-	return true
 }

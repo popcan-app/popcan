@@ -413,7 +413,7 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 	}
 	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
-		Device: r.Device, Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
+		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
 	})
 	return t.ID, t.Decision == inbox.AllowAlways, err
 }

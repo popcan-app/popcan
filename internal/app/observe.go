@@ -19,11 +19,11 @@ func (t agentTraffic) Visible(ctx context.Context) bool {
 	return t.settings == nil || t.settings.Bool(ctx, "privacy.agentData")
 }
 
-func (t agentTraffic) Capture(ctx context.Context, device, pkg string) toolbox.AppCapture {
+func (t agentTraffic) Capture(ctx context.Context, pkg string) toolbox.AppCapture {
 	if t.net == nil {
 		return toolbox.AppCapture{State: network.CaptureOn}
 	}
-	c := t.net.Capture(ctx, device, pkg)
+	c := t.net.Capture(ctx, pkg)
 	return toolbox.AppCapture{State: c.State, Pinned: c.Pinned}
 }
 

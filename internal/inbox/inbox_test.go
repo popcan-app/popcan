@@ -168,7 +168,7 @@ func TestNotificationsMuteAndCaps(t *testing.T) {
 	ctx := context.Background()
 	s, c := newSvc(t)
 	long := strings.Repeat("x", 10_000)
-	id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira\x1b[31m", Body: long, Reply: true, Actions: []string{"Track", "", "a", "b", "c", "d"}})
+	id, err := s.Notify(ctx, Notification{App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira\x1b[31m", Body: long, Reply: true, Actions: []string{"Track", "", "a", "b", "c", "d"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,10 +349,10 @@ func TestAPIOnlyOwnerApproves(t *testing.T) {
 	}
 }
 
-func TestDeviceForwarding(t *testing.T) {
+func TestForwarding(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
-	n := Notification{DeviceID: "dphone", Device: "Phone", App: "com.example.notes", AppLabel: "Notes", Key: "k1", Title: "Reminder"}
+	n := Notification{App: "com.example.notes", AppLabel: "Notes", Key: "k1", Title: "Reminder"}
 	for _, tc := range []struct {
 		name   string
 		set    bool
@@ -365,7 +365,7 @@ func TestDeviceForwarding(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.set {
-				if err := s.SetDeviceForwarding(ctx, "dphone", tc.on); err != nil {
+				if err := s.SetForwarding(ctx, tc.on); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -373,25 +373,17 @@ func TestDeviceForwarding(t *testing.T) {
 			if err != nil || (id != "") != tc.posted {
 				t.Fatalf("notify: %q %v, want posted %v", id, err, tc.posted)
 			}
-			if s.DeviceForwarding(ctx, "dphone") != tc.posted {
+			if s.Forwarding(ctx) != tc.posted {
 				t.Fatal("forwarding state disagrees")
 			}
 		})
-	}
-	for _, bad := range []string{"", strings.Repeat("d", 201)} {
-		if err := s.SetDeviceForwarding(ctx, bad, false); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("bad id %d: %v", len(bad), err)
-		}
-	}
-	if _, err := s.Notify(ctx, Notification{DeviceID: "dother", App: "x", Title: "Other"}); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func TestNotificationUpdatesInPlace(t *testing.T) {
 	ctx := context.Background()
 	s, c := newSvc(t)
-	base := Notification{DeviceID: "d1", Device: "Phone", App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira", Body: "Dinner tonight?", Reply: true}
+	base := Notification{App: "net.example.chat", AppLabel: "Chatterly", Key: "k1", Title: "Mira", Body: "Dinner tonight?", Reply: true}
 	id, err := s.Notify(ctx, base)
 	if err != nil {
 		t.Fatal(err)
@@ -417,7 +409,7 @@ func TestNotificationUpdatesInPlace(t *testing.T) {
 		{"a new incoming message reopens it", withThread(base, msg(false, "Mira", "Dinner tonight?"), msg(true, "", "Yes, 19:00"), msg(false, "Mira", "Great!")), true, 3, true, true},
 		{"no device thread appends the body", withBody(base, "See you"), true, 4, true, true},
 		{"the same body again adds nothing and keeps it read", withBody(base, "See you"), true, 4, true, false},
-		{"another device is its own item", Notification{DeviceID: "d2", App: "net.example.chat", Key: "k1", Title: "Mira", Body: "Hi", Reply: true}, false, 1, true, true},
+		{"another key is its own item", Notification{App: "net.example.chat", Key: "k2", Title: "Mira", Body: "Hi", Reply: true}, false, 1, true, true},
 	}
 	for _, tc := range cases {
 		c.add(time.Second)
@@ -434,7 +426,7 @@ func TestNotificationUpdatesInPlace(t *testing.T) {
 			t.Fatalf("%s: thread %d needs %v unread %v", tc.name, len(it.Thread), it.NeedsYou, it.Unread)
 		}
 	}
-	plain := Notification{DeviceID: "d1", App: "net.example.parcel", Key: "p1", Title: "Parcel", Body: "Out for delivery"}
+	plain := Notification{App: "net.example.parcel", Key: "p1", Title: "Parcel", Body: "Out for delivery"}
 	pid, _ := s.Notify(ctx, plain)
 	for _, step := range []struct {
 		body   string
@@ -465,7 +457,7 @@ func TestNotificationThreadAttacks(t *testing.T) {
 	}
 	flood = append(flood, InboxMessage{Sender: "x", Text: "\x00\x07"})
 	key := strings.Repeat("k", 5000)
-	n := Notification{DeviceID: "d1", App: "net.example.chat", Key: key, Title: "T", Reply: true, Thread: flood}
+	n := Notification{App: "net.example.chat", Key: key, Title: "T", Reply: true, Thread: flood}
 	id, err := s.Notify(ctx, n)
 	if err != nil {
 		t.Fatal(err)
@@ -600,10 +592,10 @@ func TestChatItems(t *testing.T) {
 func TestStaleNotifications(t *testing.T) {
 	ctx := context.Background()
 	s, c := newSvc(t)
-	fd := &FakeDevices{Stopped: map[string]bool{"dev1": true}}
+	fd := &FakeDevices{Stopped: true}
 	s.SetDevices(fd)
 	post := func(key, title string) string {
-		id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", AppLabel: "Chat", Key: key, Title: title, Body: "hi", Reply: true, Actions: []string{"Read"}})
+		id, err := s.Notify(ctx, Notification{App: "net.example.chat", AppLabel: "Chat", Key: key, Title: title, Body: "hi", Reply: true, Actions: []string{"Read"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -614,7 +606,7 @@ func TestStaleNotifications(t *testing.T) {
 		t.Fatalf("fresh item on a stopped device %+v", it)
 	}
 	c.add(time.Second)
-	s.Removed(ctx, "dev1", "k1")
+	s.Removed(ctx, "k1")
 	for _, tc := range []struct {
 		name string
 		call func() error
@@ -630,17 +622,17 @@ func TestStaleNotifications(t *testing.T) {
 			}
 		})
 	}
-	if len(fd.Replies)+len(fd.Actions) != 0 || len(fd.Opens) != 1 || fd.Opens[0] != "dev1//net.example.chat" {
+	if len(fd.Replies)+len(fd.Actions) != 0 || len(fd.Opens) != 1 || fd.Opens[0] != "/net.example.chat" {
 		t.Fatalf("a stale item reached the device: %+v", fd)
 	}
 	if it, _ := s.Get(ctx, a); !it.Stale || it.Asleep {
 		t.Fatalf("removed item %+v", it)
 	}
-	s.Present(ctx, "dev1", "k1")
+	s.Present(ctx, "k1")
 	if it, _ := s.Get(ctx, a); it.Stale {
 		t.Fatal("present again but still stale")
 	}
-	s.Resynced(ctx, "dev1", []string{"k1"})
+	s.Resynced(ctx, []string{"k1"})
 	if it, _ := s.Get(ctx, b); !it.Stale {
 		t.Fatal("missing from the device's list but not stale")
 	}
@@ -694,25 +686,25 @@ func TestSeenNotifications(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c.add(tc.advance)
-			got := s.Seen(ctx, "dev1", "k1", tc.hash)
+			got := s.Seen(ctx, "k1", tc.hash)
 			if got != tc.want {
 				t.Fatalf("got %v", got)
 			}
 			if !got {
-				if s.Seen(ctx, "dev1", "k1", tc.hash) {
+				if s.Seen(ctx, "k1", tc.hash) {
 					t.Fatal("seen before it was marked")
 				}
-				s.MarkSeen(ctx, "dev1", "k1", tc.hash)
+				s.MarkSeen(ctx, "k1", tc.hash)
 			}
 		})
 	}
 	c.add(8 * 24 * time.Hour)
 	s.Sweep(ctx)
-	if s.Seen(ctx, "dev1", "k1", h2) {
+	if s.Seen(ctx, "k1", h2) {
 		t.Fatal("pruned after a week but still seen")
 	}
-	if s.Seen(ctx, "dev2", "k1", []byte("x")) {
-		t.Fatal("another device shares the record")
+	if s.Seen(ctx, "k2", []byte("x")) {
+		t.Fatal("another key shares the record")
 	}
 }
 
@@ -754,24 +746,24 @@ func TestStaleLongKeys(t *testing.T) {
 			s, _ := newSvc(t)
 			fd := &FakeDevices{}
 			s.SetDevices(fd)
-			id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", Key: key, Title: "Ann", Body: "hi", Reply: true})
+			id, err := s.Notify(ctx, Notification{App: "net.example.chat", Key: key, Title: "Ann", Body: "hi", Reply: true})
 			if err != nil {
 				t.Fatal(err)
 			}
 			stale := func() bool { it, _ := s.Get(ctx, id); return it.Stale }
-			s.Resynced(ctx, "dev1", []string{key})
+			s.Resynced(ctx, []string{key})
 			if stale() {
 				t.Fatal("still on the device but stale")
 			}
-			s.Removed(ctx, "dev1", key)
+			s.Removed(ctx, key)
 			if !stale() {
 				t.Fatal("removed but not stale")
 			}
-			s.Present(ctx, "dev1", key)
+			s.Present(ctx, key)
 			if stale() {
 				t.Fatal("present again but stale")
 			}
-			if err := s.Reply(ctx, id, "yes"); err != nil || len(fd.Replies) != 1 || fd.Replies[0] != "dev1/"+NotificationRef(key) {
+			if err := s.Reply(ctx, id, "yes"); err != nil || len(fd.Replies) != 1 || fd.Replies[0] != NotificationRef(key) {
 				t.Fatalf("reply %v %v", err, fd.Replies)
 			}
 		})
@@ -782,9 +774,9 @@ func TestRecentNotifications(t *testing.T) {
 	ctx := context.Background()
 	s, c := newSvc(t)
 	for i, n := range []Notification{
-		{DeviceID: "dev1", Device: "Phone", App: "net.example.bank", AppLabel: "Bank", Key: "k1", Title: "Code", Body: "123456 is your code"},
-		{DeviceID: "dev1", Device: "Phone", App: "net.example.chat", AppLabel: "Chat", Key: "k2", Title: "Ann", Body: "hi", Reply: true},
-		{DeviceID: "dev2", Device: "Tablet", App: "net.example.bank", AppLabel: "Bank", Key: "k3", Title: "Login", Body: "new login"},
+		{App: "net.example.bank", AppLabel: "Bank", Key: "k1", Title: "Code", Body: "123456 is your code"},
+		{App: "net.example.chat", AppLabel: "Chat", Key: "k2", Title: "Ann", Body: "hi", Reply: true},
+		{App: "net.example.bank", AppLabel: "Bank", Key: "k3", Title: "Login", Body: "new login"},
 	} {
 		c.add(time.Minute)
 		if _, err := s.Notify(ctx, n); err != nil {
@@ -802,7 +794,6 @@ func TestRecentNotifications(t *testing.T) {
 	}{
 		{"all, newest first", RecentFilter{}, []string{"Login", "Ann", "Code"}},
 		{"one app", RecentFilter{App: "net.example.bank"}, []string{"Login", "Code"}},
-		{"one device", RecentFilter{DeviceID: "dev1"}, []string{"Ann", "Code"}},
 		{"since", RecentFilter{Since: start.Add(2 * time.Minute)}, []string{"Login", "Ann"}},
 		{"limit", RecentFilter{Limit: 1}, []string{"Login"}},
 	} {
@@ -821,7 +812,7 @@ func TestRecentNotifications(t *testing.T) {
 		})
 	}
 	got, _ := s.RecentNotifications(ctx, RecentFilter{App: "net.example.chat"})
-	if len(got) != 1 || got[0].App != "net.example.chat" || got[0].AppLabel != "Chat" || got[0].Device != "Phone" || len(got[0].Thread) != 1 {
+	if len(got) != 1 || got[0].App != "net.example.chat" || got[0].AppLabel != "Chat" || len(got[0].Thread) != 1 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -835,7 +826,7 @@ func TestAPINotificationOnDevice(t *testing.T) {
 	e.Start()
 	e.Owner()
 	ctx := context.Background()
-	id, err := s.Notify(ctx, Notification{DeviceID: "dev1", App: "net.example.chat", Key: "k1", Title: "Ann", Reply: true})
+	id, err := s.Notify(ctx, Notification{App: "net.example.chat", Key: "k1", Title: "Ann", Reply: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -869,7 +860,30 @@ func TestAPINotificationOnDevice(t *testing.T) {
 			}
 		})
 	}
-	if len(fd.Opens) != 2 || fd.Opens[0] != "dev1/k1/net.example.chat" || fd.Opens[1] != "dev1//net.example.chat" || len(fd.Replies) != 1 {
+	if len(fd.Opens) != 2 || fd.Opens[0] != "k1/net.example.chat" || fd.Opens[1] != "/net.example.chat" || len(fd.Replies) != 1 {
 		t.Fatalf("%+v", fd)
+	}
+}
+
+func TestAPIPhoneMute(t *testing.T) {
+	e := apitest.New(t)
+	s := New(e.Store.Q, time.Now, store.NopLogger())
+	Register(e.API, s)
+	e.Start()
+	e.Owner()
+	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":false`) {
+		t.Fatalf("get mute: %d %s", c, body)
+	}
+	if c, body := e.Do(http.MethodPut, "/api/v1/inbox/mute", ""); c != 204 {
+		t.Fatalf("put mute: %d %s", c, body)
+	}
+	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":true`) {
+		t.Fatalf("get mute after put: %d %s", c, body)
+	}
+	if c, body := e.Do(http.MethodDelete, "/api/v1/inbox/mute", ""); c != 204 {
+		t.Fatalf("delete mute: %d %s", c, body)
+	}
+	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":false`) {
+		t.Fatalf("get mute after delete: %d %s", c, body)
 	}
 }

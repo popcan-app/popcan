@@ -31,8 +31,8 @@ func (f *fakeForwarding) SetAppForwarding(_ context.Context, pkg, _ string, on b
 
 func TestAppPolicy(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	base := "/api/v1/devices/" + id + "/apps/com.example.notes/policy"
+	e.running()
+	base := "/api/v1/device/apps/com.example.notes/policy"
 	var p AppPolicy
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
 	if !p.Agents || !p.Forward {
@@ -46,8 +46,17 @@ func TestAppPolicy(t *testing.T) {
 	if p.Agents || p.Forward {
 		t.Fatalf("%+v", p)
 	}
+	var prof AppPolicy
+	e.json(http.MethodGet, "/api/v1/device/apps/com.example.notes@10/policy", "", http.StatusOK, &prof)
+	if prof.Agents || prof.Forward {
+		t.Fatalf("profile did not inherit base agents/forward: %+v", prof)
+	}
+	e.json(http.MethodPatch, "/api/v1/device/apps/com.example.notes@10/policy", `{"agents":true}`, http.StatusOK, &prof)
+	if !prof.Agents || prof.Forward {
+		t.Fatalf("profile override failed: %+v", prof)
+	}
 	var other AppPolicy
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/apps/com.example.other/policy", "", http.StatusOK, &other)
+	e.json(http.MethodGet, "/api/v1/device/apps/com.example.other/policy", "", http.StatusOK, &other)
 	if !other.Agents {
 		t.Fatalf("rule leaked: %+v", other)
 	}
@@ -55,10 +64,10 @@ func TestAppPolicy(t *testing.T) {
 	if !p.Agents || !p.Forward {
 		t.Fatalf("%+v", p)
 	}
-	if code, _ := e.Do(http.MethodGet, "/api/v1/devices/dnope/apps/com.example.notes/policy", ""); code != http.StatusNotFound {
-		t.Fatalf("unknown device %d", code)
-	}
-	if code, _ := e.Do(http.MethodPatch, "/api/v1/devices/"+id+"/apps/..%2Fx/policy", `{"agents":false}`); code < 400 || code >= 500 {
+	if code, _ := e.Do(http.MethodPatch, "/api/v1/device/apps/..%2Fx/policy", `{"agents":false}`); code < 400 || code >= 500 {
 		t.Fatalf("bad package %d", code)
+	}
+	if code, _ := e.Do(http.MethodPatch, "/api/v1/device/apps/com.example.notes@1000/policy", `{"agents":false}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad profile user %d", code)
 	}
 }

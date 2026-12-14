@@ -6,20 +6,23 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/fleet"
 )
 
 const pendingFile = "PENDING"
 
 type RestoreRequest struct {
-	Device      string `json:"device,omitempty" maxLength:"64" doc:"Restore only this device's snapshot from the backup"`
+	PhoneOnly   bool   `json:"phoneOnly,omitempty" doc:"Restore only the phone snapshot from the backup"`
 	RecoveryKey string `json:"recoveryKey,omitempty" maxLength:"256" doc:"Needed to restore an encrypted backup"`
 }
 
 type plan struct {
-	it     BackupItem
-	device string
-	snaps  []BackupDeviceSnapshot
-	priv   []byte
+	it        BackupItem
+	phoneOnly bool
+	snaps     []BackupDeviceSnapshot
+	priv      []byte
 }
 
 func (s *Service) plan(ctx context.Context, id string, req RestoreRequest) (plan, error) {
@@ -30,14 +33,18 @@ func (s *Service) plan(ctx context.Context, id string, req RestoreRequest) (plan
 	if it.Status != "done" {
 		return plan{}, ErrNotDone
 	}
-	p := plan{it: it, device: req.Device}
-	if p.device == "" {
-		p.device = it.Device
-	}
-	if p.device != "" {
-		for _, sn := range it.Devices {
-			if sn.Device == p.device {
-				p.snaps = append(p.snaps, sn)
+	p := plan{it: it, phoneOnly: req.PhoneOnly || it.PhoneOnly}
+	if p.phoneOnly {
+		if it.PhoneOnly {
+			p.snaps = slices.Clone(it.Devices)
+		} else {
+			for _, sn := range it.Devices {
+				if sn.Device == fleet.PhoneID {
+					p.snaps = append(p.snaps, sn)
+				}
+			}
+			if len(p.snaps) == 0 && len(it.Devices) == 1 {
+				p.snaps = slices.Clone(it.Devices)
 			}
 		}
 		if len(p.snaps) == 0 {
@@ -77,8 +84,8 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 	if err != nil {
 		return BackupRestoreState{}, err
 	}
-	state := BackupRestoreState{ID: id, Device: p.device}
-	if p.device == "" {
+	state := BackupRestoreState{ID: id, PhoneOnly: p.phoneOnly}
+	if !p.phoneOnly {
 		zero := 0
 		state.Progress = &zero
 	}
@@ -101,7 +108,7 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 	s.bg.Go(func() {
 		res, err := s.run(ctx, p, devs, report)
 		if err != nil {
-			res = BackupRestore{ID: id, Device: p.device, Error: restoreCode(err)}
+			res = BackupRestore{ID: id, PhoneOnly: p.phoneOnly, Error: restoreCode(err)}
 		}
 		res.Finished = s.now().Unix()
 		s.mu.Lock()
@@ -123,14 +130,14 @@ func restoreCode(err error) string {
 }
 
 func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, total int64)) (BackupRestore, error) {
-	if p.device != "" {
+	if p.phoneOnly {
 		if devs == nil {
 			return BackupRestore{}, ErrInvalid
 		}
 		if err := devs.Restore(ctx, p.snaps); err != nil {
 			return BackupRestore{}, err
 		}
-		return BackupRestore{ID: p.it.ID, Device: p.device}, nil
+		return BackupRestore{ID: p.it.ID, PhoneOnly: true}, nil
 	}
 	f, err := os.Open(s.file(p.it.ID))
 	if err != nil {

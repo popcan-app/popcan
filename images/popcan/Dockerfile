@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG BUN_IMAGE=docker.io/oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373
 ARG GO_IMAGE=docker.io/library/golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
-ARG RUST_IMAGE=docker.io/library/rust:1.100.1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 
@@ -54,29 +53,6 @@ RUN printf '%s\n' "$VERSION" | grep -qxE '[A-Za-z0-9._+-]{1,64}' \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION" -o /out/popcan ./cmd/popcan
 
-FROM ${RUST_IMAGE} AS link
-WORKDIR /src
-COPY crates/popcan-link ./
-RUN cargo fetch --locked && cargo build --release --locked \
- && install -D -m 0755 target/release/popcan-link /out/popcan-link \
- && /out/popcan-link --help | grep -q -- --relay-token
-COPY LICENSES/Apache-2.0.txt /licences/Apache-2.0.txt
-RUN while read -r name version licence; do \
-      d=$(echo "${CARGO_HOME}"/registry/src/*/"${name}-${version#v}"); \
-      test -d "$d" || exit 1; \
-      out="/out/licenses/${name}-${version#v}"; \
-      for f in "$d"/LICENSE* "$d"/LICENCE* "$d"/COPYING* "$d"/NOTICE* "$d"/COPYRIGHT*; do \
-        if [ -f "$f" ]; then install -D -m 0644 "$f" "$out/$(basename "$f")"; fi; \
-      done; \
-      if [ ! -d "$out" ]; then \
-        case " $licence " in \
-          *" Apache-2.0 "*) install -D -m 0644 /licences/Apache-2.0.txt "$out/LICENSE-Apache-2.0" \
-            && printf '%s %s ships no licence file; used under Apache-2.0 from "%s".\n' "$name" "$version" "$licence" > "$out/README";; \
-          *) echo "no licence file: $name $version ($licence)" >&2; exit 1;; \
-        esac; \
-      fi; \
-    done < THIRD-PARTY
-
 FROM ${ALPINE_IMAGE} AS openvpn
 ARG OPENVPN_VERSION=2.7.10
 ARG OPENVPN_SHA256=0584613ade97a5ab67bf3e7b99feaaf6a70d50f8a2600a66cc32ed2458d64d63
@@ -117,17 +93,14 @@ LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
       org.opencontainers.image.licenses=LicenseRef-PolyForm-Shield-1.0.0 \
       org.opencontainers.image.title=Popcan
 COPY --from=go /out/popcan /usr/local/bin/popcan
-COPY --from=link /out/popcan-link /usr/local/bin/popcan-link
 COPY --from=typescript /out/typescript /usr/local/lib/popcan/typescript
 COPY --from=typescript /out/licenses /usr/share/doc/popcan/licenses/typescript
 COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
-COPY --from=link /out/licenses /usr/share/doc/popcan/licenses/popcan-link
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
 COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn
 COPY --from=openvpn /out/sources /usr/share/doc/popcan/sources
 COPY --from=web /src/internal/webui/static/.vite/licenses.md /usr/share/doc/popcan/licenses/web.md
 COPY LICENSE NOTICE /usr/share/doc/popcan/
-COPY crates/popcan-link/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-popcan-link
 COPY cmd/popcan/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-go
 COPY web/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-web
 COPY LICENSES /usr/share/doc/popcan/LICENSES

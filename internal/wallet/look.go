@@ -26,7 +26,7 @@ type storedLook struct {
 }
 
 type Looker interface {
-	Look(ctx context.Context, device, pkg string) (WalletLook, error)
+	Look(ctx context.Context, pkg string, user int) (WalletLook, error)
 }
 
 func (s *Service) SetLooker(l Looker) {
@@ -113,7 +113,7 @@ func (s *Service) setLook(ctx context.Context, r db.WalletItem, raw string, at i
 
 func (s *Service) lookUp(ctx context.Context, l Looker, r db.WalletItem) bool {
 	lctx, cancel := context.WithTimeout(ctx, lookWait)
-	look, err := l.Look(lctx, r.Device, r.Package)
+	look, err := l.Look(lctx, r.Package, int(r.Profile))
 	cancel()
 	if err != nil || (look.Icon == "" && look.Color == "") {
 		return false

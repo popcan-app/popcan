@@ -73,8 +73,6 @@ type ContactItem struct {
 	Labels    []string       `json:"labels"`
 	Favorite  bool           `json:"favorite"`
 	Source    string         `json:"source" enum:"local,import,device"`
-	Device    string         `json:"device,omitempty"`
-	Devices   []string       `json:"devices"`
 	Version   int64          `json:"version"`
 	Created   int64          `json:"created"`
 	Updated   int64          `json:"updated"`
@@ -92,7 +90,6 @@ type ContactImportResult struct {
 }
 
 type ContactSyncResult struct {
-	Devices int `json:"devices"`
 	Added   int `json:"added"`
 	Updated int `json:"updated"`
 	Removed int `json:"removed"`
@@ -232,7 +229,7 @@ func toItem(r db.Contact) ContactItem {
 	return ContactItem{
 		ID: r.ID, Name: r.Name, Given: r.Given, Family: r.Family, Org: r.Org, Title: r.Title, Note: r.Note, Birthday: r.Birthday,
 		Phones: values(r.Phones), Emails: values(r.Emails), Addresses: values(r.Addresses), Labels: labelsOf(r.Labels), Favorite: r.Favorite == 1,
-		Source: r.Source, Device: r.Device, Devices: []string{}, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
+		Source: r.Source, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
 	}
 }
 
@@ -300,11 +297,7 @@ func (s *Service) Get(ctx context.Context, id string) (ContactItem, error) {
 	if err != nil {
 		return ContactItem{}, err
 	}
-	it := toItem(r)
-	if devs, err := s.st.Q.ContactSyncDevicesOf(ctx, id); err == nil {
-		it.Devices = devs
-	}
-	return it, nil
+	return toItem(r), nil
 }
 
 func (s *Service) Update(ctx context.Context, id string, in ContactInput) (ContactItem, error) {

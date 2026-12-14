@@ -14,7 +14,7 @@ func (m *Manager) updateSidecar(ctx context.Context, id string, d devices.Device
 	if !ok || d.State != devices.Running {
 		return
 	}
-	if _, err := m.row(ctx, id); err != nil {
+	if _, err := m.row(ctx); err != nil {
 		return
 	}
 	now := m.now()

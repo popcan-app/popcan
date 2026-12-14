@@ -1,6 +1,10 @@
 package toolbox
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+)
 
 type prop map[string]any
 
@@ -46,7 +50,10 @@ func array(desc string, items prop, maxItems int) prop {
 	return prop{"type": "array", "description": desc, "items": items, "maxItems": maxItems}
 }
 
-func device() prop { return str("Device id from devices_list", 64) }
+func profile() prop {
+	return integer("Android profile user id (0 is personal, 10+ are managed profiles); default 0", 0, agenttools.MaxProfileUser)
+}
+
 func display() prop {
-	return integer("Display id, 0 is the main display; without it the display your work holds on the device, else 0", 0, 64)
+	return integer("Display id, 0 is the main display; without it the display your work holds, else 0", 0, 64)
 }

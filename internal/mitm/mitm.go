@@ -25,7 +25,6 @@ type Owner struct {
 }
 
 type Conn struct {
-	Device     string
 	UID        int
 	Package    string
 	Decrypting bool
@@ -35,7 +34,6 @@ type Conn struct {
 }
 
 type Proxy struct {
-	Device  string
 	OrigDst func(net.Conn) (string, error)
 	Owner   func(net.Conn) Owner
 	Decide  func(Conn) traffic.Decision
@@ -105,7 +103,7 @@ func (p *Proxy) handle(raw net.Conn) {
 	if err != nil || (p.Self != nil && p.Self(dst)) {
 		return
 	}
-	c := Conn{Device: p.Device, Dst: dst, UID: -1}
+	c := Conn{Dst: dst, UID: -1}
 	if p.Owner != nil {
 		o := p.Owner(raw)
 		c.UID, c.Package, c.Decrypting = o.UID, o.Package, o.Decrypting
@@ -115,7 +113,7 @@ func (p *Proxy) handle(raw net.Conn) {
 	hello, herr := peekHello(br)
 	_ = raw.SetReadDeadline(time.Time{})
 	client := &peeked{Conn: raw, r: br}
-	flow := traffic.Flow{Device: c.Device, UID: c.UID, Package: c.Package, Dst: dst, Start: time.Now()}
+	flow := traffic.Flow{UID: c.UID, Package: c.Package, Dst: dst, Start: time.Now()}
 	if herr == nil {
 		c.Host, c.ALPN = hello.SNI, hello.ALPN
 	}

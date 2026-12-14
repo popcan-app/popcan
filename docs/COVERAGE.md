@@ -28,7 +28,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Sign in |  |  | todo-external |
 | control: Button.onClick: Test | /agent | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
-| control: Chip.onClick | /agent | agent-chat-update, agent-connections, devices-list | done |
+| control: Chip.onClick | /agent | agent-chat-update, agent-connections, device-get | done |
 | control: DeviceCode.onCancel |  |  | todo-external |
 | control: DeviceCode.onCopy |  |  | todo-external |
 | control: IconButton.onClick: New chat | /agent | client | done |
@@ -39,7 +39,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
-| panel: Live, read-only screen of the chat's device beside the chat; a click opens the device (not in the design) | /agent/:id | agent-chat-get, devices-list | done |
+| panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
@@ -63,7 +63,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /apps/:package | devices-list, devices-packages-list, devices-apps-list, devices-apps-size, devices-apps-permissions, devices-apps-access | done |
+| story: Default | /apps/:package | device-get, devices-packages-list, devices-apps-list, devices-apps-size, devices-apps-permissions, devices-apps-access | done |
 | story: SystemApp | /apps/:package | devices-packages-list, devices-apps-permissions, devices-apps-access | done |
 | story: NoMatches | /apps/:package | devices-packages-list | done |
 | control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-apps-stop, devices-apps-enabled-set, devices-packages-uninstall | done |
@@ -86,7 +86,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
 | control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
 | control: SegmentedControl.onValueChange: Battery | /apps/:package | devices-apps-access-set | done |
-| control: SegmentedControl.onValueChange: Phone | /apps/:package | devices-list | done |
+| control: SegmentedControl.onValueChange: Phone | /apps/:package | device-get, devices-profiles-list | done |
 | control: Select.onValueChange | /apps/:package | devices-apps-contacts, devices-apps-contacts-set, contacts-list | done |
 | control: Switch.onCheckedChange | /apps/:package | devices-apps-policy, devices-apps-policy-set | done |
 | control: Switch.onCheckedChange: Background data | /apps/:package | devices-apps-access-set | done |
@@ -94,7 +94,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Install unknown apps | /apps/:package | devices-apps-access-set | done |
 | control: Switch.onCheckedChange: Open supported links | /apps/:package | devices-apps-access-set | done |
 | control: TextButton.onClick: Apps data | /apps/:package | client | done |
-| panel: Apps of devices of joined servers (not in the design) | /apps | servers-devices, devices-packages-list | done |
+| panel: Per-profile install, freeze and policy controls for the single phone (not in the design) | /apps/:package | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-policy | done |
 | panel: Agents and runs that hold the app or wait for it (not in the design) | /apps/:package | works-list | done |
 | panel: Who granted each permission (Popcan, you, the device) and a tag when Android refused it (not in the design, DECISIONS 112) | /apps/:package | devices-apps-permissions | done |
 | panel: Back to Popcan's default for a permission the owner chose (not in the design) | /apps/:package | devices-apps-permissions-set | done |
@@ -152,7 +152,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Duplicate | /contacts | contacts-duplicates, contacts-merge | done |
 | story: AgentAnswers | /contacts |  | todo-external |
 | story: Calls | /contacts | calls-list, calls-overview, settings-put | partial |
-| story: Access | /contacts | contacts-devices, contacts-device-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
+| story: Access | /contacts | contacts-sync-get, contacts-sync-set, contacts-sync, contacts-apps, contacts-visibility-set, contacts-import, contacts-export, contacts-audit, settings-put | done |
 | control: AccessMatrix.onLevelChange: Agents and clients | /contacts | settings-put | partial |
 | control: AccessMatrix.onLevelChange: Apps on devices | /contacts | contacts-apps, contacts-visibility-set, contacts-labels | done |
 | control: Button.onClick: Merge | /contacts | contacts-merge | done |
@@ -172,7 +172,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter calls | /contacts | calls-list | done |
 | control: SettingsSelect.onValueChange: Agents may place calls | /contacts | settings-put | partial |
 | control: SettingsSelect.onValueChange: Conflict rule | /contacts | settings-put | done |
-| control: Switch.onCheckedChange | /contacts | contacts-device-set | done |
+| control: Switch.onCheckedChange | /contacts | contacts-sync-set | done |
 | control: Switch.onCheckedChange: Block likely spam | /contacts | settings-put | done |
 | control: Switch.onCheckedChange: Let agents answer unknown numbers | /contacts | settings-put | partial |
 
@@ -185,15 +185,15 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Sql | /apps-data | appsdata-query | done |
 | story: Loading | /apps-data | appsdata-tables, appsdata-rows | done |
 | story: JsonCell | /apps-data | appsdata-rows | done |
-| control: Button.onClick | /apps-data | appsdata-copy, appsdata-download | done |
-| panel: Apps data of devices of joined servers (not in the design) | /apps-data | servers-apps-data, appsdata-tables, appsdata-rows | done |
+| control: Button.onClick | /apps-data | appsdata-download | done |
+| panel: Switch between Android profiles when inspecting live app databases (not in the design) | /apps-data | appsdata-list, appsdata-tables, appsdata-rows | done |
 
 ## Pages/Devices
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /devices/:id | devices-list, servers-devices, devices-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage | done |
-| story: Asleep | /devices/:id | devices-list, devices-start | done |
+| story: Default | /devices | device-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage, devices-profiles-list | done |
+| story: Asleep | /devices | device-get, device-start | done |
 | control: Button.onClick: Take over | /devices/:id | slots-action | done |
 | control: CameraInputCard.onCameraChange | /devices/:id | devices-prefs-update | done |
 | control: CameraInputCard.onChooseFile | /devices/:id | client | done |
@@ -204,13 +204,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: DeviceInspector.onControlChange | /devices/:id | slots-action | done |
 | control: DeviceInspector.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
 | control: DeviceInspector.onModeChange | /devices/:id | devices-prefs-update | done |
-| control: DropdownMenuItem.onSelect | /devices/:id | devices-settings, devices-state, devices-screenshot, devices-restart, devices-delete, devices-displays-create | done |
-| control: IconButton.onClick: Power | /devices/:id | devices-start, devices-stop | done |
+| control: DropdownMenuItem.onSelect | /devices | devices-settings, devices-state, devices-screenshot, device-restart, devices-displays-create | done |
+| control: IconButton.onClick: Power | /devices | device-start, device-stop | done |
 | control: IconButton.onClick: Take snapshot | /devices/:id | devices-snapshots-create | done |
 | control: LauncherGrid.onOpen | /devices/:id | devices-apps-launch | done |
 | control: LauncherGrid.onStop | /devices/:id | devices-apps-stop | done |
 | control: LauncherGrid.onUninstall | /devices/:id | devices-packages-uninstall | done |
-| control: SegmentedControl.onValueChange: Device | /devices/:id | devices-list | done |
+| control: SegmentedControl.onValueChange: Device | /devices | device-get | done |
 | control: StageControls.onBack | /devices/:id | client | done |
 | control: StageControls.onHome | /devices/:id | client | done |
 | control: StageControls.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
@@ -219,13 +219,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: StageControls.onRotate | /devices/:id | devices-state, devices-settings | done |
 | control: StageControls.onScreenshot | /devices/:id | devices-screenshot | done |
 | control: StageControls.onSoundChange | /devices/:id | client | done |
-| control: StageOverlay.onWake | /devices/:id | devices-start | done |
+| control: StageOverlay.onWake | /devices | device-start | done |
 | control: SwitchRow.onCheckedChange: Forward notifications | /devices/:id | devices-prefs-update | done |
 | control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices/:id | devices-logs | done |
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices/:id | devices-browser-open, devices-browser-close | done |
-| panel: Devices of joined servers: power, snapshots, image updates, camera, apps, packages, delete (not in the design) | /devices/:id | servers-devices, devices-snapshots-list, devices-image-update, devices-camera-set, devices-packages-uninstall, devices-delete | done |
-| panel: New device on a joined server (not in the design) | /devices | servers-devices, servers-devices-create | done |
+| panel: Single phone management: power, snapshots, image updates, camera, profiles, apps, packages (not in the design) | /devices | device-get, devices-snapshots-list, devices-image-update, devices-camera-set, devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-packages-uninstall | done |
 | panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
 | panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
 
@@ -233,10 +232,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /files | devices-list, files-list, files-usage, files-download | done |
+| story: Default | /files | device-get, files-list, files-usage, files-download | done |
 | story: GridOfPhotos | /files | files-list, files-thumbnail | done |
 | story: DeviceDownloads | /files | files-list, files-download, files-install, devices-packages-install | done |
-| story: AsleepDevice | /files | devices-list, files-list | done |
+| story: AsleepDevice | /files | device-get, files-list | done |
 | story: EmptyFolder | /files | files-list | done |
 | story: Loading | /files | files-list | done |
 | story: MoveDialog | /files | files-transfer, files-list | done |
@@ -277,18 +276,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: RenameDialog.onOpenChange | /files | client | done |
 | control: RenameDialog.onRename | /files | files-rename | done |
 | control: SegmentedControl.onValueChange: View | /files | client | done |
-| control: StorageTree.onSelect: Storage | /files | devices-list, files-list | done |
+| control: StorageTree.onSelect: Storage | /files | device-get, files-list | done |
 | control: UploadDialog.onCancel | /files | client | done |
 | control: UploadDialog.onDone | /files | client | done |
 | control: UploadDialog.onRemove | /files | client | done |
 | control: UploadDialog.onUpload | /files | files-upload | done |
-| panel: Files of devices of joined servers (not in the design) | /files | servers-devices, files-list, files-download, files-upload | done |
 
 ## Pages/Overview
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | / | home-widgets, home-server, shell-status, inbox-list, servers-list, calendar-range | partial |
+| story: Default | / | home-widgets, home-server, shell-status, inbox-list, calendar-range | partial |
 | story: Arranging | / | home-widgets, home-layout-put, home-layout-reset | done |
 | story: NoWidgets | / | home-widgets | done |
 | control: AddWidgetTile.onClick | / | client | done |
@@ -409,7 +407,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /internet | net-dns-get, net-resolvers, net-dns-stats, net-dns-log, devices-list | done |
+| story: Default | /internet | net-dns-get, net-resolvers, net-dns-stats, net-dns-log, device-get | done |
 | story: CustomResolver | /internet | net-dns-get, net-dns-put | done |
 | story: Vpn | /internet | net-exits, net-safety-get, net-rules-get, net-apply-status | partial |
 | story: Routing | /internet | net-rules-get, net-exits, net-traffic-today, net-rules-test | partial |
@@ -422,7 +420,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: DnsView.onResolver | /internet | net-dns-put | done |
 | control: DropdownMenuItem.onSelect | /internet | net-exit-probe, net-exit-speed, net-exit-config | done |
 | control: RadioGroup.onValueChange: DNS resolver | /internet | net-dns-put | done |
-| control: RouteTestForm.onTest | /internet | net-rules-test, devices-list, devices-apps-list | done |
+| control: RouteTestForm.onTest | /internet | net-rules-test, device-get, devices-apps-list | done |
 | control: RouteView.onRules | /internet | net-rules-put | done |
 | control: RoutingRuleEditor.onAdd | /internet | net-rules-put | partial |
 | control: RoutingRuleEditor.onDefaultExitChange | /internet | net-rules-put | done |
@@ -483,12 +481,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |
 | control: Button.onClick: Reset appearance | /settings/:tab | settings-reset | done |
 | control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
-| control: Button.onClick: Rotate now | /settings/:tab | servers-rotate-key, servers-list | done |
+| control: Button.onClick: Rotate now |  |  | planned |
 | control: Button.onClick: Show | /settings/:tab | system-licences | done |
 | control: Button.onClick: Show new codes | /settings/:tab | recovery-codes, recovery-codes-new | done |
 | control: Button.onClick: Show public key | /skills | skills-remote | partial |
 | control: Button.onClick: Sign out everywhere else | /settings/:tab | sessions-revoke-others | done |
-| control: DropdownMenuItem.onSelect | /settings/:tab | servers-remove, servers-list, servers-devices | done |
+| control: DropdownMenuItem.onSelect |  |  | planned |
 | control: InlineConfirm.onConfirm: Forget | /settings/:tab | agent-forget | done |
 | control: InlineConfirm.onConfirm: Revoke | /settings/:tab | session-revoke | done |
 | control: Input.onChange: Find a setting | /settings | client | done |
@@ -521,11 +519,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
-| panel: running devices that capture apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | devices-list, traffic-capture-device, devices-restart | done |
+| panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
-| panel: Relay switch and state (not in the design) | /settings/:tab | servers-list, settings-put | done |
-| panel: Add a server: sync token, emoji and code, approve or decline (not in the design) | /settings/:tab | join-token-create, join-token-revoke, join-pending, join-decide | done |
-| panel: Join a main server with its token (not in the design) | /settings/:tab | join-start, join-attempt | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |

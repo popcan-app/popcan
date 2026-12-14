@@ -9,8 +9,8 @@ import (
 
 func TestUnwiredSkips(t *testing.T) {
 	d := agenttools.DevicesOr(nil)
-	if _, err := d.List(t.Context()); err == nil {
-		t.Fatal("unwired devices listed")
+	if _, err := d.Status(t.Context()); err == nil {
+		t.Fatal("unwired devices returned status")
 	}
 	_ = agenttoolstest.Run
 }

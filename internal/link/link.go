@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
-	"github.com/popcan-app/contracts/relay"
 	"github.com/popcan-app/contracts/sign"
 
 	"github.com/popcan-app/popcan/internal/link/assets"
@@ -49,16 +48,14 @@ type Switches struct {
 	News         bool
 	Achievements bool
 	Hosting      bool
-	Relay        bool
 	Portal       string
 }
 
 func (s Switches) news() bool         { return s.Enabled && s.News }
 func (s Switches) achievements() bool { return s.Enabled && s.Achievements }
 func (s Switches) hosting() bool      { return s.Enabled && s.Hosting }
-func (s Switches) relay() bool        { return s.Enabled && s.Relay }
 func (s Switches) any() bool {
-	return s.news() || s.achievements() || s.hosting() || s.relay()
+	return s.news() || s.achievements() || s.hosting()
 }
 
 type Fetcher interface {
@@ -69,7 +66,6 @@ type Fetcher interface {
 	Export(ctx context.Context, portal string, signer sign.Signer, body []byte) error
 	ExportRead(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
 	Merge(ctx context.Context, portal string, from, into sign.Signer, body []byte) error
-	RelayTicket(ctx context.Context, portal string, key ed25519.PrivateKey) (relay.TicketResponse, error)
 }
 
 type Identity interface {

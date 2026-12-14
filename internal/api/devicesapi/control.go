@@ -11,7 +11,6 @@ import (
 )
 
 type DisplayPath struct {
-	DeviceID
 	Display int `path:"display" minimum:"0" maximum:"1000000"`
 }
 
@@ -29,7 +28,6 @@ type Settings struct {
 }
 
 type NotificationPath struct {
-	DeviceID
 	Key string `path:"key" minLength:"1" maxLength:"512"`
 }
 
@@ -47,10 +45,10 @@ func unsupportedMain(display int, err error) error {
 }
 
 func (h *Handler) registerControl(s *api.Server) {
-	api.Register(s, op("devices-state", http.MethodGet, "/api/v1/devices/{id}/state", "Read the device state", scopeRead),
-		func(ctx context.Context, in *DeviceID) (*struct{ Body deviceapi.DeviceState }, error) {
+	api.Register(s, op("devices-state", http.MethodGet, "/api/v1/device/state", "Read the device state", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body deviceapi.DeviceState }, error) {
 			var st deviceapi.DeviceState
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				st, err = c.State(ctx)
 				return err
@@ -60,14 +58,13 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 			return &struct{ Body deviceapi.DeviceState }{Body: st}, nil
 		})
-	api.Register(s, op("devices-settings", http.MethodPatch, "/api/v1/devices/{id}/settings", "Change device settings", scopeWrite),
+	api.Register(s, op("devices-settings", http.MethodPatch, "/api/v1/device/settings", "Change device settings", scopeWrite),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body Settings
 		},
 		) (*Empty, error) {
 			b := in.Body
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				steps := []func() error{}
 				if b.Rotation != nil {
 					steps = append(steps, func() error { return c.SetRotation(ctx, deviceapi.Rotation(*b.Rotation)) })
@@ -110,21 +107,20 @@ func (h *Handler) registerControl(s *api.Server) {
 				return nil
 			})
 		})
-	api.Register(s, op("devices-health", http.MethodGet, "/api/v1/devices/{id}/health", "Whether the server holds a live connection to the device", scopeRead),
-		func(ctx context.Context, in *DeviceID) (*struct{ Body Health }, error) {
-			d, err := h.m.Get(ctx, in.ID)
+	api.Register(s, op("devices-health", http.MethodGet, "/api/v1/device/health", "Whether the server holds a live connection to the device", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body Health }, error) {
+			d, err := h.m.Get(ctx)
 			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body Health }{Body: Health{Connected: d.Connected, Ready: d.Ready, Features: d.Features}}, nil
 		})
 
-	registerList(s, h, "devices-displays-list", "/api/v1/devices/{id}/displays", "List displays", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Display, error) {
+	registerList(s, h, "devices-displays-list", "/api/v1/device/displays", "List displays", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Display, error) {
 		return c.Displays(ctx)
 	})
-	api.Register(s, op("devices-displays-create", http.MethodPost, "/api/v1/devices/{id}/displays", "Create a Popcan display", scopeWrite),
+	api.Register(s, op("devices-displays-create", http.MethodPost, "/api/v1/device/displays", "Create a Popcan display", scopeWrite),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body struct {
 				Width       int    `json:"width,omitempty" minimum:"0" maximum:"4096"`
 				Height      int    `json:"height,omitempty" minimum:"0" maximum:"4096"`
@@ -136,7 +132,7 @@ func (h *Handler) registerControl(s *api.Server) {
 		) (*struct{ Body deviceapi.Display }, error) {
 			var d deviceapi.Display
 			b := in.Body
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				d, err = c.CreateDisplay(ctx, deviceapi.DisplaySpec{Width: b.Width, Height: b.Height, DPI: b.DPI, Name: b.Name, Decorations: b.Decorations})
 				return err
@@ -146,15 +142,15 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 			return &struct{ Body deviceapi.Display }{Body: d}, nil
 		})
-	api.Register(s, op("devices-displays-remove", http.MethodDelete, "/api/v1/devices/{id}/displays/{display}", "Remove a Popcan display", scopeWrite),
+	api.Register(s, op("devices-displays-remove", http.MethodDelete, "/api/v1/device/displays/{display}", "Remove a Popcan display", scopeWrite),
 		func(ctx context.Context, in *DisplayPath) (*Empty, error) {
 			if in.Display == 0 {
 				return nil, huma.Error409Conflict("the main screen cannot be removed")
 			}
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.RemoveDisplay(ctx, in.Display) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.RemoveDisplay(ctx, in.Display) })
 		})
 
-	shot := op("devices-screenshot", http.MethodGet, "/api/v1/devices/{id}/displays/{display}/screenshot", "Take a screenshot of a display", scopeRead)
+	shot := op("devices-screenshot", http.MethodGet, "/api/v1/device/displays/{display}/screenshot", "Take a screenshot of a display", scopeRead)
 	shot.Responses = map[string]*huma.Response{"200": {Description: "The frame", Content: map[string]*huma.MediaType{"image/png": {}, "image/jpeg": {}}}}
 	api.Register(s, shot, func(ctx context.Context, in *struct {
 		DisplayPath
@@ -169,7 +165,7 @@ func (h *Handler) registerControl(s *api.Server) {
 	}, error,
 	) {
 		var f deviceapi.Frame
-		err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+		err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 			var err error
 			f, err = c.Screenshot(ctx, in.Display, in.MaxSize)
 			return unsupportedMain(in.Display, err)
@@ -192,7 +188,7 @@ func (h *Handler) registerControl(s *api.Server) {
 		}{ContentType: ct, CacheControl: "no-store", Body: body}, nil
 	})
 
-	api.Register(s, op("devices-input-tap", http.MethodPost, "/api/v1/devices/{id}/displays/{display}/tap", "Tap a point", scopeWrite),
+	api.Register(s, op("devices-input-tap", http.MethodPost, "/api/v1/device/displays/{display}/tap", "Tap a point", scopeWrite),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -202,11 +198,11 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.Tap(ctx, in.Display, in.Body.X, in.Body.Y, in.Body.Wait)
 			})
 		})
-	api.Register(s, op("devices-input-swipe", http.MethodPost, "/api/v1/devices/{id}/displays/{display}/swipe", "Swipe between two points", scopeWrite),
+	api.Register(s, op("devices-input-swipe", http.MethodPost, "/api/v1/device/displays/{display}/swipe", "Swipe between two points", scopeWrite),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -220,11 +216,11 @@ func (h *Handler) registerControl(s *api.Server) {
 		},
 		) (*Empty, error) {
 			b := in.Body
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.Swipe(ctx, deviceapi.Swipe{Display: in.Display, X1: b.X1, Y1: b.Y1, X2: b.X2, Y2: b.Y2, MS: b.MS, Wait: b.Wait})
 			})
 		})
-	api.Register(s, op("devices-input-key", http.MethodPost, "/api/v1/devices/{id}/displays/{display}/key", "Press a key", scopeWrite),
+	api.Register(s, op("devices-input-key", http.MethodPost, "/api/v1/device/displays/{display}/key", "Press a key", scopeWrite),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -234,24 +230,22 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.Key(ctx, in.Display, in.Body.Code, in.Body.Meta, in.Body.Wait)
 			})
 		})
-	api.Register(s, op("devices-input-text", http.MethodPost, "/api/v1/devices/{id}/text", "Type text into the focused field", scopeWrite),
+	api.Register(s, op("devices-input-text", http.MethodPost, "/api/v1/device/text", "Type text into the focused field", scopeWrite),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body struct {
 				Text string `json:"text" minLength:"1" maxLength:"65536"`
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.Commit(ctx, in.Body.Text) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.Commit(ctx, in.Body.Text) })
 		})
 
-	api.Register(s, op("devices-ui-tree", http.MethodGet, "/api/v1/devices/{id}/ui", "Read the accessibility tree", scopeRead),
+	api.Register(s, op("devices-ui-tree", http.MethodGet, "/api/v1/device/ui", "Read the accessibility tree", scopeRead),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Display int  `query:"display" minimum:"-1" maximum:"1000000" default:"-1"`
 			Compact bool `query:"compact"`
 		},
@@ -261,7 +255,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			if in.Display >= 0 {
 				disp = &in.Display
 			}
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				t, err = c.Tree(ctx, disp, in.Compact)
 				return err
@@ -274,9 +268,8 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 			return &struct{ Body deviceapi.Tree }{Body: t}, nil
 		})
-	api.Register(s, op("devices-ui-find", http.MethodPost, "/api/v1/devices/{id}/ui/find", "Find elements by selector", scopeRead),
+	api.Register(s, op("devices-ui-find", http.MethodPost, "/api/v1/device/ui/find", "Find elements by selector", scopeRead),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body struct {
 				Selector deviceapi.Selector `json:"selector"`
 				Limit    int                `json:"limit,omitempty" minimum:"0" maximum:"200"`
@@ -287,7 +280,7 @@ func (h *Handler) registerControl(s *api.Server) {
 				return nil, Err(err)
 			}
 			var out []deviceapi.Node
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out, err = c.Find(ctx, in.Body.Selector, in.Body.Limit)
 				return err
@@ -300,9 +293,8 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 			return &struct{ Body []deviceapi.Node }{Body: out}, nil
 		})
-	api.Register(s, op("devices-ui-act", http.MethodPost, "/api/v1/devices/{id}/ui/act", "Act on an element", scopeWrite),
+	api.Register(s, op("devices-ui-act", http.MethodPost, "/api/v1/device/ui/act", "Act on an element", scopeWrite),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body deviceapi.ActRequest
 		},
 		) (*struct{ Body deviceapi.ActResult }, error) {
@@ -310,7 +302,7 @@ func (h *Handler) registerControl(s *api.Server) {
 				return nil, Err(err)
 			}
 			var r deviceapi.ActResult
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				r, err = c.Act(ctx, in.Body)
 				return err
@@ -321,14 +313,14 @@ func (h *Handler) registerControl(s *api.Server) {
 			return &struct{ Body deviceapi.ActResult }{Body: r}, nil
 		})
 
-	registerList(s, h, "devices-notifications-list", "/api/v1/devices/{id}/notifications", "List notifications", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Notification, error) {
+	registerList(s, h, "devices-notifications-list", "/api/v1/device/notifications", "List notifications", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Notification, error) {
 		return c.Notifications(ctx)
 	})
-	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/devices/{id}/notifications/{key}/open", "Open a notification", scopeWrite),
+	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key) })
 		})
-	api.Register(s, op("devices-notifications-action", http.MethodPost, "/api/v1/devices/{id}/notifications/{key}/action", "Run a notification action", scopeWrite),
+	api.Register(s, op("devices-notifications-action", http.MethodPost, "/api/v1/device/notifications/{key}/action", "Run a notification action", scopeWrite),
 		func(ctx context.Context, in *struct {
 			NotificationPath
 			Body struct {
@@ -337,16 +329,16 @@ func (h *Handler) registerControl(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.NotificationAction(ctx, in.Key, in.Body.Index, in.Body.Inputs)
 			})
 		})
-	api.Register(s, op("devices-notifications-dismiss", http.MethodDelete, "/api/v1/devices/{id}/notifications/{key}", "Dismiss a notification", scopeWrite),
+	api.Register(s, op("devices-notifications-dismiss", http.MethodDelete, "/api/v1/device/notifications/{key}", "Dismiss a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, in.Key, false) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, in.Key, false) })
 		})
-	api.Register(s, op("devices-notifications-clear", http.MethodDelete, "/api/v1/devices/{id}/notifications", "Dismiss every clearable notification", scopeWrite),
-		func(ctx context.Context, in *DeviceID) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, "", true) })
+	api.Register(s, op("devices-notifications-clear", http.MethodDelete, "/api/v1/device/notifications", "Dismiss every clearable notification", scopeWrite),
+		func(ctx context.Context, _ *Empty) (*Empty, error) {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotification(ctx, "", true) })
 		})
 }

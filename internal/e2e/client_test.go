@@ -140,38 +140,39 @@ type device struct {
 	Ready bool   `json:"ready"`
 }
 
-func (c *client) waitDevice(t *testing.T, id string, ready func(device) bool, limit time.Duration) device {
+func (c *client) waitDevice(t *testing.T, ready func(device) bool, limit time.Duration) device {
 	t.Helper()
 	deadline := time.Now().Add(limit)
 	var d device
 	for time.Now().Before(deadline) {
-		if err := c.do(t.Context(), http.MethodGet, "/api/v1/devices/"+id, nil, &d); err != nil {
+		if err := c.do(t.Context(), http.MethodGet, "/api/v1/device", nil, &d); err != nil {
 			t.Logf("get device: %v", err)
 		} else if ready(d) {
 			return d
 		}
 		time.Sleep(3 * time.Second)
 	}
-	t.Fatalf("device %s not ready after %s (state %q, ready %v)", id, limit, d.State, d.Ready)
+	t.Fatalf("device not ready after %s (state %q, ready %v)", limit, d.State, d.Ready)
 	return d
 }
 
-func (c *client) runningDevice(t *testing.T) string {
+func (c *client) runningDevice(t *testing.T) {
 	t.Helper()
-	if id := os.Getenv("POPCAN_E2E_DEVICE"); id != "" {
-		return id
-	}
 	var d device
-	if err := c.do(t.Context(), http.MethodPost, "/api/v1/devices", map[string]any{"name": "E2E phone", "kind": "phone", "start": true}, &d); err != nil {
-		t.Fatalf("create device: %v", err)
+	if err := c.do(t.Context(), http.MethodGet, "/api/v1/device", nil, &d); err != nil {
+		t.Fatalf("get device: %v", err)
 	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		if err := c.do(ctx, http.MethodDelete, "/api/v1/devices/"+d.ID, nil, nil); err != nil {
-			t.Errorf("delete device: %v", err)
+	if d.State != "running" {
+		if err := c.do(t.Context(), http.MethodPost, "/api/v1/device/start", nil, &d); err != nil {
+			t.Fatalf("start device: %v", err)
 		}
-	})
-	c.waitDevice(t, d.ID, func(d device) bool { return d.State == "running" && d.Ready }, 15*time.Minute)
-	return d.ID
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if err := c.do(ctx, http.MethodPost, "/api/v1/device/stop", nil, nil); err != nil {
+				t.Errorf("stop device: %v", err)
+			}
+		})
+	}
+	c.waitDevice(t, func(d device) bool { return d.State == "running" && d.Ready }, 15*time.Minute)
 }

@@ -17,19 +17,18 @@ type AppExit struct {
 }
 
 type appPath struct {
-	Device  string `path:"device" maxLength:"64"`
 	Package string `path:"package" maxLength:"255"`
 }
 
-func appExit(ctx context.Context, n *network.Service, a *netapply.Applier, device, pkg string) (AppExit, error) {
-	if !deviceapi.ValidPackage(pkg) {
+func appExit(ctx context.Context, n *network.Service, a *netapply.Applier, pkg string) (AppExit, error) {
+	if _, _, ok := deviceapi.ParseAppTarget(pkg); !ok {
 		return AppExit{}, network.ErrPackage
 	}
-	e, err := n.AppExit(ctx, device, pkg)
+	e, err := n.AppExit(ctx, pkg)
 	if err != nil {
 		return AppExit{}, err
 	}
-	eff, steered, err := a.Steered(ctx, device, pkg)
+	eff, steered, err := a.Steered(ctx, pkg)
 	if err != nil {
 		return AppExit{}, err
 	}
@@ -37,27 +36,26 @@ func appExit(ctx context.Context, n *network.Service, a *netapply.Applier, devic
 }
 
 func registerAppExit(s *api.Server, n *network.Service, a *netapply.Applier) {
-	api.Register(s, operation("net-app-exit-get", http.MethodGet, "/devices/{device}/apps/{package}/exit", "Where an app's traffic goes", "network.read"),
+	api.Register(s, operation("net-app-exit-get", http.MethodGet, "/apps/{package}/exit", "Where an app's traffic goes", "network.read"),
 		func(ctx context.Context, in *appPath) (*struct{ Body AppExit }, error) {
-			v, err := appExit(ctx, n, a, in.Device, in.Package)
+			v, err := appExit(ctx, n, a, in.Package)
 			if err != nil {
 				return nil, applyErr(err)
 			}
 			return &struct{ Body AppExit }{Body: v}, nil
 		})
-	api.Register(s, operation("net-app-exit-put", http.MethodPut, "/devices/{device}/apps/{package}/exit", "Choose where an app's traffic goes", "network.write"),
+	api.Register(s, operation("net-app-exit-put", http.MethodPut, "/apps/{package}/exit", "Choose where an app's traffic goes", "network.write"),
 		func(ctx context.Context, in *struct {
-			Device  string `path:"device" maxLength:"64"`
 			Package string `path:"package" maxLength:"255"`
 			Body    struct {
 				Exit string `json:"exit" minLength:"1" maxLength:"64"`
 			}
 		},
 		) (*struct{ Body AppExit }, error) {
-			if err := n.SetAppExit(ctx, in.Device, in.Package, in.Body.Exit); err != nil {
+			if err := n.SetAppExit(ctx, in.Package, in.Body.Exit); err != nil {
 				return nil, invalid(err)
 			}
-			v, err := appExit(ctx, n, a, in.Device, in.Package)
+			v, err := appExit(ctx, n, a, in.Package)
 			if err != nil {
 				return nil, applyErr(err)
 			}

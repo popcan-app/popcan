@@ -10,23 +10,23 @@ import (
 
 func TestUnwired(t *testing.T) {
 	d := agenttools.DevicesOr(nil)
-	if _, err := d.List(t.Context()); !errors.Is(err, agenttools.ErrUnavailable) {
+	if _, err := d.Status(t.Context()); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if err := d.Tap(t.Context(), "a", 0, 1, 1); !errors.Is(err, agenttools.ErrUnavailable) {
+	if err := d.Tap(t.Context(), 0, 1, 1); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := agenttools.WebContentOr(nil).Page(t.Context(), "a", 0, agenttools.PageOptions{}); !errors.Is(err, agenttools.ErrUnavailable) {
+	if _, err := agenttools.WebContentOr(nil).Page(t.Context(), 0, agenttools.PageOptions{}); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
 
 func TestUnwiredSaysWhatIsMissing(t *testing.T) {
 	_, sandbox := agenttools.SandboxOr(nil).Exec(t.Context(), agenttools.ExecRequest{})
-	_, logs := agenttools.LogsOr(nil).Read(t.Context(), "a", agenttools.LogQuery{})
-	_, data := agenttools.AppDataOr(nil).Summary(t.Context(), "a", "b")
-	_, web := agenttools.WebContentOr(nil).Pages(t.Context(), "a", nil)
-	_, devices := agenttools.DevicesOr(nil).List(t.Context())
+	_, logs := agenttools.LogsOr(nil).Read(t.Context(), agenttools.LogQuery{})
+	_, data := agenttools.AppDataOr(nil).Summary(t.Context(), "b", 0)
+	_, web := agenttools.WebContentOr(nil).Pages(t.Context(), nil)
+	_, devices := agenttools.DevicesOr(nil).Status(t.Context())
 	for want, err := range map[string]error{"sandbox": sandbox, "logs": logs, "app data": data, "web content": web, "devices": devices} {
 		if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)
@@ -46,6 +46,9 @@ func TestValidPackage(t *testing.T) {
 			t.Errorf("%q", in)
 		}
 	}
+	if !agenttools.ValidProfile(0) || !agenttools.ValidProfile(999) || agenttools.ValidProfile(-1) || agenttools.ValidProfile(1000) {
+		t.Fatal("ValidProfile bounds wrong")
+	}
 }
 
 func FuzzValidPackage(f *testing.F) {
@@ -54,19 +57,18 @@ func FuzzValidPackage(f *testing.F) {
 		if agenttools.ValidPackage(s) && len(s) > 255 {
 			t.Fatal("long package accepted")
 		}
-		_ = agenttools.ValidDeviceID(s)
 	})
 }
 
 func TestUnwiredWebAndLogs(t *testing.T) {
 	w := agenttools.WebContentOr(nil)
-	if _, err := w.Pages(t.Context(), "a", nil); !errors.Is(err, agenttools.ErrUnavailable) {
+	if _, err := w.Pages(t.Context(), nil); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := w.Navigate(t.Context(), "a", 0, "", "https://a.example.com/"); !errors.Is(err, agenttools.ErrUnavailable) {
+	if _, err := w.Navigate(t.Context(), 0, "", "https://a.example.com/"); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := agenttools.LogsOr(nil).Read(t.Context(), "a", agenttools.LogQuery{}); !errors.Is(err, agenttools.ErrUnavailable) {
+	if _, err := agenttools.LogsOr(nil).Read(t.Context(), agenttools.LogQuery{}); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }

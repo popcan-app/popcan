@@ -47,6 +47,6 @@ test("playback keeps a short queue and restarts when it falls behind or runs ahe
   expect(playAt(10, 9.9)).toBe(10 + START_DELAY)
 })
 
-test("audio path escapes the device id", () => {
-  expect(audioPath("a/b")).toBe("/api/v1/devices/a%2Fb/audio")
+test("audio path targets the single device", () => {
+  expect(audioPath()).toBe("/api/v1/device/audio")
 })

@@ -11,13 +11,13 @@ import (
 
 func routed(c deviceapi.NetAppChoice) bool { return c.Route != nil && *c.Route != routing.ExitDirect }
 
-func (a *Applier) tighten(ctx context.Context, id string, plan netplan.Plan) error {
+func (a *Applier) tighten(ctx context.Context, plan netplan.Plan) error {
 	if plan.Default == routing.ExitDirect && !slices.ContainsFunc(plan.Apps, routed) && len(plan.Pending) == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, TightenWait)
 	defer cancel()
-	return a.o.Fleet.Do(ctx, id, func(c *deviceapi.Client) error { return tighten(ctx, c, plan) })
+	return a.o.Fleet.Do(ctx, func(c *deviceapi.Client) error { return tighten(ctx, c, plan) })
 }
 
 func tighten(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) error {

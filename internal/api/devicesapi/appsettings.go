@@ -16,11 +16,11 @@ type PermissionPath struct {
 }
 
 func (h *Handler) registerAppSettings(s *api.Server) {
-	base := "/api/v1/devices/{id}/apps/{package}"
+	base := "/api/v1/device/apps/{package}"
 	api.Register(s, op("devices-apps-permissions", http.MethodGet, base+"/permissions", "Android permission levels of an app", scopeRead),
 		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppPermissions }, error) {
 			var out deviceapi.AppPermissions
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out, err = c.AppPermissions(ctx, in.Package)
 				return err
@@ -38,19 +38,19 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			}
 		},
 		) (*struct{ Body deviceapi.AppPermissions }, error) {
-			if in.Body.Level == deviceapi.PermissionDefault && !h.feature(ctx, in.ID, deviceapi.FeaturePermissionPolicy) {
+			if in.Body.Level == deviceapi.PermissionDefault && !h.feature(ctx, deviceapi.FeaturePermissionPolicy) {
 				return nil, huma.Error501NotImplemented("the device image has no permission policy")
 			}
 			var out deviceapi.AppPermissions
 			call := func() error {
-				return h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+				return h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 					var err error
 					out, err = c.SetAppPermission(ctx, in.Package, in.Group, in.Body.Level)
 					return err
 				})
 			}
 			if err := h.choose(call, func(call func() error) error {
-				return h.perms.Choose(ctx, in.ID, in.Package, in.Group, in.Body.Level, call)
+				return h.perms.Choose(ctx, in.Package, in.Group, in.Body.Level, call)
 			}); err != nil {
 				return nil, err
 			}
@@ -64,14 +64,14 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.SetAppEnabled(ctx, in.Package, in.Body.Enabled)
 			})
 		})
 	api.Register(s, op("devices-apps-size", http.MethodGet, base+"/size", "Bytes an app takes for its code, data and cache", scopeRead),
 		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppSize }, error) {
 			var out deviceapi.AppSize
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out, err = c.AppSize(ctx, in.Package)
 				return err
@@ -84,7 +84,7 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 	api.Register(s, op("devices-apps-access", http.MethodGet, base+"/access", "Battery use, background data, overlay, unknown sources and links of an app", scopeRead),
 		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppAccess }, error) {
 			var out deviceapi.AppAccess
-			err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out, err = c.AppAccess(ctx, in.Package)
 				return err
@@ -102,14 +102,14 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 		) (*struct{ Body deviceapi.AppAccess }, error) {
 			var out deviceapi.AppAccess
 			call := func() error {
-				return h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+				return h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 					var err error
 					out, err = c.SetAppAccess(ctx, in.Package, in.Body)
 					return err
 				})
 			}
 			if err := h.choose(call, func(call func() error) error {
-				return h.perms.ChooseAccess(ctx, in.ID, in.Package, in.Body, call)
+				return h.perms.ChooseAccess(ctx, in.Package, in.Body, call)
 			}); err != nil {
 				return nil, err
 			}

@@ -33,7 +33,7 @@ func freePort(t *testing.T) int {
 func netConfig(t *testing.T, gen uint64) netplan.Sidecar {
 	t.Helper()
 	return netplan.Sidecar{
-		Version: netplan.Version, Generation: gen, Device: "d1", Location: "UTC",
+		Version: netplan.Version, Generation: gen, Location: "UTC",
 		Listeners: netplan.Listeners{TCP: freePort(t), DNS: freePort(t), RouteDNS: freePort(t), Mitm: freePort(t)},
 		Egress:    netplan.Egress{Addr: "192.0.2.10:7320", Token: strings.Repeat("e", 40)},
 		Rules:     routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}},

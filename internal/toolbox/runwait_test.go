@@ -52,7 +52,7 @@ func (f *slowRuns) finish() {
 
 func (f *slowRuns) Submit(_ context.Context, req runs.Request) (runs.SkillRun, error) {
 	f.mu.Lock()
-	f.run.Ref, f.run.Device, f.run.Display = req.Ref, req.Device, req.Display
+	f.run.Ref, f.run.Profile, f.run.Display = req.Ref, req.Profile, req.Display
 	f.run.CallerKind, f.run.CallerID = req.Caller.Kind, req.Caller.ID
 	if req.Work != nil {
 		f.run.Work = req.Work.ID
@@ -99,7 +99,7 @@ func waitSetup(t *testing.T, screenText bool) (*toolbox.Box, *slowRuns) {
 	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
 	rs := &slowRuns{done: make(chan struct{}), run: runs.SkillRun{ID: "run_1", Status: runs.StatusRunning, StartedAt: time.Now().Unix() - 30}}
 	dev := fake.New()
-	dev.SetTree("pixel-1", agenttools.UINode{Class: "android.widget.FrameLayout", Children: []agenttools.UINode{{Class: "android.widget.TextView", Text: "October receipts", Resource: "lt.iki.app:id/title"}}})
+	dev.SetTree(agenttools.UINode{Class: "android.widget.FrameLayout", Children: []agenttools.UINode{{Class: "android.widget.TextView", Text: "October receipts", Resource: "lt.iki.app:id/title"}}})
 	box, err := toolbox.Default(toolbox.Deps{
 		Skills: sk, Runs: rs, Devices: dev, Wait: 20 * time.Millisecond,
 		ScreenText: func(context.Context) bool { return screenText },
@@ -126,7 +126,7 @@ func callIn(t *testing.T, ctx context.Context, box *toolbox.Box, c toolbox.Calle
 func TestRunsWaitReplacesPolling(t *testing.T) {
 	box, rs := waitSetup(t, true)
 	ctx := work.With(t.Context(), &work.Work{ID: "wk_chat"})
-	dry := callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync","device":"pixel-1"}`)
+	dry := callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync"}`)
 	if dry["status"] != "running" || !strings.Contains(dry["next"].(string), "runs_wait") || dry["seq"] == nil {
 		t.Fatal("a dry run that outlives the wait answers no progress", dry)
 	}
@@ -171,7 +171,7 @@ func TestDryrunCountsOmittedProgress(t *testing.T) {
 	for i := range 40 {
 		rs.step("s" + strconv.Itoa(i))
 	}
-	dry := callIn(t, work.With(t.Context(), &work.Work{ID: "wk_chat"}), box, author, "skills_dryrun", `{"slug":"iki","function":"sync","device":"pixel-1"}`)
+	dry := callIn(t, work.With(t.Context(), &work.Work{ID: "wk_chat"}), box, author, "skills_dryrun", `{"slug":"iki","function":"sync"}`)
 	if dry["status"] != "running" || dry["omitted"] == nil || dry["omitted"].(float64) == 0 {
 		t.Fatal("a dry run hides that it dropped older steps and logs", dry["omitted"])
 	}
@@ -183,7 +183,7 @@ func TestDryrunCountsOmittedProgress(t *testing.T) {
 func TestRunsWaitTimesOutWithProgress(t *testing.T) {
 	box, _ := waitSetup(t, false)
 	ctx := work.With(t.Context(), &work.Work{ID: "wk_chat"})
-	callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync","device":"pixel-1"}`)
+	callIn(t, ctx, box, author, "skills_dryrun", `{"slug":"iki","function":"sync"}`)
 	got := callIn(t, ctx, box, author, "runs_wait", `{"run":"run_1","timeoutMs":30}`)
 	if got["status"] != "running" || got["next"] == nil || len(got["steps"].([]any)) != 1 {
 		t.Fatal(got)

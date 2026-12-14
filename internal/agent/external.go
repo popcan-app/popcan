@@ -136,7 +136,7 @@ func (j *job) external(ctx context.Context) error {
 	if row.SessionConnection == j.p.Connection {
 		session = row.Session
 	}
-	turn := host.Turn{System: SystemPrompt(j.st.Rules, j.l.chat.Device), Model: j.p.Model, Session: session, Prompt: prompt(rows, row.SessionSeq)}
+	turn := host.Turn{System: SystemPrompt(j.st.Rules), Model: j.p.Model, Session: session, Prompt: prompt(rows, row.SessionSeq)}
 	if session == "" {
 		turn.Prompt = prompt(rows, 0)
 	}

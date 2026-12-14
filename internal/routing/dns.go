@@ -29,13 +29,12 @@ var Resolvers = []Resolver{
 }
 
 type DNS struct {
-	Resolver string            `json:"resolver" maxLength:"32"`
-	Custom   []string          `json:"custom" maxItems:"4"`
-	Protocol string            `json:"protocol" enum:"plain,doh,dot"`
-	Fallback bool              `json:"fallback"`
-	Blocks   DNSBlocks         `json:"blocks"`
-	Allow    []string          `json:"allow" maxItems:"500"`
-	Devices  map[string]string `json:"devices"`
+	Resolver string    `json:"resolver" maxLength:"32"`
+	Custom   []string  `json:"custom" maxItems:"4"`
+	Protocol string    `json:"protocol" enum:"plain,doh,dot"`
+	Fallback bool      `json:"fallback"`
+	Blocks   DNSBlocks `json:"blocks"`
+	Allow    []string  `json:"allow" maxItems:"500"`
 }
 
 type DNSBlocks struct {
@@ -45,7 +44,7 @@ type DNSBlocks struct {
 }
 
 func DefaultDNS() DNS {
-	return DNS{Resolver: "default", Custom: []string{}, Protocol: "plain", Blocks: DNSBlocks{Ads: true, Malware: true}, Allow: []string{}, Devices: map[string]string{}}
+	return DNS{Resolver: "default", Custom: []string{}, Protocol: "plain", Blocks: DNSBlocks{Ads: true, Malware: true}, Allow: []string{}}
 }
 
 func resolver(id string) bool {
@@ -66,7 +65,7 @@ func customServer(s string) bool {
 }
 
 func (d *DNS) Check() error {
-	if !resolver(d.Resolver) || (d.Protocol != "plain" && d.Protocol != "doh" && d.Protocol != "dot") || len(d.Custom) > 4 || len(d.Allow) > 500 || len(d.Devices) > 256 {
+	if !resolver(d.Resolver) || (d.Protocol != "plain" && d.Protocol != "doh" && d.Protocol != "dot") || len(d.Custom) > 4 || len(d.Allow) > 500 {
 		return ErrDNS
 	}
 	if d.Resolver == "custom" && len(d.Custom) == 0 {
@@ -84,19 +83,11 @@ func (d *DNS) Check() error {
 		}
 		d.Allow[i] = a
 	}
-	for dev, r := range d.Devices {
-		if dev == "" || len(dev) > 64 || !resolver(r) || r == "custom" {
-			return ErrDNS
-		}
-	}
 	if d.Custom == nil {
 		d.Custom = []string{}
 	}
 	if d.Allow == nil {
 		d.Allow = []string{}
-	}
-	if d.Devices == nil {
-		d.Devices = map[string]string{}
 	}
 	return nil
 }

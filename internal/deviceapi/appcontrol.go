@@ -27,7 +27,7 @@ func (c *Client) StopApp(ctx context.Context, pkg string) error {
 }
 
 func (c *Client) StopAppUser(ctx context.Context, pkg string, user int) error {
-	if !ValidPackage(pkg) || user < 0 || user > 99 {
+	if !ValidPackage(pkg) || !ValidProfileUser(user) {
 		return ErrInvalid
 	}
 	p := map[string]any{"package": pkg}
@@ -38,7 +38,7 @@ func (c *Client) StopAppUser(ctx context.Context, pkg string, user int) error {
 }
 
 func (c *Client) FreezeApp(ctx context.Context, pkg string, user int, frozen bool) ([]int, error) {
-	if !ValidPackage(pkg) || user < 0 || user > 99 {
+	if !ValidPackage(pkg) || !ValidProfileUser(user) {
 		return nil, ErrInvalid
 	}
 	p := map[string]any{"package": pkg, "frozen": frozen}
@@ -65,7 +65,7 @@ func (c *Client) Profiles(ctx context.Context) ([]AndroidProfile, error) {
 		Profiles []AndroidProfile `json:"profiles"`
 	}
 	err := c.Call(ctx, "profiles.list", nil, &out)
-	return capSlice(out.Profiles, 64), err
+	return capSlice(out.Profiles, MaxProfileUser+1), err
 }
 
 func (c *Client) EnsureProfile(ctx context.Context, name string) (AndroidProfile, error) {
@@ -82,14 +82,14 @@ func (c *Client) EnsureProfile(ctx context.Context, name string) (AndroidProfile
 }
 
 func (c *Client) RemoveProfile(ctx context.Context, user int) error {
-	if user <= 0 || user > 99 {
+	if user <= 0 || user > MaxProfileUser {
 		return ErrInvalid
 	}
 	return c.Call(ctx, "profiles.remove", map[string]int{"user": user}, nil)
 }
 
 func (c *Client) InstallProfileApp(ctx context.Context, pkg string, user int) error {
-	if !ValidPackage(pkg) || user <= 0 || user > 99 {
+	if !ValidPackage(pkg) || user <= 0 || user > MaxProfileUser {
 		return ErrInvalid
 	}
 	return c.Call(ctx, "profiles.install", map[string]any{"package": pkg, "user": user}, nil)

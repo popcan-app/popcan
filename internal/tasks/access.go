@@ -22,8 +22,8 @@ const scopeAgent = "agent.chat"
 
 type Skills interface {
 	Authorize(ctx context.Context, c skills.Caller, slug, name string) (skills.Grant, error)
-	// Ready refuses a run on device when an app it drives is not installed there.
-	Ready(ctx context.Context, c skills.Caller, ref, device string) error
+	// Ready refuses a run when an app it drives is not installed on the phone.
+	Ready(ctx context.Context, c skills.Caller, ref string) error
 }
 
 type Tokens interface {

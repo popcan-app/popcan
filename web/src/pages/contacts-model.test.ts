@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ContactDeviceApps, ContactSyncDevice } from "../api/api.gen"
+import type { ContactApps, ContactSyncStatus } from "../api/api.gen"
 import {
   appRows,
   auditAction,
@@ -7,7 +7,6 @@ import {
   cardDevices,
   clientSettable,
   conflictRule,
-  deviceName,
   duplicatesOf,
   joinLabels,
   notReady,
@@ -15,18 +14,12 @@ import {
   phoneLabelKey,
   primaryPeer,
   readLevel,
-  rowId,
-  splitRowId,
-  syncedDevices,
   updateApp,
-  visibilityDevices,
   visibilityInput,
 } from "./contacts-model"
 
-const dev = (id: string, over: Partial<ContactSyncDevice> = {}): ContactSyncDevice => ({
-  id,
-  name: `Device ${id}`,
-  kind: "phone",
+const syncStatus = (over: Partial<ContactSyncStatus> = {}): ContactSyncStatus => ({
+  available: true,
   connected: true,
   supported: true,
   visibility: true,
@@ -36,8 +29,7 @@ const dev = (id: string, over: Partial<ContactSyncDevice> = {}): ContactSyncDevi
   ...over,
 })
 
-const apps = (device: string, ready = true): ContactDeviceApps => ({
-  device,
+const apps = (ready = true): ContactApps => ({
   supported: true,
   ready,
   apps: [{ package: "com.example.chat", label: "Chat", mode: "all", contacts: [], groups: [], installed: true }],
@@ -73,47 +65,29 @@ describe("duplicates", () => {
   })
 })
 
-describe("devices", () => {
-  const list = [dev("d1"), dev("d2", { supported: false }), dev("d3", { kind: "tablet", name: "" })]
-  test("card devices are the supported ones, synced when the contact is there", () => {
-    expect(cardDevices(list, { devices: ["d3"] })).toEqual([
-      { id: "d1", name: "Device d1", kind: "phone", synced: false },
-      { id: "d3", name: "d3", kind: "tablet", synced: true },
+describe("phone sync", () => {
+  test("card devices reflect supported phone and device source", () => {
+    expect(cardDevices(syncStatus(), { source: "device" }, "Phone")).toEqual([
+      { id: "phone", name: "Phone", kind: "phone", synced: true },
     ])
-    expect(cardDevices([], { devices: [] })).toEqual([])
-  })
-  test("names fall back to ids", () => {
-    expect(deviceName(list, "d3")).toBe("d3")
-    expect(deviceName(list, "zz")).toBe("zz")
-  })
-  test("visibility needs the feature and a running device", () => {
-    expect(
-      visibilityDevices([dev("a"), dev("b", { connected: false }), dev("c", { visibility: false })]).map((d) => d.id),
-    ).toEqual(["a"])
-  })
-  test("synced count skips devices with sync off or no support", () => {
-    expect(syncedDevices([dev("a"), dev("b", { enabled: false }), dev("c", { supported: false })])).toBe(1)
+    expect(cardDevices(syncStatus(), { source: "local" }, "Phone")).toEqual([
+      { id: "phone", name: "Phone", kind: "phone", synced: false },
+    ])
+    expect(cardDevices(syncStatus({ supported: false }), { source: "device" }, "Phone")).toEqual([])
   })
 })
 
 describe("app rows", () => {
-  test("row ids round-trip and refuse junk", () => {
-    expect(splitRowId(rowId("d1", "com.example.chat"))).toEqual({ device: "d1", pkg: "com.example.chat" })
-    expect(splitRowId("nosep")).toBeUndefined()
-    expect(splitRowId("\u0000x")).toBeUndefined()
-    expect(splitRowId("x\u0000")).toBeUndefined()
-  })
-  test("filter by device", () => {
-    const all = [apps("d1"), apps("d2", false)]
-    const devices = [dev("d1"), dev("d2")]
-    expect(appRows(devices, all, "all")).toHaveLength(2)
-    expect(appRows(devices, all, "d2").map((r) => r.deviceName)).toEqual(["Device d2"])
-    expect(appRows(devices, [], "all")).toEqual([])
-    expect(notReady(all, "d1")).toBe(false)
-    expect(notReady(all, "all")).toBe(true)
+  test("maps phone apps and checks ready state", () => {
+    const ready = apps()
+    const pending = apps(false)
+    expect(appRows(ready)).toHaveLength(1)
+    expect(appRows(undefined)).toEqual([])
+    expect(notReady(ready)).toBe(false)
+    expect(notReady(pending)).toBe(true)
   })
   test("an update keeps the app's label", () => {
-    const next = updateApp([apps("d1"), apps("d2")], "d2", {
+    const next = updateApp(apps(), {
       package: "com.example.chat",
       label: "com.example.chat",
       mode: "some",
@@ -121,8 +95,7 @@ describe("app rows", () => {
       groups: [],
       installed: true,
     })
-    expect(next[0]?.apps[0]?.mode).toBe("all")
-    expect(next[1]?.apps[0]).toMatchObject({ mode: "some", label: "Chat", contacts: ["ct_1"] })
+    expect(next.apps[0]).toMatchObject({ mode: "some", label: "Chat", contacts: ["ct_1"] })
   })
   test("visibility input sends lists only for some", () => {
     expect(visibilityInput("none", ["x"], ["y"])).toEqual({ mode: "none" })
@@ -144,10 +117,9 @@ describe("app rows", () => {
 describe("audit", () => {
   test("actions parse, junk becomes other", () => {
     expect(auditAction({ action: "read.get", target: "ct_1" })).toEqual({ kind: "read", what: "get" })
-    expect(auditAction({ action: "visibility.some", target: "d1 com.example.chat" })).toEqual({
+    expect(auditAction({ action: "visibility.some", target: "com.example.chat" })).toEqual({
       kind: "visibility",
       mode: "some",
-      device: "d1",
       pkg: "com.example.chat",
     })
     expect(auditAction({ action: "merge", target: "ct_1 ct_2" })).toEqual({ kind: "merge", keep: "ct_1", drop: "ct_2" })

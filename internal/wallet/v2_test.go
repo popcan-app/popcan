@@ -216,7 +216,10 @@ func TestOpenInApp(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
 	bare, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds"}, agent)
-	it, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Device: "dev_1", Package: new("com.example.parcelo")}, agent)
+	it, _ := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "Earbuds", Profile: 10, Package: new("com.example.parcelo")}, agent)
+	if _, err := s.Create(ctx, WalletInput{Kind: KindOrder, Title: "BadProfile", Profile: 1000, Package: new("com.example.parcelo")}, agent); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
 	if err := s.Open(ctx, bare.ID); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
@@ -225,10 +228,10 @@ func TestOpenInApp(t *testing.T) {
 	}
 	fl := &FakeLauncher{}
 	s.SetLauncher(fl)
-	if err := s.Open(ctx, it.ID); err != nil || fl.Opened[0] != "dev_1/com.example.parcelo" {
+	if err := s.Open(ctx, it.ID); err != nil || fl.Opened[0] != "com.example.parcelo@10" {
 		t.Fatalf("%v %v", err, fl.Opened)
 	}
-	fl.Err = errors.New("device gone")
+	fl.Err = errors.New("phone gone")
 	if err := s.Open(ctx, it.ID); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}

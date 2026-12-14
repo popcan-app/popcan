@@ -15,7 +15,7 @@ type fakeOps struct {
 	fail    bool
 }
 
-func (f *fakeOps) CreateDisplay(context.Context, string) (int, error) {
+func (f *fakeOps) CreateDisplay(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
@@ -25,7 +25,7 @@ func (f *fakeOps) CreateDisplay(context.Context, string) (int, error) {
 	return f.next, nil
 }
 
-func (f *fakeOps) RemoveDisplay(_ context.Context, _ string, d int) error {
+func (f *fakeOps) RemoveDisplay(_ context.Context, d int) error {
 	f.mu.Lock()
 	f.removed = append(f.removed, d)
 	f.mu.Unlock()
@@ -44,20 +44,20 @@ func TestManagerAcquireWaitRelease(t *testing.T) {
 	ops := &fakeOps{}
 	clk := &clock{t: t0}
 	m := NewManager(ops, clk.now)
-	m.SetBudget("d1", DefaultProfile(0, 0))
+	m.SetBudget(DefaultProfile(0, 0))
 	ctx := context.Background()
-	h1, err := m.Acquire(ctx, "d1", req(KindRun, "r1", SurfaceAny, "app.x"))
+	h1, err := m.Acquire(ctx, req(KindRun, "r1", SurfaceAny, "app.x"))
 	if err != nil || h1.Display() != 1 {
 		t.Fatalf("h1: %v %d", err, h1.Display())
 	}
 	got := make(chan *Handle, 1)
 	go func() {
-		h, err := m.Acquire(ctx, "d1", req(KindRun, "r2", SurfaceAny, "app.x"))
+		h, err := m.Acquire(ctx, req(KindRun, "r2", SurfaceAny, "app.x"))
 		if err == nil {
 			got <- h
 		}
 	}()
-	waitFor(t, func() bool { return len(m.Snapshot("d1").Queue) == 1 })
+	waitFor(t, func() bool { return len(m.Snapshot().Queue) == 1 })
 	h1.Release()
 	select {
 	case h2 := <-got:
@@ -78,43 +78,43 @@ func TestManagerAcquireWaitRelease(t *testing.T) {
 func TestManagerCancelAndCreateFailure(t *testing.T) {
 	ops := &fakeOps{}
 	m := NewManager(ops, (&clock{t: t0}).now)
-	m.SetBudget("d", DefaultProfile(0, 0))
-	h, _ := m.Acquire(context.Background(), "d", req(KindRun, "a", SurfaceAny, "p"))
+	m.SetBudget(DefaultProfile(0, 0))
+	h, _ := m.Acquire(context.Background(), req(KindRun, "a", SurfaceAny, "p"))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := m.Acquire(ctx, "d", req(KindRun, "b", SurfaceAny, "p"))
+		_, err := m.Acquire(ctx, req(KindRun, "b", SurfaceAny, "p"))
 		done <- err
 	}()
-	waitFor(t, func() bool { return len(m.Snapshot("d").Queue) == 1 })
+	waitFor(t, func() bool { return len(m.Snapshot().Queue) == 1 })
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if len(m.Snapshot("d").Queue) != 0 {
+	if len(m.Snapshot().Queue) != 0 {
 		t.Fatal("cancelled waiter stayed queued")
 	}
 	h.Release()
 	ops.fail = true
-	if _, err := m.Acquire(context.Background(), "d", req(KindRun, "c", SurfaceNew)); err == nil {
+	if _, err := m.Acquire(context.Background(), req(KindRun, "c", SurfaceNew)); err == nil {
 		t.Fatal("create failure not reported")
 	}
-	if n := len(m.Snapshot("d").Leases); n != 0 {
+	if n := len(m.Snapshot().Leases); n != 0 {
 		t.Fatalf("lease leaked: %d", n)
 	}
 }
 
 func TestOwnerActions(t *testing.T) {
 	m := NewManager(&fakeOps{}, (&clock{t: t0}).now)
-	m.SetBudget("d", DefaultProfile(0, 0))
-	h, _ := m.Acquire(context.Background(), "d", req(KindRun, "a", SurfaceAny))
-	if err := m.OwnerAction("d", h.Display(), ActionTakeover); err != nil {
+	m.SetBudget(DefaultProfile(0, 0))
+	h, _ := m.Acquire(context.Background(), req(KindRun, "a", SurfaceAny))
+	if err := m.OwnerAction(h.Display(), ActionTakeover); err != nil {
 		t.Fatal(err)
 	}
-	if s := m.Snapshot("d"); !s.Leases[0].Paused {
+	if s := m.Snapshot(); !s.Leases[0].Paused {
 		t.Fatal("not paused")
 	}
-	_ = m.OwnerAction("d", h.Display(), ActionStop)
+	_ = m.OwnerAction(h.Display(), ActionStop)
 	if err := h.Check(); !errors.Is(err, ErrRevoked) {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestOwnerActions(t *testing.T) {
 
 func TestTakeOverMainDisplay(t *testing.T) {
 	m := NewManager(&fakeOps{}, (&clock{t: t0}).now)
-	m.SetBudget("d", DefaultProfile(0, 0))
+	m.SetBudget(DefaultProfile(0, 0))
 	for _, tc := range []struct {
 		name   string
 		action Action
@@ -134,32 +134,32 @@ func TestTakeOverMainDisplay(t *testing.T) {
 		{"release again", ActionRelease, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := m.OwnerAction("d", 0, tc.action); err != nil {
+			if err := m.OwnerAction(0, tc.action); err != nil {
 				t.Fatal(err)
 			}
-			if s := m.Snapshot("d"); s.OwnerPinned != tc.pinned {
+			if s := m.Snapshot(); s.OwnerPinned != tc.pinned {
 				t.Fatalf("pinned %v", s.OwnerPinned)
 			}
 		})
 	}
-	h, err := m.Acquire(context.Background(), "d", req(KindMCP, "agent", SurfaceMain))
+	h, err := m.Acquire(context.Background(), req(KindMCP, "agent", SurfaceMain))
 	if err != nil || h.Display() != 0 {
 		t.Fatalf("main lease: %v", err)
 	}
-	if err := m.OwnerAction("d", 0, ActionTakeover); err != nil {
+	if err := m.OwnerAction(0, ActionTakeover); err != nil {
 		t.Fatal(err)
 	}
-	s := m.Snapshot("d")
+	s := m.Snapshot()
 	if !s.OwnerPinned || !s.Leases[0].Paused {
 		t.Fatalf("take over over a lease: %+v", s)
 	}
-	if err := m.OwnerAction("d", 0, ActionRelease); err != nil {
+	if err := m.OwnerAction(0, ActionRelease); err != nil {
 		t.Fatal(err)
 	}
-	if s := m.Snapshot("d"); s.OwnerPinned || s.Leases[0].Paused {
+	if s := m.Snapshot(); s.OwnerPinned || s.Leases[0].Paused {
 		t.Fatalf("release over a lease: %+v", s)
 	}
-	if err := m.OwnerAction("d", 0, Action("explode")); !errors.Is(err, ErrInvalid) {
+	if err := m.OwnerAction(0, Action("explode")); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -168,20 +168,22 @@ type fakeProfiles struct {
 	mu      sync.Mutex
 	ensured []string
 	frozen  []string
+	freezeU []int
 }
 
-func (f *fakeProfiles) EnsureClone(_ context.Context, _ string, slotName, pkg string) (int, error) {
+func (f *fakeProfiles) EnsureClone(_ context.Context, slotName, pkg string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ensured = append(f.ensured, slotName+":"+pkg)
 	return 10 + len(f.ensured) - 1, nil
 }
 
-func (f *fakeProfiles) FreezeApp(_ context.Context, _ string, pkg string, _ int, frozen bool) error {
+func (f *fakeProfiles) FreezeApp(_ context.Context, pkg string, user int, frozen bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if frozen {
 		f.frozen = append(f.frozen, pkg)
+		f.freezeU = append(f.freezeU, user)
 	}
 	return nil
 }
@@ -191,13 +193,13 @@ func TestManagerConcurrentCloneProfiles(t *testing.T) {
 	prof := &fakeProfiles{}
 	m := NewManager(ops, (&clock{t: t0}).now)
 	m.SetProfileOps(prof)
-	m.SetBudget("d", HeadlessProfile(0, 0, 1))
+	m.SetBudget(HeadlessProfile(0, 0, 1))
 	ctx := context.Background()
-	h1, err := m.Acquire(ctx, "d", req(KindAgent, "a1", SurfaceAny, "com.example.app"))
+	h1, err := m.Acquire(ctx, req(KindAgent, "a1", SurfaceAny, "com.example.app"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	h2, err := m.Acquire(ctx, "d", req(KindAgent, "a2", SurfaceAny, "com.example.app"))
+	h2, err := m.Acquire(ctx, req(KindAgent, "a2", SurfaceAny, "com.example.app"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +212,32 @@ func TestManagerConcurrentCloneProfiles(t *testing.T) {
 	h1.Release()
 	if len(prof.frozen) != 2 {
 		t.Fatalf("expected freeze on virtual display release: %v", prof.frozen)
+	}
+}
+
+func TestManagerExplicitProfileTarget(t *testing.T) {
+	ops := &fakeOps{}
+	prof := &fakeProfiles{}
+	m := NewManager(ops, (&clock{t: t0}).now)
+	m.SetProfileOps(prof)
+	m.SetBudget(HeadlessProfile(0, 0, 2))
+	ctx := context.Background()
+	h1, err := m.Acquire(ctx, req(KindAgent, "a1", SurfaceAny, "com.example.app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, err := m.Acquire(ctx, req(KindAgent, "a2", SurfaceAny, "com.example.app@10"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l2, _ := h2.Lease()
+	if l2.Users["com.example.app@10"] != 10 || len(prof.ensured) != 0 {
+		t.Fatalf("unexpected profile allocation: %+v ensured=%v", l2, prof.ensured)
+	}
+	h2.Release()
+	h1.Release()
+	if len(prof.frozen) != 2 || prof.frozen[0] != "com.example.app" || prof.freezeU[0] != 10 {
+		t.Fatalf("freeze profile target: %v %v", prof.frozen, prof.freezeU)
 	}
 }
 

@@ -1,5 +1,5 @@
 import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type { Chat, SkillRun, Task, UsageReport } from "../api/api.gen"
+import type { Chat, DeviceAndroidProfile, SkillRun, Task, UsageReport } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -263,4 +263,13 @@ export function madeBy(task: Pick<Task, "agent" | "agentLabel">): string | undef
 export function rowSchedule(schedule: string, task: Pick<Task, "agent" | "agentLabel">): string {
   const name = madeBy(task)
   return name ? t("tasks.list.scheduleBy", { schedule, name }) : schedule
+}
+
+export function profileLabel(
+  profile: number,
+  profiles: readonly Pick<DeviceAndroidProfile, "user" | "name">[] = [],
+): string {
+  if (profile <= 0) return t("tasks.profile.main")
+  const found = profiles.find((p) => p.user === profile)
+  return found?.name || t("tasks.profile.item", { id: profile })
 }

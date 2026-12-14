@@ -33,7 +33,7 @@ func externalBench(t *testing.T) (*bench, *clifake.Runtime) {
 
 func (b *bench) task(caller string) {
 	b.t.Helper()
-	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: skills.Caller{Kind: "task", ID: caller}, CallerLabel: "T", TaskID: "task_1", Device: "pixel-1"})
+	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: skills.Caller{Kind: "task", ID: caller}, CallerLabel: "T", TaskID: "task_1"})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestSkillToolsAppearOnceTheChatWorksOnASkill(t *testing.T) {
 		}
 	})
 	ctx := agent.AsOwner(t.Context())
-	c, err := b.agent.Create(ctx, "x", "chat", "", "")
+	c, err := b.agent.Create(ctx, "x", "chat", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -36,8 +37,8 @@ func missing(want Access, a deviceapi.AppAccess, chosen map[string]string) []dev
 	return out
 }
 
-func (s *Service) choices(ctx context.Context, device, pkg string) (map[string]string, error) {
-	rows, err := s.o.Queries.AppAccessChoicesOf(ctx, db.AppAccessChoicesOfParams{DeviceID: device, Package: pkg})
+func (s *Service) choices(ctx context.Context, pkg string) (map[string]string, error) {
+	rows, err := s.o.Queries.AppAccessChoicesOf(ctx, db.AppAccessChoicesOfParams{DeviceID: fleet.PhoneID, Package: pkg})
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,7 @@ func (s *Service) choices(ctx context.Context, device, pkg string) (map[string]s
 	return out, nil
 }
 
-func (s *Service) access(ctx context.Context, device string, c *deviceapi.Client, pkgs map[string]deviceapi.Package) (map[string][]deviceapi.AppAccessSet, error) {
+func (s *Service) access(ctx context.Context, c *deviceapi.Client, pkgs map[string]deviceapi.Package) (map[string][]deviceapi.AppAccessSet, error) {
 	out := map[string][]deviceapi.AppAccessSet{}
 	if !c.Hello().Has(deviceapi.FeatureAppAccess) {
 		return out, nil
@@ -62,7 +63,7 @@ func (s *Service) access(ctx context.Context, device string, c *deviceapi.Client
 			if err != nil {
 				continue
 			}
-			chosen, err := s.choices(ctx, device, pkg)
+			chosen, err := s.choices(ctx, pkg)
 			if err != nil {
 				return nil, err
 			}

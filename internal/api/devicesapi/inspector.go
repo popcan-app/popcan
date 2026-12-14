@@ -71,12 +71,12 @@ var blackFrame = sync.OnceValue(func() []byte {
 	return b.Bytes()
 })
 
-func (h *Handler) prefs(ctx context.Context, id string) (Prefs, error) {
-	p, err := h.m.Prefs(ctx, id)
+func (h *Handler) prefs(ctx context.Context) (Prefs, error) {
+	p, err := h.m.Prefs(ctx)
 	if err != nil {
 		return Prefs{}, Err(err)
 	}
-	w := h.m.WakeStatus(id)
+	w := h.m.WakeStatus()
 	ws := WakeStatus{Active: w.Active, LastNotes: w.LastNotes}
 	if !w.Next.IsZero() {
 		ws.NextAt = w.Next.Unix()
@@ -86,28 +86,27 @@ func (h *Handler) prefs(ctx context.Context, id string) (Prefs, error) {
 	}
 	return Prefs{
 		Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode,
-		ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx, id), WakeForPush: p.WakeForPush, WakeMinutes: p.WakeMinutes, Wake: ws,
+		ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx), WakeForPush: p.WakeForPush, WakeMinutes: p.WakeMinutes, Wake: ws,
 		GrantPermissions: p.Grants,
 	}, nil
 }
 
-func (h *Handler) feature(ctx context.Context, id, feature string) bool {
-	d, err := h.m.Get(ctx, id)
+func (h *Handler) feature(ctx context.Context, feature string) bool {
+	d, err := h.m.Get(ctx)
 	return err == nil && d.Connected && slices.Contains(d.Features, feature)
 }
 
 func (h *Handler) registerInspector(s *api.Server) {
-	api.Register(s, op("devices-prefs-get", http.MethodGet, "/api/v1/devices/{id}/prefs", "Read the inspector settings of a device", scopeRead),
-		func(ctx context.Context, in *DeviceID) (*struct{ Body Prefs }, error) {
-			p, err := h.prefs(ctx, in.ID)
+	api.Register(s, op("devices-prefs-get", http.MethodGet, "/api/v1/device/prefs", "Read the inspector settings of the phone", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body Prefs }, error) {
+			p, err := h.prefs(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return &struct{ Body Prefs }{Body: p}, nil
 		})
-	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/devices/{id}/prefs", "Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of a device", scopeWrite),
+	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/device/prefs", "Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of the phone", scopeWrite),
 		func(ctx context.Context, in *struct {
-			DeviceID
 			Body PrefsPatch
 		},
 		) (*struct{ Body Prefs }, error) {
@@ -120,37 +119,36 @@ func (h *Handler) registerInspector(s *api.Server) {
 			if b.ForwardNotifications != nil && h.fwd == nil {
 				return nil, huma.Error501NotImplemented("notification forwarding is not wired")
 			}
-			if _, err := h.m.SetPrefs(ctx, in.ID, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, WakeForPush: b.WakeForPush, WakeMinutes: b.WakeMinutes, Grants: b.GrantPermissions}); err != nil {
+			if _, err := h.m.SetPrefs(ctx, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, WakeForPush: b.WakeForPush, WakeMinutes: b.WakeMinutes, Grants: b.GrantPermissions}); err != nil {
 				return nil, Err(err)
 			}
 			if b.GrantPermissions != nil && h.perms != nil {
-				h.perms.Kick(in.ID)
+				h.perms.Kick()
 			}
 			if b.ForwardNotifications != nil {
-				if err := h.fwd.SetDeviceForwarding(ctx, in.ID, *b.ForwardNotifications); err != nil {
+				if err := h.fwd.SetDeviceForwarding(ctx, *b.ForwardNotifications); err != nil {
 					return nil, api.Fail(err, "internal error")
 				}
 			}
-			if b.KeyboardMode != nil && h.feature(ctx, in.ID, deviceapi.FeatureSuppress) {
+			if b.KeyboardMode != nil && h.feature(ctx, deviceapi.FeatureSuppress) {
 				on := *b.KeyboardMode == "passthrough"
-				if err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error { return c.ImeSuppress(ctx, on) }); err != nil {
+				if err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.ImeSuppress(ctx, on) }); err != nil {
 					return nil, err
 				}
 			}
-			p, err := h.prefs(ctx, in.ID)
+			p, err := h.prefs(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return &struct{ Body Prefs }{Body: p}, nil
 		})
 
-	registerList(s, h, "devices-camera-get", "/api/v1/devices/{id}/camera", "What each camera shows", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Camera, error) {
+	registerList(s, h, "devices-camera-get", "/api/v1/device/camera", "What each camera shows", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Camera, error) {
 		return c.Cameras(ctx)
 	})
-	set := op("devices-camera-set", http.MethodPost, "/api/v1/devices/{id}/camera", "Show colour bars, a black frame or a picture on a camera", scopeWrite)
+	set := op("devices-camera-set", http.MethodPost, "/api/v1/device/camera", "Show colour bars, a black frame or a picture on a camera", scopeWrite)
 	set.MaxBodyBytes = maxCameraUpload*4/3 + 4096
 	api.Register(s, set, func(ctx context.Context, in *struct {
-		DeviceID
 		Body struct {
 			Camera string `json:"camera" enum:"back,front,both"`
 			Source string `json:"source" enum:"bars,black,image"`
@@ -176,7 +174,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 				return nil, huma.Error422UnprocessableEntity("only source image takes data")
 			}
 		}
-		return &Empty{}, h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+		return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 			if data == nil {
 				return c.CameraClear(ctx, b.Camera)
 			}
@@ -184,11 +182,11 @@ func (h *Handler) registerInspector(s *api.Server) {
 		})
 	})
 
-	api.Register(s, op("devices-storage", http.MethodGet, "/api/v1/devices/{id}/storage", "How much data the device holds", scopeRead),
-		func(ctx context.Context, in *DeviceID) (*struct{ Body Storage }, error) {
-			if h.feature(ctx, in.ID, deviceapi.FeatureStorage) {
+	api.Register(s, op("devices-storage", http.MethodGet, "/api/v1/device/storage", "How much data the device holds", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body Storage }, error) {
+			if h.feature(ctx, deviceapi.FeatureStorage) {
 				var st deviceapi.Storage
-				err := h.do(ctx, in.ID, func(ctx context.Context, c *deviceapi.Client) error {
+				err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 					var err error
 					st, err = c.DeviceStorage(ctx)
 					return err
@@ -197,7 +195,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 					return &struct{ Body Storage }{Body: Storage{Source: "device", DataBytes: st.DataBytes, DataTotal: st.DataTotal}}, nil
 				}
 			}
-			n, err := h.m.DataUsage(ctx, in.ID)
+			n, err := h.m.DataUsage(ctx)
 			switch {
 			case err == nil:
 				return &struct{ Body Storage }{Body: Storage{Source: "provider", DataBytes: n}}, nil
@@ -207,17 +205,17 @@ func (h *Handler) registerInspector(s *api.Server) {
 			return &struct{ Body Storage }{Body: Storage{Source: "none"}}, nil
 		})
 
-	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/devices/{id}/image/update", "Snapshot the device, pull the configured image, recreate it on the same data and roll back if it does not come up", scopeWrite),
-		func(ctx context.Context, in *DeviceID) (*struct{ Body fleet.ImageUpdate }, error) {
+	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up", scopeWrite),
+		func(ctx context.Context, _ *Empty) (*struct{ Body fleet.ImageUpdate }, error) {
 			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateWait)
 			defer cancel()
-			if _, err := h.m.Get(uctx, in.ID); err != nil {
+			if _, err := h.m.Get(uctx); err != nil {
 				return nil, Err(err)
 			}
-			if err := h.beforeUpdate(uctx, in.ID, "image"); err != nil {
+			if err := h.beforeUpdate(uctx, "image"); err != nil {
 				return nil, err
 			}
-			u, err := h.m.UpdateImage(uctx, in.ID, h.health)
+			u, err := h.m.UpdateImage(uctx, h.health)
 			if err != nil {
 				return nil, Err(err)
 			}
@@ -226,12 +224,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 }
 
 func (h *Handler) cameraFeed(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
 	camera := r.URL.Query().Get("camera")
-	if !devices.ValidID(id) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
 	if !deviceapi.ValidCamera(camera) {
 		http.Error(w, "invalid camera", http.StatusBadRequest)
 		return
@@ -241,7 +234,7 @@ func (h *Handler) cameraFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.streams.done()
-	conn, err := h.m.Socket(r.Context(), id, "camera.feed")
+	conn, err := h.m.Socket(r.Context(), "camera.feed")
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -252,7 +245,7 @@ func (h *Handler) cameraFeed(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	defer h.m.Watch(id)()
+	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return

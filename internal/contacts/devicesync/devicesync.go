@@ -30,12 +30,12 @@ const (
 	maxApps     = 2000
 )
 
-var ErrNoDevice = errors.New("devicesync: device is not connected or has no contacts sync")
+var ErrNoDevice = errors.New("devicesync: phone is not connected or has no contacts sync")
 
 type Fleet interface {
-	List(ctx context.Context) ([]fleet.Device, error)
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
-	Subscribe(ctx context.Context, id string) (<-chan deviceapi.Event, func(), error)
+	Get(ctx context.Context) (fleet.Device, error)
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error)
 }
 
 type Options struct {
@@ -54,8 +54,8 @@ type Engine struct {
 	runMu sync.Mutex
 
 	mu      sync.Mutex
-	watched map[string]bool
-	limits  map[string]int
+	watched bool
+	lim     int
 }
 
 func New(o Options) *Engine {
@@ -65,7 +65,7 @@ func New(o Options) *Engine {
 	if o.Every <= 0 {
 		o.Every = DefaultTick
 	}
-	return &Engine{c: o.Contacts, fl: o.Fleet, log: o.Log, every: o.Every, kick: make(chan struct{}, 1), watched: map[string]bool{}, limits: map[string]int{}}
+	return &Engine{c: o.Contacts, fl: o.Fleet, log: o.Log, every: o.Every, kick: make(chan struct{}, 1)}
 }
 
 func (e *Engine) Kick() {
@@ -95,38 +95,33 @@ func eligible(d fleet.Device) bool {
 }
 
 func (e *Engine) Watch(ctx context.Context) {
-	list, err := e.fl.List(ctx)
-	if err != nil {
+	d, err := e.fl.Get(ctx)
+	if err != nil || !eligible(d) {
 		return
 	}
-	for _, d := range list {
-		if !eligible(d) {
-			continue
-		}
-		e.mu.Lock()
-		if e.watched[d.ID] {
-			e.mu.Unlock()
-			continue
-		}
-		e.watched[d.ID] = true
+	e.mu.Lock()
+	if e.watched {
 		e.mu.Unlock()
-		ch, stop, err := e.fl.Subscribe(ctx, d.ID)
-		if err != nil {
-			e.unwatch(d.ID)
-			continue
-		}
-		go e.listen(ctx, d.ID, ch, stop)
+		return
 	}
+	e.watched = true
+	e.mu.Unlock()
+	ch, stop, err := e.fl.Subscribe(ctx)
+	if err != nil {
+		e.unwatch()
+		return
+	}
+	go e.listen(ctx, ch, stop)
 }
 
-func (e *Engine) unwatch(id string) {
+func (e *Engine) unwatch() {
 	e.mu.Lock()
-	delete(e.watched, id)
+	e.watched = false
 	e.mu.Unlock()
 }
 
-func (e *Engine) listen(ctx context.Context, id string, ch <-chan deviceapi.Event, stop func()) {
-	defer e.unwatch(id)
+func (e *Engine) listen(ctx context.Context, ch <-chan deviceapi.Event, stop func()) {
+	defer e.unwatch()
 	defer stop()
 	defer func() { _ = recover() }()
 	for {
@@ -138,32 +133,32 @@ func (e *Engine) listen(ctx context.Context, id string, ch <-chan deviceapi.Even
 				return
 			}
 			if ev.Name == EventChanged {
-				e.c.MarkDirty(ctx, id)
+				e.c.MarkDirty(ctx)
 				e.Kick()
 			}
 		}
 	}
 }
 
-func (e *Engine) limit(id string) int {
+func (e *Engine) limit() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if n, ok := e.limits[id]; ok {
-		return n
+	if e.lim > 0 {
+		return e.lim
 	}
 	return Batch
 }
 
-func (e *Engine) shrink(id string, err error) {
+func (e *Engine) shrink(err error) {
 	if !errors.Is(err, deviceapi.ErrTooLarge) {
 		return
 	}
 	e.mu.Lock()
 	n := Batch
-	if v, ok := e.limits[id]; ok {
-		n = v
+	if e.lim > 0 {
+		n = e.lim
 	}
-	e.limits[id] = max(n/10, 1)
+	e.lim = max(n/10, 1)
 	e.mu.Unlock()
 }
 
@@ -195,70 +190,53 @@ func add(a *contacts.ContactSyncResult, b contacts.ContactSyncResult) {
 func (e *Engine) SyncNow(ctx context.Context) (contacts.ContactSyncResult, error) {
 	e.runMu.Lock()
 	defer e.runMu.Unlock()
-	list, err := e.fl.List(ctx)
+	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return contacts.ContactSyncResult{}, err
 	}
-	slices.SortFunc(list, func(a, b fleet.Device) int { return strings.Compare(a.ID, b.ID) })
-	var res contacts.ContactSyncResult
-	var active []fleet.Device
-	failed := map[string]error{}
-	seen := map[string]int64{}
-	for _, d := range list {
-		if !eligible(d) {
-			continue
-		}
-		st, err := e.c.DeviceState(ctx, d.ID)
-		if err != nil || !st.Enabled {
-			continue
-		}
-		active = append(active, d)
-		seen[d.ID] = st.DirtyAt
-		res.Devices++
-		r, err := e.pull(ctx, d, st)
-		add(&res, r)
-		if err != nil {
-			failed[d.ID] = err
-		}
+	if !eligible(d) {
+		return contacts.ContactSyncResult{}, nil
 	}
-	for _, d := range active {
-		if failed[d.ID] == nil {
-			n, err := e.push(ctx, d)
-			res.Pushed += n
-			failed[d.ID] = err
-		}
-		err := failed[d.ID]
-		e.shrink(d.ID, err)
-		if err != nil {
-			e.log.Warn("contacts sync failed", "device", d.ID, "error", code(err))
-		}
-		e.c.FinishSync(ctx, d.ID, code(err), seen[d.ID])
+	st, err := e.c.PhoneState(ctx)
+	if err != nil || !st.Enabled {
+		return contacts.ContactSyncResult{}, nil
 	}
+	res, err := e.pull(ctx, d, st)
+	if err == nil {
+		var pushed int
+		pushed, err = e.push(ctx, d)
+		res.Pushed += pushed
+	}
+	e.shrink(err)
+	if err != nil {
+		e.log.Warn("contacts sync failed", "error", code(err))
+	}
+	e.c.FinishSync(ctx, code(err), st.DirtyAt)
 	return res, nil
 }
 
-func (e *Engine) pull(ctx context.Context, d fleet.Device, st contacts.DeviceState) (contacts.ContactSyncResult, error) {
+func (e *Engine) pull(ctx context.Context, d fleet.Device, st contacts.PhoneState) (contacts.ContactSyncResult, error) {
 	var res contacts.ContactSyncResult
 	groups := slices.Contains(d.Features, FeatureVisibility)
-	lim := e.limit(d.ID)
-	err := e.fl.Do(ctx, d.ID, func(cl *deviceapi.Client) error {
+	lim := e.limit()
+	err := e.fl.Do(ctx, func(cl *deviceapi.Client) error {
 		if !st.Listed {
-			if err := e.reconcile(ctx, cl, d.ID, lim); err != nil {
+			if err := e.reconcile(ctx, cl, lim); err != nil {
 				return err
 			}
 		}
-		if err := e.pullRounds(ctx, cl, d.ID, lim, groups, &res); err != nil {
+		if err := e.pullRounds(ctx, cl, lim, groups, &res); err != nil {
 			return err
 		}
 		if st.Listed {
-			return e.relistIfWiped(ctx, cl, d.ID, lim)
+			return e.relistIfWiped(ctx, cl, lim)
 		}
 		return nil
 	})
 	return res, err
 }
 
-func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, device string, lim int, groups bool, res *contacts.ContactSyncResult) error {
+func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, lim int, groups bool, res *contacts.ContactSyncResult) error {
 	for range maxRounds {
 		r, err := cl.ContactsPull(ctx, lim)
 		if err != nil {
@@ -268,7 +246,7 @@ func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, device st
 		for _, ch := range r.Changes {
 			changes = append(changes, changeOf(ch, groups))
 		}
-		acks, got, err := e.c.ApplyPulled(ctx, device, changes)
+		acks, got, err := e.c.ApplyPulled(ctx, changes)
 		if err != nil {
 			return err
 		}
@@ -276,7 +254,7 @@ func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, device st
 		if err := ack(ctx, cl, acks); err != nil {
 			return err
 		}
-		if err := e.dropUnknown(ctx, cl, device, acks); err != nil {
+		if err := e.dropUnknown(ctx, cl, acks); err != nil {
 			return err
 		}
 		if !r.More || len(r.Changes) == 0 {
@@ -286,7 +264,7 @@ func (e *Engine) pullRounds(ctx context.Context, cl *deviceapi.Client, device st
 	return nil
 }
 
-func (e *Engine) dropUnknown(ctx context.Context, cl *deviceapi.Client, device string, acks []contacts.DeviceAck) error {
+func (e *Engine) dropUnknown(ctx context.Context, cl *deviceapi.Client, acks []contacts.DeviceAck) error {
 	var del []deviceapi.Contact
 	for _, a := range acks {
 		if a.Delete && deviceapi.ValidContactID(a.ID) {
@@ -298,23 +276,23 @@ func (e *Engine) dropUnknown(ctx context.Context, cl *deviceapi.Client, device s
 		if err != nil {
 			return err
 		}
-		if err := e.c.RecordPushed(ctx, device, done); err != nil {
+		if err := e.c.RecordPushed(ctx, done); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (e *Engine) relistIfWiped(ctx context.Context, cl *deviceapi.Client, device string, lim int) error {
+func (e *Engine) relistIfWiped(ctx context.Context, cl *deviceapi.Client, lim int) error {
 	r, err := cl.ContactsList(ctx, 0, 1)
 	if err != nil {
 		return err
 	}
-	n, err := e.c.SyncedCount(ctx, device)
+	n, err := e.c.SyncedCount(ctx)
 	if err != nil || r.Total >= n {
 		return err
 	}
-	return e.reconcile(ctx, cl, device, lim)
+	return e.reconcile(ctx, cl, lim)
 }
 
 func ack(ctx context.Context, cl *deviceapi.Client, acks []contacts.DeviceAck) error {
@@ -330,7 +308,7 @@ func ack(ctx context.Context, cl *deviceapi.Client, acks []contacts.DeviceAck) e
 	return nil
 }
 
-func (e *Engine) reconcile(ctx context.Context, cl *deviceapi.Client, device string, lim int) error {
+func (e *Engine) reconcile(ctx context.Context, cl *deviceapi.Client, lim int) error {
 	var entries []contacts.DeviceEntry
 	offset := 0
 	for range maxRounds {
@@ -346,7 +324,7 @@ func (e *Engine) reconcile(ctx context.Context, cl *deviceapi.Client, device str
 			break
 		}
 	}
-	gone, err := e.c.Reconcile(ctx, device, entries)
+	gone, err := e.c.Reconcile(ctx, entries)
 	if err != nil {
 		return err
 	}
@@ -370,9 +348,9 @@ func (e *Engine) reconcile(ctx context.Context, cl *deviceapi.Client, device str
 func (e *Engine) push(ctx context.Context, d fleet.Device) (int, error) {
 	groups := slices.Contains(d.Features, FeatureVisibility)
 	total := 0
-	err := e.fl.Do(ctx, d.ID, func(cl *deviceapi.Client) error {
+	err := e.fl.Do(ctx, func(cl *deviceapi.Client) error {
 		for range maxRounds {
-			items, gone, err := e.c.Outgoing(ctx, d.ID, Batch)
+			items, gone, err := e.c.Outgoing(ctx, Batch)
 			if err != nil {
 				return err
 			}
@@ -387,7 +365,7 @@ func (e *Engine) push(ctx context.Context, d fleet.Device) (int, error) {
 			if err != nil {
 				return err
 			}
-			if err := e.c.RecordPushed(ctx, d.ID, done); err != nil {
+			if err := e.c.RecordPushed(ctx, done); err != nil {
 				return err
 			}
 			total += len(done)
@@ -466,64 +444,49 @@ func (e *Engine) send(ctx context.Context, cl *deviceapi.Client, batch []devicea
 	return out, nil
 }
 
-func (e *Engine) find(ctx context.Context, id string) (fleet.Device, error) {
-	list, err := e.fl.List(ctx)
-	if err != nil {
-		return fleet.Device{}, err
-	}
-	for _, d := range list {
-		if d.ID == id && eligible(d) {
-			return d, nil
-		}
-	}
-	return fleet.Device{}, ErrNoDevice
-}
-
-func (e *Engine) PushOne(ctx context.Context, device, id string) error {
-	d, err := e.find(ctx, device)
+func (e *Engine) PushOne(ctx context.Context, id string) error {
+	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return err
+	}
+	if !eligible(d) {
+		return ErrNoDevice
 	}
 	it, err := e.c.Get(ctx, id)
 	if err != nil {
 		return err
 	}
 	batch, versions := build([]contacts.ContactItem{it}, nil, slices.Contains(d.Features, FeatureVisibility))
-	return e.fl.Do(ctx, d.ID, func(cl *deviceapi.Client) error {
+	return e.fl.Do(ctx, func(cl *deviceapi.Client) error {
 		done, err := e.send(ctx, cl, batch, versions)
 		if err != nil {
 			return err
 		}
-		return e.c.RecordPushed(ctx, d.ID, done)
+		return e.c.RecordPushed(ctx, done)
 	})
 }
 
-func (e *Engine) Devices(ctx context.Context) ([]contacts.ContactSyncDevice, error) {
-	list, err := e.fl.List(ctx)
+func (e *Engine) Phone(ctx context.Context) (contacts.ContactSyncStatus, error) {
+	d, err := e.fl.Get(ctx)
 	if err != nil {
-		return nil, err
+		return contacts.ContactSyncStatus{}, err
 	}
-	out := make([]contacts.ContactSyncDevice, 0, len(list))
-	for _, d := range list {
-		out = append(out, contacts.ContactSyncDevice{
-			ID: d.ID, Name: d.Name, Kind: string(d.Kind), Connected: d.Connected && d.State == devices.Running,
-			Supported: slices.Contains(d.Features, FeatureContacts), Visibility: slices.Contains(d.Features, FeatureVisibility),
-		})
-	}
-	return out, nil
+	return contacts.ContactSyncStatus{
+		Connected:  d.Connected && d.State == devices.Running,
+		Supported:  slices.Contains(d.Features, FeatureContacts),
+		Visibility: slices.Contains(d.Features, FeatureVisibility),
+	}, nil
 }
 
-func (e *Engine) visibilityDevice(ctx context.Context, device string) (fleet.Device, error) {
-	list, err := e.fl.List(ctx)
+func (e *Engine) visibilityPhone(ctx context.Context) error {
+	d, err := e.fl.Get(ctx)
 	if err != nil {
-		return fleet.Device{}, err
+		return err
 	}
-	for _, d := range list {
-		if d.ID == device && d.Connected && slices.Contains(d.Features, FeatureVisibility) {
-			return d, nil
-		}
+	if d.Connected && slices.Contains(d.Features, FeatureVisibility) {
+		return nil
 	}
-	return fleet.Device{}, ErrNoDevice
+	return ErrNoDevice
 }
 
 func access(v deviceapi.ContactsVisibility) contacts.ContactAppAccess {
@@ -540,9 +503,9 @@ func access(v deviceapi.ContactsVisibility) contacts.ContactAppAccess {
 	return a
 }
 
-func (e *Engine) Apps(ctx context.Context, device string) (contacts.ContactDeviceApps, error) {
-	out := contacts.ContactDeviceApps{Device: device, Apps: []contacts.ContactAppAccess{}}
-	d, err := e.visibilityDevice(ctx, device)
+func (e *Engine) Apps(ctx context.Context) (contacts.ContactApps, error) {
+	out := contacts.ContactApps{Apps: []contacts.ContactAppAccess{}}
+	err := e.visibilityPhone(ctx)
 	if errors.Is(err, ErrNoDevice) {
 		return out, nil
 	}
@@ -550,7 +513,7 @@ func (e *Engine) Apps(ctx context.Context, device string) (contacts.ContactDevic
 		return out, err
 	}
 	out.Supported = true
-	err = e.fl.Do(ctx, d.ID, func(cl *deviceapi.Client) error {
+	err = e.fl.Do(ctx, func(cl *deviceapi.Client) error {
 		apps, err := cl.Apps(ctx, false)
 		if err != nil {
 			return err
@@ -598,16 +561,15 @@ func (e *Engine) Apps(ctx context.Context, device string) (contacts.ContactDevic
 	return out, err
 }
 
-func (e *Engine) SetVisibility(ctx context.Context, device, pkg string, in contacts.ContactVisibilityInput) (contacts.ContactAppAccess, error) {
+func (e *Engine) SetVisibility(ctx context.Context, pkg string, in contacts.ContactVisibilityInput) (contacts.ContactAppAccess, error) {
 	if !deviceapi.ValidPackage(pkg) {
 		return contacts.ContactAppAccess{}, contacts.ErrInvalid
 	}
-	d, err := e.visibilityDevice(ctx, device)
-	if err != nil {
+	if err := e.visibilityPhone(ctx); err != nil {
 		return contacts.ContactAppAccess{}, err
 	}
 	var out contacts.ContactAppAccess
-	err = e.fl.Do(ctx, d.ID, func(cl *deviceapi.Client) error {
+	err := e.fl.Do(ctx, func(cl *deviceapi.Client) error {
 		v, err := cl.ContactsVisibilitySet(ctx, deviceapi.ContactsVisibility{Package: pkg, Mode: in.Mode, Contacts: in.Contacts, Groups: in.Groups})
 		if errors.Is(err, deviceapi.ErrInvalid) {
 			return contacts.ErrInvalid

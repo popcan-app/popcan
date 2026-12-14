@@ -20,7 +20,7 @@ import (
 
 var internetAddr = netip.MustParseAddr("203.0.113.5")
 
-var decryptNotes = traffic.AppPolicy{Device: "d1", Package: "com.example.notes", Mode: traffic.Always, Consent: true}
+var decryptNotes = traffic.AppPolicy{Package: "com.example.notes", Mode: traffic.Always, Consent: true}
 
 func (e *env) decides(t *testing.T, uid int) string {
 	t.Helper()
@@ -53,7 +53,7 @@ func TestNewChoiceReachesTheSidecarWhenThePlanCannotBeBuilt(t *testing.T) {
 		"uids":     func(e *env, _ *netapply.Options) { e.srv().Handle("net.uids", refused) },
 		"ca":       func(e *env, _ *netapply.Options) { e.srv().Handle("ca.list", refused) },
 		"put": func(e *env, o *netapply.Options) {
-			o.Sidecar = func(context.Context, string) (netplan.Client, error) { return refusingCA{e.sc}, nil }
+			o.Sidecar = func(context.Context) (netplan.Client, error) { return refusingCA{e.sc}, nil }
 		},
 	}
 	for name, fail := range failures {
@@ -78,7 +78,7 @@ func TestNewChoiceReachesTheSidecarWhenThePlanCannotBeBuilt(t *testing.T) {
 				fail(e, &o)
 				a := netapply.New(o)
 				for range 3 {
-					_ = a.Apply(ctx, "d1")
+					_ = a.Apply(ctx)
 				}
 				if got := e.decides(t, tvApp.UID); got != want && got != routing.ExitBlock {
 					t.Fatalf("sidecar sends the newly %s app %s", choice, got)
@@ -103,7 +103,7 @@ func TestDegradedConfigKeepsTheLastGuardAndEgress(t *testing.T) {
 	o.Guard = func(context.Context) []netip.Prefix { return nil }
 	e.srv().Handle("net.isolation.state", refused)
 	a := netapply.New(o)
-	if err := a.Apply(context.Background(), "d1"); err == nil {
+	if err := a.Apply(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
 	got := e.sc.last()
@@ -135,7 +135,7 @@ func TestUnchangedPolicyLeavesTheSidecarAlone(t *testing.T) {
 	o.Guard = nil
 	e.srv().Handle("net.uids", refused)
 	a := netapply.New(o)
-	_ = a.Apply(context.Background(), "d1")
+	_ = a.Apply(context.Background())
 	if e.sc.count() != before {
 		t.Fatal("a sidecar that holds the current policy got another config", e.decides(t, notesApp.UID))
 	}
@@ -172,12 +172,12 @@ func TestRulesGoBeforeBlockLists(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, notesApp}, kernel)
 	blockAds(t, e)
 	sc := hangingLists{e.sc, make(chan struct{})}
-	e.o.Sidecar = func(context.Context, string) (netplan.Client, error) { return sc, nil }
+	e.o.Sidecar = func(context.Context) (netplan.Client, error) { return sc, nil }
 	a := netapply.New(e.o)
 	e.choose(t, "com.example.tv", routing.ExitBlock)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Apply(ctx, "d1") }()
+	go func() { done <- a.Apply(ctx) }()
 	<-sc.entered
 	got := ""
 	if e.sc.count() > 0 {
@@ -195,7 +195,7 @@ func TestNewChangeEndsAHangingUpload(t *testing.T) {
 		e := newEnv(t, allFeatures, []deviceapi.NetUID{tvApp, notesApp}, kernel)
 		blockAds(t, e)
 		sc := hangingLists{e.sc, make(chan struct{}, 64)}
-		e.o.Sidecar = func(context.Context, string) (netplan.Client, error) { return sc, nil }
+		e.o.Sidecar = func(context.Context) (netplan.Client, error) { return sc, nil }
 		e.o.Now = nil
 		a := netapply.New(e.o)
 		ctx, cancel := context.WithCancel(context.Background())

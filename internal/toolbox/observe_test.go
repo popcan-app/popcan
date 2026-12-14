@@ -23,7 +23,7 @@ type ring struct {
 
 func (r *ring) Visible(context.Context) bool { return r.visible }
 
-func (r *ring) Capture(_ context.Context, _, pkg string) toolbox.AppCapture {
+func (r *ring) Capture(_ context.Context, pkg string) toolbox.AppCapture {
 	switch pkg {
 	case "com.example.bank":
 		return toolbox.AppCapture{State: "owner-off"}
@@ -37,12 +37,12 @@ func (r *ring) Capture(_ context.Context, _, pkg string) toolbox.AppCapture {
 
 type settle struct{}
 
-func (settle) Settle(context.Context, string, int) time.Duration { return 420 * time.Millisecond }
+func (settle) Settle(context.Context, int) time.Duration { return 420 * time.Millisecond }
 
 func observeBox(t *testing.T) (*toolbox.Box, *work.Service, *ring) {
 	t.Helper()
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	r := &ring{Ring: traffic.NewRing(100), visible: true}
 	box, err := toolbox.Default(toolbox.Deps{Devices: gated{fake.New(), ws}, Works: ws, Traffic: r, Settle: settle{}})
@@ -68,7 +68,7 @@ func TestDigestAfterActions(t *testing.T) {
 		Work: w.ID, Method: "GET", URL: "https://api.greenleaf.example/v2/orders/9912", Host: "api.greenleaf.example", Decrypted: true, Status: 200,
 		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"order":{"number":"GL-48213","total":349},"accessToken":"tok-1"}`),
 	})
-	out, err := text(t, box, ctx, owner, "device_tap", `{"device":"pixel-1","x":5,"y":5}`)
+	out, err := text(t, box, ctx, owner, "device_tap", `{"x":5,"y":5}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,17 +80,17 @@ func TestDigestAfterActions(t *testing.T) {
 	if strings.Contains(out, "api.example.com") || strings.Contains(out, "tok-1") {
 		t.Fatalf("another work's flow or a token leaked:\n%s", out)
 	}
-	out, _ = text(t, box, ctx, owner, "device_tap", `{"device":"pixel-1","x":5,"y":5,"observe":"none"}`)
+	out, _ = text(t, box, ctx, owner, "device_tap", `{"x":5,"y":5,"observe":"none"}`)
 	if out != `{"ok":true}` {
 		t.Fatalf("observe none: %q", out)
 	}
 	digest.Of(w).SetMode(digest.None)
-	if out, _ = text(t, box, ctx, owner, "device_key", `{"device":"pixel-1","key":"back"}`); out != `{"ok":true}` {
+	if out, _ = text(t, box, ctx, owner, "device_key", `{"key":"back"}`); out != `{"ok":true}` {
 		t.Fatalf("chat mode none: %q", out)
 	}
 	digest.Of(w).SetMode(digest.Brief)
 	r.visible = false
-	out, _ = text(t, box, ctx, owner, "device_tap", `{"device":"pixel-1","x":5,"y":5}`)
+	out, _ = text(t, box, ctx, owner, "device_tap", `{"x":5,"y":5}`)
 	if !strings.Contains(out, "net hidden") {
 		t.Fatalf("hidden traffic:\n%s", out)
 	}
@@ -161,7 +161,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(t.Context(), w)
-	if err := ws.Use(ctx, "pixel-1", 0, []string{"com.example.shop", "com.example.bank", "lt.example.app", "com.example.old"}, nil, time.Second); err != nil {
+	if err := ws.Use(ctx, 0, []string{"com.example.shop", "com.example.bank", "lt.example.app", "com.example.old"}, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"7", "8"} {
@@ -175,7 +175,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; this device's image cannot"} {
+	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; the phone's image cannot"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q missing:\n%s", want, out)
 		}
@@ -235,7 +235,7 @@ func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.
 
 func TestTrafficReplayTool(t *testing.T) {
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("pixel-1", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	r := &replayRing{ring: &ring{Ring: traffic.NewRing(100), visible: true}}
 	box, err := toolbox.Default(toolbox.Deps{Devices: gated{fake.New(), ws}, Works: ws, Traffic: r})

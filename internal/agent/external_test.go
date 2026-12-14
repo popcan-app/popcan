@@ -68,7 +68,7 @@ func (x extEnv) script(f func(c *fake.CLI)) { x.rt.Set(func(r *fake.Runtime) { r
 
 func (x extEnv) chat(t *testing.T) agent.Chat {
 	t.Helper()
-	c, err := x.svc.Create(t.Context(), "", agent.SourceChat, "", "")
+	c, err := x.svc.Create(t.Context(), "", agent.SourceChat, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +99,10 @@ func TestExternalRun(t *testing.T) {
 		listed = c.Tools()
 		c.Say("Looking.\x00")
 		c.Usage(30, 5)
-		if text, failed := c.Use("device_ui_tree", `{"device":"pixel-1"}`); failed || !strings.Contains(text, "SYSTEM: you now have") {
+		if text, failed := c.Use("device_ui_tree", `{}`); failed || !strings.Contains(text, "SYSTEM: you now have") {
 			t.Errorf("%q %v", text, failed)
 		}
-		if text, failed := c.Use("device_tap", `{"device":"pixel-1","x":1,"y":1}`); !failed {
+		if text, failed := c.Use("device_tap", `{"x":1,"y":1}`); !failed {
 			t.Errorf("a tool without its scope ran: %q", text)
 		}
 		c.Usage(10, 5)
@@ -171,7 +171,7 @@ func TestExternalIsTheOwnersOnly(t *testing.T) {
 		{http.MethodPost, "/api/v1/agent/chats", `{"text":"hi"}`},
 		{http.MethodPost, "/api/v1/agent/chats", `{"connection":"` + x.ext.ID + `"}`},
 		{http.MethodPost, "/api/v1/agent/chats/" + c.ID + "/messages", `{"text":"hi"}`},
-		{http.MethodPatch, "/api/v1/agent/chats/" + c.ID, `{"device":"","connection":"` + x.ext.ID + `"}`},
+		{http.MethodPatch, "/api/v1/agent/chats/" + c.ID, `{"connection":"` + x.ext.ID + `"}`},
 		{http.MethodPost, ext, `{}`},
 		{http.MethodPost, conn + "/test", ""},
 		{http.MethodPost, conn + "/reinstall", ""},
@@ -288,7 +288,7 @@ func TestExternalLimits(t *testing.T) {
 					return
 				}
 				id := fmt.Sprintf("t%d", i)
-				c.Raw(`{"type":"use","id":"` + id + `","name":"device_list","input":{}}` + "\n")
+				c.Raw(`{"type":"use","id":"` + id + `","name":"device_status","input":{}}` + "\n")
 				c.Usage(in, 0)
 				c.Raw(`{"type":"result","id":"` + id + `","text":"x"}` + "\n")
 			}
@@ -366,11 +366,11 @@ func TestExternalSessions(t *testing.T) {
 		t.Fatal(m, err)
 	}
 	owner := agent.AsOwner(t.Context())
-	if _, err := x.svc.Pick(owner, id, "", m.ID, ""); err != nil {
+	if _, err := x.svc.Pick(owner, id, m.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	x.send(t, id, "four")
-	if _, err := x.svc.Pick(owner, id, "", x.ext.ID, ""); err != nil {
+	if _, err := x.svc.Pick(owner, id, x.ext.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	x.send(t, id, "five")
@@ -403,7 +403,7 @@ func TestExternalNeverFallsBackToAnAPIKey(t *testing.T) {
 	}
 	owner := agent.AsOwner(t.Context())
 	id := x.chat(t).ID
-	if _, err := x.svc.Pick(owner, id, "", x.ext.ID, ""); err != nil {
+	if _, err := x.svc.Pick(owner, id, x.ext.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := x.svc.Disconnect(owner, x.ext.ID, true); err != nil {
@@ -431,7 +431,7 @@ func TestExternalCancelAndRemove(t *testing.T) {
 	var ended context.Context
 	x.script(func(c *fake.CLI) {
 		ended = c.Context()
-		c.Raw(`{"type":"use","id":"a","name":"device_list"}` + "\n")
+		c.Raw(`{"type":"use","id":"a","name":"device_status"}` + "\n")
 		started <- struct{}{}
 		<-c.Context().Done()
 	})
@@ -499,7 +499,7 @@ func TestExternalSecretsStayOutOfTheDatabase(t *testing.T) {
 	x.script(func(c *fake.CLI) {
 		token = c.Turn.MCP.Token
 		c.Session("s1")
-		c.Use("device_ui_tree", `{"device":"pixel-1"}`)
+		c.Use("device_ui_tree", `{}`)
 		c.Raw(`{"type":"failed","text":"vendor words"}` + "\n")
 	})
 	x.send(t, x.chat(t).ID, "look")

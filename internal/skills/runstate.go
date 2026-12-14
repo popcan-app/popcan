@@ -163,7 +163,7 @@ func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, para
 		risky: slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }),
 		check: checker{
 			devices: s.deps.Devices, web: s.deps.WebContent, appdata: s.deps.AppData, codes: s.deps.Codes, granted: g.Needs, slug: g.Skill.Slug,
-			device: h.Device, display: h.Display,
+			profile: h.Profile, display: h.Display,
 			flows: trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark},
 		},
 	}
@@ -453,9 +453,9 @@ func (st *runState) bundle(ctx context.Context, err error) Bundle {
 			}
 		}
 	}
-	dev, disp := st.check.device, st.check.display
-	if dev != "" && has(st.check.granted, "devices") && st.check.devices != nil {
-		if root, err := st.check.devices.UITree(ctx, dev, disp); err == nil {
+	disp := st.check.display
+	if has(st.check.granted, "devices") && st.check.devices != nil {
+		if root, err := st.check.devices.UITree(ctx, disp); err == nil {
 			lines := digest.Screen(root, st.screen)
 			if len(lines) > maxBundleTree {
 				lines = lines[:maxBundleTree]

@@ -14,8 +14,8 @@ export type AudioNotice = {
 
 export type SoundEnd = "unsupported" | "error" | "stopped"
 
-export function audioPath(device: string): string {
-  return `/api/v1/devices/${encodeURIComponent(device)}/audio`
+export function audioPath(): string {
+  return "/api/v1/device/audio"
 }
 
 export function audioAvailable(): boolean {
@@ -65,13 +65,13 @@ function base64Bytes(s: string): Uint8Array {
   return out
 }
 
-export function startDeviceAudio(device: string, onEnd: (why: SoundEnd) => void): () => void {
+export function startDeviceAudio(onEnd: (why: SoundEnd) => void): () => void {
   if (!audioAvailable()) {
     onEnd("unsupported")
     return () => undefined
   }
   const ctx = new AudioContext({ latencyHint: "interactive" })
-  const sock = new WebSocket(wsUrl(audioPath(device)))
+  const sock = new WebSocket(wsUrl(audioPath()))
   sock.binaryType = "arraybuffer"
   let decoder: AudioDecoder | null = null
   let next = 0

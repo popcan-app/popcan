@@ -13,7 +13,6 @@ import {
   SettingsAction,
   SettingsGroup,
   SettingsRow,
-  SettingsSelect,
   Sheet,
   SheetContent,
   Skeleton,
@@ -23,14 +22,7 @@ import {
 } from "@popcan/ui"
 import { Plus, Shield, ShieldAlert, ShieldOff, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import {
-  netDnsLog,
-  netDnsStats,
-  type DNSLogEntry,
-  type DNSSettings,
-  type Device,
-  type Resolver,
-} from "../../api/api.gen"
+import { netDnsLog, netDnsStats, type DNSLogEntry, type DNSSettings, type Resolver } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { useNow } from "../../lib/use-now"
@@ -55,7 +47,6 @@ import {
   serverRows,
   syncRows,
   validServer,
-  withDeviceResolver,
   type LogNames,
 } from "./dns-model"
 import { errText } from "./errors"
@@ -64,7 +55,6 @@ import { ErrorNote, Failed, heading } from "./parts"
 export interface DnsViewProps {
   dns: DNSSettings
   resolvers: readonly Resolver[]
-  devices: readonly Device[]
   names: LogNames
   onSave: (change: (current: DNSSettings) => DNSSettings) => void
   onAllow: (domain: string) => Promise<unknown>
@@ -256,7 +246,7 @@ function LogRows({
         label={<bdi className="font-mono">{q.name}</bdi>}
         description={
           <>
-            <bdi>{d.app}</bdi> · <bdi>{d.device}</bdi> · <span className="tabular-nums">{d.time}</span>
+            <bdi>{d.app}</bdi> · <span className="tabular-nums">{d.time}</span>
           </>
         }
       >
@@ -319,7 +309,7 @@ function FullLog({
   )
 }
 
-export function DnsView({ dns, resolvers, devices, names, onSave, onAllow }: DnsViewProps) {
+export function DnsView({ dns, resolvers, names, onSave, onAllow }: DnsViewProps) {
   const now = useNow(60_000)
   const [picked, setPicked] = useState<string>()
   const [allowOpen, setAllowOpen] = useState(false)
@@ -351,12 +341,6 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onAllow }: Dns
     setError(undefined)
     setLogOpen(open)
   }
-  const deviceOptions = [
-    { value: "default", label: t("internet.dns.perDevice.sameAsAbove") },
-    ...resolvers
-      .filter((r) => r.id !== "default" && r.id !== "custom")
-      .map((r) => ({ value: r.id, label: resolverName(r) })),
-  ]
   const fullLog = (
     <Button size="sm" variant="ghost" onClick={() => openLog(true)}>
       {t("internet.dns.recent.fullLog")}
@@ -486,20 +470,6 @@ export function DnsView({ dns, resolvers, devices, names, onSave, onAllow }: Dns
           </Button>
         </SettingsRow>
       </SettingsGroup>
-      {devices.length > 0 ? (
-        <SettingsGroup title={t("internet.dns.perDevice.title")}>
-          {devices.map((d) => (
-            <SettingsRow key={d.id} label={<bdi>{d.name}</bdi>}>
-              <SettingsSelect
-                label={t("internet.dns.perDevice.label", { name: d.name })}
-                value={dns.devices[d.id] ?? "default"}
-                options={deviceOptions}
-                onValueChange={(r) => onSave((cur) => ({ ...cur, devices: withDeviceResolver(cur.devices, d.id, r) }))}
-              />
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
-      ) : null}
       <SettingsGroup title={t("internet.dns.recent.title")} action={fullLog}>
         {recent.data && recent.data.length > 0 ? (
           <LogRows entries={recent.data} names={names} onAllow={allow} />

@@ -25,14 +25,14 @@ func envInt(name string, def int) int {
 
 func TestLoad(t *testing.T) {
 	c := newClient(t)
-	id := c.runningDevice(t)
+	c.runningDevice(t)
 	seconds := envInt("POPCAN_LOAD_SECONDS", 30)
 	workers := envInt("POPCAN_LOAD_WORKERS", 32)
 	streams := envInt("POPCAN_LOAD_STREAMS", 4)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Duration(seconds)*time.Second)
 	defer cancel()
 
-	paths := []string{"/api/v1/session", "/api/v1/devices", "/api/v1/devices/" + id, "/api/v1/devices/" + id + "/displays"}
+	paths := []string{"/api/v1/session", "/api/v1/device", "/api/v1/device/state", "/api/v1/device/displays"}
 	var mu sync.Mutex
 	var latencies []time.Duration
 	var errs, shots atomic.Int64
@@ -60,7 +60,7 @@ func TestLoad(t *testing.T) {
 	wg.Go(func() {
 		for ctx.Err() == nil {
 			var b []byte
-			if err := c.do(ctx, http.MethodGet, "/api/v1/devices/"+id+"/displays/0/screenshot?format=jpeg&maxSize=720", nil, &b); err == nil {
+			if err := c.do(ctx, http.MethodGet, "/api/v1/device/displays/0/screenshot?format=jpeg&maxSize=720", nil, &b); err == nil {
 				shots.Add(1)
 			} else if ctx.Err() == nil {
 				errs.Add(1)
@@ -70,7 +70,7 @@ func TestLoad(t *testing.T) {
 	frames := make([]atomic.Int64, streams)
 	for s := range streams {
 		wg.Go(func() {
-			ws, _, err := websocket.Dial(ctx, c.wsURL("/api/v1/devices/"+id+"/displays/0/video?maxSize=720&maxFps=30"), &websocket.DialOptions{
+			ws, _, err := websocket.Dial(ctx, c.wsURL("/api/v1/device/displays/0/video?maxSize=720&maxFps=30"), &websocket.DialOptions{
 				HTTPHeader: http.Header{"Authorization": {"Bearer " + c.token}},
 			})
 			if err != nil {
@@ -98,7 +98,7 @@ func TestLoad(t *testing.T) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				_ = c.do(ctx, http.MethodPost, "/api/v1/devices/"+id+"/displays/0/swipe", map[string]any{"x1": 540, "y1": 1800 - (i%2)*1000, "x2": 540, "y2": 800 + (i%2)*1000, "ms": 200}, nil)
+				_ = c.do(ctx, http.MethodPost, "/api/v1/device/displays/0/swipe", map[string]any{"x1": 540, "y1": 1800 - (i%2)*1000, "x2": 540, "y2": 800 + (i%2)*1000, "ms": 200}, nil)
 			}
 		}
 	})

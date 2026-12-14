@@ -38,16 +38,6 @@ under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-popcan-link (crates/popcan-link), shipped in the image next to popcan, links
-iroh (https://github.com/n0-computer/iroh, MIT OR Apache-2.0) and the other
-crates listed with their licences in crates/popcan-link/THIRD-PARTY. All of
-them are under permissive licences; their licence texts are in the image under
-/usr/share/doc/popcan/licenses/popcan-link.
-
-popcan-link is linked statically with musl libc (https://musl.libc.org),
-Copyright 2005-2020 Rich Felker, et al., under the MIT licence; the text is in
-LICENSES/MIT-musl.txt and in the image under /usr/share/doc/popcan/LICENSES.
-
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
 with its library declarations, a separate program Popcan runs to type check

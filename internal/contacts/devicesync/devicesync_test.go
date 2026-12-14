@@ -26,11 +26,11 @@ type fakeDev struct {
 }
 
 type fakeFleet struct {
-	mu   sync.Mutex
-	devs []*fakeDev
+	mu  sync.Mutex
+	dev *fakeDev
 }
 
-func (f *fakeFleet) add(t *testing.T, id string, features ...string) *fakeDev {
+func (f *fakeFleet) set(t *testing.T, features ...string) *fakeDev {
 	st := deviceapitest.Default()
 	st.Features = append(st.Features, features...)
 	srv := deviceapitest.New(st)
@@ -39,45 +39,37 @@ func (f *fakeFleet) add(t *testing.T, id string, features ...string) *fakeDev {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cl.Close() })
-	d := &fakeDev{d: fleet.Device{ID: id, Name: "Device " + id, Kind: devices.Phone, State: devices.Running, Connected: true, Features: st.Features}, srv: srv, cl: cl}
+	d := &fakeDev{d: fleet.Device{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, State: devices.Running, Connected: true, Features: st.Features}, srv: srv, cl: cl}
 	f.mu.Lock()
-	f.devs = append(f.devs, d)
+	f.dev = d
 	f.mu.Unlock()
 	return d
 }
 
-func (f *fakeFleet) List(context.Context) ([]fleet.Device, error) {
+func (f *fakeFleet) Get(context.Context) (fleet.Device, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := []fleet.Device{}
-	for _, d := range f.devs {
-		out = append(out, d.d)
+	if f.dev == nil {
+		return fleet.Device{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, State: devices.Stopped}, nil
 	}
-	return out, nil
+	return f.dev.d, nil
 }
 
-func (f *fakeFleet) get(id string) *fakeDev {
+func (f *fakeFleet) Do(_ context.Context, fn func(*deviceapi.Client) error) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, d := range f.devs {
-		if d.d.ID == id {
-			return d
-		}
-	}
-	return nil
-}
-
-func (f *fakeFleet) Do(_ context.Context, id string, fn func(*deviceapi.Client) error) error {
-	d := f.get(id)
-	if d == nil {
+	d := f.dev
+	f.mu.Unlock()
+	if d == nil || d.d.State != devices.Running {
 		return fleet.ErrNotRunning
 	}
 	return fn(d.cl)
 }
 
-func (f *fakeFleet) Subscribe(_ context.Context, id string) (<-chan deviceapi.Event, func(), error) {
-	d := f.get(id)
-	if d == nil {
+func (f *fakeFleet) Subscribe(context.Context) (<-chan deviceapi.Event, func(), error) {
+	f.mu.Lock()
+	d := f.dev
+	f.mu.Unlock()
+	if d == nil || d.d.State != devices.Running {
 		return nil, nil, fleet.ErrNotRunning
 	}
 	return d.cl.Events(), func() {}, nil
@@ -115,13 +107,11 @@ func count(calls []string, m string) int {
 func TestTwoWaySync(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	phone := fl.add(t, "d1", FeatureContacts, FeatureVisibility)
-	tablet := fl.add(t, "d2", FeatureContacts)
-	fl.add(t, "d3")
+	phone := fl.set(t, FeatureContacts, FeatureVisibility)
 	ann, _ := svc.Create(ctx, contacts.ContactInput{Name: "Ann Example", Phones: []contacts.ContactValue{{Label: "mobile", Value: "+1 555 0100"}, {Label: "fax", Value: "+1 555 0101"}, {Label: "boat", Value: "+1 555 0102"}}, Labels: []string{"Family"}, Favorite: true})
 	local := phone.srv.DeviceContactAdd(deviceapi.Contact{Name: deviceapi.ContactName{Given: "Bob", Family: "Example"}, Phones: []deviceapi.ContactPhone{{Number: "+1 555 0110", Type: "work"}}, Groups: []string{"Work"}}, "com.example.chat")
 	res, err := e.SyncNow(ctx)
-	if err != nil || res.Devices != 2 || res.Added != 1 {
+	if err != nil || res.Added != 1 || res.Pushed != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
 	pc := phone.srv.DeviceContacts()
@@ -143,15 +133,8 @@ func TestTwoWaySync(t *testing.T) {
 		}
 	}
 	bob, err := svc.Get(ctx, bobID)
-	if err != nil || bob.Name != "Bob Example" || bob.Source != "device" || bob.Device != "d1" || bob.Labels[0] != "Work" || bob.Phones[0].Label != "work" {
+	if err != nil || bob.Name != "Bob Example" || bob.Source != "device" || bob.Labels[0] != "Work" || bob.Phones[0].Label != "work" {
 		t.Fatalf("%+v %v", bob, err)
-	}
-	tc := tablet.srv.DeviceContacts()
-	if len(tc) != 2 || len(tc[0].Contact.Groups) > 0 {
-		t.Fatalf("tablet %+v", tc)
-	}
-	if it, _ := svc.Get(ctx, ann.ID); len(it.Devices) != 2 {
-		t.Fatalf("devices %v", it.Devices)
 	}
 
 	phone.srv.DeviceContactEdit(local, func(c *deviceapi.Contact) { c.Note = "edited on the phone" })
@@ -162,72 +145,56 @@ func TestTwoWaySync(t *testing.T) {
 	if b, _ := svc.Get(ctx, bobID); b.Note != "edited on the phone" || b.Labels[0] != "Work" {
 		t.Fatalf("%+v", b)
 	}
-	for _, c := range tablet.srv.DeviceContacts() {
-		if c.ID == bobID && c.Contact.Note != "edited on the phone" {
-			t.Fatal("tablet missed the phone's edit")
-		}
-		if c.ID == ann.ID && c.Contact.Name.Display != "Ann B. Example" {
-			t.Fatal("tablet missed Popcan's edit")
-		}
-	}
 
 	if err := svc.Delete(ctx, ann.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range tablet.srv.DeviceContacts() {
-		if c.ID == bobID {
-			tablet.srv.DeviceContactDelete(c.LocalID)
-		}
-	}
+	phone.srv.DeviceContactDelete(local)
 	if _, err := e.SyncNow(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(phone.srv.DeviceContacts()) + len(tablet.srv.DeviceContacts()); n != 0 {
+	if n := len(phone.srv.DeviceContacts()); n != 0 {
 		t.Fatalf("deletions did not spread: %d left", n)
 	}
 	if l, _ := svc.List(ctx, "", false, "", 10); l.Total != 0 {
 		t.Fatalf("%+v", l.Items)
 	}
-	devs, _ := svc.SyncDevices(ctx)
-	if len(devs) != 3 || !devs[0].Enabled || devs[0].SyncedAt == 0 || devs[2].Supported {
-		t.Fatalf("%+v", devs)
+	st, _ := svc.SyncStatus(ctx)
+	if !st.Available || !st.Enabled || st.SyncedAt == 0 || !st.Supported {
+		t.Fatalf("%+v", st)
 	}
 }
 
 func TestDisabledDeviceIsLeftAlone(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts)
-	_ = svc.SetDeviceSync(ctx, "d1", false)
+	d := fl.set(t, FeatureContacts)
+	_ = svc.SetSyncEnabled(ctx, false)
 	_, _ = svc.Create(ctx, contacts.ContactInput{Name: "Ann"})
-	if res, _ := e.SyncNow(ctx); res.Devices != 0 || count(d.srv.Calls(), "contacts.push") != 0 {
-		t.Fatal("disabled device synced")
+	if res, _ := e.SyncNow(ctx); res.Pushed != 0 || count(d.srv.Calls(), "contacts.push") != 0 {
+		t.Fatal("disabled phone synced")
 	}
 	l, _ := svc.List(ctx, "", false, "", 1)
-	if err := svc.PushToDevice(ctx, l.Items[0].ID, "d1"); err != nil {
+	if err := svc.PushToPhone(ctx, l.Items[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(d.srv.DeviceContacts()) != 1 {
-		t.Fatal("push one did not reach the device")
-	}
-	if err := svc.PushToDevice(ctx, l.Items[0].ID, "nope"); !errors.Is(err, contacts.ErrUnavailable) {
-		t.Fatal(err)
+		t.Fatal("push one did not reach the phone")
 	}
 }
 
 func TestPagingTenThousand(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	src := fl.add(t, "d1", FeatureContacts)
+	src := fl.set(t, FeatureContacts)
 	n := pagingContacts
 	people := make([]deviceapi.Contact, n)
 	for i := range people {
 		people[i] = deviceapi.Contact{Name: deviceapi.ContactName{Display: fmt.Sprintf("Person %05d", i)}}
 	}
 	src.srv.DeviceContactsAdd(people)
-	dst := fl.add(t, "d2", FeatureContacts)
 	res, err := e.SyncNow(ctx)
-	if err != nil || res.Added != n || res.Pushed != n {
+	if err != nil || res.Added != n {
 		t.Fatalf("%+v %v", res, err)
 	}
 	calls := (n + Batch - 1) / Batch
@@ -237,14 +204,8 @@ func TestPagingTenThousand(t *testing.T) {
 	if got := count(src.srv.Calls(), "contacts.pull"); got < calls {
 		t.Fatalf("pulled in %d calls", got)
 	}
-	if got := count(dst.srv.Calls(), "contacts.push"); got != calls {
-		t.Fatalf("pushed in %d calls", got)
-	}
-	if got := len(dst.srv.DeviceContacts()); got != n {
-		t.Fatalf("second device has %d", got)
-	}
-	before := count(dst.srv.Calls(), "contacts.push")
-	if _, err := e.SyncNow(ctx); err != nil || count(dst.srv.Calls(), "contacts.push") != before {
+	before := count(src.srv.Calls(), "contacts.push")
+	if _, err := e.SyncNow(ctx); err != nil || count(src.srv.Calls(), "contacts.push") != before {
 		t.Fatal("an idle sync pushed again")
 	}
 }
@@ -252,7 +213,7 @@ func TestPagingTenThousand(t *testing.T) {
 func TestStaleAcksDoNotDuplicate(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts)
+	d := fl.set(t, FeatureContacts)
 	r := d.srv.DeviceContactAdd(deviceapi.Contact{Name: deviceapi.ContactName{Display: "Ann"}})
 	d.srv.Handle("contacts.ack", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"acked": 0, "stale": []string{string(r)}}, nil
@@ -270,7 +231,7 @@ func TestStaleAcksDoNotDuplicate(t *testing.T) {
 func TestHostileDevice(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts, FeatureVisibility)
+	d := fl.set(t, FeatureContacts, FeatureVisibility)
 	big := strings.Repeat("\u202e", 20000)
 	pulls := 0
 	d.srv.Handle("contacts.pull", func(*deviceapitest.Call) (any, error) {
@@ -295,9 +256,9 @@ func TestHostileDevice(t *testing.T) {
 	if n := svc.Count(ctx); n > 1 {
 		t.Fatalf("%d contacts from garbage", n)
 	}
-	devs, _ := svc.SyncDevices(ctx)
-	if devs[0].Error != "protocol" && devs[0].Error != "" {
-		t.Fatalf("error %q", devs[0].Error)
+	st, _ := svc.SyncStatus(ctx)
+	if st.Error != "protocol" && st.Error != "" {
+		t.Fatalf("error %q", st.Error)
 	}
 	d.srv.Handle("contacts.pull", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"changes": []any{map[string]any{"localId": 4, "localVersion": 1, "contact": map[string]any{"name": map[string]any{"display": big}, "groups": []any{big, "ok"}}}}, "more": false}, nil
@@ -320,7 +281,7 @@ func TestHostileDevice(t *testing.T) {
 func TestHostileIDsDoNotGrowSyncState(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts)
+	d := fl.set(t, FeatureContacts)
 	n := 0
 	d.srv.Handle("contacts.pull", func(*deviceapitest.Call) (any, error) {
 		changes := make([]any, 0, Batch)
@@ -338,7 +299,7 @@ func TestHostileIDsDoNotGrowSyncState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, gone, _ := svc.Outgoing(ctx, "d1", 1<<20); len(gone) != 0 {
+	if _, gone, _ := svc.Outgoing(ctx, 1<<20); len(gone) != 0 {
 		t.Fatalf("a device grew sync state by %d rows", len(gone))
 	}
 	if count(d.srv.Calls(), "contacts.push") == 0 {
@@ -349,7 +310,7 @@ func TestHostileIDsDoNotGrowSyncState(t *testing.T) {
 func TestWipedDeviceGetsTheBookBack(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts)
+	d := fl.set(t, FeatureContacts)
 	for _, n := range []string{"Ann", "Bob", "Cid"} {
 		_, _ = svc.Create(ctx, contacts.ContactInput{Name: n})
 	}
@@ -372,23 +333,23 @@ func TestWipedDeviceGetsTheBookBack(t *testing.T) {
 
 func TestTooLargeShrinksTheBatch(t *testing.T) {
 	e, _, _, _ := setup(t)
-	e.shrink("d1", deviceapi.ErrTooLarge)
-	if e.limit("d1") != Batch/10 {
-		t.Fatal(e.limit("d1"))
+	e.shrink(deviceapi.ErrTooLarge)
+	if e.limit() != Batch/10 {
+		t.Fatal(e.limit())
 	}
 	for range 5 {
-		e.shrink("d1", deviceapi.ErrTooLarge)
+		e.shrink(deviceapi.ErrTooLarge)
 	}
-	e.shrink("d1", errors.New("other"))
-	if e.limit("d1") != 1 || e.limit("d2") != Batch {
-		t.Fatal(e.limit("d1"), e.limit("d2"))
+	e.shrink(errors.New("other"))
+	if e.limit() != 1 {
+		t.Fatal(e.limit())
 	}
 }
 
 func TestEventsTriggerSync(t *testing.T) {
 	e, svc, fl, _ := setup(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	d := fl.add(t, "d1", FeatureContacts)
+	d := fl.set(t, FeatureContacts)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -419,20 +380,19 @@ func TestEventsTriggerSync(t *testing.T) {
 func TestAppsVisibility(t *testing.T) {
 	_, svc, fl, _ := setup(t)
 	ctx := t.Context()
-	d := fl.add(t, "d1", FeatureContacts, FeatureVisibility)
-	fl.add(t, "d2", FeatureContacts)
+	d := fl.set(t, FeatureContacts, FeatureVisibility)
 	d.srv.Update(func(s *deviceapitest.State) {
 		s.Apps = append(s.Apps, deviceapi.App{Package: "com.example.chat", Label: "\u202eChat"}, deviceapi.App{Package: "com.example.chat", Label: "dup"})
 		s.Visibility = map[string]deviceapi.ContactsVisibility{"com.example.gone": {Package: "com.example.gone", Mode: "none"}}
 	})
-	apps, err := svc.ContactDeviceApps(ctx, "d1")
+	apps, err := svc.Apps(ctx)
 	if err != nil || !apps.Supported || !apps.Ready || len(apps.Apps) != 3 {
 		t.Fatalf("%+v %v", apps, err)
 	}
 	if apps.Apps[0].Label != "Chat" || apps.Apps[0].Mode != "all" || apps.Apps[2].Package != "com.example.notes" {
 		t.Fatalf("%+v", apps.Apps)
 	}
-	out, err := svc.SetVisibility(ctx, contacts.KindOwner, "", "d1", "com.example.chat", contacts.ContactVisibilityInput{Mode: "some", Groups: []string{"Family"}, Contacts: []string{"ct_a"}})
+	out, err := svc.SetVisibility(ctx, contacts.KindOwner, "", "com.example.chat", contacts.ContactVisibilityInput{Mode: "some", Groups: []string{"Family"}, Contacts: []string{"ct_a"}})
 	if err != nil || out.Mode != "some" || out.Groups[0] != "Family" {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -440,25 +400,21 @@ func TestAppsVisibility(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 	for _, bad := range []struct {
-		dev, pkg string
-		in       contacts.ContactVisibilityInput
-		want     error
+		pkg  string
+		in   contacts.ContactVisibilityInput
+		want error
 	}{
-		{"d1", "not a package", contacts.ContactVisibilityInput{Mode: "all"}, contacts.ErrInvalid},
-		{"d1", "com.example.chat", contacts.ContactVisibilityInput{Mode: "some", Groups: []string{""}}, contacts.ErrInvalid},
-		{"d1", "com.example.chat", contacts.ContactVisibilityInput{Mode: "few"}, contacts.ErrInvalid},
-		{"d2", "com.example.chat", contacts.ContactVisibilityInput{Mode: "none"}, contacts.ErrUnavailable},
+		{"not a package", contacts.ContactVisibilityInput{Mode: "all"}, contacts.ErrInvalid},
+		{"com.example.chat", contacts.ContactVisibilityInput{Mode: "some", Groups: []string{""}}, contacts.ErrInvalid},
+		{"com.example.chat", contacts.ContactVisibilityInput{Mode: "few"}, contacts.ErrInvalid},
 	} {
-		if _, err := svc.SetVisibility(ctx, contacts.KindOwner, "", bad.dev, bad.pkg, bad.in); !errors.Is(err, bad.want) {
+		if _, err := svc.SetVisibility(ctx, contacts.KindOwner, "", bad.pkg, bad.in); !errors.Is(err, bad.want) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
-	if a, _ := svc.ContactDeviceApps(ctx, "d2"); a.Supported {
-		t.Fatal("d2 has no visibility feature")
-	}
 	log, _ := svc.AuditLog(ctx, 0, 10)
 	b, _ := json.Marshal(log)
-	if len(log.Items) != 1 || log.Items[0].Action != "visibility.some" || log.Items[0].Target != "d1 com.example.chat" || log.Items[0].Count != 2 || strings.Contains(string(b), "Family") {
+	if len(log.Items) != 1 || log.Items[0].Action != "visibility.some" || log.Items[0].Target != "com.example.chat" || log.Items[0].Count != 2 || strings.Contains(string(b), "Family") {
 		t.Fatalf("%s", b)
 	}
 }

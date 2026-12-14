@@ -14,10 +14,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 )
 
-const contentPath = "/api/v1/devices/{id}/files/content"
+const contentPath = "/api/v1/files/content"
 
 type Uploaded struct {
 	Path   string `json:"path"`
@@ -51,11 +50,11 @@ func Attachment(name string) string {
 	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + enc.String()
 }
 
-func (h *Handler) open(ctx context.Context, id string) (io.ReadWriteCloser, error) {
-	if err := h.do(ctx, id, func(context.Context, *deviceapi.Client) error { return nil }); err != nil {
+func (h *Handler) open(ctx context.Context) (io.ReadWriteCloser, error) {
+	if err := h.do(ctx, func(context.Context, *deviceapi.Client) error { return nil }); err != nil {
 		return nil, err
 	}
-	return h.f.Socket(ctx, id, socketName)
+	return h.f.Socket(ctx, socketName)
 }
 
 func (h *Handler) registerContent(s *api.Server) {
@@ -70,14 +69,10 @@ func (h *Handler) registerContent(s *api.Server) {
 		if err != nil {
 			return nil, Err(err)
 		}
-		v, err := h.vol(in.ID)
-		if err != nil {
-			return nil, Err(err)
-		}
 		if !h.acquire() {
 			return nil, huma.Error503ServiceUnavailable("too many transfers")
 		}
-		info, body, err := v.read(ctx, p, in.Size)
+		info, body, err := h.readFile(ctx, p, in.Size)
 		if err != nil {
 			h.release()
 			return nil, Err(err)
@@ -99,7 +94,6 @@ func (h *Handler) registerContent(s *api.Server) {
 
 	up := op("files-upload", http.MethodPut, contentPath, "Upload a file; the body is the raw bytes and Content-Length is required", ScopeWrite)
 	up.Parameters = []*huma.Param{
-		{Name: "id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Pattern: "^[a-z][a-z0-9]{1,31}$"}},
 		{Name: "path", In: "query", Required: true, Schema: &huma.Schema{Type: "string", MaxLength: new(4096)}},
 		{Name: "overwrite", In: "query", Schema: &huma.Schema{Type: "boolean"}},
 	}
@@ -121,11 +115,6 @@ func writeErr(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !devices.ValidID(id) {
-		writeErr(w, huma.Error404NotFound("device not found"))
-		return
-	}
 	q := r.URL.Query()
 	p, err := cleanItem(q.Get("path"))
 	if err != nil {
@@ -147,12 +136,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.release()
 	ctx := r.Context()
-	v, err := h.vol(id)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	fi, err := v.stat(ctx, p)
+	fi, err := h.statFile(ctx, p)
 	switch {
 	case err == nil && fi.Type == deviceapi.FileTypeDir:
 		writeErr(w, huma.Error409Conflict("a folder is at this path"))
@@ -165,7 +149,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, r.ContentLength)
-	res, err := v.write(ctx, p, r.ContentLength, body)
+	res, err := h.writeFile(ctx, p, r.ContentLength, body)
 	if err != nil {
 		writeErr(w, err)
 		return

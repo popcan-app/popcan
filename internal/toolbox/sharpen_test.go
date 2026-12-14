@@ -20,13 +20,15 @@ import (
 
 type appCache struct{ original []byte }
 
-func (appCache) TopApp(context.Context, string, int) (string, error) { return "com.example.shop", nil }
+func (appCache) TopApp(context.Context, int) (string, int, error) {
+	return "com.example.shop", 0, nil
+}
 
-func (c appCache) Images(context.Context, string, string, int64, int) (sharpen.Listing, error) {
+func (c appCache) Images(context.Context, string, int, int64, int) (sharpen.Listing, error) {
 	return sharpen.Listing{Entries: []sharpen.Entry{{Path: "data/cache/img/a.0", Size: int64(len(c.original)), Mtime: 1, Probed: true, Format: "png", Width: 72, Height: 160}}}, nil
 }
 
-func (c appCache) Image(context.Context, string, string, string, int64) ([]byte, error) {
+func (c appCache) Image(context.Context, string, int, string, int64) ([]byte, error) {
 	return c.original, nil
 }
 
@@ -62,7 +64,7 @@ func TestAssetsSaveSharpensScreenCrops(t *testing.T) {
 	c := toolbox.Caller{Kind: "token", ID: "a", Can: scopes("widgets.write", "devices.read")}
 
 	var a assets.Asset
-	res, err := box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"device":"pixel-1"}`))
+	res, err := box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"screen":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func TestAssetsSaveSharpensScreenCrops(t *testing.T) {
 		t.Fatalf("a whole screenshot was looked up: %s", res.Text)
 	}
 
-	res, err = box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"device":"pixel-1","crop":[0,0,36,80]}`))
+	res, err = box.Call(t.Context(), c, "assets_save", json.RawMessage(`{"screen":true,"crop":[0,0,36,80]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

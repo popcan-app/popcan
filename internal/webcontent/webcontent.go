@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -28,7 +29,7 @@ const (
 var formats = map[string]string{"markdown": "markdown", "text": "text", "html": "html-clean", "links": "links", "images": "images", "forms": "forms"}
 
 type Doer interface {
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
 type Service struct {
@@ -41,21 +42,21 @@ func New(d Doer) *Service {
 	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond}
 }
 
-func (s *Service) do(ctx context.Context, id string, f func(*deviceapi.Client) error) error {
-	err := s.d.Do(ctx, id, func(c *deviceapi.Client) error {
+func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error {
+	err := s.d.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has("web") {
-			return fmt.Errorf("%w: this device reads no pages (its image has no web feature)", agenttools.ErrUnsupported)
+			return fmt.Errorf("%w: this phone reads no pages (its image has no web feature)", agenttools.ErrUnsupported)
 		}
 		return f(c)
 	})
-	if errors.Is(err, devices.ErrNotFound) {
-		return fmt.Errorf("%w: device %q is not running here; devices_list shows the devices", agenttools.ErrNotFound, line(id, 64))
+	if errors.Is(err, devices.ErrNotFound) || errors.Is(err, fleet.ErrNotRunning) {
+		return fmt.Errorf("%w: the phone is not running; device_status shows its state", agenttools.ErrNotFound)
 	}
 	return mapErr(err)
 }
 
 func noPage(display int) error {
-	return fmt.Errorf("%w: no Chromium page or debuggable WebView is open on display %d; web_navigate with a URL opens Chromium there", agenttools.ErrNotFound, display)
+	return fmt.Errorf("%w: no Chromium page or WebView is open on display %d; web_navigate with a URL opens Chromium there", agenttools.ErrNotFound, display)
 }
 
 func pageGone(page string, err error) error {
@@ -65,9 +66,9 @@ func pageGone(page string, err error) error {
 	return err
 }
 
-func (s *Service) Pages(ctx context.Context, id string, display *int) ([]agenttools.WebPage, error) {
+func (s *Service) Pages(ctx context.Context, display *int) ([]agenttools.WebPage, error) {
 	out := []agenttools.WebPage{}
-	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+	err := s.do(ctx, func(c *deviceapi.Client) error {
 		ps, err := c.WebPages(ctx, display)
 		if err != nil {
 			return err
@@ -90,7 +91,7 @@ func toPage(p deviceapi.WebPage) agenttools.WebPage {
 	}
 	w := agenttools.WebPage{
 		ID: p.Page, Kind: kind, Title: line(p.Title, maxTitle), URL: line(p.URL, maxURL), Package: line(p.Package, 255),
-		Visible: p.Visible != nil && *p.Visible,
+		Slot: line(p.Slot, 32), Visible: p.Visible != nil && *p.Visible,
 	}
 	switch {
 	case p.Display != nil:
@@ -125,7 +126,7 @@ func pick(ctx context.Context, c *deviceapi.Client, display int, page string) (s
 	return ps.Pages[0].Page, nil
 }
 
-func (s *Service) Page(ctx context.Context, id string, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
+func (s *Service) Page(ctx context.Context, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
 	if opts.Format == "" {
 		opts.Format = "markdown"
 	}
@@ -139,7 +140,7 @@ func (s *Service) Page(ctx context.Context, id string, display int, opts agentto
 	}
 	limit = min(limit, MaxBytes)
 	var out agenttools.Page
-	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+	err := s.do(ctx, func(c *deviceapi.Client) error {
 		page, err := pick(ctx, c, display, opts.Page)
 		if err != nil {
 			return err
@@ -196,12 +197,12 @@ func read(ctx context.Context, c *deviceapi.Client, page, wire string, limit int
 	return nil
 }
 
-func (s *Service) Navigate(ctx context.Context, id string, display int, page, url string) (agenttools.Navigation, error) {
+func (s *Service) Navigate(ctx context.Context, display int, page, url string) (agenttools.Navigation, error) {
 	if !agenttools.ValidNavigateURL(url) || (page != "" && !deviceapi.ValidPageID(page)) {
 		return agenttools.Navigation{}, agenttools.ErrInvalid
 	}
 	var out agenttools.Navigation
-	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+	err := s.do(ctx, func(c *deviceapi.Client) error {
 		target, err := pick(ctx, c, display, page)
 		if err != nil {
 			return err
@@ -219,18 +220,25 @@ func (s *Service) Navigate(ctx context.Context, id string, display int, page, ur
 	return out, nil
 }
 
-func (s *Service) OpenBrowser(ctx context.Context, id string, display int) (string, error) {
+func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) (string, error) {
+	var wantSlot string
+	if len(slot) > 0 {
+		wantSlot = slot[0]
+		if wantSlot != "" && !deviceapi.ValidBrowserSlot(wantSlot) {
+			return "", agenttools.ErrInvalid
+		}
+	}
 	var page string
-	err := s.do(ctx, id, func(c *deviceapi.Client) error {
+	err := s.do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		page, err = s.open(ctx, c, display)
+		page, err = s.open(ctx, c, display, wantSlot)
 		return err
 	})
 	return page, err
 }
 
-func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int) (string, error) {
-	if _, err := c.OpenBrowser(ctx, display, "about:blank", false); err != nil {
+func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wantSlot string) (string, error) {
+	if _, err := c.OpenBrowser(ctx, display, "about:blank", wantSlot != "", wantSlot); err != nil {
 		if errors.Is(mapErr(err), agenttools.ErrNotFound) {
 			return "", fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}
@@ -245,7 +253,7 @@ func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int) (s
 		ps, err := c.WebPages(ctx, &display)
 		if err == nil {
 			for _, p := range ps.Pages {
-				if p.Kind == "chromium" {
+				if p.Kind == "chromium" && (wantSlot == "" || p.Slot == "" || p.Slot == wantSlot) {
 					return p.Page, nil
 				}
 			}

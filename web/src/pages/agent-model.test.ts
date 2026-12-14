@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
-import type { AgentStatus, ChatToolCall, Device, ModelConnection } from "../api/api.gen"
+import type { AgentStatus, ChatToolCall, ModelConnection } from "../api/api.gen"
 import {
   agentsToAdd,
   askOf,
@@ -18,7 +18,6 @@ import {
   settingMap,
   toMessages,
   toolOutput,
-  chatScreen,
 } from "./agent-model"
 
 const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
@@ -137,14 +136,6 @@ test("the cut and images notes survive the kit's clipping of a full 8 KiB output
     const shown = toolJson(result).text
     expect(shown.startsWith("[cut]\n[3 images]\n")).toBe(true)
   }
-})
-
-test("the chat screen is a device of this server's list", () => {
-  const d = { id: "d1", name: "Pixel" } as Device
-  expect(chatScreen("d1", [d])).toBe(d)
-  expect(chatScreen("d2", [d])).toBeUndefined()
-  expect(chatScreen(undefined, [d])).toBeUndefined()
-  expect(chatScreen("", [d])).toBeUndefined()
 })
 
 test("settings map and budget input", () => {

@@ -14,34 +14,37 @@ import (
 
 type ops struct{ n int }
 
-func (o *ops) CreateDisplay(context.Context, string) (int, error) { o.n++; return o.n, nil }
-func (o *ops) RemoveDisplay(context.Context, string, int) error   { return nil }
+func (o *ops) CreateDisplay(context.Context) (int, error) { o.n++; return o.n, nil }
+func (o *ops) RemoveDisplay(context.Context, int) error   { return nil }
 
 func TestSlotsAPI(t *testing.T) {
 	e := apitest.New(t)
 	m := slots.NewManager(&ops{}, time.Now)
-	m.SetBudget("d1", slots.DefaultProfile(0, 0))
+	m.SetBudget(slots.DefaultProfile(0, 0))
 	slotsapi.Register(e.API, m)
 	e.Start()
 	e.Owner()
-	h, err := m.Acquire(context.Background(), "d1", slots.Request{Holder: slots.Holder{Kind: slots.KindRun, ID: "r", Name: "Daily promos"}, Surface: slots.SurfaceAny})
+	h, err := m.Acquire(context.Background(), slots.Request{Holder: slots.Holder{Kind: slots.KindRun, ID: "r", Name: "Daily promos"}, Surface: slots.SurfaceAny})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, b := e.Do(http.MethodGet, "/api/v1/devices/d1/slots", "")
+	c, b := e.Do(http.MethodGet, "/api/v1/slots", "")
 	if c != 200 || !strings.Contains(b, "Daily promos") {
 		t.Fatalf("%d %s", c, b)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/devices/d1/slots/1/stop", ""); c != 204 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/slots/1/stop", ""); c != 204 {
 		t.Fatalf("stop: %d", c)
 	}
 	if h.Check() == nil {
 		t.Fatal("not revoked")
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/devices/d1/slots/7/pause", ""); c != 404 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/slots/7/pause", ""); c != 404 {
 		t.Fatalf("empty display: %d", c)
 	}
-	if c, _ := e.Do(http.MethodPost, "/api/v1/devices/d1/slots/1/explode", ""); c != 422 {
+	if c, _ := e.Do(http.MethodPost, "/api/v1/slots/1/explode", ""); c != 422 {
 		t.Fatalf("bad action: %d", c)
+	}
+	if c, _ := e.Do(http.MethodPost, "/api/v1/slots/presence", ""); c != 204 {
+		t.Fatalf("presence: %d", c)
 	}
 }

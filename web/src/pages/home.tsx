@@ -63,7 +63,6 @@ import {
   Newspaper,
   Package,
   Play,
-  Server as ServerIcon,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -86,13 +85,12 @@ import {
   inboxList,
   runsGet,
   runsStart,
-  serversList,
   type HomeLayoutEntry,
   type HomeWidget,
   type HomeWidgetShot,
   type HomeWidgets,
 } from "../api/api.gen"
-import { type MessageKey, t, tOr } from "../i18n"
+import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
@@ -111,7 +109,6 @@ import {
   failingLabels,
   needsLook,
   refOf,
-  serverCount,
   serverView,
   widgetOf,
   type NeedsIcon,
@@ -182,16 +179,6 @@ const blockLabels: WidgetBlockLabels = {
 
 type ShotView = Pick<HomeWidgetShot, "label" | "run">
 type RunTarget = Extract<WidgetTarget, { kind: "run" }>
-
-const roleKeys: Readonly<Record<string, MessageKey>> = {
-  main: "home.servers.role.main",
-  member: "home.servers.role.member",
-}
-
-function roleName(role: string): string {
-  const key = Object.hasOwn(roleKeys, role) ? roleKeys[role] : undefined
-  return key ? t(key) : role
-}
 
 function text(w: HomeWidget, field: string, fallback?: string): string {
   if (!w.builtin) return fallback ?? ""
@@ -437,8 +424,8 @@ function Summary() {
     {
       id: "devices" as const,
       icon: <Smartphone />,
-      value: String(status?.running ?? 0),
-      caption: t("home.summary.devices.caption", { total: status?.devices ?? 0 }),
+      value: status?.running ? "1" : "0",
+      caption: t("home.summary.devices.caption", { total: 1 }),
       accent: "ok" as const,
       to: "/devices",
     },
@@ -544,83 +531,60 @@ function NeedsYou() {
 
 function Servers() {
   const status = useShellStatus().data
-  const list = useQuery("home-servers", () => serversList(), 60_000)
   const stats = useQuery("home-server", () => homeServer(), 15_000)
-  const self = list.data?.servers.find((s) => s.id === list.data?.id)
-  const joined = (list.data?.servers ?? []).filter((s) => s.id !== list.data?.id)
   const view = stats.data ? serverView(stats.data) : undefined
-  const name = status?.serverName || status?.host || self?.name || ""
+  const name = status?.serverName || status?.host || ""
   const uptime =
     view?.uptimeDays !== undefined
       ? t("overview.server.uptimeDays", { days: view.uptimeDays })
       : view?.uptimeHours !== undefined
         ? t("home.server.uptimeHours", { hours: view.uptimeHours })
         : undefined
-  const total = (view ? 1 : 0) + joined.length
-  if (total === 0) return null
+  if (!view) return null
   return (
     <section aria-labelledby="home-servers" className="mt-2 grid min-w-0 gap-2">
       <SectionHeading
         title={t("overview.servers.title")}
         action={
           <span className="text-xs font-normal text-muted-foreground">
-            {t("overview.servers.connected", { count: total })}
+            {t("overview.servers.connected", { count: 1 })}
           </span>
         }
         as="h2"
         headingId="home-servers"
         className="min-h-6 px-0"
       />
-      {view && (
-        <ServerCard
-          {...kitProps.serverCard}
-          statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
-          name={name}
-          role={self ? roleName(self.role) : undefined}
-          uptime={uptime}
-          cpu={view.cpu}
-          cpuNow={view.cpuNow}
-          temperature={
-            view.temperature !== undefined ? t("overview.server.temperature", { value: view.temperature }) : undefined
-          }
-          memory={view.memory}
-          disk={view.disk}
-          formatSize={(value) => t("overview.server.size", { value })}
-          pills={[
-            {
-              id: "devices",
-              icon: <Smartphone />,
-              label: t("overview.server.devices"),
-              value: String(status?.running ?? 0),
-            },
-            { id: "agents", icon: <Bot />, label: t("overview.server.agents"), value: String(status?.agents ?? 0) },
-          ]}
-          warning={view.diskWarn ? t("overview.server.diskFull", { percent: view.diskPercent }) : undefined}
-          onWarningClick={() => navigate(STORAGE_PATH)}
-          cleanupItems={[]}
-          cleanupOpen={false}
-          onCleanupOpenChange={(open) => {
-            if (open) navigate(STORAGE_PATH)
-          }}
-          onCleanUp={() => navigate(STORAGE_PATH)}
-        />
-      )}
-      {joined.length > 0 && (
-        <KeyValueList>
-          {joined.map((s) => (
-            <KeyValueRow
-              key={s.id}
-              label={
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <ServerIcon aria-hidden className="size-3.5 shrink-0" />
-                  <bdi className="truncate">{s.name || s.short}</bdi>
-                </span>
-              }
-              value={roleName(s.role)}
-            />
-          ))}
-        </KeyValueList>
-      )}
+      <ServerCard
+        {...kitProps.serverCard}
+        statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
+        name={name}
+        uptime={uptime}
+        cpu={view.cpu}
+        cpuNow={view.cpuNow}
+        temperature={
+          view.temperature !== undefined ? t("overview.server.temperature", { value: view.temperature }) : undefined
+        }
+        memory={view.memory}
+        disk={view.disk}
+        formatSize={(value) => t("overview.server.size", { value })}
+        pills={[
+          {
+            id: "devices",
+            icon: <Smartphone />,
+            label: t("overview.server.devices"),
+            value: status?.running ? "1" : "0",
+          },
+          { id: "agents", icon: <Bot />, label: t("overview.server.agents"), value: String(status?.agents ?? 0) },
+        ]}
+        warning={view.diskWarn ? t("overview.server.diskFull", { percent: view.diskPercent }) : undefined}
+        onWarningClick={() => navigate(STORAGE_PATH)}
+        cleanupItems={[]}
+        cleanupOpen={false}
+        onCleanupOpenChange={(open) => {
+          if (open) navigate(STORAGE_PATH)
+        }}
+        onCleanUp={() => navigate(STORAGE_PATH)}
+      />
     </section>
   )
 }
@@ -763,7 +727,6 @@ function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: ()
 export default function Page() {
   const now = useNow(60_000)
   const q = useQuery("home-widgets", () => homeWidgets(), 30_000)
-  const servers = useQuery("home-servers", () => serversList(), 60_000)
   const [local, setLocal] = useState<{ base: HomeWidgets | undefined; value: HomeWidgets } | null>(null)
   const [arrange, setArrange] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -837,7 +800,7 @@ export default function Page() {
     <PageShell
       section="home"
       subtitle={new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-      status={t("overview.status", { widgets: items.length, servers: serverCount(servers.data) })}
+      status={t("overview.status", { widgets: items.length, servers: 1 })}
       actions={arrangeButton}
     >
       <div className="grid min-w-0 gap-4.5 px-4.5 py-4">

@@ -159,7 +159,7 @@ func printable(s string) bool {
 }
 
 type replayTemplate struct {
-	device, pkg, work string
+	pkg, work         string
 	uid               int
 	dst, host, method string
 	url               string
@@ -207,7 +207,7 @@ func (r *Replays) Keep(id uint64, f Flow) {
 			h[k] = v
 		}
 	}
-	t := replayTemplate{device: f.Device, pkg: f.Package, work: f.Work, uid: f.UID, dst: f.Dst, host: f.Host, method: f.Method, url: f.URL, header: h, at: r.now()}
+	t := replayTemplate{pkg: f.Package, work: f.Work, uid: f.UID, dst: f.Dst, host: f.Host, method: f.Method, url: f.URL, header: h, at: r.now()}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.prune()
@@ -229,25 +229,14 @@ func (r *Replays) prune() {
 	r.order = r.order[n:]
 }
 
-// Forget drops the requests kept for a device, or every one for "".
-func (r *Replays) Forget(device string) {
+func (r *Replays) Forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	keep := r.order[:0]
-	for _, id := range r.order {
-		if device == "" || r.tpl[id].device == device {
-			delete(r.tpl, id)
-			continue
-		}
-		keep = append(keep, id)
-	}
-	r.order = keep
+	clear(r.tpl)
+	r.order = r.order[:0]
 }
 
-// Planned is a replay ready to send: the request, the device it goes through and when the
-// work may send it.
 type Planned struct {
-	Device  string
 	Request ReplayRequest
 	Wait    time.Duration
 }
@@ -292,7 +281,7 @@ func (r *Replays) Plan(work string, id uint64, ch ReplayChange) (Planned, error)
 	if req.Validate() != nil {
 		return Planned{}, ErrReplayTarget
 	}
-	return Planned{Device: t.device, Request: req, Wait: at.Sub(now)}, nil
+	return Planned{Request: req, Wait: at.Sub(now)}, nil
 }
 
 func (r *Replays) evictWork() {

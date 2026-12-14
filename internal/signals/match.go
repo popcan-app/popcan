@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 const (
@@ -34,7 +36,6 @@ type rec struct {
 	line      string
 	number    string
 	app       string
-	device    string
 	hasCode   bool
 	hasLink   bool
 	addresses []string
@@ -83,7 +84,22 @@ func (r rec) keys() []string {
 	return out
 }
 
-func appKey(device, pkg string) string { return device + "/" + pkg }
+func holdsApp(apps []string, app string) bool {
+	if app == "" {
+		return false
+	}
+	if slices.Contains(apps, app) {
+		return true
+	}
+	if !strings.Contains(app, "@") {
+		for _, a := range apps {
+			if pkg, _, ok := deviceapi.ParseAppTarget(a); ok && pkg == app {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // eligible: a candidate the owner's settings already let read this channel. Scoring only
 // chooses among these and never widens access.
@@ -94,7 +110,7 @@ func eligible(c candidate, r rec) bool {
 	case ChannelSMS:
 		return c.access.SMS
 	case ChannelNotification:
-		return c.access.Notifications || slices.Contains(c.apps, appKey(r.device, r.app))
+		return c.access.Notifications || holdsApp(c.apps, r.app)
 	}
 	return false
 }
@@ -117,7 +133,7 @@ func (q Query) matches(r rec) bool {
 func score(r rec, c candidate) (float64, []string) {
 	s := 0.0
 	var why []string
-	if r.channel == ChannelNotification && slices.Contains(c.apps, appKey(r.device, r.app)) {
+	if r.channel == ChannelNotification && holdsApp(c.apps, r.app) {
 		s += weightApp
 		why = append(why, "notification from "+r.app+" leased by it")
 	}

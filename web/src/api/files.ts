@@ -1,23 +1,14 @@
 import { ApiError } from "./request"
 
-export function fileContentUrl(
-  device: string,
-  path: string,
-  opts: { size?: number; overwrite?: boolean } = {},
-): string {
+export function fileContentUrl(path: string, opts: { size?: number; overwrite?: boolean } = {}): string {
   const q = new URLSearchParams({ path })
   if (opts.size !== undefined) q.set("size", String(opts.size))
   if (opts.overwrite) q.set("overwrite", "true")
-  return `/api/v1/devices/${encodeURIComponent(device)}/files/content?${q}`
+  return `/api/v1/files/content?${q}`
 }
 
-export async function readFileStart(
-  device: string,
-  path: string,
-  size: number,
-  signal?: AbortSignal,
-): Promise<ArrayBuffer> {
-  const res = await fetch(fileContentUrl(device, path, { size }), { credentials: "same-origin", signal })
+export async function readFileStart(path: string, size: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const res = await fetch(fileContentUrl(path, { size }), { credentials: "same-origin", signal })
   if (!res.ok) throw new ApiError(res.status, res.statusText)
   return res.arrayBuffer()
 }
@@ -29,8 +20,8 @@ export function downloadUrl(url: string): void {
   a.click()
 }
 
-export function downloadFile(device: string, path: string): void {
-  downloadUrl(fileContentUrl(device, path))
+export function downloadFile(path: string): void {
+  downloadUrl(fileContentUrl(path))
 }
 
 export interface FileUpload {
@@ -39,7 +30,6 @@ export interface FileUpload {
 }
 
 export function uploadFile(
-  device: string,
   path: string,
   file: Blob,
   overwrite: boolean,
@@ -47,7 +37,7 @@ export function uploadFile(
 ): FileUpload {
   const xhr = new XMLHttpRequest()
   const done = new Promise<void>((resolve, reject) => {
-    xhr.open("PUT", fileContentUrl(device, path, { overwrite }))
+    xhr.open("PUT", fileContentUrl(path, { overwrite }))
     xhr.setRequestHeader("X-Popcan", "1")
     xhr.setRequestHeader("Content-Type", "application/octet-stream")
     xhr.upload.addEventListener("progress", (e) => {

@@ -10,7 +10,7 @@ import (
 
 func appFlow() Flow {
 	return Flow{
-		Device: "d1", Package: "lt.iki.app", Work: "w1", UID: 10123, Host: "iki.lt", Dst: "203.0.113.7:443", Decrypted: true,
+		Package: "lt.iki.app", Work: "w1", UID: 10123, Host: "iki.lt", Dst: "203.0.113.7:443", Decrypted: true,
 		Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders?page=1",
 		ReqHead: map[string]string{
 			"Authorization": "Bearer app-token", "Cookie": "sid=1", "User-Agent": "okhttp/4", "If-None-Match": `"abc"`,
@@ -55,7 +55,7 @@ func TestReplayPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Device != "d1" || p.Request.URL != "https://iki.lt/wp-json/iki-app/v1/orders/42?page=1" || p.Request.Dst != "203.0.113.7:443" || p.Request.UID != 10123 {
+	if p.Request.URL != "https://iki.lt/wp-json/iki-app/v1/orders/42?page=1" || p.Request.Dst != "203.0.113.7:443" || p.Request.UID != 10123 {
 		t.Fatalf("plan %+v", p)
 	}
 	h := p.Request.Header
@@ -133,9 +133,9 @@ func TestReplayForgetAndBound(t *testing.T) {
 	if r.Kept("w1", 1) || !r.Kept("w1", ReplayTemplates+10) {
 		t.Fatal("oldest kept requests go first")
 	}
-	r.Forget("d1")
+	r.Forget()
 	if r.Kept("w1", ReplayTemplates+10) {
-		t.Fatal("forgotten with the device's flows")
+		t.Fatal("forgotten with the phone's flows")
 	}
 }
 

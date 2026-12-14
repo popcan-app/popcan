@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 var ErrRule = errors.New("routing: invalid rule")
@@ -18,7 +20,7 @@ const (
 )
 
 type Condition struct {
-	Kind  string `json:"kind" enum:"app,device,domain,net,time"`
+	Kind  string `json:"kind" enum:"app,domain,net,time"`
 	Value string `json:"value" maxLength:"255"`
 }
 
@@ -36,11 +38,10 @@ type Rules struct {
 }
 
 type Request struct {
-	Device string
-	App    string
-	Host   string
-	Addr   netip.Addr
-	Time   time.Time
+	App  string
+	Host string
+	Addr netip.Addr
+	Time time.Time
 }
 
 var (
@@ -52,7 +53,7 @@ var (
 func checkCondition(c Condition) error {
 	v := c.Value
 	switch c.Kind {
-	case "app", "device":
+	case "app":
 		if v == "" || len(v) > 255 {
 			return ErrRule
 		}
@@ -118,9 +119,12 @@ func matches(c Condition, q Request) bool {
 	host := strings.ToLower(strings.TrimSuffix(q.Host, "."))
 	switch c.Kind {
 	case "app":
-		return c.Value == q.App
-	case "device":
-		return c.Value == q.Device
+		if c.Value == q.App {
+			return true
+		}
+		cp, cu, cok := deviceapi.ParseAppTarget(c.Value)
+		qp, _, qok := deviceapi.ParseAppTarget(q.App)
+		return cok && qok && cu == 0 && cp == qp
 	case "domain":
 		if rest, ok := strings.CutPrefix(c.Value, "*."); ok {
 			return strings.HasSuffix(host, "."+rest)

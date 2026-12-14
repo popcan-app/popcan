@@ -195,7 +195,6 @@ function inputOf(e: StashEntry): StashInput {
     meta: e.meta,
     sites: e.sites,
     apps: e.apps,
-    devices: e.devices,
   }
 }
 
@@ -236,7 +235,6 @@ function Detail({
   const bindings: BindingItem[] = [
     ...entry.sites.map((x): BindingItem => ({ id: `site-${x}`, kind: "site", label: x, removable: true })),
     ...entry.apps.map((x): BindingItem => ({ id: `app-${x}`, kind: "app", label: x, removable: true })),
-    ...entry.devices.map((x): BindingItem => ({ id: `device-${x}`, kind: "device", label: x, removable: true })),
   ]
   return (
     <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
@@ -334,7 +332,6 @@ function Detail({
               save({
                 sites: entry.sites.filter((x) => `site-${x}` !== id),
                 apps: entry.apps.filter((x) => `app-${x}` !== id),
-                devices: entry.devices.filter((x) => `device-${x}` !== id),
               })
             }
           />

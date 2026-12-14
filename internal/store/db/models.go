@@ -87,8 +87,8 @@ type AppExit struct {
 }
 
 type AppImageIndex struct {
-	Device  string
 	Package string
+	UserID  int64
 	Path    string
 	Size    int64
 	Mtime   int64
@@ -100,8 +100,8 @@ type AppImageIndex struct {
 }
 
 type AppImageScan struct {
-	Device   string
 	Package  string
+	UserID   int64
 	ListedAt int64
 	FullAt   int64
 }
@@ -677,15 +677,7 @@ type Run struct {
 	Params     string
 	Failure    string
 	ResumeOf   string
-}
-
-type Server struct {
-	PublicKey []byte
-	Name      string
-	Role      string
-	Epoch     int64
-	Address   string
-	AddedAt   int64
+	Profile    int64
 }
 
 type Session struct {
@@ -873,6 +865,7 @@ type Task struct {
 	Agent           string
 	AgentLabel      string
 	AgentConnection string
+	Profile         int64
 }
 
 type TelAccount struct {
@@ -1065,6 +1058,7 @@ type WalletItem struct {
 	BalanceValue string
 	Look         string
 	LookAt       int64
+	Profile      int64
 }
 
 type WalletTx struct {

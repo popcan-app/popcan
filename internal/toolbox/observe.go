@@ -24,10 +24,10 @@ type Replayer interface {
 	Replay(ctx context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error)
 }
 
-// Capture says whether an app's traffic is captured on a device, so a traffic tool that
+// Capture says whether an app's traffic is captured on the phone, so a traffic tool that
 // finds nothing can tell an agent why. A Traffic may implement it.
 type Capture interface {
-	Capture(ctx context.Context, device, pkg string) AppCapture
+	Capture(ctx context.Context, pkg string) AppCapture
 }
 
 // AppCapture mirrors network.Capture: State is on, window, owner-off, default-off,
@@ -39,7 +39,7 @@ type AppCapture struct {
 
 // Settler waits until a display is quiet after an action and says how long it took.
 type Settler interface {
-	Settle(ctx context.Context, device string, display int) time.Duration
+	Settle(ctx context.Context, display int) time.Duration
 }
 
 func withObserve(schema json.RawMessage) json.RawMessage {
@@ -71,7 +71,6 @@ func (o *observer) report(ctx context.Context, args json.RawMessage) string {
 		return ""
 	}
 	var in struct {
-		Device  string `json:"device"`
 		Display *int   `json:"display"`
 		Observe string `json:"observe"`
 	}
@@ -81,21 +80,21 @@ func (o *observer) report(ctx context.Context, args json.RawMessage) string {
 	if m, ok := digest.ParseMode(in.Observe); ok {
 		mode = m
 	}
-	if mode == digest.None || in.Device == "" {
+	if mode == digest.None {
 		return ""
 	}
 	display := 0
 	if in.Display != nil {
 		display = *in.Display
 	} else if o.works != nil {
-		display, _ = o.works.DisplayOf(w, in.Device)
+		display, _ = o.works.DisplayOf(w)
 	}
 	var settled time.Duration
 	if o.d.Settle != nil {
-		settled = o.d.Settle.Settle(ctx, in.Device, display)
+		settled = o.d.Settle.Settle(ctx, display)
 	}
 	rep := digest.Input{Settled: settled, Display: display, Work: w.ID, Text: o.d.screenText(ctx)}
-	if tree, err := o.d.Devices.UITree(ctx, in.Device, display); err == nil {
+	if tree, err := o.d.Devices.UITree(ctx, display); err == nil {
 		rep.Tree = &tree
 	}
 	if o.d.Traffic != nil {

@@ -177,12 +177,12 @@ func listenOutside(t *testing.T, addr string, ports ...int) *outside {
 	return o
 }
 
-func (s *itServer) probeNet(t *testing.T, id string, targets ...string) map[string]string {
+func (s *itServer) probeNet(t *testing.T, _ string, targets ...string) map[string]string {
 	t.Helper()
 	run := strconv.FormatInt(time.Now().UnixNano(), 36)
 	since := time.Now().UnixMilli() - 5000
 	prefix := "PROBE net " + run + " "
-	if err := s.a.Fleet.Do(t.Context(), id, func(c *deviceapi.Client) error {
+	if err := s.a.Fleet.Do(t.Context(), func(c *deviceapi.Client) error {
 		return c.Call(t.Context(), "display.launch", map[string]any{"display": 0, "package": probe, "uri": "popcanprobe://run?" + url.Values{"id": {run}, "net": {strings.Join(targets, ",")}}.Encode()}, nil)
 	}); err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func (s *itServer) probeNet(t *testing.T, id string, targets ...string) map[stri
 	out := map[string]string{}
 	eventually(t, "probe "+strings.Join(targets, ","), time.Duration(len(targets)*15+60)*time.Second, func() bool {
 		var l deviceapi.Logs
-		if err := s.a.Fleet.Do(t.Context(), id, func(c *deviceapi.Client) error {
+		if err := s.a.Fleet.Do(t.Context(), func(c *deviceapi.Client) error {
 			var err error
 			l, err = c.LogsRead(t.Context(), deviceapi.LogQuery{Package: probe, Tags: []string{"PopcanProbe"}, Since: since, Max: 1000})
 			return err
@@ -276,19 +276,19 @@ func TestITRoutedApp(t *testing.T) {
 		}
 	}
 	var d fleet.Device
-	s.ok(t, http.MethodPost, "/api/v1/devices", `{"name":"IT routes","kind":"phone","start":true}`, &d)
-	t.Cleanup(func() { _ = a.Fleet.Delete(context.Background(), d.ID) })
-	s.awake(t, d.ID)
+	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
+	s.awake(t)
 
-	dev, nw := "/api/v1/devices/"+d.ID, "/api/v1/network"
-	exitPath := nw + "/devices/" + d.ID + "/apps/" + probe + "/exit"
+	dev, nw := "/api/v1/device", "/api/v1/network"
+	exitPath := nw + "/apps/" + probe + "/exit"
 	install := func(t *testing.T) {
 		t.Helper()
-		if code, b := s.do(t, http.MethodPut, "/api/v1/devices/shared/files/content?path=%2Fprobe.apk&overwrite=true", apk, nil); code != http.StatusOK {
+		if code, b := s.do(t, http.MethodPut, "/api/v1/files/content?path=%2Fprobe.apk&overwrite=true", apk, nil); code != http.StatusOK {
 			t.Fatalf("upload: %d %s", code, b)
 		}
 		var up filesapi.InstallUpload
-		s.ok(t, http.MethodPost, "/api/v1/devices/shared/files/install", `{"path":"/probe.apk","toDevice":"`+d.ID+`"}`, &up)
+		s.ok(t, http.MethodPost, "/api/v1/files/install", `{"path":"/probe.apk"}`, &up)
 		var r devicesapi.InstallResult
 		s.ok(t, http.MethodPost, dev+"/packages", `{"uploads":["`+up.Upload+`"]}`, &r)
 		if !r.Installed || r.Package != probe {
@@ -300,7 +300,7 @@ func TestITRoutedApp(t *testing.T) {
 		var st netapi.ApplyStatus
 		end := time.Now().Add(3 * time.Minute)
 		for calm := 0; calm < 3; time.Sleep(2 * time.Second) {
-			s.ok(t, http.MethodGet, nw+"/devices/"+d.ID+"/status", "", &st)
+			s.ok(t, http.MethodGet, nw+"/status", "", &st)
 			if st.Error == "" && st.Generation > 0 && st.Applied == st.Generation {
 				calm++
 			} else {
@@ -315,7 +315,7 @@ func TestITRoutedApp(t *testing.T) {
 	route := func(t *testing.T) (string, deviceapi.NetState) {
 		t.Helper()
 		var st deviceapi.NetState
-		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		if err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			var err error
 			st, err = c.NetState(ctx)
 			return err
@@ -394,7 +394,7 @@ func TestITRoutedApp(t *testing.T) {
 	t.Run("no udp and nothing direct", func(t *testing.T) { noLeak(t, "routed") })
 	t.Run("sidecar restart", func(t *testing.T) {
 		restartSidecar(t, d.ID)
-		s.awake(t, d.ID)
+		s.awake(t)
 		noLeak(t, "right after the restart")
 		applied(t, "the plan after the restart")
 		noLeak(t, "after the restart")
@@ -418,7 +418,7 @@ func TestITRoutedApp(t *testing.T) {
 		s.ok(t, http.MethodPut, exitPath, `{"exit":"direct"}`, nil)
 		applied(t, "a direct choice for the missing app")
 		stores := false
-		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		if err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			if stores = c.Hello().Has("pendingChoices"); !stores {
 				return nil
 			}

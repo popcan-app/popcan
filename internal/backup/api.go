@@ -26,7 +26,7 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrPinned):
 		return huma.Error409Conflict("the backup is pinned")
 	case errors.Is(err, ErrNoArchive):
-		return huma.Error409Conflict("the backup of one device has no archive")
+		return huma.Error409Conflict("the phone backup has no archive")
 	case errors.Is(err, ErrKey):
 		return huma.Error422UnprocessableEntity("the recovery key is missing or does not match")
 	case errors.Is(err, ErrInvalid):
@@ -120,7 +120,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 				_, _ = io.Copy(hc.BodyWriter(), f)
 			}}, nil
 		})
-	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Start a restore in the background: one device's snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status", "backups.write"),
+	api.Register(s, op("backups-restore", http.MethodPost, "/api/v1/backups/{id}/restore", "Start a restore in the background: the phone snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status", "backups.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body *RestoreRequest

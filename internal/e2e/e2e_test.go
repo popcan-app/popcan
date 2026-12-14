@@ -26,12 +26,12 @@ func TestInstalledServer(t *testing.T) {
 		t.Fatalf("panel: %v, %d bytes", err, len(page))
 	}
 
-	id := c.runningDevice(t)
+	c.runningDevice(t)
 
 	var shot []byte
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		err := c.do(t.Context(), http.MethodGet, "/api/v1/devices/"+id+"/displays/0/screenshot?format=jpeg", nil, &shot)
+		err := c.do(t.Context(), http.MethodGet, "/api/v1/device/displays/0/screenshot?format=jpeg", nil, &shot)
 		if err == nil && bytes.HasPrefix(shot, []byte{0xff, 0xd8, 0xff}) && len(shot) > 4096 {
 			break
 		}
@@ -42,7 +42,7 @@ func TestInstalledServer(t *testing.T) {
 	}
 	t.Logf("screenshot of display 0: %d bytes", len(shot))
 
-	frames, keyframes, notice := readVideo(t, c, id, 15*time.Second)
+	frames, keyframes, notice := readVideo(t, c, 15*time.Second)
 	if notice.Width == 0 || notice.Codec == "" || keyframes == 0 {
 		t.Fatalf("video: notice %+v, %d frames, %d keyframes", notice, frames, keyframes)
 	}
@@ -56,11 +56,11 @@ type videoNotice struct {
 	Codec  string `json:"codec"`
 }
 
-func readVideo(t *testing.T, c *client, id string, d time.Duration) (frames, keyframes int, notice videoNotice) {
+func readVideo(t *testing.T, c *client, d time.Duration) (frames, keyframes int, notice videoNotice) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), d)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, c.wsURL("/api/v1/devices/"+id+"/displays/0/video?maxSize=720&maxFps=30"), &websocket.DialOptions{
+	ws, _, err := websocket.Dial(ctx, c.wsURL("/api/v1/device/displays/0/video?maxSize=720&maxFps=30"), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.token}},
 	})
 	if err != nil {

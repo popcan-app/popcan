@@ -27,15 +27,15 @@ func apiErr(err error) error {
 	case errors.Is(err, ical.ErrTooLarge):
 		return huma.Error422UnprocessableEntity("the file is over the import limits")
 	case errors.Is(err, ErrUnavailable):
-		return huma.Error503ServiceUnavailable("device sync is not available yet")
+		return huma.Error503ServiceUnavailable("phone sync is not available yet")
 	case errors.Is(err, ErrNotOnDevice):
-		return huma.Error422UnprocessableEntity("the event is not on a device")
+		return huma.Error422UnprocessableEntity("the event is not on the phone")
 	case errors.Is(err, ErrAsleep):
-		return huma.Error409Conflict("the device is not running")
+		return huma.Error409Conflict("the phone is not running")
 	case errors.Is(err, ErrNoApp):
-		return huma.Error501NotImplemented("the device has no calendar app")
+		return huma.Error501NotImplemented("the phone has no calendar app")
 	case errors.Is(err, ErrOpenFailed):
-		return huma.Error502BadGateway("the device could not open the event")
+		return huma.Error502BadGateway("the phone could not open the event")
 	}
 	return api.Err(err)
 }
@@ -143,14 +143,14 @@ func Register(s *api.Server, svc *Service) {
 				_, _ = hc.BodyWriter().Write(b)
 			}}, nil
 		})
-	api.Register(s, op("calendar-open", http.MethodPost, "/api/v1/calendar/{id}/open", "Open a device event in the device's calendar app on its main screen", "devices.write"),
+	api.Register(s, op("calendar-open", http.MethodPost, "/api/v1/calendar/{id}/open", "Open a phone event in the calendar app on display 0", "devices.write"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"64"`
 		},
 		) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.OpenOnDevice(ctx, in.ID))
 		})
-	api.Register(s, op("calendar-sync", http.MethodPost, "/api/v1/calendar-sync", "Pull calendars from devices now", "calendar.write"),
+	api.Register(s, op("calendar-sync", http.MethodPost, "/api/v1/calendar-sync", "Pull calendars from the phone now", "calendar.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body CalendarSyncResult }, error) {
 			r, err := svc.SyncNow(ctx)
 			if err != nil {

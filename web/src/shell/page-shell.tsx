@@ -102,11 +102,11 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
               key={r.id}
               skill={r.skill}
               agent={r.agent}
-              device={r.device}
+              device={r.profile ? t("devices.profiles.user", { id: r.profile }) : t("shell.section.devices")}
               app={r.app ? { name: r.app, icon: runIcon(r) } : undefined}
               steps={r.steps}
               totalSteps={r.total || undefined}
-              onWatch={r.deviceId ? () => navigate(`/devices/${r.deviceId}?display=${r.display}`) : undefined}
+              onWatch={() => navigate(`/devices?display=${r.display}`)}
             />
           ))}
         </LiveRunStack>
@@ -114,10 +114,10 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
       {queued.length + scheduled.length > 0 ? (
         <ActivitySection {...kitProps.activitySection} label={t("shell.activity.upNext")}>
           {queued.map((r) => (
-            <QueueRow key={r.id} icon={runIcon(r)} label={r.skill} description={r.device} position={r.position} />
+            <QueueRow key={r.id} icon={runIcon(r)} label={r.skill} description={r.app} position={r.position} />
           ))}
           {scheduled.map((r) => (
-            <ScheduleRow {...kitProps.scheduleRow} key={r.id} label={r.skill} description={r.device} time={r.time} />
+            <ScheduleRow {...kitProps.scheduleRow} key={r.id} label={r.skill} description={r.app} time={r.time} />
           ))}
         </ActivitySection>
       ) : null}
@@ -196,7 +196,7 @@ export function PageShell({
         {t("shell.status.connected", { host: st?.serverName || st?.host || "…" })}
       </StatusBarItem>
       <StatusBarItem className="tabular-nums">
-        {t("shell.status.devices", { devices: st?.devices ?? 0, running: st?.running ?? 0 })}
+        {t("shell.status.devices", { running: st?.running ? 1 : 0 })}
       </StatusBarItem>
       {status ? <StatusBarItem>{status}</StatusBarItem> : null}
       <StatusBarSpacer />

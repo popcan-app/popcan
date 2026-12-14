@@ -11,9 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
-	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 )
 
 var (
@@ -25,7 +23,6 @@ var (
 type TransferRequest struct {
 	Mode     string   `json:"mode" enum:"copy,move"`
 	Paths    []string `json:"paths" minItems:"1" maxItems:"100"`
-	ToDevice string   `json:"toDevice,omitempty" maxLength:"32" doc:"Destination device; empty means the same device"`
 	ToFolder string   `json:"toFolder" minLength:"1" maxLength:"4096"`
 	Policy   string   `json:"policy,omitempty" enum:"keep-both,replace,skip" doc:"What to do when the destination has the same name; default keep-both"`
 }
@@ -78,12 +75,8 @@ func failCode(err error) string {
 	return "failed"
 }
 
-func (h *Handler) stat(ctx context.Context, dev, p string) (deviceapi.FileInfo, bool, error) {
-	v, err := h.vol(dev)
-	if err != nil {
-		return deviceapi.FileInfo{}, false, err
-	}
-	fi, err := v.stat(ctx, p)
+func (h *Handler) stat(ctx context.Context, p string) (deviceapi.FileInfo, bool, error) {
+	fi, err := h.statFile(ctx, p)
 	if deviceapi.Code(err) == "not_found" {
 		return fi, false, nil
 	}
@@ -91,20 +84,12 @@ func (h *Handler) stat(ctx context.Context, dev, p string) (deviceapi.FileInfo, 
 }
 
 func (h *Handler) registerTransfer(s *api.Server) {
-	api.Register(s, op("files-transfer", http.MethodPost, "/api/v1/devices/{id}/files/transfer", "Copy or move files and folders to a folder on this or another device", ScopeWrite),
+	api.Register(s, op("files-transfer", http.MethodPost, "/api/v1/files/transfer", "Copy or move files and folders to another folder", ScopeWrite),
 		func(ctx context.Context, in *struct {
-			devicesapi.DeviceID
 			Body TransferRequest
 		},
 		) (*struct{ Body TransferResult }, error) {
 			req := in.Body
-			to := req.ToDevice
-			if to == "" {
-				to = in.ID
-			}
-			if !devices.ValidID(to) {
-				return nil, huma.Error422UnprocessableEntity("invalid destination device")
-			}
 			folder, err := cleanPath(req.ToFolder)
 			if err != nil {
 				return nil, Err(err)
@@ -116,7 +101,7 @@ func (h *Handler) registerTransfer(s *api.Server) {
 			if policy == "" {
 				policy = "keep-both"
 			}
-			if fi, ok, err := h.stat(ctx, to, folder); err != nil || !ok || fi.Type != deviceapi.FileTypeDir {
+			if fi, ok, err := h.stat(ctx, folder); err != nil || !ok || fi.Type != deviceapi.FileTypeDir {
 				if err == nil {
 					err = &deviceapi.Error{Code: "not_found"}
 				}
@@ -137,7 +122,7 @@ func (h *Handler) registerTransfer(s *api.Server) {
 					res.Failed = append(res.Failed, TransferFailure{Path: truncate(raw), Code: "invalid"})
 					continue
 				}
-				dst, skipped, err := h.transferOne(ctx, req.Mode, policy, in.ID, src, to, folder, b)
+				dst, skipped, err := h.transferOne(ctx, req.Mode, policy, src, folder, b)
 				switch {
 				case err != nil:
 					res.Failed = append(res.Failed, TransferFailure{Path: src, Code: failCode(err)})
@@ -159,17 +144,16 @@ func truncate(s string) string {
 	return strings.ToValidUTF8(s, "")
 }
 
-func (h *Handler) transferOne(ctx context.Context, mode, policy, from, src, to, folder string, b *budget) (string, bool, error) {
+func (h *Handler) transferOne(ctx context.Context, mode, policy, src, folder string, b *budget) (string, bool, error) {
 	_, name := deviceapi.SplitPath(src)
 	dst, err := deviceapi.JoinPath(folder, name)
 	if err != nil {
 		return "", false, errInvalidPath
 	}
-	same := from == to
-	if same && strings.HasPrefix(dst, src+"/") {
+	if strings.HasPrefix(dst, src+"/") {
 		return "", false, errInside
 	}
-	srcInfo, ok, err := h.stat(ctx, from, src)
+	srcInfo, ok, err := h.stat(ctx, src)
 	if err != nil {
 		return "", false, err
 	}
@@ -177,10 +161,10 @@ func (h *Handler) transferOne(ctx context.Context, mode, policy, from, src, to, 
 		return "", false, &deviceapi.Error{Code: "not_found"}
 	}
 	isDir := srcInfo.Type == deviceapi.FileTypeDir
-	if same && dst == src && mode == "move" {
+	if dst == src && mode == "move" {
 		return "", true, nil
 	}
-	_, exists, err := h.stat(ctx, to, dst)
+	_, exists, err := h.stat(ctx, dst)
 	if err != nil {
 		return "", false, err
 	}
@@ -189,53 +173,40 @@ func (h *Handler) transferOne(ctx context.Context, mode, policy, from, src, to, 
 		switch {
 		case policy == "skip":
 			return "", true, nil
-		case policy == "replace" && (!same || dst != src):
+		case policy == "replace" && dst != src:
 			replace = true
 		default:
-			dst, err = h.freeName(ctx, to, folder, name, isDir)
+			dst, err = h.freeName(ctx, folder, name, isDir)
 			if err != nil {
 				return "", false, err
 			}
 		}
 	}
-	fromVol, err := h.vol(from)
-	if err != nil {
-		return "", false, err
-	}
-	toVol, err := h.vol(to)
-	if err != nil {
-		return "", false, err
-	}
 	if replace {
-		if same && strings.HasPrefix(src, dst+"/") {
+		if strings.HasPrefix(src, dst+"/") {
 			return "", false, errInside
 		}
-		if _, err := toVol.remove(ctx, dst, true); err != nil {
+		if _, err := h.removeFile(ctx, dst, true); err != nil {
 			return "", false, err
 		}
-	}
-	if same && mode == "move" {
-		return dst, false, fromVol.move(ctx, src, dst, false)
-	}
-	b.depth = 0
-	if err := h.copyTree(ctx, fromVol, src, srcInfo, toVol, dst, b); err != nil {
-		return "", false, err
 	}
 	if mode == "move" {
-		if _, err := fromVol.remove(ctx, src, true); err != nil {
-			return "", false, err
-		}
+		return dst, false, h.moveFile(ctx, src, dst, false)
+	}
+	b.depth = 0
+	if err := h.copyTree(ctx, src, srcInfo, dst, b); err != nil {
+		return "", false, err
 	}
 	return dst, false, nil
 }
 
-func (h *Handler) freeName(ctx context.Context, dev, folder, name string, dir bool) (string, error) {
+func (h *Handler) freeName(ctx context.Context, folder, name string, dir bool) (string, error) {
 	for n := 2; n <= 100; n++ {
 		p, err := deviceapi.JoinPath(folder, Numbered(name, n, dir))
 		if err != nil {
 			return "", errInvalidPath
 		}
-		_, exists, err := h.stat(ctx, dev, p)
+		_, exists, err := h.stat(ctx, p)
 		if err != nil {
 			return "", err
 		}
@@ -246,14 +217,14 @@ func (h *Handler) freeName(ctx context.Context, dev, folder, name string, dir bo
 	return "", errNoNames
 }
 
-func (h *Handler) copyTree(ctx context.Context, from volume, src string, info deviceapi.FileInfo, to volume, dst string, b *budget) error {
+func (h *Handler) copyTree(ctx context.Context, src string, info deviceapi.FileInfo, dst string, b *budget) error {
 	b.items++
 	if b.items > b.maxItems {
 		return errLimit
 	}
 	switch info.Type {
 	case deviceapi.FileTypeFile:
-		return copyFile(ctx, from, src, to, dst, b)
+		return h.copyFile(ctx, src, dst, b)
 	case deviceapi.FileTypeDir:
 	default:
 		return nil
@@ -261,24 +232,24 @@ func (h *Handler) copyTree(ctx context.Context, from volume, src string, info de
 	if b.depth >= h.o.MaxCopyDepth {
 		return errLimit
 	}
-	if _, err := to.mkdir(ctx, dst); err != nil {
+	if _, err := h.mkdir(ctx, dst); err != nil {
 		return err
 	}
 	b.depth++
 	defer func() { b.depth-- }()
-	return walk(ctx, from, src, func(name string, e deviceapi.FileEntry) error {
+	return h.walk(ctx, src, func(name string, e deviceapi.FileEntry) error {
 		s, err1 := deviceapi.JoinPath(src, name)
 		d, err2 := deviceapi.JoinPath(dst, name)
 		if err1 == nil && err2 == nil {
-			return h.copyTree(ctx, from, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, to, d, b)
+			return h.copyTree(ctx, s, deviceapi.FileInfo{Path: s, Type: e.Type, Size: e.Size}, d, b)
 		}
 		return nil
 	})
 }
 
-func walk(ctx context.Context, v volume, dir string, f func(name string, e deviceapi.FileEntry) error) error {
+func (h *Handler) walk(ctx context.Context, dir string, f func(name string, e deviceapi.FileEntry) error) error {
 	for offset := 0; ; {
-		page, err := v.list(ctx, dir, offset, 500)
+		page, err := h.listFiles(ctx, dir, offset, 500)
 		if err != nil {
 			return err
 		}
@@ -295,8 +266,8 @@ func walk(ctx context.Context, v volume, dir string, f func(name string, e devic
 	}
 }
 
-func copyFile(ctx context.Context, from volume, src string, to volume, dst string, b *budget) error {
-	info, body, err := from.read(ctx, src, 0)
+func (h *Handler) copyFile(ctx context.Context, src, dst string, b *budget) error {
+	info, body, err := h.readFile(ctx, src, 0)
 	if err != nil {
 		return err
 	}
@@ -304,7 +275,7 @@ func copyFile(ctx context.Context, from volume, src string, to volume, dst strin
 	if b.bytes+info.Size > b.maxBytes {
 		return errLimit
 	}
-	if _, err := to.write(ctx, dst, info.Size, body); err != nil {
+	if _, err := h.writeFile(ctx, dst, info.Size, body); err != nil {
 		return err
 	}
 	b.bytes += info.Size

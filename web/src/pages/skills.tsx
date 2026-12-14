@@ -315,9 +315,6 @@ function SkillInfo({
         <KeyValueList>
           <KeyValueRow label={t("skillsp.name")} value={<span dir="auto">{skill.meta.name}</span>} />
           {skill.app && <KeyValueRow label={t("skillsp.app")} value={skill.app} mono />}
-          {skill.missingOn && skill.missingOn.length > 0 && (
-            <KeyValueRow label={t("skillsp.missingOn")} value={skill.missingOn.join(", ")} />
-          )}
           {skill.meta.version && <KeyValueRow label={t("skillsp.version")} value={skill.meta.version} mono />}
           <KeyValueRow label={t("skillsp.tree")} value={skill.treeHash.slice(0, 10)} mono />
           {skill.meta.hosts.length > 0 && (

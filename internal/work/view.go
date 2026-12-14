@@ -1,7 +1,6 @@
 package work
 
 import (
-	"maps"
 	"slices"
 	"strings"
 
@@ -9,7 +8,6 @@ import (
 )
 
 type LeaseView struct {
-	Device    string           `json:"device"`
 	Display   int              `json:"display"`
 	Apps      []string         `json:"apps"`
 	Resources []slots.Resource `json:"resources"`
@@ -21,7 +19,6 @@ type LeaseView struct {
 type WaitView struct {
 	Need     []LeaseView    `json:"need" doc:"Everything the work waits for, granted together"`
 	Keys     []string       `json:"keys"`
-	Device   string         `json:"device,omitempty" doc:"The device queue it stands in now; empty while it waits for server-level keys"`
 	Since    int64          `json:"since"`
 	Position int            `json:"position"`
 	Reason   string         `json:"reason,omitempty"`
@@ -39,39 +36,35 @@ type View struct {
 	Waiting  *WaitView   `json:"waiting,omitempty"`
 }
 
-// View is what the work holds and waits for right now.
 func (s *Service) View(w *Work) View {
 	v := View{ID: w.ID, Kind: w.Kind, Label: w.Label, Started: w.Started.Unix(), Leases: []LeaseView{}, Named: []string{}}
 	w.mu.Lock()
 	v.LastUsed = w.lastUsed.Unix()
-	leases := maps.Clone(w.leases)
+	h := w.lease
 	if w.named != nil {
 		v.Named = append(v.Named, w.named.Keys()...)
 	}
 	w.mu.Unlock()
 	slices.Sort(v.Named)
-	for _, dev := range sortedKeys(leases) {
-		l, ok := leases[dev].Lease()
-		if !ok {
-			continue
+	if h != nil {
+		if l, ok := h.Lease(); ok {
+			v.Leases = append(v.Leases, LeaseView{Display: l.Display, Apps: nonNil(l.Apps), Resources: nonNil(l.Resources), Paused: l.Paused, Preempted: l.Preempt, Acquired: l.Acquired.Unix()})
 		}
-		v.Leases = append(v.Leases, LeaseView{Device: dev, Display: l.Display, Apps: nonNil(l.Apps), Resources: nonNil(l.Resources), Paused: l.Paused, Preempted: l.Preempt, Acquired: l.Acquired.Unix()})
 	}
 	s.mu.Lock()
 	p := s.waits[w.ID]
 	s.mu.Unlock()
 	if p != nil {
 		pl := s.place(p)
-		wv := &WaitView{Need: []LeaseView{}, Keys: nonNil(p.need.Keys), Device: pl.device, Since: p.since.Unix(), Position: pl.position, Reason: pl.reason, HeldBy: pl.blockers}
-		for _, d := range p.need.Devices {
-			wv.Need = append(wv.Need, LeaseView{Device: d.Device, Display: d.Display, Apps: nonNil(d.Apps), Resources: nonNil(d.Resources)})
+		wv := &WaitView{Need: []LeaseView{}, Keys: nonNil(p.need.Keys), Since: p.since.Unix(), Position: pl.position, Reason: pl.reason, HeldBy: pl.blockers}
+		if p.need.hasPhone() {
+			wv.Need = append(wv.Need, LeaseView{Display: p.need.Display, Apps: nonNil(p.need.Apps), Resources: nonNil(p.need.Resources)})
 		}
 		v.Waiting = wv
 	}
 	return v
 }
 
-// List shows every live work, oldest first.
 func (s *Service) List() []View {
 	s.mu.Lock()
 	ws := make([]*Work, 0, len(s.works))
@@ -92,7 +85,6 @@ func (s *Service) List() []View {
 	return out
 }
 
-// Named is the queue of server-level resources.
 func (s *Service) Named() slots.NamedSnapshot { return s.o.Named.Snapshot() }
 
 func nonNil[T any](in []T) []T {

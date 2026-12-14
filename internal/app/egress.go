@@ -73,7 +73,7 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 	if a.Network != nil {
 		a.Network.SetExitValidator(pool)
 		recheck := make(chan struct{}, 1)
-		a.Network.Watch(func(string) {
+		a.Network.Watch(func() {
 			select {
 			case recheck <- struct{}{}:
 			default:

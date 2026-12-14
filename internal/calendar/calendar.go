@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ical"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
@@ -21,11 +22,11 @@ var (
 	ErrNotFound    = errors.New("calendar: not found")
 	ErrInvalid     = errors.New("calendar: invalid event")
 	ErrFull        = errors.New("calendar: too many events")
-	ErrUnavailable = errors.New("calendar: device sync is not available")
-	ErrNotOnDevice = errors.New("calendar: the event is not on a device")
-	ErrAsleep      = errors.New("calendar: the device is not running")
-	ErrNoApp       = errors.New("calendar: the device has no calendar app")
-	ErrOpenFailed  = errors.New("calendar: the device could not open the event")
+	ErrUnavailable = errors.New("calendar: phone sync is not available")
+	ErrNotOnDevice = errors.New("calendar: the event is not on the phone")
+	ErrAsleep      = errors.New("calendar: the phone is not running")
+	ErrNoApp       = errors.New("calendar: the phone has no calendar app")
+	ErrOpenFailed  = errors.New("calendar: the phone could not open the event")
 )
 
 const (
@@ -57,21 +58,19 @@ type CalendarInput struct {
 }
 
 type CalendarEventItem struct {
-	ID         string `json:"id"`
-	EventID    string `json:"eventId"`
-	Calendar   string `json:"calendar"`
-	Tone       string `json:"tone"`
-	Title      string `json:"title"`
-	Location   string `json:"location,omitempty"`
-	Note       string `json:"note,omitempty"`
-	Start      int64  `json:"start"`
-	End        int64  `json:"end"`
-	AllDay     bool   `json:"allDay"`
-	RRule      string `json:"rrule,omitempty"`
-	Source     string `json:"source" enum:"local,import,device"`
-	Device     string `json:"device,omitempty"`
-	DeviceName string `json:"deviceName,omitempty"`
-	OnDevice   bool   `json:"onDevice"`
+	ID       string `json:"id"`
+	EventID  string `json:"eventId"`
+	Calendar string `json:"calendar"`
+	Tone     string `json:"tone"`
+	Title    string `json:"title"`
+	Location string `json:"location,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Start    int64  `json:"start"`
+	End      int64  `json:"end"`
+	AllDay   bool   `json:"allDay"`
+	RRule    string `json:"rrule,omitempty"`
+	Source   string `json:"source" enum:"local,import,device"`
+	OnDevice bool   `json:"onDevice"`
 }
 
 type CalendarRange struct {
@@ -80,13 +79,11 @@ type CalendarRange struct {
 }
 
 type CalendarSource struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Source     string `json:"source"`
-	Device     string `json:"device,omitempty"`
-	DeviceName string `json:"deviceName,omitempty"`
-	Tone       string `json:"tone"`
-	Count      int    `json:"count"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Tone   string `json:"tone"`
+	Count  int    `json:"count"`
 }
 
 type CalendarImportResult struct {
@@ -96,7 +93,6 @@ type CalendarImportResult struct {
 }
 
 type CalendarSyncResult struct {
-	Devices int `json:"devices"`
 	Added   int `json:"added"`
 	Updated int `json:"updated"`
 	Removed int `json:"removed"`
@@ -108,10 +104,8 @@ type DeviceEvent struct {
 }
 
 type DeviceCalendar struct {
-	Device     string
-	DeviceName string
-	Name       string
-	Events     []DeviceEvent
+	Name   string
+	Events []DeviceEvent
 }
 
 type Sync interface {
@@ -119,7 +113,7 @@ type Sync interface {
 }
 
 type Opener interface {
-	Open(ctx context.Context, device, localID string) error
+	Open(ctx context.Context, localID string) error
 }
 
 type Service struct {
@@ -166,7 +160,7 @@ func b2i(b bool) int64 {
 }
 
 func toItem(r db.CalendarEvent) CalendarEventItem {
-	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Source: r.Source, Device: r.Device, DeviceName: r.DeviceName, OnDevice: r.Source == "device" && r.LocalID != ""}
+	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Source: r.Source, OnDevice: r.Source == "device" && r.LocalID != ""}
 }
 
 func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, uid, source, device string) (string, error) {
@@ -292,7 +286,7 @@ func (s *Service) Sources(ctx context.Context) ([]CalendarSource, error) {
 	}
 	out := make([]CalendarSource, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, CalendarSource{ID: r.Source + ":" + r.Device + ":" + r.Calendar, Name: r.Calendar, Source: r.Source, Device: r.Device, DeviceName: r.DeviceName, Tone: toneOf(r.Calendar), Count: int(r.N)})
+		out = append(out, CalendarSource{ID: r.Source + ":" + r.Calendar, Name: r.Calendar, Source: r.Source, Tone: toneOf(r.Calendar), Count: int(r.N)})
 	}
 	return out, nil
 }
@@ -397,44 +391,35 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 	if err != nil {
 		return CalendarSyncResult{}, ErrUnavailable
 	}
+	if len(cals) == 0 {
+		return CalendarSyncResult{}, nil
+	}
 	slices.SortFunc(cals, func(a, b DeviceCalendar) int {
-		if c := strings.Compare(a.Device, b.Device); c != 0 {
-			return c
-		}
 		return strings.Compare(a.Name, b.Name)
 	})
 	var res CalendarSyncResult
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		seen := map[string]map[string]bool{}
+		seen := map[string]bool{}
 		for _, c := range cals {
-			device := textcap.Line(c.Device, 100)
-			if device == "" {
-				continue
-			}
-			if seen[device] == nil {
-				seen[device] = map[string]bool{}
-				res.Devices++
-			}
-			deviceName := textcap.Line(c.DeviceName, 100)
 			name := textcap.Line(c.Name, 100)
 			if name == "" {
-				name = device
+				name = "Phone"
 			}
 			for i, e := range c.Events {
 				if i >= MaxEvents {
 					break
 				}
-				id, added, err := s.upsert(ctx, q, e.Event, name, "device", device)
+				id, added, err := s.upsert(ctx, q, e.Event, name, "device", fleet.PhoneID)
 				if err != nil {
 					return err
 				}
 				if id == "" {
 					continue
 				}
-				if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{DeviceName: deviceName, LocalID: localRef(e.LocalID), ID: id}); err != nil {
+				if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{DeviceName: "", LocalID: localRef(e.LocalID), ID: id}); err != nil {
 					return err
 				}
-				seen[device][id] = true
+				seen[id] = true
 				if added {
 					res.Added++
 				} else {
@@ -442,23 +427,16 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 				}
 			}
 		}
-		devices := make([]string, 0, len(seen))
-		for d := range seen {
-			devices = append(devices, d)
+		old, err := q.EventDeviceIDs(ctx, fleet.PhoneID)
+		if err != nil {
+			return err
 		}
-		slices.Sort(devices)
-		for _, d := range devices {
-			old, err := q.EventDeviceIDs(ctx, d)
-			if err != nil {
-				return err
-			}
-			for _, o := range old {
-				if !seen[d][o.ID] {
-					if err := q.EventDelete(ctx, o.ID); err != nil {
-						return err
-					}
-					res.Removed++
+		for _, o := range old {
+			if !seen[o.ID] {
+				if err := q.EventDelete(ctx, o.ID); err != nil {
+					return err
 				}
+				res.Removed++
 			}
 		}
 		return nil
@@ -490,11 +468,11 @@ func (s *Service) OpenOnDevice(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if r.Source != "device" || r.Device == "" || localRef(r.LocalID) == "" {
+	if r.Source != "device" || localRef(r.LocalID) == "" {
 		return ErrNotOnDevice
 	}
 	if s.opener == nil {
 		return ErrUnavailable
 	}
-	return s.opener.Open(ctx, r.Device, r.LocalID)
+	return s.opener.Open(ctx, r.LocalID)
 }

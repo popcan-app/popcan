@@ -14,14 +14,14 @@ import {
 import { errText } from "./errors"
 
 export interface AppCaptureRowProps {
-  device: string
+  device?: string
   package: string
   appName: string
 }
 
-export function AppCaptureRow({ device, package: pkg, appName }: AppCaptureRowProps) {
-  const key = `${device}:${pkg}`
-  const capture = useQuery(`traffic:capture:${key}`, () => trafficCapture({ id: device, package: pkg }), 30_000)
+export function AppCaptureRow({ package: pkg, appName }: AppCaptureRowProps) {
+  const key = pkg
+  const capture = useQuery(`traffic:capture:${key}`, () => trafficCapture({ package: pkg }), 30_000)
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<{ key: string; text: string }>()
   const c = capture.data
@@ -31,7 +31,7 @@ export function AppCaptureRow({ device, package: pkg, appName }: AppCaptureRowPr
     if (!isCaptureChoice(next)) return
     setError(undefined)
     setBusy(key)
-    trafficPolicyPut({ id: device, package: pkg }, captureBody(next))
+    trafficPolicyPut({ package: pkg }, captureBody(next))
       .then(() => capture.reload())
       .catch((e: unknown) => setError({ key, text: errText(e) }))
       .finally(() => setBusy((b) => (b === key ? undefined : b)))

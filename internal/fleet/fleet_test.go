@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -49,7 +48,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) create(t *testing.T) Device {
 	t.Helper()
-	d, err := e.m.Create(context.Background(), CreateInput{Name: "Pixel test", Kind: devices.Phone})
+	d, err := e.m.Get(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,114 +59,80 @@ func TestLifecycle(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if !devices.ValidID(d.ID) || !strings.HasPrefix(d.ID, "d") || d.State != devices.Stopped || d.Desired != desiredStopped {
-		t.Fatalf("created: %+v", d)
+	if d.ID != PhoneID || d.State != devices.Missing || d.Desired != desiredStopped {
+		t.Fatalf("initial: %+v", d)
 	}
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.m.Get(ctx, d.ID)
+	got, err := e.m.Get(ctx)
 	if err != nil || got.State != devices.Running || got.Desired != desiredRunning {
 		t.Fatalf("get: %+v %v", got, err)
 	}
-	if total, running := e.m.Counts(ctx); total != 1 || running != 1 {
-		t.Fatalf("counts %d %d", total, running)
-	}
 	var disp []deviceapi.Display
-	if err := e.m.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+	if err := e.m.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		disp, err = c.Displays(ctx)
 		return err
 	}); err != nil || len(disp) == 0 {
 		t.Fatalf("displays: %v %v", disp, err)
 	}
-	if err := e.m.Restart(ctx, d.ID); err != nil {
+	if err := e.m.Restart(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Stop(ctx, d.ID); err != nil {
+	if err := e.m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); !errors.Is(err, ErrNotRunning) {
+	if err := e.m.Do(ctx, func(*deviceapi.Client) error { return nil }); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("stopped do: %v", err)
 	}
 	name := "Renamed"
-	if got, err := e.m.Update(ctx, d.ID, UpdateInput{Name: &name}); err != nil || got.Name != name {
+	if got, err := e.m.Update(ctx, UpdateInput{Name: &name}); err != nil || got.Name != name {
 		t.Fatalf("rename %+v %v", got, err)
 	}
 	bad := " "
-	if _, err := e.m.Update(ctx, d.ID, UpdateInput{Name: &bad}); !errors.Is(err, devices.ErrInvalid) {
+	if _, err := e.m.Update(ctx, UpdateInput{Name: &bad}); !errors.Is(err, devices.ErrInvalid) {
 		t.Fatal(err)
 	}
-	list, err := e.m.List(ctx)
-	if err != nil || len(list) != 1 {
-		t.Fatalf("list %v %v", list, err)
-	}
-	if err := e.m.Delete(ctx, d.ID); err != nil {
+	if _, err := e.m.Update(ctx, UpdateInput{Resources: &devices.Resources{MemoryMiB: 10}}); !errors.Is(err, devices.ErrInvalid) {
 		t.Fatal(err)
-	}
-	if _, err := e.m.Get(ctx, d.ID); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal(err)
-	}
-}
-
-func TestNotFoundAndInvalid(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	for _, id := range []string{"", "nope", "../x", "UPPER", strings.Repeat("a", 64)} {
-		if err := e.m.Start(ctx, id); !errors.Is(err, devices.ErrNotFound) {
-			t.Errorf("%q: %v", id, err)
-		}
-		if _, err := e.m.Snapshots(ctx, id); !errors.Is(err, devices.ErrNotFound) {
-			t.Errorf("%q: %v", id, err)
-		}
-	}
-	for _, in := range []CreateInput{
-		{Name: "", Kind: devices.Phone},
-		{Name: "x", Kind: "watch"},
-		{Name: "x", Kind: devices.Phone, Resources: devices.Resources{MemoryMiB: 10}},
-		{Name: "x", Kind: devices.Phone, Identity: map[string]string{"evil": "1"}},
-	} {
-		if _, err := e.m.Create(ctx, in); !errors.Is(err, devices.ErrInvalid) {
-			t.Errorf("%+v: %v", in, err)
-		}
-	}
-	if n, _ := e.st.Q.CountDevices(ctx); n != 0 {
-		t.Fatalf("invalid creates stored %d rows", n)
 	}
 }
 
 func TestMissingWhenProviderLost(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	d := e.create(t)
-	if err := e.p.Delete(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.m.Get(ctx, d.ID)
+	if err := e.m.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.p.Delete(ctx, PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.m.Get(ctx)
 	if err != nil || got.State != devices.Missing {
 		t.Fatalf("%+v %v", got, err)
-	}
-	if err := e.m.Delete(ctx, d.ID); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func TestSnapshots(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	d := e.create(t)
-	s, err := e.m.CreateSnapshot(ctx, d.ID, "clean")
+	_ = e.create(t)
+	s, err := e.m.CreateSnapshot(ctx, "clean")
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := e.m.Snapshots(ctx, d.ID)
+	list, err := e.m.Snapshots(ctx)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("%v %v", list, err)
 	}
-	if err := e.m.RestoreSnapshot(ctx, d.ID, s.ID); err != nil {
+	if err := e.m.RestoreSnapshot(ctx, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.DeleteSnapshot(ctx, d.ID, s.ID); err != nil {
+	if err := e.m.DeleteSnapshot(ctx, s.ID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -175,26 +140,26 @@ func TestSnapshots(t *testing.T) {
 func TestPoolBoundsAndReuse(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	_ = e.create(t)
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	a, ra, err := e.m.Acquire(ctx, d.ID)
+	a, ra, err := e.m.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rb, err := e.m.Acquire(ctx, d.ID)
+	_, rb, err := e.m.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if _, _, err := e.m.Acquire(short, d.ID); !errors.Is(err, ErrBusy) {
+	if _, _, err := e.m.Acquire(short); !errors.Is(err, ErrBusy) {
 		t.Fatalf("third acquire: %v", err)
 	}
 	ra()
 	ra()
-	c, rc, err := e.m.Acquire(ctx, d.ID)
+	c, rc, err := e.m.Acquire(ctx)
 	if err != nil || c != a {
 		t.Fatalf("idle reuse: %v", err)
 	}
@@ -206,19 +171,19 @@ func TestEventsFanOut(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	ch, cancel, err := e.m.Subscribe(ctx, d.ID)
+	ch, cancel, err := e.m.Subscribe(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cancel()
-	slow, cancelSlow, _ := e.m.Subscribe(ctx, d.ID)
+	slow, cancelSlow, _ := e.m.Subscribe(ctx)
 	defer cancelSlow()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if got, _ := e.m.Get(ctx, d.ID); got.Connected {
+		if got, _ := e.m.Get(ctx); got.Connected {
 			if len(got.Features) == 0 {
 				t.Fatal("no features")
 			}
@@ -246,7 +211,7 @@ func TestEventsFanOut(t *testing.T) {
 	}
 	cancel()
 	cancel()
-	if err := e.m.Stop(ctx, d.ID); err != nil {
+	if err := e.m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for range slow {
@@ -256,12 +221,12 @@ func TestEventsFanOut(t *testing.T) {
 func TestUpload(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	_ = e.create(t)
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	body := bytes.Repeat([]byte("a"), 1000)
-	res, err := e.m.Upload(ctx, d.ID, deviceapi.UploadHeader{ID: "base", Name: "base.apk", Size: int64(len(body))}, bytes.NewReader(body))
+	res, err := e.m.Upload(ctx, deviceapi.UploadHeader{ID: "base", Name: "base.apk", Size: int64(len(body))}, bytes.NewReader(body))
 	if err != nil || res.Size != 1000 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -271,7 +236,7 @@ func TestRunResumesDesired(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.p.Stop(ctx, d.ID); err != nil {
@@ -282,7 +247,7 @@ func TestRunResumesDesired(t *testing.T) {
 	wg.Go(func() { e.m.Run(rctx) })
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		got, _ := e.m.Get(ctx, d.ID)
+		got, _ := e.m.Get(ctx)
 		if got.State == devices.Running && got.Connected {
 			break
 		}
@@ -295,24 +260,14 @@ func TestRunResumesDesired(t *testing.T) {
 	wg.Wait()
 }
 
-func TestLimit(t *testing.T) {
-	e := newEnv(t)
-	for range maxDevices {
-		e.create(t)
-	}
-	if _, err := e.m.Create(context.Background(), CreateInput{Name: "x", Kind: devices.Phone}); !errors.Is(err, devices.ErrLimit) {
-		t.Fatal(err)
-	}
-}
-
 func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); err != nil {
+	if err := e.m.Do(ctx, func(*deviceapi.Client) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -347,8 +302,8 @@ func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {
 
 	impostor := uint32(10099)
 	dev.Update(func(s *deviceapitest.State) { s.SocketUID = &impostor })
-	err = e.m.Do(ctx, d.ID, func(*deviceapi.Client) error {
-		return e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil })
+	err = e.m.Do(ctx, func(*deviceapi.Client) error {
+		return e.m.Do(ctx, func(*deviceapi.Client) error { return nil })
 	})
 	if !errors.Is(err, sidecar.ErrPeer) {
 		t.Fatalf("impostor socket: %v", err)
@@ -365,16 +320,16 @@ func TestReadyFollowsHelloAndEvent(t *testing.T) {
 		return st
 	})
 	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Do(ctx, d.ID, func(*deviceapi.Client) error { return nil }); err != nil {
+	if err := e.m.Do(ctx, func(*deviceapi.Client) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := e.m.Get(ctx, d.ID)
+	got, _ := e.m.Get(ctx)
 	for wait := time.Now().Add(5 * time.Second); !got.Connected && time.Now().Before(wait); {
 		time.Sleep(10 * time.Millisecond)
-		got, _ = e.m.Get(ctx, d.ID)
+		got, _ = e.m.Get(ctx)
 	}
 	if !got.Connected || got.Ready {
 		t.Fatalf("booting device: %+v", got)
@@ -383,7 +338,7 @@ func TestReadyFollowsHelloAndEvent(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for !got.Ready && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
-		got, _ = e.m.Get(ctx, d.ID)
+		got, _ = e.m.Get(ctx)
 	}
 	if !got.Ready {
 		t.Fatal("device.ready did not mark the device ready")
@@ -394,7 +349,7 @@ func TestSideSocketsAreBounded(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	d := e.create(t)
-	if err := e.m.Start(ctx, d.ID); err != nil {
+	if err := e.m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.p.Device(d.ID).HandleSocket("logs", func(c net.Conn) {
@@ -403,18 +358,18 @@ func TestSideSocketsAreBounded(t *testing.T) {
 	})
 	var open []net.Conn
 	for range 6 {
-		c, err := e.m.Socket(ctx, d.ID, "logs")
+		c, err := e.m.Socket(ctx, "logs")
 		if err != nil {
 			t.Fatal(err)
 		}
 		open = append(open, c)
 	}
-	if _, err := e.m.Socket(ctx, d.ID, "logs"); !errors.Is(err, sidecar.ErrBusy) {
+	if _, err := e.m.Socket(ctx, "logs"); !errors.Is(err, sidecar.ErrBusy) {
 		t.Fatalf("seventh socket: %v", err)
 	}
 	_ = open[0].Close()
 	_ = open[0].Close()
-	c, err := e.m.Socket(ctx, d.ID, "logs")
+	c, err := e.m.Socket(ctx, "logs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,31 +378,10 @@ func TestSideSocketsAreBounded(t *testing.T) {
 		t.Fatalf("%q %v", line, err)
 	}
 	_ = c.Close()
-	if _, err := e.m.Socket(ctx, d.ID, "screen"); err == nil {
+	if _, err := e.m.Socket(ctx, "screen"); err == nil {
 		t.Fatal("unhandled socket opened")
 	}
 	for _, c := range open[1:] {
 		_ = c.Close()
-	}
-}
-
-func TestOnDeleteRunsAfterASuccessfulDelete(t *testing.T) {
-	e := newEnv(t)
-	ctx := context.Background()
-	var got []string
-	e.m.OnDelete(func(_ context.Context, id string) { got = append(got, id) })
-	e.m.OnDelete(func(_ context.Context, id string) { got = append(got, "second:"+id) })
-	d := e.create(t)
-	if err := e.m.Delete(ctx, "dnosuch"); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("hooks ran for a failed delete: %v", got)
-	}
-	if err := e.m.Delete(ctx, d.ID); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got, []string{d.ID, "second:" + d.ID}) {
-		t.Fatalf("hooks %v", got)
 	}
 }

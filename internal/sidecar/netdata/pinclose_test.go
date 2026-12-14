@@ -47,7 +47,7 @@ func TestPinnerClosingAfterTheHandshakeIsSpliced(t *testing.T) {
 			t.Fatalf("%+v", f)
 		}
 	}
-	if !w.p.pinning.Pinned("d1", "com.example.free", "store.example") {
+	if !w.p.pinning.Pinned("com.example.free", "store.example") {
 		t.Fatal("not pinned")
 	}
 	if !w.has(func(e traffic.Event) bool {
@@ -70,7 +70,7 @@ func TestPinnerClosingAfterTheHandshakeIsSpliced(t *testing.T) {
 	if _, err := w.p.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if !w.p.pinning.Pinned("d1", "com.example.free", "store.example") {
+	if !w.p.pinning.Pinned("com.example.free", "store.example") {
 		t.Fatal("pushed pin dropped")
 	}
 	cfg.Generation++
@@ -78,7 +78,7 @@ func TestPinnerClosingAfterTheHandshakeIsSpliced(t *testing.T) {
 	if _, err := w.p.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if w.p.pinning.Pinned("d1", "com.example.free", "store.example") {
+	if w.p.pinning.Pinned("com.example.free", "store.example") {
 		t.Fatal("pin the server forgot is still held")
 	}
 	c = tls.Client(w.raw(port), &tls.Config{RootCAs: devRoots, ServerName: "store.example", MinVersion: tls.VersionTLS12})
@@ -95,13 +95,13 @@ func TestUnconfirmedLocalPinsExpireOnApply(t *testing.T) {
 	if _, err := w.p.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	w.p.pinning.Closed("d1", "com.example.free", "fresh.example")
-	w.p.pinning.Closed("d1", "com.example.free", "fresh.example")
+	w.p.pinning.Closed("com.example.free", "fresh.example")
+	w.p.pinning.Closed("com.example.free", "fresh.example")
 	cfg.Generation++
 	if _, err := w.p.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if !w.p.pinning.Pinned("d1", "com.example.free", "fresh.example") {
+	if !w.p.pinning.Pinned("com.example.free", "fresh.example") {
 		t.Fatal("a pin the server has not heard of yet was dropped")
 	}
 	w.mu.Lock()
@@ -111,7 +111,7 @@ func TestUnconfirmedLocalPinsExpireOnApply(t *testing.T) {
 	if _, err := w.p.Apply(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if w.p.pinning.Pinned("d1", "com.example.free", "fresh.example") {
+	if w.p.pinning.Pinned("com.example.free", "fresh.example") {
 		t.Fatal("a local pin the server never listed is kept")
 	}
 }

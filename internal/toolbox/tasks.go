@@ -28,13 +28,13 @@ type taskArgs struct {
 	Skill   string          `json:"skill"`
 	Params  json.RawMessage `json:"params"`
 	Prompt  string          `json:"prompt"`
-	Device  string          `json:"device"`
+	Profile int             `json:"profile"`
 	Display int             `json:"display"`
 	Enabled *bool           `json:"enabled"`
 }
 
 func (a taskArgs) input() (tasks.Input, error) {
-	in := tasks.Input{Name: a.Name, Cron: a.Cron, Event: a.Event, Device: a.Device, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled}
+	in := tasks.Input{Name: a.Name, Cron: a.Cron, Event: a.Event, Profile: a.Profile, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled}
 	switch {
 	case a.Skill != "" && strings.TrimSpace(a.Prompt) == "":
 		in.Kind, in.Ref, in.Params = tasks.KindScript, a.Skill, a.Params
@@ -123,7 +123,7 @@ func taskTools(d Deps) []Tool {
 				"skill":   str("An approved skill function, slug#function", 130),
 				"params":  anyValue("Parameters for the skill function"),
 				"prompt":  str("What to do, for yourself in a new chat", tasks.MaxPrompt),
-				"device":  device(),
+				"profile": profile(),
 				"display": display(),
 				"enabled": {"type": "boolean", "description": "On by default for a new schedule; unchanged when left out with id"},
 			}, "name"),

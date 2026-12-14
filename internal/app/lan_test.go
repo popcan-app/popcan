@@ -69,10 +69,10 @@ func TestWatchLANKicksOnChange(t *testing.T) {
 		defer mu.Unlock()
 		return slices.Clone(current)
 	}
-	kicks := make(chan string, 4)
+	kicks := make(chan struct{}, 4)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { watchLAN(lan, func(id string) { kicks <- id }, time.Millisecond)(ctx); close(done) }()
+	go func() { watchLAN(lan, func() { kicks <- struct{}{} }, time.Millisecond)(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 	select {
 	case <-kicks:
@@ -83,10 +83,7 @@ func TestWatchLANKicksOnChange(t *testing.T) {
 	current = append(current, netip.MustParsePrefix("10.0.0.0/8"))
 	mu.Unlock()
 	select {
-	case id := <-kicks:
-		if id != "" {
-			t.Fatal(id)
-		}
+	case <-kicks:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no kick after a change")
 	}

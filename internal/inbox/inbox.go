@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -27,8 +28,8 @@ var (
 	ErrNotPending  = errors.New("inbox: not waiting for an answer")
 	ErrInvalid     = errors.New("inbox: invalid")
 	ErrFull        = errors.New("inbox: too many open requests")
-	ErrUnavailable = errors.New("inbox: device actions are not connected")
-	ErrGone        = errors.New("inbox: the notification is no longer on the device")
+	ErrUnavailable = errors.New("inbox: phone actions are not connected")
+	ErrGone        = errors.New("inbox: the notification is no longer on the phone")
 	ErrNoAction    = errors.New("inbox: the notification no longer offers this action")
 )
 
@@ -96,8 +97,6 @@ type InboxItem struct {
 	Sender    string         `json:"sender"`
 	SenderKey string         `json:"senderKey"`
 	Task      string         `json:"task,omitempty"`
-	Device    string         `json:"device,omitempty"`
-	DeviceID  string         `json:"deviceId,omitempty"`
 	Title     string         `json:"title"`
 	Body      string         `json:"body"`
 	Details   string         `json:"details,omitempty"`
@@ -118,8 +117,8 @@ type InboxItem struct {
 	Chat      string         `json:"chat,omitempty" doc:"Agent chat the request was made in"`
 	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
 	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice is about"`
-	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the device; its actions and reply are gone"`
-	Asleep    bool           `json:"deviceAsleep,omitempty" doc:"The notification's device is stopped; a reply or action starts it first"`
+	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
+	Asleep    bool           `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
 }
 
 type Resolution struct {
@@ -138,14 +137,11 @@ type CallbackFunc func(ctx context.Context, r Resolution) error
 
 func (f CallbackFunc) Resolved(ctx context.Context, r Resolution) error { return f(ctx, r) }
 
-// Devices runs notification actions on devices. ref is the item's NotificationRef of the
-// device's key. Reply, Act and Open start a stopped device first; they answer ErrGone when
-// the notification is no longer on it and ErrNoAction when it no longer offers the action.
 type Devices interface {
-	Reply(ctx context.Context, deviceID, ref, text string) error
-	Act(ctx context.Context, deviceID, ref, action string) error
-	Open(ctx context.Context, deviceID, ref, pkg string) error
-	Asleep(ctx context.Context, deviceID string) bool
+	Reply(ctx context.Context, ref, text string) error
+	Act(ctx context.Context, ref, action string) error
+	Open(ctx context.Context, ref, pkg string) error
+	Asleep(ctx context.Context) bool
 }
 
 type ApprovalRequest struct {
@@ -154,15 +150,12 @@ type ApprovalRequest struct {
 	Sender    string
 	SenderKey string
 	Task      string
-	Device    string
-	DeviceID  string
 	Title     string
 	Body      string
 	Details   string
 	GrantKey  string
 	TTL       time.Duration
-	// Chat is the agent chat that asks; empty takes it from the context (chatref).
-	Chat string
+	Chat      string
 }
 
 type Ticket struct {
@@ -176,21 +169,17 @@ type QuestionRequest struct {
 	Sender    string
 	SenderKey string
 	Task      string
-	Device    string
 	Title     string
 	Body      string
 	Details   string
 	Options   []string
 	AllowText bool
 	TTL       time.Duration
-	// Chat is the agent chat that asks; empty takes it from the context (chatref).
-	Chat  string
-	Skill string
+	Chat      string
+	Skill     string
 }
 
 type Notification struct {
-	DeviceID string
-	Device   string
 	App      string
 	AppLabel string
 	Key      string
@@ -208,13 +197,10 @@ type Message struct {
 	Sender    string
 	SenderKey string
 	Task      string
-	Device    string
 	Title     string
 	Body      string
-	// Chat is the agent chat the message is about; empty takes it from the context (chatref).
-	Chat string
-	// TaskID is the scheduled task the message is about.
-	TaskID string
+	Chat      string
+	TaskID    string
 }
 
 type InboxCounts struct {
@@ -348,7 +334,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 	sender := textcap.Line(r.Sender, maxTitle)
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindApproval), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
-		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), DeviceID: textcap.Line(r.DeviceID, maxRef),
+		Task: textcap.Line(r.Task, maxTitle), Device: "", DeviceID: "",
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
 		Details: textcap.Clean(r.Details, maxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
 		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
@@ -380,7 +366,7 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	}
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindQuestion), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
-		Task: textcap.Line(r.Task, maxTitle), Device: textcap.Line(r.Device, maxTitle), Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
+		Task: textcap.Line(r.Task, maxTitle), Device: "", Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
 		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
 		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
 		Skill: textcap.Line(r.Skill, maxSlug),
@@ -407,7 +393,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if title == "" {
 		return "", ErrInvalid
 	}
-	if !s.DeviceForwarding(ctx, n.DeviceID) {
+	if !s.Forwarding(ctx) {
 		return "", nil
 	}
 	key := senderKey("", "app", textcap.Line(n.App, maxRef))
@@ -421,10 +407,10 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	if n.Reply {
 		reply = 1
 	}
-	device, deviceID, ref := textcap.Line(n.Device, maxTitle), textcap.Line(n.DeviceID, maxRef), NotificationRef(n.Key)
+	ref := NotificationRef(n.Key)
 	color := textcap.Line(n.Color, 20)
 	if ref != "" {
-		prev, err := s.q.InboxOpenNotification(ctx, db.InboxOpenNotificationParams{DeviceID: deviceID, Ref: ref})
+		prev, err := s.q.InboxOpenNotification(ctx, db.InboxOpenNotificationParams{DeviceID: fleet.PhoneID, Ref: ref})
 		if err == nil {
 			old := []InboxMessage{}
 			_ = json.Unmarshal([]byte(prev.Thread), &old)
@@ -434,14 +420,14 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 				reopen = 1
 			}
 			return prev.ID, s.q.InboxUpdateNotification(ctx, db.InboxUpdateNotificationParams{
-				Title: title, Body: body, Actions: actions, Thread: jsonOf(merged), Color: color, Reply: reply, Device: device,
+				Title: title, Body: body, Actions: actions, Thread: jsonOf(merged), Color: color, Reply: reply, Device: "",
 				Reopen: reopen, Now: s.now().Unix(), ID: prev.ID,
 			})
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
-		done, err := s.q.InboxDoneNotificationSame(ctx, db.InboxDoneNotificationSameParams{DeviceID: deviceID, Ref: ref, Title: title, Body: body})
+		done, err := s.q.InboxDoneNotificationSame(ctx, db.InboxDoneNotificationSameParams{DeviceID: fleet.PhoneID, Ref: ref, Title: title, Body: body})
 		if err == nil {
 			return done, nil
 		}
@@ -455,7 +441,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 	id := ids.New("inb_")
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(KindNotification), Source: "app", Sender: label, SenderKey: key,
-		Device: device, DeviceID: deviceID, Ref: ref, Title: title, Body: body, Options: "[]", Actions: actions,
+		Device: "", DeviceID: fleet.PhoneID, Ref: ref, Title: title, Body: body, Options: "[]", Actions: actions,
 		Thread: jsonOf(thread), Color: color, Reply: reply, Status: StatusOpen, CreatedAt: s.now().Unix(),
 	})
 	return id, err
@@ -522,7 +508,7 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	id := ids.New("inb_")
 	err := s.insert(ctx, db.InboxInsertParams{
 		ID: id, Kind: string(m.Kind), Source: src, Sender: sender, SenderKey: key, Task: textcap.Line(m.Task, maxTitle),
-		Device: textcap.Line(m.Device, maxTitle), Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
+		Device: "", Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
 		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(), Chat: chatOf(ctx, m.Chat), TaskID: textcap.Line(m.TaskID, maxChatID),
 	})
 	return id, err
@@ -530,8 +516,8 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 
 func toItem(r db.InboxItem) InboxItem {
 	it := InboxItem{
-		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task, Device: r.Device,
-		DeviceID: r.DeviceID, Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
+		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task,
+		Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
 		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill, TaskID: r.TaskID,
 		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{}, Stale: r.StaleAt != 0,
 	}
@@ -595,15 +581,14 @@ func (s *Service) asleep(ctx context.Context, items []InboxItem) {
 	if d == nil {
 		return
 	}
-	known := map[string]bool{}
+	var checked, v bool
 	for i, it := range items {
-		if it.Kind != KindNotification || it.DeviceID == "" || it.Stale {
+		if it.Kind != KindNotification || it.Stale {
 			continue
 		}
-		v, ok := known[it.DeviceID]
-		if !ok {
-			v = d.Asleep(ctx, it.DeviceID)
-			known[it.DeviceID] = v
+		if !checked {
+			v = d.Asleep(ctx)
+			checked = true
 		}
 		items[i].Asleep = v
 	}
@@ -810,7 +795,7 @@ func (s *Service) Reply(ctx context.Context, id, text string) error {
 	if d == nil {
 		return ErrUnavailable
 	}
-	if err := s.deviceErr(ctx, r.ID, d.Reply(ctx, r.DeviceID, r.Ref, text)); err != nil {
+	if err := s.deviceErr(ctx, r.ID, d.Reply(ctx, r.Ref, text)); err != nil {
 		return err
 	}
 	thread := []InboxMessage{}
@@ -841,7 +826,7 @@ func (s *Service) Act(ctx context.Context, id, action string) error {
 	if r.StaleAt != 0 {
 		return ErrGone
 	}
-	if err := s.deviceErr(ctx, id, d.Act(ctx, r.DeviceID, r.Ref, action)); err != nil {
+	if err := s.deviceErr(ctx, id, d.Act(ctx, r.Ref, action)); err != nil {
 		return err
 	}
 	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
@@ -858,7 +843,7 @@ func (s *Service) Open(ctx context.Context, id string) error {
 		return err
 	}
 	pkg, ok := strings.CutPrefix(r.SenderKey, "app:")
-	if r.Kind != string(KindNotification) || r.DeviceID == "" || !ok || pkg == "" {
+	if r.Kind != string(KindNotification) || !ok || pkg == "" {
 		return ErrInvalid
 	}
 	d := s.devicesOrNil()
@@ -869,7 +854,7 @@ func (s *Service) Open(ctx context.Context, id string) error {
 	if r.StaleAt != 0 {
 		key = ""
 	}
-	if err := d.Open(ctx, r.DeviceID, key, pkg); err != nil {
+	if err := d.Open(ctx, key, pkg); err != nil {
 		return ErrUnavailable
 	}
 	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
@@ -902,45 +887,38 @@ func NotificationRef(key string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Seen reports whether a device already showed this notification with the same content
-// (hash). Records live 7 days past the last time they were seen; MarkSeen writes one.
-func (s *Service) Seen(ctx context.Context, deviceID, key string, hash []byte) bool {
+func (s *Service) Seen(ctx context.Context, key string, hash []byte) bool {
 	now := s.now()
-	r, err := s.q.NotificationSeen(ctx, db.NotificationSeenParams{DeviceID: deviceID, Key: key})
+	r, err := s.q.NotificationSeen(ctx, db.NotificationSeenParams{DeviceID: fleet.PhoneID, Key: key})
 	if err != nil || !bytes.Equal(r.Hash, hash) {
 		return false
 	}
 	if now.Sub(time.Unix(r.SeenAt, 0)) >= seenRefresh {
-		s.MarkSeen(ctx, deviceID, key, hash)
+		s.MarkSeen(ctx, key, hash)
 	}
 	return true
 }
 
-// MarkSeen records a notification's content once it has been handled.
-func (s *Service) MarkSeen(ctx context.Context, deviceID, key string, hash []byte) {
-	_ = s.q.NotificationSeenPut(ctx, db.NotificationSeenPutParams{DeviceID: deviceID, Key: key, Hash: hash, SeenAt: s.now().Unix()})
+func (s *Service) MarkSeen(ctx context.Context, key string, hash []byte) {
+	_ = s.q.NotificationSeenPut(ctx, db.NotificationSeenPutParams{DeviceID: fleet.PhoneID, Key: key, Hash: hash, SeenAt: s.now().Unix()})
 }
 
-// Present clears the stale mark of a device's notification that showed again.
-func (s *Service) Present(ctx context.Context, deviceID, key string) {
-	_ = s.q.InboxNotificationPresent(ctx, db.InboxNotificationPresentParams{DeviceID: deviceID, Ref: NotificationRef(key)})
+func (s *Service) Present(ctx context.Context, key string) {
+	_ = s.q.InboxNotificationPresent(ctx, db.InboxNotificationPresentParams{DeviceID: fleet.PhoneID, Ref: NotificationRef(key)})
 }
 
-// Removed marks a device's notification as no longer on the device; the item stays.
-func (s *Service) Removed(ctx context.Context, deviceID, key string) {
-	if deviceID == "" || key == "" {
+func (s *Service) Removed(ctx context.Context, key string) {
+	if key == "" {
 		return
 	}
-	_, _ = s.q.InboxNotificationGone(ctx, db.InboxNotificationGoneParams{Now: s.now().Unix(), DeviceID: deviceID, Ref: NotificationRef(key)})
+	_, _ = s.q.InboxNotificationGone(ctx, db.InboxNotificationGoneParams{Now: s.now().Unix(), DeviceID: fleet.PhoneID, Ref: NotificationRef(key)})
 }
 
-// Resynced marks every open notification of a device that is not among keys, the device's
-// full list, as no longer on the device.
-func (s *Service) Resynced(ctx context.Context, deviceID string, keys []string) {
-	if deviceID == "" || len(keys) >= maxResync {
+func (s *Service) Resynced(ctx context.Context, keys []string) {
+	if len(keys) >= maxResync {
 		return
 	}
-	rows, err := s.q.InboxOpenNotificationRefs(ctx, db.InboxOpenNotificationRefsParams{DeviceID: deviceID, Limit: maxItems})
+	rows, err := s.q.InboxOpenNotificationRefs(ctx, db.InboxOpenNotificationRefsParams{DeviceID: fleet.PhoneID, Limit: maxItems})
 	if err != nil {
 		return
 	}
@@ -957,16 +935,13 @@ func (s *Service) Resynced(ctx context.Context, deviceID string, keys []string) 
 }
 
 type RecentFilter struct {
-	App      string
-	DeviceID string
-	Since    time.Time
-	Limit    int
+	App   string
+	Since time.Time
+	Limit int
 }
 
 type RecentNotification struct {
 	ID       string         `json:"id"`
-	Device   string         `json:"device"`
-	DeviceID string         `json:"deviceId"`
 	App      string         `json:"app"`
 	AppLabel string         `json:"appLabel"`
 	Title    string         `json:"title"`
@@ -977,8 +952,6 @@ type RecentNotification struct {
 	Withheld bool           `json:"withheld,omitempty"`
 }
 
-// RecentNotifications lists the newest app notifications in the Inbox, done ones included,
-// for agents with inbox.read.
 func (s *Service) RecentNotifications(ctx context.Context, f RecentFilter) ([]RecentNotification, error) {
 	limit := f.Limit
 	if limit <= 0 || limit > maxRecent {
@@ -992,7 +965,7 @@ func (s *Service) RecentNotifications(ctx context.Context, f RecentFilter) ([]Re
 	if !f.Since.IsZero() {
 		since = f.Since.Unix()
 	}
-	rows, err := s.q.InboxRecentNotifications(ctx, db.InboxRecentNotificationsParams{SenderKey: key, DeviceID: f.DeviceID, Since: since, Lim: int64(limit)})
+	rows, err := s.q.InboxRecentNotifications(ctx, db.InboxRecentNotificationsParams{SenderKey: key, DeviceID: "", Since: since, Lim: int64(limit)})
 	if err != nil {
 		return nil, err
 	}
@@ -1000,7 +973,7 @@ func (s *Service) RecentNotifications(ctx context.Context, f RecentFilter) ([]Re
 	for _, r := range rows {
 		it := toItem(r)
 		pkg, _ := strings.CutPrefix(r.SenderKey, "app:")
-		n := RecentNotification{ID: it.ID, Device: it.Device, DeviceID: it.DeviceID, App: pkg, AppLabel: it.Sender, Title: it.Title, Body: it.Body, At: it.CreatedAt, Stale: it.Stale}
+		n := RecentNotification{ID: it.ID, App: pkg, AppLabel: it.Sender, Title: it.Title, Body: it.Body, At: it.CreatedAt, Stale: it.Stale}
 		if len(it.Thread) > 0 {
 			n.Thread = it.Thread
 		}
@@ -1046,22 +1019,16 @@ func (s *Service) SetAppForwarding(ctx context.Context, pkg, label string, on bo
 	return s.q.InboxMuteSender(ctx, db.InboxMuteSenderParams{SenderKey: key, Sender: sender, CreatedAt: s.now().Unix()})
 }
 
-func (s *Service) DeviceForwarding(ctx context.Context, deviceID string) bool {
-	if deviceID == "" {
-		return true
-	}
-	n, err := s.q.InboxDeviceMuted(ctx, deviceID)
+func (s *Service) Forwarding(ctx context.Context) bool {
+	n, err := s.q.InboxDeviceMuted(ctx, fleet.PhoneID)
 	return err == nil && n == 0
 }
 
-func (s *Service) SetDeviceForwarding(ctx context.Context, deviceID string, on bool) error {
-	if deviceID == "" || len(deviceID) > maxRef {
-		return ErrInvalid
-	}
+func (s *Service) SetForwarding(ctx context.Context, on bool) error {
 	if on {
-		return s.q.InboxUnmuteDevice(ctx, deviceID)
+		return s.q.InboxUnmuteDevice(ctx, fleet.PhoneID)
 	}
-	return s.q.InboxMuteDevice(ctx, db.InboxMuteDeviceParams{DeviceID: deviceID, CreatedAt: s.now().Unix()})
+	return s.q.InboxMuteDevice(ctx, db.InboxMuteDeviceParams{DeviceID: fleet.PhoneID, CreatedAt: s.now().Unix()})
 }
 
 func (s *Service) Unmute(ctx context.Context, key string) error { return s.q.InboxUnmute(ctx, key) }

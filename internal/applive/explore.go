@@ -57,15 +57,15 @@ func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
 
 // Grep looks for value in the text columns of the app's tables (one database or all),
 // skipping credential columns, and returns at most MaxHits places.
-func (s *Service) Grep(ctx context.Context, device, pkg, value, db string) ([]Hit, error) {
-	if !deviceapi.ValidPackage(pkg) || value == "" || len(value) > MaxGrepValue || strings.ContainsRune(value, 0) {
+func (s *Service) Grep(ctx context.Context, pkg string, user int, value, db string) ([]Hit, error) {
+	if !deviceapi.ValidPackage(pkg) || !deviceapi.ValidProfileUser(user) || value == "" || len(value) > MaxGrepValue || strings.ContainsRune(value, 0) {
 		return nil, ErrInvalid
 	}
 	lit, err := literal(value)
 	if err != nil {
 		return nil, err
 	}
-	dbs, err := s.databases(ctx, device, pkg)
+	dbs, err := s.databases(ctx, pkg, user)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (s *Service) Grep(ctx context.Context, device, pkg, value, db string) ([]Hi
 	hits := []Hit{}
 	queries := 0
 	for _, d := range dbs {
-		sc, err := s.schema(ctx, device, pkg, d)
+		sc, err := s.schema(ctx, pkg, user, d)
 		if err != nil {
 			continue
 		}
@@ -108,7 +108,7 @@ func (s *Service) Grep(ctx context.Context, device, pkg, value, db string) ([]Hi
 				where[i] = "instr(" + quote(c) + ", " + lit + ") > 0"
 			}
 			q := "select rowid, " + strings.Join(sel, ", ") + " from " + quote(t.name) + " where " + strings.Join(where, " or ") + " limit " + strconv.Itoa(grepPerTable)
-			res, err := s.run(ctx, device, pkg, d.Path, q, grepPerTable)
+			res, err := s.run(ctx, pkg, user, d.Path, q, grepPerTable)
 			if err != nil {
 				continue
 			}
@@ -134,13 +134,14 @@ type tableState struct {
 }
 
 type mark struct {
-	device, pkg string
-	at          time.Time
-	tables      map[string]tableState
+	pkg    string
+	user   int
+	at     time.Time
+	tables map[string]tableState
 }
 
-func (s *Service) snapshot(ctx context.Context, device, pkg string) (map[string]tableState, map[string]deviceapi.AppDatabase, error) {
-	dbs, err := s.databases(ctx, device, pkg)
+func (s *Service) snapshot(ctx context.Context, pkg string, user int) (map[string]tableState, map[string]deviceapi.AppDatabase, error) {
+	dbs, err := s.databases(ctx, pkg, user)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -151,7 +152,7 @@ func (s *Service) snapshot(ctx context.Context, device, pkg string) (map[string]
 			break
 		}
 		byPath[d.Path] = d
-		sc, err := s.schema(ctx, device, pkg, d)
+		sc, err := s.schema(ctx, pkg, user, d)
 		if err != nil {
 			continue
 		}
@@ -173,7 +174,7 @@ func (s *Service) snapshot(ctx context.Context, device, pkg string) (map[string]
 		if len(parts) == 0 {
 			continue
 		}
-		res, err := s.run(ctx, device, pkg, d.Path, strings.Join(parts, " union all "), MaxLimit)
+		res, err := s.run(ctx, pkg, user, d.Path, strings.Join(parts, " union all "), MaxLimit)
 		if err != nil {
 			continue
 		}
@@ -195,8 +196,8 @@ func (s *Service) snapshot(ctx context.Context, device, pkg string) (map[string]
 // Diff takes a mark of the app's tables (row counts on WAL databases, the largest rowid
 // everywhere) and, given an earlier mark, reports the tables that changed and at most
 // MaxNewRows rows added since, with credential columns masked.
-func (s *Service) Diff(ctx context.Context, device, pkg, since string) (Diff, error) {
-	if !deviceapi.ValidPackage(pkg) {
+func (s *Service) Diff(ctx context.Context, pkg string, user int, since string) (Diff, error) {
+	if !deviceapi.ValidPackage(pkg) || !deviceapi.ValidProfileUser(user) {
 		return Diff{}, ErrInvalid
 	}
 	now := s.o.Now()
@@ -205,12 +206,12 @@ func (s *Service) Diff(ctx context.Context, device, pkg, since string) (Diff, er
 		s.mu.Lock()
 		m, ok := s.marks[since]
 		s.mu.Unlock()
-		if !ok || m.device != device || m.pkg != pkg || now.Sub(m.at) > s.o.CacheFor {
+		if !ok || m.pkg != pkg || m.user != user || now.Sub(m.at) > s.o.CacheFor {
 			return Diff{}, ErrMark
 		}
 		old = m
 	}
-	cur, dbs, err := s.snapshot(ctx, device, pkg)
+	cur, dbs, err := s.snapshot(ctx, pkg, user)
 	if err != nil {
 		return Diff{}, err
 	}
@@ -226,7 +227,7 @@ func (s *Service) Diff(ctx context.Context, device, pkg, since string) (Diff, er
 		}
 		delete(s.marks, oldest)
 	}
-	s.marks[id] = mark{device: device, pkg: pkg, at: now, tables: cur}
+	s.marks[id] = mark{pkg: pkg, user: user, at: now, tables: cur}
 	s.mu.Unlock()
 	out := Diff{Mark: id, Since: since, Changes: []TableChange{}}
 	if since == "" {
@@ -259,7 +260,7 @@ func (s *Service) Diff(ctx context.Context, device, pkg, since string) (Diff, er
 		if left <= 0 || !st.rowid || st.maxRowid <= prev.maxRowid {
 			continue
 		}
-		res, err := s.run(ctx, device, pkg, dbs[db].Path, "select * from "+quote(name)+" where rowid > "+itoa(prev.maxRowid)+" order by rowid limit "+strconv.Itoa(left), left)
+		res, err := s.run(ctx, pkg, user, dbs[db].Path, "select * from "+quote(name)+" where rowid > "+itoa(prev.maxRowid)+" order by rowid limit "+strconv.Itoa(left), left)
 		if err != nil || len(res.Rows) == 0 {
 			continue
 		}

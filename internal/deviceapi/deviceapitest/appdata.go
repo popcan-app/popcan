@@ -1,7 +1,6 @@
 package deviceapitest
 
 import (
-	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -11,6 +10,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -88,21 +88,35 @@ func newAppData() *appData {
 	return a
 }
 
-func (s *Server) PutAppData(pkg, path string, data []byte) {
-	s.apps.mu.Lock()
-	defer s.apps.mu.Unlock()
-	if s.apps.files[pkg] == nil {
-		s.apps.files[pkg] = map[string][]byte{}
+func appDataKey(pkg string, user int) string {
+	if user <= 0 {
+		return pkg
 	}
-	s.apps.files[pkg][path] = bytes.Clone(data)
+	return pkg + "@" + strconv.Itoa(user)
 }
 
-// SetAppDataImmutable makes appdata.query of pkg answer immutable:true, as a device
-// does for a database the app holds exclusively.
-func (s *Server) SetAppDataImmutable(pkg string, on bool) {
+func (s *Server) PutAppData(pkg, path string, data []byte) {
+	s.PutAppDataUser(pkg, 0, path, data)
+}
+
+func (s *Server) PutAppDataUser(pkg string, user int, path string, data []byte) {
+	k := appDataKey(pkg, user)
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
-	s.apps.immutable[pkg] = on
+	if s.apps.files[k] == nil {
+		s.apps.files[k] = map[string][]byte{}
+	}
+	s.apps.files[k][path] = bytes.Clone(data)
+}
+
+func (s *Server) SetAppDataImmutable(pkg string, on bool) {
+	s.SetAppDataUserImmutable(pkg, 0, on)
+}
+
+func (s *Server) SetAppDataUserImmutable(pkg string, user int, on bool) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.immutable[appDataKey(pkg, user)] = on
 }
 
 // AppQueries lists the SQL of every appdata.query received, oldest first.
@@ -115,6 +129,7 @@ func (s *Server) AppQueries() []string {
 func (s *Server) appQuery(c *Call) (any, error) {
 	var p struct {
 		Package   string `json:"package"`
+		User      int    `json:"user"`
 		DB        string `json:"db"`
 		SQL       string `json:"sql"`
 		MaxRows   int    `json:"maxRows"`
@@ -123,7 +138,7 @@ func (s *Server) appQuery(c *Call) (any, error) {
 	if err := decode(c, &p); err != nil {
 		return nil, err
 	}
-	if !deviceapi.ValidPackage(p.Package) || p.SQL == "" || strings.HasPrefix(strings.TrimSpace(p.SQL), ".") {
+	if !deviceapi.ValidPackage(p.Package) || !deviceapi.ValidProfileUser(p.User) || p.SQL == "" || strings.HasPrefix(strings.TrimSpace(p.SQL), ".") {
 		return nil, rejected()
 	}
 	if !strings.Contains(p.DB, "/") {
@@ -132,12 +147,13 @@ func (s *Server) appQuery(c *Call) (any, error) {
 	if p.MaxRows <= 0 {
 		p.MaxRows = 500
 	}
+	k := appDataKey(p.Package, p.User)
 	s.apps.mu.Lock()
 	if len(s.apps.queries) < maxQueryLog {
 		s.apps.queries = append(s.apps.queries, p.SQL)
 	}
-	data, ok := s.apps.files[p.Package][p.DB]
-	immutable := s.apps.immutable[p.Package]
+	data, ok := s.apps.files[k][p.DB]
+	immutable := s.apps.immutable[k]
 	s.apps.mu.Unlock()
 	if !ok || !strings.HasPrefix(string(data), sqliteMagic) {
 		return nil, notFound()
@@ -211,16 +227,17 @@ func (s *Server) appDataHandlers() {
 	s.handlers["appdata.databases"] = func(c *Call) (any, error) {
 		var p struct {
 			Package string `json:"package"`
+			User    int    `json:"user"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
-		if !deviceapi.ValidPackage(p.Package) {
+		if !deviceapi.ValidPackage(p.Package) || !deviceapi.ValidProfileUser(p.User) {
 			return nil, rejected()
 		}
 		s.apps.mu.Lock()
 		defer s.apps.mu.Unlock()
-		files, ok := s.apps.files[p.Package]
+		files, ok := s.apps.files[appDataKey(p.Package, p.User)]
 		if !ok {
 			return nil, notFound()
 		}
@@ -244,51 +261,36 @@ func (s *Server) serveAppData(conn net.Conn) {
 		return
 	}
 	var h struct {
-		Op      string   `json:"op"`
-		Package string   `json:"package"`
-		Parts   []string `json:"parts"`
+		Op      string `json:"op"`
+		Package string `json:"package"`
+		User    int    `json:"user"`
+		Part    string `json:"part"`
+		Path    string `json:"path"`
+		Offset  int64  `json:"offset"`
+		Size    *int64 `json:"size"`
 	}
-	if json.Unmarshal(line, &h) != nil || h.Op != "export" {
+	if json.Unmarshal(line, &h) != nil || h.Op != "read" || !deviceapi.ValidProfileUser(h.User) {
 		refuse(conn, "bad_params")
 		return
 	}
+	full := h.Part + "/" + h.Path
 	s.apps.mu.Lock()
-	files := maps.Clone(s.apps.files[h.Package])
+	data, ok := s.apps.files[appDataKey(h.Package, h.User)][full]
+	data = bytes.Clone(data)
 	s.apps.mu.Unlock()
-	if files == nil {
+	if !ok {
 		refuse(conn, "not_found")
 		return
 	}
-	parts := h.Parts
-	if len(parts) == 0 {
-		parts = []string{"data", "user_de"}
+	total := int64(len(data))
+	off := min(max(0, h.Offset), total)
+	n := total - off
+	if h.Size != nil && *h.Size >= 0 && *h.Size < n {
+		n = *h.Size
 	}
-	if _, err := conn.Write([]byte(`{"ok":true}` + "\n")); err != nil {
+	hdr, _ := json.Marshal(map[string]any{"ok": true, "part": h.Part, "path": h.Path, "size": n, "total": total, "offset": off})
+	if _, err := conn.Write(append(hdr, '\n')); err != nil {
 		return
 	}
-	tw := tar.NewWriter(conn)
-	mtime := time.UnixMilli(fileMtime)
-	dirs := map[string]bool{}
-	for _, path := range slices.Sorted(maps.Keys(files)) {
-		part, _, _ := strings.Cut(path, "/")
-		if !slices.Contains(parts, part) {
-			continue
-		}
-		for i := range len(path) {
-			if path[i] == '/' && !dirs[path[:i]] {
-				dirs[path[:i]] = true
-				if tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: path[:i+1], Mode: 0o771, ModTime: mtime, Format: tar.FormatPAX}) != nil {
-					return
-				}
-			}
-		}
-		data := files[path]
-		if tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: path, Size: int64(len(data)), Mode: 0o660, ModTime: mtime, Format: tar.FormatPAX}) != nil {
-			return
-		}
-		if _, err := tw.Write(data); err != nil {
-			return
-		}
-	}
-	_ = tw.Close()
+	_, _ = conn.Write(data[off : off+n])
 }

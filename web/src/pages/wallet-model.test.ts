@@ -111,9 +111,9 @@ describe("links and hostile ids", () => {
     expect(colorOf("gray")).toBeUndefined()
     expect(colorOf("red; background:url(x)")).toBeUndefined()
   })
-  test("open needs both a package and a device", () => {
-    expect(canOpen({ package: "com.example.app", device: "dev_1" })).toBe(true)
-    expect(canOpen({ package: "com.example.app" })).toBe(false)
+  test("open needs a package", () => {
+    expect(canOpen({ package: "com.example.app" })).toBe(true)
+    expect(canOpen({})).toBe(false)
   })
 })
 

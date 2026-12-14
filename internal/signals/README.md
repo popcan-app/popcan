@@ -6,17 +6,17 @@ One-time codes and sign-in links routed to the work (`internal/work`) that waits
 
 - A message with a code (`msgscan.Code`, digits or a 6–8 character code of capitals and digits) is a signal of kind `otp`; one without a code but with a sign-in link scoring at least 0.6 (`msgscan.BestLink`: confirm, magic sign-in, reset; unsubscribe, privacy and image links never qualify) is a signal of kind `link`. Anything else is not stored.
 - A message that looks like phishing (`msgscan.Lure`) never carries a link; its code is kept with `lure: true`.
-- Stored in the `signals` table, once per source message (`channel` + message id, or device, notification key and a hash of its text). Kept 24 hours, at most 5000 (when full, those older than 10 minutes are pruned first and new ones are dropped while it stays full). Agents and scripts see a signal only for 10 minutes (`Visible`), with `expiresIn`.
+- Stored in the `signals` table, once per source message (`channel` + message id, or notification key and a hash of its text). Kept 24 hours, at most 5000 (when full, those older than 10 minutes are pruned first and new ones are dropped while it stays full). Agents and scripts see a signal only for 10 minutes (`Visible`), with `expiresIn`.
 - The excerpt is the subject and text folded to one line of at most 160 characters with the code replaced by `<code N>` and every URL by `<link>`. It is untrusted text (SEC-2).
 
 ## Routing
 
 1. **Exact.** A signal sent to a server-level key a work holds goes to that work: `line:<number>` or `line:<line id>` for SMS, `alias:<address>` and then `account:<mailbox id>` for mail. Two works cannot hold one key, so this is unambiguous.
-2. **Scoring** among candidates: live works that told their access by calling `Wait`, `List` or `Expect`, and only those the owner's settings already let read that channel (mail: the mailbox is in the caller's list; SMS: allowed; notifications: the caller may read notifications or its work leases that app on that device). Scoring never widens access (SEC-12).
+2. **Scoring** among candidates: live works that told their access by calling `Wait`, `List` or `Expect`, and only those the owner's settings already let read that channel (mail: the mailbox is in the caller's list; SMS: allowed; notifications: the caller may read notifications or its work leases that app on the phone). Scoring never widens access (SEC-12).
 
 | Feature                                                                                                                                                | Weight |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| A notification from an app the work leases on that device                                                                                              | 0.5    |
+| A notification from an app the work leases on the phone                                                                                                | 0.5    |
 | The sender's domain or the link's host shares a site (last two labels) with a host in the work's flows                                                 | 0.4    |
 | The recipient (line number or mail address) is a phone number or address the work typed on a device (`Typed`)                                          | 0.4    |
 | The work waits for it (`Wait` or `Expect` matching kind, channel, app and sender, from 3 minutes before until the wait ends)                           | 0.3    |

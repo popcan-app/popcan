@@ -143,7 +143,7 @@ func (a *App) skillStateNotice(ctx context.Context, c skills.StateChange) {
 	case skills.StatePaused:
 		_, _ = in.Ask(ctx, inbox.QuestionRequest{
 			Asker: heldAsker, Ref: c.Slug, Sender: "Skills", SenderKey: "skills:" + c.Slug, Skill: c.Slug,
-			Title:   fmt.Sprintf("%s paused: %s was removed from all devices", c.Slug, c.App),
+			Title:   fmt.Sprintf("%s paused: %s was removed from the phone", c.Slug, c.App),
 			Body:    "Kept: " + kept(f) + ". Its functions, tasks and Wallet items wait until the app is installed again.",
 			Options: []string{answerDelete, answerKeep}, TTL: 30 * 24 * time.Hour,
 		})

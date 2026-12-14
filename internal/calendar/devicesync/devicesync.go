@@ -18,13 +18,13 @@ const (
 	FeatureCalendar = "calendar"
 	Batch           = deviceapi.MaxCalendarBatch
 	maxRounds       = calendar.MaxEvents/Batch + 2
-	fallbackName    = "Device"
+	fallbackName    = "Phone"
 	DeviceWait      = 2 * time.Minute
 )
 
 type Fleet interface {
-	List(ctx context.Context) ([]fleet.Device, error)
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Get(ctx context.Context) (fleet.Device, error)
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
 type Engine struct {
@@ -39,32 +39,28 @@ func eligible(d fleet.Device) bool {
 }
 
 func (e *Engine) Pull(ctx context.Context) ([]calendar.DeviceCalendar, error) {
-	list, err := e.fl.List(ctx)
+	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []calendar.DeviceCalendar
-	for _, d := range list {
-		if !eligible(d) {
-			continue
-		}
-		var cals []calendar.DeviceCalendar
-		dctx, cancel := context.WithTimeout(ctx, e.wait)
-		err := e.fl.Do(dctx, d.ID, func(c *deviceapi.Client) error {
-			var err error
-			cals, err = pullDevice(dctx, c, d)
-			return err
-		})
-		cancel()
-		if err != nil {
-			continue
-		}
-		out = append(out, cals...)
+	if !eligible(d) {
+		return nil, nil
 	}
-	return out, nil
+	var cals []calendar.DeviceCalendar
+	dctx, cancel := context.WithTimeout(ctx, e.wait)
+	err = e.fl.Do(dctx, func(c *deviceapi.Client) error {
+		var err error
+		cals, err = pullDevice(dctx, c)
+		return err
+	})
+	cancel()
+	if err != nil {
+		return nil, nil //nolint:nilerr // best-effort device calendar pull
+	}
+	return cals, nil
 }
 
-func pullDevice(ctx context.Context, c *deviceapi.Client, d fleet.Device) ([]calendar.DeviceCalendar, error) {
+func pullDevice(ctx context.Context, c *deviceapi.Client) ([]calendar.DeviceCalendar, error) {
 	infos, err := c.CalendarCalendars(ctx)
 	if err != nil {
 		return nil, err
@@ -75,7 +71,7 @@ func pullDevice(ctx context.Context, c *deviceapi.Client, d fleet.Device) ([]cal
 		if dc, ok := byName[name]; ok {
 			return dc
 		}
-		dc := &calendar.DeviceCalendar{Device: d.ID, DeviceName: d.Name, Name: name}
+		dc := &calendar.DeviceCalendar{Name: name}
 		byName[name] = dc
 		return dc
 	}
@@ -153,16 +149,15 @@ func convert(le deviceapi.ListedCalendarEvent) (calendar.DeviceEvent, bool) {
 	}, true
 }
 
-func (e *Engine) Open(ctx context.Context, device, localID string) error {
-	list, err := e.fl.List(ctx)
+func (e *Engine) Open(ctx context.Context, localID string) error {
+	d, err := e.fl.Get(ctx)
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(list, func(d fleet.Device) bool { return d.ID == device })
-	if i < 0 || !list[i].Connected || list[i].State != devices.Running {
+	if !d.Connected || d.State != devices.Running {
 		return calendar.ErrAsleep
 	}
-	err = e.fl.Do(ctx, device, func(c *deviceapi.Client) error {
+	err = e.fl.Do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.OpenCalendarEvent(ctx, 0, deviceapi.Ref(localID))
 		return err
 	})

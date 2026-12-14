@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -146,63 +148,102 @@ func encodeImage(img agenttools.Image) (map[string]any, error) {
 	return map[string]any{"format": img.Format, "width": img.Width, "height": img.Height, "data": base64.StdEncoding.EncodeToString(img.Data)}, nil
 }
 
-func appDataModule(a agenttools.AppData, granted []string) scripthost.Module {
+func parseTarget(raw string, defProfile int) (string, int, bool) {
+	pkg, user, ok := deviceapi.ParseAppTarget(raw)
+	if !ok {
+		return "", 0, false
+	}
+	if !strings.Contains(raw, "@") {
+		user = defProfile
+	}
+	return pkg, user, true
+}
+
+func optProfileArg(args []any, i int, def int) (int, error) {
+	if i >= len(args) || args[i] == nil {
+		return def, nil
+	}
+	if f, ok := args[i].(float64); ok {
+		if f != float64(int(f)) || !agenttools.ValidProfile(int(f)) {
+			return 0, errArgs
+		}
+		return int(f), nil
+	}
+	var opts struct {
+		Profile *int `json:"profile"`
+	}
+	if err := into(args, i, &opts); err != nil {
+		return 0, err
+	}
+	if opts.Profile == nil {
+		return def, nil
+	}
+	if !agenttools.ValidProfile(*opts.Profile) {
+		return 0, errArgs
+	}
+	return *opts.Profile, nil
+}
+
+func appDataModule(a agenttools.AppData, granted []string, defProfile int) scripthost.Module {
 	a = agenttools.AppDataOr(a)
-	allowed := func(pkg string) error {
-		if !agenttools.ValidPackage(pkg) {
-			return errArgs
+	allowed := func(raw string) (string, int, error) {
+		pkg, profile, ok := parseTarget(raw, defProfile)
+		if !ok || !agenttools.ValidPackage(pkg) {
+			return "", 0, errArgs
 		}
 		if !slices.Contains(granted, "appdata:"+pkg) && !slices.Contains(granted, "*") {
-			return fmt.Errorf("%w: needs appdata:%s", scripthost.ErrCapability, pkg)
+			return "", 0, fmt.Errorf("%w: needs appdata:%s", scripthost.ErrCapability, pkg)
 		}
-		return nil
+		return pkg, profile, nil
 	}
 	return scripthost.Module{
 		"query": {Call: func(ctx context.Context, args []any) (any, error) {
-			id, err := str(args, 0)
+			rawPkg, _ := str(args, 0)
+			pkg, profile, err := allowed(rawPkg)
 			if err != nil {
 				return nil, err
 			}
-			pkg, _ := str(args, 1)
-			if err := allowed(pkg); err != nil {
-				return nil, err
-			}
-			db, err := str(args, 2)
+			db, err := str(args, 1)
 			if err != nil {
 				return nil, err
 			}
-			q, err := str(args, 3)
+			q, err := str(args, 2)
 			if err != nil {
 				return nil, err
 			}
 			var params []any
-			if len(args) > 4 && args[4] != nil {
-				if err := into(args, 4, &params); err != nil {
+			if len(args) > 3 && args[3] != nil {
+				if err := into(args, 3, &params); err != nil {
 					return nil, err
 				}
 			}
-			r, err := a.Query(ctx, id, pkg, db, q, params, 200)
+			profile, err = optProfileArg(args, 4, profile)
+			if err != nil {
+				return nil, err
+			}
+			r, err := a.Query(ctx, pkg, profile, db, q, params, 200)
 			if err != nil {
 				return nil, toolErr(err)
 			}
 			return map[string]any{"columns": r.Columns, "rows": r.Rows, "truncated": r.Truncated, "possiblyIncomplete": r.PossiblyIncomplete}, nil
 		}},
 		"summary": {Call: func(ctx context.Context, args []any) (any, error) {
-			id, err := str(args, 0)
+			rawPkg, _ := str(args, 0)
+			pkg, profile, err := allowed(rawPkg)
 			if err != nil {
 				return nil, err
 			}
-			pkg, _ := str(args, 1)
-			if err := allowed(pkg); err != nil {
+			profile, err = optProfileArg(args, 1, profile)
+			if err != nil {
 				return nil, err
 			}
-			out, err := a.Summary(ctx, id, pkg)
+			out, err := a.Summary(ctx, pkg, profile)
 			return out, toolErr(err)
 		}},
 	}
 }
 
-func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, tr *trail) scripthost.Module {
+func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, tr *trail, defProfile int) scripthost.Module {
 	d = agenttools.DevicesOr(d)
 	wc = agenttools.WebContentOr(wc)
 	read := func(f func(ctx context.Context, args []any) (any, error)) scripthost.Func {
@@ -212,13 +253,10 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 		return scripthost.Func{Need: "devices.control", Mutates: true, Call: func(ctx context.Context, a []any) (any, error) { return nil, toolErr(f(ctx, a)) }}
 	}
 	return scripthost.Module{
-		"list": read(func(ctx context.Context, _ []any) (any, error) { return d.List(ctx) }),
+		"status": read(func(ctx context.Context, _ []any) (any, error) { return d.Status(ctx) }),
 		"screenshot": read(func(ctx context.Context, a []any) (any, error) {
-			id, err := str(a, 0)
-			if err != nil {
-				return nil, err
-			}
-			img, err := d.Screenshot(ctx, id, optNum(a, 1))
+			display := optNum(a, 0)
+			img, err := d.Screenshot(ctx, display)
 			if err != nil {
 				return nil, err
 			}
@@ -226,128 +264,104 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			if err == nil {
 				if w, _ := out["width"].(int); w > 0 && img.Width > 0 {
 					data, _ := out["data"].(string)
-					tr.note(data, origin{device: id, display: optNum(a, 1), scale: float64(img.Width) / float64(w)})
+					tr.note(data, origin{display: display, scale: float64(img.Width) / float64(w)})
 				}
 			}
 			return out, err
 		}),
 		"tree": read(func(ctx context.Context, a []any) (any, error) {
-			id, err := str(a, 0)
-			if err != nil {
-				return nil, err
-			}
-			return d.UITree(ctx, id, optNum(a, 1))
+			return d.UITree(ctx, optNum(a, 0))
 		}),
 		"apps": read(func(ctx context.Context, a []any) (any, error) {
-			id, err := str(a, 0)
+			profile, err := optProfileArg(a, 0, defProfile)
 			if err != nil {
 				return nil, err
 			}
-			return d.Apps(ctx, id)
+			return d.Apps(ctx, profile)
 		}),
 		"tap": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
-			if err != nil {
-				return err
-			}
-			return d.Tap(ctx, id, optNum(a, 1), optNum(a, 2), optNum(a, 3))
+			return d.Tap(ctx, optNum(a, 0), optNum(a, 1), optNum(a, 2))
 		}),
 		"swipe": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
-			if err != nil {
-				return err
-			}
-			return d.Swipe(ctx, id, optNum(a, 1), optNum(a, 2), optNum(a, 3), optNum(a, 4), optNum(a, 5), optNum(a, 6))
+			return d.Swipe(ctx, optNum(a, 0), optNum(a, 1), optNum(a, 2), optNum(a, 3), optNum(a, 4), optNum(a, 5))
 		}),
 		"key": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
+			key, err := str(a, 1)
 			if err != nil {
 				return err
 			}
-			key, err := str(a, 2)
-			if err != nil {
-				return err
-			}
-			return d.Key(ctx, id, optNum(a, 1), key)
+			return d.Key(ctx, optNum(a, 0), key)
 		}),
 		"text": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
-			if err != nil {
-				return err
-			}
-			text, err := str(a, 2)
+			text, err := str(a, 1)
 			if err != nil || len(text) > 4096 {
 				return errArgs
 			}
-			return d.Text(ctx, id, optNum(a, 1), text)
+			return d.Text(ctx, optNum(a, 0), text)
 		}),
 		"act": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
-			if err != nil {
-				return err
-			}
 			var sel agenttools.Selector
 			var ac agenttools.Action
-			if err := into(a, 2, &sel); err != nil {
+			if err := into(a, 1, &sel); err != nil {
 				return err
 			}
-			if err := into(a, 3, &ac); err != nil {
+			if err := into(a, 2, &ac); err != nil {
 				return err
 			}
-			return d.Act(ctx, id, optNum(a, 1), sel, ac)
+			return d.Act(ctx, optNum(a, 0), sel, ac)
 		}),
 		"launch": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
+			rawPkg, err := str(a, 1)
 			if err != nil {
 				return err
 			}
-			pkg, err := str(a, 2)
-			if err != nil || !agenttools.ValidPackage(pkg) {
+			pkg, profile, ok := parseTarget(rawPkg, defProfile)
+			if !ok || !agenttools.ValidPackage(pkg) {
 				return errArgs
+			}
+			profile, err = optProfileArg(a, 2, profile)
+			if err != nil {
+				return err
 			}
 			if !appGranted(granted, pkg) {
 				return fmt.Errorf("%w: needs apps:%s", scripthost.ErrCapability, pkg)
 			}
-			return d.LaunchApp(ctx, id, optNum(a, 1), pkg)
+			return d.LaunchApp(ctx, optNum(a, 0), pkg, profile)
 		}),
 		"stop": act(func(ctx context.Context, a []any) error {
-			id, err := str(a, 0)
+			rawPkg, err := str(a, 0)
 			if err != nil {
 				return err
 			}
-			pkg, err := str(a, 1)
-			if err != nil || !agenttools.ValidPackage(pkg) {
+			pkg, profile, ok := parseTarget(rawPkg, defProfile)
+			if !ok || !agenttools.ValidPackage(pkg) {
 				return errArgs
+			}
+			profile, err = optProfileArg(a, 1, profile)
+			if err != nil {
+				return err
 			}
 			if !appGranted(granted, pkg) {
 				return fmt.Errorf("%w: needs apps:%s", scripthost.ErrCapability, pkg)
 			}
-			return d.StopApp(ctx, id, pkg)
+			return d.StopApp(ctx, pkg, profile)
 		}),
 		"shell": {Need: "devices.shell", Call: func(ctx context.Context, a []any) (any, error) {
-			id, err := str(a, 0)
-			if err != nil {
-				return nil, err
-			}
-			cmd, err := str(a, 1)
+			cmd, err := str(a, 0)
 			if err != nil {
 				return nil, err
 			}
 			var args map[string]string
-			if len(a) > 2 {
-				if err := into(a, 2, &args); err != nil {
+			if len(a) > 1 && a[1] != nil {
+				if err := into(a, 1, &args); err != nil {
 					return nil, err
 				}
 			}
-			res, err := terminal.Run(ctx, d, id, cmd, args, false)
+			res, err := terminal.Run(ctx, d, cmd, args, false)
 			return res, toolErr(err)
 		}},
 		"page": {Need: "web", Call: func(ctx context.Context, a []any) (any, error) {
-			id, err := str(a, 0)
-			if err != nil {
-				return nil, err
-			}
-			p, err := wc.Page(ctx, id, optNum(a, 1), agenttools.PageOptions{Format: optStr(a, 2), MaxBytes: 1 << 20})
+			p, err := wc.Page(ctx, optNum(a, 0), agenttools.PageOptions{Format: optStr(a, 1), MaxBytes: 1 << 20})
 			return p, toolErr(err)
 		}},
 	}
@@ -575,7 +589,7 @@ func notifyModule(f func(ctx context.Context, owner, title, body string) error, 
 	}
 }
 
-func (s *Service) modules(slug string, granted, hosts []string) map[string]scripthost.Module {
+func (s *Service) modules(slug string, granted, hosts []string, defProfile int) map[string]scripthost.Module {
 	owner := "skill:" + slug
 	policy := func(ctx context.Context) fetch.Policy {
 		p := fetch.Policy{HTTPSOnly: true}
@@ -588,8 +602,8 @@ func (s *Service) modules(slug string, granted, hosts []string) map[string]scrip
 	tr := newTrail()
 	client := fetch.New(policy)
 	m := map[string]scripthost.Module{
-		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, tr),
-		"appdata": appDataModule(s.deps.AppData, granted),
+		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, tr, defProfile),
+		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
 		"http":    httpModule(client),
 		"image":   imageModule(tr),
 		"notify":  notifyModule(s.deps.Notify, owner),
@@ -618,7 +632,7 @@ func (s *Service) switcher() agenttools.Switcher {
 }
 
 func (s *Service) stubModules() map[string]scripthost.Module {
-	m := s.modules("describe", nil, nil)
+	m := s.modules("describe", nil, nil, 0)
 	maps.Copy(m["devices"], switchModule(nil, appScope{}))
 	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{}, &life{ended: true})
 	return m
@@ -652,22 +666,22 @@ func testDevices(files scripthost.Files) *fake.Devices {
 	if raw, ok := files["fixtures/ui.json"]; ok {
 		var tree agenttools.UINode
 		if json.Unmarshal([]byte(raw), &tree) == nil {
-			devs.SetTree("pixel-1", tree)
+			devs.SetTree(tree)
 		}
 	}
 	return devs
 }
 
 func testDeviceModule(devs *fake.Devices) scripthost.Module {
-	m := deviceModule(devs, fake.WebContent{}, []string{"*"}, nil)
-	maps.Copy(m, switchModule(devs, appScope{any: true, device: "pixel-1"}))
+	m := deviceModule(devs, fake.WebContent{}, []string{"*"}, nil, 0)
+	maps.Copy(m, switchModule(devs, appScope{any: true}))
 	return m
 }
 
 func testRun(files scripthost.Files) *scripthost.Run {
 	st := &runState{check: checker{
 		devices: testDevices(files), web: fake.WebContent{}, appdata: agenttools.AppDataOr(nil), codes: testCodes(files), granted: []string{"*"},
-		slug: "test", device: "pixel-1", tick: 10 * time.Millisecond,
+		slug: "test", tick: 10 * time.Millisecond,
 		flows: trafficSource{ring: testRing(files), work: testWork, mark: func() uint64 { return 0 }},
 	}}
 	return &scripthost.Run{Checkpoint: st.checkpoint}
@@ -684,7 +698,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 	ws := map[string]any{}
 	return map[string]scripthost.Module{
 		"devices": testDeviceModule(devs),
-		"appdata": appDataModule(nil, []string{"*"}),
+		"appdata": appDataModule(nil, []string{"*"}, 0),
 		"traffic": testTrafficModule(files),
 		"http":    httpModule(fx),
 		"image":   imageModule(nil),

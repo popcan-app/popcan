@@ -57,7 +57,7 @@ func TestPinnerClosingAfterTheHandshakeIsPinned(t *testing.T) {
 					t.Fatalf("%+v", f)
 				}
 			}
-			if !r.pins.Pinned("d1", "com.example.shop", "shop.example.com") {
+			if !r.pins.Pinned("com.example.shop", "shop.example.com") {
 				t.Fatal("not pinned")
 			}
 			tc, _ := r.handshake(t, &tls.Config{ServerName: "shop.example.com", InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) //nolint:gosec // the test compares the key itself
@@ -81,7 +81,7 @@ func TestIdleConnectionClosedLaterIsNotPinning(t *testing.T) {
 		_ = tc.Close()
 		r.noFlow(t)
 	}
-	if r.pins.Pinned("d1", "com.example.shop", "shop.example.com") {
+	if r.pins.Pinned("com.example.shop", "shop.example.com") {
 		t.Fatal("idle connections marked the host pinned")
 	}
 }
@@ -123,7 +123,7 @@ func TestClientThatSentBytesIsNotPinning(t *testing.T) {
 		}
 	}
 	r.noFlow(t)
-	if r.pins.Pinned("d1", "com.example.shop", "shop.example.com") {
+	if r.pins.Pinned("com.example.shop", "shop.example.com") {
 		t.Fatal("a client that spoke marked the host pinned")
 	}
 }

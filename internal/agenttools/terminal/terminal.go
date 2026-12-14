@@ -48,18 +48,18 @@ var Catalog = []Entry{
 	{ID: "getprop", Description: "Read a system property", Params: []Param{{Name: "key", Kind: KindEnum, Options: props}}},
 	{ID: "dumpsys", Description: "Dump a system service", Params: []Param{{Name: "service", Kind: KindEnum, Required: true, Options: []string{"activity", "package", "battery", "meminfo", "netstats", "diskstats", "window", "notification"}}, {Name: "package", Kind: KindPackage}}},
 	{ID: "logcat", Description: "Recent log lines", Params: []Param{{Name: "lines", Kind: KindInt, Min: 1, Max: 5000}, {Name: "package", Kind: KindPackage}}},
-	{ID: "pm.list", Description: "List packages", Params: []Param{{Name: "filter", Kind: KindEnum, Options: []string{"all", "third-party", "system"}}}},
+	{ID: "pm.list", Description: "List packages", Params: []Param{{Name: "filter", Kind: KindEnum, Options: []string{"all", "third-party", "system"}}, {Name: "profile", Kind: KindInt, Min: 0, Max: agenttools.MaxProfileUser}}},
 	{ID: "pm.path", Description: "Path of a package", Params: []Param{{Name: "package", Kind: KindPackage, Required: true}}},
-	{ID: "pm.grant", Description: "Grant a runtime permission", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "permission", Kind: KindEnum, Required: true, Options: permissions}}},
-	{ID: "pm.revoke", Description: "Revoke a runtime permission", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "permission", Kind: KindEnum, Required: true, Options: permissions}}},
-	{ID: "pm.clear", Description: "Clear an app's data", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}}},
+	{ID: "pm.grant", Description: "Grant a runtime permission", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "permission", Kind: KindEnum, Required: true, Options: permissions}, {Name: "profile", Kind: KindInt, Min: 0, Max: agenttools.MaxProfileUser}}},
+	{ID: "pm.revoke", Description: "Revoke a runtime permission", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "permission", Kind: KindEnum, Required: true, Options: permissions}, {Name: "profile", Kind: KindInt, Min: 0, Max: agenttools.MaxProfileUser}}},
+	{ID: "pm.clear", Description: "Clear an app's data", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "profile", Kind: KindInt, Min: 0, Max: agenttools.MaxProfileUser}}},
 	{ID: "resolve-activity", Description: "The launcher activity of a package", Params: []Param{{Name: "package", Kind: KindPackage, Required: true}}},
 	{ID: "settings.get", Description: "Read a setting", Params: []Param{{Name: "namespace", Kind: KindEnum, Required: true, Options: []string{"system", "secure", "global"}}, {Name: "key", Kind: KindKey, Required: true}}},
 	{ID: "settings.put", Description: "Change a setting from the catalog", Mutates: true, Params: []Param{{Name: "namespace", Kind: KindEnum, Required: true, Options: []string{"system", "secure", "global"}}, {Name: "key", Kind: KindEnum, Required: true, Options: settingsKeys}, {Name: "value", Kind: KindInt, Required: true, Min: 0, Max: 1 << 30}}},
-	{ID: "am.force-stop", Description: "Force-stop an app", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}}},
+	{ID: "am.force-stop", Description: "Force-stop an app", Mutates: true, Params: []Param{{Name: "package", Kind: KindPackage, Required: true}, {Name: "profile", Kind: KindInt, Min: 0, Max: agenttools.MaxProfileUser}}},
 	{ID: "wm.size", Description: "Screen size"},
 	{ID: "wm.density", Description: "Screen density"},
-	{ID: "ls", Description: "List a shared storage folder", Params: []Param{{Name: "path", Kind: KindPath, Required: true}}},
+	{ID: "ls", Description: "List a phone storage folder", Params: []Param{{Name: "path", Kind: KindPath, Required: true}}},
 }
 
 func Find(id string) (Entry, bool) {
@@ -134,15 +134,12 @@ func Build(id string, args map[string]string) (agenttools.Command, Entry, error)
 	return cmd, e, nil
 }
 
-func Supported(ctx context.Context, d agenttools.Devices, deviceID string) ([]Entry, error) {
+func Supported(ctx context.Context, d agenttools.Devices) ([]Entry, error) {
 	l, ok := d.(agenttools.ShellLister)
 	if !ok {
 		return Catalog, nil
 	}
-	if deviceID != "" && !agenttools.ValidDeviceID(deviceID) {
-		return nil, fmt.Errorf("%w: device", agenttools.ErrInvalid)
-	}
-	ids, err := l.ShellCommands(ctx, deviceID)
+	ids, err := l.ShellCommands(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,10 +154,7 @@ func Supported(ctx context.Context, d agenttools.Devices, deviceID string) ([]En
 
 const MaxOutput = 256 << 10
 
-func Run(ctx context.Context, d agenttools.Devices, deviceID, id string, args map[string]string, allowMutating bool) (agenttools.CommandResult, error) {
-	if !agenttools.ValidDeviceID(deviceID) {
-		return agenttools.CommandResult{}, fmt.Errorf("%w: device", agenttools.ErrInvalid)
-	}
+func Run(ctx context.Context, d agenttools.Devices, id string, args map[string]string, allowMutating bool) (agenttools.CommandResult, error) {
 	cmd, e, err := Build(id, args)
 	if err != nil {
 		return agenttools.CommandResult{}, err
@@ -169,15 +163,15 @@ func Run(ctx context.Context, d agenttools.Devices, deviceID, id string, args ma
 		return agenttools.CommandResult{}, fmt.Errorf("%w: %s changes the device and needs the devices.control scope", agenttools.ErrDenied, e.ID)
 	}
 	if l, ok := d.(agenttools.ShellLister); ok {
-		ids, err := l.ShellCommands(ctx, deviceID)
+		ids, err := l.ShellCommands(ctx)
 		if err != nil {
 			return agenttools.CommandResult{}, err
 		}
 		if !slices.Contains(ids, e.ID) {
-			return agenttools.CommandResult{}, fmt.Errorf("%w: %s does not run on this device; terminal_catalog with the device lists the commands that do", agenttools.ErrUnsupported, e.ID)
+			return agenttools.CommandResult{}, fmt.Errorf("%w: %s does not run on this device; terminal_catalog lists the commands that do", agenttools.ErrUnsupported, e.ID)
 		}
 	}
-	res, err := agenttools.DevicesOr(d).Shell(ctx, deviceID, cmd)
+	res, err := agenttools.DevicesOr(d).Shell(ctx, cmd)
 	if err != nil {
 		return agenttools.CommandResult{}, err
 	}

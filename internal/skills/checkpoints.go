@@ -46,10 +46,11 @@ type pageCond struct {
 }
 
 type sqlCond struct {
-	App   string `json:"app"`
-	DB    string `json:"db"`
-	Query string `json:"query"`
-	Args  []any  `json:"args,omitempty"`
+	App     string `json:"app"`
+	Profile int    `json:"profile,omitempty"`
+	DB      string `json:"db"`
+	Query   string `json:"query"`
+	Args    []any  `json:"args,omitempty"`
 }
 
 type checkOpts struct {
@@ -62,7 +63,6 @@ type checkOpts struct {
 	Code      *CodeQuery      `json:"code"`
 	TimeoutMs int             `json:"timeoutMs"`
 	Hint      string          `json:"hint"`
-	Device    string          `json:"device"`
 	Display   *int            `json:"display"`
 }
 
@@ -108,7 +108,7 @@ type checker struct {
 	flows   trafficSource
 	granted []string
 	slug    string
-	device  string
+	profile int
 	display int
 	tick    time.Duration
 }
@@ -155,7 +155,7 @@ func (k *checker) needs(o checkOpts) error {
 		need = append(need, "traffic")
 	}
 	if o.SQL != nil {
-		if !agenttools.ValidPackage(o.SQL.App) {
+		if !agenttools.ValidPackage(o.SQL.App) || !agenttools.ValidProfile(o.SQL.Profile) {
 			return errArgs
 		}
 		need = append(need, "appdata:"+o.SQL.App)
@@ -171,15 +171,12 @@ func (k *checker) needs(o checkOpts) error {
 	return nil
 }
 
-func (k *checker) target(o checkOpts) (string, int) {
-	dev, disp := k.device, k.display
-	if o.Device != "" {
-		dev = o.Device
-	}
+func (k *checker) displayFor(o checkOpts) int {
+	disp := k.display
 	if o.Display != nil {
 		disp = *o.Display
 	}
-	return dev, disp
+	return disp
 }
 
 func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since uint64) (checkResult, *checkFail, time.Duration, error) {
@@ -243,12 +240,12 @@ func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since 
 
 func (k *checker) once(ctx context.Context, o checkOpts, since uint64) (checkResult, *checkFail, error) {
 	var res checkResult
-	dev, disp := k.target(o)
+	disp := k.displayFor(o)
 	if o.UI != nil || o.App != "" {
-		if dev == "" {
-			return res, nil, fmt.Errorf("%w: checkpoint needs a device", scripthost.ErrScript)
+		if k.devices == nil {
+			return res, nil, fmt.Errorf("%w: checkpoint needs a phone", scripthost.ErrScript)
 		}
-		root, err := k.devices.UITree(ctx, dev, disp)
+		root, err := k.devices.UITree(ctx, disp)
 		if err != nil {
 			return res, nil, toolErr(err)
 		}
@@ -273,14 +270,14 @@ func (k *checker) once(ctx context.Context, o checkOpts, since uint64) (checkRes
 		}
 	}
 	if o.Page != nil {
-		if dev == "" {
-			return res, nil, fmt.Errorf("%w: checkpoint needs a device", scripthost.ErrScript)
+		if k.web == nil {
+			return res, nil, fmt.Errorf("%w: checkpoint needs a phone", scripthost.ErrScript)
 		}
 		format := "text"
 		if o.Page.Format == "markdown" {
 			format = "markdown"
 		}
-		p, err := k.web.Page(ctx, dev, disp, agenttools.PageOptions{Format: format, MaxBytes: 256 << 10})
+		p, err := k.web.Page(ctx, disp, agenttools.PageOptions{Format: format, MaxBytes: 256 << 10})
 		if err != nil {
 			return res, nil, toolErr(err)
 		}
@@ -301,7 +298,11 @@ func (k *checker) once(ctx context.Context, o checkOpts, since uint64) (checkRes
 		}
 	}
 	if o.SQL != nil {
-		rows, err := k.appdata.Query(ctx, dev, o.SQL.App, o.SQL.DB, o.SQL.Query, o.SQL.Args, 20)
+		profile := o.SQL.Profile
+		if profile == 0 {
+			profile = k.profile
+		}
+		rows, err := k.appdata.Query(ctx, o.SQL.App, profile, o.SQL.DB, o.SQL.Query, o.SQL.Args, 20)
 		if err != nil {
 			return res, &checkFail{kind: scripthost.FailSQL, expected: o.SQL, observed: map[string]string{"error": toolErr(err).Error()}, final: true}, nil
 		}

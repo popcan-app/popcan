@@ -8,7 +8,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/applook"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -52,14 +51,14 @@ func (w walletRunner) Run(ctx context.Context, req wallet.ActRequest) error {
 }
 
 type deviceDoer interface {
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
 type walletLauncher struct{ m deviceDoer }
 
-func (l walletLauncher) LaunchApp(ctx context.Context, device, pkg string) error {
-	return l.m.Do(ctx, device, func(c *deviceapi.Client) error {
-		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: 0, Package: pkg})
+func (l walletLauncher) LaunchApp(ctx context.Context, pkg string, profile int) error {
+	return l.m.Do(ctx, func(c *deviceapi.Client) error {
+		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: 0, Package: pkg, User: profile})
 		return err
 	})
 }
@@ -72,22 +71,12 @@ const (
 
 type lookFleet struct{ m *fleet.Manager }
 
-func (f lookFleet) Running(ctx context.Context) []string {
-	list, err := f.m.List(ctx)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, d := range list {
-		if d.State == devices.Running && d.Ready {
-			out = append(out, d.ID)
-		}
-	}
-	return out
+func (f lookFleet) Running() bool {
+	return f.m.Running()
 }
 
-func (f lookFleet) Do(ctx context.Context, id string, fn func(*deviceapi.Client) error) error {
-	return f.m.Do(ctx, id, fn)
+func (f lookFleet) Do(ctx context.Context, fn func(*deviceapi.Client) error) error {
+	return f.m.Do(ctx, fn)
 }
 
 func (a *App) wireWalletLooks(ctx context.Context, saver applook.Saver) {

@@ -5,16 +5,16 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/slots"
 )
 
 var (
-	ErrNoLease  = errors.New("work: device calls need a lease")
+	ErrNoLease  = errors.New("work: phone calls need a lease")
 	ErrNotFound = errors.New("work: not found")
 	ErrEnded    = errors.New("work: ended")
 	ErrInvalid  = errors.New("work: invalid request")
@@ -49,18 +49,12 @@ const (
 	maxWorks     = 1024
 )
 
-// DeviceNeed is a display of one device with the apps and device resources used on it.
-type DeviceNeed struct {
-	Device    string
-	Display   int
-	Apps      []string
-	Resources []slots.Resource
-}
-
-// Need is everything a work holds at once: device leases and server-level keys.
 type Need struct {
-	Devices []DeviceNeed
-	Keys    []string
+	Display    int
+	DisplaySet bool
+	Apps       []string
+	Resources  []slots.Resource
+	Keys       []string
 }
 
 func norm[T ~string](in []T) []T {
@@ -69,35 +63,42 @@ func norm[T ~string](in []T) []T {
 	return slices.Compact(out)
 }
 
-func (n Need) norm() Need {
-	out := Need{Keys: norm(n.Keys)}
-	for _, d := range n.Devices {
-		out = out.with(DeviceNeed{Device: d.Device, Display: d.Display, Apps: norm(d.Apps), Resources: norm(d.Resources)})
-	}
-	return out
+func (n Need) hasPhone() bool {
+	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0
 }
 
-// with adds d; a different display of the same device replaces the old one.
-func (n Need) with(d DeviceNeed) Need {
-	out := Need{Keys: n.Keys, Devices: slices.Clone(n.Devices)}
-	i := slices.IndexFunc(out.Devices, func(x DeviceNeed) bool { return x.Device == d.Device })
-	switch {
-	case i < 0:
-		out.Devices = append(out.Devices, d)
-		slices.SortFunc(out.Devices, func(a, b DeviceNeed) int { return strings.Compare(a.Device, b.Device) })
-	case out.Devices[i].Display != d.Display:
-		out.Devices[i] = d
-	default:
-		x := out.Devices[i]
-		out.Devices[i] = DeviceNeed{Device: x.Device, Display: x.Display, Apps: norm(append(slices.Clone(x.Apps), d.Apps...)), Resources: norm(append(slices.Clone(x.Resources), d.Resources...))}
+func (n Need) norm() Need {
+	ds := n.DisplaySet || n.Display > 0
+	return Need{
+		Display:    n.Display,
+		DisplaySet: ds,
+		Apps:       norm(n.Apps),
+		Resources:  norm(n.Resources),
+		Keys:       norm(n.Keys),
 	}
-	return out
 }
 
 func (n Need) union(m Need) Need {
-	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...)), Devices: slices.Clone(n.Devices)}
-	for _, d := range m.Devices {
-		out = out.with(d)
+	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...))}
+	switch {
+	case !m.hasPhone():
+		out.Display, out.DisplaySet = n.Display, n.DisplaySet
+		out.Apps, out.Resources = slices.Clone(n.Apps), slices.Clone(n.Resources)
+	case !n.hasPhone():
+		out.Display, out.DisplaySet = m.Display, m.DisplaySet
+		out.Apps, out.Resources = slices.Clone(m.Apps), slices.Clone(m.Resources)
+	case n.DisplaySet && m.DisplaySet && n.Display != m.Display:
+		out.Display, out.DisplaySet = m.Display, true
+		out.Apps, out.Resources = slices.Clone(m.Apps), slices.Clone(m.Resources)
+	default:
+		out.DisplaySet = n.DisplaySet || m.DisplaySet
+		if m.DisplaySet {
+			out.Display = m.Display
+		} else {
+			out.Display = n.Display
+		}
+		out.Apps = norm(append(slices.Clone(n.Apps), m.Apps...))
+		out.Resources = norm(append(slices.Clone(n.Resources), m.Resources...))
 	}
 	return out
 }
@@ -108,19 +109,19 @@ func (n Need) covers(m Need) bool {
 			return false
 		}
 	}
-	for _, d := range m.Devices {
-		i := slices.IndexFunc(n.Devices, func(x DeviceNeed) bool { return x.Device == d.Device })
-		if i < 0 || n.Devices[i].Display != d.Display {
-			return false
-		}
-		if !subset(n.Devices[i].Apps, d.Apps) || !subset(n.Devices[i].Resources, d.Resources) {
-			return false
-		}
+	if !m.hasPhone() {
+		return true
 	}
-	return true
+	if !n.hasPhone() {
+		return false
+	}
+	if m.DisplaySet && (!n.DisplaySet || n.Display != m.Display) {
+		return false
+	}
+	return subset(n.Apps, m.Apps) && subset(n.Resources, m.Resources)
 }
 
-func (n Need) empty() bool { return len(n.Keys) == 0 && len(n.Devices) == 0 }
+func (n Need) empty() bool { return len(n.Keys) == 0 && !n.hasPhone() }
 
 func subset[T comparable](have, want []T) bool {
 	for _, x := range want {
@@ -131,8 +132,6 @@ func subset[T comparable](have, want []T) bool {
 	return true
 }
 
-// Queued is the answer when a lease is not granted within the caller's wait. The place in
-// the queue is kept: the same request later picks up where it left off.
 type Queued struct {
 	Queued       bool          `json:"queued"`
 	WaitingFor   []string      `json:"waitingFor"`
@@ -152,8 +151,7 @@ type Options struct {
 	Named  *slots.Named
 	Now    func() time.Time
 	Record Recorder
-	// Ended is told when a work gives up its lease on a device.
-	Ended func(device, work string)
+	Ended  func(work string)
 }
 
 type Service struct {
@@ -187,7 +185,7 @@ type Work struct {
 
 	acq      sync.Mutex
 	mu       sync.Mutex
-	leases   map[string]*slots.Handle
+	lease    *slots.Handle
 	named    *slots.NamedHandle
 	granted  time.Time
 	lastUsed time.Time
@@ -197,8 +195,6 @@ type Work struct {
 	endLater bool
 }
 
-// Attached is the value kept with the work for its caller (what the caller was shown
-// last), made by mk the first time.
 func (w *Work) Attached(mk func() any) any {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -212,15 +208,17 @@ func (w *Work) Holder() slots.Holder {
 	return slots.Holder{Kind: w.Kind.slots(), ID: w.ID, Name: w.Label}
 }
 
-// holding is what the work holds now. Callers hold w.mu.
 func (w *Work) holding() Need {
 	var n Need
 	if w.named != nil {
 		n.Keys = w.named.Keys()
 	}
-	for _, dev := range sortedKeys(w.leases) {
-		if l, ok := w.leases[dev].Lease(); ok {
-			n.Devices = append(n.Devices, DeviceNeed{Device: dev, Display: l.Display, Apps: norm(l.Apps), Resources: norm(l.Resources)})
+	if w.lease != nil {
+		if l, ok := w.lease.Lease(); ok {
+			n.Display = l.Display
+			n.DisplaySet = true
+			n.Apps = norm(l.Apps)
+			n.Resources = norm(l.Resources)
 		}
 	}
 	return n
@@ -235,7 +233,6 @@ type pending struct {
 	err    error
 
 	mu      sync.Mutex
-	device  string
 	ticket  *slots.Ticket
 	nticket *slots.NamedTicket
 }
@@ -258,8 +255,6 @@ func With(ctx context.Context, w *Work) context.Context {
 	return context.WithValue(ctx, ctxKey{}, &seat{w: w})
 }
 
-// WithTurn puts w in ctx for a chat's turn: when w ends before the turn does, Renew
-// replaces it with a fresh work for the rest of the turn.
 func WithTurn(ctx context.Context, w *Work) context.Context {
 	return context.WithValue(ctx, ctxKey{}, &seat{w: w, turn: true})
 }
@@ -279,9 +274,6 @@ func (w *Work) Ended() bool {
 	return w.ended
 }
 
-// Renew returns the live work in ctx and counts the call as use. A turn's work that
-// ended is replaced by a fresh one with the same kind, owner, label and idle limit;
-// another ended work is ErrEnded.
 func (s *Service) Renew(ctx context.Context) (*Work, error) {
 	st, ok := ctx.Value(ctxKey{}).(*seat)
 	if !ok || st == nil {
@@ -312,22 +304,19 @@ func (s *Service) Renew(ctx context.Context) (*Work, error) {
 	return w, nil
 }
 
-// Touch counts a call made under w as use, so Sweep leaves it alone.
 func (s *Service) Touch(w *Work) {
 	w.mu.Lock()
 	w.lastUsed = s.o.Now()
 	w.mu.Unlock()
 }
 
-// Begin opens a work. owner is the caller key (kind:id) allowed to name it later; idle,
-// when positive, ends the work after that long without a device call.
 func (s *Service) Begin(kind Kind, owner, label string, idle time.Duration) (*Work, error) {
 	if kind.slots() == "" {
 		return nil, ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	now := s.o.Now()
-	w := &Work{ID: ids.New("wk_"), Kind: kind, Owner: owner, Label: label, Started: now, Idle: idle, ctx: ctx, cancel: cancel, leases: map[string]*slots.Handle{}, lastUsed: now}
+	w := &Work{ID: ids.New("wk_"), Kind: kind, Owner: owner, Label: label, Started: now, Idle: idle, ctx: ctx, cancel: cancel, lastUsed: now}
 	if w.Label == "" {
 		w.Label = string(kind)
 	}
@@ -341,7 +330,6 @@ func (s *Service) Begin(kind Kind, owner, label string, idle time.Duration) (*Wo
 	return w, nil
 }
 
-// Get returns a live work only to its owner.
 func (s *Service) Get(id, owner string) (*Work, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -352,7 +340,6 @@ func (s *Service) Get(id, owner string) (*Work, error) {
 	return w, nil
 }
 
-// End releases everything the work holds and drops its place in every queue.
 func (s *Service) End(w *Work) {
 	s.mu.Lock()
 	delete(s.works, w.ID)
@@ -366,7 +353,7 @@ func (s *Service) End(w *Work) {
 	w.mu.Unlock()
 	w.cancel()
 	s.drop(w)
-	s.release(w, "")
+	s.release(w, true)
 	s.record(w.ID, "lease", map[string]string{"event": "ended"})
 }
 
@@ -376,7 +363,6 @@ func (s *Service) record(work, kind string, data any) {
 	}
 }
 
-// drop cancels the work's wait and lets it finish, so whatever it was granted is released.
 func (s *Service) drop(w *Work) {
 	s.mu.Lock()
 	p := s.waits[w.ID]
@@ -388,27 +374,19 @@ func (s *Service) drop(w *Work) {
 	}
 }
 
-// release gives up the lease on device, or everything when device is "".
-func (s *Service) release(w *Work, device string) {
+func (s *Service) release(w *Work, includeNamed bool) {
 	w.mu.Lock()
-	var gone []string
-	var hs []*slots.Handle
-	for _, dev := range sortedKeys(w.leases) {
-		if device == "" || dev == device {
-			hs = append(hs, w.leases[dev])
-			gone = append(gone, dev)
-			delete(w.leases, dev)
-		}
-	}
+	h := w.lease
+	w.lease = nil
 	var named *slots.NamedHandle
-	if device == "" {
+	if includeNamed {
 		named, w.named = w.named, nil
 	}
 	w.mu.Unlock()
-	for i, h := range hs {
+	if h != nil {
 		h.Release()
 		if s.o.Ended != nil {
-			s.o.Ended(gone[i], w.ID)
+			s.o.Ended(w.ID)
 		}
 	}
 	if named != nil {
@@ -416,19 +394,11 @@ func (s *Service) release(w *Work, device string) {
 	}
 }
 
-// Release gives up the lease on device; with device "" everything, waits included.
-func (s *Service) Release(w *Work, device string) {
-	if device == "" {
-		s.drop(w)
-	}
-	s.release(w, device)
+func (s *Service) Release(w *Work) {
+	s.drop(w)
+	s.release(w, true)
 }
 
-// Acquire makes the work hold need. What it already holds and covers need is kept;
-// otherwise it gives up everything and queues for all of it at once (what it held plus
-// need), so a work never holds something while it waits for more. Inside one request
-// server-level keys come first and devices follow in id order, which keeps partial grants
-// from ever forming a cycle. After wait the answer is *Queued and the place is kept.
 func (s *Service) Acquire(ctx context.Context, w *Work, need Need, wait time.Duration) error {
 	need = need.norm()
 	p, err := s.join(w, need)
@@ -464,19 +434,14 @@ func (s *Service) join(w *Work, need Need) (*pending, error) {
 		s.drop(w)
 	}
 	if !held.empty() {
-		s.release(w, "")
+		s.release(w, true)
 		s.record(w.ID, "lease", map[string]string{"event": "requeued"})
 	}
 	return s.start(w, target)
 }
 
 func (s *Service) start(w *Work, need Need) (*pending, error) {
-	for _, d := range need.Devices {
-		if d.Device == "" {
-			return nil, ErrInvalid
-		}
-	}
-	if need.empty() {
+	if need.empty() || (need.DisplaySet && need.Display < 0) {
 		return nil, ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(w.ctx)
@@ -501,7 +466,7 @@ func (s *Service) run(ctx context.Context, p *pending) {
 		w.mu.Unlock()
 	}
 	if err != nil {
-		s.release(w, "")
+		s.release(w, true)
 	}
 	s.mu.Lock()
 	if s.waits[w.ID] == p {
@@ -511,7 +476,7 @@ func (s *Service) run(ctx context.Context, p *pending) {
 	p.err = err
 	close(p.done)
 	if err == nil {
-		s.record(w.ID, "lease", map[string]any{"event": "granted", "devices": p.need.Devices, "keys": p.need.Keys})
+		s.record(w.ID, "lease", map[string]any{"event": "granted", "display": p.need.Display, "apps": p.need.Apps, "keys": p.need.Keys})
 	}
 }
 
@@ -522,7 +487,7 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 		if err != nil {
 			return err
 		}
-		p.stage("", nil, t)
+		p.stage(nil, t)
 		if !t.Granted() {
 			s.record(w.ID, "lease", map[string]any{"event": "queued", "keys": p.need.Keys})
 		}
@@ -534,30 +499,34 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 		w.named = h
 		w.mu.Unlock()
 	}
-	for _, d := range p.need.Devices {
-		t, err := s.o.Slots.Enqueue(d.Device, slots.Request{Holder: w.Holder(), Surface: "display:" + strconv.Itoa(d.Display), Apps: d.Apps, Resources: d.Resources})
+	if p.need.hasPhone() {
+		surface := slots.SurfaceAny
+		if p.need.DisplaySet {
+			surface = "display:" + strconv.Itoa(p.need.Display)
+		}
+		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources})
 		if err != nil {
 			return err
 		}
-		p.stage(d.Device, t, nil)
+		p.stage(t, nil)
 		if !t.Granted() {
-			s.record(w.ID, "lease", map[string]any{"event": "queued", "device": d.Device, "apps": d.Apps})
+			s.record(w.ID, "lease", map[string]any{"event": "queued", "apps": p.need.Apps})
 		}
 		h, err := t.Wait(ctx)
 		if err != nil {
 			return err
 		}
 		w.mu.Lock()
-		w.leases[d.Device] = h
+		w.lease = h
 		w.mu.Unlock()
 	}
-	p.stage("", nil, nil)
+	p.stage(nil, nil)
 	return nil
 }
 
-func (p *pending) stage(device string, t *slots.Ticket, nt *slots.NamedTicket) {
+func (p *pending) stage(t *slots.Ticket, nt *slots.NamedTicket) {
 	p.mu.Lock()
-	p.device, p.ticket, p.nticket = device, t, nt
+	p.ticket, p.nticket = t, nt
 	p.mu.Unlock()
 }
 
@@ -578,7 +547,6 @@ func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Dura
 }
 
 type place struct {
-	device     string
 	position   int
 	reason     string
 	waitingFor []string
@@ -587,12 +555,12 @@ type place struct {
 
 func (s *Service) place(p *pending) place {
 	p.mu.Lock()
-	device, t, nt := p.device, p.ticket, p.nticket
+	t, nt := p.ticket, p.nticket
 	p.mu.Unlock()
-	pl := place{device: device, waitingFor: []string{}, blockers: []slots.Holder{}}
+	pl := place{waitingFor: []string{}, blockers: []slots.Holder{}}
 	switch {
 	case t != nil && !t.Granted():
-		wt, _ := s.o.Slots.Waiting(device, t.Waiter())
+		wt, _ := s.o.Slots.Waiting(t.Waiter())
 		pl.position, pl.reason = wt.Position, wt.Reason
 		pl.waitingFor = append(pl.waitingFor, wt.Request.Apps...)
 		for _, r := range wt.Request.Resources {
@@ -601,7 +569,7 @@ func (s *Service) place(p *pending) place {
 		if len(pl.waitingFor) == 0 {
 			pl.waitingFor = append(pl.waitingFor, wt.Request.Surface)
 		}
-		pl.blockers = append(pl.blockers, s.o.Slots.Blockers(device, t.Waiter())...)
+		pl.blockers = append(pl.blockers, s.o.Slots.Blockers(t.Waiter())...)
 	case nt != nil && !nt.Granted():
 		nw, _ := s.o.Named.Waiting(nt.Waiter())
 		pl.position, pl.reason = nw.Position, nw.Reason
@@ -632,42 +600,37 @@ func (s *Service) queued(w *Work, p *pending) error {
 	return q
 }
 
-// Use is the gate every device call passes: the work in ctx must hold display on device
-// with apps and resources; a paused lease waits for the owner, a revoked or preempted
-// one is released and refused.
-func (s *Service) Use(ctx context.Context, device string, display int, apps []string, res []slots.Resource, wait time.Duration) error {
+func (s *Service) Use(ctx context.Context, display int, apps []string, res []slots.Resource, wait time.Duration) error {
 	w, ok := From(ctx)
 	if !ok {
 		return ErrNoLease
 	}
-	if err := s.Acquire(ctx, w, Need{Devices: []DeviceNeed{{Device: device, Display: display, Apps: apps, Resources: res}}}, wait); err != nil {
+	if err := s.Acquire(ctx, w, Need{Display: display, DisplaySet: true, Apps: apps, Resources: res}, wait); err != nil {
 		return err
 	}
 	w.mu.Lock()
-	h := w.leases[device]
+	h := w.lease
 	w.mu.Unlock()
 	if h == nil {
 		return slots.ErrUnknown
 	}
 	if err := h.Active(ctx); err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			s.release(w, device)
-			s.record(w.ID, "lease", map[string]string{"event": "lost", "device": device, "reason": err.Error()})
+			s.release(w, false)
+			s.record(w.ID, "lease", map[string]string{"event": "lost", "reason": err.Error()})
 		}
 		return err
 	}
 	return nil
 }
 
-// Atomic starts (on) or ends a section of the work's lease on device that a preemption
-// waits for; the owner's Stop still ends it at once.
-func (s *Service) Atomic(ctx context.Context, device string, on bool) error {
+func (s *Service) Atomic(ctx context.Context, on bool) error {
 	w, ok := From(ctx)
 	if !ok {
 		return ErrNoLease
 	}
 	w.mu.Lock()
-	h := w.leases[device]
+	h := w.lease
 	w.mu.Unlock()
 	if h == nil {
 		return ErrNoLease
@@ -680,14 +643,13 @@ func (s *Service) Atomic(ctx context.Context, device string, on bool) error {
 		return err
 	}
 	h.EnterAtomic()
-	s.record(w.ID, "lease", map[string]string{"event": "atomic", "device": device})
+	s.record(w.ID, "lease", map[string]string{"event": "atomic"})
 	return nil
 }
 
-// Holds reports whether the work holds pkg on device.
-func (s *Service) Holds(w *Work, device, pkg string) bool {
+func (s *Service) Holds(w *Work, pkg string) bool {
 	w.mu.Lock()
-	h := w.leases[device]
+	h := w.lease
 	w.mu.Unlock()
 	if h == nil {
 		return false
@@ -696,9 +658,8 @@ func (s *Service) Holds(w *Work, device, pkg string) bool {
 	return ok && slices.Contains(l.Apps, pkg)
 }
 
-// HolderOf is the work holding pkg on device, for tagging what that app does.
-func (s *Service) HolderOf(device, pkg string) string {
-	h, ok := s.o.Slots.AppHolder(device, pkg)
+func (s *Service) HolderOf(pkg string) string {
+	h, ok := s.o.Slots.AppHolder(pkg)
 	if !ok {
 		return ""
 	}
@@ -710,10 +671,9 @@ func (s *Service) HolderOf(device, pkg string) string {
 	return h.ID
 }
 
-// DisplayOf is the display the work holds on device.
-func (s *Service) DisplayOf(w *Work, device string) (int, bool) {
+func (s *Service) DisplayOf(w *Work) (int, bool) {
 	w.mu.Lock()
-	h := w.leases[device]
+	h := w.lease
 	w.mu.Unlock()
 	if h == nil {
 		return 0, false
@@ -722,24 +682,30 @@ func (s *Service) DisplayOf(w *Work, device string) (int, bool) {
 	return l.Display, ok
 }
 
-// UserOf is the Android user id allocated for pkg on device in w's active lease.
-func (s *Service) UserOf(w *Work, device, pkg string) int {
+func (s *Service) UserOf(w *Work, pkg string) int {
 	w.mu.Lock()
-	h := w.leases[device]
+	h := w.lease
 	w.mu.Unlock()
 	if h == nil {
+		if _, u, ok := deviceapi.ParseAppTarget(pkg); ok {
+			return u
+		}
 		return 0
 	}
 	l, ok := h.Lease()
 	if !ok {
 		return 0
 	}
-	return l.Users[pkg]
+	if u := l.Users[pkg]; u > 0 {
+		return u
+	}
+	if _, u, ok := deviceapi.ParseAppTarget(pkg); ok {
+		return u
+	}
+	return 0
 }
 
-// Holding is the owner's live work that holds a display on device (display, when set),
-// and the display it holds.
-func (s *Service) Holding(owner, device string, display *int) (*Work, int, bool) {
+func (s *Service) Holding(owner string, display *int) (*Work, int, bool) {
 	s.mu.Lock()
 	ws := make([]*Work, 0, len(s.works))
 	for _, id := range sortedKeys(s.works) {
@@ -749,15 +715,13 @@ func (s *Service) Holding(owner, device string, display *int) (*Work, int, bool)
 	}
 	s.mu.Unlock()
 	for _, w := range ws {
-		if n, ok := s.DisplayOf(w, device); ok && (display == nil || n == *display) {
+		if n, ok := s.DisplayOf(w); ok && (display == nil || n == *display) {
 			return w, n, true
 		}
 	}
 	return nil, 0, false
 }
 
-// Borrow keeps w alive for a run that goes inside it: Finish on w then waits for the
-// returned release. ok is false when w already ended.
 func (s *Service) Borrow(w *Work) (release func(), ok bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -779,7 +743,6 @@ func (s *Service) Borrow(w *Work) (release func(), ok bool) {
 	}, true
 }
 
-// Finish ends w, or, while runs borrow it, once the last of them returns it.
 func (s *Service) Finish(w *Work) {
 	w.mu.Lock()
 	if w.borrows > 0 {
@@ -791,9 +754,6 @@ func (s *Service) Finish(w *Work) {
 	s.End(w)
 }
 
-// Extend is Acquire for a borrowed work: when need is not granted within wait or ctx
-// ends, the wait is dropped and the work queues again for what it held or waited for
-// before, so a failed extension never takes away its owner's lease.
 func (s *Service) Extend(ctx context.Context, w *Work, need Need, wait time.Duration) error {
 	s.mu.Lock()
 	p := s.waits[w.ID]
@@ -818,8 +778,6 @@ func (s *Service) Extend(ctx context.Context, w *Work, need Need, wait time.Dura
 	return err
 }
 
-// Sweep ends works idle for longer than their idle limit, waiting ones too: a client
-// that still wants its place asks again within the limit.
 func (s *Service) Sweep() {
 	now := s.o.Now()
 	s.mu.Lock()

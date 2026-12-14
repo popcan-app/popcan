@@ -35,12 +35,24 @@ type NetAvailable struct {
 	DNS      bool `json:"dns"`
 }
 
-func appUID(u int) bool { return u >= 10000 && u <= 19999 }
+func appUID(u int) bool {
+	if u < 0 {
+		return false
+	}
+	app := u % 100000
+	user := u / 100000
+	return user <= MaxProfileUser && app >= 10000 && app <= 29999
+}
+
+type userPkg struct {
+	user int
+	pkg  string
+}
 
 func cleanUIDs(in []NetUID) []NetUID {
 	out := []NetUID{}
 	uids := map[int]bool{}
-	pkgs := map[string]bool{}
+	pkgs := map[userPkg]bool{}
 	for _, u := range in {
 		if len(out) >= MaxNetUIDs {
 			break
@@ -48,6 +60,7 @@ func cleanUIDs(in []NetUID) []NetUID {
 		if !appUID(u.UID) || uids[u.UID] {
 			continue
 		}
+		user := u.UID / 100000
 		c := NetUID{UID: u.UID, Packages: []string{}}
 		if len(u.SharedUserID) <= 255 && sharedUserID.MatchString(u.SharedUserID) {
 			c.SharedUserID = u.SharedUserID
@@ -56,8 +69,9 @@ func cleanUIDs(in []NetUID) []NetUID {
 			if len(c.Packages) >= MaxUIDPackages {
 				break
 			}
-			if ValidPackage(p) && !pkgs[p] {
-				pkgs[p] = true
+			k := userPkg{user, p}
+			if ValidPackage(p) && !pkgs[k] {
+				pkgs[k] = true
 				c.Packages = append(c.Packages, p)
 			}
 		}

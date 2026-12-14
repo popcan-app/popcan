@@ -7,6 +7,7 @@ import {
   fromCron,
   madeBy,
   parseParams,
+  profileLabel,
   rowSchedule,
   runOfSkill,
   scheduleOf,
@@ -133,6 +134,7 @@ test("skill runs map to timeline steps", () => {
     display: 0,
     function: "check",
     logs: [],
+    profile: 0,
     queuedAt: 100,
     startedAt: 110,
     ref: "weather#check",
@@ -203,4 +205,11 @@ test("tasks an agent made name it", () => {
     "Daily at 08:00 · by Claude Code",
   )
   expect(rowSchedule("Daily at 08:00", {})).toBe("Daily at 08:00")
+})
+
+test("profileLabel formats main and secondary Android profiles", () => {
+  expect(profileLabel(0)).toBe("Main (0)")
+  expect(profileLabel(10)).toBe("Profile 10")
+  expect(profileLabel(10, [{ user: 10, name: "Work" }])).toBe("Work")
+  expect(profileLabel(10, [{ user: 10, name: "" }])).toBe("Profile 10")
 })

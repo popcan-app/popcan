@@ -12,9 +12,9 @@ export const dayLabel: Record<Day, MessageKey> = {
   earlier: "inbox.day.earlier",
 }
 
-export function metaOf(item: Pick<InboxItem, "sender" | "task" | "device" | "createdAt">, nowMs: number): string {
+export function metaOf(item: Pick<InboxItem, "sender" | "task" | "createdAt">, nowMs: number): string {
   const when = `${t(dayLabel[dayOf(item.createdAt, nowMs)])} ${clock(item.createdAt)}`
-  return [item.sender, item.task, item.device, when].filter(Boolean).join(" · ")
+  return [item.sender, item.task, when].filter(Boolean).join(" · ")
 }
 
 export type DeviceFailure = "gone" | "noAction"

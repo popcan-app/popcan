@@ -81,10 +81,9 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 	api.Register(s, op("net-rules-test", http.MethodPost, "/rules/test", "Which exit a connection would take", "network.read"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Device string     `json:"device" minLength:"1" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$"`
-				App    string     `json:"app" maxLength:"255"`
-				Host   string     `json:"host" maxLength:"253"`
-				Time   *time.Time `json:"time,omitempty"`
+				App  string     `json:"app" maxLength:"255"`
+				Host string     `json:"host" maxLength:"253"`
+				Time *time.Time `json:"time,omitempty"`
 			}
 		},
 		) (*struct{ Body TestResult }, error) {
@@ -98,7 +97,7 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 			if in.Body.Time != nil {
 				c.Time = *in.Body.Time
 			}
-			d, err := a.Test(ctx, in.Body.Device, c)
+			d, err := a.Test(ctx, c)
 			if err != nil {
 				return nil, applyErr(err)
 			}
@@ -183,12 +182,9 @@ func RegisterApply(s *api.Server, n *network.Service, a *netapply.Applier) {
 			}
 			return &struct{ Body netapply.LAN }{Body: v}, nil
 		})
-	api.Register(s, op("net-apply-status", http.MethodGet, "/devices/{device}/status", "Whether a device runs the current network plan", "network.read"),
-		func(ctx context.Context, in *struct {
-			Device string `path:"device" maxLength:"64"`
-		},
-		) (*struct{ Body ApplyStatus }, error) {
-			st, err := a.Status(ctx, in.Device)
+	api.Register(s, op("net-apply-status", http.MethodGet, "/status", "Whether the phone runs the current network plan", "network.read"),
+		func(ctx context.Context, _ *struct{}) (*struct{ Body ApplyStatus }, error) {
+			st, err := a.Status(ctx)
 			if err != nil {
 				return nil, applyErr(err)
 			}

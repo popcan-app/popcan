@@ -20,14 +20,14 @@ export const signIn = fn({ why: "Sign in with the authenticator's code", needs: 
   switchTo("com.greenleaf.example")
   const code = totp()
   atomic(() => {
-    devices.act("pixel-1", 0, { resource: "com.greenleaf.example:id/otp" }, { kind: "setText", text: code })
-    devices.act("pixel-1", 0, { text: "Confirm" }, { kind: "click" })
+    devices.act(0, { resource: "com.greenleaf.example:id/otp" }, { kind: "setText", text: code })
+    devices.act(0, { text: "Confirm" }, { kind: "click" })
   })
   return code
 })
 export const viaClipboard = fn({ why: "Paste the code", needs: ["devices", "devices.control"], mutates: true }, () => {
   switchTo("com.greenleaf.example")
-  devices.paste("pixel-1", 0, totp())
+  devices.paste(0, totp())
   return 1
 })
 export const stray = fn({ why: "Elsewhere", needs: ["devices", "devices.control"], mutates: true }, (p: { pkg: string }) => { devices.switchTo(p.pkg); return 1 })
@@ -42,12 +42,12 @@ func authenticatorEnv(t *testing.T) (*skills.Service, *fake.Devices) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	d := fake.New()
-	d.AddApp("pixel-1", "com.authenticator.example", "Authenticator")
-	d.SetAppTree("pixel-1", "com.authenticator.example", agenttools.UINode{Package: "com.authenticator.example", Children: []agenttools.UINode{
+	d.AddApp("com.authenticator.example", "Authenticator")
+	d.SetAppTree("com.authenticator.example", agenttools.UINode{Package: "com.authenticator.example", Children: []agenttools.UINode{
 		{Text: "Greenleaf", Package: "com.authenticator.example"},
 		{Text: "482913", Resource: "com.authenticator.example:id/code", Package: "com.authenticator.example"},
 	}})
-	d.SetAppTree("pixel-1", "com.greenleaf.example", agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{
+	d.SetAppTree("com.greenleaf.example", agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{
 		{Class: "android.widget.EditText", Resource: "com.greenleaf.example:id/otp", Package: "com.greenleaf.example"},
 		{Text: "Confirm", Clickable: true, Package: "com.greenleaf.example"},
 	}})
@@ -65,31 +65,31 @@ func TestCodeFromTheAuthenticatorIntoTheApp(t *testing.T) {
 		want []string
 	}{
 		{"signIn", `"482913"`, []string{
-			"open pixel-1/0 com.greenleaf.example ",
-			"open pixel-1/0 com.authenticator.example ",
-			"open pixel-1/0 com.greenleaf.example ",
-			"atomic pixel-1 true",
-			"act pixel-1/0 setText",
-			"act pixel-1/0 click",
-			"atomic pixel-1 false",
+			"open 0 com.greenleaf.example@0 ",
+			"open 0 com.authenticator.example@0 ",
+			"open 0 com.greenleaf.example@0 ",
+			"atomic true",
+			"act 0 setText",
+			"act 0 click",
+			"atomic false",
 		}},
 		{"viaClipboard", "1", []string{
-			"open pixel-1/0 com.greenleaf.example ",
-			"open pixel-1/0 com.authenticator.example ",
-			"open pixel-1/0 com.greenleaf.example ",
-			"paste pixel-1/0 6",
+			"open 0 com.greenleaf.example@0 ",
+			"open 0 com.authenticator.example@0 ",
+			"open 0 com.greenleaf.example@0 ",
+			"paste 0 6",
 		}},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			svc, d := authenticatorEnv(t)
-			out, err := svc.Call(t.Context(), owner, "com-greenleaf-example#"+tc.fn, nil, skills.Hooks{Device: "pixel-1"})
+			out, err := svc.Call(t.Context(), owner, "com-greenleaf-example#"+tc.fn, nil, skills.Hooks{})
 			if err != nil || string(out) != tc.out {
 				t.Fatalf("%s %v", out, err)
 			}
 			if got := d.Log(); !slices.Equal(got, tc.want) {
 				t.Fatalf("device calls\n got %q\nwant %q", got, tc.want)
 			}
-			if d.Clipboard("pixel-1") != "" {
+			if d.Clipboard() != "" {
 				t.Fatal("the clipboard keeps the code")
 			}
 		})
@@ -112,10 +112,9 @@ func TestAppsOutsideMetaApps(t *testing.T) {
 		err    error
 		msg    string
 	}{
-		{"an app the skill does not declare", "stray", `{"pkg":"com.bank.example"}`, skills.Hooks{Device: "pixel-1"}, scripthost.ErrCapability, "com.bank.example is not in meta.apps"},
-		{"the main app is always allowed", "stray", `{"pkg":"com.greenleaf.example"}`, skills.Hooks{Device: "pixel-1"}, nil, ""},
-		{"no run device", "stray", `{"pkg":"com.greenleaf.example"}`, skills.Hooks{}, scripthost.ErrScript, "needs a run on a device"},
-		{"a function that changes nothing", "look", "", skills.Hooks{Device: "pixel-1"}, scripthost.ErrMutates, ""},
+		{"an app the skill does not declare", "stray", `{"pkg":"com.bank.example"}`, skills.Hooks{}, scripthost.ErrCapability, "com.bank.example is not in meta.apps"},
+		{"the main app is always allowed", "stray", `{"pkg":"com.greenleaf.example"}`, skills.Hooks{}, nil, ""},
+		{"a function that changes nothing", "look", "", skills.Hooks{}, scripthost.ErrMutates, ""},
 	} {
 		_, err := svc.Call(ctx, owner, "com-greenleaf-example#"+tc.fn, []byte(tc.params), tc.hooks)
 		if !errors.Is(err, tc.err) || tc.err != nil && !strings.Contains(err.Error(), tc.msg) {

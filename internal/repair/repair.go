@@ -65,7 +65,7 @@ type Skills interface {
 
 type Agent interface {
 	Check(ctx context.Context, connection string) error
-	Create(ctx context.Context, title, source, taskID, device string) (agent.Chat, error)
+	Create(ctx context.Context, title, source, taskID string) (agent.Chat, error)
 	Send(ctx context.Context, id, text string) (agent.Chat, error)
 	Wait(ctx context.Context, id string, max time.Duration) (agent.Chat, error)
 	Cancel(id string) bool
@@ -321,7 +321,7 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	if release != nil && r.Work != "" {
 		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
 	}
-	chat, err := s.d.Agent.Create(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, r.Device)
+	chat, err := s.d.Agent.Create(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID)
 	if err != nil {
 		s.free(r.Skill)
 		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "")
@@ -410,7 +410,7 @@ func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (ru
 		return runs.SkillRun{}, false
 	}
 	req := runs.Request{
-		Ref: r.Ref, Params: r.Params, Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: agent.CallerLabel, Device: r.Device, Display: r.Display,
+		Ref: r.Ref, Params: r.Params, Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: agent.CallerLabel, Profile: r.Profile, Display: r.Display,
 		Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: r.ID, Work: w,
 	}
 	x, err := s.d.Runs.Submit(ctx, req)
@@ -464,7 +464,7 @@ func summary(r runs.SkillRun) string {
 	if f.Message != "" {
 		fmt.Fprintf(&b, "Error: %s\n", textcap.Line(f.Message, 200))
 	}
-	b.WriteString("Read runs_get with part bundle, fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its device until you finish.")
+	b.WriteString("Read runs_get with part bundle, fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its lease until you finish.")
 	out := b.String()
 	if len(out) > maxSummary {
 		n := maxSummary

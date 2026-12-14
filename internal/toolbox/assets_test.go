@@ -94,14 +94,14 @@ func TestAssetsSave(t *testing.T) {
 		w, h int
 	}{
 		{"data", writer, `{"data":"` + b64 + `"}`, nil, 0, 0},
-		{"screenshot cropped", all, `{"device":"pixel-1","crop":[2,4,10,20]}`, nil, 10, 20},
+		{"screenshot cropped", all, `{"screen":true,"crop":[2,4,10,20]}`, nil, 10, 20},
 		{"url", all, `{"url":"` + e.srv.URL + `/qr.png"}`, nil, 0, 0},
-		{"screenshot needs devices.read", writer, `{"device":"pixel-1"}`, toolbox.ErrDenied, 0, 0},
+		{"screenshot needs devices.read", writer, `{"screen":true}`, toolbox.ErrDenied, 0, 0},
 		{"url needs net.fetch", writer, `{"url":"` + e.srv.URL + `/qr.png"}`, toolbox.ErrDenied, 0, 0},
 		{"html is no image", all, `{"url":"` + e.srv.URL + `/page"}`, assets.ErrInvalid, 0, 0},
-		{"two sources", all, `{"data":"` + b64 + `","device":"pixel-1"}`, toolbox.ErrArgs, 0, 0},
+		{"two sources", all, `{"data":"` + b64 + `","screen":true}`, toolbox.ErrArgs, 0, 0},
 		{"no source", all, `{}`, toolbox.ErrArgs, 0, 0},
-		{"short crop", all, `{"device":"pixel-1","crop":[1,2]}`, toolbox.ErrArgs, 0, 0},
+		{"short crop", all, `{"screen":true,"crop":[1,2]}`, toolbox.ErrArgs, 0, 0},
 		{"not base64", writer, `{"data":"%%%"}`, toolbox.ErrArgs, 0, 0},
 		{"base64 text", writer, `{"data":"` + base64.StdEncoding.EncodeToString([]byte("<svg/>")) + `"}`, assets.ErrInvalid, 0, 0},
 	}
@@ -126,7 +126,7 @@ func TestAssetsSave(t *testing.T) {
 			}
 		})
 	}
-	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "r", Can: scopes("devices.read")}, "assets_save", json.RawMessage(`{"device":"pixel-1"}`)); !errors.Is(err, toolbox.ErrDenied) {
+	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "r", Can: scopes("devices.read")}, "assets_save", json.RawMessage(`{"screen":true}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Fatal("assets_save without widgets.write")
 	}
 }
@@ -191,7 +191,7 @@ func TestImageCodes(t *testing.T) {
 	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "d", Can: scopes("devices.read")}, "image_codes", json.RawMessage(`{"asset":"`+saved.Ref+`"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Fatalf("asset without widgets.read: %v", err)
 	}
-	res, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(`{"device":"pixel-1"}`))
+	res, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(`{"screen":true}`))
 	if err != nil || !strings.Contains(res.Text, `"codes":[]`) {
 		t.Fatalf("%s %v", res.Text, err)
 	}

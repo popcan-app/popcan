@@ -27,7 +27,6 @@ type Exit struct {
 }
 
 type Input struct {
-	Device     string
 	Generation uint64
 	APIPort    int
 	Guard      []netip.Prefix
@@ -77,7 +76,6 @@ func Compile(in Input) (Plan, error) {
 	s := Sidecar{
 		Version:    Version,
 		Generation: in.Generation,
-		Device:     in.Device,
 		Location:   in.Location,
 		Listeners:  Listeners{TCP: PortTCP, DNS: PortDNS, RouteDNS: PortRouteDNS, Mitm: PortMitm},
 		Egress:     in.Egress,
@@ -102,7 +100,7 @@ func Compile(in Input) (Plan, error) {
 	}
 	slices.SortFunc(s.Apps, func(a, b AppExit) int { return cmp.Compare(a.Package, b.Package) })
 	s.DNS = compileDNS(in)
-	mitm, windows := compileMitm(in)
+	mitm, windows, off := compileMitm(in)
 	s.Mitm = mitm
 	if err := s.Validate(); err != nil {
 		return Plan{}, err
@@ -120,9 +118,9 @@ func Compile(in Input) (Plan, error) {
 		MitmWindows: windows,
 		Sidecar:     s,
 	}
-	mapped := s.packages()
+	mappedBare, mappedTargets := s.packages()
 	p.MitmWindows = slices.DeleteFunc(p.MitmWindows, func(w MitmWindow) bool {
-		return !in.Features.Windows || !slices.ContainsFunc(w.Packages, func(pkg string) bool { return mapped[pkg] })
+		return !in.Features.Windows || !slices.ContainsFunc(w.Packages, func(pkg string) bool { return mappedBare[pkg] })
 	})
 	if in.Features.DNSSteering && in.Features.KernelDNS {
 		p.DNS = &deviceapi.NetDNS{Port: PortDNS, All: in.DNSAll}
@@ -135,13 +133,30 @@ func Compile(in Input) (Plan, error) {
 	for _, pkg := range s.Mitm.Never {
 		never[pkg] = true
 	}
-	choice := func(pkgs []string, route string) deviceapi.NetAppChoice {
+	pkgMode := func(target string) (traffic.Mode, bool) {
+		if m, ok := modes[target]; ok {
+			return m, true
+		}
+		if never[target] || off[target] {
+			return traffic.Never, true
+		}
+		if base, user, ok := deviceapi.ParseAppTarget(target); ok && user > 0 {
+			if m, ok := modes[base]; ok {
+				return m, true
+			}
+			if never[base] || off[base] {
+				return traffic.Never, true
+			}
+		}
+		if s.Mitm.Default == traffic.Always {
+			return traffic.Always, true
+		}
+		return traffic.Never, false
+	}
+	choice := func(pkgs []string, user int, route string) deviceapi.NetAppChoice {
 		mode := traffic.Never
 		for _, pkg := range pkgs {
-			m, ok := modes[pkg]
-			if !ok && s.Mitm.Default == traffic.Always && !never[pkg] {
-				m, ok = traffic.Always, true
-			}
+			m, ok := pkgMode(deviceapi.FormatAppTarget(pkg, user))
 			if ok && (mode == traffic.Never || m == traffic.Always) {
 				mode = m
 			}
@@ -158,15 +173,20 @@ func Compile(in Input) (Plan, error) {
 		return c
 	}
 	for _, u := range s.UIDs {
+		user := u.UID / 100000
+		targets := make([]string, len(u.Packages))
+		for i, pkg := range u.Packages {
+			targets[i] = deviceapi.FormatAppTarget(pkg, user)
+		}
 		route := routing.ExitDirect
-		if ix.MayLeaveDirect(u.Packages) {
+		if ix.MayLeaveDirect(targets) {
 			route = RouteID
 		}
-		c := choice(u.Packages, route)
+		c := choice(u.Packages, user, route)
 		c.UID = u.UID
 		p.Apps = append(p.Apps, c)
 	}
-	missing := slices.DeleteFunc(pending(&s), func(pkg string) bool { return in.Features.PendingChoices && !deviceapi.ValidPackage(pkg) })
+	missing := slices.DeleteFunc(pending(&s, mappedTargets), func(pkg string) bool { return in.Features.PendingChoices && !validAppTarget(pkg) })
 	p.Stored = in.Features.PendingChoices && len(p.Apps)+len(missing) <= deviceapi.MaxNetChoices
 	unstorable := false
 	if p.Stored {
@@ -176,7 +196,7 @@ func Compile(in Input) (Plan, error) {
 				unstorable = true
 				continue
 			}
-			p.Pending = append(p.Pending, choice([]string{pkg}, RouteID))
+			p.Pending = append(p.Pending, choice([]string{pkg}, 0, RouteID))
 		}
 	}
 	if ix.MayLeaveDirect(nil) || unstorable || (!p.Stored && len(missing) > 0) {
@@ -185,14 +205,17 @@ func Compile(in Input) (Plan, error) {
 	return p, nil
 }
 
-func (s *Sidecar) packages() map[string]bool {
-	out := map[string]bool{}
+func (s *Sidecar) packages() (bare, targets map[string]bool) {
+	bare = map[string]bool{}
+	targets = map[string]bool{}
 	for _, u := range s.UIDs {
+		user := u.UID / 100000
 		for _, p := range u.Packages {
-			out[p] = true
+			bare[p] = true
+			targets[deviceapi.FormatAppTarget(p, user)] = true
 		}
 	}
-	return out
+	return bare, targets
 }
 
 func (s *Sidecar) ExitsWithoutDNS() []string {
@@ -204,8 +227,7 @@ func (s *Sidecar) ExitsWithoutDNS() []string {
 		used[a.Exit] = true
 	}
 	for _, r := range s.Rules.Rules {
-		other := slices.ContainsFunc(r.Conditions, func(c routing.Condition) bool { return c.Kind == "device" && c.Value != s.Device })
-		if r.Enabled && !other {
+		if r.Enabled {
 			used[r.Exit] = true
 		}
 	}
@@ -223,8 +245,7 @@ func (s *Sidecar) ExitsWithoutDNS() []string {
 	return out
 }
 
-func pending(s *Sidecar) []string {
-	mapped := s.packages()
+func pending(s *Sidecar, mapped map[string]bool) []string {
 	out := []string{}
 	for _, a := range s.Apps {
 		if a.Exit != routing.ExitDirect && !mapped[a.Package] {
@@ -232,8 +253,7 @@ func pending(s *Sidecar) []string {
 		}
 	}
 	for _, r := range s.Rules.Rules {
-		other := slices.ContainsFunc(r.Conditions, func(c routing.Condition) bool { return c.Kind == "device" && c.Value != s.Device })
-		if !r.Enabled || r.Exit == routing.ExitDirect || other {
+		if !r.Enabled || r.Exit == routing.ExitDirect {
 			continue
 		}
 		for _, c := range r.Conditions {
@@ -283,9 +303,6 @@ func sortedUIDs(in []UID) []UID {
 
 func resolverFor(in Input) routing.Resolver {
 	id := in.DNS.Resolver
-	if dev, ok := in.DNS.Devices[in.Device]; ok {
-		id = dev
-	}
 	for _, r := range routing.Resolvers {
 		if r.ID == id {
 			return r
@@ -358,12 +375,12 @@ func compileDNS(in Input) DNS {
 	return d
 }
 
-func compileMitm(in Input) (Mitm, []MitmWindow) {
+func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 	m := Mitm{Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
 	modes := map[string]traffic.Mode{}
 	off := map[string]bool{}
 	for _, ap := range in.Policies {
-		if ap.Device != in.Device || ap.Default {
+		if ap.Default {
 			continue
 		}
 		if ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
@@ -377,7 +394,7 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 	if in.Capture {
 		m.Default = traffic.Always
 		for pkg := range off {
-			if _, on := modes[pkg]; !on && deviceapi.ValidPackage(pkg) {
+			if _, on := modes[pkg]; !on && validAppTarget(pkg) {
 				m.Never = append(m.Never, pkg)
 			}
 		}
@@ -391,10 +408,16 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 	}
 	slices.SortFunc(m.Apps, func(a, b Decrypt) int { return cmp.Compare(a.Package, b.Package) })
 	until := map[string]time.Time{}
+	bareUntil := map[string]time.Time{}
 	limit := in.Now.Add(MaxWindow)
 	for _, w := range in.Windows {
 		_, own := modes[w.Package]
-		if w.Device == in.Device && w.Until.After(in.Now) && (own || m.Default != "") {
+		if !own && !off[w.Package] {
+			if base, user, ok := deviceapi.ParseAppTarget(w.Package); ok && user > 0 {
+				_, own = modes[base]
+			}
+		}
+		if w.Until.After(in.Now) && (own || m.Default != "") {
 			u := w.Until
 			if u.After(limit) {
 				u = limit
@@ -402,18 +425,23 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 			if u.After(until[w.Package]) {
 				until[w.Package] = u
 			}
+			if base, _, ok := deviceapi.ParseAppTarget(w.Package); ok && u.After(bareUntil[base]) {
+				bareUntil[base] = u
+			}
 		}
 	}
-	windows := []MitmWindow{}
 	for pkg, u := range until {
 		m.Windows = append(m.Windows, Window{Package: pkg, Until: u.UTC()})
-		windows = append(windows, MitmWindow{Packages: []string{pkg}, DurationMs: u.Sub(in.Now).Milliseconds()})
 	}
 	slices.SortFunc(m.Windows, func(a, b Window) int { return cmp.Compare(a.Package, b.Package) })
+	windows := []MitmWindow{}
+	for pkg, u := range bareUntil {
+		windows = append(windows, MitmWindow{Packages: []string{pkg}, DurationMs: u.Sub(in.Now).Milliseconds()})
+	}
 	slices.SortFunc(windows, func(a, b MitmWindow) int { return cmp.Compare(a.Packages[0], b.Packages[0]) })
 	pins := map[Pin]bool{}
 	for _, p := range in.Pins {
-		if p.Device == in.Device && !pins[Pin{Package: p.Package, Host: p.Host}] {
+		if !pins[Pin{Package: p.Package, Host: p.Host}] {
 			pins[Pin{Package: p.Package, Host: p.Host}] = true
 			m.Pins = append(m.Pins, Pin{Package: p.Package, Host: p.Host})
 		}
@@ -422,5 +450,5 @@ func compileMitm(in Input) (Mitm, []MitmWindow) {
 	if len(m.Apps) > 0 || len(m.Windows) > 0 || m.Default != "" {
 		m.CertPEM, m.KeyPEM = in.CertPEM, in.KeyPEM
 	}
-	return m, windows
+	return m, windows, off
 }

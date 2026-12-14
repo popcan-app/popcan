@@ -29,29 +29,29 @@ func newReplayRig(t *testing.T) *replayRig {
 		t.Fatal(err)
 	}
 	r := &replayRig{s: s, holds: true}
-	s.Holds = func(device, pkg, lease string) bool {
-		return r.holds && device == "d1" && pkg == "lt.iki.app" && lease == "w1"
+	s.Holds = func(pkg, lease string) bool {
+		return r.holds && pkg == "lt.iki.app" && lease == "w1"
 	}
 	for _, pkg := range []string{"lt.iki.app", "com.example.other"} {
-		if err := s.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: pkg, Mode: traffic.Always, Consent: true}); err != nil {
+		if err := s.SetPolicy(ctx, traffic.AppPolicy{Package: pkg, Mode: traffic.Always, Consent: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	s.SetReplaySender(func(_ context.Context, device string, req traffic.ReplayRequest) (traffic.Flow, error) {
+	s.SetReplaySender(func(_ context.Context, req traffic.ReplayRequest) (traffic.Flow, error) {
 		r.sent = append(r.sent, req)
 		return traffic.Flow{
-			Device: "spoofed", Package: "spoofed", Work: "spoofed", Method: "GET", URL: "https://evil.example/", Status: 200, Decrypted: true, Reason: "direct:replay",
+			Package: "spoofed", Work: "spoofed", Method: "GET", URL: "https://evil.example/", Status: 200, Decrypted: true, Reason: "direct:replay",
 			ReqHead: req.Header, RespHead: map[string]string{"Content-Type": "application/json", "Set-Cookie": "sid=2"}, RespBody: []byte(`{"id":42}`),
 		}, nil
 	})
 	return r
 }
 
-func (r *replayRig) add(f traffic.Flow) uint64 { return r.s.AddFlow(f.Device, f) }
+func (r *replayRig) add(f traffic.Flow) uint64 { return r.s.AddFlow(f) }
 
 func iki(mut ...func(*traffic.Flow)) traffic.Flow {
 	f := traffic.Flow{
-		Device: "d1", Package: "lt.iki.app", Work: "w1", UID: 10123, Host: "iki.lt", Dst: "203.0.113.7:443", Decrypted: true, Status: 200,
+		Package: "lt.iki.app", Work: "w1", UID: 10123, Host: "iki.lt", Dst: "203.0.113.7:443", Decrypted: true, Status: 200,
 		Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", ReqHead: map[string]string{"Cookie": "sid=1", "Authorization": "Bearer t"},
 	}
 	for _, m := range mut {
@@ -73,7 +73,7 @@ func TestReplaySendsTheAppsRequestThroughTheDevice(t *testing.T) {
 	if len(r.sent) != 1 || r.sent[0].Header["Cookie"] != "sid=1" || r.sent[0].URL != "https://iki.lt/wp-json/iki-app/v1/orders/42" || r.sent[0].Host != "iki.lt" {
 		t.Fatalf("sent %+v", r.sent)
 	}
-	if !f.Replay || f.Work != "w1" || f.Device != "d1" || f.Package != "lt.iki.app" || f.URL != "https://iki.lt/wp-json/iki-app/v1/orders/42" || f.ID == 0 {
+	if !f.Replay || f.Work != "w1" || f.Package != "lt.iki.app" || f.URL != "https://iki.lt/wp-json/iki-app/v1/orders/42" || f.ID == 0 {
 		t.Fatalf("the server, not the sidecar, names the flow: %+v", f)
 	}
 	if f.ReqHead["Cookie"] != "[redacted]" || f.RespHead["Set-Cookie"] != "[redacted]" || string(f.RespBody) != `{"id":42}` {
@@ -114,7 +114,7 @@ func TestReplayRefusals(t *testing.T) {
 		t.Fatalf("lease gone: %v", err)
 	}
 	r.holds = true
-	if err := r.s.SetPolicy(t.Context(), traffic.AppPolicy{Device: "d1", Package: "lt.iki.app", Mode: traffic.Never}); err != nil {
+	if err := r.s.SetPolicy(t.Context(), traffic.AppPolicy{Package: "lt.iki.app", Mode: traffic.Never}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.s.Replay(t.Context(), "w1", mine, traffic.ReplayChange{}); !errors.Is(err, traffic.ErrReplayPrivate) {
@@ -123,9 +123,9 @@ func TestReplayRefusals(t *testing.T) {
 	if len(r.sent) != 0 {
 		t.Fatalf("refused replays sent %d requests", len(r.sent))
 	}
-	r.s.ClearFlows("d1")
+	r.s.ClearFlows()
 	if r.s.Replays.Kept("w1", mine) {
-		t.Fatal("clearing a device's flows forgets their requests")
+		t.Fatal("clearing flows forgets their requests")
 	}
 }
 

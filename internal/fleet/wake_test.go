@@ -35,10 +35,10 @@ func TestNextSlot(t *testing.T) {
 	}
 }
 
-func waitReady(t *testing.T, m *Manager, id string) {
+func waitReady(t *testing.T, m *Manager) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for !m.ready(id) {
+	for !m.ready(PhoneID) {
 		if time.Now().After(deadline) {
 			t.Fatal("device never became ready")
 		}
@@ -46,9 +46,9 @@ func waitReady(t *testing.T, m *Manager, id string) {
 	}
 }
 
-func state(t *testing.T, m *Manager, id string) devices.State {
+func state(t *testing.T, m *Manager) devices.State {
 	t.Helper()
-	d, err := m.Get(context.Background(), id)
+	d, err := m.Get(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,74 +58,74 @@ func state(t *testing.T, m *Manager, id string) devices.State {
 func TestWakeForPush(t *testing.T) {
 	m, _, c := clocked(t)
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15), WakeMinutes: new(3), IdleMinutes: new(1)}); err != nil {
+	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.List(ctx); err != nil {
+	if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15), WakeMinutes: new(3), IdleMinutes: new(1)}); err != nil {
 		t.Fatal(err)
 	}
+	m.reconcile(ctx)
 	leases := 0
-	count := func(string) int { return leases }
+	count := func() int { return leases }
 
 	m.WakeForPush(ctx, count)
-	next := m.WakeStatus(d.ID).Next
-	if next.IsZero() || state(t, m, d.ID) != devices.Stopped {
-		t.Fatalf("first pass must only schedule: %+v", m.WakeStatus(d.ID))
+	next := m.WakeStatus().Next
+	if next.IsZero() || state(t, m) != devices.Stopped {
+		t.Fatalf("first pass must only schedule: %+v", m.WakeStatus())
 	}
 	if gap := next.Sub(c.now()); gap <= 0 || gap > 15*time.Minute {
 		t.Fatalf("next wake in %v", gap)
 	}
 	c.add(next.Sub(c.now()) - time.Second)
 	m.WakeForPush(ctx, count)
-	if state(t, m, d.ID) != devices.Stopped {
+	if state(t, m) != devices.Stopped {
 		t.Fatal("woke before its slot")
 	}
 
 	c.add(time.Second)
 	leases = 1
 	m.WakeForPush(ctx, count)
-	if state(t, m, d.ID) != devices.Stopped || !m.WakeStatus(d.ID).Next.After(c.now()) {
+	if state(t, m) != devices.Stopped || !m.WakeStatus().Next.After(c.now()) {
 		t.Fatal("a leased device must not be woken, only rescheduled")
 	}
 	leases = 0
-	c.add(m.WakeStatus(d.ID).Next.Sub(c.now()))
+	c.add(m.WakeStatus().Next.Sub(c.now()))
 	m.WakeForPush(ctx, count)
-	if state(t, m, d.ID) != devices.Running || !m.WakeStatus(d.ID).Active {
-		t.Fatalf("not woken: %+v", m.WakeStatus(d.ID))
+	if state(t, m) != devices.Running || !m.WakeStatus().Active {
+		t.Fatalf("not woken: %+v", m.WakeStatus())
 	}
 
-	waitReady(t, m, d.ID)
+	waitReady(t, m)
 	m.WakeForPush(ctx, count)
 	c.add(2*time.Minute + 50*time.Second)
-	if got := m.SleepIdle(ctx, count); len(got) != 0 {
-		t.Fatalf("idle sleep must leave a wake window alone: %v", got)
+	if m.SleepIdle(ctx, count) {
+		t.Fatal("idle sleep must leave a wake window alone")
 	}
-	m.Noted(d.ID)
+	m.Noted()
 	c.add(20 * time.Second)
 	m.WakeForPush(ctx, count)
-	if state(t, m, d.ID) != devices.Running {
+	if state(t, m) != devices.Running {
 		t.Fatal("closed while notifications were still coming")
 	}
 	c.add(15 * time.Second)
 	m.WakeForPush(ctx, count)
-	if state(t, m, d.ID) != devices.Stopped {
+	if state(t, m) != devices.Stopped {
 		t.Fatal("window not closed after it went quiet")
 	}
-	st := m.WakeStatus(d.ID)
+	st := m.WakeStatus()
 	if st.Active || st.LastNotes != 1 || !st.Last.Equal(c.now()) {
 		t.Fatalf("status after the window %+v", st)
 	}
 
 	m.WakeForPush(ctx, count)
-	next = m.WakeStatus(d.ID).Next
+	next = m.WakeStatus().Next
 	if gap := next.Sub(c.now()); gap <= 7*time.Minute+30*time.Second || gap > 22*time.Minute+30*time.Second {
 		t.Fatalf("next wake %v after the device was last up", gap)
 	}
-	if (next.Unix()-wakeOffset(d.ID, 15*time.Minute))%int64(15*60) != 0 {
+	if (next.Unix()-wakeOffset(PhoneID, 15*time.Minute))%int64(15*60) != 0 {
 		t.Fatal("next wake is off the device's slot")
 	}
 }
@@ -188,23 +188,25 @@ func TestWakeDuringImageUpdate(t *testing.T) {
 		_ = st.Close()
 	})
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15)}); err != nil {
+	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = m.List(ctx)
+	if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15)}); err != nil {
+		t.Fatal(err)
+	}
+	m.reconcile(ctx)
 	m.WakeForPush(ctx, nil)
 	c.add(16 * time.Minute)
 	woke := false
 	h.before = func() {
 		m.WakeForPush(ctx, nil)
-		woke = m.WakeStatus(d.ID).Active
+		woke = m.WakeStatus().Active
 	}
 	p.PublishImage(fake.DefaultImage, "sha256:fake0009", true)
-	if _, err := m.UpdateImage(ctx, d.ID, 5*time.Second); err != nil {
+	if _, err := m.UpdateImage(ctx, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if woke {
@@ -215,54 +217,56 @@ func TestWakeDuringImageUpdate(t *testing.T) {
 func TestWakeWindowLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		during   func(m *Manager, id string, c *testClock) func()
+		during   func(m *Manager, c *testClock) func()
 		leases   int
 		wantUp   bool
 		wantLast bool
 	}{
-		{"notifications that never stop end at twice the window", func(m *Manager, id string, c *testClock) func() {
+		{"notifications that never stop end at twice the window", func(m *Manager, c *testClock) func() {
 			for range 12 {
 				c.add(30 * time.Second)
-				m.Noted(id)
+				m.Noted()
 			}
 			return nil
 		}, 0, false, true},
-		{"a viewer keeps the device up", func(m *Manager, id string, _ *testClock) func() { return m.Watch(id) }, 0, true, true},
+		{"a viewer keeps the device up", func(m *Manager, _ *testClock) func() { return m.Watch() }, 0, true, true},
 		{"a lease keeps the device up", nil, 1, true, true},
-		{"input keeps the device up", func(m *Manager, id string, _ *testClock) func() { m.Touch(id); return nil }, 0, true, true},
-		{"a hold delays the stop", func(m *Manager, id string, _ *testClock) func() { return m.Hold(id) }, 0, true, false},
+		{"input keeps the device up", func(m *Manager, _ *testClock) func() { m.Touch(); return nil }, 0, true, true},
+		{"a hold delays the stop", func(m *Manager, _ *testClock) func() { return m.Hold() }, 0, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _, c := clocked(t)
 			ctx := context.Background()
-			d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-			if err != nil {
+			if err := m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeOnDemand), WakeForPush: new(WakeEvery60), WakeMinutes: new(3)}); err != nil {
+			if err := m.Stop(ctx); err != nil {
 				t.Fatal(err)
 			}
-			_, _ = m.List(ctx)
+			if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeOnDemand), WakeForPush: new(WakeEvery60), WakeMinutes: new(3)}); err != nil {
+				t.Fatal(err)
+			}
+			m.reconcile(ctx)
 			leases := 0
-			count := func(string) int { return leases }
+			count := func() int { return leases }
 			m.WakeForPush(ctx, count)
-			c.add(m.WakeStatus(d.ID).Next.Sub(c.now()))
+			c.add(m.WakeStatus().Next.Sub(c.now()))
 			m.WakeForPush(ctx, count)
-			waitReady(t, m, d.ID)
+			waitReady(t, m)
 			m.WakeForPush(ctx, count)
 			c.add(time.Second)
 			var release func()
 			if tc.during != nil {
-				release = tc.during(m, d.ID, c)
+				release = tc.during(m, c)
 			}
 			leases = tc.leases
 			c.add(6*time.Minute + time.Second)
 			m.WakeForPush(ctx, count)
-			if up := state(t, m, d.ID) == devices.Running; up != tc.wantUp {
+			if up := state(t, m) == devices.Running; up != tc.wantUp {
 				t.Fatalf("running %v", up)
 			}
-			if last := !m.WakeStatus(d.ID).Last.IsZero(); last != tc.wantLast {
-				t.Fatalf("window ended %v: %+v", last, m.WakeStatus(d.ID))
+			if last := !m.WakeStatus().Last.IsZero(); last != tc.wantLast {
+				t.Fatalf("window ended %v: %+v", last, m.WakeStatus())
 			}
 			if release != nil {
 				release()
@@ -282,20 +286,22 @@ func TestWakeSkips(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _, c := clocked(t)
 			ctx := context.Background()
-			d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-			if err != nil {
+			if err := m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := m.SetPrefs(ctx, d.ID, tc.patch); err != nil {
+			if err := m.Stop(ctx); err != nil {
 				t.Fatal(err)
 			}
-			_, _ = m.List(ctx)
+			if _, err := m.SetPrefs(ctx, tc.patch); err != nil {
+				t.Fatal(err)
+			}
+			m.reconcile(ctx)
 			for range 10 {
 				m.WakeForPush(ctx, nil)
 				c.add(15 * time.Minute)
 			}
-			if state(t, m, d.ID) != devices.Stopped || !m.WakeStatus(d.ID).Next.IsZero() {
-				t.Fatalf("woken: %+v", m.WakeStatus(d.ID))
+			if state(t, m) != devices.Stopped || !m.WakeStatus().Next.IsZero() {
+				t.Fatalf("woken: %+v", m.WakeStatus())
 			}
 		})
 	}
@@ -304,26 +310,28 @@ func TestWakeSkips(t *testing.T) {
 func TestWakeHeldDevice(t *testing.T) {
 	m, _, c := clocked(t)
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPrefs(ctx, d.ID, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15)}); err != nil {
+	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = m.List(ctx)
+	if _, err := m.SetPrefs(ctx, PrefsPatch{Mode: new(ModeEco), WakeForPush: new(WakeEvery15)}); err != nil {
+		t.Fatal(err)
+	}
+	m.reconcile(ctx)
 	m.WakeForPush(ctx, nil)
-	release := m.Hold(d.ID)
+	release := m.Hold()
 	c.add(16 * time.Minute)
 	m.WakeForPush(ctx, nil)
-	if state(t, m, d.ID) != devices.Stopped {
+	if state(t, m) != devices.Stopped {
 		t.Fatal("woke a held device")
 	}
 	release()
 	release()
 	c.add(16 * time.Minute)
 	m.WakeForPush(ctx, nil)
-	if state(t, m, d.ID) != devices.Running {
+	if state(t, m) != devices.Running {
 		t.Fatal("not woken after the hold ended")
 	}
 }
@@ -331,10 +339,6 @@ func TestWakeHeldDevice(t *testing.T) {
 func TestWakePrefsValid(t *testing.T) {
 	m, _, _ := clocked(t)
 	ctx := context.Background()
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		name  string
 		patch PrefsPatch
@@ -347,13 +351,13 @@ func TestWakePrefsValid(t *testing.T) {
 		{"ten minutes", PrefsPatch{WakeMinutes: new(10)}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := m.SetPrefs(ctx, d.ID, tc.patch)
+			_, err := m.SetPrefs(ctx, tc.patch)
 			if (err == nil) != tc.ok {
 				t.Fatalf("got %v", err)
 			}
 		})
 	}
-	if p, _ := m.Prefs(ctx, d.ID); p.WakeForPush != WakeEvery60 || p.WakeMinutes != 10 {
+	if p, _ := m.Prefs(ctx); p.WakeForPush != WakeEvery60 || p.WakeMinutes != 10 {
 		t.Fatalf("stored %+v", p)
 	}
 }

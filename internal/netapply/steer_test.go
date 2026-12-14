@@ -19,18 +19,18 @@ import (
 
 var kernel = deviceapi.NetAvailable{Redirect: true, DNS: true}
 
-func (e *env) net() *deviceapitest.Net { return e.fleet.devs["d1"].net }
+func (e *env) net() *deviceapitest.Net { return e.fleet.dev.net }
 
 func (e *env) choose(t *testing.T, pkg, exit string) {
 	t.Helper()
-	if err := e.n.SetAppExit(context.Background(), "d1", pkg, exit); err != nil {
+	if err := e.n.SetAppExit(context.Background(), pkg, exit); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (e *env) apply(t *testing.T) {
 	t.Helper()
-	if err := e.a.Apply(context.Background(), "d1"); err != nil {
+	if err := e.a.Apply(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -59,8 +59,8 @@ func TestFreshInstallIsNeverDirect(t *testing.T) {
 	e.net().Install(tv)
 	e.net().Install(chat)
 	e.net().Remove(10100)
-	e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]},{"uid":10201,"packages":["com.example.chat"]}],"removed":[]}`))
-	if err := e.a.Apply(context.Background(), "d1"); err == nil {
+	e.a.UIDs([]byte(`{"added":[{"uid":10200,"packages":["com.example.tv"]},{"uid":10201,"packages":["com.example.chat"]}],"removed":[]}`))
+	if err := e.a.Apply(context.Background()); err == nil {
 		t.Fatal("choice for an app the device no longer has was accepted")
 	}
 	neverDirect(t, e.net(), 0, 10200, 10201)
@@ -78,7 +78,7 @@ func TestMissingPackageLeavesUnrelatedSharedUIDsAlone(t *testing.T) {
 			e.choose(t, "com.example.tv", e.exit(t))
 			e.apply(t)
 			e.net().Remove(tvApp.UID)
-			e.a.UIDs("d1", []byte(`{"added":[],"removed":[10100]}`))
+			e.a.UIDs([]byte(`{"added":[],"removed":[10100]}`))
 		},
 		"never installed": func(t *testing.T, e *env) {
 			rules := routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{{ID: "late", Enabled: true, Exit: routing.ExitBlock, Conditions: []routing.Condition{{Kind: "app", Value: "com.example.late"}}}}}
@@ -156,10 +156,10 @@ func TestWindowForAnAppThatIsNotInstalled(t *testing.T) {
 	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{"com.example.shop"}}}, kernel)
 	ctx := context.Background()
 	for _, p := range []string{"com.example.shop", "com.example.gone"} {
-		if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Device: "d1", Package: p, Mode: traffic.Task, Consent: true}); err != nil {
+		if err := e.n.SetPolicy(ctx, traffic.AppPolicy{Package: p, Mode: traffic.Task, Consent: true}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.n.OpenWindow(t.Context(), "d1", p, "lease1", 10*time.Minute); err != nil {
+		if _, err := e.n.OpenWindow(t.Context(), p, "lease1", 10*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestWindowForAnAppThatIsNotInstalled(t *testing.T) {
 		t.Fatal(w)
 	}
 	e.net().Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.gone"}})
-	e.a.UIDs("d1", []byte(`{"added":[{"uid":10200,"packages":["com.example.gone"]}],"removed":[]}`))
+	e.a.UIDs([]byte(`{"added":[{"uid":10200,"packages":["com.example.gone"]}],"removed":[]}`))
 	e.apply(t)
 	if w := e.srv().State().MitmWindows; w["com.example.gone"] == 0 {
 		t.Fatal("window not opened after the install", w)
@@ -181,16 +181,16 @@ func TestListenerDownIsAnApplyError(t *testing.T) {
 			e := newEnv(t, allFeatures, nil, kernel)
 			ctx := context.Background()
 			e.apply(t)
-			e.a.Ingest("d1", traffic.Event{Health: &traffic.Health{Part: part, Error: "listen", Generation: 1}})
-			if err := e.a.Apply(ctx, "d1"); err == nil {
+			e.a.Ingest(traffic.Event{Health: &traffic.Health{Part: part, Error: "listen", Generation: 1}})
+			if err := e.a.Apply(ctx); err == nil {
 				t.Fatal("apply is fine with a listener down")
 			}
-			if st, _ := e.a.Status(ctx, "d1"); st.Error != "listener:"+part || st.Applied != st.Generation {
+			if st, _ := e.a.Status(ctx); st.Error != "listener:"+part || st.Applied != st.Generation {
 				t.Fatal(st)
 			}
-			e.a.Ingest("d1", traffic.Event{Health: &traffic.Health{Part: part, Up: true, Generation: 2}})
+			e.a.Ingest(traffic.Event{Health: &traffic.Health{Part: part, Up: true, Generation: 2}})
 			e.apply(t)
-			if st, _ := e.a.Status(ctx, "d1"); st.Error != "" {
+			if st, _ := e.a.Status(ctx); st.Error != "" {
 				t.Fatal(st)
 			}
 		})
@@ -200,8 +200,8 @@ func TestListenerDownIsAnApplyError(t *testing.T) {
 func TestExitHealthIsNotAnApplyError(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, kernel)
 	e.apply(t)
-	e.a.Ingest("d1", traffic.Event{Health: &traffic.Health{Part: "exit:wg-home", Error: "exit-down", Generation: 1}})
-	e.a.Ingest("d1", traffic.Event{Health: &traffic.Health{Part: "egress", Error: "dial", Generation: 1}})
+	e.a.Ingest(traffic.Event{Health: &traffic.Health{Part: "exit:wg-home", Error: "exit-down", Generation: 1}})
+	e.a.Ingest(traffic.Event{Health: &traffic.Health{Part: "egress", Error: "dial", Generation: 1}})
 	e.apply(t)
 	if e.sc.count() != 1 {
 		t.Fatal("an exit's health pushed the plan again")
@@ -217,7 +217,7 @@ func TestExitWithoutDNSWarns(t *testing.T) {
 	}
 	warned := func() bool {
 		e.apply(t)
-		st, err := e.a.Status(ctx, "d1")
+		st, err := e.a.Status(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +246,7 @@ func TestShortReconnectReloadsTheUIDs(t *testing.T) {
 	waitPut(t, e.sc, "no apply on connect")
 	waitCall(t, e, 0, "net.dns.set")
 	before := len(e.srv().Calls())
-	e.fleet.devs["d1"].events <- deviceapi.Event{Name: fleet.EventReconnected}
+	e.fleet.dev.events <- deviceapi.Event{Name: fleet.EventReconnected}
 	waitCall(t, e, before, "net.uids", "net.routes.set")
 }
 
@@ -257,19 +257,12 @@ func (stuckSidecar) NetState(ctx context.Context) (netplan.State, error) {
 	return netplan.State{}, ctx.Err()
 }
 
-func TestStuckSidecarDoesNotStopTheOthers(t *testing.T) {
+func TestStuckSidecarReportsErrorOnStatus(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEnv(t, allFeatures, nil, kernel)
-		one := e.fleet.devs["d1"]
-		e.fleet.devs["d0"] = &fakeDevice{srv: one.srv, net: one.net, cl: one.cl, features: one.features, connected: true, events: make(chan deviceapi.Event)}
 		a := netapply.New(netapply.Options{
 			Network: e.n, Fleet: e.fleet, Egress: e.o.Egress, Guard: e.o.Guard,
-			Sidecar: func(_ context.Context, id string) (netplan.Client, error) {
-				if id == "d0" {
-					return stuckSidecar{e.sc}, nil
-				}
-				return e.sc, nil
-			},
+			Sidecar: func(context.Context) (netplan.Client, error) { return stuckSidecar{e.sc}, nil },
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
@@ -277,14 +270,7 @@ func TestStuckSidecarDoesNotStopTheOthers(t *testing.T) {
 		defer func() { cancel(); <-done; synctest.Wait() }()
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
-		before := e.sc.count()
-		e.choose(t, "com.example.tv", routing.ExitBlock)
-		time.Sleep(time.Second)
-		synctest.Wait()
-		if e.sc.count() != before+1 {
-			t.Fatal("a stuck sidecar stopped the changes of another device", before, e.sc.count())
-		}
-		if st, err := a.Status(ctx, "d0"); err != nil || st.Error != "sidecar-state" {
+		if st, err := a.Status(ctx); err != nil || st.Error != "sidecar-state" {
 			t.Fatal("stuck sidecar not reported", st, err)
 		}
 	})
@@ -310,7 +296,7 @@ func TestEventsBackoffResetsAfterALongStream(t *testing.T) {
 		sc := breakingSidecar{e.sc, make(chan time.Time, 64)}
 		a := netapply.New(netapply.Options{
 			Network: e.n, Fleet: e.fleet, Egress: e.o.Egress, Guard: e.o.Guard,
-			Sidecar: func(context.Context, string) (netplan.Client, error) { return sc, nil },
+			Sidecar: func(context.Context) (netplan.Client, error) { return sc, nil },
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

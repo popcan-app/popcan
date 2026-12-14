@@ -1,6 +1,7 @@
 package deviceapitest
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -10,6 +11,7 @@ import (
 type BrowserTab struct {
 	TaskID int    `json:"taskId"`
 	URL    string `json:"url"`
+	Slot   string `json:"slot,omitempty"`
 }
 
 func (s *Server) browserHandlers() {
@@ -18,9 +20,17 @@ func (s *Server) browserHandlers() {
 			Display   int    `json:"display"`
 			URL       string `json:"url"`
 			NewWindow bool   `json:"newWindow"`
+			Slot      string `json:"slot"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, err
+		}
+		if p.Slot != "" && !deviceapi.ValidBrowserSlot(p.Slot) {
+			return nil, bad()
+		}
+		slot := p.Slot
+		if slot == "" {
+			slot = fmt.Sprintf("display_%d", p.Display)
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -34,8 +44,9 @@ func (s *Server) browserHandlers() {
 			tab.TaskID = 98 + s.browserTask
 		}
 		tab.URL = p.URL
+		tab.Slot = slot
 		s.st.Browsers[p.Display] = tab
-		return deviceapi.BrowserWindow{Display: p.Display, TaskID: tab.TaskID, Created: created}, nil
+		return deviceapi.BrowserWindow{Display: p.Display, TaskID: tab.TaskID, Created: created, Slot: slot}, nil
 	}
 	s.handlers["browser.close"] = func(c *Call) (any, error) {
 		var p struct {

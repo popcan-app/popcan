@@ -52,7 +52,7 @@ func (k Keyed) merged(r db.WalletItem) (WalletInput, error) {
 	old := toItem(r)
 	stored, err := json.Marshal(WalletInput{
 		Title: old.Title, Subtitle: old.Subtitle, App: old.App, Color: old.Color, Number: old.Number, CodeFormat: old.CodeFormat,
-		CodeValue: old.CodeValue, BalanceValue: old.BalanceValue, Balance: old.Balance, Unit: old.Unit, Deadline: old.Deadline, Action: old.Action, StashSlug: old.StashSlug, Data: old.Data, Device: old.Device,
+		CodeValue: old.CodeValue, BalanceValue: old.BalanceValue, Balance: old.Balance, Unit: old.Unit, Deadline: old.Deadline, Action: old.Action, StashSlug: old.StashSlug, Data: old.Data, Profile: old.Profile,
 	})
 	if err != nil {
 		return WalletInput{}, err

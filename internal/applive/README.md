@@ -1,6 +1,6 @@
 # applive
 
-Live reads of apps' SQLite databases for agents and skill code, through the device's `appdata.query` (sqlite3 run read-only as the app, `query_only`, safe mode) behind a `Querier` the server wires to the fleet with the caller's lease. The Apps data page keeps reading copies (`internal/appdata`). Statements come from agents and skill code and rows from apps: both untrusted (SEC-2); this package tokenizes the statements and never trusts the rows.
+Live reads of apps' SQLite databases for agents, skill code, and the Apps data page, through the device's `appdata.query` (sqlite3 run read-only as the app, `query_only`, safe mode) behind a `Querier` the server wires to the phone. Statements come from callers and rows from apps: both untrusted (SEC-2); this package tokenizes the statements and never trusts the rows. `BindReadSQL` validates and binds positional `?` arguments for direct live queries on the panel.
 
 ## Guarantees
 
@@ -13,6 +13,6 @@ Live reads of apps' SQLite databases for agents and skill code, through the devi
 - `Summary` is at most 1536 bytes: up to 4 databases by size (library databases such as WorkManager and Firebase are named under `hidden`), each with up to 8 tables by row count and 6 columns per table, fewer when it does not fit; row counts are `count(*)` only on WAL databases (readers do not block the writer there), `sqlite_stat1` estimates (`~n`) otherwise, or `~?`. Column hints (`epoch-ms`, `epoch-s` for time-named columns, `bool`, `url`, `json`, `enum(…)` of up to 5 short values) come from the first 20 rows; credential columns are marked `⚠` and never sampled. An unreadable database says `unreadable`.
 - Schemas are cached per database while its size and time stay the same, summaries per app while every file stays the same, each for at most an hour and at most 64 entries.
 - `Grep` searches the text columns of visible tables with `instr` (case-sensitive), never credential columns, in at most 40 queries of 5 rows, and returns at most 50 hits with 80 bytes of context around each.
-- `Diff` takes a mark (row counts on WAL databases, the largest rowid everywhere; at most 8 databases and 50 tables each); with an earlier mark of the same device and app it lists the tables that changed and at most 5 rows added since, masked. Marks live an hour, at most 256.
+- `Diff` takes a mark (row counts on WAL databases, the largest rowid everywhere; at most 8 databases and 50 tables each); with an earlier mark of the same app and profile it lists the tables that changed and at most 5 rows added since, masked. Marks live an hour, at most 256.
 - A masked query on a database whose schema did not fit one answer (5000 rows) is refused with `ErrSchema`; names that look like credentials and are no table or view of the cached schema (a column added since) count as credential columns.
 - Errors carry no SQL, names or values (SEC-3): `ErrInvalid`, `ErrStatement`, `ErrCredential`, `ErrSchema`, `ErrNotFound`, `ErrRefused` (the device refused the statement), `ErrTimeout`, `ErrMark`; anything else is the `Querier`'s error unchanged.

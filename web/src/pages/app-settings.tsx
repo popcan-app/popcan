@@ -66,9 +66,7 @@ export function AppSizeBreakdown({
   onClearData: () => void
   onClearCache: () => void
 }) {
-  const size = useQuery(`apps-size:${entry.device}:${entry.pkg}:${version}`, () =>
-    devicesAppsSize({ id: entry.device, package: entry.pkg }),
-  )
+  const size = useQuery(`apps-size:${entry.pkg}:${version}`, () => devicesAppsSize({ package: entry.pkg }))
   const s = size.data
   if (!s) return null
   const items: SpendItem[] = [
@@ -125,14 +123,12 @@ export function AppSizeBreakdown({
 }
 
 export function PermissionsGroup({ entry }: { entry: Entry }) {
-  const perms = useQuery(`apps-perms:${entry.device}:${entry.pkg}`, () =>
-    devicesAppsPermissions({ id: entry.device, package: entry.pkg }),
-  )
+  const perms = useQuery(`apps-perms:${entry.pkg}`, () => devicesAppsPermissions({ package: entry.pkg }))
   const [error, setError] = useState<string>()
   const set = (group: Group, level: string) => {
     if (!isLevel(level) && level !== "default") return
     setError(undefined)
-    devicesAppsPermissionsSet({ id: entry.device, package: entry.pkg, group }, { level })
+    devicesAppsPermissionsSet({ package: entry.pkg, group }, { level })
       .then(perms.reload)
       .catch((err: unknown) => setError(errorText(err)))
   }
@@ -209,13 +205,11 @@ export function PermissionsGroup({ entry }: { entry: Entry }) {
 }
 
 export function SpecialAccessGroup({ entry }: { entry: Entry }) {
-  const access = useQuery(`apps-access:${entry.device}:${entry.pkg}`, () =>
-    devicesAppsAccess({ id: entry.device, package: entry.pkg }),
-  )
+  const access = useQuery(`apps-access:${entry.pkg}`, () => devicesAppsAccess({ package: entry.pkg }))
   const [error, setError] = useState<string>()
   const set = (patch: DeviceAppAccessSet) => {
     setError(undefined)
-    devicesAppsAccessSet({ id: entry.device, package: entry.pkg }, patch)
+    devicesAppsAccessSet({ package: entry.pkg }, patch)
       .then(access.reload)
       .catch((err: unknown) => setError(errorText(err)))
   }

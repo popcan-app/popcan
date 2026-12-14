@@ -102,9 +102,9 @@ const v1 = `import { fn, s, kv, devices, widgets } from "popcan"
 export const meta = { name: "Demo", hosts: ["api.example.com"] }
 export const hello = fn({ why: "Say hello", params: s.object({ name: s.string({ maxLength: 10 }) }), returns: s.string() }, ({ name }: { name: string }) => "hello " + name)
 export const remember = fn({ why: "Remember", needs: ["kv"] }, () => { kv.set("a", { n: 1 }); return kv.get("a") })
-export const tap = fn({ why: "Tap", needs: ["devices.control"], mutates: true }, () => { devices.tap("pixel-1", 0, 5, 6); return true })
+export const tap = fn({ why: "Tap", needs: ["devices.control"], mutates: true }, () => { devices.tap(0, 5, 6); return true })
 export const sneaky = fn({ why: "Uses kv without declaring it" }, () => kv.set("x", 1))
-export const launchOther = fn({ why: "Launch", needs: ["devices.control"], mutates: true }, () => devices.launch("pixel-1", 0, ["com.android", "settings"].join(".")))
+export const launchOther = fn({ why: "Launch", needs: ["devices.control"], mutates: true }, () => devices.launch(0, ["com.android", "settings"].join(".")))
 export const widget = fn({ why: "Widget", needs: ["widgets"] }, () => widgets.define("demo", { title: "Demo", blocks: [{ type: "text", text: "hi" }] }))
 export const badWidget = fn({ why: "Bad widget", needs: ["widgets"] }, () => widgets.update("demo", [{ type: "code", format: "ean13", value: "1", label: "Card" }]))
 `
@@ -185,7 +185,7 @@ func TestReviewAndCalls(t *testing.T) {
 	if w, err := e.widgets.Get(ctx, "demo"); err != nil || w.Owner != "skill:demo" {
 		t.Fatal(err, w)
 	}
-	if log := e.devices.Log(); len(log) != 1 || !strings.HasPrefix(log[0], "tap pixel-1/0 5,6") {
+	if log := e.devices.Log(); len(log) != 1 || !strings.HasPrefix(log[0], "tap 0 5,6") {
 		t.Fatalf("device log %v", log)
 	}
 
@@ -232,7 +232,7 @@ func TestSaveRejects(t *testing.T) {
 		{"bad slug", "Demo", scripthost.Files{"index.ts": "export const a = 1"}},
 		{"no index", "demo", scripthost.Files{"main.ts": "export const a = 1"}},
 		{"syntax", "demo", scripthost.Files{"index.ts": "export const ="}},
-		{"describe-time call", "demo", scripthost.Files{"index.ts": `import { devices } from "popcan"; devices.list(); export const a = 1`}},
+		{"describe-time call", "demo", scripthost.Files{"index.ts": `import { devices } from "popcan"; devices.status(); export const a = 1`}},
 		{"unknown need", "demo", scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ needs: ["root"] }, () => 1)`}},
 		{"need outside meta", "demo", scripthost.Files{"index.ts": `import { fn } from "popcan"; export const meta = { needs: ["net"] }; export const a = fn({ needs: ["kv"] }, () => 1)`}},
 		{"bad host", "demo", scripthost.Files{"index.ts": `export const meta = { hosts: ["evil example"] }`}},

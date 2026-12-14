@@ -26,7 +26,7 @@ func (approvedOnly) Authorize(_ context.Context, _ skills.Caller, slug, name str
 	return skills.Grant{}, nil
 }
 
-func (approvedOnly) Ready(context.Context, skills.Caller, string, string) error { return nil }
+func (approvedOnly) Ready(context.Context, skills.Caller, string) error { return nil }
 
 func (approvedOnly) TokenPrincipal(_ context.Context, id string) (auth.Principal, error) {
 	return auth.Principal{Kind: "token", TokenID: id, Scopes: []string{"tasks.write", "agent.chat"}}, nil

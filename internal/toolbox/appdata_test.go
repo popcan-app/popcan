@@ -10,9 +10,13 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
-type fakeAppData struct{ last []any }
+type fakeAppData struct {
+	last        []any
+	lastProfile int
+}
 
-func (f *fakeAppData) Query(_ context.Context, _, _, db, sql string, args []any, limit int) (agenttools.AppRows, error) {
+func (f *fakeAppData) Query(_ context.Context, _ string, profile int, db, sql string, args []any, limit int) (agenttools.AppRows, error) {
+	f.lastProfile = profile
 	f.last = []any{db, sql, args, limit}
 	rows := agenttools.AppRows{DB: db, Columns: []string{"title"}, Summary: "summary"}
 	for range 300 {
@@ -21,15 +25,18 @@ func (f *fakeAppData) Query(_ context.Context, _, _, db, sql string, args []any,
 	return rows, nil
 }
 
-func (f *fakeAppData) Summary(context.Context, string, string) (string, error) {
+func (f *fakeAppData) Summary(_ context.Context, _ string, profile int) (string, error) {
+	f.lastProfile = profile
 	return "com.example.notes — 1 SQLite (live)", nil
 }
 
-func (f *fakeAppData) Grep(_ context.Context, _, _, value, _ string) ([]agenttools.AppHit, error) {
+func (f *fakeAppData) Grep(_ context.Context, _ string, profile int, value, _ string) ([]agenttools.AppHit, error) {
+	f.lastProfile = profile
 	return []agenttools.AppHit{{DB: "data/databases/notes.db", Table: "notes", Column: "title", Rowid: 1, Context: value}}, nil
 }
 
-func (f *fakeAppData) Diff(_ context.Context, _, _, since string) (agenttools.AppDiff, error) {
+func (f *fakeAppData) Diff(_ context.Context, _ string, profile int, since string) (agenttools.AppDiff, error) {
+	f.lastProfile = profile
 	return agenttools.AppDiff{Mark: "mk2", Since: since, Changes: []agenttools.AppTableChange{}}, nil
 }
 
@@ -58,13 +65,13 @@ func TestAppDataTools(t *testing.T) {
 		tool, args, want string
 		err              bool
 	}{
-		{"appdata_query", `{"device":"d1","app":"com.example.notes"}`, "1 SQLite", false},
-		{"appdata_query", `{"device":"d1","app":"com.example.notes","sql":"select 1"}`, "", true},
-		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":["1"],"limit":300}`, "", true},
-		{"appdata_query", `{"device":"d1","app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":["1"]}`, `"truncated":true`, false},
-		{"appdata_grep", `{"device":"d1","app":"com.example.notes","value":"Basil"}`, `"context":"Basil"`, false},
-		{"appdata_diff", `{"device":"d1","app":"com.example.notes","since":"mk1"}`, `"mark":"mk2"`, false},
-		{"appdata_query", `{"app":"com.example.notes"}`, "", true},
+		{"appdata_query", `{"app":"com.example.notes"}`, "1 SQLite", false},
+		{"appdata_query", `{"app":"com.example.notes","sql":"select 1"}`, "", true},
+		{"appdata_query", `{"app":"com.example.notes","db":"notes.db","sql":"select title from notes where id = ?","args":["1"],"limit":300}`, "", true},
+		{"appdata_query", `{"app":"com.example.notes","profile":10,"db":"notes.db","sql":"select title from notes where id = ?","args":["1"]}`, `"truncated":true`, false},
+		{"appdata_grep", `{"app":"com.example.notes","value":"Basil"}`, `"context":"Basil"`, false},
+		{"appdata_diff", `{"app":"com.example.notes","since":"mk1"}`, `"mark":"mk2"`, false},
+		{"appdata_query", `{"app":"com.example.notes","profile":1000}`, "", true},
 	} {
 		res, err := box.Call(ctx, agent, tc.tool, json.RawMessage(tc.args))
 		if tc.err {

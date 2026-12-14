@@ -17,8 +17,8 @@ import (
 
 type noDisplays struct{}
 
-func (noDisplays) CreateDisplay(context.Context, string) (int, error) { return 0, errors.New("no") }
-func (noDisplays) RemoveDisplay(context.Context, string, int) error   { return nil }
+func (noDisplays) CreateDisplay(context.Context) (int, error) { return 0, errors.New("no") }
+func (noDisplays) RemoveDisplay(context.Context, int) error   { return nil }
 
 type rec struct {
 	mu     sync.Mutex
@@ -38,14 +38,12 @@ func (r *rec) record(work, kind string, data any) {
 func setup(t *testing.T) (*Service, *rec, *[]string) {
 	t.Helper()
 	m := slots.NewManager(noDisplays{}, time.Now)
-	m.SetBudget("d1", slots.DefaultProfile(0, 0))
-	m.SetBudget("d2", slots.DefaultProfile(0, 0))
-	m.DisplaysPresent("d1", []int{0, 1, 2})
-	m.DisplaysPresent("d2", []int{0, 1})
+	m.SetBudget(slots.DefaultProfile(0, 0))
+	m.DisplaysPresent([]int{0, 1, 2})
 	r := &rec{}
 	var ended []string
 	var mu sync.Mutex
-	s := New(Options{Slots: m, Now: time.Now, Record: r.record, Ended: func(dev, wk string) { mu.Lock(); ended = append(ended, dev); mu.Unlock() }})
+	s := New(Options{Slots: m, Now: time.Now, Record: r.record, Ended: func(wk string) { mu.Lock(); ended = append(ended, wk); mu.Unlock() }})
 	return s, r, &ended
 }
 
@@ -59,18 +57,18 @@ func begin(t *testing.T, s *Service, k Kind) *Work {
 	return w
 }
 
-func dev(device string, display int, apps ...string) Need {
-	return Need{Devices: []DeviceNeed{{Device: device, Display: display, Apps: apps}}}
+func disp(display int, apps ...string) Need {
+	return Need{Display: display, DisplaySet: true, Apps: apps}
 }
 
 func TestSameAppQueuesAndKeepsPlace(t *testing.T) {
 	s, _, ended := setup(t)
 	ctx := context.Background()
 	a, b := begin(t, s, KindRun), begin(t, s, KindRun)
-	if err := s.Acquire(ctx, a, dev("d1", 1, "p.x"), time.Second); err != nil {
+	if err := s.Acquire(ctx, a, disp(1, "p.x"), time.Second); err != nil {
 		t.Fatal(err)
 	}
-	err := s.Acquire(ctx, b, dev("d1", 2, "p.x"), 10*time.Millisecond)
+	err := s.Acquire(ctx, b, disp(2, "p.x"), 10*time.Millisecond)
 	q, ok := errors.AsType[*Queued](err)
 	if !ok || q.Position != 1 || q.HeldBy == nil || q.HeldBy.ID != a.ID || q.WaitingFor[0] != "p.x" || q.RetryAfterMs == 0 || q.HeldFor == "" {
 		t.Fatalf("queued answer: %v %+v", err, q)
@@ -79,17 +77,17 @@ func TestSameAppQueuesAndKeepsPlace(t *testing.T) {
 	waiter := s.waits[b.ID]
 	s.mu.Unlock()
 	s.End(a)
-	if err := s.Acquire(ctx, b, dev("d1", 2, "p.x"), time.Second); err != nil {
+	if err := s.Acquire(ctx, b, disp(2, "p.x"), time.Second); err != nil {
 		t.Fatal(err)
 	}
 	<-waiter.done
 	if waiter.err != nil {
 		t.Fatal("the place in the queue was not reused", waiter.err)
 	}
-	if !s.Holds(b, "d1", "p.x") || s.HolderOf("d1", "p.x") != b.ID {
+	if !s.Holds(b, "p.x") || s.HolderOf("p.x") != b.ID {
 		t.Fatal("holder")
 	}
-	if len(*ended) != 1 || (*ended)[0] != "d1" {
+	if len(*ended) != 1 || (*ended)[0] != a.ID {
 		t.Fatalf("ended %v", *ended)
 	}
 }
@@ -99,9 +97,9 @@ func TestAddingReleasesEverythingAndRequeues(t *testing.T) {
 	ctx := context.Background()
 	a, b := begin(t, s, KindChat), begin(t, s, KindRun)
 	steps := []Need{
-		dev("d1", 1),
-		dev("d1", 1, "p.a"),
-		{Devices: []DeviceNeed{{Device: "d1", Display: 1, Apps: []string{"p.b"}, Resources: []slots.Resource{slots.Keyboard}}}},
+		disp(1),
+		disp(1, "p.a"),
+		{Display: 1, DisplaySet: true, Apps: []string{"p.b"}, Resources: []slots.Resource{slots.Keyboard}},
 		{Keys: []string{"line:1"}},
 	}
 	for _, n := range steps {
@@ -109,7 +107,7 @@ func TestAddingReleasesEverythingAndRequeues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !s.Holds(a, "d1", "p.a") || !s.Holds(a, "d1", "p.b") || len(s.View(a).Named) != 1 {
+	if !s.Holds(a, "p.a") || !s.Holds(a, "p.b") || len(s.View(a).Named) != 1 {
 		t.Fatalf("lost what was held: %+v", s.View(a))
 	}
 	if err := s.Acquire(ctx, b, Need{Keys: []string{"line:2"}}, time.Second); err != nil {
@@ -118,10 +116,10 @@ func TestAddingReleasesEverythingAndRequeues(t *testing.T) {
 	if _, ok := errors.AsType[*Queued](s.Acquire(ctx, a, Need{Keys: []string{"line:2"}}, 10*time.Millisecond)); !ok {
 		t.Fatal("line:2 is held by b")
 	}
-	if s.Holds(a, "d1", "p.a") || len(s.View(a).Named) != 0 {
+	if s.Holds(a, "p.a") || len(s.View(a).Named) != 0 {
 		t.Fatal("a work held something while it waited for its keys")
 	}
-	if v := s.View(a); v.Waiting == nil || len(v.Waiting.Need) != 1 || len(v.Waiting.Keys) != 2 || v.Waiting.Device != "" || v.Waiting.Position != 1 {
+	if v := s.View(a); v.Waiting == nil || len(v.Waiting.Need) != 1 || len(v.Waiting.Keys) != 2 || v.Waiting.Position != 1 {
 		t.Fatalf("view of the wait: %+v", v.Waiting)
 	}
 	s.End(b)
@@ -129,7 +127,7 @@ func TestAddingReleasesEverythingAndRequeues(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"p.a", "p.b"} {
-		if !s.Holds(a, "d1", p) {
+		if !s.Holds(a, p) {
 			t.Fatal("requeue lost", p)
 		}
 	}
@@ -147,13 +145,13 @@ func TestMovingDisplaysReplacesTheLease(t *testing.T) {
 	s, _, _ := setup(t)
 	ctx := context.Background()
 	a := begin(t, s, KindChat)
-	if err := s.Acquire(ctx, a, dev("d1", 1, "p.a"), time.Second); err != nil {
+	if err := s.Acquire(ctx, a, disp(1, "p.a"), time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Acquire(ctx, a, dev("d1", 2), time.Second); err != nil {
+	if err := s.Acquire(ctx, a, disp(2), time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.DisplayOf(a, "d1"); n != 2 || s.Holds(a, "d1", "p.a") {
+	if n, _ := s.DisplayOf(a); n != 2 || s.Holds(a, "p.a") {
 		t.Fatalf("display %d", n)
 	}
 }
@@ -162,7 +160,7 @@ func TestOverlappingSetsNeverDeadlock(t *testing.T) {
 	s, _, _ := setup(t)
 	ctx := context.Background()
 	w1, w2 := begin(t, s, KindChat), begin(t, s, KindChat)
-	if err := s.Acquire(ctx, w1, dev("d1", 1, "p.a"), time.Second); err != nil {
+	if err := s.Acquire(ctx, w1, disp(1, "p.a"), time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Acquire(ctx, w2, Need{Keys: []string{"line:1"}}, time.Second); err != nil {
@@ -170,13 +168,13 @@ func TestOverlappingSetsNeverDeadlock(t *testing.T) {
 	}
 	errs := make(chan error, 2)
 	go func() { errs <- s.Acquire(ctx, w1, Need{Keys: []string{"line:1"}}, 5*time.Second) }()
-	go func() { errs <- s.Acquire(ctx, w2, dev("d1", 2, "p.a"), 5*time.Second) }()
+	go func() { errs <- s.Acquire(ctx, w2, disp(2, "p.a"), 5*time.Second) }()
 	first := <-errs
 	if first != nil {
 		t.Fatal(first)
 	}
 	winner, loser := w1, w2
-	if s.Holds(w2, "d1", "p.a") {
+	if s.Holds(w2, "p.a") {
 		winner, loser = w2, w1
 	}
 	s.End(winner)
@@ -193,10 +191,10 @@ func TestRandomOverlappingWorksAllFinish(t *testing.T) {
 	items := []Need{
 		{Keys: []string{"line:1"}},
 		{Keys: []string{"alias:a@example.test"}},
-		dev("d1", 1, "p.a"),
-		dev("d1", 1, "p.b"),
-		dev("d2", 1, "p.a"),
-		{Devices: []DeviceNeed{{Device: "d2", Display: 1, Resources: []slots.Resource{slots.Keyboard}}}},
+		disp(1, "p.a"),
+		disp(1, "p.b"),
+		disp(2, "p.a"),
+		{Display: 2, DisplaySet: true, Resources: []slots.Resource{slots.Keyboard}},
 	}
 	var wg sync.WaitGroup
 	errs := make(chan error, 64)
@@ -235,19 +233,19 @@ func TestRandomOverlappingWorksAllFinish(t *testing.T) {
 	}
 }
 
-func TestNamedIsSharedAcrossDevices(t *testing.T) {
+func TestNamedBlocksBeforePhoneLease(t *testing.T) {
 	s, _, _ := setup(t)
 	ctx := context.Background()
 	a, b := begin(t, s, KindRun), begin(t, s, KindRun)
-	if err := s.Acquire(ctx, a, Need{Keys: []string{"line:1"}, Devices: dev("d1", 1).Devices}, time.Second); err != nil {
+	if err := s.Acquire(ctx, a, Need{Keys: []string{"line:1"}, Display: 1, DisplaySet: true}, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	err := s.Acquire(ctx, b, Need{Keys: []string{"line:1"}, Devices: dev("d2", 1).Devices}, 10*time.Millisecond)
+	err := s.Acquire(ctx, b, Need{Keys: []string{"line:1"}, Display: 2, DisplaySet: true}, 10*time.Millisecond)
 	if q, ok := errors.AsType[*Queued](err); !ok || q.HeldBy.ID != a.ID || q.WaitingFor[0] != "line:1" {
 		t.Fatalf("%v", err)
 	}
 	if v := s.View(b); len(v.Leases) != 0 {
-		t.Fatal("b took its device before the line")
+		t.Fatal("b took its display before the line")
 	}
 	if err := s.Acquire(ctx, a, Need{Keys: []string{"line:1"}}, time.Second); err != nil {
 		t.Fatal("re-asking for a held key", err)
@@ -257,24 +255,24 @@ func TestNamedIsSharedAcrossDevices(t *testing.T) {
 func TestUseGate(t *testing.T) {
 	s, _, _ := setup(t)
 	ctx := context.Background()
-	if err := s.Use(ctx, "d1", 1, nil, nil, time.Second); !errors.Is(err, ErrNoLease) {
+	if err := s.Use(ctx, 1, nil, nil, time.Second); !errors.Is(err, ErrNoLease) {
 		t.Fatal(err)
 	}
 	w := begin(t, s, KindMCP)
 	wctx := With(ctx, w)
-	if err := s.Use(wctx, "d1", 1, []string{"p.a"}, nil, time.Second); err != nil {
+	if err := s.Use(wctx, 1, []string{"p.a"}, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.o.Slots.OwnerAction("d1", 1, slots.ActionStop); err != nil {
+	if err := s.o.Slots.OwnerAction(1, slots.ActionStop); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Use(wctx, "d1", 1, []string{"p.a"}, nil, time.Second); !errors.Is(err, slots.ErrRevoked) {
+	if err := s.Use(wctx, 1, []string{"p.a"}, nil, time.Second); !errors.Is(err, slots.ErrRevoked) {
 		t.Fatal(err)
 	}
-	if s.Holds(w, "d1", "p.a") {
+	if s.Holds(w, "p.a") {
 		t.Fatal("revoked lease kept")
 	}
-	if err := s.Use(wctx, "d1", 1, []string{"p.a"}, nil, time.Second); err != nil {
+	if err := s.Use(wctx, 1, []string{"p.a"}, nil, time.Second); err != nil {
 		t.Fatal("asking again after a revoke", err)
 	}
 }
@@ -291,7 +289,7 @@ func TestOwnershipSweepAndEnd(t *testing.T) {
 	if _, err := s.Get(w.ID, "token:a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Acquire(context.Background(), w, dev("d1", 1, "p.a"), time.Second); err != nil {
+	if err := s.Acquire(context.Background(), w, disp(1, "p.a"), time.Second); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(time.Millisecond)
@@ -299,7 +297,7 @@ func TestOwnershipSweepAndEnd(t *testing.T) {
 	if _, err := s.Get(w.ID, "token:a"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("idle work survived")
 	}
-	if err := s.Acquire(context.Background(), w, dev("d1", 1), time.Second); !errors.Is(err, ErrEnded) {
+	if err := s.Acquire(context.Background(), w, disp(1), time.Second); !errors.Is(err, ErrEnded) {
 		t.Fatal(err)
 	}
 	if len(s.List()) != 0 {
@@ -317,7 +315,7 @@ func TestHoldingsAPI(t *testing.T) {
 	e.Start()
 	e.Owner()
 	w := begin(t, s, KindTask)
-	if err := s.Acquire(context.Background(), w, Need{Keys: []string{"line:1"}, Devices: dev("d1", 1, "p.a").Devices}, time.Second); err != nil {
+	if err := s.Acquire(context.Background(), w, Need{Keys: []string{"line:1"}, Display: 1, DisplaySet: true, Apps: []string{"p.a"}}, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	code, body := e.Do(http.MethodGet, "/api/v1/works", "")
@@ -336,21 +334,21 @@ func TestAtomicSectionIsNotPreempted(t *testing.T) {
 			ctx := context.Background()
 			run := begin(t, s, KindRun)
 			rctx := With(ctx, run)
-			need := Need{Devices: []DeviceNeed{{Device: "d1", Display: 1, Apps: []string{"com.authenticator.example"}}}}
+			need := Need{Display: 1, DisplaySet: true, Apps: []string{"com.authenticator.example"}}
 			if err := s.Acquire(ctx, run, need, time.Second); err != nil {
 				t.Fatal(err)
 			}
 			if tc.atomic {
-				if err := s.Atomic(rctx, "d1", true); err != nil {
+				if err := s.Atomic(rctx, true); err != nil {
 					t.Fatal(err)
 				}
 			}
 			mcp := begin(t, s, KindMCP)
-			err := s.Acquire(ctx, mcp, Need{Devices: []DeviceNeed{{Device: "d1", Display: 2, Apps: []string{"com.authenticator.example"}}}}, 20*time.Millisecond)
+			err := s.Acquire(ctx, mcp, Need{Display: 2, DisplaySet: true, Apps: []string{"com.authenticator.example"}}, 20*time.Millisecond)
 			if _, ok := errors.AsType[*Queued](err); !ok {
 				t.Fatalf("the higher work did not queue: %v", err)
 			}
-			err = s.Use(rctx, "d1", 1, []string{"com.authenticator.example"}, nil, time.Second)
+			err = s.Use(rctx, 1, []string{"com.authenticator.example"}, nil, time.Second)
 			if tc.atomic != (err == nil) {
 				t.Fatalf("use inside=%v: %v", tc.atomic, err)
 			}
@@ -360,16 +358,16 @@ func TestAtomicSectionIsNotPreempted(t *testing.T) {
 				}
 				return
 			}
-			if err := s.Atomic(rctx, "d1", false); err != nil {
+			if err := s.Atomic(rctx, false); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.Use(rctx, "d1", 1, []string{"com.authenticator.example"}, nil, 20*time.Millisecond); !errors.Is(err, slots.ErrPreempted) {
+			if err := s.Use(rctx, 1, []string{"com.authenticator.example"}, nil, 20*time.Millisecond); !errors.Is(err, slots.ErrPreempted) {
 				t.Fatalf("after the section: %v", err)
 			}
 		})
 	}
 	s, _, _ := setup(t)
-	if err := s.Atomic(context.Background(), "d1", true); !errors.Is(err, ErrNoLease) {
+	if err := s.Atomic(context.Background(), true); !errors.Is(err, ErrNoLease) {
 		t.Fatal(err)
 	}
 }
@@ -401,7 +399,7 @@ func TestTurnRenewsAnEndedWork(t *testing.T) {
 	if fresh.Attached(func() any { return "new" }) != "cursor" {
 		t.Fatal("the fresh work lost what was attached")
 	}
-	if err := s.Use(tctx, "d1", 1, nil, nil, time.Second); err != nil {
+	if err := s.Use(tctx, 1, nil, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -463,29 +461,51 @@ func TestTouchKeepsAnIdleWork(t *testing.T) {
 func TestHoldingFindsTheOwnersWork(t *testing.T) {
 	s, _, _ := setup(t)
 	w := begin(t, s, KindMCP)
-	if err := s.Acquire(context.Background(), w, dev("d1", 1, "p.a"), time.Second); err != nil {
+	if err := s.Acquire(context.Background(), w, disp(1, "p.a"), time.Second); err != nil {
 		t.Fatal(err)
 	}
 	one, zero := 1, 0
 	for _, tc := range []struct {
 		name    string
 		owner   string
-		device  string
 		display *int
 		want    bool
 	}{
-		{"held display", "owner:o", "d1", &one, true},
-		{"any display", "owner:o", "d1", nil, true},
-		{"other display", "owner:o", "d1", &zero, false},
-		{"other device", "owner:o", "d2", nil, false},
-		{"other owner", "token:x", "d1", nil, false},
+		{"held display", "owner:o", &one, true},
+		{"any display", "owner:o", nil, true},
+		{"other display", "owner:o", &zero, false},
+		{"other owner", "token:x", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, n, ok := s.Holding(tc.owner, tc.device, tc.display)
+			got, n, ok := s.Holding(tc.owner, tc.display)
 			if ok != tc.want || ok && (got != w || n != 1) {
 				t.Fatal(ok, got, n)
 			}
 		})
+	}
+}
+
+func TestProfileAppTargets(t *testing.T) {
+	s, _, _ := setup(t)
+	ctx := context.Background()
+	w0, w10 := begin(t, s, KindChat), begin(t, s, KindChat)
+	if err := s.Acquire(ctx, w0, disp(1, "com.example.app"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Acquire(ctx, w10, disp(2, "com.example.app@10"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Holds(w0, "com.example.app") || s.Holds(w0, "com.example.app@10") {
+		t.Fatal("w0 holds mismatch")
+	}
+	if !s.Holds(w10, "com.example.app@10") || s.Holds(w10, "com.example.app") {
+		t.Fatal("w10 holds mismatch")
+	}
+	if s.UserOf(w0, "com.example.app") != 0 || s.UserOf(w10, "com.example.app@10") != 10 {
+		t.Fatal("user mismatch")
+	}
+	if s.HolderOf("com.example.app") != w0.ID || s.HolderOf("com.example.app@10") != w10.ID {
+		t.Fatal("holderOf mismatch")
 	}
 }
 
@@ -500,11 +520,11 @@ func TestExtendKeepsTheOwnersLease(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, _ := setup(t)
 			w := begin(t, s, KindChat)
-			if err := s.Acquire(context.Background(), w, dev("d1", 0), time.Second); err != nil {
+			if err := s.Acquire(context.Background(), w, disp(0), time.Second); err != nil {
 				t.Fatal(err)
 			}
 			other := begin(t, s, KindMCP)
-			if err := s.Acquire(context.Background(), other, dev("d1", 1, "p.x"), time.Second); err != nil {
+			if err := s.Acquire(context.Background(), other, disp(1, "p.x"), time.Second); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
@@ -513,10 +533,10 @@ func TestExtendKeepsTheOwnersLease(t *testing.T) {
 			} else {
 				defer cancel()
 			}
-			if err := s.Extend(ctx, w, dev("d1", 0, "p.x"), 50*time.Millisecond); err == nil {
+			if err := s.Extend(ctx, w, disp(0, "p.x"), 50*time.Millisecond); err == nil {
 				t.Fatal("granted an app another work holds")
 			}
-			if n, ok := s.DisplayOf(w, "d1"); !ok || n != 0 {
+			if n, ok := s.DisplayOf(w); !ok || n != 0 {
 				t.Fatal("the work lost its display", n, ok)
 			}
 			s.mu.Lock()
@@ -532,7 +552,7 @@ func TestExtendKeepsTheOwnersLease(t *testing.T) {
 func TestFinishWaitsForBorrows(t *testing.T) {
 	s, _, _ := setup(t)
 	w := begin(t, s, KindChat)
-	if err := s.Acquire(context.Background(), w, dev("d1", 0), time.Second); err != nil {
+	if err := s.Acquire(context.Background(), w, disp(0), time.Second); err != nil {
 		t.Fatal(err)
 	}
 	release, ok := s.Borrow(w)
@@ -543,7 +563,7 @@ func TestFinishWaitsForBorrows(t *testing.T) {
 	if w.Ended() {
 		t.Fatal("ended under a borrowed run")
 	}
-	if err := s.Use(With(context.Background(), w), "d1", 0, nil, nil, time.Second); err != nil {
+	if err := s.Use(With(context.Background(), w), 0, nil, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.Borrow(w); ok {

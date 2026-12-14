@@ -1,13 +1,5 @@
 import type { BackendStatus, ChatMessage } from "@popcan/ui"
-import type {
-  AgentStatus,
-  ChatItem,
-  ChatToolCall,
-  Device,
-  ExternalAgent,
-  ModelConnection,
-  Setting,
-} from "../api/api.gen"
+import type { AgentStatus, ChatItem, ChatToolCall, ExternalAgent, ModelConnection, Setting } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
@@ -137,10 +129,6 @@ export function toMessages(
     }
     return { id: it.id, role: it.role === "you" ? "you" : "agent", text: it.text ?? "", time: time(it.at) }
   })
-}
-
-export function chatScreen(device: string | undefined, devices: readonly Device[]): Device | undefined {
-  return device ? devices.find((d) => d.id === device) : undefined
 }
 
 export function settingMap(list: readonly Setting[] | undefined): Map<string, Setting> {

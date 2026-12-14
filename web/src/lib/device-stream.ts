@@ -106,8 +106,8 @@ export interface DeviceStream {
   send: (input: StreamInput) => void
 }
 
-export function streamPath(device: string, display: number, mode: StreamMode, fps: number): string {
-  const base = `/api/v1/devices/${encodeURIComponent(device)}/displays/${display}`
+export function streamPath(display: number, mode: StreamMode, fps: number): string {
+  const base = `/api/v1/device/displays/${display}`
   return mode === "video" ? `${base}/video` : `${base}/stream?fps=${fps}`
 }
 
@@ -124,22 +124,15 @@ function drawFrame(canvas: HTMLCanvasElement | null, frame: VideoFrame) {
   frame.close()
 }
 
-export function useDeviceStream(
-  device: string | undefined,
-  display: number,
-  enabled: boolean,
-  screenFeature: boolean,
-  fps = 8,
-): DeviceStream {
+export function useDeviceStream(display: number, enabled: boolean, screenFeature: boolean, fps = 8): DeviceStream {
   const [frame, setFrame] = useState<string>()
   const [size, setSize] = useState<Size>()
   const [status, setStatus] = useState<StreamStatus>("connecting")
-  const [fellBack, setFellBack] = useState<string>()
+  const [fellBack, setFellBack] = useState<number>()
   const ws = useRef<WebSocket | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const target = device ? `${device}:${display}` : ""
-  const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === target)
-  const url = device && enabled ? streamPath(device, display, mode, fps) : ""
+  const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === display)
+  const url = enabled ? streamPath(display, mode, fps) : ""
   useEffect(() => {
     if (!url) return () => undefined
     let current: string | undefined
@@ -154,7 +147,7 @@ export function useDeviceStream(
       let player: VideoPlayer | null = null
       const fallBack = () => {
         ended = true
-        setFellBack(target)
+        setFellBack(display)
         sock.close()
       }
       sock.addEventListener("message", (ev: MessageEvent<Blob | ArrayBuffer | string>) => {
@@ -212,7 +205,7 @@ export function useDeviceStream(
       ws.current = null
       if (current) URL.revokeObjectURL(current)
     }
-  }, [url, mode, target])
+  }, [url, mode, display])
   const send = (input: StreamInput) => {
     const s = ws.current
     if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(input))

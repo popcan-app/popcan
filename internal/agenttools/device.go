@@ -16,11 +16,26 @@ var (
 	ErrRejected    = errors.New("agenttools: refused on the device")
 )
 
-type Device struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
+const MaxProfileUser = 999
+
+func ValidProfile(user int) bool {
+	return user >= 0 && user <= MaxProfileUser
+}
+
+type Profile struct {
+	User    int    `json:"user"`
+	Type    string `json:"type"`
+	Name    string `json:"name,omitempty"`
+	Running bool   `json:"running"`
+	Created bool   `json:"created"`
+}
+
+type DeviceStatus struct {
 	State    string    `json:"state"`
+	Asleep   bool      `json:"asleep,omitempty"`
 	Displays []Display `json:"displays"`
+	Features []string  `json:"features,omitempty"`
+	Profiles []Profile `json:"profiles,omitempty"`
 }
 
 type Display struct {
@@ -70,6 +85,7 @@ type App struct {
 	Package string `json:"package"`
 	Label   string `json:"label"`
 	System  bool   `json:"system"`
+	Frozen  bool   `json:"frozen,omitempty"`
 }
 
 type Command struct {
@@ -78,7 +94,16 @@ type Command struct {
 }
 
 type ShellLister interface {
-	ShellCommands(ctx context.Context, id string) ([]string, error)
+	ShellCommands(ctx context.Context) ([]string, error)
+}
+
+type Profiler interface {
+	Profiles(ctx context.Context) ([]Profile, error)
+	EnsureProfile(ctx context.Context, name string) (Profile, error)
+}
+
+type AppFreezer interface {
+	FreezeApp(ctx context.Context, pkg string, profile int, frozen bool) error
 }
 
 type CommandResult struct {
@@ -88,18 +113,18 @@ type CommandResult struct {
 }
 
 type Devices interface {
-	List(ctx context.Context) ([]Device, error)
-	Screenshot(ctx context.Context, id string, display int) (Image, error)
-	Tap(ctx context.Context, id string, display, x, y int) error
-	Swipe(ctx context.Context, id string, display, x1, y1, x2, y2, durationMs int) error
-	Key(ctx context.Context, id string, display int, key string) error
-	Text(ctx context.Context, id string, display int, text string) error
-	UITree(ctx context.Context, id string, display int) (UINode, error)
-	Act(ctx context.Context, id string, display int, sel Selector, act Action) error
-	LaunchApp(ctx context.Context, id string, display int, pkg string) error
-	StopApp(ctx context.Context, id, pkg string) error
-	Apps(ctx context.Context, id string) ([]App, error)
-	Shell(ctx context.Context, id string, cmd Command) (CommandResult, error)
+	Status(ctx context.Context) (DeviceStatus, error)
+	Screenshot(ctx context.Context, display int) (Image, error)
+	Tap(ctx context.Context, display, x, y int) error
+	Swipe(ctx context.Context, display, x1, y1, x2, y2, durationMs int) error
+	Key(ctx context.Context, display int, key string) error
+	Text(ctx context.Context, display int, text string) error
+	UITree(ctx context.Context, display int) (UINode, error)
+	Act(ctx context.Context, display int, sel Selector, act Action) error
+	LaunchApp(ctx context.Context, display int, pkg string, profile int) error
+	StopApp(ctx context.Context, pkg string, profile int) error
+	Apps(ctx context.Context, profile int) ([]App, error)
+	Shell(ctx context.Context, cmd Command) (CommandResult, error)
 }
 
 type PageOptions struct {
@@ -161,6 +186,7 @@ type WebPage struct {
 	URL     string `json:"url"`
 	Package string `json:"package,omitempty"`
 	Display *int   `json:"display,omitempty"`
+	Slot    string `json:"slot,omitempty"`
 	Visible bool   `json:"visible"`
 }
 
@@ -172,14 +198,15 @@ type Navigation struct {
 }
 
 type WebContent interface {
-	Pages(ctx context.Context, deviceID string, display *int) ([]WebPage, error)
-	Page(ctx context.Context, deviceID string, display int, opts PageOptions) (Page, error)
-	Navigate(ctx context.Context, deviceID string, display int, page, url string) (Navigation, error)
-	OpenBrowser(ctx context.Context, deviceID string, display int) (string, error)
+	Pages(ctx context.Context, display *int) ([]WebPage, error)
+	Page(ctx context.Context, display int, opts PageOptions) (Page, error)
+	Navigate(ctx context.Context, display int, page, url string) (Navigation, error)
+	OpenBrowser(ctx context.Context, display int, slot ...string) (string, error)
 }
 
 type LogQuery struct {
 	Package string   `json:"package,omitempty"`
+	Profile int      `json:"profile,omitempty"`
 	Level   string   `json:"level,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
 	Since   int64    `json:"since,omitempty"`
@@ -200,7 +227,7 @@ type LogResult struct {
 }
 
 type Logs interface {
-	Read(ctx context.Context, deviceID string, q LogQuery) (LogResult, error)
+	Read(ctx context.Context, q LogQuery) (LogResult, error)
 }
 
 type File struct {

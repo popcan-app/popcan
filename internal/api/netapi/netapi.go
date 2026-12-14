@@ -50,7 +50,7 @@ func invalid(err error) error {
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, routing.ErrDNS), errors.Is(err, routing.ErrRule), errors.Is(err, routing.ErrConfig), errors.Is(err, network.ErrName),
 		errors.Is(err, routing.ErrOpenVPN), errors.Is(err, routing.ErrOpenVPNUnsupported), errors.Is(err, network.ErrLogin),
-		errors.Is(err, network.ErrExit), errors.Is(err, network.ErrDevice), errors.Is(err, network.ErrPackage), errors.Is(err, network.ErrLimit):
+		errors.Is(err, network.ErrExit), errors.Is(err, network.ErrPackage), errors.Is(err, network.ErrLimit):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, network.ErrNotFound):
 		return huma.Error404NotFound("no such connection")

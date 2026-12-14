@@ -18,35 +18,36 @@ var errAgentData = errors.New("the owner does not let agents read app data")
 // the app, and only for apps agents may use.
 type liveData struct{ dev agentDevices }
 
-func (l liveData) gate(ctx context.Context, device, pkg string) error {
+func (l liveData) gate(ctx context.Context, pkg string, user int) error {
+	target := deviceapi.FormatAppTarget(pkg, user)
 	if l.dev.policy != nil {
-		ok, err := l.dev.policy.AgentsAllowed(ctx, device, pkg)
+		ok, err := l.dev.policy.AgentsAllowed(ctx, target)
 		if err != nil || !ok {
 			return agenttools.ErrDenied
 		}
 	}
-	return l.dev.lease(ctx, device, l.dev.anyDisplay(ctx, device), "appdata", []string{pkg}, nil)
+	return l.dev.lease(ctx, l.dev.anyDisplay(ctx), "appdata", []string{target}, nil)
 }
 
-func (l liveData) Databases(ctx context.Context, device, pkg string) ([]deviceapi.AppDatabase, error) {
-	if err := l.gate(ctx, device, pkg); err != nil {
+func (l liveData) Databases(ctx context.Context, pkg string, user int) ([]deviceapi.AppDatabase, error) {
+	if err := l.gate(ctx, pkg, user); err != nil {
 		return nil, err
 	}
 	var out []deviceapi.AppDatabase
-	err := l.dev.m.Do(ctx, device, func(c *deviceapi.Client) error {
+	err := l.dev.m.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		out, err = c.AppDatabases(ctx, pkg)
+		out, err = c.AppDatabasesUser(ctx, pkg, user)
 		return err
 	})
 	return out, err
 }
 
-func (l liveData) Query(ctx context.Context, device string, q deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
-	if err := l.gate(ctx, device, q.Package); err != nil {
+func (l liveData) Query(ctx context.Context, q deviceapi.AppQuery) (deviceapi.AppQueryResult, error) {
+	if err := l.gate(ctx, q.Package, q.User); err != nil {
 		return deviceapi.AppQueryResult{}, err
 	}
 	var out deviceapi.AppQueryResult
-	err := l.dev.m.Do(ctx, device, func(c *deviceapi.Client) error {
+	err := l.dev.m.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		out, err = c.AppQuery(ctx, q)
 		return err
@@ -95,12 +96,12 @@ func liveErr(err error) error {
 	return mapDeviceErr(err)
 }
 
-func (a *appData) firstTouch(ctx context.Context, device, pkg string) bool {
+func (a *appData) firstTouch(ctx context.Context, pkg string, profile int) bool {
 	w, ok := work.From(ctx)
 	if !ok {
 		return false
 	}
-	key := w.ID + "\x00" + device + "\x00" + pkg
+	key := w.ID + "\x00" + deviceapi.FormatAppTarget(pkg, profile)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, ok := a.seen[key]; ok {
@@ -119,43 +120,43 @@ func (a *appData) firstTouch(ctx context.Context, device, pkg string) bool {
 	return true
 }
 
-func (a *appData) Query(ctx context.Context, device, pkg, db, sql string, args []any, limit int) (agenttools.AppRows, error) {
+func (a *appData) Query(ctx context.Context, pkg string, profile int, db, sql string, args []any, limit int) (agenttools.AppRows, error) {
 	if err := a.check(ctx); err != nil {
 		return agenttools.AppRows{}, err
 	}
-	rows, err := a.live.Query(ctx, device, pkg, db, sql, args, limit, a.mask)
+	rows, err := a.live.Query(ctx, pkg, profile, db, sql, args, limit, a.mask)
 	if err != nil {
 		return agenttools.AppRows{}, liveErr(err)
 	}
-	if a.mask && a.firstTouch(ctx, device, pkg) {
-		rows.Summary, _ = a.live.Summary(ctx, device, pkg)
+	if a.mask && a.firstTouch(ctx, pkg, profile) {
+		rows.Summary, _ = a.live.Summary(ctx, pkg, profile)
 	}
 	return rows, nil
 }
 
-func (a *appData) Summary(ctx context.Context, device, pkg string) (string, error) {
+func (a *appData) Summary(ctx context.Context, pkg string, profile int) (string, error) {
 	if err := a.check(ctx); err != nil {
 		return "", err
 	}
 	if a.mask {
-		a.firstTouch(ctx, device, pkg)
+		a.firstTouch(ctx, pkg, profile)
 	}
-	s, err := a.live.Summary(ctx, device, pkg)
+	s, err := a.live.Summary(ctx, pkg, profile)
 	return s, liveErr(err)
 }
 
-func (a *appData) Grep(ctx context.Context, device, pkg, value, db string) ([]agenttools.AppHit, error) {
+func (a *appData) Grep(ctx context.Context, pkg string, profile int, value, db string) ([]agenttools.AppHit, error) {
 	if err := a.check(ctx); err != nil {
 		return nil, err
 	}
-	hits, err := a.live.Grep(ctx, device, pkg, value, db)
+	hits, err := a.live.Grep(ctx, pkg, profile, value, db)
 	return hits, liveErr(err)
 }
 
-func (a *appData) Diff(ctx context.Context, device, pkg, since string) (agenttools.AppDiff, error) {
+func (a *appData) Diff(ctx context.Context, pkg string, profile int, since string) (agenttools.AppDiff, error) {
 	if err := a.check(ctx); err != nil {
 		return agenttools.AppDiff{}, err
 	}
-	d, err := a.live.Diff(ctx, device, pkg, since)
+	d, err := a.live.Diff(ctx, pkg, profile, since)
 	return d, liveErr(err)
 }

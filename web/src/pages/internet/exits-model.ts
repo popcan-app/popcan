@@ -114,7 +114,6 @@ export function kindLabel(kind: string): string {
 }
 
 export interface RouteNames {
-  device: (id: string) => string
   app: (pkg: string) => string
   rule: (id: string) => number | undefined
 }
@@ -134,8 +133,7 @@ export function routeLabels(routes: readonly ExitRoute[], names: RouteNames): st
       const n = names.rule(r.rule)
       add(n === undefined ? r.rule : t("internetp.vpn.route.rule", { number: n }))
     } else if (r.kind === "app" && r.package) {
-      const app = names.app(r.package)
-      add(r.device ? t("internetp.vpn.route.app", { app, device: names.device(r.device) }) : app)
+      add(names.app(r.package))
     }
   }
   return out

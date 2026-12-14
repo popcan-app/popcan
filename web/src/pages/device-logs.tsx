@@ -40,10 +40,10 @@ function LogsView({ device }: { device: Device }) {
   const [pkgText, setPkgText] = useState("")
   const [applied, setApplied] = useState("")
   const pkg = logPackage(applied)
-  const logs = useQuery(`device-logs:${device.id}:${level ?? ""}:${pkg === null ? "?" : (pkg ?? "")}`, () =>
+  const logs = useQuery(`device-logs:${level ?? ""}:${pkg === null ? "?" : (pkg ?? "")}`, () =>
     pkg === null
       ? Promise.resolve({ entries: [], truncated: false })
-      : devicesLogs({ id: device.id, level, package: pkg, max: MAX_ENTRIES }),
+      : devicesLogs({ level, package: pkg, max: MAX_ENTRIES }),
   )
   const unsupported = logs.error instanceof ApiError && logs.error.status === 501
   const missingApp = logs.error instanceof ApiError && logs.error.status === 404 && pkg !== undefined

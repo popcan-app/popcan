@@ -41,8 +41,7 @@ type ChatView struct {
 	Chat    Chat              `json:"chat"`
 	Items   []ChatItem        `json:"items"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
-	Device  string            `json:"device,omitempty" doc:"The device the chat works with: its picked device, else the device of its latest tool call that named one"`
-	Display int               `json:"display" doc:"The display of that device the chat's latest call on it used, 0 by default"`
+	Display int               `json:"display" doc:"The display the chat's latest tool call used, 0 by default"`
 }
 
 func toolOutput(b Block) (string, bool, int) {
@@ -68,37 +67,20 @@ func toolOutput(b Block) (string, bool, int) {
 	return out, true, images
 }
 
-func deviceRef(s string) bool {
-	if s == "" || len(s) > 64 {
-		return false
-	}
-	for _, c := range s {
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.' {
-			return false
-		}
-	}
-	return true
-}
-
-type deviceArgs struct {
-	Device  any `json:"device"`
+type displayArgs struct {
 	Display any `json:"display"`
 }
 
-func callTarget(in json.RawMessage) (string, int, bool) {
-	var a deviceArgs
+func callTarget(in json.RawMessage) (int, bool) {
+	var a displayArgs
 	if json.Unmarshal(in, &a) != nil {
-		return "", 0, false
+		return 0, false
 	}
-	dev, ok := a.Device.(string)
-	if !ok || !deviceRef(dev) {
-		return "", 0, false
+	f, ok := a.Display.(float64)
+	if !ok || f < 0 || f > 64 || f != float64(int(f)) {
+		return 0, false
 	}
-	disp := 0
-	if f, ok := a.Display.(float64); ok && f >= 0 && f <= 64 && f == float64(int(f)) {
-		disp = int(f)
-	}
-	return dev, disp, true
+	return int(f), true
 }
 
 func summarize(b Block) string {
@@ -141,7 +123,7 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 	}
 	items := []ChatItem{}
 	tools := map[string]int{}
-	device, display := chat.Device, 0
+	display := 0
 	for _, r := range rows {
 		var blocks []Block
 		if json.Unmarshal([]byte(r.Content), &blocks) != nil {
@@ -158,8 +140,8 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:
 				tools[b.ID] = len(items)
-				if dev, disp, ok := callTarget(b.Input); ok && (chat.Device == "" || dev == chat.Device) {
-					device, display = dev, disp
+				if disp, ok := callTarget(b.Input); ok {
+					display = disp
 				}
 				items = append(items, ChatItem{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ChatToolCall{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
 			case b.Type == BlockToolResult:
@@ -181,7 +163,7 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
-	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}, Device: device, Display: display}
+	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p
@@ -208,8 +190,8 @@ func (s *Service) Contribute(_ context.Context, st *shell.Status) {
 		for i, label := range l.Steps {
 			steps = append(steps, shell.Step{ID: strconv.Itoa(i), Label: label})
 		}
-		st.Activity.Live = append(st.Activity.Live, shell.Run{ID: l.Chat.ID, Skill: l.Chat.Title, Agent: CallerLabel, Device: l.Chat.Device, DeviceID: l.Chat.Device, Steps: steps, Status: "running"})
-		st.Running++
+		st.Activity.Live = append(st.Activity.Live, shell.Run{ID: l.Chat.ID, Skill: l.Chat.Title, Agent: CallerLabel, Steps: steps, Status: "running"})
+		st.Running = true
 	}
 	if n := len(s.Live()); n > 0 {
 		st.Agents++

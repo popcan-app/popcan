@@ -37,7 +37,7 @@ func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision 
 		if !ok {
 			return traffic.Decision{Reason: "policy"}
 		}
-		if st.pins[[2]string{pkg, host}] || p.pinning.Pinned(st.cfg.Device, pkg, host) {
+		if st.pins[[2]string{pkg, host}] || p.pinning.Pinned(pkg, host) {
 			return traffic.Decision{Reason: "pinned"}
 		}
 		if mode == traffic.Always {
@@ -95,7 +95,6 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 		}
 	}()
 	px := &mitm.Proxy{
-		Device:  st.cfg.Device,
 		OrigDst: func(net.Conn) (string, error) { return dst.String(), nil },
 		Owner: func(net.Conn) mitm.Owner {
 			return mitm.Owner{UID: uid, Package: first(pkgs), Decrypting: st.ca != nil}
@@ -153,13 +152,13 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 		},
 		Alert: func(mc2 mitm.Conn, alert uint8) {
 			for _, pkg := range pkgs {
-				p.pinning.Alert(st.cfg.Device, pkg, mc2.Host, alert)
+				p.pinning.Alert(pkg, mc2.Host, alert)
 			}
 			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Code: alert}})
 		},
 		Closed: func(mc2 mitm.Conn) {
 			for _, pkg := range pkgs {
-				p.pinning.Closed(st.cfg.Device, pkg, mc2.Host)
+				p.pinning.Closed(pkg, mc2.Host)
 			}
 			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Closed: true}})
 		},

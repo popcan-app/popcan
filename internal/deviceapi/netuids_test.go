@@ -97,6 +97,10 @@ func TestDecodeNetUIDsHostile(t *testing.T) {
 	if !slices.IsSortedFunc(uids, func(a, b deviceapi.NetUID) int { return a.UID - b.UID }) {
 		t.Fatal("not sorted")
 	}
+	clone, err := deviceapi.DecodeNetUIDs([]byte(`{"uids":[{"uid":10100,"packages":["com.example.a"]},{"uid":1010100,"packages":["com.example.a"]},{"uid":99910100,"packages":["com.example.a"]},{"uid":100010100,"packages":["com.example.drop"]}]}`))
+	if err != nil || len(clone) != 3 || clone[0].UID != 10100 || clone[1].UID != 1010100 || clone[2].UID != 99910100 {
+		t.Fatalf("clone uids: %+v %v", clone, err)
+	}
 	if _, err := deviceapi.DecodeNetUIDs([]byte(`{"uids":7}`)); err == nil {
 		t.Fatal("bad shape accepted")
 	}

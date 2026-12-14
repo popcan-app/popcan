@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/appupdates"
@@ -83,9 +84,9 @@ func (f facts) overridden(pkg string) bool {
 	return ok && g.Granted && f.sig.Active
 }
 
-func (s *Service) read(ctx context.Context, device string) (facts, error) {
+func (s *Service) read(ctx context.Context) (facts, error) {
 	var f facts
-	err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+	err := s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		f.features = c.Hello().Features
 		ps, err := c.Packages(ctx, false)
 		if err != nil {
@@ -105,19 +106,19 @@ func (s *Service) read(ctx context.Context, device string) (facts, error) {
 				return err
 			}
 		}
-		f.access, err = s.access(ctx, device, c, f.pkgs)
+		f.access, err = s.access(ctx, c, f.pkgs)
 		return err
 	})
 	return f, err
 }
 
-func (s *Service) waitReady(ctx context.Context, device string) error {
+func (s *Service) waitReady(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, s.o.ReadyWait)
 	defer cancel()
 	t := time.NewTicker(s.o.ReadyPoll)
 	defer t.Stop()
 	for {
-		d, err := s.o.Fleet.Get(ctx, device)
+		d, err := s.o.Fleet.Get(ctx)
 		if err == nil && d.Ready {
 			return nil
 		}
@@ -129,15 +130,19 @@ func (s *Service) waitReady(ctx context.Context, device string) error {
 	}
 }
 
-func (s *Service) restart(ctx context.Context, device string) error {
-	if err := s.o.Fleet.Restart(ctx, device); err != nil {
+func (s *Service) restart(ctx context.Context) error {
+	if err := s.o.Fleet.Restart(ctx); err != nil {
 		return errRestart
 	}
-	return s.waitReady(ctx, device)
+	return s.waitReady(ctx)
 }
 
 func pick(vs []appupdates.Version, x Extra) (appupdates.Version, bool) {
+	githubRepo := strings.HasPrefix(x.Repo, "https://github.com/") || strings.Contains(x.Repo, "/github/")
 	for _, v := range vs {
+		if githubRepo && len(v.Signers) == 0 {
+			return v, true
+		}
 		if slices.ContainsFunc(v.Signers, x.listedBy) {
 			return v, true
 		}
@@ -194,18 +199,18 @@ func (s *Service) forget(name string) {
 	s.mu.Unlock()
 }
 
-func (s *Service) run(ctx context.Context, device string, x Extra, want string) error {
-	if err := s.waitReady(ctx, device); err != nil {
+func (s *Service) run(ctx context.Context, x Extra, want string) error {
+	if err := s.waitReady(ctx); err != nil {
 		return err
 	}
 	if want == WantRemove {
-		return s.remove(ctx, device, x)
+		return s.remove(ctx, x)
 	}
-	return s.install(ctx, device, x, want == WantUpdate)
+	return s.install(ctx, x, want == WantUpdate)
 }
 
-func (s *Service) install(ctx context.Context, device string, x Extra, update bool) error {
-	f, err := s.read(ctx, device)
+func (s *Service) install(ctx context.Context, x Extra, update bool) error {
+	f, err := s.read(ctx)
 	if err != nil {
 		return errDevice
 	}
@@ -234,12 +239,12 @@ func (s *Service) install(ctx context.Context, device string, x Extra, update bo
 		replaces = replaces || installed && target == deviceapi.TargetUser
 	}
 	if replaces && s.o.BeforeUpdate != nil {
-		if err := s.o.BeforeUpdate(ctx, device, "app:"+x.Packages[0]); err != nil {
+		if err := s.o.BeforeUpdate(ctx, "app:"+x.Packages[0]); err != nil {
 			return errBackup
 		}
 	}
 	for _, st := range steps {
-		if err := s.put(ctx, device, vs[st.pkg], x, st.target); err != nil {
+		if err := s.put(ctx, vs[st.pkg], x, st.target); err != nil {
 			if errors.Is(err, errChecksum) || errors.Is(err, errDownload) {
 				s.forget(x.Name)
 			}
@@ -247,21 +252,21 @@ func (s *Service) install(ctx context.Context, device string, x Extra, update bo
 		}
 	}
 	if x.System {
-		if f, err = s.read(ctx, device); err != nil {
+		if f, err = s.read(ctx); err != nil {
 			return errDevice
 		}
 		if pendingFor(f.sys, x.Packages) {
-			if err := s.restart(ctx, device); err != nil {
+			if err := s.restart(ctx); err != nil {
 				return err
 			}
 		}
 	}
 	if x.Spoof {
-		if err := s.spoof(ctx, device, x); err != nil {
+		if err := s.spoof(ctx, x); err != nil {
 			return err
 		}
 	}
-	s.after(ctx, device, x)
+	s.after(ctx, x)
 	return nil
 }
 
@@ -303,9 +308,9 @@ func pendingFor(sys deviceapi.SystemPackages, pkgs []string) bool {
 	return false
 }
 
-func (s *Service) spoof(ctx context.Context, device string, x Extra) error {
+func (s *Service) spoof(ctx context.Context, x Extra) error {
 	var sig deviceapi.SignatureState
-	err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+	err := s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		if sig, err = c.Signatures(ctx); err != nil {
 			return err
@@ -343,15 +348,15 @@ func (s *Service) spoof(ctx context.Context, device string, x Extra) error {
 	case err != nil:
 		return errSignatures
 	case sig.RestartRequired:
-		return s.restart(ctx, device)
+		return s.restart(ctx)
 	}
 	return nil
 }
 
 func installed(p deviceapi.SignaturePackage) bool { return p.Installed == nil || *p.Installed }
 
-func (s *Service) after(ctx context.Context, device string, x Extra) {
-	_ = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+func (s *Service) after(ctx context.Context, x Extra) {
+	_ = s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		ps, err := c.Packages(ctx, false)
 		if err != nil {
 			return err
@@ -362,14 +367,14 @@ func (s *Service) after(ctx context.Context, device string, x Extra) {
 				pkgs[p.Package] = p
 			}
 		}
-		todo, err := s.access(ctx, device, c, pkgs)
+		todo, err := s.access(ctx, c, pkgs)
 		if err != nil {
 			return err
 		}
 		for _, pkg := range slices.Sorted(maps.Keys(todo)) {
 			for _, set := range todo[pkg] {
 				if _, err := c.SetAppAccess(ctx, pkg, set); err != nil {
-					s.o.Log.Warn("extra access not applied", "device", device, "extra", x.Name, "package", pkg, "err", err)
+					s.o.Log.Warn("extra access not applied", "extra", x.Name, "package", pkg, "err", err)
 				}
 			}
 		}
@@ -377,26 +382,26 @@ func (s *Service) after(ctx context.Context, device string, x Extra) {
 	})
 }
 
-func (s *Service) put(ctx context.Context, device string, v appupdates.Version, x Extra, target string) error {
+func (s *Service) put(ctx context.Context, v appupdates.Version, x Extra, target string) error {
 	body, err := s.o.Repos.Fetch(ctx, x.Repo, v)
 	if err != nil {
 		return errDownload
 	}
 	defer body.Close()
 	upload := "extra-" + v.SHA256[:16]
-	res, err := s.o.Fleet.Upload(ctx, device, deviceapi.UploadHeader{ID: upload, Name: v.Package + ".apk", Size: v.Size}, body)
+	res, err := s.o.Fleet.Upload(ctx, deviceapi.UploadHeader{ID: upload, Name: v.Package + ".apk", Size: v.Size}, body)
 	if err != nil {
 		return errDownload
 	}
 	discard := func() {
-		_ = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error { return c.Discard(ctx, upload) })
+		_ = s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error { return c.Discard(ctx, upload) })
 	}
 	if res.SHA256 != v.SHA256 || res.Size != v.Size {
 		discard()
 		return errChecksum
 	}
 	var info deviceapi.PackageInfo
-	if err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+	if err := s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		info, err = c.PackageInfo(ctx, upload)
 		return err
@@ -408,7 +413,7 @@ func (s *Service) put(ctx context.Context, device string, v appupdates.Version, 
 		discard()
 		return &signerError{pkg: info.Package, signers: info.Signers}
 	}
-	o, err := s.installUpload(ctx, device, deviceapi.InstallRequest{Uploads: []string{upload}, Target: target})
+	o, err := s.installUpload(ctx, deviceapi.InstallRequest{Uploads: []string{upload}, Target: target})
 	if err != nil {
 		return err
 	}
@@ -418,14 +423,14 @@ func (s *Service) put(ctx context.Context, device string, v appupdates.Version, 
 	return nil
 }
 
-func (s *Service) installUpload(ctx context.Context, device string, req deviceapi.InstallRequest) (deviceapi.PackageOutcome, error) {
-	events, cancel, err := s.o.Fleet.Subscribe(ctx, device)
+func (s *Service) installUpload(ctx context.Context, req deviceapi.InstallRequest) (deviceapi.PackageOutcome, error) {
+	events, cancel, err := s.o.Fleet.Subscribe(ctx)
 	if err != nil {
 		return deviceapi.PackageOutcome{}, errDevice
 	}
 	defer cancel()
 	var job string
-	if err := s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+	if err := s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		job, err = c.Install(ctx, req)
 		return err
@@ -462,13 +467,13 @@ func (s *Service) installUpload(ctx context.Context, device string, req deviceap
 	}
 }
 
-func (s *Service) remove(ctx context.Context, device string, x Extra) error {
-	f, err := s.read(ctx, device)
+func (s *Service) remove(ctx context.Context, x Extra) error {
+	f, err := s.read(ctx)
 	if err != nil {
 		return errDevice
 	}
 	restart := false
-	err = s.o.Fleet.Do(ctx, device, func(c *deviceapi.Client) error {
+	err = s.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		for _, pkg := range x.Packages {
 			sp, staged := f.sys.Find(pkg)
 			switch {
@@ -521,7 +526,7 @@ func (s *Service) remove(ctx context.Context, device string, x Extra) error {
 		return errRemove
 	}
 	if restart {
-		return s.restart(ctx, device)
+		return s.restart(ctx)
 	}
 	return nil
 }

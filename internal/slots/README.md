@@ -1,10 +1,10 @@
 # slots
 
-Displays, leases and the queue of one device at a time (workspace PLAN §6). `Core` is the pure allocation state (no clock, no I/O; every call takes `now`); `Manager` serializes it per device, blocks `Acquire` until a grant, creates displays through `DisplayOps` and removes idle ones in `Sweep`. `Enqueue` submits without blocking and return a `Ticket` to `Wait` on or `Cancel`. `Named` queues server-level resources shared by all devices (`line:`, `alias:`, `account:`, `app:` keys). `internal/work` builds works on top of both.
+Displays, leases and the queue of the single phone (`Core` is the pure allocation state with no clock and no I/O; every call takes `now`; `Manager` serializes it, blocks `Acquire` until a grant, creates displays through `DisplayOps` and removes idle ones in `Sweep`). `Enqueue` submits without blocking and returns a `Ticket` to `Wait` on or `Cancel`. `Named` queues server-level resources (`line:`, `alias:`, `account:`, `app:` keys). `internal/work` builds works on top of both.
 
 Guarantees (property-tested over random sequences):
 
-- A package is held by at most one lease unless `MaxClones > 0`, which grants up to `1 + MaxClones` concurrent leases per package on separate displays (`Users` maps packages in clone slots to Android clone profile user ids through `ProfileOps`, and freezes idle virtual display apps on release); an exclusive resource (everything but `audio`) by at most one; a display by at most one.
+- A package target (`"com.pkg"` or `"com.pkg@<user>"` validated with `deviceapi.ParseAppTarget`) is held by at most one lease unless `MaxClones > 0` for a bare `"com.pkg"` target, which grants up to `1 + MaxClones` concurrent leases per package on separate displays (`Users` maps packages in clone slots or explicit `@<user>` targets to Android profile user ids through `ProfileOps`, and freezes idle virtual display apps on release); an exclusive resource (everything but `audio`) by at most one; a display by at most one.
 - Virtual displays never exceed the device budget (`Profile.MaxDisplays`: memory, CPU and watched streams, capped at `ImageMax`, 8 by default or 16 in `HeadlessProfile`).
 - `any` and `new` never take display 0; `main` and `display:0` wait while the owner is present (input in the last 120 s, or pinned by Take over).
 - Conflicts are checked in the order package → resource → display budget, and every waiter has a reason the panel shows.

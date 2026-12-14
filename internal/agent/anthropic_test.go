@@ -32,14 +32,14 @@ func TestAnthropicRequestShape(t *testing.T) {
 	var hdr http.Header
 	a := fakeAnthropic(t, func(w http.ResponseWriter, body map[string]any, r *http.Request) {
 		got, hdr = body, r.Header
-		_, _ = io.WriteString(w, `{"model":"claude-sonnet-5-5","stop_reason":"tool_use","content":[`+thinking+`,{"type":"text","text":"Looking"},{"type":"tool_use","id":"tu_1","name":"devices_list","input":{}}],"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}`)
+		_, _ = io.WriteString(w, `{"model":"claude-sonnet-5-5","stop_reason":"tool_use","content":[`+thinking+`,{"type":"text","text":"Looking"},{"type":"tool_use","id":"tu_1","name":"device_status","input":{}}],"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}`)
 	})
 	resp, err := a.Complete(t.Context(), Request{
 		Model: "claude-sonnet-5-5", System: "sys",
-		Tools: []ToolDef{{Name: "devices_list", Description: "d", Schema: json.RawMessage(`{"type":"object"}`)}},
+		Tools: []ToolDef{{Name: "device_status", Description: "d", Schema: json.RawMessage(`{"type":"object"}`)}},
 		Messages: []Message{
 			{Role: "user", Content: []Block{{Type: BlockText, Text: "hi"}}},
-			{Role: "assistant", Content: []Block{{Type: BlockOpaque, Raw: json.RawMessage(thinking)}, {Type: BlockToolUse, ID: "tu_0", Name: "device_screenshot", Input: json.RawMessage(`{"device":"pixel-1"}`)}}},
+			{Role: "assistant", Content: []Block{{Type: BlockOpaque, Raw: json.RawMessage(thinking)}, {Type: BlockToolUse, ID: "tu_0", Name: "device_screenshot", Input: json.RawMessage(`{}`)}}},
 			{Role: "user", Content: []Block{{Type: BlockToolResult, ToolUseID: "tu_0", Content: []Block{{Type: BlockText, Text: "{}"}, {Type: BlockImage, MIME: "image/png", Data: []byte{1, 2, 3}}}}}},
 		},
 	})
@@ -58,7 +58,7 @@ func TestAnthropicRequestShape(t *testing.T) {
 		}
 	}
 	tool := got["tools"].([]any)[0].(map[string]any)
-	if tool["input_schema"] == nil || tool["name"] != "devices_list" {
+	if tool["input_schema"] == nil || tool["name"] != "device_status" {
 		t.Fatal(tool)
 	}
 	msgs := got["messages"].([]any)
@@ -71,7 +71,7 @@ func TestAnthropicRequestShape(t *testing.T) {
 	if result["tool_use_id"] != "tu_0" || img["source"].(map[string]any)["data"] != "AQID" || img["source"].(map[string]any)["media_type"] != "image/png" {
 		t.Fatal(result)
 	}
-	if resp.StopReason != StopToolUse || len(resp.Content) != 3 || resp.Content[0].Type != BlockOpaque || resp.Content[2].Name != "devices_list" || resp.Usage.CacheRead != 3 {
+	if resp.StopReason != StopToolUse || len(resp.Content) != 3 || resp.Content[0].Type != BlockOpaque || resp.Content[2].Name != "device_status" || resp.Usage.CacheRead != 3 {
 		t.Fatalf("%+v", resp)
 	}
 	if string(resp.Content[0].Raw) != thinking {

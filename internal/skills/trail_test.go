@@ -9,12 +9,12 @@ import (
 func TestTrailFollowsScreenshotCrops(t *testing.T) {
 	tr := newTrail()
 	devs := fake.New()
-	shot, err := deviceModule(devs, fake.WebContent{}, []string{"*"}, tr)["screenshot"].Call(t.Context(), []any{"pixel-1"})
+	shot, err := deviceModule(devs, fake.WebContent{}, []string{"*"}, tr, 0)["screenshot"].Call(t.Context(), []any{0})
 	if err != nil {
 		t.Fatal(err)
 	}
 	data := shot.(map[string]any)["data"].(string)
-	if o, ok := tr.find(data); !ok || o.crop || o.device != "pixel-1" || o.scale != 1 {
+	if o, ok := tr.find(data); !ok || o.crop || o.display != 0 || o.scale != 1 {
 		t.Fatalf("screenshot not noted: %+v %v", o, ok)
 	}
 	img := imageModule(tr)

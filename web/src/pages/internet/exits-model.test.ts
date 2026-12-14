@@ -140,7 +140,6 @@ describe("VPN cards", () => {
 
   test("routes name rules, apps and the default once each", () => {
     const names = {
-      device: (id: string) => (id === "d1" ? "Phone" : id),
       app: (p: string) => (p === "com.example.bank" ? "Bankly" : p),
       rule: (id: string) => (id === "r2" ? 2 : undefined),
     }
@@ -150,14 +149,14 @@ describe("VPN cards", () => {
           { kind: "default" },
           { kind: "rule", rule: "r2" },
           { kind: "rule", rule: "r9" },
-          { kind: "app", package: "com.example.bank", device: "d1" },
+          { kind: "app", package: "com.example.bank" },
           { kind: "app", package: "com.example.other" },
           { kind: "default" },
           { kind: "rule" },
         ],
         names,
       ),
-    ).toEqual(["Everything else", "Rule 2", "r9", "Bankly on Phone", "com.example.other"])
+    ).toEqual(["Everything else", "Rule 2", "r9", "Bankly", "com.example.other"])
   })
 })
 

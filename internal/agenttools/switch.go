@@ -12,6 +12,7 @@ const Browser = "org.chromium.chrome"
 // to Package when given.
 type Open struct {
 	Package string `json:"package,omitempty"`
+	Profile int    `json:"profile,omitempty"`
 	URI     string `json:"uri,omitempty"`
 	Action  string `json:"action,omitempty"`
 	Type    string `json:"type,omitempty"`
@@ -30,6 +31,9 @@ func (o Open) Target() string {
 }
 
 func (o Open) Valid() bool {
+	if !ValidProfile(o.Profile) {
+		return false
+	}
 	if o.Package != "" && !ValidPackage(o.Package) {
 		return false
 	}
@@ -56,11 +60,11 @@ func token(s string, maxLen int, extra string) bool {
 // Switcher moves a work's display between apps and pastes through the device's one
 // clipboard. Every call needs the work's lease on the device.
 type Switcher interface {
-	TopApp(ctx context.Context, id string, display int) (string, error)
-	Open(ctx context.Context, id string, display int, o Open) error
+	TopApp(ctx context.Context, display int) (string, error)
+	Open(ctx context.Context, display int, o Open) error
 	// Paste puts text on the clipboard marked sensitive, pastes it into the focused field
 	// and clears the clipboard again.
-	Paste(ctx context.Context, id string, display int, text string) error
+	Paste(ctx context.Context, display int, text string) error
 	// Atomic starts (on) or ends a section a preemption of the lease waits for.
-	Atomic(ctx context.Context, id string, on bool) error
+	Atomic(ctx context.Context, on bool) error
 }

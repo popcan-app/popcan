@@ -1,25 +1,20 @@
 import { Button, SettingsRow } from "@popcan/ui"
 import { useState } from "react"
-import { devicesList, devicesRestart, trafficCaptureDevice, type Device } from "../../api/api.gen"
+import { deviceGet, deviceRestart, trafficCaptureDevice, type Device } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
 import { deviceCaptureNote } from "./capture-model"
 import { errText } from "./errors"
 
 export function CaptureDevices() {
-  const list = useQuery("traffic:capture:devices", () => devicesList(), 30_000)
-  const running = (list.data ?? []).filter((d) => d.state === "running" && d.connected)
-  return (
-    <>
-      {running.map((d) => (
-        <CaptureDevice key={d.id} device={d} />
-      ))}
-    </>
-  )
+  const device = useQuery("traffic:capture:device", () => deviceGet(), 30_000)
+  const d = device.data
+  if (!d || d.state !== "running" || !d.connected) return null
+  return <CaptureDevice device={d} />
 }
 
 function CaptureDevice({ device }: { device: Device }) {
-  const capture = useQuery(`traffic:capture:device:${device.id}`, () => trafficCaptureDevice({ id: device.id }), 30_000)
+  const capture = useQuery("traffic:capture:device:state", () => trafficCaptureDevice(), 30_000)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const note = capture.data ? deviceCaptureNote(capture.data.state) : undefined
@@ -27,7 +22,7 @@ function CaptureDevice({ device }: { device: Device }) {
   const restart = () => {
     setError(undefined)
     setBusy(true)
-    devicesRestart({ id: device.id })
+    deviceRestart()
       .then(() => capture.reload())
       .catch((e: unknown) => setError(errText(e)))
       .finally(() => setBusy(false))

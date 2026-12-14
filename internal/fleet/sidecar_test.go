@@ -46,8 +46,7 @@ func TestRunningDevicesGetTheirSidecarChecked(t *testing.T) {
 		_ = p.Close()
 		_ = st.Close()
 	})
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	run := func(want int) {
@@ -62,15 +61,16 @@ func TestRunningDevicesGetTheirSidecarChecked(t *testing.T) {
 			t.Fatal("checks in ten minutes:", len(p.calls))
 		}
 	}
+	_ = m.Stop(ctx)
 	run(0)
-	if err := m.Start(ctx, d.ID); err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	run(1)
 	p.err = devices.ErrUnavailable
 	run(6)
 	p.err = nil
-	unlock := m.lock(d.ID)
+	unlock := m.lock(PhoneID)
 	run(0)
 	unlock()
 	run(1)
@@ -91,18 +91,14 @@ func TestHangingSidecarPullDoesNotHoldTheDevice(t *testing.T) {
 		_ = p.Close()
 		_ = st.Close()
 	})
-	d, err := m.Create(ctx, CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.Start(ctx, d.ID); err != nil {
+	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	m.reconcile(ctx)
 	<-p.pulling
 	m.reconcile(ctx)
 	stopped := make(chan error, 1)
-	go func() { stopped <- m.Stop(ctx, d.ID) }()
+	go func() { stopped <- m.Stop(ctx) }()
 	select {
 	case err := <-stopped:
 		if err != nil {

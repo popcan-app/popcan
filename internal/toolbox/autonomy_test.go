@@ -19,11 +19,11 @@ import (
 	"github.com/popcan-app/popcan/internal/wallet"
 )
 
-const ikiSkill = `import { fn, s, devices, image, assets, wallet } from "popcan"
+const ikiSkill = `import { fn, devices, image, assets, wallet } from "popcan"
 export const meta = { name: "IKI" }
-export const refresh = fn({ why: "Refresh the IKI card", params: s.object({ device: s.string() }), needs: ["devices", "devices.control", "image", "widgets", "wallet"], mutates: true }, ({ device }: { device: string }) => {
-  devices.tap(device, 0, 10, 20)
-  const shot = devices.screenshot(device, 0)
+export const refresh = fn({ why: "Refresh the IKI card", needs: ["devices", "devices.control", "image", "widgets", "wallet"], mutates: true }, () => {
+  devices.tap(0, 10, 20)
+  const shot = devices.screenshot(0)
   const found = image.codes(shot)
   const art = assets.save(shot)
   wallet.upsert({ key: "iki", kind: "card", title: "IKI", number: "4006381333931", codeFormat: "ean13", balance: "335", unit: "pts" })
@@ -72,7 +72,7 @@ func TestOwnerTaskBecomesAScheduledSkill(t *testing.T) {
 	if saved := callJSON(t, e, ag, "skills_save", string(body)); saved["saved"] != true {
 		t.Fatal(saved)
 	}
-	dry := callJSON(t, e, ag, "skills_dryrun", `{"slug":"iki","function":"refresh","params":{"device":"pixel-1"},"device":"pixel-1"}`)
+	dry := callJSON(t, e, ag, "skills_dryrun", `{"slug":"iki","function":"refresh"}`)
 	if dry["status"] != "done" || dry["stoppedBefore"] != nil {
 		t.Fatal("the dry run did not finish", dry)
 	}
@@ -82,7 +82,7 @@ func TestOwnerTaskBecomesAScheduledSkill(t *testing.T) {
 	if applied := callJSON(t, e, ag, "skills_apply", `{"slug":"iki"}`); applied["applied"] != true || applied["review"] != false {
 		t.Fatal("a skill within the agent's rights applies at once", applied)
 	}
-	if run := callJSON(t, e, ag, "skills_call", `{"ref":"iki#refresh","params":{"device":"pixel-1"}}`); run["status"] != "done" {
+	if run := callJSON(t, e, ag, "skills_call", `{"ref":"iki#refresh"}`); run["status"] != "done" {
 		t.Fatal(run)
 	}
 	if cards() != 1 {
@@ -93,7 +93,7 @@ func TestOwnerTaskBecomesAScheduledSkill(t *testing.T) {
 		t.Fatalf("the offer and its image: %v %+v", err, offers.Items)
 	}
 
-	made := callJSON(t, e, ag, "tasks_schedule", `{"name":"IKI daily","skill":"iki#refresh","params":{"device":"pixel-1"},"cron":"0 8 * * *","device":"pixel-1"}`)
+	made := callJSON(t, e, ag, "tasks_schedule", `{"name":"IKI daily","skill":"iki#refresh","cron":"0 8 * * *"}`)
 	id, _ := made["id"].(string)
 	if id == "" {
 		t.Fatal(made)

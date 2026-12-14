@@ -2,6 +2,7 @@ package wallet
 
 import (
 	"context"
+	"fmt"
 	"sync"
 )
 
@@ -28,9 +29,9 @@ type FakeLauncher struct {
 	Err    error
 }
 
-func (f *FakeLauncher) LaunchApp(_ context.Context, device, pkg string) error {
+func (f *FakeLauncher) LaunchApp(_ context.Context, pkg string, profile int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Opened = append(f.Opened, device+"/"+pkg)
+	f.Opened = append(f.Opened, fmt.Sprintf("%s@%d", pkg, profile))
 	return f.Err
 }

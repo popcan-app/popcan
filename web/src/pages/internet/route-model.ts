@@ -8,7 +8,7 @@ export const MAX_CONDITIONS = 8
 export const MAX_NOTE = 200
 
 export type ConditionKind = Condition["kind"]
-export const CONDITION_KINDS: readonly ConditionKind[] = ["app", "device", "domain", "net", "time"]
+export const CONDITION_KINDS: readonly ConditionKind[] = ["app", "domain", "net", "time"]
 
 export type View = "dns" | "vpn" | "route"
 
@@ -18,14 +18,12 @@ export function viewOf(value: string | null): View {
 
 export interface DeepLink {
   view: View
-  device: string
   app: string
 }
 
 export function deepLink(query: URLSearchParams): DeepLink {
   return {
     view: viewOf(query.get("view")),
-    device: (query.get("device") ?? "").slice(0, 64),
     app: (query.get("app") ?? "").slice(0, 255),
   }
 }
@@ -34,18 +32,31 @@ export function viewPath(view: View, keep?: URLSearchParams): string {
   const q = new URLSearchParams()
   if (view !== "dns") q.set("view", view)
   if (view === "route" && keep) {
-    for (const k of ["device", "app"]) {
-      const v = keep.get(k)
-      if (v) q.set(k, v)
-    }
+    const app = keep.get("app")
+    if (app) q.set("app", app)
   }
   const s = q.toString()
   return s ? `/internet?${s}` : "/internet"
 }
 
-export function routingLink(device: string, pkg: string): string {
-  const q = new URLSearchParams({ view: "route", device, app: pkg })
+export function routingLink(pkg: string): string {
+  const q = new URLSearchParams({ view: "route", app: pkg })
   return `/internet?${q.toString()}`
+}
+
+export function splitAppTarget(value: string): { pkg: string; user: string } {
+  const at = value.lastIndexOf("@")
+  if (at <= 0) return { pkg: value, user: "" }
+  const user = value.slice(at + 1)
+  if (!/^\d+$/.test(user)) return { pkg: value, user: "" }
+  return { pkg: value.slice(0, at), user }
+}
+
+export function joinAppTarget(pkg: string, user: string): string {
+  const cleanPkg = pkg.trim()
+  if (!cleanPkg) return ""
+  const cleanUser = user.trim()
+  return cleanUser && cleanUser !== "0" && cleanUser !== "*" ? `${cleanPkg}@${cleanUser}` : cleanPkg
 }
 
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/
@@ -73,7 +84,13 @@ export function checkCondition(raw: Condition): boolean {
   if (kind === "domain") return validDomain(value)
   if (kind === "net") return value === "local" || validPrefix(value)
   if (kind === "time") return timeRe.test(value)
-  return value !== "" && value.length <= 255
+  if (value === "" || value.length > 255) return false
+  const at = value.indexOf("@")
+  if (at >= 0) {
+    const user = value.slice(at + 1)
+    return at > 0 && /^\d+$/.test(user) && Number(user) <= 999
+  }
+  return true
 }
 
 export function splitTime(value: string): [string, string] {
@@ -191,13 +208,11 @@ export function hitsText(rule: Pick<Rule, "id" | "enabled">, hits: Readonly<Reco
 }
 
 export interface ConditionNames {
-  device: (id: string) => string
   app: (pkg: string) => string
 }
 
 export function conditionValue(c: Condition, names: ConditionNames): string {
   if (c.kind === "app") return names.app(c.value)
-  if (c.kind === "device") return names.device(c.value)
   if (c.kind === "net") return c.value === "local" ? t("internetp.route.net.local") : c.value
   if (c.kind === "time") return c.value.replace("-", "–")
   return c.value
@@ -214,7 +229,7 @@ export function staleText(latest: Pick<RulesView, "rules"> | undefined, id: stri
 }
 
 export function testStamp(version: number, link: DeepLink): string {
-  return JSON.stringify([version, link.device, link.app])
+  return JSON.stringify([version, link.app])
 }
 
 export function testRuleNumber(r: TestResult): number | null {

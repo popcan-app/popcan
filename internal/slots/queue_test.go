@@ -27,9 +27,9 @@ func TestBlockersByDisplay(t *testing.T) {
 
 func TestPauseHoldsHolderUntilResume(t *testing.T) {
 	m := NewManager(&fakeOps{}, (&clock{t: t0}).now)
-	m.SetBudget("d", DefaultProfile(0, 0))
-	h, _ := m.Acquire(context.Background(), "d", req(KindAgent, "a", SurfaceAny))
-	_ = m.OwnerAction("d", h.Display(), ActionPause)
+	m.SetBudget(DefaultProfile(0, 0))
+	h, _ := m.Acquire(context.Background(), req(KindAgent, "a", SurfaceAny))
+	_ = m.OwnerAction(h.Display(), ActionPause)
 	if err := h.Check(); !errors.Is(err, ErrPaused) {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestPauseHoldsHolderUntilResume(t *testing.T) {
 		t.Fatal("paused holder went on")
 	case <-time.After(20 * time.Millisecond):
 	}
-	_ = m.OwnerAction("d", h.Display(), ActionResume)
+	_ = m.OwnerAction(h.Display(), ActionResume)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -48,27 +48,27 @@ func TestPauseHoldsHolderUntilResume(t *testing.T) {
 
 func TestTicketWaitsAndCancels(t *testing.T) {
 	m := NewManager(&fakeOps{}, (&clock{t: t0}).now)
-	m.SetBudget("d", DefaultProfile(0, 0))
+	m.SetBudget(DefaultProfile(0, 0))
 	ctx := context.Background()
-	b, _ := m.Acquire(ctx, "d", req(KindRun, "b", SurfaceAny, "p.b"))
-	tk, err := m.Enqueue("d", req(KindAgent, "a", SurfaceAny, "p.b"))
+	b, _ := m.Acquire(ctx, req(KindRun, "b", SurfaceAny, "p.b"))
+	tk, err := m.Enqueue(req(KindAgent, "a", SurfaceAny, "p.b"))
 	if err != nil || tk.Granted() {
 		t.Fatal(err)
 	}
-	if w, ok := m.Waiting("d", tk.Waiter()); !ok || w.Position != 1 {
+	if w, ok := m.Waiting(tk.Waiter()); !ok || w.Position != 1 {
 		t.Fatalf("waiting %+v", w)
 	}
-	if bl := m.Blockers("d", tk.Waiter()); len(bl) != 1 || bl[0].ID != "b" {
+	if bl := m.Blockers(tk.Waiter()); len(bl) != 1 || bl[0].ID != "b" {
 		t.Fatalf("blockers %+v", bl)
 	}
-	if h, ok := m.AppHolder("d", "p.b"); !ok || h.ID != "b" {
+	if h, ok := m.AppHolder("p.b"); !ok || h.ID != "b" {
 		t.Fatalf("holder %+v", h)
 	}
 	tk.Cancel()
-	if len(m.Snapshot("d").Queue) != 0 {
+	if len(m.Snapshot().Queue) != 0 {
 		t.Fatal("cancel left a waiter")
 	}
-	tk, _ = m.Enqueue("d", req(KindAgent, "a", SurfaceAny, "p.b"))
+	tk, _ = m.Enqueue(req(KindAgent, "a", SurfaceAny, "p.b"))
 	b.Release()
 	h, err := tk.Wait(ctx)
 	if err != nil {

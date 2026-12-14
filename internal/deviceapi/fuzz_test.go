@@ -306,17 +306,24 @@ func FuzzDecodeAppDatabases(f *testing.F) {
 	})
 }
 
-func FuzzExportAppData(f *testing.F) {
-	f.Add([]byte(`{"ok":true}` + "\nrest"))
+func FuzzReadAppDataFile(f *testing.F) {
+	f.Add([]byte(`{"ok":true,"size":4,"total":4,"offset":0}` + "\nbody"))
 	f.Add([]byte(`{"ok":false,"error":{"code":"not_found","message":"x"}}` + "\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		conn := struct {
 			io.Reader
 			io.Writer
 		}{bytes.NewReader(data), io.Discard}
-		_, err := deviceapi.ExportAppData(t.Context(), conn, deviceapi.AppDataExport{Package: "com.example.notes"})
-		if e, ok := errors.AsType[*deviceapi.Error](err); ok && (e.Message != "" || e.Code == "") {
-			t.Fatalf("%+v", e)
+		info, r, err := deviceapi.ReadAppDataFile(t.Context(), conn, deviceapi.AppDataRead{Package: "com.example.notes", Path: "data/databases/notes.db", Size: 64})
+		if err != nil {
+			if e, ok := errors.AsType[*deviceapi.Error](err); ok && (e.Message != "" || e.Code == "") {
+				t.Fatalf("%+v", e)
+			}
+			return
+		}
+		n, _ := io.Copy(io.Discard, r)
+		if n > 64 || info.Size > 64 {
+			t.Fatal("read past size")
 		}
 	})
 }

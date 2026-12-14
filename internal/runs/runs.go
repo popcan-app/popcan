@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -59,7 +60,7 @@ type SkillRun struct {
 	CallerKind string            `json:"callerKind"`
 	CallerID   string            `json:"-"`
 	TaskID     string            `json:"taskId,omitempty"`
-	Device     string            `json:"device,omitempty"`
+	Profile    int               `json:"profile"`
 	Display    int               `json:"display"`
 	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled,queued-timeout"`
 	Work       string            `json:"work,omitempty" doc:"The work whose lease and trace the run used"`
@@ -81,7 +82,7 @@ type Request struct {
 	Caller      skills.Caller
 	CallerLabel string
 	TaskID      string
-	Device      string
+	Profile     int
 	Display     int
 	Resume      *skills.Resume
 	ResumeOf    string
@@ -101,16 +102,16 @@ type Leases interface {
 }
 
 // QueueTimeout is ErrQueueWait with who holds the run's display and how to go on.
-func QueueTimeout(device string, display int, q *work.Queued) error {
+func QueueTimeout(display int, q *work.Queued) error {
 	if q == nil || q.HeldBy == nil {
-		return fmt.Errorf("%w: display %d of %s is busy; call again later", ErrQueueWait, display, device)
+		return fmt.Errorf("%w: display %d is busy; call again later", ErrQueueWait, display)
 	}
 	held := ""
 	if q.HeldFor != "" {
 		held = " for " + q.HeldFor
 	}
-	return fmt.Errorf("%w: display %d of %s is held by %s %q (work %s%s); when that work is yours, call skills_call inside it (from the same chat, or with work %s), or release it with lease_release and call again; otherwise call again later",
-		ErrQueueWait, display, device, q.HeldBy.Kind, textcap.Line(q.HeldBy.Name, 80), q.HeldBy.ID, held, q.HeldBy.ID)
+	return fmt.Errorf("%w: display %d is held by %s %q (work %s%s); when that work is yours, call skills_call inside it (from the same chat, or with work %s), or release it with lease_release and call again; otherwise call again later",
+		ErrQueueWait, display, q.HeldBy.Kind, textcap.Line(q.HeldBy.Name, 80), q.HeldBy.ID, held, q.HeldBy.ID)
 }
 
 type Config struct {
@@ -209,13 +210,16 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	if err != nil {
 		return SkillRun{}, err
 	}
+	if !deviceapi.ValidProfileUser(req.Profile) {
+		return SkillRun{}, fmt.Errorf("%w: invalid profile %d", skills.ErrInvalid, req.Profile)
+	}
 	if s.base == nil {
 		return SkillRun{}, ErrStorage
 	}
 	rctx, cancel := context.WithCancel(s.base)
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
-		TaskID: req.TaskID, Device: req.Device, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
+		TaskID: req.TaskID, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf,
 	}}
 	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
@@ -297,7 +301,7 @@ func (s *Service) execute(l *live) {
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
 			RunID:   l.run.ID,
-			Device:  l.req.Device,
+			Profile: l.req.Profile,
 			Display: l.req.Display,
 			Resume:  l.req.Resume,
 			Draft:   l.req.Draft,
@@ -388,7 +392,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 	}
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
-		Device: r.Device, Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
+		Profile: int64(r.Profile), Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
 		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf,
 	})
@@ -456,7 +460,7 @@ func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
-		Device: r.Device, Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		Profile: int(r.Profile), Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf,
 	}
 	if r.Failure != "" {

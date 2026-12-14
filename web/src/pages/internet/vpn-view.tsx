@@ -26,7 +26,6 @@ import {
   netExitProbe,
   netExitRemove,
   netExitUpdate,
-  type ApplyStatus,
   type Device,
   type ExitView,
   type SafetyView,
@@ -370,35 +369,24 @@ function RemoveDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () =
   )
 }
 
-function DeviceStatus({ devices }: { devices: readonly Device[] }) {
-  const ids = devices.map((d) => d.id).join(",")
-  const status = useQuery(
-    `net:apply:${ids}`,
-    () =>
-      Promise.all(
-        devices.map((d) =>
-          netApplyStatus({ device: d.id }).then(
-            (s): [Device, ApplyStatus | undefined] => [d, s],
-            (): [Device, ApplyStatus | undefined] => [d, undefined],
-          ),
-        ),
-      ),
-    30_000,
-  )
-  const rows = (status.data ?? []).filter(([, s]) => s && (s.error || s.warnings.length > 0))
-  if (rows.length === 0) return null
+function DeviceStatus({ device }: { device: Device | undefined }) {
+  const status = useQuery("net:apply", () => netApplyStatus(), 30_000)
+  const s = status.data
+  if (!s || (!s.error && s.warnings.length === 0)) return null
   return (
     <section className="grid min-w-0 gap-2">
-      {rows.map(([d, s]) => (
-        <Callout key={d.id} tone={s?.error ? "danger" : "warn"} icon={warnIcon} title={<bdi>{d.name}</bdi>}>
-          <ul className="grid gap-0.5">
-            {s?.error ? <li>{applyErrorText(s.error)}</li> : null}
-            {(s?.warnings ?? []).map((w) => (
-              <li key={w}>{warningText(w)}</li>
-            ))}
-          </ul>
-        </Callout>
-      ))}
+      <Callout
+        tone={s.error ? "danger" : "warn"}
+        icon={warnIcon}
+        title={<bdi>{device?.name ?? t("apps.device.label")}</bdi>}
+      >
+        <ul className="grid gap-0.5">
+          {s.error ? <li>{applyErrorText(s.error)}</li> : null}
+          {s.warnings.map((w) => (
+            <li key={w}>{warningText(w)}</li>
+          ))}
+        </ul>
+      </Callout>
     </section>
   )
 }
@@ -408,7 +396,7 @@ export interface VpnViewProps {
   safety: SafetyView | undefined
   safetyError: Error | undefined
   onSafetyRetry: () => void
-  devices: readonly Device[]
+  device: Device | undefined
   names: RouteNames
   onExitsChanged: () => void
   onSafety: (patch: Partial<SafetyView>) => void
@@ -456,7 +444,7 @@ export function VpnView({
   safety,
   safetyError,
   onSafetyRetry,
-  devices,
+  device,
   names,
   onExitsChanged,
   onSafety,
@@ -526,7 +514,7 @@ export function VpnView({
   ]
   return (
     <>
-      <DeviceStatus devices={devices} />
+      <DeviceStatus device={device} />
       <ErrorNote text={error} />
       {exits.length === 0 ? (
         <Empty title={t("internetp.vpn.empty.title")} description={t("internetp.vpn.empty.description")} />

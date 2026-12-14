@@ -3,7 +3,7 @@ import { daysFromCivil } from "@popcan/ui"
 import type { CalendarEventItem } from "../api/api.gen"
 import { dayDefaults, sourceGroup, sourceKey, sourceRows, toDetail, toEvent } from "./calendar-model"
 
-const names = { popcan: "Popcan", imported: "Imported" }
+const names = { popcan: "Popcan", imported: "Imported", device: "Phone" }
 
 const item = (over: Partial<CalendarEventItem> = {}): CalendarEventItem => ({
   id: "ev_1@100",
@@ -15,47 +15,36 @@ const item = (over: Partial<CalendarEventItem> = {}): CalendarEventItem => ({
   end: 1000,
   allDay: false,
   source: "device",
-  device: "dv_a",
-  deviceName: "Phone",
   onDevice: true,
   ...over,
 })
 
 describe("calendar model", () => {
-  test("sources are grouped by device name, then Popcan and imported", () => {
+  test("sources are grouped by phone, Popcan and imported", () => {
     const rows = sourceRows(
       [
-        {
-          id: "device:dv_a:Work",
-          name: "Work",
-          source: "device",
-          device: "dv_a",
-          deviceName: "Phone",
-          tone: "ok",
-          count: 3,
-        },
-        { id: "device:dv_b:Home", name: "Home", source: "device", device: "dv_b", tone: "ok", count: 1 },
-        { id: "local::Popcan", name: "Popcan", source: "local", tone: "agent", count: 2 },
-        { id: "import::Trips", name: "Trips", source: "import", tone: "warn", count: 0 },
+        { id: "device:Work", name: "Work", source: "device", tone: "ok", count: 3 },
+        { id: "local:Popcan", name: "Popcan", source: "local", tone: "agent", count: 2 },
+        { id: "import:Trips", name: "Trips", source: "import", tone: "warn", count: 0 },
       ],
       names,
     )
-    expect(rows.map((r) => r.device)).toEqual(["Phone", "dv_b", "Popcan", "Imported"])
+    expect(rows.map((r) => r.device)).toEqual(["Phone", "Popcan", "Imported"])
     expect(rows[0]?.count).toBe(3)
-    expect(sourceGroup({ source: "device" }, names)).toBe("Popcan")
+    expect(sourceGroup({ source: "device" }, names)).toBe("Phone")
   })
 
   test("the source key matches the server's source id", () => {
-    expect(sourceKey(item())).toBe("device:dv_a:Work")
-    expect(sourceKey({ calendar: "Popcan", source: "local" })).toBe("local::Popcan")
+    expect(sourceKey(item())).toBe("device:Work")
+    expect(sourceKey({ calendar: "Popcan", source: "local" })).toBe("local:Popcan")
   })
 
-  test("only device events with a local id can be opened", () => {
-    expect(toDetail(item()).deviceId).toBe("dv_a")
-    expect(toDetail(item({ onDevice: false })).deviceId).toBeUndefined()
-    expect(toDetail(item({ source: "local", device: undefined, onDevice: false })).deviceId).toBeUndefined()
-    expect(toEvent(item()).source).toBe("Phone")
-    expect(toEvent(item({ source: "import", device: undefined, deviceName: undefined })).source).toBeUndefined()
+  test("only device events on the phone can be opened", () => {
+    expect(toDetail(item(), "Phone").deviceId).toBe("phone")
+    expect(toDetail(item({ onDevice: false }), "Phone").deviceId).toBeUndefined()
+    expect(toDetail(item({ source: "local", onDevice: false }), "Phone").deviceId).toBeUndefined()
+    expect(toEvent(item(), "Phone").source).toBe("Phone")
+    expect(toEvent(item({ source: "import" }), "Phone").source).toBeUndefined()
     expect(toEvent(item()).start).toBe(100_000)
   })
 

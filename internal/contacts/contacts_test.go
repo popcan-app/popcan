@@ -111,8 +111,8 @@ func TestAPI(t *testing.T) {
 	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-sync", ""); c != 503 {
 		t.Fatalf("sync %d", c)
 	}
-	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-devices", ""); c != 200 || !strings.Contains(b, `"available":false`) {
-		t.Fatalf("devices %d %s", c, b)
+	if c, b := e.Do(http.MethodGet, "/api/v1/contacts-sync", ""); c != 200 || !strings.Contains(b, `"available":false`) {
+		t.Fatalf("sync status %d %s", c, b)
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/contacts-import", `{"vcf":"x"}`); c != 422 {
 		t.Fatalf("empty import %d", c)

@@ -19,6 +19,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exits"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -30,7 +31,6 @@ var (
 	ErrDuplicateKey = errors.New("network: private key used by another exit")
 	ErrExit         = errors.New("network: invalid exit")
 	ErrLimit        = errors.New("network: limit reached")
-	ErrDevice       = errors.New("network: invalid device")
 )
 
 const (
@@ -42,13 +42,10 @@ const (
 	StatsDays        = 7
 	OtherDomain      = "(other)"
 
-	maxLogDevices = 256
-	maxPending    = 50000
+	maxPending = 50000
 )
 
 var ReconnectChoices = []int{0, 5, 10, 30}
-
-var deviceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 type FieldError struct {
 	Location string `json:"location"`
@@ -63,7 +60,7 @@ func (e *InvalidRules) Error() string {
 
 func (e *InvalidRules) Is(target error) bool { return target == routing.ErrRule }
 
-var conditionKinds = []string{"app", "device", "domain", "net", "time"}
+var conditionKinds = []string{"app", "domain", "net", "time"}
 
 func validExitName(e string) bool {
 	return e == routing.ExitDirect || e == routing.ExitBlock || exits.ValidID(e)
@@ -111,17 +108,16 @@ func RuleErrors(r routing.Rules) []FieldError {
 	return out
 }
 
-type dnsKey struct{ day, device, domain string }
+type dnsKey struct{ day, domain string }
 
 type hourKey struct {
-	day    string
-	hour   int
-	device string
+	day  string
+	hour int
 }
 
 type hourAgg struct{ queries, blocked, ms int64 }
 
-type netKey struct{ day, device, exit string }
+type netKey struct{ day, exit string }
 
 type netAgg struct{ bytes, conns int64 }
 
@@ -129,7 +125,6 @@ type ruleKey struct{ day, rule string }
 
 type DNSLogEntry struct {
 	ID      uint64    `json:"id"`
-	Device  string    `json:"device"`
 	Package string    `json:"package"`
 	Name    string    `json:"name"`
 	Exit    string    `json:"exit"`
@@ -144,32 +139,32 @@ type plane struct {
 	exitsMu  sync.Mutex
 	flushMu  sync.Mutex
 
-	mu      sync.Mutex
-	zone    func(context.Context) *time.Location
-	zoneLoc *time.Location
-	epoch   uint64
-	tokens  map[[32]byte]string
-	loaded  bool
-	allowed map[string]map[string]bool
-	logs    map[string][]DNSLogEntry
-	seq     uint64
-	dns     map[dnsKey][2]int64
-	hours   map[hourKey]hourAgg
-	net     map[netKey]netAgg
-	rules   map[ruleKey]int64
-	pruned  string
+	mu       sync.Mutex
+	zone     func(context.Context) *time.Location
+	zoneLoc  *time.Location
+	epoch    uint64
+	token    [32]byte
+	hasToken bool
+	loaded   bool
+	allowed  map[string]bool
+	logs     []DNSLogEntry
+	seq      uint64
+	dns      map[dnsKey][2]int64
+	hours    map[hourKey]hourAgg
+	net      map[netKey]netAgg
+	rules    map[ruleKey]int64
+	pruned   string
 }
 
 func newPlane() *plane {
 	return &plane{
-		tokens: map[[32]byte]string{}, allowed: map[string]map[string]bool{}, logs: map[string][]DNSLogEntry{},
 		dns: map[dnsKey][2]int64{}, hours: map[hourKey]hourAgg{}, net: map[netKey]netAgg{}, rules: map[ruleKey]int64{},
 	}
 }
 
 func (p *plane) invalidate() {
 	p.mu.Lock()
-	clear(p.allowed)
+	p.allowed = nil
 	p.epoch++
 	p.mu.Unlock()
 }
@@ -325,7 +320,7 @@ func (s *Service) RecordBlocklist(ctx context.Context, id, sha string, domains i
 	if err := s.q.PutBlocklist(ctx, db.PutBlocklistParams{ID: id, Sha256: sha, Domains: domains, UpdatedAt: s.now().Unix()}); err != nil {
 		return err
 	}
-	s.changed("")
+	s.changed()
 	return nil
 }
 
@@ -350,8 +345,8 @@ func (s *Service) BlocklistHashes(ctx context.Context) (map[string]string, error
 	return out, nil
 }
 
-func (s *Service) AppExits(ctx context.Context, device string) (map[string]string, error) {
-	rows, err := s.q.ListAppExits(ctx, device)
+func (s *Service) AppExits(ctx context.Context) (map[string]string, error) {
+	rows, err := s.q.ListAppExits(ctx, fleet.PhoneID)
 	if err != nil {
 		return nil, err
 	}
@@ -362,8 +357,8 @@ func (s *Service) AppExits(ctx context.Context, device string) (map[string]strin
 	return out, nil
 }
 
-func (s *Service) AppExit(ctx context.Context, device, pkg string) (string, error) {
-	m, err := s.AppExits(ctx, device)
+func (s *Service) AppExit(ctx context.Context, pkg string) (string, error) {
+	m, err := s.AppExits(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -373,18 +368,15 @@ func (s *Service) AppExit(ctx context.Context, device, pkg string) (string, erro
 	return ExitDefault, nil
 }
 
-func (s *Service) SetAppExit(ctx context.Context, device, pkg, exit string) error {
-	if !deviceRe.MatchString(device) {
-		return ErrDevice
-	}
-	if !deviceapi.ValidPackage(pkg) {
+func (s *Service) SetAppExit(ctx context.Context, pkg, exit string) error {
+	if _, _, ok := deviceapi.ParseAppTarget(pkg); !ok {
 		return ErrPackage
 	}
 	if exit == ExitDefault {
-		if err := s.q.DeleteAppExit(ctx, db.DeleteAppExitParams{Device: device, Package: pkg}); err != nil {
+		if err := s.q.DeleteAppExit(ctx, db.DeleteAppExitParams{Device: fleet.PhoneID, Package: pkg}); err != nil {
 			return err
 		}
-		s.changed(device)
+		s.changed()
 		return nil
 	}
 	if exit != routing.ExitDirect && exit != routing.ExitBlock {
@@ -396,23 +388,22 @@ func (s *Service) SetAppExit(ctx context.Context, device, pkg, exit string) erro
 			return ErrExit
 		}
 	}
-	cur, err := s.AppExits(ctx, device)
+	cur, err := s.AppExits(ctx)
 	if err != nil {
 		return err
 	}
 	if _, ok := cur[pkg]; !ok && len(cur) >= netplan.MaxAppExits {
 		return ErrLimit
 	}
-	if err := s.q.PutAppExit(ctx, db.PutAppExitParams{Device: device, Package: pkg, Exit: exit, UpdatedAt: s.now().Unix()}); err != nil {
+	if err := s.q.PutAppExit(ctx, db.PutAppExitParams{Device: fleet.PhoneID, Package: pkg, Exit: exit, UpdatedAt: s.now().Unix()}); err != nil {
 		return err
 	}
-	s.changed(device)
+	s.changed()
 	return nil
 }
 
 type ExitRoute struct {
 	Kind    string `json:"kind" enum:"default,rule,app"`
-	Device  string `json:"device,omitempty"`
 	Package string `json:"package,omitempty"`
 	Rule    string `json:"rule,omitempty"`
 }
@@ -432,29 +423,25 @@ func (s *Service) ExitRoutes(ctx context.Context) (map[string][]ExitRoute, error
 		}
 		er := ExitRoute{Kind: "rule", Rule: rule.ID}
 		for _, c := range rule.Conditions {
-			switch c.Kind {
-			case "device":
-				er.Device = c.Value
-			case "app":
+			if c.Kind == "app" {
 				er.Package = c.Value
 			}
 		}
 		out[rule.Exit] = append(out[rule.Exit], er)
 	}
-	rows, err := s.q.ListAllAppExits(ctx)
+	rows, err := s.q.ListAppExits(ctx, fleet.PhoneID)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range rows {
 		if exits.ValidID(a.Exit) {
-			out[a.Exit] = append(out[a.Exit], ExitRoute{Kind: "app", Device: a.Device, Package: a.Package})
+			out[a.Exit] = append(out[a.Exit], ExitRoute{Kind: "app", Package: a.Package})
 		}
 	}
 	return out, nil
 }
 
 type NetRecord struct {
-	Device     string
 	Token      string
 	Generation uint64
 	Applied    uint64
@@ -464,7 +451,7 @@ type NetRecord struct {
 }
 
 func (r NetRecord) String() string {
-	return fmt.Sprintf("network.NetRecord{device:%s generation:%d applied:%d}", r.Device, r.Generation, r.Applied)
+	return fmt.Sprintf("network.NetRecord{generation:%d applied:%d}", r.Generation, r.Applied)
 }
 
 func (r NetRecord) GoString() string { return r.String() }
@@ -478,7 +465,7 @@ func newToken() (string, error) {
 }
 
 func toRecord(r db.DeviceNet) NetRecord {
-	out := NetRecord{Device: r.Device, Token: r.Token, Generation: uint64(max(r.Generation, 0)), Applied: uint64(max(r.Applied, 0)), Error: r.Error, Warnings: []string{}}
+	out := NetRecord{Token: r.Token, Generation: uint64(max(r.Generation, 0)), Applied: uint64(max(r.Applied, 0)), Error: r.Error, Warnings: []string{}}
 	_ = json.Unmarshal([]byte(r.Warnings), &out.Warnings)
 	if out.Warnings == nil {
 		out.Warnings = []string{}
@@ -489,23 +476,22 @@ func toRecord(r db.DeviceNet) NetRecord {
 	return out
 }
 
-func (s *Service) NetRecord(ctx context.Context, device string) (NetRecord, error) {
-	if !deviceRe.MatchString(device) {
-		return NetRecord{}, ErrDevice
-	}
-	r, err := s.q.GetDeviceNet(ctx, device)
+func (s *Service) NetRecord(ctx context.Context) (NetRecord, error) {
+	r, err := s.q.GetDeviceNet(ctx, fleet.PhoneID)
 	if errors.Is(err, sql.ErrNoRows) {
 		tok, terr := newToken()
 		if terr != nil {
 			return NetRecord{}, terr
 		}
-		if err := s.q.CreateDeviceNet(ctx, db.CreateDeviceNetParams{Device: device, Token: tok}); err != nil {
+		if err := s.q.CreateDeviceNet(ctx, db.CreateDeviceNetParams{Device: fleet.PhoneID, Token: tok}); err != nil {
 			return NetRecord{}, err
 		}
-		r, err = s.q.GetDeviceNet(ctx, device)
+		r, err = s.q.GetDeviceNet(ctx, fleet.PhoneID)
 		if err == nil {
 			s.np.mu.Lock()
-			s.np.tokens[sha256.Sum256([]byte(r.Token))] = device
+			s.np.token = sha256.Sum256([]byte(r.Token))
+			s.np.hasToken = true
+			s.np.loaded = true
 			s.np.mu.Unlock()
 		}
 	}
@@ -515,13 +501,10 @@ func (s *Service) NetRecord(ctx context.Context, device string) (NetRecord, erro
 	return toRecord(r), nil
 }
 
-func (s *Service) PeekRecord(ctx context.Context, device string) (NetRecord, error) {
-	if !deviceRe.MatchString(device) {
-		return NetRecord{}, ErrDevice
-	}
-	r, err := s.q.GetDeviceNet(ctx, device)
+func (s *Service) PeekRecord(ctx context.Context) (NetRecord, error) {
+	r, err := s.q.GetDeviceNet(ctx, fleet.PhoneID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return NetRecord{Device: device, Warnings: []string{}}, nil
+		return NetRecord{Warnings: []string{}}, nil
 	}
 	if err != nil {
 		return NetRecord{}, err
@@ -531,33 +514,32 @@ func (s *Service) PeekRecord(ctx context.Context, device string) (NetRecord, err
 	return rec, nil
 }
 
-func (s *Service) SetGeneration(ctx context.Context, device string, gen uint64) error {
-	return s.q.SetDeviceNetGeneration(ctx, db.SetDeviceNetGenerationParams{Generation: int64(min(gen, 1<<62)), Device: device})
+func (s *Service) SetGeneration(ctx context.Context, gen uint64) error {
+	return s.q.SetDeviceNetGeneration(ctx, db.SetDeviceNetGenerationParams{Generation: int64(min(gen, 1<<62)), Device: fleet.PhoneID})
 }
 
-func (s *Service) SetApplyResult(ctx context.Context, device string, applied uint64, code string, warnings []string) error {
+func (s *Service) SetApplyResult(ctx context.Context, applied uint64, code string, warnings []string) error {
 	if warnings == nil {
 		warnings = []string{}
 	}
 	b, _ := json.Marshal(warnings)
-	return s.q.SetDeviceNetResult(ctx, db.SetDeviceNetResultParams{Applied: int64(min(applied, 1<<62)), Error: code, Warnings: string(b), AppliedAt: s.now().Unix(), Device: device})
+	return s.q.SetDeviceNetResult(ctx, db.SetDeviceNetResultParams{Applied: int64(min(applied, 1<<62)), Error: code, Warnings: string(b), AppliedAt: s.now().Unix(), Device: fleet.PhoneID})
 }
 
-func (s *Service) loadTokens() {
+func (s *Service) loadToken() {
 	s.np.mu.Lock()
 	loaded := s.np.loaded
 	s.np.mu.Unlock()
 	if loaded {
 		return
 	}
-	rows, err := s.q.ListDeviceNet(context.Background())
+	r, err := s.q.GetDeviceNet(context.Background(), fleet.PhoneID)
 	if err != nil {
 		return
 	}
 	s.np.mu.Lock()
-	for _, r := range rows {
-		s.np.tokens[sha256.Sum256([]byte(r.Token))] = r.Device
-	}
+	s.np.token = sha256.Sum256([]byte(r.Token))
+	s.np.hasToken = true
 	s.np.loaded = true
 	s.np.mu.Unlock()
 }
@@ -566,57 +548,50 @@ func (s *Service) Device(token string) (string, bool) {
 	if len(token) < 32 || len(token) > 128 {
 		return "", false
 	}
-	s.loadTokens()
+	s.loadToken()
 	want := sha256.Sum256([]byte(token))
 	s.np.mu.Lock()
 	defer s.np.mu.Unlock()
-	found, ok := "", false
-	for d, dev := range s.np.tokens {
-		if subtle.ConstantTimeCompare(d[:], want[:]) == 1 {
-			found, ok = dev, true
-		}
+	if !s.np.hasToken || subtle.ConstantTimeCompare(s.np.token[:], want[:]) != 1 {
+		return "", false
 	}
-	return found, ok
+	return fleet.PhoneID, true
 }
 
 func (s *Service) Allowed(device, exit string) bool {
-	if !exits.ValidID(exit) || !deviceRe.MatchString(device) {
+	if (device != "" && device != fleet.PhoneID) || !exits.ValidID(exit) {
 		return false
 	}
 	s.np.mu.Lock()
-	set, ok := s.np.allowed[device]
+	set := s.np.allowed
 	epoch := s.np.epoch
 	s.np.mu.Unlock()
-	if !ok {
+	if set == nil {
 		var err error
-		if set, err = s.allowedSet(context.Background(), device); err != nil {
+		if set, err = s.allowedSet(context.Background()); err != nil {
 			return false
 		}
 		s.np.mu.Lock()
-		if s.np.epoch == epoch && len(s.np.allowed) < maxLogDevices {
-			s.np.allowed[device] = set
+		if s.np.epoch == epoch {
+			s.np.allowed = set
 		}
 		s.np.mu.Unlock()
 	}
 	return set[exit]
 }
 
-func (s *Service) allowedSet(ctx context.Context, device string) (map[string]bool, error) {
+func (s *Service) allowedSet(ctx context.Context) (map[string]bool, error) {
 	r, err := s.storedRules(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]bool{r.Default: true}
 	for _, rule := range r.Rules {
-		if !rule.Enabled {
-			continue
-		}
-		other := slices.ContainsFunc(rule.Conditions, func(c routing.Condition) bool { return c.Kind == "device" && c.Value != device })
-		if !other {
+		if rule.Enabled {
 			out[rule.Exit] = true
 		}
 	}
-	apps, err := s.AppExits(ctx, device)
+	apps, err := s.AppExits(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -634,10 +609,7 @@ func cleanName(n string) string {
 	return n
 }
 
-func (s *Service) RecordDNS(device string, q traffic.DNSQuery) {
-	if !deviceRe.MatchString(device) {
-		return
-	}
+func (s *Service) RecordDNS(q traffic.DNSQuery) {
 	ctx := context.Background()
 	day, hour := s.today(ctx)
 	name := cleanName(q.Name)
@@ -650,57 +622,34 @@ func (s *Service) RecordDNS(device string, q traffic.DNSQuery) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.seq++
-	log, ok := p.logs[device]
-	if ok || len(p.logs) < maxLogDevices {
-		e := DNSLogEntry{ID: p.seq, Device: device, Package: q.Package, Name: name, Exit: q.Exit, Blocked: blocked, Time: s.now().UTC()}
-		if len(log) >= DNSLogSize {
-			log = slices.Delete(log, 0, len(log)-DNSLogSize+1)
-		}
-		p.logs[device] = append(log, e)
+	e := DNSLogEntry{ID: p.seq, Package: q.Package, Name: name, Exit: q.Exit, Blocked: blocked, Time: s.now().UTC()}
+	if len(p.logs) >= DNSLogSize {
+		p.logs = slices.Delete(p.logs, 0, len(p.logs)-DNSLogSize+1)
 	}
-	k := dnsKey{day: day, device: device, domain: name}
+	p.logs = append(p.logs, e)
+	k := dnsKey{day: day, domain: name}
 	if _, ok := p.dns[k]; !ok && len(p.dns) >= maxPending {
 		k.domain = OtherDomain
 	}
 	v := p.dns[k]
 	p.dns[k] = [2]int64{v[0] + 1, v[1] + b}
-	hk := hourKey{day: day, hour: hour, device: device}
+	hk := hourKey{day: day, hour: hour}
 	h := p.hours[hk]
 	if _, ok := p.hours[hk]; ok || len(p.hours) < maxPending {
 		p.hours[hk] = hourAgg{queries: h.queries + 1, blocked: h.blocked + b, ms: h.ms + int64(max(q.Ms, 0))}
 	}
 }
 
-func (s *Service) DNSLog(device string, blocked bool, after uint64, limit int) []DNSLogEntry {
+func (s *Service) DNSLog(blocked bool, after uint64, limit int) []DNSLogEntry {
 	if limit <= 0 {
 		limit = 50
 	}
 	limit = min(limit, DNSLogMax)
 	s.np.mu.Lock()
 	defer s.np.mu.Unlock()
-	var rings [][]DNSLogEntry
-	for dev, l := range s.np.logs {
-		if device == "" || dev == device {
-			rings = append(rings, l)
-		}
-	}
-	heads := make([]int, len(rings))
-	for i, l := range rings {
-		heads[i] = len(l) - 1
-	}
 	out := []DNSLogEntry{}
-	for len(out) < limit {
-		best := -1
-		for i, l := range rings {
-			if heads[i] >= 0 && (best < 0 || l[heads[i]].ID > rings[best][heads[best]].ID) {
-				best = i
-			}
-		}
-		if best < 0 {
-			break
-		}
-		e := rings[best][heads[best]]
-		heads[best]--
+	for i := len(s.np.logs) - 1; i >= 0 && len(out) < limit; i-- {
+		e := s.np.logs[i]
 		if e.ID <= after {
 			break
 		}
@@ -711,10 +660,7 @@ func (s *Service) DNSLog(device string, blocked bool, after uint64, limit int) [
 	return out
 }
 
-func (s *Service) RecordFlow(device string, f traffic.Flow) {
-	if !deviceRe.MatchString(device) {
-		return
-	}
+func (s *Service) RecordFlow(f traffic.Flow) {
 	exit := f.Exit
 	if exit == "" {
 		exit = routing.ExitDirect
@@ -726,7 +672,7 @@ func (s *Service) RecordFlow(device string, f traffic.Flow) {
 	p := s.np
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	k := netKey{day: day, device: device, exit: exit}
+	k := netKey{day: day, exit: exit}
 	if _, ok := p.net[k]; ok || len(p.net) < maxPending {
 		a := p.net[k]
 		a.conns++
@@ -744,14 +690,14 @@ func (s *Service) RecordFlow(device string, f traffic.Flow) {
 }
 
 func (s *Service) Add(device, exit string, n uint64) {
-	if !deviceRe.MatchString(device) || !exits.ValidID(exit) || n == 0 {
+	if (device != "" && device != fleet.PhoneID) || !exits.ValidID(exit) || n == 0 {
 		return
 	}
 	day, _ := s.today(context.Background())
 	p := s.np
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	k := netKey{day: day, device: device, exit: exit}
+	k := netKey{day: day, exit: exit}
 	if _, ok := p.net[k]; ok || len(p.net) < maxPending {
 		a := p.net[k]
 		a.bytes += int64(min(n, 1<<53))
@@ -782,9 +728,9 @@ func (s *Service) Flush(ctx context.Context) error {
 		keys = append(keys, k)
 	}
 	slices.SortFunc(keys, func(a, b dnsKey) int {
-		return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.device, b.device), cmp.Compare(a.domain, b.domain))
+		return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.domain, b.domain))
 	})
-	counts := map[[2]string]int64{}
+	counts := map[string]int64{}
 	for _, k := range keys {
 		v := dns[k]
 		orig := k
@@ -793,17 +739,16 @@ func (s *Service) Flush(ctx context.Context) error {
 			p.dns[orig] = [2]int64{w[0] + v[0], w[1] + v[1]}
 		}
 		if k.domain != OtherDomain {
-			has, err := s.q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: k.device, Domain: k.domain})
+			has, err := s.q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain})
 			if err == nil && has == 0 {
-				ck := [2]string{k.day, k.device}
-				n, ok := counts[ck]
+				n, ok := counts[k.day]
 				if !ok {
-					n, err = s.q.CountDNSDomains(ctx, db.CountDNSDomainsParams{Day: k.day, Device: k.device})
+					n, err = s.q.CountDNSDomains(ctx, db.CountDNSDomainsParams{Day: k.day, Device: fleet.PhoneID})
 				}
 				if err == nil && n >= DNSDomainsPerDay-1 {
 					k.domain = OtherDomain
 				} else if err == nil {
-					counts[ck] = n + 1
+					counts[k.day] = n + 1
 				}
 			}
 			if err != nil {
@@ -811,16 +756,16 @@ func (s *Service) Flush(ctx context.Context) error {
 				continue
 			}
 		}
-		keep(s.q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: k.device, Domain: k.domain, Queries: v[0], Blocked: v[1]}), requeue)
+		keep(s.q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain, Queries: v[0], Blocked: v[1]}), requeue)
 	}
 	for k, v := range hours {
-		keep(s.q.AddDNSHourly(ctx, db.AddDNSHourlyParams{Day: k.day, Hour: int64(k.hour), Device: k.device, Queries: v.queries, Blocked: v.blocked, TotalMs: v.ms}), func() {
+		keep(s.q.AddDNSHourly(ctx, db.AddDNSHourlyParams{Day: k.day, Hour: int64(k.hour), Device: fleet.PhoneID, Queries: v.queries, Blocked: v.blocked, TotalMs: v.ms}), func() {
 			w := p.hours[k]
 			p.hours[k] = hourAgg{queries: w.queries + v.queries, blocked: w.blocked + v.blocked, ms: w.ms + v.ms}
 		})
 	}
 	for k, v := range nets {
-		keep(s.q.AddNetDaily(ctx, db.AddNetDailyParams{Day: k.day, Device: k.device, Exit: k.exit, Bytes: v.bytes, Connections: v.conns}), func() {
+		keep(s.q.AddNetDaily(ctx, db.AddNetDailyParams{Day: k.day, Device: fleet.PhoneID, Exit: k.exit, Bytes: v.bytes, Connections: v.conns}), func() {
 			w := p.net[k]
 			p.net[k] = netAgg{bytes: w.bytes + v.bytes, conns: w.conns + v.conns}
 		})
@@ -858,11 +803,8 @@ type DNSStats struct {
 	DomainsTotal    int64         `json:"domainsTotal"`
 }
 
-func resolverOf(d routing.DNS, device string) (string, string) {
+func resolverOf(d routing.DNS) (string, string) {
 	id := d.Resolver
-	if v, ok := d.Devices[device]; ok && device != "" {
-		id = v
-	}
 	for _, r := range routing.Resolvers {
 		if r.ID != id {
 			continue
@@ -882,14 +824,14 @@ func resolverOf(d routing.DNS, device string) (string, string) {
 	return routing.Resolvers[0].Name, ""
 }
 
-func (s *Service) DNSStats(ctx context.Context, device string, page, size int) (DNSStats, error) {
+func (s *Service) DNSStats(ctx context.Context, page, size int) (DNSStats, error) {
 	if err := s.Flush(ctx); err != nil {
 		return DNSStats{}, err
 	}
 	page, size = max(page, 1), min(max(size, 1), 100)
 	day, _ := s.today(ctx)
 	out := DNSStats{Trend: make([]int64, 24), Domains: []DomainCount{}, Page: page, PageSize: size}
-	hours, err := s.q.DNSHours(ctx, db.DNSHoursParams{Day: day, Device: device})
+	hours, err := s.q.DNSHours(ctx, db.DNSHoursParams{Day: day, Device: fleet.PhoneID})
 	if err != nil {
 		return out, err
 	}
@@ -905,21 +847,21 @@ func (s *Service) DNSStats(ctx context.Context, device string, page, size int) (
 	if out.Total > 0 {
 		out.AverageMs = ms / out.Total
 	}
-	rows, err := s.q.DNSDomains(ctx, db.DNSDomainsParams{Day: day, Device: device, Lim: int64(size), Off: int64((page - 1) * size)})
+	rows, err := s.q.DNSDomains(ctx, db.DNSDomainsParams{Day: day, Device: fleet.PhoneID, Lim: int64(size), Off: int64((page - 1) * size)})
 	if err != nil {
 		return out, err
 	}
 	for _, r := range rows {
 		out.Domains = append(out.Domains, DomainCount(r))
 	}
-	if out.DomainsTotal, err = s.q.DNSDomainsTotal(ctx, db.DNSDomainsTotalParams{Day: day, Device: device}); err != nil {
+	if out.DomainsTotal, err = s.q.DNSDomainsTotal(ctx, db.DNSDomainsTotalParams{Day: day, Device: fleet.PhoneID}); err != nil {
 		return out, err
 	}
 	d, err := s.DNS(ctx)
 	if err != nil {
 		return out, err
 	}
-	out.ResolverName, out.ResolverAddress = resolverOf(d, device)
+	out.ResolverName, out.ResolverAddress = resolverOf(d)
 	return out, nil
 }
 
@@ -929,12 +871,12 @@ type TrafficItem struct {
 	Connections int64  `json:"connections"`
 }
 
-func (s *Service) TrafficToday(ctx context.Context, device string) ([]TrafficItem, int64, error) {
+func (s *Service) TrafficToday(ctx context.Context) ([]TrafficItem, int64, error) {
 	if err := s.Flush(ctx); err != nil {
 		return nil, 0, err
 	}
 	day, _ := s.today(ctx)
-	rows, err := s.q.NetToday(ctx, db.NetTodayParams{Day: day, Device: device})
+	rows, err := s.q.NetToday(ctx, db.NetTodayParams{Day: day, Device: fleet.PhoneID})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -963,11 +905,11 @@ func (s *Service) RuleHits(ctx context.Context) (map[string]int64, error) {
 	return out, nil
 }
 
-func (s *Service) CAPEM(ctx context.Context, device string) ([]byte, []byte, error) {
-	if _, err := s.CA(ctx, device); err != nil {
+func (s *Service) CAPEM(ctx context.Context) ([]byte, []byte, error) {
+	if _, err := s.CA(ctx); err != nil {
 		return nil, nil, err
 	}
-	row, err := s.q.GetDeviceCA(ctx, device)
+	row, err := s.q.GetDeviceCA(ctx, fleet.PhoneID)
 	if err != nil {
 		return nil, nil, err
 	}

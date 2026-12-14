@@ -63,7 +63,7 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 	if err != nil {
 		return "", mapErr(err)
 	}
-	in := vault.StashInput{Kind: cur.Kind, Name: sec.Name, Username: sec.Username, Note: sec.Note, Sites: cur.Sites, Apps: cur.Apps, Devices: cur.Devices}
+	in := vault.StashInput{Kind: cur.Kind, Name: sec.Name, Username: sec.Username, Note: sec.Note, Sites: cur.Sites, Apps: cur.Apps}
 	if sec.Value != "" {
 		v := sec.Value
 		in.Value = &v

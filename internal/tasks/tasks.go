@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -44,9 +44,9 @@ const (
 	StatusStarted   = "running"
 	StatusSkipped   = "skipped"
 	StatusRepairing = "awaiting-repair"
-	// StatusPaused: the skill's app is installed on no device; the slot passes without a run.
+	// StatusPaused: the skill's app is not installed on the phone; the slot passes without a run.
 	StatusPaused = "paused"
-	// StatusAppMissing: the app is not installed on the task's device; the slot passes without a run.
+	// StatusAppMissing: an app the function needs is not installed on the phone; the slot passes without a run.
 	StatusAppMissing = "app-missing"
 )
 
@@ -62,7 +62,7 @@ type Task struct {
 	Ref        string          `json:"ref,omitempty"`
 	Params     json.RawMessage `json:"params,omitempty"`
 	Prompt     string          `json:"prompt,omitempty"`
-	Device     string          `json:"device,omitempty"`
+	Profile    int             `json:"profile"`
 	Display    int             `json:"display"`
 	NextAt     int64           `json:"nextAt,omitempty"`
 	LastAt     int64           `json:"lastAt,omitempty"`
@@ -85,7 +85,7 @@ type Input struct {
 	Ref     string          `json:"ref,omitempty" maxLength:"130"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Prompt  string          `json:"prompt,omitempty" maxLength:"4000"`
-	Device  string          `json:"device,omitempty" maxLength:"64"`
+	Profile int             `json:"profile,omitempty" minimum:"0" maximum:"999"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
 }
 
@@ -204,7 +204,7 @@ func (s *Service) Validate(in Input) (Input, error) {
 	if in.Event != "" && !slices.Contains(Events, in.Event) {
 		return in, ErrInvalid
 	}
-	if in.Device != "" && !agenttools.ValidDeviceID(in.Device) {
+	if !deviceapi.ValidProfileUser(in.Profile) {
 		return in, ErrInvalid
 	}
 	return in, nil
@@ -280,7 +280,7 @@ func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) 
 	id := ids.New("task_")
 	err = s.q.InsertTask(ctx, db.InsertTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
-		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
+		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
 		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection,
 	})
@@ -326,7 +326,7 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	now := s.now()
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
-		Params: string(in.Params), Prompt: in.Prompt, Device: in.Device, Display: int64(in.Display),
+		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
 		AgentConnection: by.connection,
 	})
@@ -462,7 +462,7 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 		return err
 	}
 	if err == nil && t.Kind == KindScript && s.access.Skills != nil {
-		if ame, ok := errors.AsType[*skills.AppMissingError](s.access.Skills.Ready(ctx, caller, t.Ref, t.Device)); ok {
+		if ame, ok := errors.AsType[*skills.AppMissingError](s.access.Skills.Ready(ctx, caller, t.Ref)); ok {
 			status := StatusAppMissing
 			if ame.Paused || ame.Held {
 				status = StatusPaused
@@ -500,7 +500,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 		var r runs.SkillRun
 		r, err = s.runs.Submit(ctx, runs.Request{
 			Ref: t.Ref, Params: t.Params, Caller: caller, CallerLabel: t.Name,
-			TaskID: t.ID, Device: t.Device, Display: t.Display,
+			TaskID: t.ID, Profile: t.Profile, Display: t.Display,
 		})
 		runID = r.ID
 	case KindAgent:
@@ -620,7 +620,7 @@ func (s *Service) Upcoming(ctx context.Context, limit int) []Task {
 func fromRow(r db.Task) Task {
 	t := Task{
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
-		Device: r.Device, Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
+		Profile: int(r.Profile), Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}

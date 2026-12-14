@@ -73,8 +73,7 @@ func (b *Box) callerWork(ctx context.Context, c Caller, id string, create bool) 
 
 type leaseIn struct {
 	Work      string   `json:"work"`
-	Device    string   `json:"device"`
-	Display   int      `json:"display"`
+	Display   *int     `json:"display"`
 	Apps      []string `json:"apps"`
 	Resources []string `json:"resources"`
 	WaitMs    int      `json:"waitMs"`
@@ -85,10 +84,9 @@ func leaseTools(b *Box) []Tool {
 	return []Tool{
 		{
 			Name: "lease_request", Scope: "devices.control", Mutates: true,
-			Description: "Take a lease before acting: a display of a device with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Returns your work id; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
+			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Returns your work id; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
 			Schema: obj(map[string]prop{
 				"work":      workProp(),
-				"device":    device(),
 				"display":   display(),
 				"apps":      array("Android packages", str("", 255), 16),
 				"resources": array("Device resources or server resources", str("", 200), 16),
@@ -108,7 +106,8 @@ func leaseTools(b *Box) []Tool {
 						res = append(res, slots.Resource(r))
 					}
 				}
-				if in.Device == "" && (len(keys) == 0 || len(in.Apps) > 0 || len(res) > 0) {
+				hasPhone := in.Display != nil || len(in.Apps) > 0 || len(res) > 0
+				if !hasPhone && len(keys) == 0 {
 					return Result{}, ErrArgs
 				}
 				w, err := b.callerWork(ctx, c, in.Work, true)
@@ -116,8 +115,13 @@ func leaseTools(b *Box) []Tool {
 					return Result{}, err
 				}
 				need := work.Need{Keys: keys}
-				if in.Device != "" {
-					need.Devices = []work.DeviceNeed{{Device: in.Device, Display: in.Display, Apps: in.Apps, Resources: res}}
+				if hasPhone {
+					need.DisplaySet = true
+					if in.Display != nil {
+						need.Display = *in.Display
+					}
+					need.Apps = in.Apps
+					need.Resources = res
 				}
 				if err := b.works.Acquire(ctx, w, need, min(time.Duration(in.WaitMs)*time.Millisecond, maxLeaseWait)); err != nil {
 					return Result{}, err
@@ -143,8 +147,8 @@ func leaseTools(b *Box) []Tool {
 		},
 		{
 			Name: "lease_release", Scope: "devices.control", Mutates: true,
-			Description: "Give up your lease on one device, or everything your work holds when no device is named.",
-			Schema:      obj(map[string]prop{"work": workProp(), "device": device()}),
+			Description: "Give up your lease on the phone and server resources.",
+			Schema:      obj(map[string]prop{"work": workProp()}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[leaseIn](args)
 				if err != nil {
@@ -155,11 +159,11 @@ func leaseTools(b *Box) []Tool {
 					return Result{}, err
 				}
 				_, inCtx := work.From(ctx)
-				if in.Device == "" && !inCtx {
+				if !inCtx {
 					b.works.End(w)
 					return Result{Text: `{"ok":true}`}, nil
 				}
-				b.works.Release(w, in.Device)
+				b.works.Release(w)
 				return view(w)
 			},
 		},

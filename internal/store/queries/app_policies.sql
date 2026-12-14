@@ -10,3 +10,6 @@ SELECT package FROM app_policies WHERE device = ? AND agents_blocked = 1 ORDER B
 
 -- name: AppPolicyIsBlocked :one
 SELECT COUNT(*) FROM app_policies WHERE device = ? AND package = ? AND agents_blocked = 1;
+
+-- name: AppPolicyGet :one
+SELECT agents_blocked FROM app_policies WHERE device = ? AND package = ?;

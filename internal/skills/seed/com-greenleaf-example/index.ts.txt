@@ -39,16 +39,16 @@ export const showPoints = fn(
 
 export const openPromos = fn(
   {
-    why: "Open the Promos tab of the Greenleaf app on a device",
+    why: "Open the Promos tab of the Greenleaf app on the phone",
     needs: ["devices", "devices.control", "apps:com.greenleaf.example"],
     mutates: true,
-    params: s.object({ device: s.string({ maxLength: 64 }), display: s.optional(s.integer({ minimum: 0 })) }),
+    params: s.object({ display: s.optional(s.integer({ minimum: 0 })), profile: s.optional(s.integer({ minimum: 0, maximum: 999 })) }),
   },
-  async ({ device, display = 0 }: { device: string; display?: number }) => {
+  async ({ display = 0, profile }: { display?: number; profile?: number }) => {
     step("Launch Greenleaf")
-    devices.launch(device, display, "com.greenleaf.example")
+    devices.launch(display, "com.greenleaf.example", profile === undefined ? undefined : { profile })
     step("Open the Promos tab")
-    devices.act(device, display, { text: "Promos" }, { kind: "click" })
+    devices.act(display, { text: "Promos" }, { kind: "click" })
     return true
   },
 )

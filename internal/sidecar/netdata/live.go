@@ -114,7 +114,7 @@ func (p *Plane) refuseBusy(c net.Conn, st *state, uid int, dst netip.AddrPort, s
 	reset(c)
 	pkgs, _ := st.ix.Packages(uid)
 	p.o.Emit(traffic.Event{Flow: &traffic.Flow{
-		Device: st.cfg.Device, UID: uid, Package: first(pkgs), Dst: dst.String(),
+		UID: uid, Package: first(pkgs), Dst: dst.String(),
 		Exit: routing.ExitBlock, Reason: netplan.ReasonBusy, Start: start,
 	}})
 }

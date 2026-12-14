@@ -14,8 +14,6 @@ import (
 	"github.com/popcan-app/popcan/internal/blocklist"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
@@ -101,17 +99,13 @@ func TestBuiltServerAppliesThePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+	if err := a.Fleet.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var rec network.NetRecord
 	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if rec, err = a.Network.PeekRecord(ctx, d.ID); err == nil && rec.Applied > 0 && rec.Error == "" {
-			c, err := a.Fleet.NetClient(ctx, d.ID)
+		if rec, err = a.Network.PeekRecord(ctx); err == nil && rec.Applied > 0 && rec.Error == "" {
+			c, err := a.Fleet.NetClient(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -141,17 +135,13 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+	if err := a.Fleet.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var rec network.NetRecord
 	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if rec, err = a.Network.PeekRecord(ctx, d.ID); err == nil && rec.Applied > 0 && rec.Error == "" {
-			c, err := a.Fleet.NetClient(ctx, d.ID)
+		if rec, err = a.Network.PeekRecord(ctx); err == nil && rec.Applied > 0 && rec.Error == "" {
+			c, err := a.Fleet.NetClient(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,7 +150,7 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 			}
 			first := rec.Generation
 			time.Sleep(3 * time.Second)
-			rec, _ = a.Network.PeekRecord(ctx, d.ID)
+			rec, _ = a.Network.PeekRecord(ctx)
 			if rec.Generation > first+3 {
 				t.Fatalf("the plan is applied again and again: generation %d, then %d", first, rec.Generation)
 			}
@@ -187,16 +177,12 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	d, err := a.Fleet.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Fleet.Start(ctx, d.ID); err != nil {
+	if err := a.Fleet.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	captured := func() (int, bool) {
 		var st deviceapi.NetState
-		if err := a.Fleet.Do(ctx, d.ID, func(c *deviceapi.Client) error {
+		if err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 			var err error
 			st, err = c.NetState(ctx)
 			return err
@@ -211,13 +197,13 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 		return len(st.Apps), true
 	}
 	for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if n, ok := captured(); ok && a.Network.Capture(ctx, d.ID, "lt.example.app").State == network.CaptureOn {
+		if n, ok := captured(); ok && a.Network.Capture(ctx, "lt.example.app").State == network.CaptureOn {
 			if err := a.Settings.Set(ctx, "network.mitm", "false"); err != nil {
 				t.Fatal(err)
 			}
 			for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-				if _, on := captured(); !on && a.Network.Capture(ctx, d.ID, "lt.example.app").State == network.CaptureGlobal {
-					if a.deviceCA(ctx, d.ID) != nil {
+				if _, on := captured(); !on && a.Network.Capture(ctx, "lt.example.app").State == network.CaptureGlobal {
+					if a.deviceCA(ctx, "") != nil {
 						t.Fatal("devices are made to trust the CA while capture is off")
 					}
 					return
@@ -227,5 +213,5 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 		}
 	}
 	n, _ := captured()
-	t.Fatal("the fake device never captured every app", n, a.Network.Capture(ctx, d.ID, "lt.example.app"))
+	t.Fatal("the fake device never captured every app", n, a.Network.Capture(ctx, "lt.example.app"))
 }

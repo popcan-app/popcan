@@ -45,11 +45,10 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 	r := &rig{flows: make(chan traffic.Flow, 16), pins: traffic.NewPinning(time.Now), pool: pool, server: srv}
 	target := srv.Listener.Addr().String()
 	r.proxy = &Proxy{
-		Device:  "d1",
 		OrigDst: func(net.Conn) (string, error) { return target, nil },
 		Owner:   func(net.Conn) Owner { return Owner{UID: 10123, Package: "com.example.shop", Decrypting: true} },
 		Decide: func(c Conn) traffic.Decision {
-			if r.pins.Pinned(c.Device, c.Package, c.Host) {
+			if r.pins.Pinned(c.Package, c.Host) {
 				return traffic.Decision{Reason: "pinned"}
 			}
 			return traffic.Decision{Decrypt: decrypt, Reason: "test"}
@@ -57,8 +56,8 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 		CA:     ca,
 		Roots:  upstreamRoots,
 		Record: func(f traffic.Flow) { r.flows <- f },
-		Alert:  func(c Conn, a uint8) { r.pins.Alert(c.Device, c.Package, c.Host, a) },
-		Closed: func(c Conn) { r.pins.Closed(c.Device, c.Package, c.Host) },
+		Alert:  func(c Conn, a uint8) { r.pins.Alert(c.Package, c.Host, a) },
+		Closed: func(c Conn) { r.pins.Closed(c.Package, c.Host) },
 	}
 	for _, o := range opts {
 		o(r.proxy)
@@ -210,7 +209,7 @@ func TestPinnedAfterTwoRejections(t *testing.T) {
 			t.Fatalf("%+v", f)
 		}
 	}
-	if !r.pins.Pinned("d1", "com.example.shop", "shop.example.com") {
+	if !r.pins.Pinned("com.example.shop", "shop.example.com") {
 		t.Fatal("not pinned")
 	}
 	roots := x509.NewCertPool()

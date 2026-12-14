@@ -23,8 +23,8 @@ func TestITAgentProfilesTraffic(t *testing.T) {
 			return "", "", false
 		}
 		steps := [][2]string{
-			{"device_launch_app", `{"device":"` + b.dev + `","package":"` + agenttools.Browser + `"}`},
-			{"web_navigate", `{"device":"` + b.dev + `","url":"https://example.com/"}`},
+			{"device_launch_app", `{"package":"` + agenttools.Browser + `"}`},
+			{"web_navigate", `{"url":"https://example.com/"}`},
 			{"traffic_grep", `{"pattern":"Example Domain","in":"resp"}`},
 		}
 		if turn >= len(steps) {
@@ -32,9 +32,9 @@ func TestITAgentProfilesTraffic(t *testing.T) {
 		}
 		return steps[turn][0], steps[turn][1], true
 	}}
-	b.s.ok(t, http.MethodPut, "/api/v1/devices/"+b.dev+"/traffic/policies/"+agenttools.Browser, `{"mode":"always","consent":true}`, nil)
+	b.s.ok(t, http.MethodPut, "/api/v1/traffic/policies/"+agenttools.Browser, `{"mode":"always","consent":true}`, nil)
 	var created agent.Chat
-	b.s.ok(t, http.MethodPost, "/api/v1/agent/chats", `{"text":"`+marker+`","device":"`+b.dev+`"}`, &created)
+	b.s.ok(t, http.MethodPost, "/api/v1/agent/chats", `{"text":"`+marker+`"}`, &created)
 	var view agent.ChatView
 	eventually(t, "the chat finished", 5*time.Minute, func() bool {
 		var page struct {

@@ -34,15 +34,15 @@ func (a *App) wireWork(ctx context.Context) {
 		Slots:  a.Slots,
 		Now:    time.Now,
 		Record: record,
-		Ended: func(device, wk string) {
+		Ended: func(wk string) {
 			if a.Network != nil {
-				a.Network.LeaseEnded(device, wk)
+				a.Network.LeaseEnded(wk)
 			}
 		},
 	})
 	work.Register(a.API, a.Works)
 	if a.Network != nil {
-		a.Network.Holds = func(device, pkg, lease string) bool { return a.Works.HolderOf(device, pkg) == lease }
+		a.Network.Holds = func(pkg, lease string) bool { return a.Works.HolderOf(pkg) == lease }
 	}
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(30 * time.Second)
@@ -84,7 +84,7 @@ func (a *App) traceFlows(ctx context.Context, record work.Recorder) {
 }
 
 func flowRecord(f traffic.Flow) map[string]any {
-	r := map[string]any{"flow": f.ID, "device": f.Device, "package": f.Package, "host": f.Host, "method": f.Method, "status": f.Status, "decrypted": f.Decrypted, "reqSize": f.ReqSize, "respSize": f.RespSize}
+	r := map[string]any{"flow": f.ID, "package": f.Package, "host": f.Host, "method": f.Method, "status": f.Status, "decrypted": f.Decrypted, "reqSize": f.ReqSize, "respSize": f.RespSize}
 	if !f.Decrypted {
 		return r
 	}
@@ -137,7 +137,7 @@ func callerKey(kind, id string) string { return kind + ":" + id }
 // resources its code uses (skills.Lease) on the run's display.
 func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (context.Context, string, func(), error) {
 	if r.skills != nil && !req.Draft {
-		if err := r.skills.Ready(ctx, req.Caller, req.Ref, req.Device); err != nil {
+		if err := r.skills.Ready(ctx, req.Caller, req.Ref); err != nil {
 			return nil, "", nil, err
 		}
 	}
@@ -157,34 +157,31 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		}
 		acquire, release = r.works.Acquire, func() { r.works.End(w) }
 	}
-	var err error
-	if req.Device != "" {
-		err = acquire(ctx, w, work.Need{Devices: []work.DeviceNeed{r.need(ctx, req)}}, runLeaseWait)
-	}
+	err := acquire(ctx, w, r.need(ctx, req), runLeaseWait)
 	if err != nil {
 		release()
 		if q, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
+			return nil, "", nil, runs.QueueTimeout(req.Display, q)
 		}
 		return nil, "", nil, err
 	}
 	return work.With(ctx, w), w.ID, release, nil
 }
 
-func (r runLeases) need(ctx context.Context, req runs.Request) work.DeviceNeed {
-	d := work.DeviceNeed{Device: req.Device, Display: req.Display}
+func (r runLeases) need(ctx context.Context, req runs.Request) work.Need {
+	n := work.Need{Display: req.Display, DisplaySet: true}
 	if r.skills == nil {
-		return d
+		return n
 	}
 	apps, res, err := r.skills.Lease(ctx, req.Ref)
 	if err != nil {
-		return d
+		return n
 	}
-	d.Apps = apps
+	n.Apps = apps
 	for _, x := range res {
-		d.Resources = append(d.Resources, slots.Resource(x))
+		n.Resources = append(n.Resources, slots.Resource(x))
 	}
-	return d
+	return n
 }
 
 type leasedWeb struct {
@@ -192,49 +189,49 @@ type leasedWeb struct {
 	dev   agentDevices
 }
 
-func (l leasedWeb) Pages(ctx context.Context, id string, display *int) ([]agenttools.WebPage, error) {
-	n := l.dev.anyDisplay(ctx, id)
+func (l leasedWeb) Pages(ctx context.Context, display *int) ([]agenttools.WebPage, error) {
+	n := l.dev.anyDisplay(ctx)
 	if display != nil {
 		n = *display
 	}
-	if err := l.dev.lease(ctx, id, n, "web.pages", nil, nil); err != nil {
+	if err := l.dev.lease(ctx, n, "web.pages", nil, nil); err != nil {
 		return nil, err
 	}
-	return l.inner.Pages(ctx, id, display)
+	return l.inner.Pages(ctx, display)
 }
 
-func (l leasedWeb) Page(ctx context.Context, id string, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
-	if err := l.dev.lease(ctx, id, display, "web.page", nil, nil); err != nil {
+func (l leasedWeb) Page(ctx context.Context, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
+	if err := l.dev.lease(ctx, display, "web.page", nil, nil); err != nil {
 		return agenttools.Page{}, err
 	}
-	return l.inner.Page(ctx, id, display, opts)
+	return l.inner.Page(ctx, display, opts)
 }
 
-func (l leasedWeb) Navigate(ctx context.Context, id string, display int, page, url string) (agenttools.Navigation, error) {
-	top, err := l.dev.top(ctx, id, display, false, true)
+func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) (agenttools.Navigation, error) {
+	top, err := l.dev.top(ctx, display, false, true)
 	if err != nil {
 		return agenttools.Navigation{}, err
 	}
-	if err := l.dev.lease(ctx, id, display, "web.navigate", []string{top}, nil); err != nil {
+	if err := l.dev.lease(ctx, display, "web.navigate", []string{top}, nil); err != nil {
 		return agenttools.Navigation{}, err
 	}
-	return l.inner.Navigate(ctx, id, display, page, url)
+	return l.inner.Navigate(ctx, display, page, url)
 }
 
-func (l leasedWeb) OpenBrowser(ctx context.Context, id string, display int) (string, error) {
+func (l leasedWeb) OpenBrowser(ctx context.Context, display int, slot ...string) (string, error) {
 	if l.dev.policy != nil {
-		if ok, err := l.dev.policy.AgentsAllowed(ctx, id, agenttools.Browser); err != nil || !ok {
-			return "", fmt.Errorf("%w: agents may not open Chromium on this device (Apps settings)", agenttools.ErrDenied)
+		if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil || !ok {
+			return "", fmt.Errorf("%w: agents may not open Chromium on the phone (Apps settings)", agenttools.ErrDenied)
 		}
 	}
-	top, err := l.dev.top(ctx, id, display, false, true)
+	top, err := l.dev.top(ctx, display, false, true)
 	if err != nil {
 		return "", err
 	}
-	if err := l.dev.lease(ctx, id, display, "web.open", []string{top, agenttools.Browser}, nil); err != nil {
+	if err := l.dev.lease(ctx, display, "web.open", []string{top, agenttools.Browser}, nil); err != nil {
 		return "", err
 	}
-	return l.inner.OpenBrowser(ctx, id, display)
+	return l.inner.OpenBrowser(ctx, display, slot...)
 }
 
 type leasedLogs struct {
@@ -242,7 +239,7 @@ type leasedLogs struct {
 	dev   agentDevices
 }
 
-func (l leasedLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) (agenttools.LogResult, error) {
+func (l leasedLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.LogResult, error) {
 	var apps []string
 	if q.Package != "" {
 		if !agenttools.ValidPackage(q.Package) {
@@ -250,8 +247,8 @@ func (l leasedLogs) Read(ctx context.Context, id string, q agenttools.LogQuery) 
 		}
 		apps = []string{q.Package}
 	}
-	if err := l.dev.lease(ctx, id, l.dev.anyDisplay(ctx, id), "logs", apps, nil); err != nil {
+	if err := l.dev.lease(ctx, l.dev.anyDisplay(ctx), "logs", apps, nil); err != nil {
 		return agenttools.LogResult{}, err
 	}
-	return l.inner.Read(ctx, id, q)
+	return l.inner.Read(ctx, q)
 }

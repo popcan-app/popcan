@@ -125,9 +125,8 @@ type streamNotice struct {
 }
 
 func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
 	display, err := strconv.Atoi(r.PathValue("display"))
-	if !devices.ValidID(id) || err != nil || display < 0 || display > 1000000 {
+	if err != nil || display < 0 || display > 1000000 {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -141,13 +140,13 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.streams.done()
-	client, release, err := h.m.Acquire(r.Context(), id)
+	client, release, err := h.m.Acquire(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	defer release()
-	defer h.m.Watch(id)()
+	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
@@ -295,11 +294,7 @@ func writeErr(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
-	id, upload := r.PathValue("id"), r.PathValue("upload")
-	if !devices.ValidID(id) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
+	upload := r.PathValue("upload")
 	hdr := deviceapi.UploadHeader{ID: upload, Name: r.URL.Query().Get("name"), Size: r.ContentLength}
 	if hdr.Size <= 0 || hdr.Validate() != nil {
 		http.Error(w, "invalid upload: id, name and Content-Length are required", http.StatusBadRequest)
@@ -311,7 +306,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.uploads.done()
 	body := http.MaxBytesReader(w, r.Body, hdr.Size)
-	res, err := h.m.Upload(r.Context(), id, hdr, body)
+	res, err := h.m.Upload(r.Context(), hdr, body)
 	if err != nil {
 		writeErr(w, err)
 		return

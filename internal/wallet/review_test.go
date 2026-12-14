@@ -115,7 +115,7 @@ func TestUpdateKeepsOmittedFields(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
 	it, _ := s.Create(ctx, WalletInput{
-		Kind: KindOrder, Title: "Earbuds", Device: "dev_1", Package: new("com.example.parcelo"), SourceRef: new("mail:msg_1"),
+		Kind: KindOrder, Title: "Earbuds", Profile: 10, Package: new("com.example.parcelo"), SourceRef: new("mail:msg_1"),
 		ActionRef: new("parcelo#open"), Actions: map[string]string{"track": "parcelo#track"},
 	}, agent)
 	var round WalletInput

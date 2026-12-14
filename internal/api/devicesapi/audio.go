@@ -10,7 +10,6 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/sidecar"
 )
 
@@ -38,42 +37,37 @@ func EncodeAudio(p deviceapi.AudioPacket) []byte {
 }
 
 func (h *Handler) audio(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if !devices.ValidID(id) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
 	if !h.streams.try() {
 		http.Error(w, "too many streams", http.StatusServiceUnavailable)
 		return
 	}
 	defer h.streams.done()
-	client, release, err := h.m.Acquire(r.Context(), id)
+	client, release, err := h.m.Acquire(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
 	defer release()
-	defer h.m.Watch(id)()
+	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
 	}
 	defer func() { _ = ws.CloseNow() }()
 	ctx := ws.CloseRead(r.Context())
-	code := h.runAudio(ctx, ws, id, client)
+	code := h.runAudio(ctx, ws, client)
 	if code != "" && ctx.Err() == nil {
 		_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
 	}
 	_ = ws.Close(websocket.StatusNormalClosure, code)
 }
 
-func (h *Handler) runAudio(ctx context.Context, ws *websocket.Conn, id string, c *deviceapi.Client) string {
+func (h *Handler) runAudio(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client) string {
 	if !c.Hello().Has(deviceapi.FeatureAudioOut) {
 		return "unsupported"
 	}
 	octx, ocancel := context.WithTimeout(ctx, videoOpenWait)
-	conn, err := h.m.Socket(octx, id, "audio")
+	conn, err := h.m.Socket(octx, "audio")
 	if err != nil {
 		ocancel()
 		if errors.Is(err, sidecar.ErrBusy) {

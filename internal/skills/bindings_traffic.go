@@ -386,13 +386,13 @@ func replayErr(err error) error {
 	case errors.Is(err, traffic.ErrReplayPrivate), errors.Is(err, traffic.ErrReplayRefused):
 		return fmt.Errorf("%w: traffic.replay: the app's traffic is not captured now; read the screen instead", scripthost.ErrScript)
 	case errors.Is(err, traffic.ErrReplayOff):
-		return fmt.Errorf("%w: traffic.replay: this device cannot replay requests now; read the data from the screen instead", scripthost.ErrScript)
+		return fmt.Errorf("%w: traffic.replay: the phone cannot replay requests now; read the data from the screen instead", scripthost.ErrScript)
 	case errors.Is(err, traffic.ErrReplayLease):
 		return fmt.Errorf("%w: traffic.replay: the run no longer holds the app", scripthost.ErrScript)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
-	return fmt.Errorf("%w: traffic.replay: the device could not send the request", scripthost.ErrScript)
+	return fmt.Errorf("%w: traffic.replay: the phone could not send the request", scripthost.ErrScript)
 }
 
 func flowJSON(name string, f traffic.Flow, a []any, schemaArg int, resp bool) (any, error) {

@@ -34,7 +34,6 @@ type Code struct {
 	Ref              string `json:"ref"`
 	Sender           string `json:"sender"`
 	App              string `json:"app,omitempty"`
-	Device           string `json:"device,omitempty"`
 	Mailbox          string `json:"mailbox,omitempty"`
 	At               int64  `json:"at"`
 	ExpiresAt        int64  `json:"expiresAt"`
@@ -47,8 +46,6 @@ type CodeList struct {
 }
 
 type Notification struct {
-	DeviceID string
-	Device   string
 	App      string
 	AppLabel string
 	Key      string
@@ -112,15 +109,15 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) bool {
 	if label == "" {
 		label = textcap.Line(n.App, 100)
 	}
-	ref := textcap.Line(n.DeviceID, 64) + ":" + textcap.Line(n.Key, 200) + ":" + code
+	ref := textcap.Line(n.Key, 200) + ":" + code
 	rows, err := s.q.CodeInsert(ctx, db.CodeInsertParams{
 		ID: ids.New("code_"), Code: code, Source: SourceNotified, Ref: ref, Sender: label, App: textcap.Line(n.App, 200),
-		DeviceID: textcap.Line(n.DeviceID, 64), Device: textcap.Line(n.Device, 100), At: now.Unix(), ExpiresAt: now.Add(s.ttl).Unix(),
+		DeviceID: "", Device: "", At: now.Unix(), ExpiresAt: now.Add(s.ttl).Unix(),
 	})
 	if err != nil || rows == 0 {
 		return false
 	}
-	s.log.Info("code collected", "source", SourceNotified, "device", n.DeviceID)
+	s.log.Info("code collected", "source", SourceNotified)
 	return true
 }
 
@@ -158,7 +155,7 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		}
 	}
 	for _, m := range sms {
-		out.Items = append(out.Items, s.finish(Code{ID: "sms:" + m.ID, Code: m.Code, Source: SourceSMS, Ref: m.ID, Sender: m.Peer, Device: m.Number, At: m.CreatedAt}, now.Unix()))
+		out.Items = append(out.Items, s.finish(Code{ID: "sms:" + m.ID, Code: m.Code, Source: SourceSMS, Ref: m.ID, Sender: m.Peer, At: m.CreatedAt}, now.Unix()))
 	}
 	var stored []db.Code
 	if !a.Agent || a.Notifications {
@@ -167,7 +164,7 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		}
 	}
 	for _, c := range stored {
-		out.Items = append(out.Items, s.finish(Code{ID: c.ID, Code: c.Code, Source: c.Source, Ref: c.Ref, Sender: c.Sender, App: c.App, Device: c.Device, At: c.At, ExpiresAt: c.ExpiresAt}, now.Unix()))
+		out.Items = append(out.Items, s.finish(Code{ID: c.ID, Code: c.Code, Source: c.Source, Ref: c.Ref, Sender: c.Sender, App: c.App, At: c.At, ExpiresAt: c.ExpiresAt}, now.Unix()))
 	}
 	slices.SortStableFunc(out.Items, func(x, y Code) int {
 		if x.At != y.At {

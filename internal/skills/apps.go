@@ -96,8 +96,8 @@ func (s *Service) lintApps(ctx context.Context, files scripthost.Files, meta *Me
 type appScope struct {
 	apps    []string
 	any     bool
-	device  string
 	display int
+	profile int
 }
 
 func (a appScope) allow(pkg string) error {
@@ -106,13 +106,6 @@ func (a appScope) allow(pkg string) error {
 	}
 	if !a.any && !slices.Contains(a.apps, pkg) {
 		return fmt.Errorf("%w: %s is not in meta.apps", scripthost.ErrCapability, pkg)
-	}
-	return nil
-}
-
-func (a appScope) where() error {
-	if a.device == "" {
-		return fmt.Errorf("%w: moving between apps needs a run on a device", scripthost.ErrScript)
 	}
 	return nil
 }
@@ -147,10 +140,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 		}}
 	}
 	open := func(ctx context.Context, pkg string) error {
-		if err := a.where(); err != nil {
-			return err
-		}
-		return sw.Open(ctx, a.device, a.display, agenttools.Open{Package: pkg})
+		return sw.Open(ctx, a.display, agenttools.Open{Package: pkg, Profile: a.profile})
 	}
 	return scripthost.Module{
 		"withApp": {Need: "devices.control", Mutates: true, JS: withAppJS},
@@ -163,10 +153,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			if err := a.allow(pkg); err != nil {
 				return nil, err
 			}
-			if err := a.where(); err != nil {
-				return nil, err
-			}
-			prev, err := sw.TopApp(ctx, a.device, a.display)
+			prev, err := sw.TopApp(ctx, a.display)
 			if err != nil {
 				return nil, err
 			}
@@ -195,7 +182,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			if err != nil {
 				return nil, err
 			}
-			var o agenttools.Open
+			o := agenttools.Open{Profile: a.profile}
 			if len(args) > 1 && args[1] != nil {
 				if err := into(args, 1, &o); err != nil {
 					return nil, err
@@ -208,28 +195,18 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			if err := a.allow(o.Target()); err != nil {
 				return nil, err
 			}
-			if err := a.where(); err != nil {
-				return nil, err
-			}
-			return nil, sw.Open(ctx, a.device, a.display, o)
+			return nil, sw.Open(ctx, a.display, o)
 		}),
 		"paste": act(func(ctx context.Context, args []any) (any, error) {
-			id, err := str(args, 0)
-			if err != nil {
-				return nil, err
-			}
-			text, err := str(args, 2)
+			text, err := str(args, 1)
 			if err != nil || len(text) > 4096 {
 				return nil, errArgs
 			}
-			return nil, sw.Paste(ctx, id, optNum(args, 1), text)
+			return nil, sw.Paste(ctx, optNum(args, 0), text)
 		}),
 		"__atomic": {Need: "devices.control", Call: func(ctx context.Context, args []any) (any, error) {
 			if sw == nil {
 				return nil, toolErr(agenttools.ErrUnavailable)
-			}
-			if err := a.where(); err != nil {
-				return nil, err
 			}
 			on, _ := argAt(args, 0).(bool)
 			if !on {
@@ -237,7 +214,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 				ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 				defer cancel()
 			}
-			return nil, toolErr(sw.Atomic(ctx, a.device, on))
+			return nil, toolErr(sw.Atomic(ctx, on))
 		}},
 	}
 }

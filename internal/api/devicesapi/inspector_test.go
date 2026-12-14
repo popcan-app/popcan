@@ -20,19 +20,19 @@ import (
 
 type fwd struct {
 	mu  sync.Mutex
-	off map[string]bool
+	off bool
 }
 
-func (f *fwd) DeviceForwarding(_ context.Context, id string) bool {
+func (f *fwd) DeviceForwarding(_ context.Context) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return !f.off[id]
+	return !f.off
 }
 
-func (f *fwd) SetDeviceForwarding(_ context.Context, id string, on bool) error {
+func (f *fwd) SetDeviceForwarding(_ context.Context, on bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.off[id] = !on
+	f.off = !on
 	return nil
 }
 
@@ -52,12 +52,12 @@ func withFeatures(e *env, features ...string) {
 	})
 }
 
-func (e *env) connected(id string) {
+func (e *env) connected() {
 	e.T.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var h Health
-		e.json(http.MethodGet, "/api/v1/devices/"+id+"/health", "", http.StatusOK, &h)
+		e.json(http.MethodGet, "/api/v1/device/health", "", http.StatusOK, &h)
 		if h.Connected {
 			return
 		}
@@ -69,12 +69,12 @@ func (e *env) connected(id string) {
 }
 
 func TestPrefs(t *testing.T) {
-	f := &fwd{off: map[string]bool{}}
+	f := &fwd{}
 	e := newEnvWith(t, Options{MaxStreams: 2, Forwarding: f})
 	withFeatures(e, deviceapi.FeatureSuppress)
 	id := e.running()
-	e.connected(id)
-	base := "/api/v1/devices/" + id + "/prefs"
+	e.connected()
+	base := "/api/v1/device/prefs"
 	var p Prefs
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
 	if p.Mode != fleet.ModeAlwaysOn || p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" || p.WakeForPush != fleet.WakeEvery30 || p.WakeMinutes != 3 || p.Wake.Active {
@@ -114,23 +114,22 @@ func TestPrefs(t *testing.T) {
 	if s := e.p.Device(id).State().Suppressed; s == nil || *s {
 		t.Fatal("device mode did not bring the on-screen keyboard back")
 	}
-	e.json(http.MethodGet, "/api/v1/devices/dnosuch/prefs", "", http.StatusNotFound, nil)
 }
 
 func TestPrefsWithoutSuppressFeature(t *testing.T) {
 	e := newEnv(t)
 	id := e.running()
-	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"keyboardMode":"passthrough"}`, http.StatusOK, nil)
+	e.json(http.MethodPatch, "/api/v1/device/prefs", `{"keyboardMode":"passthrough"}`, http.StatusOK, nil)
 	if e.p.Device(id).State().Suppressed != nil {
 		t.Fatal("ime.suppress sent to an image without the feature")
 	}
-	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"forwardNotifications":true}`, http.StatusNotImplemented, nil)
+	e.json(http.MethodPatch, "/api/v1/device/prefs", `{"forwardNotifications":true}`, http.StatusNotImplemented, nil)
 }
 
 func TestCamera(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	path := "/api/v1/devices/" + id + "/camera"
+	e.running()
+	path := "/api/v1/device/camera"
 	for _, tc := range []struct {
 		name   string
 		body   string
@@ -167,26 +166,26 @@ func TestCamera(t *testing.T) {
 
 func TestStorage(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	var st Storage
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/storage", "", http.StatusOK, &st)
+	e.json(http.MethodGet, "/api/v1/device/storage", "", http.StatusOK, &st)
 	if st.Source != "provider" || st.DataBytes != 1<<30 || st.DataTotal != 0 {
 		t.Fatalf("provider %+v", st)
 	}
-	withFeatures(e, deviceapi.FeatureStorage)
-	id2 := e.running()
-	e.connected(id2)
-	e.json(http.MethodGet, "/api/v1/devices/"+id2+"/storage", "", http.StatusOK, &st)
+	e2 := newEnv(t)
+	withFeatures(e2, deviceapi.FeatureStorage)
+	e2.running()
+	e2.connected()
+	e2.json(http.MethodGet, "/api/v1/device/storage", "", http.StatusOK, &st)
 	if st.Source != "device" || st.DataTotal != 32<<30 {
 		t.Fatalf("device %+v", st)
 	}
-	e.json(http.MethodGet, "/api/v1/devices/dnosuch/storage", "", http.StatusNotFound, nil)
 }
 
 func TestImageUpdate(t *testing.T) {
 	e := newEnvWith(t, Options{MaxStreams: 1, UpdateHealth: 5 * time.Second})
-	id := e.running()
-	path := "/api/v1/devices/" + id + "/image/update"
+	e.running()
+	path := "/api/v1/device/image/update"
 	var u fleet.ImageUpdate
 	e.json(http.MethodPost, path, "", http.StatusOK, &u)
 	if u.Changed {
@@ -200,7 +199,7 @@ func TestImageUpdate(t *testing.T) {
 	e.p.PublishImage(fake.DefaultImage, "sha256:fake0003", false)
 	e.json(http.MethodPost, path, "", http.StatusBadGateway, nil)
 	var d fleet.Device
-	e.json(http.MethodGet, "/api/v1/devices/"+id, "", http.StatusOK, &d)
+	e.json(http.MethodGet, "/api/v1/device", "", http.StatusOK, &d)
 	if d.ImageID != "sha256:fake0002" || d.State != "running" {
 		t.Fatalf("after rollback %+v", d)
 	}
@@ -210,10 +209,10 @@ func TestCameraFeed(t *testing.T) {
 	e := newEnv(t)
 	id := e.running()
 	hdr := http.Header{"Authorization": {"Bearer " + e.Token}}
-	if _, err := dialStream(t, e, "/api/v1/devices/"+id+"/camera/feed?camera=side", hdr); err == nil {
+	if _, err := dialStream(t, e, "/api/v1/device/camera/feed?camera=side", hdr); err == nil {
 		t.Fatal("unknown camera accepted")
 	}
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/camera/feed?camera=back", hdr)
+	ws, err := dialStream(t, e, "/api/v1/device/camera/feed?camera=back", hdr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +246,7 @@ func TestCameraFeed(t *testing.T) {
 
 func TestInspectorScopes(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(context.Background(), "reader", []string{"devices.read"})
 	if err != nil {
 		t.Fatal(err)
@@ -258,16 +257,16 @@ func TestInspectorScopes(t *testing.T) {
 		{http.MethodPost, "/camera", `{"camera":"back","source":"bars"}`},
 		{http.MethodPost, "/image/update", ""},
 	} {
-		if code, _ := e.Do(c.method, "/api/v1/devices/"+id+c.path, c.body); code != http.StatusForbidden {
+		if code, _ := e.Do(c.method, "/api/v1/device"+c.path, c.body); code != http.StatusForbidden {
 			t.Fatalf("%s %s: %d", c.method, c.path, code)
 		}
 	}
 	for _, p := range []string{"/prefs", "/camera", "/storage"} {
-		if code, _ := e.Do(http.MethodGet, "/api/v1/devices/"+id+p, ""); code != http.StatusOK {
+		if code, _ := e.Do(http.MethodGet, "/api/v1/device"+p, ""); code != http.StatusOK {
 			t.Fatalf("read %s: %d", p, code)
 		}
 	}
-	if _, err := dialStream(t, e, "/api/v1/devices/"+id+"/camera/feed?camera=back", http.Header{"Authorization": {"Bearer " + tok}}); err == nil || !strings.Contains(err.Error(), "403") {
+	if _, err := dialStream(t, e, "/api/v1/device/camera/feed?camera=back", http.Header{"Authorization": {"Bearer " + tok}}); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("feed with a read-only token: %v", err)
 	}
 }

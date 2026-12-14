@@ -58,7 +58,7 @@ func (p *Plane) Replay(ctx context.Context, req traffic.ReplayRequest) (traffic.
 	r, up := p.connect(dctx, st, nc, dst)
 	dcancel()
 	f := traffic.Flow{
-		Device: st.cfg.Device, UID: req.UID, Package: req.Package, Host: req.Host, Dst: dst.String(), Decrypted: true, Replay: true,
+		UID: req.UID, Package: req.Package, Host: req.Host, Dst: dst.String(), Decrypted: true, Replay: true,
 		Exit: r.exit, Rule: r.d.Rule, Reason: reasonOf(r) + ":replay", Method: req.Method, URL: req.URL, ReqHead: req.Header, Start: start,
 	}
 	if up == nil {

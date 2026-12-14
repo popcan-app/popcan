@@ -10,10 +10,11 @@ import type { CalendarEventItem, CalendarSource as ApiSource } from "../api/api.
 export interface SourceNames {
   popcan: string
   imported: string
+  device: string
 }
 
-export function sourceGroup(s: { source: string; device?: string; deviceName?: string }, names: SourceNames): string {
-  if (s.source === "device") return s.deviceName || s.device || names.popcan
+export function sourceGroup(s: { source: string }, names: SourceNames): string {
+  if (s.source === "device") return names.device
   return s.source === "import" ? names.imported : names.popcan
 }
 
@@ -27,11 +28,11 @@ export function sourceRows(sources: readonly ApiSource[], names: SourceNames): C
   }))
 }
 
-export function sourceKey(e: { calendar: string; source: string; device?: string }): string {
-  return `${e.source}:${e.device ?? ""}:${e.calendar}`
+export function sourceKey(e: { calendar: string; source: string }): string {
+  return `${e.source}:${e.calendar}`
 }
 
-export function toEvent(e: CalendarEventItem): CalendarEvent {
+export function toEvent(e: CalendarEventItem, deviceName?: string): CalendarEvent {
   return {
     id: e.id,
     title: e.title,
@@ -39,17 +40,17 @@ export function toEvent(e: CalendarEventItem): CalendarEvent {
     end: e.end * 1000,
     allDay: e.allDay,
     calendar: e.calendar,
-    source: e.source === "device" ? e.deviceName || e.device : undefined,
+    source: e.source === "device" ? deviceName : undefined,
     location: e.location,
     tone: e.tone as EventTone,
   }
 }
 
-export function toDetail(e: CalendarEventItem): CalendarEventDetail {
+export function toDetail(e: CalendarEventItem, deviceName?: string): CalendarEventDetail {
   return {
-    ...toEvent(e),
+    ...toEvent(e, deviceName),
     notes: e.note,
-    deviceId: e.onDevice && e.device ? e.device : undefined,
+    deviceId: e.onDevice ? "phone" : undefined,
   }
 }
 

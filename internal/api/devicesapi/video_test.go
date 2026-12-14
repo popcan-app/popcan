@@ -91,7 +91,7 @@ func TestVideo(t *testing.T) {
 		_, _ = c.Write(nals(vP))
 		<-ctx.Done()
 	}))
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/displays/0/video?maxSize=800&maxFps=24", http.Header{"Authorization": {"Bearer " + e.Token}})
+	ws, err := dialStream(t, e, "/api/v1/device/displays/0/video?maxSize=800&maxFps=24", http.Header{"Authorization": {"Bearer " + e.Token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,9 +133,9 @@ func TestVideo(t *testing.T) {
 
 func TestVideoRefusals(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	auth := http.Header{"Authorization": {"Bearer " + e.Token}}
-	path := "/api/v1/devices/" + id + "/displays/0/video"
+	path := "/api/v1/device/displays/0/video"
 	if _, err := dialStream(t, e, path, nil); err == nil {
 		t.Fatal("anonymous stream")
 	}
@@ -165,7 +165,7 @@ func TestVideoDeviceErrors(t *testing.T) {
 	e.p.Device(id).HandleSocket("screen", screenDevice(requests, func(c net.Conn) {
 		_, _ = c.Write([]byte(`{"ok":false,"error":{"code":"not_found","message":"secret display name"}}` + "\n"))
 	}))
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/displays/7/video", http.Header{"Authorization": {"Bearer " + e.Token}})
+	ws, err := dialStream(t, e, "/api/v1/device/displays/7/video", http.Header{"Authorization": {"Bearer " + e.Token}})
 	if err != nil {
 		t.Fatal(err)
 	}

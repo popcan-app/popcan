@@ -41,42 +41,36 @@ func notifications(t *testing.T, a *App) []inbox.InboxItem {
 func TestBridgePostsNotificationsOnce(t *testing.T) {
 	ctx := context.Background()
 	a := bridgeApp(t)
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	d := fleet.Device{ID: "d1", Name: "Phone"}
+	b := &bridge{a: a, now: time.Now}
 	n := deviceapi.Notification{Key: "k1", Package: "com.example.chat", AppLabel: "Chat", Title: "Ann", Text: "Hi", Actions: []deviceapi.NotificationAction{
 		{Index: 0, Title: "Mark read"},
 		{Index: 1, Title: "Reply", Inputs: []deviceapi.NotificationInput{{Key: "text", FreeForm: true}}},
 	}}
-	b.post(ctx, d, n, true)
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
+	b.post(ctx, n, true)
 	items := notifications(t, a)
 	if len(items) != 1 || items[0].Title != "Ann" || !items[0].Reply || len(items[0].Actions) != 1 || items[0].Actions[0] != "Mark read" {
 		t.Fatalf("%+v", items)
 	}
 	n.Text = "Are you there?"
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
 	items = notifications(t, a)
 	if len(items) != 1 || items[0].Body != "Are you there?" || len(items[0].Thread) != 2 {
 		t.Fatalf("updated notification not merged: %+v", items)
 	}
 	n.Messages = []deviceapi.NotificationMessage{{Sender: "Ann", Text: "Hi"}, {Text: "Hello"}, {Sender: "Ann", Text: "Are you there?"}}
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
 	items = notifications(t, a)
 	if len(items) != 1 || len(items[0].Thread) != 3 || !items[0].Thread[1].Out || items[0].Thread[2].Sender != "Ann" {
 		t.Fatalf("messages not carried into the thread: %+v", items)
-	}
-	b.post(ctx, fleet.Device{ID: "d2", Name: "Tablet"}, n, true)
-	if items = notifications(t, a); len(items) != 2 {
-		t.Fatalf("the same key on another device must be its own item: %d", len(items))
 	}
 }
 
 func TestBridgeDedupSurvivesRestart(t *testing.T) {
 	ctx := context.Background()
 	a := bridgeApp(t)
-	d := fleet.Device{ID: "d1", Name: "Phone"}
 	n := deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Payment", Text: "12.00 paid"}
-	(&bridge{a: a, now: time.Now, watched: map[string]bool{}}).post(ctx, d, n, true)
+	(&bridge{a: a, now: time.Now}).post(ctx, n, true)
 	items := notifications(t, a)
 	if len(items) != 1 {
 		t.Fatalf("%+v", items)
@@ -84,13 +78,13 @@ func TestBridgeDedupSurvivesRestart(t *testing.T) {
 	if err := a.Surfaces.Inbox.MarkDone(ctx, items[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	restarted := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	restarted.post(ctx, d, n, true)
+	restarted := &bridge{a: a, now: time.Now}
+	restarted.post(ctx, n, true)
 	if items := notifications(t, a); len(items) != 0 {
 		t.Fatalf("a restart brought a done notification back: %+v", items)
 	}
 	n.Text = "13.00 paid"
-	restarted.post(ctx, d, n, true)
+	restarted.post(ctx, n, true)
 	if items := notifications(t, a); len(items) != 1 || items[0].Body != "13.00 paid" {
 		t.Fatalf("new content must still arrive: %+v", items)
 	}
@@ -99,13 +93,12 @@ func TestBridgeDedupSurvivesRestart(t *testing.T) {
 func TestBridgeRetriesAFailedPost(t *testing.T) {
 	ctx := context.Background()
 	a := bridgeApp(t)
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	d := fleet.Device{ID: "d1", Name: "Phone"}
+	b := &bridge{a: a, now: time.Now}
 	n := deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Bank", Text: "Your sign-in code is 381 204"}
 	if _, err := a.Store.DB.ExecContext(ctx, `CREATE TRIGGER inbox_busy BEFORE INSERT ON inbox_items BEGIN SELECT RAISE(ABORT, 'busy'); END`); err != nil {
 		t.Fatal(err)
 	}
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
 	if items := notifications(t, a); len(items) != 0 {
 		t.Fatalf("%+v", items)
 	}
@@ -116,7 +109,7 @@ func TestBridgeRetriesAFailedPost(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		b.post(ctx, d, n, true)
+		b.post(ctx, n, true)
 	}
 	if items := notifications(t, a); len(items) != 1 {
 		t.Fatalf("the failed notification must arrive once on the next try: %+v", items)
@@ -129,10 +122,9 @@ func TestBridgeRetriesAFailedPost(t *testing.T) {
 func TestBridgeKeepsDoneWithoutSeenRecords(t *testing.T) {
 	ctx := context.Background()
 	a := bridgeApp(t)
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	d := fleet.Device{ID: "d1", Name: "Phone"}
+	b := &bridge{a: a, now: time.Now}
 	n := deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Payment", Text: "12.00 paid"}
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
 	items := notifications(t, a)
 	if len(items) != 1 {
 		t.Fatalf("%+v", items)
@@ -143,7 +135,7 @@ func TestBridgeKeepsDoneWithoutSeenRecords(t *testing.T) {
 	if _, err := a.Store.DB.ExecContext(ctx, `DELETE FROM notification_seen`); err != nil {
 		t.Fatal(err)
 	}
-	b.post(ctx, d, n, true)
+	b.post(ctx, n, true)
 	if items := notifications(t, a); len(items) != 0 {
 		t.Fatalf("a done notification came back once its dedup record was gone: %+v", items)
 	}
@@ -181,11 +173,11 @@ func TestBridgeResyncSkipsOldCodes(t *testing.T) {
 		}
 		return st
 	})
-	if err := f.m.StartReady(ctx, f.d.ID, 10*time.Second); err != nil {
+	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
-	b.resync(ctx, f.d)
+	b := &bridge{a: a, now: time.Now}
+	b.resync(ctx)
 	if items := notifications(t, a); len(items) != 2 {
 		t.Fatalf("both reach the Inbox: %+v", items)
 	}
@@ -209,13 +201,13 @@ func TestBridgeLongAndSpacedKeys(t *testing.T) {
 				}}
 				return st
 			})
-			if err := f.m.StartReady(ctx, f.d.ID, 10*time.Second); err != nil {
+			if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
 				t.Fatal(err)
 			}
 			a.Surfaces.Inbox.SetDevices(notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Second, poll: 20 * time.Millisecond})
-			b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
+			b := &bridge{a: a, now: time.Now}
 			for range 3 {
-				b.resync(ctx, f.d)
+				b.resync(ctx)
 			}
 			items := notifications(t, a)
 			if len(items) != 1 || items[0].Stale {
@@ -227,11 +219,11 @@ func TestBridgeLongAndSpacedKeys(t *testing.T) {
 			if err := a.Surfaces.Inbox.Act(ctx, items[0].ID, "Like"); err != nil {
 				t.Fatalf("act: %v", err)
 			}
-			b.event(ctx, f.d, deviceapi.Event{Name: removedReason, Data: []byte(`{"key":` + strconv.Quote(key) + `,"reason":1}`)})
+			b.event(ctx, deviceapi.Event{Name: removedReason, Data: []byte(`{"key":` + strconv.Quote(key) + `,"reason":1}`)})
 			if items := notifications(t, a); len(items) != 1 || !items[0].Stale {
 				t.Fatalf("removed: %+v", items)
 			}
-			b.resync(ctx, f.d)
+			b.resync(ctx)
 			if items := notifications(t, a); len(items) != 1 || items[0].Stale {
 				t.Fatalf("shown again: %+v", items)
 			}
@@ -243,12 +235,12 @@ func TestActionGoneKeepsTheItem(t *testing.T) {
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, nil)
-	if err := f.m.StartReady(ctx, f.d.ID, 10*time.Second); err != nil {
+	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Minute, poll: 20 * time.Millisecond}
 	start := time.Now()
-	if err := n.Act(ctx, f.d.ID, "0|com.example.notes|1|null|10071", "Snooze"); !errors.Is(err, inbox.ErrNoAction) {
+	if err := n.Act(ctx, "0|com.example.notes|1|null|10071", "Snooze"); !errors.Is(err, inbox.ErrNoAction) {
 		t.Fatalf("got %v", err)
 	}
 	if time.Since(start) > 10*time.Second {
@@ -271,7 +263,10 @@ func withFakeFleet(t *testing.T, a *App, st func() deviceapitest.State) fakeFlee
 	}
 	m := fleet.New(fleet.Options{Provider: p, Queries: a.Store.Q, Now: time.Now})
 	t.Cleanup(func() { _ = m.Close(); _ = p.Close() })
-	d, err := m.Create(ctx, fleet.CreateInput{Name: "Phone", Kind: devices.Phone})
+	if _, err := m.EnsurePhone(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := m.Get(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,15 +288,15 @@ func TestBridgeResyncAfterLostEvents(t *testing.T) {
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)
-	if err := f.m.StartReady(ctx, f.d.ID, 10*time.Second); err != nil {
+	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	events := make(chan deviceapi.Event)
 	done := make(chan struct{})
-	b := &bridge{a: a, now: time.Now, watched: map[string]bool{}}
+	b := &bridge{a: a, now: time.Now}
 	go func() {
 		defer close(done)
-		b.watch(ctx, f.d, events, nil)
+		b.watch(ctx, events, nil)
 	}()
 	f.p.Device(f.d.ID).Update(func(st *deviceapitest.State) {
 		st.Notifications = append(st.Notifications, note("k1", "Ann"), note("k2", "Bob"), note("k3", "Cy"))
@@ -368,12 +363,12 @@ func TestReplyStartsTheDevice(t *testing.T) {
 			a := bridgeApp(t)
 			f := withFakeFleet(t, a, tc.state)
 			if tc.running {
-				if err := f.m.StartReady(ctx, f.d.ID, 10*time.Second); err != nil {
+				if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
 					t.Fatal(err)
 				}
 			}
 			n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: 2 * time.Second, poll: 20 * time.Millisecond}
-			if n.Asleep(ctx, f.d.ID) == tc.running {
+			if n.Asleep(ctx) == tc.running {
 				t.Fatalf("asleep must follow the device state")
 			}
 			if tc.repost {
@@ -386,11 +381,11 @@ func TestReplyStartsTheDevice(t *testing.T) {
 					})
 				}()
 			}
-			err := n.Reply(ctx, f.d.ID, key, "on my way")
+			err := n.Reply(ctx, key, "on my way")
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
-			if d, _ := f.m.Get(ctx, f.d.ID); d.State != devices.Running {
+			if d, _ := f.m.Get(ctx); d.State != devices.Running {
 				t.Fatalf("device %s", d.State)
 			}
 		})
@@ -402,7 +397,7 @@ func TestOpenGoneNotificationLaunchesTheApp(t *testing.T) {
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)
 	n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Second, poll: 20 * time.Millisecond}
-	if err := n.Open(ctx, f.d.ID, "0|com.example.notes|1|null|10071", "com.example.notes"); err != nil {
+	if err := n.Open(ctx, "0|com.example.notes|1|null|10071", "com.example.notes"); err != nil {
 		t.Fatal(err)
 	}
 	launched := false

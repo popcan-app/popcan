@@ -84,32 +84,28 @@ func (w *wakeState) schedule(id string, every time.Duration, now time.Time) time
 	return nextSlot(now, every, off)
 }
 
-// Asleep reports whether a device is stopped and meant to stay so, from the last known state
-// without asking the provider.
-func (m *Manager) Asleep(ctx context.Context, id string) bool {
-	r, err := m.row(ctx, id)
+func (m *Manager) Asleep(ctx context.Context) bool {
+	r, err := m.row(ctx)
 	if err != nil {
 		return false
 	}
 	m.mu.Lock()
-	d, ok := m.cache[id]
+	d, ok := m.cache[PhoneID]
 	m.mu.Unlock()
 	return r.State != desiredRunning && (!ok || d.State != devices.Running)
 }
 
-// Hold keeps the wake scheduler away from a device until the returned func is called,
-// for work that stops and starts it on purpose (snapshots, restores, image updates).
-func (m *Manager) Hold(id string) func() {
+func (m *Manager) Hold() func() {
 	w := m.wake
 	w.mu.Lock()
-	w.holds[id]++
+	w.holds[PhoneID]++
 	w.mu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			w.mu.Lock()
-			if w.holds[id]--; w.holds[id] <= 0 {
-				delete(w.holds, id)
+			if w.holds[PhoneID]--; w.holds[PhoneID] <= 0 {
+				delete(w.holds, PhoneID)
 			}
 			w.mu.Unlock()
 		})
@@ -123,24 +119,23 @@ func (m *Manager) inWindow(id string) bool {
 	return ok
 }
 
-// Noted counts a new notification from a device; a quiet wake window may close.
-func (m *Manager) Noted(id string) {
+func (m *Manager) Noted() {
 	m.wake.mu.Lock()
 	defer m.wake.mu.Unlock()
-	if w, ok := m.wake.open[id]; ok {
+	if w, ok := m.wake.open[PhoneID]; ok {
 		w.notes++
 		w.lastNote = m.now()
 	}
 }
 
-func (m *Manager) WakeStatus(id string) WakeStatus {
+func (m *Manager) WakeStatus() WakeStatus {
 	w := m.wake
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s := w.last[id]
-	_, s.Active = w.open[id]
+	s := w.last[PhoneID]
+	_, s.Active = w.open[PhoneID]
 	if !s.Active {
-		s.Next = w.next[id]
+		s.Next = w.next[PhoneID]
 	}
 	return s
 }
@@ -160,79 +155,50 @@ const (
 	wakeStop
 )
 
-// WakeForPush starts stopped eco and on-demand devices on their wake schedule and stops them
-// again once the window is over and notifications went quiet. It runs from the server's
-// periodic device sync, like SleepIdle.
-func (m *Manager) WakeForPush(ctx context.Context, leases func(id string) int) {
-	rows, err := m.q.ListDevicePrefs(ctx)
+func (m *Manager) WakeForPush(ctx context.Context, leases func() int) {
+	p, err := m.Prefs(ctx)
 	if err != nil {
 		return
 	}
 	now := m.now()
-	seen := map[string]bool{}
-	for _, r := range rows {
-		id := r.DeviceID
-		seen[id] = true
-		p := prefsOf(r)
-		m.mu.Lock()
-		d, known := m.cache[id]
-		m.mu.Unlock()
-		n := 0
-		if leases != nil {
-			n = leases(id)
+	m.mu.Lock()
+	d, known := m.cache[PhoneID]
+	m.mu.Unlock()
+	n := 0
+	if leases != nil {
+		n = leases()
+	}
+	m.act.Lock()
+	a := m.activity[PhoneID]
+	m.act.Unlock()
+	switch m.wakeStep(PhoneID, p, d, known, a, n, now) {
+	case wakeStart:
+		if err := m.Start(ctx); err != nil {
+			m.log.Warn("wake for notifications failed", "device", PhoneID)
+			m.wake.mu.Lock()
+			m.wake.next[PhoneID] = m.wake.schedule(PhoneID, wakeEvery[p.WakeForPush], now)
+			m.wake.mu.Unlock()
+			return
+		}
+		m.wake.mu.Lock()
+		m.wake.open[PhoneID] = &window{started: now, minutes: p.WakeMinutes}
+		delete(m.wake.next, PhoneID)
+		m.wake.mu.Unlock()
+		m.log.Info("device woken for notifications", "device", PhoneID)
+	case wakeStop:
+		if err := m.Stop(ctx); err != nil {
+			m.log.Warn("wake window did not stop the device", "device", PhoneID)
+			return
 		}
 		m.act.Lock()
-		a := m.activity[id]
+		delete(m.activity, PhoneID)
 		m.act.Unlock()
-		step := m.wakeStep(id, p, d, known, a, n, now)
-		switch step {
-		case wakeStart:
-			if err := m.Start(ctx, id); err != nil {
-				m.log.Warn("wake for notifications failed", "device", id)
-				m.wake.mu.Lock()
-				m.wake.next[id] = m.wake.schedule(id, wakeEvery[p.WakeForPush], now)
-				m.wake.mu.Unlock()
-				continue
-			}
-			m.wake.mu.Lock()
-			m.wake.open[id] = &window{started: now, minutes: p.WakeMinutes}
-			delete(m.wake.next, id)
-			m.wake.mu.Unlock()
-			m.log.Info("device woken for notifications", "device", id)
-		case wakeStop:
-			if err := m.Stop(ctx, id); err != nil {
-				m.log.Warn("wake window did not stop the device", "device", id)
-				continue
-			}
-			m.act.Lock()
-			delete(m.activity, id)
-			m.act.Unlock()
-			m.wake.mu.Lock()
-			notes := m.closeWindow(id, now)
-			m.wake.up[id] = now
-			m.wake.mu.Unlock()
-			m.log.Info("wake window closed", "device", id, "notifications", notes)
-		}
+		m.wake.mu.Lock()
+		notes := m.closeWindow(PhoneID, now)
+		m.wake.up[PhoneID] = now
+		m.wake.mu.Unlock()
+		m.log.Info("wake window closed", "device", PhoneID, "notifications", notes)
 	}
-	m.wake.mu.Lock()
-	for _, mp := range []map[string]time.Time{m.wake.next, m.wake.up} {
-		for id := range mp {
-			if !seen[id] {
-				delete(mp, id)
-			}
-		}
-	}
-	for id := range m.wake.open {
-		if !seen[id] {
-			delete(m.wake.open, id)
-		}
-	}
-	for id := range m.wake.every {
-		if !seen[id] {
-			delete(m.wake.every, id)
-		}
-	}
-	m.wake.mu.Unlock()
 }
 
 func (m *Manager) closeWindow(id string, now time.Time) int {

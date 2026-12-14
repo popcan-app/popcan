@@ -41,6 +41,7 @@ import { useState, type ReactNode } from "react"
 import {
   agentChatCancel,
   agentChats,
+  devicesProfilesList,
   runsCancel,
   runsList,
   settingsList,
@@ -53,6 +54,7 @@ import {
   tasksUpdate,
   tasksZone,
   usageGet,
+  type DeviceAndroidProfile,
   type Input as TaskInput,
   type Skill,
   type Task,
@@ -72,6 +74,7 @@ import {
   eventLabel,
   madeBy,
   parseParams,
+  profileLabel,
   rowSchedule,
   runOfChat,
   runOfSkill,
@@ -116,7 +119,7 @@ function inputOf(task: Task): TaskInput {
     ref: task.ref,
     params: task.params,
     prompt: task.prompt,
-    device: task.device,
+    profile: task.profile,
     display: task.display,
   }
 }
@@ -152,6 +155,7 @@ function BudgetRow({ budget }: { budget: TaskBudget }) {
 function TaskEditor({
   task,
   refs,
+  profiles,
   now,
   zone,
   budget,
@@ -160,6 +164,7 @@ function TaskEditor({
 }: {
   task: Task
   refs: string[]
+  profiles: readonly DeviceAndroidProfile[]
   now: number
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
@@ -169,7 +174,7 @@ function TaskEditor({
   const [ref, setRef] = useState(task.ref ?? "")
   const [params, setParams] = useState(task.params === undefined ? "" : JSON.stringify(task.params, null, 2))
   const [prompt, setPrompt] = useState(task.prompt ?? "")
-  const [device, setDevice] = useState(task.device ?? "")
+  const [profile, setProfile] = useState(String(task.profile ?? 0))
   const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(task))
   const events = scheduleEvents()
   const scheduleOk = validateSchedule(schedule, EVENTS).length === 0
@@ -181,12 +186,13 @@ function TaskEditor({
       setError(t("tasks.edit.badParams"))
       return
     }
+    const profileNum = Number(profile)
     const body: TaskInput = {
       ...inputOf(task),
       ref: task.kind === "script" ? ref : undefined,
       params: task.kind === "script" ? parsed.value : undefined,
       prompt: task.kind === "agent" ? prompt : undefined,
-      device: device.trim() || undefined,
+      profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
       cron: schedule.kind === "event" ? undefined : toCron(schedule),
       event: schedule.kind === "event" ? schedule.event : undefined,
     }
@@ -198,6 +204,15 @@ function TaskEditor({
       .finally(() => setBusy(false))
   }
   const refOptions = ref && !refs.includes(ref) ? [ref, ...refs] : refs
+  const profileOptions = [
+    { value: "0", label: t("tasks.profile.main") },
+    ...profiles
+      .filter((p) => p.user > 0)
+      .map((p) => ({ value: String(p.user), label: profileLabel(p.user, profiles) })),
+  ]
+  if (task.profile > 0 && !profileOptions.some((o) => o.value === String(task.profile))) {
+    profileOptions.push({ value: String(task.profile), label: profileLabel(task.profile, profiles) })
+  }
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16.25rem,100%),1fr))] gap-x-4.5 gap-y-3">
@@ -256,8 +271,17 @@ function TaskEditor({
               <p className="text-sm text-muted-foreground">{t("tasks.script.noModel")}</p>
             </>
           )}
-          <Field label={t("tasks.edit.device")} description={t("tasks.edit.deviceHint")}>
-            <Input value={device} maxLength={64} onChange={(e) => setDevice(e.target.value)} />
+          <Field label={t("tasks.edit.profile")} description={t("tasks.edit.profileHint")}>
+            <Select value={profile} onValueChange={setProfile}>
+              <SelectTrigger />
+              <SelectContent>
+                {profileOptions.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
         </Section>
         <Section title={t("tasks.when.title")}>
@@ -506,6 +530,12 @@ export default function TasksPage({ match }: RouteProps) {
   const zoneQuery = useQuery("tasks-zone", () => tasksZone(), 300_000)
   const usage = useQuery("tasks-usage", () => usageGet({ days: 1 }), 60_000)
   const settings = useQuery("tasks-settings", () => settingsList(), 60_000)
+  const profiles = useQuery(
+    "tasks-profiles",
+    () => devicesProfilesList().catch(() => [] as DeviceAndroidProfile[]),
+    60_000,
+  )
+  const profileList = profiles.data ?? []
   const zone = {
     offsetMinutes: zoneQuery.data?.offsetMinutes ?? browserOffset,
     label: zoneLabel(zoneQuery.data),
@@ -619,7 +649,7 @@ export default function TasksPage({ match }: RouteProps) {
               kind={task.kind}
               status={taskStatus(task.lastStatus)}
               tags={
-                task.device || task.agent ? (
+                task.profile > 0 || task.agent ? (
                   <>
                     {task.agent ? (
                       <Tag>
@@ -629,10 +659,10 @@ export default function TasksPage({ match }: RouteProps) {
                         </span>
                       </Tag>
                     ) : null}
-                    {task.device ? (
+                    {task.profile > 0 ? (
                       <Tag>
                         <Smartphone aria-hidden />
-                        <span className="min-w-0 truncate">{task.device}</span>
+                        <span className="min-w-0 truncate">{profileLabel(task.profile, profileList)}</span>
                       </Tag>
                     ) : null}
                   </>
@@ -674,6 +704,7 @@ export default function TasksPage({ match }: RouteProps) {
                 key={`${task.id}:${task.updatedAt}`}
                 task={task}
                 refs={refs}
+                profiles={profileList}
                 now={now}
                 zone={zone}
                 budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}

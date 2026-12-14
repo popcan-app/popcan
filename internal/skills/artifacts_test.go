@@ -216,7 +216,7 @@ func TestArtifactBindings(t *testing.T) {
 	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": artifactSkill}, "x", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	hooks := skills.Hooks{RunID: "run_7", Device: "pixel-1"}
+	hooks := skills.Hooks{RunID: "run_7"}
 	for i, want := range []string{
 		`{"before":{"n":0},"missing":null,"notes":"line one\nline two"}`,
 		`{"before":{"n":1},"missing":null,"notes":"line one\nline two"}`,
@@ -249,8 +249,8 @@ func TestArtifactBindings(t *testing.T) {
 			t.Errorf("%s: err %v, want %v", fn, err, want)
 		}
 	}
-	if _, err := e.svc.Call(ctx, owner, "demo#shot", nil, skills.Hooks{}); !errors.Is(err, scripthost.ErrScript) {
-		t.Fatalf("a screenshot without a device: %v", err)
+	if _, err := e.svc.Call(ctx, owner, "demo#shot", nil, skills.Hooks{Display: 9999}); !errors.Is(err, scripthost.ErrScript) {
+		t.Fatalf("a screenshot on an unknown display: %v", err)
 	}
 	if err := e.svc.Delete(ctx, "demo", "Owner"); err != nil {
 		t.Fatal(err)

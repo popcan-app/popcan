@@ -27,13 +27,13 @@ func (c boundedClient) NetState(ctx context.Context) (netplan.State, error) {
 	return c.Client.NetState(ctx)
 }
 
-func (a *Applier) sidecar(ctx context.Context, id string) (netplan.Client, error) {
+func (a *Applier) sidecar(ctx context.Context) (netplan.Client, error) {
 	if a.o.Sidecar == nil {
 		return nil, ErrNoSidecar
 	}
 	ctx, cancel := context.WithTimeout(ctx, SidecarWait)
 	defer cancel()
-	c, err := a.o.Sidecar(ctx, id)
+	c, err := a.o.Sidecar(ctx)
 	if err != nil {
 		return nil, err
 	}

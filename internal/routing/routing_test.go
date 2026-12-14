@@ -66,7 +66,8 @@ func TestRules(t *testing.T) {
 		{ID: "lan", Enabled: true, Conditions: []Condition{{Kind: "net", Value: "local"}}, Exit: ExitDirect},
 		{ID: "ads", Enabled: true, Conditions: []Condition{{Kind: "app", Value: "com.example.shop"}, {Kind: "domain", Value: "*.ads.example"}}, Exit: ExitBlock},
 		{ID: "night", Enabled: true, Conditions: []Condition{{Kind: "time", Value: "22:00-07:00"}}, Exit: "gone"},
-		{ID: "off", Enabled: false, Conditions: []Condition{{Kind: "device", Value: "d1"}}, Exit: ExitBlock},
+		{ID: "off", Enabled: false, Conditions: []Condition{{Kind: "app", Value: "com.example.off"}}, Exit: ExitBlock},
+		{ID: "workbank", Enabled: true, Conditions: []Condition{{Kind: "app", Value: "com.example.bank@10"}}, Exit: ExitBlock},
 		{ID: "range", Enabled: true, Conditions: []Condition{{Kind: "net", Value: "203.0.113.0/24"}}, Exit: ExitBlock},
 	}}
 	problems, err := Check(r, map[string]bool{"wg-1": true})
@@ -82,12 +83,14 @@ func TestRules(t *testing.T) {
 		want string
 	}{
 		{Request{App: "com.example.bank", Host: "x.example.com", Time: noon}, ExitDirect},
+		{Request{App: "com.example.bank@10", Host: "x.example.com", Time: noon}, ExitDirect},
+		{Request{App: "com.example.shop@10", Host: "t.ads.example", Time: noon}, ExitBlock},
 		{Request{App: "x", Host: "192.168.1.5", Time: noon}, ExitDirect},
 		{Request{App: "com.example.shop", Host: "t.ads.example", Time: noon}, ExitBlock},
 		{Request{App: "com.example.shop", Host: "ads.example", Time: noon}, "wg-1"},
 		{Request{App: "x", Host: "a.example.com", Time: noon.Add(11 * time.Hour)}, "gone"},
 		{Request{App: "x", Host: "a.example.com", Time: noon.Add(-6 * time.Hour)}, "gone"},
-		{Request{Device: "d1", Host: "a.example.com", Time: noon}, "wg-1"},
+		{Request{App: "com.example.off", Host: "a.example.com", Time: noon}, "wg-1"},
 		{Request{Host: "203.0.113.7", Time: noon}, ExitBlock},
 		{Request{App: "x", Host: "cdn.example.com", Addr: netip.MustParseAddr("203.0.113.9"), Time: noon}, ExitBlock},
 		{Request{App: "x", Host: "cdn.example.com", Addr: netip.MustParseAddr("::ffff:192.168.1.5"), Time: noon}, ExitDirect},
@@ -99,6 +102,7 @@ func TestRules(t *testing.T) {
 	}
 	for _, bad := range []Rules{
 		{Rules: []Rule{{ID: "a", Conditions: []Condition{{Kind: "geo", Value: "US"}}}}},
+		{Rules: []Rule{{ID: "a", Conditions: []Condition{{Kind: "device", Value: "d1"}}}}},
 		{Rules: []Rule{{ID: "a", Conditions: []Condition{{Kind: "time", Value: "25:00-01:00"}}}}},
 		{Rules: []Rule{{ID: "a", Conditions: []Condition{{Kind: "domain", Value: "a b"}}}}},
 		{Rules: []Rule{{ID: "a"}}},
@@ -125,7 +129,6 @@ func TestDNS(t *testing.T) {
 	}
 	d.Custom = []string{"192.0.2.53", "https://dns.example.com/dns-query"}
 	d.Allow = []string{" Ads.Example.com "}
-	d.Devices = map[string]string{"d1": "quad9"}
 	if err := d.Check(); err != nil || d.Allow[0] != "ads.example.com" {
 		t.Fatal(err, d.Allow)
 	}
@@ -133,7 +136,6 @@ func TestDNS(t *testing.T) {
 		func(d *DNS) { d.Custom = []string{"http://dns.example.com"} },
 		func(d *DNS) { d.Protocol = "quic" },
 		func(d *DNS) { d.Resolver = "nope" },
-		func(d *DNS) { d.Devices = map[string]string{"d1": "custom"} },
 		func(d *DNS) { d.Allow = []string{"a b"} },
 	} {
 		c := DefaultDNS()

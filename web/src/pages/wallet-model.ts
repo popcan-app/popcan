@@ -89,8 +89,8 @@ export function withoutReveal(shown: Readonly<Record<string, string>>, id: strin
   return rest
 }
 
-export function canOpen(it: Pick<WalletItem, "package" | "device">): boolean {
-  return Boolean(it.package && it.device)
+export function canOpen(it: Pick<WalletItem, "package">): boolean {
+  return Boolean(it.package)
 }
 
 export function secondsLeft(deadline: number | undefined, nowMs: number): number {

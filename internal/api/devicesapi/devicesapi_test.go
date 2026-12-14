@@ -87,7 +87,7 @@ func (e *env) json(method, path, body string, want int, out any) {
 func (e *env) running() string {
 	e.T.Helper()
 	var d fleet.Device
-	e.json(http.MethodPost, "/api/v1/devices", `{"name":"Pixel test","kind":"phone","start":true}`, http.StatusOK, &d)
+	e.json(http.MethodPost, "/api/v1/device/start", "", http.StatusOK, &d)
 	if d.State != devices.Running {
 		e.T.Fatalf("not running: %+v", d)
 	}
@@ -112,57 +112,52 @@ func (e *env) raw(method, path string, body []byte) (int, http.Header, []byte) {
 func TestDeviceLifecycle(t *testing.T) {
 	e := newEnv(t)
 	var d fleet.Device
-	e.json(http.MethodPost, "/api/v1/devices", `{"name":"Pixel test","kind":"phone"}`, http.StatusOK, &d)
-	var list []fleet.Device
-	e.json(http.MethodGet, "/api/v1/devices", "", http.StatusOK, &list)
-	if len(list) != 1 || list[0].ID != d.ID {
-		t.Fatalf("%+v", list)
+	e.json(http.MethodGet, "/api/v1/device", "", http.StatusOK, &d)
+	if d.ID != fleet.PhoneID {
+		t.Fatalf("%+v", d)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/start", "", http.StatusOK, &d)
+	e.json(http.MethodPost, "/api/v1/device/start", "", http.StatusOK, &d)
 	if d.State != devices.Running {
 		t.Fatal(d.State)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/restart", "", http.StatusOK, nil)
-	e.json(http.MethodPatch, "/api/v1/devices/"+d.ID, `{"name":"Renamed"}`, http.StatusOK, &d)
+	e.json(http.MethodPost, "/api/v1/device/restart", "", http.StatusOK, nil)
+	e.json(http.MethodPatch, "/api/v1/device", `{"name":"Renamed"}`, http.StatusOK, &d)
 	if d.Name != "Renamed" {
 		t.Fatal(d.Name)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/snapshots", `{"name":"clean"}`, http.StatusConflict, nil)
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/stop", "", http.StatusOK, nil)
+	e.json(http.MethodPost, "/api/v1/device/snapshots", `{"name":"clean"}`, http.StatusConflict, nil)
+	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
 	var s Snapshot
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/snapshots", `{"name":"clean"}`, http.StatusOK, &s)
+	e.json(http.MethodPost, "/api/v1/device/snapshots", `{"name":"clean"}`, http.StatusOK, &s)
 	var snaps []Snapshot
-	e.json(http.MethodGet, "/api/v1/devices/"+d.ID+"/snapshots", "", http.StatusOK, &snaps)
+	e.json(http.MethodGet, "/api/v1/device/snapshots", "", http.StatusOK, &snaps)
 	if len(snaps) != 1 || snaps[0].ID != s.ID {
 		t.Fatalf("%+v", snaps)
 	}
-	e.json(http.MethodPost, "/api/v1/devices/"+d.ID+"/snapshots/"+s.ID+"/restore", "", http.StatusNoContent, nil)
-	e.json(http.MethodDelete, "/api/v1/devices/"+d.ID+"/snapshots/"+s.ID, "", http.StatusNoContent, nil)
-	e.json(http.MethodGet, "/api/v1/devices/"+d.ID+"/displays", "", http.StatusConflict, nil)
-	e.json(http.MethodDelete, "/api/v1/devices/"+d.ID, "", http.StatusNoContent, nil)
-	e.json(http.MethodGet, "/api/v1/devices/"+d.ID, "", http.StatusNotFound, nil)
+	e.json(http.MethodPost, "/api/v1/device/snapshots/"+s.ID+"/restore", "", http.StatusNoContent, nil)
+	e.json(http.MethodDelete, "/api/v1/device/snapshots/"+s.ID, "", http.StatusNoContent, nil)
+	e.json(http.MethodGet, "/api/v1/device/displays", "", http.StatusConflict, nil)
 }
 
 func TestHostileInput(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	for _, c := range []struct {
 		method, path, body string
 		want               int
 	}{
-		{http.MethodGet, "/api/v1/devices/UPPER", "", http.StatusUnprocessableEntity},
-		{http.MethodGet, "/api/v1/devices/dnope", "", http.StatusNotFound},
-		{http.MethodPost, "/api/v1/devices", `{"name":"x","kind":"watch"}`, http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices", `{"name":"x","kind":"phone","identity":{"evil":"1"}}`, http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices", `{"name":"` + strings.Repeat("a", 65) + `","kind":"phone"}`, http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices/" + id + "/displays/0/tap", `{"x":-1,"y":5}`, http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices/" + id + "/displays/0/key", `{"code":0}`, http.StatusUnprocessableEntity},
-		{http.MethodGet, "/api/v1/devices/" + id + "/apps/..%2Fetc/icon", "", http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices/" + id + "/packages", `{"uploads":["../x"]}`, http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/devices/" + id + "/ui/find", `{"selector":{"has":{"has":{"has":{"has":{"text":"x"}}}}}}`, http.StatusUnprocessableEntity},
-		{http.MethodDelete, "/api/v1/devices/" + id + "/displays/0", "", http.StatusConflict},
-		{http.MethodGet, "/api/v1/devices/" + id + "/displays/77/screenshot", "", http.StatusNotFound},
-		{http.MethodPost, "/api/v1/devices/" + id + "/notifications/missing/open", "", http.StatusNotFound},
+		{http.MethodPatch, "/api/v1/device", `{"name":"` + strings.Repeat("a", 65) + `"}`, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/v1/device/displays/0/tap", `{"x":-1,"y":5}`, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/v1/device/displays/0/key", `{"code":0}`, http.StatusUnprocessableEntity},
+		{http.MethodGet, "/api/v1/device/apps/..%2Fetc/icon", "", http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/v1/device/packages", `{"uploads":["../x"]}`, http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/v1/device/ui/find", `{"selector":{"has":{"has":{"has":{"has":{"text":"x"}}}}}}`, http.StatusUnprocessableEntity},
+		{http.MethodDelete, "/api/v1/device/displays/0", "", http.StatusConflict},
+		{http.MethodGet, "/api/v1/device/displays/77/screenshot", "", http.StatusNotFound},
+		{http.MethodPost, "/api/v1/device/notifications/missing/open", "", http.StatusNotFound},
+		{http.MethodPost, "/api/v1/device/apps/com.example.notes/stop?user=1000", "", http.StatusUnprocessableEntity},
+		{http.MethodDelete, "/api/v1/device/profiles/0", "", http.StatusUnprocessableEntity},
+		{http.MethodPost, "/api/v1/device/profiles/0/apps", `{"package":"com.example.notes"}`, http.StatusUnprocessableEntity},
 	} {
 		if code, b := e.Do(c.method, c.path, c.body); code != c.want {
 			t.Errorf("%s %s: %d %s", c.method, c.path, code, b)
@@ -174,7 +169,7 @@ func TestControl(t *testing.T) {
 	e := newEnv(t)
 	id := e.running()
 	dev := e.p.Device(id)
-	base := "/api/v1/devices/" + id
+	base := "/api/v1/device"
 
 	var st deviceapi.DeviceState
 	e.json(http.MethodGet, base+"/state", "", http.StatusOK, &st)
@@ -245,15 +240,15 @@ func TestMainScreenUnsupported(t *testing.T) {
 	e.p.Device(id).Handle("display.screenshot", func(*deviceapitest.Call) (any, error) {
 		return nil, &deviceapi.Error{Code: "not_found"}
 	})
-	if code, b := e.Do(http.MethodGet, "/api/v1/devices/"+id+"/displays/0/screenshot", ""); code != http.StatusNotImplemented {
+	if code, b := e.Do(http.MethodGet, "/api/v1/device/displays/0/screenshot", ""); code != http.StatusNotImplemented {
 		t.Fatalf("%d %s", code, b)
 	}
 }
 
 func TestAppsAndPackages(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	base := "/api/v1/devices/" + id
+	e.running()
+	base := "/api/v1/device"
 	var apps []deviceapi.App
 	e.json(http.MethodGet, base+"/apps", "", http.StatusOK, &apps)
 	if len(apps) != 2 {
@@ -304,29 +299,54 @@ func TestAppsAndPackages(t *testing.T) {
 	if code, _, _ := e.raw(http.MethodPut, base+"/packages/uploads/x?name=x", nil); code != http.StatusBadRequest {
 		t.Fatalf("empty: %d", code)
 	}
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/devices/dnope/packages/uploads/x?name=x", apk); code != http.StatusNotFound {
-		t.Fatalf("unknown device: %d", code)
+	e.json(http.MethodPost, base+"/apps/com.example.notes/freeze", `{"frozen":true}`, http.StatusNotImplemented, nil)
+	e.json(http.MethodGet, base+"/profiles", "", http.StatusNotImplemented, nil)
+}
+
+func TestProfilesAndFreeze(t *testing.T) {
+	e := newEnv(t)
+	withFeatures(e, deviceapi.FeatureProfiles, deviceapi.FeatureAppFreeze)
+	e.running()
+	e.connected()
+	base := "/api/v1/device"
+	var prof deviceapi.AndroidProfile
+	e.json(http.MethodPost, base+"/profiles", `{"name":"agent-1"}`, http.StatusOK, &prof)
+	if prof.User <= 0 || !prof.Created || prof.Name != "agent-1" {
+		t.Fatalf("%+v", prof)
 	}
+	var list []deviceapi.AndroidProfile
+	e.json(http.MethodGet, base+"/profiles", "", http.StatusOK, &list)
+	if len(list) < 2 {
+		t.Fatalf("%+v", list)
+	}
+	u := strconv.Itoa(prof.User)
+	e.json(http.MethodPost, base+"/profiles/"+u+"/apps", `{"package":"com.example.notes"}`, http.StatusNoContent, nil)
+	e.json(http.MethodPost, base+"/apps/com.example.notes/stop?user="+u, "", http.StatusNoContent, nil)
+	var frozen struct {
+		PIDs []int `json:"pids"`
+	}
+	e.json(http.MethodPost, base+"/apps/com.example.notes/freeze?user="+u, `{"frozen":true}`, http.StatusOK, &frozen)
+	e.json(http.MethodDelete, base+"/profiles/"+u, "", http.StatusNoContent, nil)
 }
 
 func TestScopes(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(context.Background(), "reader", []string{"devices.read"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	if code, _ := e.Do(http.MethodGet, "/api/v1/devices/"+id+"/state", ""); code != http.StatusOK {
+	if code, _ := e.Do(http.MethodGet, "/api/v1/device/state", ""); code != http.StatusOK {
 		t.Fatalf("read: %d", code)
 	}
-	if code, _ := e.Do(http.MethodPost, "/api/v1/devices/"+id+"/stop", ""); code != http.StatusForbidden {
+	if code, _ := e.Do(http.MethodPost, "/api/v1/device/stop", ""); code != http.StatusForbidden {
 		t.Fatalf("write: %d", code)
 	}
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/devices/"+id+"/packages/uploads/x?name=x", []byte{1}); code != http.StatusForbidden {
+	if code, _, _ := e.raw(http.MethodPut, "/api/v1/device/packages/uploads/x?name=x", []byte{1}); code != http.StatusForbidden {
 		t.Fatalf("raw write: %d", code)
 	}
-	_, _, err = websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(e.Server.URL, "http")+"/api/v1/devices/"+id+"/displays/0/stream", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}})
+	_, _, err = websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(e.Server.URL, "http")+"/api/v1/device/displays/0/stream", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}})
 	if err == nil {
 		t.Fatal("stream with read-only token")
 	}
@@ -343,7 +363,7 @@ func TestStream(t *testing.T) {
 	id := e.running()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/displays/0/stream?fps=15&maxSize=640", http.Header{"Authorization": {"Bearer " + e.Token}})
+	ws, err := dialStream(t, e, "/api/v1/device/displays/0/stream?fps=15&maxSize=640", http.Header{"Authorization": {"Bearer " + e.Token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +379,7 @@ func TestStream(t *testing.T) {
 	if _, err := jpeg.Decode(bytes.NewReader(b)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dialStream(t, e, "/api/v1/devices/"+id+"/displays/0/stream", http.Header{"Authorization": {"Bearer " + e.Token}}); err == nil {
+	if _, err := dialStream(t, e, "/api/v1/device/displays/0/stream", http.Header{"Authorization": {"Bearer " + e.Token}}); err == nil {
 		t.Fatal("second stream over the limit")
 	}
 	for _, m := range []string{`{"type":"tap","x":5,"y":6}`, `{"type":"rm -rf"}`, `{"type":"key","code":3}`} {
@@ -387,8 +407,8 @@ func TestStream(t *testing.T) {
 
 func TestStreamAuth(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	path := "/api/v1/devices/" + id + "/displays/0/stream"
+	e.running()
+	path := "/api/v1/device/displays/0/stream"
 	if _, err := dialStream(t, e, path, nil); err == nil {
 		t.Fatal("anonymous stream")
 	}
@@ -412,7 +432,7 @@ func TestStreamUnsupportedMain(t *testing.T) {
 	e.p.Device(id).Handle("display.screenshot", func(*deviceapitest.Call) (any, error) {
 		return nil, &deviceapi.Error{Code: "unsupported"}
 	})
-	ws, err := dialStream(t, e, "/api/v1/devices/"+id+"/displays/0/stream", http.Header{"Authorization": {"Bearer " + e.Token}})
+	ws, err := dialStream(t, e, "/api/v1/device/displays/0/stream", http.Header{"Authorization": {"Bearer " + e.Token}})
 	if err != nil {
 		t.Fatal(err)
 	}

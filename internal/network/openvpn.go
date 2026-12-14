@@ -138,7 +138,7 @@ func (s *Service) ImportOpenVPN(ctx context.Context, name, profile, user, pass s
 		s.dropLogin(ctx, c.Secret)
 		return Exit{}, err
 	}
-	s.changed("")
+	s.changed()
 	return toExit(row), nil
 }
 

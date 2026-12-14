@@ -23,6 +23,7 @@ import (
 type env struct {
 	*apitest.Env
 	p *fake.Provider
+	m *fleet.Manager
 }
 
 func newEnv(t *testing.T, o Options) *env {
@@ -38,7 +39,7 @@ func newEnv(t *testing.T, o Options) *env {
 	Register(e.API, m, o)
 	e.Start()
 	e.Owner()
-	return &env{Env: e, p: p}
+	return &env{Env: e, p: p, m: m}
 }
 
 func (e *env) json(method, path, body string, want int, out any) {
@@ -56,8 +57,11 @@ func (e *env) json(method, path, body string, want int, out any) {
 
 func (e *env) device() (string, *deviceapitest.Server) {
 	e.T.Helper()
+	if _, err := e.m.EnsurePhone(e.T.Context()); err != nil {
+		e.T.Fatal(err)
+	}
 	var d fleet.Device
-	e.json(http.MethodPost, "/api/v1/devices", `{"name":"Pixel test","kind":"phone","start":true}`, http.StatusOK, &d)
+	e.json(http.MethodPost, "/api/v1/device/start", "", http.StatusOK, &d)
 	if d.State != devices.Running {
 		e.T.Fatalf("not running: %+v", d)
 	}
@@ -92,8 +96,8 @@ func filesCalls(dev *deviceapitest.Server) int {
 
 func TestControl(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, dev := e.device()
-	base := "/api/v1/devices/" + id + "/files"
+	_, dev := e.device()
+	base := "/api/v1/files"
 	var l Listing
 	e.json(http.MethodGet, base, "", http.StatusOK, &l)
 	if l.Path != "/" || len(l.Entries) < 4 || l.Entries[0].Name != "Android" {
@@ -131,12 +135,17 @@ func TestControl(t *testing.T) {
 	if _, ok := dev.FileData("/Documents/todo.txt"); !ok {
 		t.Fatal("move lost the file")
 	}
+	var u Usage
+	e.json(http.MethodGet, base+"/usage", "", http.StatusOK, &u)
+	if u.Used < 0 || u.Total < u.Used {
+		t.Fatalf("%+v", u)
+	}
 }
 
 func TestPathTraversalNeverReachesTheDevice(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, dev := e.device()
-	base := "/api/v1/devices/" + id + "/files"
+	_, dev := e.device()
+	base := "/api/v1/files"
 	before := filesCalls(dev)
 	hostile := []string{"../etc", "/../etc/passwd", "/Download/../../system", "/Android/data/com.example/db", "/android/DATA", "/Android/obb", "/a//b", "/./a", "/a\\..\\b", "/a\x00b", "/a\r\nb", "/x\u202egnp.exe", "relative/path"}
 	for _, p := range hostile {
@@ -177,8 +186,8 @@ func TestPathTraversalNeverReachesTheDevice(t *testing.T) {
 
 func TestUploadAndDownload(t *testing.T) {
 	e := newEnv(t, Options{MaxUpload: 1 << 10})
-	id, dev := e.device()
-	base := "/api/v1/devices/" + id + "/files/content?path="
+	_, dev := e.device()
+	base := "/api/v1/files/content?path="
 	page := []byte("<html><script>alert(1)</script></html>")
 	code, _, b := e.raw(http.MethodPut, base+q("/Download/page.html"), bytes.NewReader(page), int64(len(page)))
 	if code != http.StatusOK {
@@ -222,8 +231,8 @@ func TestUploadAndDownload(t *testing.T) {
 
 func TestOversizedUploads(t *testing.T) {
 	e := newEnv(t, Options{MaxUpload: 16})
-	id, dev := e.device()
-	base := "/api/v1/devices/" + id + "/files/content?path="
+	_, dev := e.device()
+	base := "/api/v1/files/content?path="
 	if code, _, _ := e.raw(http.MethodPut, base+q("/big.bin"), bytes.NewReader(make([]byte, 17)), 17); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over the cap: %d", code)
 	}
@@ -242,7 +251,7 @@ func TestOversizedUploads(t *testing.T) {
 
 func TestHostileNames(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, dev := e.device()
+	_, dev := e.device()
 	dev.Handle("files.list", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"path": "/", "total": 4, "entries": []any{
 			map[string]any{"name": "fine.txt", "type": "file", "size": 1},
@@ -252,7 +261,7 @@ func TestHostileNames(t *testing.T) {
 		}}, nil
 	})
 	var l Listing
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/files", "", http.StatusOK, &l)
+	e.json(http.MethodGet, "/api/v1/files", "", http.StatusOK, &l)
 	names := []string{}
 	for _, en := range l.Entries {
 		names = append(names, en.Name)
@@ -261,7 +270,7 @@ func TestHostileNames(t *testing.T) {
 		t.Fatalf("%v %d", names, l.Skipped)
 	}
 	dev.PutFile("/q\"uote;.txt", []byte("x"))
-	_, hdr, _ := e.raw(http.MethodGet, "/api/v1/devices/"+id+"/files/content?path="+q("/q\"uote;.txt"), nil, 0)
+	_, hdr, _ := e.raw(http.MethodGet, "/api/v1/files/content?path="+q("/q\"uote;.txt"), nil, 0)
 	cd := hdr.Get("Content-Disposition")
 	if cd != `attachment; filename="q_uote_.txt"; filename*=UTF-8''q%22uote%3B.txt` {
 		t.Fatalf("%q", cd)
@@ -311,17 +320,16 @@ func TestNumbered(t *testing.T) {
 
 func TestTransfer(t *testing.T) {
 	e := newEnv(t, Options{})
-	a, devA := e.device()
-	b, devB := e.device()
-	devA.PutFile("/Download/Trip/plan.txt", []byte("train at 8"))
-	devA.PutFile("/Download/Trip/maps/city.png", []byte("png"))
-	base := "/api/v1/devices/" + a + "/files/transfer"
+	_, dev := e.device()
+	dev.PutFile("/Download/Trip/plan.txt", []byte("train at 8"))
+	dev.PutFile("/Download/Trip/maps/city.png", []byte("png"))
+	base := "/api/v1/files/transfer"
 	var r TransferResult
 	e.json(http.MethodPost, base, `{"mode":"copy","paths":["/Download/Trip","/Download/notes.txt"],"toFolder":"/Documents"}`, http.StatusOK, &r)
 	if len(r.Done) != 2 || len(r.Failed) != 0 || r.Bytes != 10+3+int64(len("Buy milk\nCall the clinic\n")) {
 		t.Fatalf("%+v", r)
 	}
-	if d, _ := devA.FileData("/Documents/Trip/maps/city.png"); string(d) != "png" {
+	if d, _ := dev.FileData("/Documents/Trip/maps/city.png"); string(d) != "png" {
 		t.Fatalf("%q", d)
 	}
 	e.json(http.MethodPost, base, `{"mode":"copy","paths":["/Download/notes.txt"],"toFolder":"/Documents"}`, http.StatusOK, &r)
@@ -336,42 +344,36 @@ func TestTransfer(t *testing.T) {
 	if len(r.Failed) != 1 || r.Failed[0].Code != "invalid" {
 		t.Fatalf("into itself: %+v", r)
 	}
-	devA.PutFile("/Nest/in/Nest", []byte("kept"))
+	dev.PutFile("/Nest/in/Nest", []byte("kept"))
 	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Nest/in/Nest"],"toFolder":"/","policy":"replace"}`, http.StatusOK, &r)
-	if d, _ := devA.FileData("/Nest/in/Nest"); len(r.Failed) != 1 || string(d) != "kept" {
+	if d, _ := dev.FileData("/Nest/in/Nest"); len(r.Failed) != 1 || string(d) != "kept" {
 		t.Fatalf("replacing a folder with something inside it: %+v %q", r, d)
 	}
-	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Download/Trip","/nope","/../x"],"toDevice":"`+b+`","toFolder":"/Download"}`, http.StatusOK, &r)
+	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Download/Trip","/nope","/../x"],"toFolder":"/Pictures"}`, http.StatusOK, &r)
 	if len(r.Done) != 1 || len(r.Failed) != 2 || r.Failed[0].Code != "not_found" || r.Failed[1].Code != "invalid" {
-		t.Fatalf("move across devices: %+v", r)
+		t.Fatalf("move: %+v", r)
 	}
-	if d, _ := devB.FileData("/Download/Trip/plan.txt"); string(d) != "train at 8" {
+	if d, _ := dev.FileData("/Pictures/Trip/plan.txt"); string(d) != "train at 8" {
 		t.Fatalf("%q", d)
 	}
-	if _, ok := devA.FileData("/Download/Trip/plan.txt"); ok {
+	if _, ok := dev.FileData("/Download/Trip/plan.txt"); ok {
 		t.Fatal("move kept the source")
-	}
-	devB.PutFile("/Download/notes.txt", []byte("old"))
-	e.json(http.MethodPost, base, `{"mode":"copy","paths":["/Documents/notes.txt"],"toDevice":"`+b+`","toFolder":"/Download","policy":"replace"}`, http.StatusOK, &r)
-	if d, _ := devB.FileData("/Download/notes.txt"); string(d) == "old" || len(r.Done) != 1 {
-		t.Fatalf("replace: %+v %q", r, d)
 	}
 	e.json(http.MethodPost, base, `{"mode":"move","paths":["/Documents/notes (2).txt"],"toFolder":"/Download"}`, http.StatusOK, &r)
 	if len(r.Done) != 1 {
-		t.Fatalf("move on one device: %+v", r)
+		t.Fatalf("move to folder: %+v", r)
 	}
 	e.json(http.MethodPost, base, `{"mode":"copy","paths":["/Documents"],"toFolder":"/missing"}`, http.StatusNotFound, nil)
-	e.json(http.MethodPost, base, `{"mode":"copy","paths":["/Documents"],"toFolder":"/Download","toDevice":"../x"}`, http.StatusUnprocessableEntity, nil)
 }
 
 func TestTransferLimits(t *testing.T) {
 	e := newEnv(t, Options{MaxCopyItems: 3, MaxCopyBytes: 1 << 20})
-	a, dev := e.device()
+	_, dev := e.device()
 	for _, n := range []string{"a", "b", "c", "d"} {
 		dev.PutFile("/Download/Many/"+n+".txt", []byte(n))
 	}
 	var r TransferResult
-	e.json(http.MethodPost, "/api/v1/devices/"+a+"/files/transfer", `{"mode":"copy","paths":["/Download/Many"],"toFolder":"/Documents"}`, http.StatusOK, &r)
+	e.json(http.MethodPost, "/api/v1/files/transfer", `{"mode":"copy","paths":["/Download/Many"],"toFolder":"/Documents"}`, http.StatusOK, &r)
 	if len(r.Failed) != 1 || r.Failed[0].Code != "limit" {
 		t.Fatalf("%+v", r)
 	}
@@ -382,36 +384,35 @@ func TestTransferLimits(t *testing.T) {
 
 func TestScopes(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, _ := e.device()
+	_, _ = e.device()
 	_, tok, err := e.Auth.CreateAPIToken(context.Background(), "devices", []string{"devices.read", "devices.write"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	if code, _ := e.Do(http.MethodGet, "/api/v1/devices/"+id+"/files", ""); code != http.StatusForbidden {
+	if code, _ := e.Do(http.MethodGet, "/api/v1/files", ""); code != http.StatusForbidden {
 		t.Fatalf("device scopes must not read files: %d", code)
 	}
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/devices/"+id+"/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusForbidden {
+	if code, _, _ := e.raw(http.MethodPut, "/api/v1/files/content?path=%2Fa", strings.NewReader("x"), 1); code != http.StatusForbidden {
 		t.Fatalf("raw upload: %d", code)
 	}
 	_, tok, _ = e.Auth.CreateAPIToken(context.Background(), "reader", []string{ScopeRead})
 	e.Token = tok
-	if code, _ := e.Do(http.MethodGet, "/api/v1/devices/"+id+"/files", ""); code != http.StatusOK {
+	if code, _ := e.Do(http.MethodGet, "/api/v1/files", ""); code != http.StatusOK {
 		t.Fatalf("read: %d", code)
 	}
-	if code, _ := e.Do(http.MethodPost, "/api/v1/devices/"+id+"/files/folders", `{"path":"/x"}`); code != http.StatusForbidden {
+	if code, _ := e.Do(http.MethodPost, "/api/v1/files/folders", `{"path":"/x"}`); code != http.StatusForbidden {
 		t.Fatalf("write with read scope: %d", code)
 	}
 	e.Token = ""
-	if code, _, _ := e.raw(http.MethodGet, "/api/v1/devices/"+id+"/files/content?path=%2Fa", nil, 0); code != http.StatusUnauthorized {
+	if code, _, _ := e.raw(http.MethodGet, "/api/v1/files/content?path=%2Fa", nil, 0); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous download: %d", code)
 	}
 }
 
 func TestStoppedDevice(t *testing.T) {
 	e := newEnv(t, Options{})
-	id, _ := e.device()
-	e.json(http.MethodPost, "/api/v1/devices/"+id+"/stop", "", http.StatusOK, nil)
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/files", "", http.StatusConflict, nil)
-	e.json(http.MethodGet, "/api/v1/devices/nosuchdevice/files", "", http.StatusNotFound, nil)
+	e.device()
+	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
+	e.json(http.MethodGet, "/api/v1/files", "", http.StatusConflict, nil)
 }

@@ -27,9 +27,6 @@ func Actor(e api.Event) string {
 	if e.Principal.Kind == "token" {
 		return "token:" + e.Principal.TokenID
 	}
-	if e.Principal.Kind == "server" {
-		return "server:" + e.Principal.TokenID
-	}
 	return e.Principal.Kind
 }
 

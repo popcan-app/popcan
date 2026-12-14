@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { entries, matches, otherDevices, runningPackages } from "./apps"
+import { entries, matches, runningPackages } from "./apps"
 
 const pkgs = [
   {
@@ -20,14 +20,14 @@ const apps = [
 ]
 
 test("entries merge launcher labels into packages and sort by name", () => {
-  const list = entries("d1", pkgs, apps)
+  const list = entries(pkgs, apps)
   expect(list.map((e) => e.pkg)).toEqual(["android.ext", "com.example.notes", "com.example.zeta"])
-  expect(list[0]).toMatchObject({ id: "d1:android.ext", name: "android.ext", version: "3", launchable: false })
+  expect(list[0]).toMatchObject({ id: "android.ext", name: "android.ext", version: "3", launchable: false })
   expect(list[1]).toMatchObject({ name: "Notes", version: "1.2", launchable: true })
 })
 
 test("matches filters by kind and query", () => {
-  const [sys, notes] = entries("d1", pkgs, apps)
+  const [sys, notes] = entries(pkgs, apps)
   expect(matches(notes!, "user", "")).toBe(true)
   expect(matches(sys!, "user", "")).toBe(false)
   expect(matches(sys!, "sys", "EXT")).toBe(true)
@@ -37,21 +37,10 @@ test("matches filters by kind and query", () => {
 
 test("running comes from the launcher list or the process list, and filters", () => {
   const list = entries(
-    "d1",
     pkgs,
     [{ ...apps[0]!, running: true }, apps[1]!],
     runningPackages([{ packages: ["android.ext"] }, { packages: null }]),
   )
   expect(list.filter((e) => matches(e, "run", "")).map((e) => e.pkg)).toEqual(["android.ext", "com.example.notes"])
   expect(list.find((e) => e.pkg === "com.example.zeta")?.running).toBe(false)
-})
-
-test("other devices list installed ones first and never the current one", () => {
-  const [, notes] = entries("d1", pkgs, apps)
-  const loaded = { d1: entries("d1", pkgs, apps), d3: entries("d3", pkgs.slice(0, 1), apps) }
-  const out = otherDevices([{ id: "d1" }, { id: "d2" }, { id: "d3" }], notes!, loaded)
-  expect(out.map((o) => [o.device.id, o.installed])).toEqual([
-    ["d3", true],
-    ["d2", false],
-  ])
 })

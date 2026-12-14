@@ -37,6 +37,8 @@ func TestBuild(t *testing.T) {
 		{"path glob", "ls", map[string]string{"path": "/sdcard/*"}, "", false},
 		{"settings key", "settings.put", map[string]string{"namespace": "system", "key": "adb_enabled", "value": "1"}, "", false},
 		{"settings ok", "settings.put", map[string]string{"namespace": "system", "key": "font_scale", "value": "1"}, "system,font_scale,1", true},
+		{"pm.clear profile", "pm.clear", map[string]string{"package": "com.example.a", "profile": "10"}, "com.example.a,10", true},
+		{"pm.clear bad profile", "pm.clear", map[string]string{"package": "com.example.a", "profile": "1000"}, "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -53,20 +55,17 @@ func TestBuild(t *testing.T) {
 
 func TestRun(t *testing.T) {
 	d := fake.New()
-	res, err := terminal.Run(t.Context(), d, "pixel-1", "getprop", nil, false)
+	res, err := terminal.Run(t.Context(), d, "getprop", nil, false)
 	if err != nil || res.Output != "16\n" {
 		t.Fatal(err, res)
 	}
-	if _, err := terminal.Run(t.Context(), d, "pixel-1", "pm.clear", map[string]string{"package": "com.greenleaf.example"}, false); !errors.Is(err, agenttools.ErrDenied) {
+	if _, err := terminal.Run(t.Context(), d, "pm.clear", map[string]string{"package": "com.greenleaf.example"}, false); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatal(err)
 	}
-	if _, err := terminal.Run(t.Context(), d, "pixel-1", "wm.size", nil, false); !errors.Is(err, agenttools.ErrUnsupported) {
+	if _, err := terminal.Run(t.Context(), d, "wm.size", nil, false); !errors.Is(err, agenttools.ErrUnsupported) {
 		t.Fatal(err)
 	}
-	if _, err := terminal.Run(t.Context(), nil, "pixel-1", "wm.size", nil, false); !errors.Is(err, agenttools.ErrUnavailable) {
-		t.Fatal(err)
-	}
-	if _, err := terminal.Run(t.Context(), d, "../x", "wm.size", nil, false); !errors.Is(err, agenttools.ErrInvalid) {
+	if _, err := terminal.Run(t.Context(), nil, "wm.size", nil, false); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -92,25 +91,22 @@ type listing struct {
 	ids []string
 }
 
-func (l listing) ShellCommands(context.Context, string) ([]string, error) { return l.ids, nil }
+func (l listing) ShellCommands(context.Context) ([]string, error) { return l.ids, nil }
 
 func TestCatalogListsOnlyWhatRuns(t *testing.T) {
 	d := listing{Devices: fake.New(), ids: []string{"getprop", "wm.size"}}
-	l, err := terminal.Supported(t.Context(), d, "pixel-1")
+	l, err := terminal.Supported(t.Context(), d)
 	if err != nil || len(l) != 2 || l[0].ID != "getprop" || l[1].ID != "wm.size" {
 		t.Fatal(err, l)
 	}
-	if all, _ := terminal.Supported(t.Context(), fake.New(), ""); len(all) != len(terminal.Catalog) {
+	if all, _ := terminal.Supported(t.Context(), fake.New()); len(all) != len(terminal.Catalog) {
 		t.Fatal("a device without a list lost commands")
 	}
-	_, err = terminal.Run(t.Context(), d, "pixel-1", "dumpsys", map[string]string{"service": "activity"}, false)
+	_, err = terminal.Run(t.Context(), d, "dumpsys", map[string]string{"service": "activity"}, false)
 	if !errors.Is(err, agenttools.ErrUnsupported) || !strings.Contains(err.Error(), "dumpsys does not run on this device; terminal_catalog") {
 		t.Fatal(err)
 	}
-	if _, err := terminal.Run(t.Context(), d, "pixel-1", "getprop", nil, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := terminal.Supported(t.Context(), d, "../x"); !errors.Is(err, agenttools.ErrInvalid) {
+	if _, err := terminal.Run(t.Context(), d, "getprop", nil, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -130,7 +126,7 @@ func TestErrorsNameTheProblem(t *testing.T) {
 			t.Errorf("%s: %v", c.id, err)
 		}
 	}
-	_, err := terminal.Run(t.Context(), fake.New(), "pixel-1", "pm.clear", map[string]string{"package": "com.example.a"}, false)
+	_, err := terminal.Run(t.Context(), fake.New(), "pm.clear", map[string]string{"package": "com.example.a"}, false)
 	if !strings.Contains(err.Error(), "pm.clear changes the device and needs the devices.control scope") {
 		t.Fatal(err)
 	}

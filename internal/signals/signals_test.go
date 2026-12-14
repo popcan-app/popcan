@@ -33,10 +33,10 @@ func (f *fakeWorks) set(v ...work.View) {
 	f.mu.Unlock()
 }
 
-func holding(id string, keys []string, device string, apps ...string) work.View {
+func holding(id string, keys []string, apps ...string) work.View {
 	v := work.View{ID: id, Named: keys}
-	if device != "" {
-		v.Leases = []work.LeaseView{{Device: device, Apps: apps}}
+	if len(apps) > 0 {
+		v.Leases = []work.LeaseView{{Apps: apps}}
 	}
 	return v
 }
@@ -94,7 +94,7 @@ func smsTo(id, number, text string) SMS {
 func TestExactRecipientGoesToItsHolder(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", []string{"line:+15550100"}, ""), holding("wk_b", nil, ""))
+	e.works.set(holding("wk_a", []string{"line:+15550100"}), holding("wk_b", nil))
 	e.svc.FromSMS(ctx, smsTo("ts_1", "+15550100", "Your Greenleaf code is 482913"))
 	if _, err := e.svc.Wait(ctx, "wk_b", all, Query{}, 0); !errors.Is(err, ErrTimeout) {
 		t.Fatalf("other work got it: %v", err)
@@ -117,7 +117,7 @@ func TestExactRecipientGoesToItsHolder(t *testing.T) {
 func TestATieGoesToNobody(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", nil, "pixel-1", "com.greenleaf"), holding("wk_b", nil, "pixel-2", "com.greenleaf"))
+	e.works.set(holding("wk_a", nil, "com.greenleaf"), holding("wk_b", nil, "com.greenleaf@10"))
 	for _, w := range []string{"wk_a", "wk_b"} {
 		e.svc.Typed(work.With(ctx, &work.Work{ID: w}), "+1 (555) 010-0100")
 		if _, err := e.svc.List(ctx, w, all); err != nil {
@@ -135,14 +135,14 @@ func TestATieGoesToNobody(t *testing.T) {
 func TestUnsureMatchHidesTheValue(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", nil, "pixel-1", "com.greenleaf"))
+	e.works.set(holding("wk_a", nil, "com.greenleaf"))
 	if _, err := e.svc.List(ctx, "wk_a", Access{}); !errors.Is(err, ErrDenied) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.List(ctx, "wk_a", Access{Mail: true}); err != nil {
 		t.Fatal(err)
 	}
-	e.svc.FromNotification(ctx, Notification{Device: "pixel-1", App: "com.greenleaf", AppLabel: "Greenleaf", Key: "k1", Title: "Greenleaf", Body: "Your code is 551 090"})
+	e.svc.FromNotification(ctx, Notification{App: "com.greenleaf", AppLabel: "Greenleaf", Key: "k1", Title: "Greenleaf", Body: "Your code is 551 090"})
 	l, err := e.svc.List(ctx, "wk_a", Access{Mail: true})
 	if err != nil || len(l) != 1 || l[0].Code != "" || l[0].CodeLength != 6 || l[0].Match.Score != 0.5 || l[0].Claimed {
 		t.Fatalf("list %+v %v", l, err)
@@ -160,7 +160,7 @@ func TestUnsureMatchHidesTheValue(t *testing.T) {
 func TestScoringNeverWidensAccess(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_nosms", nil, ""), holding("wk_ok", nil, ""))
+	e.works.set(holding("wk_nosms", nil), holding("wk_ok", nil))
 	for _, w := range []string{"wk_nosms", "wk_ok"} {
 		e.svc.Typed(work.With(ctx, &work.Work{ID: w}), "+15550100")
 	}
@@ -178,7 +178,7 @@ func TestScoringNeverWidensAccess(t *testing.T) {
 func TestWaitIsWokenByAnArrival(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", []string{"alias:shop@alias.example"}, ""))
+	e.works.set(holding("wk_a", []string{"alias:shop@alias.example"}))
 	started := make(chan struct{}, 1)
 	e.onPoll = func() {
 		select {
@@ -208,7 +208,7 @@ func TestWaitIsWokenByAnArrival(t *testing.T) {
 func TestMailIsPolledWhileAWorkWaits(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", nil, ""))
+	e.works.set(holding("wk_a", nil))
 	e.flows["wk_a"] = []Flow{{Host: "api.greenleaf.example", Method: "POST", Path: "/v1/auth/otp", At: clock.Add(-20 * time.Second)}}
 	e.onPoll = func() {
 		e.svc.FromMail(ctx, Mail{ID: "mm_1", Mailbox: "ma_2", From: "no-reply@mail.greenleaf.example", To: []string{"me@example.com"}, Subject: "Your Greenleaf code", Text: "Use A7K9QX to sign in", Code: msgscan.Code("Your Greenleaf code\nUse A7K9QX to sign in")})
@@ -233,7 +233,7 @@ func TestMailIsPolledWhileAWorkWaits(t *testing.T) {
 func TestOneCodeNeverReachesTwo(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", []string{"line:+15550100"}, ""))
+	e.works.set(holding("wk_a", []string{"line:+15550100"}))
 	e.svc.FromSMS(ctx, smsTo("ts_1", "+15550100", "code 482913"))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -256,7 +256,7 @@ func TestOneCodeNeverReachesTwo(t *testing.T) {
 func TestLuresOfferNoLink(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.works.set(holding("wk_a", []string{"account:ma_1"}, ""))
+	e.works.set(holding("wk_a", []string{"account:ma_1"}))
 	e.svc.FromMail(ctx, Mail{
 		ID: "mm_1", Mailbox: "ma_1", From: "x@bank.example", Subject: "Account locked", Text: "Verify your account https://bank.example/verify?t=1", Lure: true,
 		Anchors: []msgscan.Anchor{{URL: "https://bank.example/verify?t=1", Text: "Verify"}},
@@ -271,10 +271,10 @@ func TestLuresOfferNoLink(t *testing.T) {
 func TestDuplicatesAndPruning(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	n := Notification{Device: "pixel-1", App: "com.greenleaf", Key: "k1", Title: "Greenleaf", Body: "code 482913"}
+	n := Notification{App: "com.greenleaf", Key: "k1", Title: "Greenleaf", Body: "code 482913"}
 	e.svc.FromNotification(ctx, n)
 	e.svc.FromNotification(ctx, n)
-	e.svc.FromNotification(ctx, Notification{Device: "pixel-1", App: "com.chat", Key: "k2", Title: "Bob", Body: "see you at 10"})
+	e.svc.FromNotification(ctx, Notification{App: "com.chat", Key: "k2", Title: "Bob", Body: "see you at 10"})
 	if c, _ := e.svc.q.SignalCount(ctx); c != 1 {
 		t.Fatalf("stored %d", c)
 	}

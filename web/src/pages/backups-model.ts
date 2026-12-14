@@ -2,6 +2,7 @@ import { dayIndexOf, type BackupAttempt, type BackupKind, type BackupRestoreStat
 import type { BackupItem, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
 
 export const SERVER = "server"
+export const PHONE = "phone"
 
 export interface BackupRow {
   key: string
@@ -10,24 +11,18 @@ export interface BackupRow {
 }
 
 export function holds(b: BackupItem, key: string): boolean {
-  if (key === SERVER) return !b.device
-  return b.device === key || b.devices.some((d) => d.device === key)
+  if (key === SERVER) return !b.phoneOnly
+  return Boolean(b.phoneOnly) || b.devices.length > 0
 }
 
-export function rowsOf(items: readonly BackupItem[], serverName: string, max = 50): BackupRow[] {
-  const names = new Map<string, string>()
-  for (const b of items) {
-    if (b.device && !names.has(b.device)) names.set(b.device, b.device)
-    for (const d of b.devices) {
-      if (d.name) names.set(d.device, d.name)
-      else if (!names.has(d.device)) names.set(d.device, d.device)
-    }
+export function rowsOf(items: readonly BackupItem[], serverName: string, phoneName = "Phone"): BackupRow[] {
+  const rows: BackupRow[] = [{ key: SERVER, name: serverName, items: items.filter((b) => holds(b, SERVER)) }]
+  const phoneItems = items.filter((b) => holds(b, PHONE))
+  if (phoneItems.length > 0) {
+    const snapName = phoneItems.flatMap((b) => b.devices).find((d) => d.name)?.name
+    rows.push({ key: PHONE, name: snapName || phoneName, items: phoneItems })
   }
-  const devices = [...names.entries()]
-    .toSorted((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
-    .slice(0, max)
-    .map(([key, name]) => ({ key, name, items: items.filter((b) => holds(b, key)) }))
-  return [{ key: SERVER, name: serverName, items: items.filter((b) => holds(b, SERVER)) }, ...devices]
+  return rows
 }
 
 export function attemptsOf(items: readonly BackupItem[]): BackupAttempt[] {
@@ -57,6 +52,6 @@ export function labelOf(b: BackupItem, row: string): LabelText {
 
 export function restoringFor(r: ApiRestoreState | undefined, key: string): BackupRestoreState | null {
   if (!r) return null
-  const mine = key === SERVER ? !r.device : r.device === key
+  const mine = key === SERVER ? !r.phoneOnly : Boolean(r.phoneOnly)
   return mine ? { id: r.id, progress: r.progress ?? null } : null
 }

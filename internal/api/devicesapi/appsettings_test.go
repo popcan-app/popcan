@@ -14,9 +14,9 @@ import (
 func TestAppSettings(t *testing.T) {
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureAppPermissions, deviceapi.FeatureAppEnabled, deviceapi.FeatureAppSizes, deviceapi.FeatureAppAccess)
-	id := e.running()
-	e.connected(id)
-	base := "/api/v1/devices/" + id + "/apps/com.example.notes"
+	e.running()
+	e.connected()
+	base := "/api/v1/device/apps/com.example.notes"
 	var p deviceapi.AppPermissions
 	e.json(http.MethodGet, base+"/permissions", "", http.StatusOK, &p)
 	if len(p.Permissions) != 3 {
@@ -31,13 +31,13 @@ func TestAppSettings(t *testing.T) {
 	e.json(http.MethodPut, base+"/permissions/body", `{"level":"deny"}`, http.StatusUnprocessableEntity, nil)
 	e.json(http.MethodPut, base+"/permissions/camera", `{"level":"root"}`, http.StatusUnprocessableEntity, nil)
 	e.json(http.MethodPut, base+"/enabled", `{"enabled":false}`, http.StatusNoContent, nil)
-	e.json(http.MethodPut, "/api/v1/devices/"+id+"/apps/app.popcan.system/enabled", `{"enabled":false}`, http.StatusConflict, nil)
+	e.json(http.MethodPut, "/api/v1/device/apps/app.popcan.system/enabled", `{"enabled":false}`, http.StatusConflict, nil)
 	var sz deviceapi.AppSize
 	e.json(http.MethodGet, base+"/size", "", http.StatusOK, &sz)
 	if sz.App == 0 {
 		t.Fatalf("size %+v", sz)
 	}
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/apps/com.example.missing/size", "", http.StatusNotFound, nil)
+	e.json(http.MethodGet, "/api/v1/device/apps/com.example.missing/size", "", http.StatusNotFound, nil)
 	var a deviceapi.AppAccess
 	e.json(http.MethodGet, base+"/access", "", http.StatusOK, &a)
 	e.json(http.MethodPatch, base+"/access", `{"battery":"restricted","backgroundData":false}`, http.StatusOK, &a)
@@ -51,20 +51,20 @@ func TestAppSettings(t *testing.T) {
 
 func TestAppSettingsWithoutFeatures(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
-	e.connected(id)
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/apps/com.example.notes/permissions", "", http.StatusBadRequest, nil)
+	e.running()
+	e.connected()
+	e.json(http.MethodGet, "/api/v1/device/apps/com.example.notes/permissions", "", http.StatusBadRequest, nil)
 }
 
 func TestAppSettingsScopes(t *testing.T) {
 	e := newEnv(t)
-	id := e.running()
+	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.Token = tok
-	base := "/api/v1/devices/" + id + "/apps/com.example.notes"
+	base := "/api/v1/device/apps/com.example.notes"
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPut, "/permissions/camera", `{"level":"deny"}`},
 		{http.MethodPut, "/enabled", `{"enabled":false}`},
@@ -100,11 +100,11 @@ func (f *fakePermissions) record(what string, call func() error) error {
 	return nil
 }
 
-func (f *fakePermissions) Choose(_ context.Context, device, pkg, group, level string, call func() error) error {
+func (f *fakePermissions) Choose(_ context.Context, pkg, group, level string, call func() error) error {
 	return f.record(pkg+"/"+group+"="+level, call)
 }
 
-func (f *fakePermissions) ChooseAccess(_ context.Context, device, pkg string, set deviceapi.AppAccessSet, call func() error) error {
+func (f *fakePermissions) ChooseAccess(_ context.Context, pkg string, set deviceapi.AppAccessSet, call func() error) error {
 	what := pkg + "/access"
 	if set.Hibernation != nil {
 		what += " hibernation"
@@ -115,10 +115,10 @@ func (f *fakePermissions) ChooseAccess(_ context.Context, device, pkg string, se
 	return f.record(what, call)
 }
 
-func (f *fakePermissions) Kick(device string) {
+func (f *fakePermissions) Kick() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.kicks = append(f.kicks, device)
+	f.kicks = append(f.kicks, "phone")
 }
 
 func TestPermissionChoices(t *testing.T) {
@@ -146,10 +146,10 @@ func TestPermissionChoices(t *testing.T) {
 				features = append(features, deviceapi.FeaturePermissionPolicy)
 			}
 			withFeatures(e, features...)
-			id := e.running()
-			e.connected(id)
+			e.running()
+			e.connected()
 			var p deviceapi.AppPermissions
-			e.json(http.MethodPut, "/api/v1/devices/"+id+"/apps/com.example.notes/permissions/"+tc.group, tc.body, tc.code, &p)
+			e.json(http.MethodPut, "/api/v1/device/apps/com.example.notes/permissions/"+tc.group, tc.body, tc.code, &p)
 			if got := strings.Join(perms.choices, ","); got != tc.choices {
 				t.Fatalf("choices %q", got)
 			}
@@ -178,9 +178,9 @@ func TestAccessChoices(t *testing.T) {
 			perms := &fakePermissions{}
 			e := newEnvWith(t, Options{MaxStreams: 1, Permissions: perms})
 			withFeatures(e, deviceapi.FeatureAppAccess, deviceapi.FeaturePermissionPolicy)
-			id := e.running()
-			e.connected(id)
-			e.json(http.MethodPatch, "/api/v1/devices/"+id+"/apps/com.example.notes/access", tc.body, tc.code, nil)
+			e.running()
+			e.connected()
+			e.json(http.MethodPatch, "/api/v1/device/apps/com.example.notes/access", tc.body, tc.code, nil)
 			if got := strings.Join(perms.choices, ","); got != tc.choices {
 				t.Fatalf("choices %q", got)
 			}
@@ -191,17 +191,17 @@ func TestAccessChoices(t *testing.T) {
 func TestGrantPermissionsPref(t *testing.T) {
 	perms := &fakePermissions{}
 	e := newEnvWith(t, Options{MaxStreams: 1, Permissions: perms})
-	id := e.running()
+	e.running()
 	var p Prefs
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/prefs", "", http.StatusOK, &p)
+	e.json(http.MethodGet, "/api/v1/device/prefs", "", http.StatusOK, &p)
 	if p.GrantPermissions != "default" {
 		t.Fatalf("default %+v", p)
 	}
-	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"grantPermissions":"off"}`, http.StatusOK, &p)
-	if p.GrantPermissions != "off" || len(perms.kicks) != 1 || perms.kicks[0] != id {
+	e.json(http.MethodPatch, "/api/v1/device/prefs", `{"grantPermissions":"off"}`, http.StatusOK, &p)
+	if p.GrantPermissions != "off" || len(perms.kicks) != 1 {
 		t.Fatalf("after %+v %v", p, perms.kicks)
 	}
-	e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", `{"grantPermissions":"some"}`, http.StatusUnprocessableEntity, nil)
+	e.json(http.MethodPatch, "/api/v1/device/prefs", `{"grantPermissions":"some"}`, http.StatusUnprocessableEntity, nil)
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "writer", []string{"devices.read", "devices.write"})
 	if err != nil {
 		t.Fatal(err)
@@ -214,9 +214,9 @@ func TestGrantPermissionsPref(t *testing.T) {
 		{`{"grantPermissions":"all"}`, http.StatusForbidden},
 		{`{"idleMinutes":20}`, http.StatusOK},
 	} {
-		e.json(http.MethodPatch, "/api/v1/devices/"+id+"/prefs", c.body, c.code, nil)
+		e.json(http.MethodPatch, "/api/v1/device/prefs", c.body, c.code, nil)
 	}
-	e.json(http.MethodGet, "/api/v1/devices/"+id+"/prefs", "", http.StatusOK, &p)
+	e.json(http.MethodGet, "/api/v1/device/prefs", "", http.StatusOK, &p)
 	if p.GrantPermissions != "off" {
 		t.Fatalf("a token changed it: %+v", p)
 	}

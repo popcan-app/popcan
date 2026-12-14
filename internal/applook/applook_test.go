@@ -3,7 +3,6 @@ package applook_test
 import (
 	"context"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -15,20 +14,19 @@ import (
 )
 
 type fleet struct {
-	devices map[string]*deviceapitest.Server
-	order   []string
-	calls   []string
+	srv     *deviceapitest.Server
+	running bool
+	calls   int
 }
 
-func (f *fleet) Running(context.Context) []string { return f.order }
+func (f *fleet) Running() bool { return f.running }
 
-func (f *fleet) Do(ctx context.Context, id string, fn func(*deviceapi.Client) error) error {
-	f.calls = append(f.calls, id)
-	srv, ok := f.devices[id]
-	if !ok {
+func (f *fleet) Do(ctx context.Context, fn func(*deviceapi.Client) error) error {
+	f.calls++
+	if f.srv == nil {
 		return deviceapi.ErrClosed
 	}
-	c, err := deviceapi.New(ctx, srv.Pipe(), deviceapi.Options{})
+	c, err := deviceapi.New(ctx, f.srv.Pipe(), deviceapi.Options{})
 	if err != nil {
 		return err
 	}
@@ -64,11 +62,12 @@ func setup(t *testing.T, f *fleet) (*applook.Service, *assets.Service, *time.Tim
 const notes = "com.example.notes"
 
 func TestLookFromDeclaredColoursAndIcon(t *testing.T) {
-	f := &fleet{devices: map[string]*deviceapitest.Server{
-		"d1": device(true, map[string]deviceapi.AppColors{notes: {Primary: "#ffffff", Accent: "#0b6e4f"}}),
-	}, order: []string{"d1"}}
+	f := &fleet{
+		srv:     device(true, map[string]deviceapi.AppColors{notes: {Primary: "#ffffff", Accent: "#0b6e4f"}}),
+		running: true,
+	}
 	s, a, _ := setup(t, f)
-	l, err := s.Look(t.Context(), "d1", notes)
+	l, err := s.Look(t.Context(), notes, 0)
 	if err != nil || l.Color != "#0b6e4f" || l.From != "theme" {
 		t.Fatalf("%+v %v", l, err)
 	}
@@ -81,51 +80,49 @@ func TestLookFromDeclaredColoursAndIcon(t *testing.T) {
 	}
 }
 
-func TestLookFallsBackToTheIconAndOtherDevices(t *testing.T) {
-	bare := device(false, nil)
-	bare.Update(func(st *deviceapitest.State) { st.Apps = nil })
-	f := &fleet{devices: map[string]*deviceapitest.Server{"d1": bare, "d2": device(false, nil)}, order: []string{"d2", "d1"}}
+func TestLookFallsBackToTheIconAndCaches(t *testing.T) {
+	f := &fleet{srv: device(false, nil), running: true}
 	s, _, now := setup(t, f)
-	l, err := s.Look(t.Context(), "d1", notes)
+	l, err := s.Look(t.Context(), notes, 10)
 	if err != nil || l.From != "icon" || l.Color != "#a8efc8" {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if !slices.Equal(f.calls, []string{"d1", "d2"}) {
-		t.Fatalf("calls %v", f.calls)
+	if f.calls != 1 {
+		t.Fatalf("calls %d", f.calls)
 	}
-	if _, err := s.Look(t.Context(), "", notes); err != nil || len(f.calls) != 2 {
-		t.Fatalf("not cached: %v %v", f.calls, err)
+	if _, err := s.Look(t.Context(), notes, 0); err != nil || f.calls != 1 {
+		t.Fatalf("not cached: %d %v", f.calls, err)
 	}
 	*now = now.Add(2 * time.Hour)
-	if _, err := s.Look(t.Context(), "", notes); err != nil || len(f.calls) != 3 {
-		t.Fatalf("cache never expires: %v %v", f.calls, err)
+	if _, err := s.Look(t.Context(), notes, 0); err != nil || f.calls != 2 {
+		t.Fatalf("cache never expires: %d %v", f.calls, err)
 	}
-	if _, err := s.Look(t.Context(), "", "com.example.missing"); err == nil {
+	if _, err := s.Look(t.Context(), "com.example.missing", 0); err == nil {
 		t.Fatal("a missing app has a look")
 	}
 }
 
 func TestLookRemembersAMissingAppBriefly(t *testing.T) {
-	f := &fleet{devices: map[string]*deviceapitest.Server{"d2": device(false, nil)}, order: []string{"d2"}}
+	f := &fleet{srv: device(false, nil), running: true}
 	s, _, now := setup(t, f)
 	for range 2 {
-		if _, err := s.Look(t.Context(), "d1", "com.example.missing"); err == nil {
+		if _, err := s.Look(t.Context(), "com.example.missing", 0); err == nil {
 			t.Fatal("a missing app has a look")
 		}
 	}
-	if !slices.Equal(f.calls, []string{"d2"}) {
-		t.Fatalf("a device that is not running was asked, or a failure was not kept: %v", f.calls)
+	if f.calls != 1 {
+		t.Fatalf("failure was not kept: %d", f.calls)
 	}
 	*now = now.Add(2 * time.Minute)
-	if _, err := s.Look(t.Context(), "", "com.example.missing"); err == nil || len(f.calls) != 2 {
-		t.Fatalf("a failure is kept for too long: %v %v", f.calls, err)
+	if _, err := s.Look(t.Context(), "com.example.missing", 0); err == nil || f.calls != 2 {
+		t.Fatalf("a failure is kept for too long: %d %v", f.calls, err)
 	}
 }
 
-func TestLookWithoutDevices(t *testing.T) {
+func TestLookWhenPhoneStopped(t *testing.T) {
 	s, _, _ := setup(t, &fleet{})
-	if _, err := s.Look(t.Context(), "", notes); err == nil {
-		t.Fatal("looked without a device")
+	if _, err := s.Look(t.Context(), notes, 0); err == nil {
+		t.Fatal("looked while phone stopped")
 	}
 }
 

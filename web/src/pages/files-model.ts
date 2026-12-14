@@ -90,36 +90,34 @@ export function conflicts(names: readonly string[], existing: readonly string[])
   return names.filter((n) => there.has(n)).length
 }
 
-export function filesHref(device: string, path: string): string {
-  const q = new URLSearchParams({ device })
-  if (path !== "/") q.set("path", path)
-  return `/files?${q}`
+export function filesHref(path: string): string {
+  if (path === "/") return "/files"
+  return `/files?${new URLSearchParams({ path })}`
 }
 
 export function decodeText(buf: ArrayBuffer): string {
   return new TextDecoder("utf-8", { fatal: false }).decode(buf)
 }
 
-export const SHARED_ID = "shared"
 export const THUMB_MAX_BYTES = 32 * 1024 * 1024
 export const THUMB_SIDE = 256
 
-export function thumbnailUrl(volume: string, path: string, modifiedAt = 0): string {
+export function thumbnailUrl(path: string, modifiedAt = 0): string {
   const q = new URLSearchParams({ path, side: String(THUMB_SIDE), v: String(modifiedAt) })
-  return `/api/v1/devices/${encodeURIComponent(volume)}/files/thumbnail?${q}`
+  return `/api/v1/files/thumbnail?${q}`
 }
 
-export function archiveUrl(volume: string, paths: readonly string[], name: string): string {
+export function archiveUrl(paths: readonly string[], name: string): string {
   const q = new URLSearchParams()
   for (const p of paths) q.append("path", p)
   q.set("name", name.slice(0, 200))
-  return `/api/v1/devices/${encodeURIComponent(volume)}/files/archive?${q}`
+  return `/api/v1/files/archive?${q}`
 }
 
-export function withThumbnails(volume: string, entries: readonly FileEntry[]): FileEntry[] {
+export function withThumbnails(entries: readonly FileEntry[]): FileEntry[] {
   return entries.map((e) =>
     e.kind === "image" && imageType(e.name) && (e.size ?? 0) > 0 && (e.size ?? 0) <= THUMB_MAX_BYTES
-      ? { ...e, thumbnailSrc: thumbnailUrl(volume, e.id, e.modifiedAt ?? 0) }
+      ? { ...e, thumbnailSrc: thumbnailUrl(e.id, e.modifiedAt ?? 0) }
       : e,
   )
 }
@@ -153,9 +151,4 @@ export function folderChain(path: string): string[] {
 export function gigabytes(bytes: number): string {
   const gb = bytes / 1024 ** 3
   return gb >= 10 ? String(Math.round(gb)) : String(Math.round(gb * 10) / 10)
-}
-
-export function installTarget(volume: string, live: readonly { id: string; name: string }[]) {
-  if (volume === SHARED_ID) return live[0]
-  return live.find((d) => d.id === volume)
 }

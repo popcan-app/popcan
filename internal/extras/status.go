@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/appupdates"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -46,22 +47,22 @@ func (s *Service) refresh(x Extra) {
 	}
 }
 
-func (s *Service) Statuses(ctx context.Context, device string) ([]Status, error) {
-	d, err := s.o.Fleet.Get(ctx, device)
+func (s *Service) Statuses(ctx context.Context) ([]Status, error) {
+	d, err := s.o.Fleet.Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.o.Queries.DeviceExtraList(ctx, device)
+	rows, err := s.o.Queries.DeviceExtraList(ctx, fleet.PhoneID)
 	if err != nil {
 		return nil, err
 	}
 	var f *facts
 	if d.Ready {
-		if got, err := s.read(ctx, device); err == nil {
+		if got, err := s.read(ctx); err == nil {
 			f = &got
 		}
 	}
-	busy := s.busy(device)
+	busy := s.busy()
 	out := make([]Status, 0, len(s.cat))
 	for _, x := range s.cat {
 		st := Status{Name: x.Name, Warning: x.Warning, Packages: []PackageState{}, Problems: []string{}, State: StateUnknown}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/secrets"
@@ -33,7 +34,7 @@ var (
 	ErrInvalid     = errors.New("wallet: invalid")
 	ErrFull        = errors.New("wallet: too many items")
 	ErrUnavailable = errors.New("wallet: actions are not connected")
-	ErrPaused      = errors.New("wallet: the app this item comes from is not installed on any device")
+	ErrPaused      = errors.New("wallet: the app this item comes from is not installed on the phone")
 	ErrBusy        = errors.New("wallet: action already started")
 	ErrOwnerOnly   = errors.New("wallet: owner only")
 )
@@ -178,7 +179,7 @@ type WalletItem struct {
 	StashSlug    string            `json:"stashSlug,omitempty"`
 	Data         WalletData        `json:"data"`
 	By           WalletActor       `json:"by"`
-	Device       string            `json:"device,omitempty"`
+	Profile      int               `json:"profile,omitempty"`
 	CreatedAt    int64             `json:"createdAt"`
 	UpdatedAt    int64             `json:"updatedAt"`
 }
@@ -210,7 +211,7 @@ type WalletInput struct {
 	ActionRef    *string    `json:"actionRef,omitempty" maxLength:"200"`
 	StashSlug    string     `json:"stashSlug,omitempty" maxLength:"64"`
 	Data         WalletData `json:"data"`
-	Device       string     `json:"device,omitempty" maxLength:"120"`
+	Profile      int        `json:"profile,omitempty" minimum:"0" maximum:"999"`
 
 	Actions   map[string]string `json:"actions,omitempty" maxProperties:"11"`
 	Package   *string           `json:"package,omitempty" maxLength:"200"`
@@ -229,7 +230,7 @@ type ActionRunner interface {
 }
 
 type Launcher interface {
-	LaunchApp(ctx context.Context, device, pkg string) error
+	LaunchApp(ctx context.Context, pkg string, profile int) error
 }
 
 type Service struct {
@@ -423,9 +424,10 @@ func jsonOf(v any) string {
 }
 
 type clean struct {
-	title, subtitle, app, color, number, format, balance, unit, status, action, ref, slug, device string
-	actions, pkg, source, codeValue, balanceValue                                                 string
-	data                                                                                          WalletData
+	title, subtitle, app, color, number, format, balance, unit, status, action, ref, slug string
+	actions, pkg, source, codeValue, balanceValue                                         string
+	profile                                                                               int
+	data                                                                                  WalletData
 }
 
 func cleanActions(in map[string]string) (string, error) {
@@ -484,7 +486,10 @@ func normalize(in WalletInput) (clean, error) {
 		color: textcap.Line(in.Color, 20), number: textcap.Line(in.Number, maxNumber), format: in.CodeFormat,
 		balance: textcap.Line(in.Balance, 40), unit: textcap.Line(in.Unit, 20), status: in.Status,
 		action: textcap.Line(in.Action, 60), ref: deref(in.ActionRef), slug: textcap.Line(in.StashSlug, 64),
-		device: textcap.Line(in.Device, 120), balanceValue: textcap.Line(in.BalanceValue, 40),
+		profile: in.Profile, balanceValue: textcap.Line(in.BalanceValue, 40),
+	}
+	if !deviceapi.ValidProfileUser(c.profile) {
+		return clean{}, invalid("profile must be between 0 and 999")
 	}
 	if c.title == "" {
 		return clean{}, invalid("title is empty")
@@ -578,7 +583,7 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 			ID: id, Kind: string(in.Kind), ParentID: in.ParentID, Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color,
 			Number: c.number, CodeFormat: c.format, Balance: c.balance, Unit: c.unit, Status: c.status, Deadline: in.Deadline,
 			Action: c.action, ActionRef: c.ref, StashSlug: c.slug, Data: jsonOf(c.data), ByKind: by.Kind, ByName: textcap.Line(by.Name, 120),
-			Device: c.device, CreatedAt: now, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source,
+			Device: "", Profile: int64(c.profile), CreatedAt: now, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source,
 			ExtOwner: owner, ExtKey: key, CodeValue: c.codeValue, BalanceValue: c.balanceValue,
 		}); err != nil {
 			return err
@@ -628,7 +633,7 @@ func toItem(r db.WalletItem) WalletItem {
 		ID: r.ID, Kind: Kind(r.Kind), ParentID: r.ParentID, Title: r.Title, Subtitle: r.Subtitle, App: r.App, Color: r.Color,
 		Number: r.Number, CodeFormat: r.CodeFormat, Balance: r.Balance, Unit: r.Unit, Status: r.Status, Deadline: r.Deadline,
 		Action: r.Action, HasAction: r.ActionRef != "", StashSlug: r.StashSlug, By: WalletActor{Kind: r.ByKind, Name: r.ByName},
-		Device: r.Device, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
+		Profile: int(r.Profile), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Package: r.Package, SourceRef: r.SourceRef,
 		HasSecret: r.SecretID != "", Actions: actionNames(r.Actions), ActionRef: r.ActionRef, ActionRefs: actionRefs(r.Actions),
 		Key: r.ExtKey, owner: r.ExtOwner, CodeValue: r.CodeValue, BalanceValue: r.BalanceValue, Look: lookOf(r.Look),
 	}
@@ -832,7 +837,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 		if err := q.WalletUpdate(ctx, db.WalletUpdateParams{
 			Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color, Number: c.number, CodeFormat: c.format, Balance: c.balance,
 			Unit: c.unit, Status: c.status, Deadline: in.Deadline, Action: c.action, ActionRef: c.ref, StashSlug: c.slug,
-			Data: jsonOf(c.data), Device: c.device, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source, ID: id,
+			Data: jsonOf(c.data), Device: "", Profile: int64(c.profile), UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source, ID: id,
 			CodeValue: c.codeValue, BalanceValue: c.balanceValue,
 		}); err != nil {
 			return err
@@ -1110,7 +1115,7 @@ func (s *Service) Open(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if r.Package == "" || r.Device == "" {
+	if r.Package == "" || !deviceapi.ValidProfileUser(int(r.Profile)) {
 		return ErrInvalid
 	}
 	s.mu.RLock()
@@ -1119,7 +1124,7 @@ func (s *Service) Open(ctx context.Context, id string) error {
 	if l == nil {
 		return ErrUnavailable
 	}
-	if err := l.LaunchApp(ctx, r.Device, r.Package); err != nil {
+	if err := l.LaunchApp(ctx, r.Package, int(r.Profile)); err != nil {
 		return ErrUnavailable
 	}
 	return nil

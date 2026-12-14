@@ -152,7 +152,7 @@ func TestRunsOfOthersAreNotFound(t *testing.T) {
 func TestQueueAndCancel(t *testing.T) {
 	svc, f := newService(t, runs.Config{Workers: 1, Queue: 2})
 	ctx := t.Context()
-	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "token", ID: "tok_1"}, CallerLabel: "Built-in agent", Device: "pixel-1"})
+	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "token", ID: "tok_1"}, CallerLabel: "Built-in agent"})
 	for {
 		r, _ := svc.Get(ctx, first.ID)
 		if r.Status == runs.StatusRunning {
@@ -249,10 +249,10 @@ func (a appLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		}
 		release = func() { a.w.End(wk) }
 	}
-	if err := a.w.Acquire(ctx, wk, work.Need{Devices: []work.DeviceNeed{{Device: req.Device, Display: req.Display, Apps: []string{"p.shared"}}}}, a.wait); err != nil {
+	if err := a.w.Acquire(ctx, wk, work.Need{Display: req.Display, DisplaySet: true, Apps: []string{"p.shared"}}, a.wait); err != nil {
 		release()
 		if q, ok := errors.AsType[*work.Queued](err); ok {
-			return nil, "", nil, runs.QueueTimeout(req.Device, req.Display, q)
+			return nil, "", nil, runs.QueueTimeout(req.Display, q)
 		}
 		return nil, "", nil, err
 	}
@@ -308,18 +308,18 @@ func TestRunsOnOneAppGoOneAfterAnother(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = st.Close() })
 			m := slots.NewManager(nil, time.Now)
-			m.DisplaysPresent("d", []int{0, 1, 2})
+			m.DisplaysPresent([]int{0, 1, 2})
 			ws := work.New(work.Options{Slots: m})
 			o := &orderSkills{gate: make(chan struct{})}
 			svc := runs.New(st.Q, o, time.Now, runs.Config{Workers: 4, Leases: appLeases{ws, tc.wait}})
 			svc.Start(t.Context())
 			t.Cleanup(func() { _ = svc.Close() })
 			ctx := t.Context()
-			first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Device: "d", Display: 1})
+			first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Display: 1})
 			for r, _ := svc.Get(ctx, first.ID); r.Status != runs.StatusRunning; r, _ = svc.Get(ctx, first.ID) {
 				time.Sleep(time.Millisecond)
 			}
-			second, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Device: "d", Display: 2})
+			second, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Display: 2})
 			time.Sleep(100 * time.Millisecond)
 			o.mu.Lock()
 			n := len(o.started)
@@ -361,7 +361,7 @@ func TestFailureLeaseAndHealth(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	m := slots.NewManager(nil, time.Now)
-	m.DisplaysPresent("d", []int{0})
+	m.DisplaysPresent([]int{0})
 	ws := work.New(work.Options{Slots: m})
 	svc := runs.New(st.Q, brokenSkills{}, time.Now, runs.Config{Leases: appLeases{ws, time.Second}})
 	taken := make(chan func(), 1)
@@ -377,7 +377,7 @@ func TestFailureLeaseAndHealth(t *testing.T) {
 	svc.Start(t.Context())
 	t.Cleanup(func() { _ = svc.Close() })
 	ctx := t.Context()
-	r, _ := svc.Submit(ctx, runs.Request{Ref: "demo#broken", Device: "d"})
+	r, _ := svc.Submit(ctx, runs.Request{Ref: "demo#broken"})
 	r, _ = svc.Wait(ctx, r.ID, 5*time.Second)
 	if r.Status != runs.StatusFailed || r.Failure == nil || r.Failure.Run != r.ID || r.Failure.Checkpoint != "promos" {
 		t.Fatalf("%+v", r)
@@ -393,7 +393,7 @@ func TestFailureLeaseAndHealth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Device: "d", Work: w, ResumeOf: r.ID})
+	again, _ := svc.Submit(ctx, runs.Request{Ref: "demo#ok", Work: w, ResumeOf: r.ID})
 	again, _ = svc.Wait(ctx, again.ID, 5*time.Second)
 	if again.Status != runs.StatusDone || again.Work != r.Work || again.ResumeOf != r.ID || len(ws.List()) != 1 {
 		t.Fatalf("resumed in the handed-over work: %+v %+v", again, ws.List())
@@ -428,20 +428,20 @@ func TestRunInsideTheHoldersWork(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = st.Close() })
 			m := slots.NewManager(nil, time.Now)
-			m.DisplaysPresent("d", []int{0})
+			m.DisplaysPresent([]int{0})
 			ws := work.New(work.Options{Slots: m})
 			chat, err := ws.Begin(work.KindChat, "agent:builtin", "Wallet chat", 0)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { ws.End(chat) })
-			if err := ws.Acquire(t.Context(), chat, work.Need{Devices: []work.DeviceNeed{{Device: "d", Apps: []string{"p.shared"}}}}, time.Second); err != nil {
+			if err := ws.Acquire(t.Context(), chat, work.Need{DisplaySet: true, Apps: []string{"p.shared"}}, time.Second); err != nil {
 				t.Fatal(err)
 			}
 			svc := runs.New(st.Q, &orderSkills{}, time.Now, runs.Config{Leases: appLeases{ws, 50 * time.Millisecond}})
 			svc.Start(t.Context())
 			t.Cleanup(func() { _ = svc.Close() })
-			req := runs.Request{Ref: "iki#refresh", Device: "d"}
+			req := runs.Request{Ref: "iki#refresh"}
 			if tc.inside {
 				req.Work = chat
 			}
@@ -466,11 +466,11 @@ func TestQueueTimeoutNamesTheHolder(t *testing.T) {
 		q    *work.Queued
 		want []string
 	}{
-		{"no holder", &work.Queued{}, []string{"display 0 of d", "busy"}},
+		{"no holder", &work.Queued{}, []string{"display 0", "busy"}},
 		{"held", &work.Queued{HeldBy: &slots.Holder{Kind: slots.KindAgent, ID: "wk_1", Name: "Chat"}, HeldFor: "3m0s"}, []string{"agent \"Chat\"", "work wk_1 for 3m0s", "with work wk_1", "lease_release"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := runs.QueueTimeout("d", 0, tc.q)
+			err := runs.QueueTimeout(0, tc.q)
 			if !errors.Is(err, runs.ErrQueueWait) {
 				t.Fatal(err)
 			}

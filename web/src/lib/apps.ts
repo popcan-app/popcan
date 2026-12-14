@@ -11,7 +11,6 @@ export const KINDS: readonly (readonly [Kind, MessageKey])[] = [
 
 export interface Entry {
   id: string
-  device: string
   pkg: string
   name: string
   version: string
@@ -22,7 +21,6 @@ export interface Entry {
 }
 
 export function entries(
-  device: string,
   pkgs: readonly DevicePackage[],
   apps: readonly DeviceApp[],
   running: ReadonlySet<string> = new Set(),
@@ -32,8 +30,7 @@ export function entries(
     .map((p) => {
       const a = labels.get(p.package)
       return {
-        id: `${device}:${p.package}`,
-        device,
+        id: p.package,
         pkg: p.package,
         name: a?.label || p.package,
         version: p.versionName ?? String(p.versionCode),
@@ -56,15 +53,4 @@ export function matches(e: Entry, kind: Kind, query: string): boolean {
 
 export function runningPackages(procs: readonly { packages: readonly string[] | null }[]): Set<string> {
   return new Set(procs.flatMap((p) => p.packages ?? []))
-}
-
-export function otherDevices<D extends { id: string }>(
-  devices: readonly D[],
-  current: Entry,
-  loaded: Readonly<Record<string, readonly Entry[]>>,
-): { device: D; installed: boolean }[] {
-  return devices
-    .filter((d) => d.id !== current.device)
-    .map((device) => ({ device, installed: (loaded[device.id] ?? []).some((e) => e.pkg === current.pkg) }))
-    .toSorted((a, b) => Number(b.installed) - Number(a.installed))
 }

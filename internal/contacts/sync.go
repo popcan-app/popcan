@@ -1,14 +1,13 @@
 package contacts
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -17,15 +16,12 @@ const (
 	RulePopcan = "popcan"
 	RuleDevice = "device"
 	RuleNewest = "newest"
-	maxDevice  = 100
 )
 
 var Rules = []string{RulePopcan, RuleDevice, RuleNewest}
 
-type ContactSyncDevice struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
+type ContactSyncStatus struct {
+	Available  bool   `json:"available"`
 	Connected  bool   `json:"connected"`
 	Supported  bool   `json:"supported"`
 	Visibility bool   `json:"visibility"`
@@ -45,8 +41,7 @@ type ContactAppAccess struct {
 	Visible   *int     `json:"visible,omitempty"`
 }
 
-type ContactDeviceApps struct {
-	Device    string             `json:"device"`
+type ContactApps struct {
 	Supported bool               `json:"supported"`
 	Ready     bool               `json:"ready"`
 	Apps      []ContactAppAccess `json:"apps"`
@@ -61,10 +56,10 @@ type ContactVisibilityInput struct {
 type Sync interface {
 	Kick()
 	SyncNow(ctx context.Context) (ContactSyncResult, error)
-	PushOne(ctx context.Context, device, id string) error
-	Devices(ctx context.Context) ([]ContactSyncDevice, error)
-	Apps(ctx context.Context, device string) (ContactDeviceApps, error)
-	SetVisibility(ctx context.Context, device, pkg string, in ContactVisibilityInput) (ContactAppAccess, error)
+	PushOne(ctx context.Context, id string) error
+	Phone(ctx context.Context) (ContactSyncStatus, error)
+	Apps(ctx context.Context) (ContactApps, error)
+	SetVisibility(ctx context.Context, pkg string, in ContactVisibilityInput) (ContactAppAccess, error)
 }
 
 type DeviceChange struct {
@@ -98,64 +93,55 @@ type Pushed struct {
 	Deleted bool
 }
 
-type DeviceState struct {
+type PhoneState struct {
 	Enabled bool
 	Listed  bool
 	DirtyAt int64
 }
 
-func cleanDevice(d string) string { return textcap.Line(d, maxDevice) }
-
 func (s *Service) Available() bool { return s.syncer() != nil }
 
-func (s *Service) DeviceState(ctx context.Context, device string) (DeviceState, error) {
-	device = cleanDevice(device)
-	if err := s.st.Q.ContactSyncDeviceEnsure(ctx, device); err != nil {
-		return DeviceState{}, err
+func (s *Service) PhoneState(ctx context.Context) (PhoneState, error) {
+	if err := s.st.Q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID); err != nil {
+		return PhoneState{}, err
 	}
-	r, err := s.st.Q.ContactSyncDeviceGet(ctx, device)
+	r, err := s.st.Q.ContactSyncDeviceGet(ctx, fleet.PhoneID)
 	if err != nil {
-		return DeviceState{}, err
+		return PhoneState{}, err
 	}
-	return DeviceState{Enabled: r.Enabled == 1, Listed: r.Listed == 1, DirtyAt: r.DirtyAt}, nil
+	return PhoneState{Enabled: r.Enabled == 1, Listed: r.Listed == 1, DirtyAt: r.DirtyAt}, nil
 }
 
-func (s *Service) MarkDirty(ctx context.Context, device string) {
-	device = cleanDevice(device)
-	_ = s.st.Q.ContactSyncDeviceEnsure(ctx, device)
-	_ = s.st.Q.ContactSyncDeviceDirty(ctx, db.ContactSyncDeviceDirtyParams{DirtyAt: s.now().Unix(), Device: device})
+func (s *Service) MarkDirty(ctx context.Context) {
+	_ = s.st.Q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID)
+	_ = s.st.Q.ContactSyncDeviceDirty(ctx, db.ContactSyncDeviceDirtyParams{DirtyAt: s.now().Unix(), Device: fleet.PhoneID})
 }
 
-func (s *Service) SetListed(ctx context.Context, device string, listed bool) error {
-	return s.st.Q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: b2i(listed), Device: cleanDevice(device)})
+func (s *Service) SetListed(ctx context.Context, listed bool) error {
+	return s.st.Q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: b2i(listed), Device: fleet.PhoneID})
 }
 
-func (s *Service) FinishSync(ctx context.Context, device, errCode string, seenDirty int64) {
-	_ = s.st.Q.ContactSyncDeviceEnsure(ctx, cleanDevice(device))
-	_ = s.st.Q.ContactSyncDeviceDone(ctx, db.ContactSyncDeviceDoneParams{SyncedAt: s.now().Unix(), Error: textcap.Line(errCode, 40), Seen: seenDirty, Device: cleanDevice(device)})
+func (s *Service) FinishSync(ctx context.Context, errCode string, seenDirty int64) {
+	_ = s.st.Q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID)
+	_ = s.st.Q.ContactSyncDeviceDone(ctx, db.ContactSyncDeviceDoneParams{SyncedAt: s.now().Unix(), Error: textcap.Line(errCode, 40), Seen: seenDirty, Device: fleet.PhoneID})
 }
 
-func (s *Service) SetDeviceSync(ctx context.Context, device string, enabled bool) error {
-	device = cleanDevice(device)
-	if device == "" {
-		return ErrInvalid
-	}
-	if err := s.st.Q.ContactSyncDeviceEnsure(ctx, device); err != nil {
+func (s *Service) SetSyncEnabled(ctx context.Context, enabled bool) error {
+	if err := s.st.Q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID); err != nil {
 		return err
 	}
-	if err := s.st.Q.ContactSyncDeviceEnable(ctx, db.ContactSyncDeviceEnableParams{Enabled: b2i(enabled), Device: device}); err != nil {
+	if err := s.st.Q.ContactSyncDeviceEnable(ctx, db.ContactSyncDeviceEnableParams{Enabled: b2i(enabled), Device: fleet.PhoneID}); err != nil {
 		return err
 	}
 	if !enabled {
-		_ = s.SetListed(ctx, device, false)
+		_ = s.SetListed(ctx, false)
 	}
 	s.changed()
 	return nil
 }
 
-func (s *Service) Outgoing(ctx context.Context, device string, limit int) ([]ContactItem, []string, error) {
-	device = cleanDevice(device)
-	rows, err := s.st.Q.ContactSyncOutgoing(ctx, db.ContactSyncOutgoingParams{Device: device, Lim: int64(limit)})
+func (s *Service) Outgoing(ctx context.Context, limit int) ([]ContactItem, []string, error) {
+	rows, err := s.st.Q.ContactSyncOutgoing(ctx, db.ContactSyncOutgoingParams{Device: fleet.PhoneID, Lim: int64(limit)})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,19 +149,18 @@ func (s *Service) Outgoing(ctx context.Context, device string, limit int) ([]Con
 	for _, r := range rows {
 		items = append(items, toItem(r))
 	}
-	gone, err := s.st.Q.ContactSyncGone(ctx, db.ContactSyncGoneParams{Device: device, Limit: int64(limit)})
+	gone, err := s.st.Q.ContactSyncGone(ctx, db.ContactSyncGoneParams{Device: fleet.PhoneID, Limit: int64(limit)})
 	return items, gone, err
 }
 
-func (s *Service) RecordPushed(ctx context.Context, device string, items []Pushed) error {
-	device = cleanDevice(device)
+func (s *Service) RecordPushed(ctx context.Context, items []Pushed) error {
 	return s.st.Tx(ctx, func(q *db.Queries) error {
 		for _, p := range items {
 			var err error
 			if p.Deleted {
-				err = q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: device, ContactID: p.ID})
+				err = q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: fleet.PhoneID, ContactID: p.ID})
 			} else {
-				err = q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: device, ContactID: p.ID, LocalID: p.LocalID, Version: p.Version})
+				err = q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: fleet.PhoneID, ContactID: p.ID, LocalID: p.LocalID, Version: p.Version})
 			}
 			if err != nil {
 				return err
@@ -185,12 +170,11 @@ func (s *Service) RecordPushed(ctx context.Context, device string, items []Pushe
 	})
 }
 
-func (s *Service) Reconcile(ctx context.Context, device string, entries []DeviceEntry) ([]string, error) {
-	device = cleanDevice(device)
+func (s *Service) Reconcile(ctx context.Context, entries []DeviceEntry) ([]string, error) {
 	var gone []string
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		gone = nil
-		if err := q.ContactSyncClear(ctx, device); err != nil {
+		if err := q.ContactSyncClear(ctx, fleet.PhoneID); err != nil {
 			return err
 		}
 		seen := map[string]bool{}
@@ -208,14 +192,14 @@ func (s *Service) Reconcile(ctx context.Context, device string, entries []Device
 				return err
 			}
 			v, _ := strconv.ParseInt(e.Version, 10, 64)
-			if err := q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: device, ContactID: e.ID, LocalID: e.LocalID, Version: v}); err != nil {
+			if err := q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: fleet.PhoneID, ContactID: e.ID, LocalID: e.LocalID, Version: v}); err != nil {
 				return err
 			}
 		}
-		if err := q.ContactSyncDeviceEnsure(ctx, device); err != nil {
+		if err := q.ContactSyncDeviceEnsure(ctx, fleet.PhoneID); err != nil {
 			return err
 		}
-		return q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: 1, Device: device})
+		return q.ContactSyncDeviceListed(ctx, db.ContactSyncDeviceListedParams{Listed: 1, Device: fleet.PhoneID})
 	})
 	return gone, err
 }
@@ -228,13 +212,12 @@ func (s *Service) conflictRule(ctx context.Context) string {
 	return r
 }
 
-func (s *Service) SyncedCount(ctx context.Context, device string) (int, error) {
-	n, err := s.st.Q.ContactSyncCount(ctx, cleanDevice(device))
+func (s *Service) SyncedCount(ctx context.Context) (int, error) {
+	n, err := s.st.Q.ContactSyncCount(ctx, fleet.PhoneID)
 	return int(n), err
 }
 
 type pullRun struct {
-	device  string
 	rule    string
 	dirtyAt int64
 	shared  []string
@@ -250,9 +233,9 @@ func (r pullRun) narrow(labels, had []string) []string {
 	return out
 }
 
-func (s *Service) ApplyPulled(ctx context.Context, device string, changes []DeviceChange) ([]DeviceAck, ContactSyncResult, error) {
-	run := pullRun{device: cleanDevice(device), rule: s.conflictRule(ctx), shared: SharedLabels(s.setting(ctx, SettingLabels))}
-	if st, err := s.st.Q.ContactSyncDeviceGet(ctx, run.device); err == nil {
+func (s *Service) ApplyPulled(ctx context.Context, changes []DeviceChange) ([]DeviceAck, ContactSyncResult, error) {
+	run := pullRun{rule: s.conflictRule(ctx), shared: SharedLabels(s.setting(ctx, SettingLabels))}
+	if st, err := s.st.Q.ContactSyncDeviceGet(ctx, fleet.PhoneID); err == nil {
 		run.dirtyAt = st.DirtyAt
 	}
 	var acks []DeviceAck
@@ -281,16 +264,15 @@ func (s *Service) ApplyPulled(ctx context.Context, device string, changes []Devi
 }
 
 func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c DeviceChange, res *ContactSyncResult, total *int64) (*DeviceAck, error) {
-	device := run.device
 	ack := func(id, version string) *DeviceAck {
 		return &DeviceAck{LocalID: c.LocalID, LocalVersion: c.LocalVersion, ID: id, Version: version}
 	}
 	put := func(id string, version int64) error {
-		return q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: device, ContactID: id, LocalID: c.LocalID, Version: version})
+		return q.ContactSyncPut(ctx, db.ContactSyncPutParams{Device: fleet.PhoneID, ContactID: id, LocalID: c.LocalID, Version: version})
 	}
 	id := c.ID
 	if id == "" {
-		if row, err := q.ContactSyncByLocal(ctx, db.ContactSyncByLocalParams{Device: device, LocalID: c.LocalID}); err == nil {
+		if row, err := q.ContactSyncByLocal(ctx, db.ContactSyncByLocalParams{Device: fleet.PhoneID, LocalID: c.LocalID}); err == nil {
 			id = row.ContactID
 		}
 	}
@@ -300,11 +282,11 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 		}
 		in, err := clean(c.Contact)
 		if err != nil {
-			return ack("", ""), nil //nolint:nilerr // a contact Popcan cannot keep is acknowledged so it stops coming back
+			return ack("", ""), nil //nolint:nilerr // invalid contact acked and skipped
 		}
 		in.Favorite = false
 		in.Labels = run.narrow(in.Labels, nil)
-		newID, err := s.insertCounted(ctx, q, in, "", "device", device, total)
+		newID, err := s.insertCounted(ctx, q, in, "", "device", fleet.PhoneID, total)
 		if errors.Is(err, ErrFull) {
 			return nil, nil
 		}
@@ -317,7 +299,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 	cur, err := q.ContactGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		if c.Deleted {
-			return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: device, ContactID: id})
+			return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: fleet.PhoneID, ContactID: id})
 		}
 		res.Kept++
 		a := ack(id, c.Version)
@@ -327,7 +309,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 	if err != nil {
 		return nil, err
 	}
-	known, err := q.ContactSyncGet(ctx, db.ContactSyncGetParams{Device: device, ContactID: id})
+	known, err := q.ContactSyncGet(ctx, db.ContactSyncGetParams{Device: fleet.PhoneID, ContactID: id})
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -338,14 +320,14 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 	if c.Deleted {
 		if !deviceWins {
 			res.Kept++
-			return ack(id, current), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: device, ContactID: id})
+			return ack(id, current), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: fleet.PhoneID, ContactID: id})
 		}
 		if err := q.ContactDelete(ctx, id); err != nil {
 			return nil, err
 		}
 		*total--
 		res.Removed++
-		return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: device, ContactID: id})
+		return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: fleet.PhoneID, ContactID: id})
 	}
 	in, cerr := clean(c.Contact)
 	if !deviceWins || cerr != nil {
@@ -380,7 +362,7 @@ func (s *Service) SyncNow(ctx context.Context) (ContactSyncResult, error) {
 	return r, nil
 }
 
-func (s *Service) PushToDevice(ctx context.Context, id, device string) error {
+func (s *Service) PushToPhone(ctx context.Context, id string) error {
 	sy := s.syncer()
 	if sy == nil {
 		return ErrUnavailable
@@ -388,60 +370,42 @@ func (s *Service) PushToDevice(ctx context.Context, id, device string) error {
 	if _, err := s.Get(ctx, id); err != nil {
 		return err
 	}
-	if err := sy.PushOne(ctx, cleanDevice(device), id); err != nil {
+	if err := sy.PushOne(ctx, id); err != nil {
 		return ErrUnavailable
 	}
 	return nil
 }
 
-func (s *Service) SyncDevices(ctx context.Context) ([]ContactSyncDevice, error) {
+func (s *Service) SyncStatus(ctx context.Context) (ContactSyncStatus, error) {
 	sy := s.syncer()
 	if sy == nil {
-		return []ContactSyncDevice{}, nil
+		return ContactSyncStatus{}, nil
 	}
-	devs, err := sy.Devices(ctx)
+	st, err := sy.Phone(ctx)
 	if err != nil {
-		return nil, ErrUnavailable
+		return ContactSyncStatus{}, ErrUnavailable
 	}
-	states, err := s.st.Q.ContactSyncDeviceList(ctx)
+	st.Available = true
+	st.Enabled = true
+	if row, err := s.st.Q.ContactSyncDeviceGet(ctx, fleet.PhoneID); err == nil {
+		st.Enabled, st.SyncedAt, st.Error = row.Enabled == 1, row.SyncedAt, row.Error
+	}
+	n, err := s.st.Q.ContactSyncCount(ctx, fleet.PhoneID)
 	if err != nil {
-		return nil, err
+		return ContactSyncStatus{}, err
 	}
-	counts, err := s.st.Q.ContactSyncCounts(ctx)
-	if err != nil {
-		return nil, err
-	}
-	byState := map[string]db.ContactSyncDevice{}
-	for _, st := range states {
-		byState[st.Device] = st
-	}
-	byCount := map[string]int{}
-	for _, c := range counts {
-		byCount[c.Device] = int(c.N)
-	}
-	out := make([]ContactSyncDevice, 0, len(devs))
-	for _, d := range devs {
-		d.Enabled = true
-		if st, ok := byState[d.ID]; ok {
-			d.Enabled, d.SyncedAt, d.Error = st.Enabled == 1, st.SyncedAt, st.Error
-		}
-		d.Count = byCount[d.ID]
-		out = append(out, d)
-	}
-	slices.SortFunc(out, func(a, b ContactSyncDevice) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
-	})
-	return out, nil
+	st.Count = int(n)
+	return st, nil
 }
 
-func (s *Service) ContactDeviceApps(ctx context.Context, device string) (ContactDeviceApps, error) {
+func (s *Service) Apps(ctx context.Context) (ContactApps, error) {
 	sy := s.syncer()
 	if sy == nil {
-		return ContactDeviceApps{}, ErrUnavailable
+		return ContactApps{}, ErrUnavailable
 	}
-	r, err := sy.Apps(ctx, cleanDevice(device))
+	r, err := sy.Apps(ctx)
 	if err != nil {
-		return ContactDeviceApps{}, ErrUnavailable
+		return ContactApps{}, ErrUnavailable
 	}
 	return r, nil
 }
@@ -456,7 +420,7 @@ func validVisibility(in ContactVisibilityInput) bool {
 	return false
 }
 
-func (s *Service) SetVisibility(ctx context.Context, kind, actor, device, pkg string, in ContactVisibilityInput) (ContactAppAccess, error) {
+func (s *Service) SetVisibility(ctx context.Context, kind, actor, pkg string, in ContactVisibilityInput) (ContactAppAccess, error) {
 	sy := s.syncer()
 	if sy == nil {
 		return ContactAppAccess{}, ErrUnavailable
@@ -464,14 +428,13 @@ func (s *Service) SetVisibility(ctx context.Context, kind, actor, device, pkg st
 	if !validVisibility(in) {
 		return ContactAppAccess{}, ErrInvalid
 	}
-	device = cleanDevice(device)
-	out, err := sy.SetVisibility(ctx, device, pkg, in)
+	out, err := sy.SetVisibility(ctx, pkg, in)
 	if err != nil {
 		if errors.Is(err, ErrInvalid) {
 			return ContactAppAccess{}, ErrInvalid
 		}
 		return ContactAppAccess{}, ErrUnavailable
 	}
-	s.Audit(ctx, kind, actor, "visibility."+in.Mode, device+" "+pkg, len(in.Contacts)+len(in.Groups))
+	s.Audit(ctx, kind, actor, "visibility."+in.Mode, pkg, len(in.Contacts)+len(in.Groups))
 	return out, nil
 }

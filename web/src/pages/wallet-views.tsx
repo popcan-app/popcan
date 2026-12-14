@@ -98,7 +98,6 @@ export function Source({ it }: { it: WalletItem }) {
     <>
       <span>{t("wallet.source.foundBy")}</span>
       <ActorTag actor={actorKind(it.by.kind)} detail={it.by.name || undefined} size="sm" />
-      {it.device ? <span className="min-w-0">{t("wallet.cards.readBy.device", { device: it.device })}</span> : null}
     </>
   )
 }

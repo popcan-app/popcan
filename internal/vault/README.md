@@ -31,4 +31,4 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 
 `stash-import` takes a CSV export (see `csvimport`): each login becomes a `password` entry bound to its site, plus an `otp` entry when the export has a TOTP seed. One transaction; slugs are made unique with `-2`, `-3`, …
 
-Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 bindings of each kind. Lists are sorted by name (case-insensitive), then id, with keyset cursors.
+Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`"com.pkg"` or `"com.pkg@<user>"`). Lists are sorted by name (case-insensitive), then id, with keyset cursors.

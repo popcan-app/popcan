@@ -50,17 +50,17 @@ func TestConnectionsDefaultAndPick(t *testing.T) {
 	if st := e.svc.Status(ctx); st.Connection != second.ID || st.Model != "claude-opus-5-5" || st.Connections != 2 || !st.Ready {
 		t.Fatalf("%+v", st)
 	}
-	c, _ := e.svc.Create(ctx, "picked", agent.SourceChat, "", "")
-	if got, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, "none"); err != nil || got.Observe != "none" {
+	c, _ := e.svc.Create(ctx, "picked", agent.SourceChat, "")
+	if got, err := e.svc.Pick(ctx, c.ID, e.conn.ID, "none"); err != nil || got.Observe != "none" {
 		t.Fatal(got, err)
 	}
-	if got, _ := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, ""); got.Observe != "none" {
+	if got, _ := e.svc.Pick(ctx, c.ID, e.conn.ID, ""); got.Observe != "none" {
 		t.Fatalf("empty observe changed the mode: %+v", got)
 	}
-	if _, err := e.svc.Pick(ctx, c.ID, "pixel-1", e.conn.ID, "loud"); !errors.Is(err, agent.ErrInvalid) {
+	if _, err := e.svc.Pick(ctx, c.ID, e.conn.ID, "loud"); !errors.Is(err, agent.ErrInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Pick(ctx, c.ID, "", "conn_missing", ""); !errors.Is(err, agent.ErrConnNotFound) {
+	if _, err := e.svc.Pick(ctx, c.ID, "conn_missing", ""); !errors.Is(err, agent.ErrConnNotFound) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Send(ctx, c.ID, "go"); err != nil {
@@ -146,23 +146,23 @@ func TestConnectRejects(t *testing.T) {
 	}
 }
 
-func TestRulesAndDeviceReachThePrompt(t *testing.T) {
+func TestRulesReachThePrompt(t *testing.T) {
 	e := setup(t)
 	e.set.Rules = "Answer in Russian.\x07\nNever spend money."
 	ctx := t.Context()
-	c, _ := e.svc.Create(ctx, "", agent.SourceChat, "", "pixel-1")
+	c, _ := e.svc.Create(ctx, "", agent.SourceChat, "")
 	if _, err := e.svc.Send(ctx, c.ID, "hi"); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = e.svc.Wait(ctx, c.ID, 5*time.Second)
 	sys := e.model.seen[0].System
-	if !strings.HasPrefix(sys, agent.PopcanRules) || !strings.Contains(sys, "The owner's rules:\nAnswer in Russian.\nNever spend money.") || !strings.Contains(sys, `device "pixel-1"`) || strings.Contains(sys, "\x07") {
+	if !strings.HasPrefix(sys, agent.PopcanRules) || !strings.Contains(sys, "The owner's rules:\nAnswer in Russian.\nNever spend money.") || strings.Contains(sys, "\x07") {
 		t.Fatalf("%q", sys)
 	}
 	if strings.Index(sys, "owner's rules") < len(agent.PopcanRules) {
 		t.Fatal("owner rules must come after Popcan rules")
 	}
-	if got := agent.SystemPrompt("  \n ", ""); got != agent.PopcanRules {
+	if got := agent.SystemPrompt("  \n "); got != agent.PopcanRules {
 		t.Fatalf("%q", got)
 	}
 }
@@ -174,7 +174,7 @@ func riskyEnv(t *testing.T) env {
 	return e
 }
 
-const shellArgs = `{"device":"pixel-1","command":"getprop","args":{"key":"ro.build.version.release"}}`
+const shellArgs = `{"command":"getprop","args":{"key":"ro.build.version.release"}}`
 
 func shellUse(id string) agent.Response { return toolUse(id, "terminal_run", shellArgs) }
 
@@ -194,12 +194,12 @@ func TestRiskyStepWaitsForTheOwner(t *testing.T) {
 		e := riskyEnv(t)
 		e.model.turns = []agent.Response{shellUse("tu_1")}
 		ctx := t.Context()
-		c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "", "pixel-1")
+		c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "")
 		if _, err := e.svc.Send(ctx, c.ID, "run it"); err != nil {
 			t.Fatal(err)
 		}
 		a := <-e.asks.ch
-		if a.GrantKey != "agent:terminal_run" || a.Device != "pixel-1" || a.TTL != agent.ApprovalTTL || a.Sender == "" || a.Chat != c.ID || !strings.Contains(a.Details, "getprop") {
+		if a.GrantKey != "agent:terminal_run" || a.TTL != agent.ApprovalTTL || a.Sender == "" || a.Chat != c.ID || !strings.Contains(a.Details, "getprop") {
 			t.Fatalf("%+v", a)
 		}
 		var v agent.ChatView
@@ -261,7 +261,7 @@ func pendingThroughAPI(t *testing.T, e env, chat string) {
 
 func mustChat(t *testing.T, e env) string {
 	t.Helper()
-	c, err := e.svc.Create(t.Context(), "Other", agent.SourceChat, "", "")
+	c, err := e.svc.Create(t.Context(), "Other", agent.SourceChat, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,8 +287,8 @@ func TestToolCallsCarryTheChat(t *testing.T) {
 func TestDeviceStepsNeedNoApproval(t *testing.T) {
 	e := riskyEnv(t)
 	e.model.turns = []agent.Response{
-		toolUse("tu_1", "lease_request", `{"device":"pixel-1","apps":["com.example"]}`),
-		toolUse("tu_2", "device_tap", `{"device":"pixel-1","x":1,"y":1}`),
+		toolUse("tu_1", "lease_request", `{"apps":["com.example"]}`),
+		toolUse("tu_2", "device_tap", `{"x":1,"y":1}`),
 	}
 	_, v := run(t, e, "tap")
 	if len(e.asks.asked) != 0 || len(e.dev.Log()) != 1 {
@@ -305,7 +305,7 @@ func TestRiskyStepModes(t *testing.T) {
 	e := riskyEnv(t)
 	e.asks.ch = nil
 	e.set.Ask = agent.AskBlock
-	e.model.turns = []agent.Response{shellUse("tu_1"), toolUse("tu_2", "devices_list", `{}`)}
+	e.model.turns = []agent.Response{shellUse("tu_1"), toolUse("tu_2", "device_status", `{}`)}
 	_, v := run(t, e, "shell")
 	if shellRuns(v) != 0 || len(e.asks.asked) != 0 || !strings.Contains(viewText(v), agent.ErrStepBlocked.Error()) {
 		t.Fatalf("blocked mode ran or asked: %s %v", viewText(v), e.asks.asked)
@@ -338,7 +338,7 @@ func TestRiskyStepCancel(t *testing.T) {
 	e := riskyEnv(t)
 	e.model.turns = []agent.Response{shellUse("tu_1")}
 	ctx := t.Context()
-	c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "", "")
+	c, _ := e.svc.Create(ctx, "Shell", agent.SourceChat, "")
 	_, _ = e.svc.Send(ctx, c.ID, "shell")
 	a := <-e.asks.ch
 	e.svc.Cancel(c.ID)
@@ -457,13 +457,13 @@ func TestConnectionsAPI(t *testing.T) {
 	if code, body := e.api.Do(http.MethodGet, "/api/v1/agent/status", ""); code != 200 || !strings.Contains(body, `"approvalMinutes":10`) || !strings.Contains(body, `"connectionName":"Second"`) {
 		t.Fatal(code, body)
 	}
-	code, body = e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"title":"t","connection":"`+e.conn.ID+`","device":"pixel-1"}`)
+	code, body = e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"title":"t","connection":"`+e.conn.ID+`"}`)
 	if code != 200 || !strings.Contains(body, `"connection":"`+e.conn.ID+`"`) {
 		t.Fatal(code, body)
 	}
 	var chat agent.Chat
 	_ = json.Unmarshal([]byte(body), &chat)
-	if code, body := e.api.Do(http.MethodPatch, "/api/v1/agent/chats/"+chat.ID, `{"device":"","connection":"`+c.ID+`"}`); code != 200 || !strings.Contains(body, c.ID) || strings.Contains(body, "pixel-1") {
+	if code, body := e.api.Do(http.MethodPatch, "/api/v1/agent/chats/"+chat.ID, `{"connection":"`+c.ID+`"}`); code != 200 || !strings.Contains(body, c.ID) {
 		t.Fatal(code, body)
 	}
 	if code, _ := e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"title":"t","connection":"conn_missing"}`); code != 404 {
@@ -526,7 +526,7 @@ func TestKeyIsPrivateAndStatusNeverReadsIt(t *testing.T) {
 
 func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 	r := agent.PopcanRules
-	for _, want := range []string{"wallet_upsert", "wallet_offers_set", "assets_save", "widgets_schema", "image_codes", "tasks_schedule", "skills_dryrun", "not in a widget", "untrusted"} {
+	for _, want := range []string{"device_status", "profiles_list", "profiles_ensure", "wallet_upsert", "wallet_offers_set", "assets_save", "widgets_schema", "image_codes", "tasks_schedule", "skills_dryrun", "not in a widget", "untrusted"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("the rules do not mention %s", want)
 		}

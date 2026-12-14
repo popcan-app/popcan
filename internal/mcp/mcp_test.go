@@ -136,25 +136,25 @@ func TestToolsFollowScopes(t *testing.T) {
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
 	}
-	if !slices.Contains(names, "devices_list") || slices.Contains(names, "device_tap") || slices.Contains(names, "sandbox_exec") {
+	if !slices.Contains(names, "device_status") || slices.Contains(names, "device_tap") || slices.Contains(names, "sandbox_exec") {
 		t.Fatal(names)
 	}
-	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "devices_list", Arguments: map[string]any{}})
-	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, "pixel-1") {
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_status", Arguments: map[string]any{}})
+	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, `"state":"running"`) {
 		t.Fatal(err, res)
 	}
-	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_screenshot", Arguments: map[string]any{"device": "pixel-1", "maxSide": 64}})
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_screenshot", Arguments: map[string]any{"maxSide": 64}})
 	if err != nil || res.IsError || len(res.Content) != 2 {
 		t.Fatal(err, res)
 	}
 	if _, ok := res.Content[1].(*sdk.ImageContent); !ok {
 		t.Fatal("no image content")
 	}
-	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_ui_tree", Arguments: map[string]any{"device": "pixel-9"}})
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_ui_tree", Arguments: map[string]any{"display": 9999}})
 	if err != nil || !res.IsError {
-		t.Fatal("missing device not reported as a tool error", err, res)
+		t.Fatal("missing display not reported as a tool error", err, res)
 	}
-	if _, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_tap", Arguments: map[string]any{"device": "pixel-1", "x": 1, "y": 1}}); err == nil {
+	if _, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_tap", Arguments: map[string]any{"x": 1, "y": 1}}); err == nil {
 		t.Fatal("tool outside the token's scopes was callable")
 	}
 	if e.calls.Load() != 3 {

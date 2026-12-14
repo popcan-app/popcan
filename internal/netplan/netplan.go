@@ -66,7 +66,6 @@ var Blocklists = []string{"ads", "malware", "adult"}
 type Sidecar struct {
 	Version    int            `json:"version"`
 	Generation uint64         `json:"generation"`
-	Device     string         `json:"device"`
 	Location   string         `json:"location"`
 	Listeners  Listeners      `json:"listeners"`
 	Egress     Egress         `json:"egress"`
@@ -154,21 +153,25 @@ type Mitm struct {
 }
 
 var (
-	deviceRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	locationRe = regexp.MustCompile(`^(UTC|Local|[A-Za-z]+(/[A-Za-z0-9_+-]+){1,2})$`)
 	tokenRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
 	hexRe      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	hostRe     = regexp.MustCompile(`^([a-z0-9-]+\.)*[a-z0-9-]+$`)
 )
 
+func validAppTarget(s string) bool {
+	_, _, ok := deviceapi.ParseAppTarget(s)
+	return ok
+}
+
 func (s Sidecar) String() string {
-	return fmt.Sprintf("netplan.Sidecar{device:%s generation:%d}", s.Device, s.Generation)
+	return fmt.Sprintf("netplan.Sidecar{generation:%d}", s.Generation)
 }
 
 func (s Sidecar) GoString() string { return s.String() }
 
 func (s Sidecar) LogValue() slog.Value {
-	return slog.GroupValue(slog.String("device", s.Device), slog.Uint64("generation", s.Generation))
+	return slog.GroupValue(slog.Uint64("generation", s.Generation))
 }
 
 func (s *Sidecar) Guarded(a netip.Addr) bool {
@@ -190,12 +193,11 @@ func (s *Sidecar) Guarded(a netip.Addr) bool {
 
 func (s *Sidecar) Prints() (policy, uids string) {
 	return digest(struct {
-		Device     string
 		KillSwitch bool
 		Rules      routing.Rules
 		Apps       []AppExit
 		Exits      []string
-	}{s.Device, s.KillSwitch, s.Rules, s.Apps, s.Exits}), digest(s.UIDs)
+	}{s.KillSwitch, s.Rules, s.Apps, s.Exits}), digest(s.UIDs)
 }
 
 func digest[T any](v T) string {
@@ -290,7 +292,7 @@ func validUpstream(u Upstream) bool {
 }
 
 func (s *Sidecar) Validate() error {
-	if s.Version != Version || s.Generation == 0 || !deviceRe.MatchString(s.Device) || !validLocation(s.Location) ||
+	if s.Version != Version || s.Generation == 0 || !validLocation(s.Location) ||
 		!s.Listeners.valid() || !validEgress(s.Egress) || len(s.UIDs) > MaxUIDs || len(s.Apps) > MaxAppExits ||
 		len(s.Exits) > exits.MaxExits || len(s.Guard) > MaxGuard {
 		return ErrConfig
@@ -313,20 +315,22 @@ func (s *Sidecar) Validate() error {
 	uids := map[int]bool{}
 	pkgs := map[string]bool{}
 	for _, u := range s.UIDs {
-		if u.UID < 10000 || u.UID > 29999 || uids[u.UID] || len(u.Packages) == 0 || len(u.Packages) > MaxPackages {
+		user, app := u.UID/100000, u.UID%100000
+		if u.UID < 0 || !deviceapi.ValidProfileUser(user) || app < 10000 || app > 29999 || uids[u.UID] || len(u.Packages) == 0 || len(u.Packages) > MaxPackages {
 			return ErrConfig
 		}
 		uids[u.UID] = true
 		for _, p := range u.Packages {
-			if !deviceapi.ValidPackage(p) || pkgs[p] {
+			target := deviceapi.FormatAppTarget(p, user)
+			if !deviceapi.ValidPackage(p) || pkgs[target] {
 				return ErrConfig
 			}
-			pkgs[p] = true
+			pkgs[target] = true
 		}
 	}
 	apps := map[string]bool{}
 	for _, a := range s.Apps {
-		if !deviceapi.ValidPackage(a.Package) || apps[a.Package] ||
+		if !validAppTarget(a.Package) || apps[a.Package] ||
 			(a.Exit != routing.ExitDirect && a.Exit != routing.ExitBlock && !exits.ValidID(a.Exit)) {
 			return ErrConfig
 		}
@@ -404,21 +408,21 @@ func (m *Mitm) validate() error {
 	}
 	seen := map[string]bool{}
 	for _, a := range m.Apps {
-		if !deviceapi.ValidPackage(a.Package) || seen[a.Package] || (a.Mode != traffic.Always && a.Mode != traffic.Task) {
+		if !validAppTarget(a.Package) || seen[a.Package] || (a.Mode != traffic.Always && a.Mode != traffic.Task) {
 			return ErrConfig
 		}
 		seen[a.Package] = true
 	}
 	clear(seen)
 	for _, pkg := range m.Never {
-		if !deviceapi.ValidPackage(pkg) || seen[pkg] {
+		if !validAppTarget(pkg) || seen[pkg] {
 			return ErrConfig
 		}
 		seen[pkg] = true
 	}
 	clear(seen)
 	for _, w := range m.Windows {
-		if !deviceapi.ValidPackage(w.Package) || seen[w.Package] || w.Until.IsZero() {
+		if !validAppTarget(w.Package) || seen[w.Package] || w.Until.IsZero() {
 			return ErrConfig
 		}
 		seen[w.Package] = true
@@ -426,7 +430,7 @@ func (m *Mitm) validate() error {
 	clear(seen)
 	for _, p := range m.Pins {
 		k := p.Package + " " + p.Host
-		if !deviceapi.ValidPackage(p.Package) || len(p.Host) > 253 || !hostRe.MatchString(p.Host) || seen[k] {
+		if !validAppTarget(p.Package) || len(p.Host) > 253 || !hostRe.MatchString(p.Host) || seen[k] {
 			return ErrConfig
 		}
 		seen[k] = true

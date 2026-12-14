@@ -10,16 +10,18 @@ import { kitExits } from "./parts"
 import { routingLink } from "./route-model"
 
 export interface AppTrafficRowProps {
-  device: string
+  device?: string
   package: string
   appName: string
+  profile?: number
 }
 
-export function AppTrafficRow({ device, package: pkg, appName }: AppTrafficRowProps) {
+export function AppTrafficRow({ package: pkg, appName, profile }: AppTrafficRowProps) {
+  const target = profile && profile > 0 ? `${pkg}@${profile}` : pkg
   const exits = useQuery("net:exits:app-row", () => netExits(), 60_000)
-  const key = `${device}:${pkg}`
-  const choice = useQuery(`net:app-exit:${key}`, () => netAppExitGet({ device, package: pkg }))
-  const status = useQuery(`net:app-row:status:${device}`, () => netApplyStatus({ device }), 10_000)
+  const key = target
+  const choice = useQuery(`net:app-exit:${key}`, () => netAppExitGet({ package: target }))
+  const status = useQuery("net:app-row:status", () => netApplyStatus(), 10_000)
   const [busy, setBusy] = useState<string>()
   const [saved, setSaved] = useState<{ key: string; value: AppExit }>()
   const [error, setError] = useState<{ key: string; text: string }>()
@@ -34,7 +36,7 @@ export function AppTrafficRow({ device, package: pkg, appName }: AppTrafficRowPr
   const pick = (next: string) => {
     setError(undefined)
     setBusy(key)
-    netAppExitPut({ device, package: pkg }, { exit: next })
+    netAppExitPut({ package: target }, { exit: next })
       .then((value) => {
         setSaved({ key, value })
         status.reload()
@@ -63,7 +65,7 @@ export function AppTrafficRow({ device, package: pkg, appName }: AppTrafficRowPr
       ) : shownError ? null : (
         <Skeleton className="h-7 w-32" />
       )}
-      <Button size="sm" variant="flat" onClick={() => navigate(routingLink(device, pkg))}>
+      <Button size="sm" variant="flat" onClick={() => navigate(routingLink(target))}>
         {t("apps.extras.traffic.routing")}
       </Button>
     </SettingsRow>

@@ -323,9 +323,11 @@ export type MessageKey =
   | "apps.action.enable"
   | "apps.action.forceStop"
   | "apps.action.forceStopDisabledReason"
+  | "apps.action.freeze"
   | "apps.action.launch"
   | "apps.action.noApi"
   | "apps.action.openDisabledReason"
+  | "apps.action.unfreeze"
   | "apps.action.uninstall"
   | "apps.action.uninstallDisabledReason"
   | "apps.action.update"
@@ -341,6 +343,7 @@ export type MessageKey =
   | "apps.detail.empty.title"
   | "apps.detail.notLaunchable"
   | "apps.detail.tag.disabled"
+  | "apps.detail.tag.frozen"
   | "apps.detail.tag.running"
   | "apps.detail.tag.stopped"
   | "apps.detail.tag.system"
@@ -434,6 +437,11 @@ export type MessageKey =
   | "apps.permissions.resetLabel"
   | "apps.permissions.rowLabel"
   | "apps.permissions.title"
+  | "apps.profile.all"
+  | "apps.profile.item"
+  | "apps.profile.label"
+  | "apps.profile.main"
+  | "apps.profile.picker"
   | "apps.search.label"
   | "apps.search.placeholder"
   | "apps.size.gb"
@@ -879,6 +887,9 @@ export type MessageKey =
   | "data.page.inspectorLabel"
   | "data.page.status"
   | "data.page.subtitle"
+  | "data.profile.item"
+  | "data.profile.label"
+  | "data.profile.main"
   | "data.result.label"
   | "data.sql.note"
   | "data.tables.label"
@@ -1113,6 +1124,15 @@ export type MessageKey =
   | "devices.notifications.empty"
   | "devices.notifications.open"
   | "devices.notifications.title"
+  | "devices.profiles.addApp"
+  | "devices.profiles.count"
+  | "devices.profiles.create"
+  | "devices.profiles.delete"
+  | "devices.profiles.deleteConfirm"
+  | "devices.profiles.empty"
+  | "devices.profiles.main"
+  | "devices.profiles.title"
+  | "devices.profiles.user"
   | "devices.snapshot.default"
   | "devices.snapshot.delete"
   | "devices.snapshot.empty"
@@ -1227,9 +1247,6 @@ export type MessageKey =
   | "files.upload.title"
   | "files.volume.internal"
   | "files.volume.internalAsleep"
-  | "files.volume.shared.label"
-  | "files.volume.shared.server"
-  | "files.volume.shared.subtitle"
   | "home.arrange.done"
   | "home.arrange.reset"
   | "home.ask.change"
@@ -1752,12 +1769,14 @@ export type MessageKey =
   | "internet.routing.test.device"
   | "internet.routing.test.matchedRule"
   | "internet.routing.test.matches"
+  | "internet.routing.test.profile"
   | "internet.routing.test.run"
   | "internet.routing.when.app"
   | "internet.routing.when.country"
   | "internet.routing.when.device"
   | "internet.routing.when.domain"
   | "internet.routing.when.ipRange"
+  | "internet.routing.when.profile"
   | "internet.routing.when.time"
   | "internet.tabs.dns"
   | "internet.tabs.label"
@@ -2156,66 +2175,6 @@ export type MessageKey =
   | "newsp.tag.product"
   | "newsp.tag.release"
   | "newsp.tag.tip"
-  | "nodes.approve.action"
-  | "nodes.approve.question"
-  | "nodes.audit.server"
-  | "nodes.cancel.token"
-  | "nodes.code"
-  | "nodes.decline"
-  | "nodes.invite.addressless"
-  | "nodes.invite.description"
-  | "nodes.invite.direct"
-  | "nodes.invite.expires"
-  | "nodes.invite.help"
-  | "nodes.invite.label"
-  | "nodes.invite.open"
-  | "nodes.invite.title"
-  | "nodes.join.address"
-  | "nodes.join.addressHelp"
-  | "nodes.join.compare"
-  | "nodes.join.connecting"
-  | "nodes.join.description"
-  | "nodes.join.error.busy"
-  | "nodes.join.error.declined"
-  | "nodes.join.error.expired"
-  | "nodes.join.error.failed"
-  | "nodes.join.error.many"
-  | "nodes.join.error.relay"
-  | "nodes.join.error.timeout"
-  | "nodes.join.error.token"
-  | "nodes.join.error.unreachable"
-  | "nodes.join.joined"
-  | "nodes.join.label"
-  | "nodes.join.open"
-  | "nodes.join.start"
-  | "nodes.join.title"
-  | "nodes.join.token"
-  | "nodes.key.description"
-  | "nodes.key.id"
-  | "nodes.key.intro"
-  | "nodes.key.label"
-  | "nodes.key.raw"
-  | "nodes.key.show"
-  | "nodes.key.title"
-  | "nodes.pending.error"
-  | "nodes.pending.title"
-  | "nodes.relay.ddns"
-  | "nodes.relay.label"
-  | "nodes.relay.linkOff"
-  | "nodes.relay.off"
-  | "nodes.relay.on"
-  | "nodes.relay.starting"
-  | "nodes.rotate.anyway"
-  | "nodes.rotate.missed"
-  | "nodes.rotate.question"
-  | "nodes.rotate.since"
-  | "nodes.rotate.unreachable"
-  | "nodes.rotate.waiting"
-  | "nodes.state.connecting"
-  | "nodes.state.off"
-  | "nodes.state.offline"
-  | "nodes.state.online"
-  | "nodes.ways.title"
   | "numbersp.account.checked"
   | "numbersp.account.connect.title"
   | "numbersp.account.edit.title"
@@ -2502,8 +2461,6 @@ export type MessageKey =
   | "settings.nav.integrations.label"
   | "settings.nav.network.keywords"
   | "settings.nav.network.label"
-  | "settings.nav.nodes.keywords"
-  | "settings.nav.nodes.label"
   | "settings.nav.notify.keywords"
   | "settings.nav.notify.label"
   | "settings.nav.privacy.keywords"
@@ -2541,30 +2498,6 @@ export type MessageKey =
   | "settings.network.routing.label"
   | "settings.network.routing.open"
   | "settings.network.traffic.title"
-  | "settings.nodes.connected.title"
-  | "settings.nodes.disk"
-  | "settings.nodes.drain"
-  | "settings.nodes.manageAria"
-  | "settings.nodes.moveWhenFull.label"
-  | "settings.nodes.newDevices.ask"
-  | "settings.nodes.newDevices.label"
-  | "settings.nodes.newDevices.leastBusy"
-  | "settings.nodes.newDevices.primary"
-  | "settings.nodes.node"
-  | "settings.nodes.nodeDescription"
-  | "settings.nodes.pair"
-  | "settings.nodes.pairHint"
-  | "settings.nodes.placement.title"
-  | "settings.nodes.primary"
-  | "settings.nodes.primaryDescription"
-  | "settings.nodes.rotate.button"
-  | "settings.nodes.rotate.description"
-  | "settings.nodes.rotate.label"
-  | "settings.nodes.signing.description"
-  | "settings.nodes.signing.label"
-  | "settings.nodes.signing.on"
-  | "settings.nodes.trust.title"
-  | "settings.nodes.uptime"
   | "settings.notify.achievements.label"
   | "settings.notify.approval.label"
   | "settings.notify.apps.aria"
@@ -2653,9 +2586,6 @@ export type MessageKey =
   | "settings.panel.nav.link.keywords"
   | "settings.panel.nav.link.label"
   | "settings.panel.network.routing"
-  | "settings.panel.nodes.none"
-  | "settings.panel.nodes.removeQuestion"
-  | "settings.panel.nodes.thisServer"
   | "settings.panel.notify.note"
   | "settings.panel.page.subtitle"
   | "settings.panel.scope.agent.chat"
@@ -2680,8 +2610,6 @@ export type MessageKey =
   | "settings.panel.scope.network.read"
   | "settings.panel.scope.network.write"
   | "settings.panel.scope.sandbox.exec"
-  | "settings.panel.scope.servers.read"
-  | "settings.panel.scope.servers.write"
   | "settings.panel.scope.settings.read"
   | "settings.panel.scope.settings.write"
   | "settings.panel.scope.shell.read"
@@ -3341,6 +3269,8 @@ export type MessageKey =
   | "tasks.edit.badParams"
   | "tasks.edit.device"
   | "tasks.edit.deviceHint"
+  | "tasks.edit.profile"
+  | "tasks.edit.profileHint"
   | "tasks.event.apkInstalled"
   | "tasks.event.deviceStarted"
   | "tasks.event.serverStarted"
@@ -3365,6 +3295,8 @@ export type MessageKey =
   | "tasks.page.status"
   | "tasks.page.subtitle"
   | "tasks.page.title"
+  | "tasks.profile.item"
+  | "tasks.profile.main"
   | "tasks.run.failed.title"
   | "tasks.run.runAgain"
   | "tasks.run.title"
@@ -5357,20 +5289,18 @@ export interface MessageArgs {
   "apps.extras.traffic.exitLabel": { name: string | number }
   "apps.holders.kind": { kind: "chat" | "mcp" | "run" | "task" | (string & {}) }
   "apps.holders.waiting": { position: string | number }
-  "apps.install.device": { device: string | number }
   "apps.install.done": { package: string | number }
   "apps.install.failed": { code: string | number }
   "apps.install.uploading": { name: string | number }
-  "apps.page.status": { apps: number; devices: number; updates: number }
+  "apps.page.status": { apps: number; updates: number }
   "apps.permissions.notAskedFor": { list: string | number }
   "apps.permissions.resetLabel": { permission: string | number }
   "apps.permissions.rowLabel": { level: string | number; permission: string | number }
+  "apps.profile.item": { id: string | number }
   "apps.size.gb": { value: number }
   "apps.size.mb": { value: number }
   "apps.storage.chartLabel": { app: string | number; cache: string | number; data: string | number }
   "apps.storage.total": { size: string | number }
-  "appsdata.asleepNote": { time: string | number }
-  "appsdata.copied": { time: string | number }
   "appsdata.skipped": { count: number }
   "backups.devices.count": { count: number }
   "backups.empty.description": { time: string | number }
@@ -5427,12 +5357,11 @@ export interface MessageArgs {
   "data.column.resize": { column: string | number }
   "data.columns.title": { table: string | number }
   "data.grid.label": { table: string | number }
-  "data.group.asleepNote": { time: string | number }
   "data.group.files": { count: number }
   "data.import.limits": { size: string | number }
   "data.import.summary": { done: string | number; total: string | number }
   "data.page.status": { count: number; databases: number }
-  "data.sql.note": { time: string | number }
+  "data.profile.item": { id: string | number }
   "ddns.address.reason.misconfigured": { path: string | number }
   "ddns.cert.description": { date: string | number }
   "ddns.choose.nameHelp": { domain: string | number }
@@ -5452,6 +5381,9 @@ export interface MessageArgs {
   "devices.logs.dialogTitle": { name: string | number }
   "devices.logs.label": { name: string | number }
   "devices.logs.truncated": { count: number }
+  "devices.profiles.count": { count: number }
+  "devices.profiles.deleteConfirm": { id: string | number }
+  "devices.profiles.user": { id: string | number }
   "devices.snapshot.default": { date: string | number }
   "devices.stage.label": { name: string | number }
   "devices.status.summary": { name: string | number; status: "asleep" | "online" | (string & {}) }
@@ -5463,7 +5395,6 @@ export interface MessageArgs {
   "devices.wake.last": { count: number; time: string | number }
   "devices.wake.minutes.value": { minutes: string | number }
   "devices.wake.next": { time: string | number }
-  "files.list.asleep.title": { name: string | number }
   "files.newFolder.location": { where: string | number }
   "files.page.status": { count: number; total: string | number; used: string | number }
   "files.preview.folderItems": { count: number }
@@ -5478,7 +5409,6 @@ export interface MessageArgs {
   "files.upload.destination": { where: string | number }
   "files.upload.limits": { files: number; size: string | number }
   "files.upload.summary": { done: number; total: number }
-  "files.volume.shared.subtitle": { server: string | number }
   "home.ask.change": { title: string | number }
   "home.builtin.backups.last.kept": { count: string | number }
   "home.builtin.inbox.needs.caption": { unread: string | number }
@@ -5608,13 +5538,6 @@ export interface MessageArgs {
   "news.link.relay.description": { address: string | number }
   "news.list.summary": { count: number }
   "news.status.on": { ago: string | number; count: number }
-  "nodes.audit.server": { name: string | number }
-  "nodes.code": { code: string | number }
-  "nodes.invite.expires": { time: string | number }
-  "nodes.join.joined": { name: string | number }
-  "nodes.rotate.missed": { count: number }
-  "nodes.rotate.since": { time: string | number }
-  "nodes.rotate.unreachable": { count: number }
   "numbersp.account.checked": { when: string | number }
   "numbersp.account.connect.title": { provider: string | number }
   "numbersp.account.edit.title": { name: string | number }
@@ -5657,12 +5580,6 @@ export interface MessageArgs {
   "settings.network.certificate.valid": { count: number }
   "settings.network.egress.reach.value": { count: number }
   "settings.network.routing.description": { dns: string | number; rules: number; vpn: number }
-  "settings.nodes.disk": { percent: string | number }
-  "settings.nodes.manageAria": { name: string | number }
-  "settings.nodes.nodeDescription": { devices: number; uptime: string | number }
-  "settings.nodes.primaryDescription": { devices: number; uptime: string | number }
-  "settings.nodes.rotate.description": { ago: string | number }
-  "settings.nodes.uptime": { days: string | number }
   "settings.option.days": { count: number }
   "settings.option.runs": { count: number }
   "settings.option.year": { count: number }
@@ -5678,7 +5595,6 @@ export interface MessageArgs {
   "settings.panel.egress.hosts": { count: number }
   "settings.panel.egress.invalid": { hosts: string | number }
   "settings.panel.minutes": { count: number }
-  "settings.panel.nodes.removeQuestion": { name: string | number }
   "settings.panel.security.since": { time: string | number }
   "settings.panel.storage.disk.usage": { free: string | number; used: string | number }
   "settings.panel.webhooks.deleteQuestion": { name: string | number }
@@ -5701,7 +5617,7 @@ export interface MessageArgs {
   "settings.updates.auto.description": { from: string | number; to: string | number }
   "settings.updates.checked": { time: string | number; version: string | number }
   "settings.updates.images.agentDescription": { version: string | number }
-  "settings.updates.images.deviceDescription": { count: number; hash: string | number }
+  "settings.updates.images.deviceDescription": { hash: string | number }
   "shell.activity.queue.position": { position: number }
   "shell.count.achievements": { earned: number; total: number }
   "shell.count.apps": { count: number }
@@ -5719,7 +5635,7 @@ export interface MessageArgs {
   "shell.count.wallet": { count: number }
   "shell.status.agents": { count: number }
   "shell.status.connected": { host: string | number }
-  "shell.status.devices": { devices: number; running: number }
+  "shell.status.devices": { running: "0" | (string & {}) }
   "shell.status.free": { size: number }
   "shell.update.portal.title": { version: string | number }
   "skills.bottom.typeCheck": { time: string | number }
@@ -5793,6 +5709,7 @@ export interface MessageArgs {
   "tasks.edit.agentNote": { name: string | number }
   "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
+  "tasks.profile.item": { id: string | number }
   "tasks.run.failed.title": { step: string | number }
   "tasks.run.title": { id: string | number }
   "tasks.runs.item": { number: string | number }

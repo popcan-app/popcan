@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"reflect"
@@ -20,7 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/api/filesapi"
-	"github.com/popcan-app/popcan/internal/appdata"
+	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -29,39 +28,35 @@ import (
 
 const (
 	scopeRead   = "devices.read"
-	scopeWrite  = "devices.write"
 	tag         = "Apps data"
 	socketName  = "appdata"
 	feature     = "appdata"
-	basePath    = "/api/v1/apps-data/{id}/{package}"
+	basePath    = "/api/v1/apps-data/{package}"
 	maxPackages = 200
 	maxCache    = 4096
 )
 
 type Fleet interface {
-	List(ctx context.Context) ([]fleet.Device, error)
-	Do(ctx context.Context, id string, f func(*deviceapi.Client) error) error
-	Socket(ctx context.Context, id, name string) (net.Conn, error)
+	Phone(ctx context.Context) (fleet.Device, error)
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Socket(ctx context.Context, name string) (net.Conn, error)
 }
 
 type Options struct {
 	Now         func() time.Time
 	Log         *slog.Logger
 	ListWait    time.Duration
-	CopyWait    time.Duration
+	QueryWait   time.Duration
 	CacheFor    time.Duration
-	MaxCopies   int
 	Parallel    int
 	MaxPackages int
 }
 
 type Handler struct {
-	f      Fleet
-	st     *appdata.Store
-	o      Options
-	copies chan struct{}
-	mu     sync.Mutex
-	cache  map[string]cached
+	f     Fleet
+	o     Options
+	mu    sync.Mutex
+	cache map[string]cached
 }
 
 type cached struct {
@@ -70,45 +65,50 @@ type cached struct {
 }
 
 type Database struct {
-	Path        string `json:"path"`
-	Size        int64  `json:"size"`
-	WAL         bool   `json:"wal"`
-	Copied      bool   `json:"copied"`
-	UserVersion int64  `json:"userVersion"`
+	Path  string `json:"path"`
+	Size  int64  `json:"size"`
+	Mtime int64  `json:"mtime"`
+	WAL   bool   `json:"wal"`
 }
 
 type App struct {
 	Package   string     `json:"package"`
 	Label     string     `json:"label,omitempty"`
-	CopiedAt  int64      `json:"copiedAt,omitempty" doc:"Unix seconds of the last copy; 0 when there is none"`
-	Skipped   int        `json:"skipped,omitempty"`
+	User      int        `json:"user,omitempty"`
 	Databases []Database `json:"databases"`
 }
 
-type DeviceData struct {
-	ID     string       `json:"id"`
-	Name   string       `json:"name"`
-	Kind   devices.Kind `json:"kind" enum:"phone,tablet"`
-	Online bool         `json:"online"`
-	Source string       `json:"source" enum:"live,copy"`
-	Error  string       `json:"error,omitempty" doc:"Why the live list is missing: a device error code, unsupported or unavailable"`
-	Apps   []App        `json:"apps"`
+type PhoneData struct {
+	Online   bool                       `json:"online"`
+	Error    string                     `json:"error,omitempty" doc:"Why the live list is missing: a device error code, unsupported or unavailable"`
+	User     int                        `json:"user,omitempty"`
+	Profiles []deviceapi.AndroidProfile `json:"profiles,omitempty"`
+	Apps     []App                      `json:"apps"`
 }
 
-type AppPath struct {
-	devicesapi.PackagePath
+type PackagePath struct {
+	Package string `path:"package" maxLength:"256" pattern:"^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$"`
 }
 
 type DBQuery struct {
-	devicesapi.PackagePath
-	DB string `query:"db" required:"true" maxLength:"1024" doc:"A database path from the list, such as data/databases/notes.db"`
+	PackagePath
+	User int    `query:"user" minimum:"0" maximum:"999"`
+	DB   string `query:"db" required:"true" maxLength:"1024" doc:"A database path from the list, such as data/databases/notes.db"`
 }
 
 type QueryBody struct {
 	SQL string `json:"sql" minLength:"1" maxLength:"100000"`
 }
 
-func Register(s *api.Server, f Fleet, st *appdata.Store, o Options) *Handler {
+var (
+	errInvalid   = errors.New("appdataapi: invalid request")
+	errNotFound  = errors.New("appdataapi: no such database")
+	errStatement = errors.New("appdataapi: only reading statements are allowed")
+	errFailed    = errors.New("appdataapi: query failed")
+	errTimeout   = errors.New("appdataapi: query timed out")
+)
+
+func Register(s *api.Server, f Fleet, o Options) *Handler {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -118,14 +118,11 @@ func Register(s *api.Server, f Fleet, st *appdata.Store, o Options) *Handler {
 	if o.ListWait <= 0 {
 		o.ListWait = 20 * time.Second
 	}
-	if o.CopyWait <= 0 {
-		o.CopyWait = 10 * time.Minute
+	if o.QueryWait <= 0 {
+		o.QueryWait = 15 * time.Second
 	}
 	if o.CacheFor <= 0 {
 		o.CacheFor = 30 * time.Second
-	}
-	if o.MaxCopies <= 0 {
-		o.MaxCopies = 2
 	}
 	if o.Parallel <= 0 {
 		o.Parallel = 4
@@ -134,7 +131,7 @@ func Register(s *api.Server, f Fleet, st *appdata.Store, o Options) *Handler {
 		o.MaxPackages = maxPackages
 	}
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "AppsData")
-	h := &Handler{f: f, st: st, o: o, copies: make(chan struct{}, o.MaxCopies), cache: map[string]cached{}}
+	h := &Handler{f: f, o: o, cache: map[string]cached{}}
 	h.register(s)
 	return h
 }
@@ -147,45 +144,49 @@ func Err(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, appdata.ErrInvalid), errors.Is(err, sqlview.ErrInvalid):
+	case errors.Is(err, errInvalid), errors.Is(err, sqlview.ErrInvalid), errors.Is(err, applive.ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
-	case errors.Is(err, appdata.ErrNotFound):
-		return huma.Error404NotFound("no copy of this database")
-	case errors.Is(err, sqlview.ErrNotFound):
+	case errors.Is(err, errNotFound), errors.Is(err, sqlview.ErrNotFound):
 		return huma.Error404NotFound("not found")
-	case errors.Is(err, sqlview.ErrDenied):
+	case errors.Is(err, errStatement), errors.Is(err, sqlview.ErrDenied), errors.Is(err, applive.ErrStatement):
 		return huma.Error403Forbidden("only reading statements are allowed here")
-	case errors.Is(err, sqlview.ErrTooLarge), errors.Is(err, appdata.ErrTooLarge):
+	case errors.Is(err, sqlview.ErrTooLarge), errors.Is(err, errTimeout):
 		return huma.Error422UnprocessableEntity("a limit was hit")
-	case errors.Is(err, sqlview.ErrFailed):
+	case errors.Is(err, sqlview.ErrFailed), errors.Is(err, errFailed):
 		return huma.Error422UnprocessableEntity("the statement failed")
-	case errors.Is(err, appdata.ErrIncomplete):
-		return huma.Error502BadGateway("the device sent an incomplete copy")
-	case errors.Is(err, appdata.ErrBusy):
-		return huma.Error503ServiceUnavailable("busy, try again")
-	case errors.Is(err, appdata.ErrFailed):
-		return api.Fail(err, "copy failed")
+	}
+	switch deviceapi.Code(err) {
+	case "not_found":
+		return huma.Error404NotFound("not found")
+	case "rejected":
+		return huma.Error403Forbidden("only reading statements are allowed here")
+	case "timeout":
+		return huma.Error422UnprocessableEntity("the query timed out")
+	case "bad_params", "bad_request", "invalid":
+		return huma.Error422UnprocessableEntity("invalid request")
 	}
 	return devicesapi.Err(err)
 }
 
 func (h *Handler) register(s *api.Server) {
-	api.Register(s, op("appsdata-list", http.MethodGet, "/api/v1/apps-data", "Devices with the SQLite databases of their apps: live for running devices, the last copy otherwise", scopeRead),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body []DeviceData }, error) {
-			out, err := h.list(ctx)
-			return &struct{ Body []DeviceData }{Body: out}, Err(err)
+	api.Register(s, op("appsdata-list", http.MethodGet, "/api/v1/apps-data", "Apps on the phone with their live SQLite databases", scopeRead),
+		func(ctx context.Context, in *struct {
+			User int `query:"user" minimum:"0" maximum:"999"`
+		},
+		) (*struct{ Body PhoneData }, error) {
+			out, err := h.list(ctx, in.User)
+			return &struct{ Body PhoneData }{Body: out}, Err(err)
 		})
-	api.Register(s, op("appsdata-copy", http.MethodPost, basePath+"/copy", "Copy an app's databases from a running device; the app is force-stopped while it is copied", scopeWrite),
-		func(ctx context.Context, in *AppPath) (*struct{ Body App }, error) {
-			a, err := h.copy(ctx, in.ID, in.Package)
-			return &struct{ Body App }{Body: a}, Err(err)
-		})
-	api.Register(s, op("appsdata-tables", http.MethodGet, basePath+"/tables", "Tables of one copied database with columns, indexes and row counts", scopeRead),
+	api.Register(s, op("appsdata-tables", http.MethodGet, basePath+"/tables", "Tables of one live database with columns, indexes and row counts", scopeRead),
 		func(ctx context.Context, in *DBQuery) (*struct{ Body []sqlview.Table }, error) {
-			t, err := h.st.Tables(ctx, in.ID, in.Package, in.DB)
+			if err := h.checkDB(in.Package, in.User, in.DB); err != nil {
+				return nil, Err(err)
+			}
+			q := h.querier(in.Package, in.User, in.DB)
+			t, err := sqlview.Tables(ctx, q)
 			return &struct{ Body []sqlview.Table }{Body: t}, Err(err)
 		})
-	api.Register(s, op("appsdata-rows", http.MethodGet, basePath+"/rows", "A page of rows of one table of a copied database", scopeRead),
+	api.Register(s, op("appsdata-rows", http.MethodGet, basePath+"/rows", "A page of rows of one table of a live database", scopeRead),
 		func(ctx context.Context, in *struct {
 			DBQuery
 			Table  string `query:"table" required:"true" maxLength:"1024"`
@@ -193,170 +194,146 @@ func (h *Handler) register(s *api.Server) {
 			Offset int    `query:"offset" minimum:"0" maximum:"100000000"`
 		},
 		) (*struct{ Body sqlview.Result }, error) {
+			if err := h.checkDB(in.Package, in.User, in.DB); err != nil {
+				return nil, Err(err)
+			}
 			if in.Limit == 0 {
 				in.Limit = 100
 			}
-			r, err := h.st.Rows(ctx, in.ID, in.Package, in.DB, in.Table, in.Limit, in.Offset)
+			r, err := sqlview.Rows(ctx, h.querier(in.Package, in.User, in.DB), in.Table, in.Limit, in.Offset)
 			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body sqlview.Result }{Body: r}, nil
 		})
-	api.Register(s, op("appsdata-query", http.MethodPost, basePath+"/query", "Run a read-only SQL statement on a copied database", scopeRead),
+	api.Register(s, op("appsdata-query", http.MethodPost, basePath+"/query", "Run a read-only SQL statement on a live database", scopeRead),
 		func(ctx context.Context, in *struct {
 			DBQuery
 			Body QueryBody
 		},
 		) (*struct{ Body sqlview.Result }, error) {
-			r, err := h.st.Query(ctx, in.ID, in.Package, in.DB, in.Body.SQL)
+			if err := h.checkDB(in.Package, in.User, in.DB); err != nil {
+				return nil, Err(err)
+			}
+			r, err := h.querier(in.Package, in.User, in.DB)(ctx, in.Body.SQL, nil)
 			if err != nil {
 				return nil, Err(err)
 			}
 			return &struct{ Body sqlview.Result }{Body: r}, nil
 		})
-	dl := op("appsdata-download", http.MethodGet, basePath+"/download", "Download the copy of one database file", scopeRead)
+	dl := op("appsdata-download", http.MethodGet, basePath+"/download", "Download one live database file", scopeRead)
 	dl.Responses = map[string]*huma.Response{"200": {Description: "SQLite file, always application/octet-stream", Content: map[string]*huma.MediaType{"application/octet-stream": {}}}}
-	api.Register(s, dl, func(_ context.Context, in *DBQuery) (*huma.StreamResponse, error) {
-		f, d, err := h.st.Open(in.ID, in.Package, in.DB)
+	api.Register(s, dl, func(ctx context.Context, in *DBQuery) (*huma.StreamResponse, error) {
+		if err := h.checkDB(in.Package, in.User, in.DB); err != nil {
+			return nil, Err(err)
+		}
+		conn, err := h.f.Socket(ctx, socketName)
 		if err != nil {
 			return nil, Err(err)
 		}
-		_, name, _ := strings.CutLast(d.Path, "/")
+		info, r, err := deviceapi.ReadAppDataFile(ctx, conn, deviceapi.AppDataRead{Package: in.Package, User: in.User, Path: in.DB})
+		if err != nil {
+			_ = conn.Close()
+			return nil, Err(err)
+		}
+		_, name, _ := strings.CutLast(in.DB, "/")
 		return &huma.StreamResponse{Body: func(hc huma.Context) {
-			defer f.Close()
+			defer conn.Close()
 			hc.SetHeader("Content-Type", "application/octet-stream")
-			hc.SetHeader("Content-Length", strconv.FormatInt(d.Size, 10))
+			hc.SetHeader("Content-Length", strconv.FormatInt(info.Size, 10))
 			hc.SetHeader("Content-Disposition", filesapi.Attachment(name))
 			hc.SetHeader("X-Content-Type-Options", "nosniff")
 			hc.SetHeader("Content-Security-Policy", "sandbox; default-src 'none'")
 			hc.SetHeader("Cache-Control", "no-store")
 			hc.SetStatus(http.StatusOK)
-			_, _ = io.Copy(hc.BodyWriter(), io.LimitReader(f, d.Size))
+			_, _ = io.Copy(hc.BodyWriter(), io.LimitReader(r, info.Size))
 		}}, nil
 	})
 }
 
-func (h *Handler) copy(ctx context.Context, id, pkg string) (App, error) {
-	if !appdata.ValidDevice(id) || !deviceapi.ValidPackage(pkg) {
-		return App{}, appdata.ErrInvalid
+func (h *Handler) checkDB(pkg string, user int, db string) error {
+	if !deviceapi.ValidPackage(pkg) || !deviceapi.ValidProfileUser(user) || !deviceapi.ValidAppDataPath(db) {
+		return errInvalid
 	}
-	select {
-	case h.copies <- struct{}{}:
-	default:
-		return App{}, appdata.ErrBusy
-	}
-	defer func() { <-h.copies }()
-	ctx, cancel := context.WithTimeout(ctx, h.o.CopyWait)
-	defer cancel()
-	supported := false
-	if err := h.f.Do(ctx, id, func(c *deviceapi.Client) error {
-		supported = c.Hello().Has(feature)
-		return nil
-	}); err != nil {
-		return App{}, err
-	}
-	if !supported {
-		return App{}, &deviceapi.Error{Code: "unsupported"}
-	}
-	conn, err := h.f.Socket(ctx, id, socketName)
-	if err != nil {
-		return App{}, err
-	}
-	defer conn.Close()
-	r, err := deviceapi.ExportAppData(ctx, conn, deviceapi.AppDataExport{Package: pkg, Parts: []string{"data", "user_de"}})
-	if err != nil {
-		return App{}, err
-	}
-	m, err := h.st.Refresh(ctx, id, pkg, r)
-	if err != nil {
-		return App{}, err
-	}
-	h.mu.Lock()
-	delete(h.cache, id+"/"+pkg)
-	h.mu.Unlock()
-	return fromCopy(m, ""), nil
+	return nil
 }
 
-func fromCopy(m appdata.Manifest, label string) App {
-	a := App{Package: m.Package, Label: label, CopiedAt: m.CopiedAt, Skipped: m.Skipped, Databases: []Database{}}
-	for _, d := range m.Databases {
-		a.Databases = append(a.Databases, Database{Path: d.Path, Size: d.Size, WAL: d.WAL, Copied: true, UserVersion: d.UserVersion})
+func (h *Handler) querier(pkg string, user int, db string) sqlview.Querier {
+	return func(ctx context.Context, q string, args []any) (sqlview.Result, error) {
+		bound, err := applive.BindReadSQL(q, args)
+		if err != nil {
+			return sqlview.Result{}, err
+		}
+		qctx, cancel := context.WithTimeout(ctx, h.o.QueryWait)
+		defer cancel()
+		var res deviceapi.AppQueryResult
+		err = h.f.Do(qctx, func(c *deviceapi.Client) error {
+			if !c.Hello().Has(feature) {
+				return &deviceapi.Error{Code: "unsupported"}
+			}
+			var err error
+			res, err = c.AppQuery(qctx, deviceapi.AppQuery{
+				Package:   pkg,
+				User:      user,
+				DB:        db,
+				SQL:       bound,
+				MaxRows:   sqlview.MaxRows,
+				TimeoutMs: applive.QueryTimeoutMs,
+			})
+			return err
+		})
+		if err != nil {
+			return sqlview.Result{}, mapQueryErr(err)
+		}
+		return sqlview.Result{Columns: res.Columns, Rows: res.Rows, Truncated: res.Truncated}, nil
 	}
-	return a
 }
 
-func (h *Handler) list(ctx context.Context) ([]DeviceData, error) {
-	devs, err := h.f.List(ctx)
+func mapQueryErr(err error) error {
+	switch deviceapi.Code(err) {
+	case "not_found":
+		return errNotFound
+	case "rejected":
+		return errFailed
+	case "timeout":
+		return errTimeout
+	}
+	if errors.Is(err, deviceapi.ErrInvalid) {
+		return errInvalid
+	}
+	return err
+}
+
+func (h *Handler) list(ctx context.Context, user int) (PhoneData, error) {
+	if !deviceapi.ValidProfileUser(user) {
+		return PhoneData{}, errInvalid
+	}
+	d, err := h.f.Phone(ctx)
 	if err != nil {
-		return nil, err
+		return PhoneData{}, err
 	}
-	out := make([]DeviceData, len(devs))
-	var wg sync.WaitGroup
-	for i, d := range devs {
-		out[i] = DeviceData{ID: d.ID, Name: d.Name, Kind: d.Kind, Online: d.State == devices.Running, Source: "copy", Apps: []App{}}
-		wg.Go(func() { h.device(ctx, &out[i]) })
+	out := PhoneData{Online: d.State == devices.Running, User: user, Apps: []App{}}
+	if !out.Online {
+		return out, nil
 	}
-	wg.Wait()
+	live, labels, profiles, err := h.live(ctx, user)
+	out.Profiles = profiles
+	if err != nil {
+		out.Error = errCode(err)
+		return out, nil
+	}
+	for pkg, dbs := range live {
+		if len(dbs) == 0 {
+			continue
+		}
+		app := App{Package: pkg, Label: labels[pkg], User: user, Databases: make([]Database, 0, len(dbs))}
+		for _, db := range dbs {
+			app.Databases = append(app.Databases, Database{Path: db.Path, Size: db.Size, Mtime: db.Mtime, WAL: db.WAL})
+		}
+		out.Apps = append(out.Apps, app)
+	}
+	slices.SortFunc(out.Apps, func(a, b App) int { return strings.Compare(a.Package, b.Package) })
 	return out, nil
-}
-
-func (h *Handler) device(ctx context.Context, d *DeviceData) {
-	defer func() {
-		if recover() != nil {
-			d.Error = "unavailable"
-		}
-	}()
-	copies, _ := h.st.Copies(d.ID)
-	byPkg := map[string]appdata.Manifest{}
-	for _, m := range copies {
-		byPkg[m.Package] = m
-	}
-	if d.Online {
-		live, labels, err := h.live(ctx, d.ID)
-		if err == nil {
-			d.Source = "live"
-			pkgs := slices.Collect(maps.Keys(live))
-			for p := range byPkg {
-				if _, ok := live[p]; !ok {
-					pkgs = append(pkgs, p)
-				}
-			}
-			slices.Sort(pkgs)
-			for _, pkg := range pkgs {
-				if a, ok := merge(pkg, labels[pkg], live[pkg], byPkg[pkg]); ok {
-					d.Apps = append(d.Apps, a)
-				}
-			}
-			return
-		}
-		d.Error = errCode(err)
-	}
-	for _, m := range copies {
-		if len(m.Databases) > 0 {
-			d.Apps = append(d.Apps, fromCopy(m, ""))
-		}
-	}
-}
-
-func merge(pkg, label string, live []deviceapi.AppDatabase, m appdata.Manifest) (App, bool) {
-	a := App{Package: pkg, Label: label, CopiedAt: m.CopiedAt, Skipped: m.Skipped, Databases: []Database{}}
-	copied := map[string]appdata.Database{}
-	for _, c := range m.Databases {
-		copied[c.Path] = c
-	}
-	seen := map[string]bool{}
-	for _, l := range live {
-		c, ok := copied[l.Path]
-		seen[l.Path] = true
-		a.Databases = append(a.Databases, Database{Path: l.Path, Size: l.Size, WAL: l.WAL, Copied: ok, UserVersion: c.UserVersion})
-	}
-	for _, c := range m.Databases {
-		if !seen[c.Path] {
-			a.Databases = append(a.Databases, Database{Path: c.Path, Size: c.Size, WAL: c.WAL, Copied: true, UserVersion: c.UserVersion})
-		}
-	}
-	slices.SortFunc(a.Databases, func(x, y Database) int { return strings.Compare(x.Path, y.Path) })
-	return a, len(a.Databases) > 0
 }
 
 func errCode(err error) string {
@@ -366,13 +343,14 @@ func errCode(err error) string {
 	return "unavailable"
 }
 
-func (h *Handler) live(ctx context.Context, id string) (map[string][]deviceapi.AppDatabase, map[string]string, error) {
+func (h *Handler) live(ctx context.Context, user int) (map[string][]deviceapi.AppDatabase, map[string]string, []deviceapi.AndroidProfile, error) {
 	ctx, cancel := context.WithTimeout(ctx, h.o.ListWait)
 	defer cancel()
 	var pkgs []deviceapi.Package
 	var apps []deviceapi.App
+	var profiles []deviceapi.AndroidProfile
 	supported := false
-	err := h.f.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := h.f.Do(ctx, func(c *deviceapi.Client) error {
 		if supported = c.Hello().Has(feature); !supported {
 			return nil
 		}
@@ -381,13 +359,16 @@ func (h *Handler) live(ctx context.Context, id string) (map[string][]deviceapi.A
 			return err
 		}
 		apps, _ = c.Apps(ctx, true)
+		if c.Hello().Has(deviceapi.FeatureProfiles) {
+			profiles, _ = c.Profiles(ctx)
+		}
 		return nil
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if !supported {
-		return nil, nil, &deviceapi.Error{Code: "unsupported"}
+		return nil, nil, nil, &deviceapi.Error{Code: "unsupported"}
 	}
 	labels := map[string]string{}
 	for _, a := range apps {
@@ -409,7 +390,7 @@ func (h *Handler) live(ctx context.Context, id string) (map[string][]deviceapi.A
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			dbs, ok := h.databases(ctx, id, p.Package)
+			dbs, ok := h.databases(ctx, p.Package, user)
 			if ok && len(dbs) > 0 {
 				mu.Lock()
 				out[p.Package] = dbs
@@ -418,11 +399,11 @@ func (h *Handler) live(ctx context.Context, id string) (map[string][]deviceapi.A
 		})
 	}
 	wg.Wait()
-	return out, labels, nil
+	return out, labels, profiles, nil
 }
 
-func (h *Handler) databases(ctx context.Context, id, pkg string) ([]deviceapi.AppDatabase, bool) {
-	key := id + "/" + pkg
+func (h *Handler) databases(ctx context.Context, pkg string, user int) ([]deviceapi.AppDatabase, bool) {
+	key := pkg + "@" + strconv.Itoa(user)
 	now := h.o.Now()
 	h.mu.Lock()
 	c, ok := h.cache[key]
@@ -431,9 +412,9 @@ func (h *Handler) databases(ctx context.Context, id, pkg string) ([]deviceapi.Ap
 		return c.dbs, true
 	}
 	var dbs []deviceapi.AppDatabase
-	err := h.f.Do(ctx, id, func(c *deviceapi.Client) error {
+	err := h.f.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		dbs, err = c.AppDatabases(ctx, pkg)
+		dbs, err = c.AppDatabasesUser(ctx, pkg, user)
 		return err
 	})
 	if err != nil {
