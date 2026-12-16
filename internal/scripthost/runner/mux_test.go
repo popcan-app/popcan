@@ -397,7 +397,7 @@ func TestCloseEndsThePool(t *testing.T) {
 }
 
 func TestExitReasons(t *testing.T) {
-	for reason, want := range map[string]error{"memory": scripthost.ErrTooLarge, "busy": scripthost.ErrUnavailable, "crash": scripthost.ErrScript, "done": scripthost.ErrScript, "other": scripthost.ErrPanic} {
+	for reason, want := range map[string]error{"memory": scripthost.ErrTooLarge, "busy": scripthost.ErrUnavailable, "failed": scripthost.ErrUnavailable, "crash": scripthost.ErrScript, "done": scripthost.ErrScript, "other": scripthost.ErrPanic} {
 		t.Run(reason, func(t *testing.T) {
 			l := &fakeLink{handle: func(peer net.Conn, f muxFrame) bool {
 				if f.id == 1 || f.kind != typeData {
@@ -443,7 +443,7 @@ func TestAForgedRunnerGetsNothingMore(t *testing.T) {
 					return false
 				}
 				if left < c.times {
-					_ = readFrame(bytes.NewReader(f.data), &last)
+					_ = readFrame(bytes.NewReader(f.data), &last, MaxFrame)
 				}
 				next := c.send
 				if left == 0 {
@@ -485,7 +485,7 @@ func TestDescribeHasNoHost(t *testing.T) {
 			return false
 		}
 		next := message{Kind: kindDone}
-		if readFrame(bytes.NewReader(f.data), &last) == nil && last.Err == nil {
+		if readFrame(bytes.NewReader(f.data), &last, MaxFrame) == nil && last.Err == nil {
 			next = message{Kind: kindHost, Module: "x", Fn: "f"}
 		}
 		var b bytes.Buffer
@@ -508,7 +508,7 @@ func FuzzReadFrame(f *testing.F) {
 	f.Add([]byte{0, 0, 0, 2, '{', '}'})
 	f.Fuzz(func(_ *testing.T, data []byte) {
 		var m message
-		if readFrame(bytes.NewReader(data), &m) != nil {
+		if readFrame(bytes.NewReader(data), &m, MaxFrame) != nil {
 			return
 		}
 		s := &session{lim: scripthost.DefaultLimits(), op: opCall}

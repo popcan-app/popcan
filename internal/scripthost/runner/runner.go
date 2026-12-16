@@ -23,6 +23,8 @@ const (
 	maxLine  = 2000
 	maxLabel = 200
 	maxTests = 500
+
+	frameExtra = 64 << 10
 )
 
 // Conn is one session with a runner. Closing it, more than once too, ends the script at once.
@@ -52,6 +54,9 @@ type session struct {
 }
 
 func (s *session) fail(err error) reply {
+	if len(s.errs) >= s.lim.MaxHostCalls {
+		return reply{Err: encodeError(err, 0)}
+	}
 	s.errs = append(s.errs, err)
 	return reply{Err: encodeError(err, len(s.errs))}
 }
@@ -229,13 +234,17 @@ func (s *session) talk(ctx context.Context, c Conn, r request) (message, error) 
 				return fmt.Errorf("%w: memory", scripthost.ErrTooLarge)
 			case "busy":
 				return fmt.Errorf("%w: too many scripts run at once; try again", scripthost.ErrUnavailable)
+			case "failed":
+				return fmt.Errorf("%w: the script's process did not start; try again", scripthost.ErrUnavailable)
 			case "done", "crash":
 				return fmt.Errorf("%w: the script ended its process", scripthost.ErrScript)
 			}
 		}
 		switch {
+		case errors.Is(err, errItems), errors.Is(err, errSize):
+			return err
 		case errors.Is(err, errLink):
-			return errStopped
+			return errCut
 		case errors.Is(err, errOverflow):
 			return fmt.Errorf("%w: the script sent too much at once", scripthost.ErrTooLarge)
 		}
@@ -247,11 +256,17 @@ func (s *session) talk(ctx context.Context, c Conn, r request) (message, error) 
 		}
 		return message{}, lost(err)
 	}
-	in := bufio.NewReader(c)
+	in, most := bufio.NewReader(c), MaxFrame
+	if r.Op != opCall && r.Op != opTest {
+		most = min(most, s.lim.MaxValueBytes+frameExtra)
+	}
 	for {
 		var m message
-		if err := readFrame(in, &m); err != nil {
+		if err := readFrame(in, &m, most); err != nil {
 			return message{}, lost(err)
+		}
+		if ctx.Err() != nil {
+			return message{}, scripthost.ErrTimeout
 		}
 		if m.Kind == kindDone {
 			return m, s.result(m.Err)

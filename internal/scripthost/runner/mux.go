@@ -56,17 +56,14 @@ func newMux(rw io.ReadWriteCloser, idle time.Duration) *mux {
 }
 
 func (m *mux) rest() {
-	m.mu.Lock()
-	busy := len(m.streams) > 0
-	m.mu.Unlock()
-	if !busy {
-		m.fail(errLink)
-	}
+	m.end(errLink, true)
 }
 
-func (m *mux) fail(err error) {
+func (m *mux) fail(err error) { m.end(err, false) }
+
+func (m *mux) end(err error, unlessBusy bool) {
 	m.mu.Lock()
-	if m.err != nil {
+	if m.err != nil || unlessBusy && len(m.streams) > 0 {
 		m.mu.Unlock()
 		return
 	}
@@ -257,5 +254,8 @@ func (s *stream) abort() {
 
 func (s *stream) Close() error {
 	s.abort()
+	s.mu.Lock()
+	s.buf = bytes.Buffer{}
+	s.mu.Unlock()
 	return nil
 }

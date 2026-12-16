@@ -6,10 +6,10 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 
 ## Guarantees
 
-- Capabilities, `Mutates`, describe's ban on host calls, `MaxHostCalls`, `MaxValueBytes`, `MaxLogLines` and every text and list cap are enforced here, whatever the runner says. Host functions, grants and what they reach stay in the server.
+- Capabilities, `Mutates`, describe's ban on host calls, `MaxHostCalls`, `MaxValueBytes`, `MaxLogLines` and every text and list cap are enforced here, whatever the runner says. Lists in an answer have at most 10,000 items, and the answer of everything but `Call` and `Test` is at most `MaxValueBytes` and 64 KiB. Host functions, grants and what they reach stay in the server.
 - A host function's error keeps its identity (`errors.Is`) when the script lets it through. Any other error is rebuilt from the kinds on the wire; a runner cannot claim `ErrUnavailable`.
-- Time: `Limits.Timeout` counts from the moment a session has its process, so waiting for a supervisor does not use it up. At the limit, or when the caller's context ends, the process is killed and the result is `ErrTimeout`.
-- `ErrUnavailable` says nothing about the script and the call may be repeated later: no supervisor yet, the link was lost, 32 sessions run already, or the image does not work. A process that ran out of memory is `ErrTooLarge`, one that ended before its answer `ErrScript`, one that sent rubbish or a panic in a host function `ErrPanic`.
+- Time: `Limits.Timeout` counts from the moment a session has its process, so waiting for a supervisor does not use it up. At the limit, or when the caller's context ends, the process is killed, what it sent ahead is dropped and the result is `ErrTimeout`.
+- `ErrUnavailable` says nothing about the script and the call may be repeated later: no supervisor yet, the link was lost, 32 sessions run already, a process could not start, or the image does not work. A session cut off in the middle says that what it did stays done. A process that ran out of memory is `ErrTooLarge`, one that ended before its answer `ErrScript`, one that sent rubbish or a panic in a host function `ErrPanic`.
 - At most `MaxChecks` (4) describes, lints and tests run at once. `Call` has no cap of its own (`runs` has).
 - `Lint` checks all files in one session of at most `MaxLintFile` (5 s). When a file ends it, every file gets its own session: one that is too deep, too slow or too large is one error at its line 1 and the files after it are still checked, until `MaxLint` (15 s); then the last problem says the rest was not checked.
 
@@ -24,7 +24,7 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 
 ## Wire format
 
-Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`). Inside a session, protocol `Version` (1): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
+Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`, `failed`). Inside a session, protocol `Version` (1): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
 
 ## The bundle
 

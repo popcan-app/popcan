@@ -15,9 +15,15 @@ import (
 const (
 	Version  = 1
 	MaxFrame = 32 << 20
+
+	maxItems = 10_000
 )
 
-var errFrame = errors.New("runner: bad frame")
+var (
+	errFrame = errors.New("runner: bad frame")
+	errItems = fmt.Errorf("%w: too many items in an answer", scripthost.ErrTooLarge)
+	errSize  = fmt.Errorf("%w: answer", scripthost.ErrTooLarge)
+)
 
 const (
 	opDescribe = "describe"
@@ -69,38 +75,65 @@ type reply struct {
 	Err    *wireError      `json:"err,omitempty"`
 }
 
+// list is an array of at most maxItems: a frame of empty items would take many times its size in memory.
+type list[T any] []T
+
+func (l *list[T]) UnmarshalJSON(b []byte) error {
+	*l = nil
+	d := json.NewDecoder(bytes.NewReader(b))
+	switch t, err := d.Token(); {
+	case err != nil:
+		return errFrame
+	case t == nil:
+		return nil
+	case t != json.Delim('['):
+		return errFrame
+	}
+	for d.More() {
+		if len(*l) == maxItems {
+			return errItems
+		}
+		var v T
+		if err := d.Decode(&v); err != nil {
+			return err
+		}
+		*l = append(*l, v)
+	}
+	return nil
+}
+
 type message struct {
-	Kind      string                   `json:"kind"`
-	Module    string                   `json:"module"`
-	Fn        string                   `json:"fn"`
-	Args      []json.RawMessage        `json:"args"`
-	Level     string                   `json:"level"`
-	Text      string                   `json:"text"`
-	Label     string                   `json:"label"`
-	Name      string                   `json:"name"`
-	Soft      bool                     `json:"soft"`
-	Opts      json.RawMessage          `json:"opts"`
-	File      string                   `json:"file"`
-	Line      int                      `json:"line"`
-	Failed    bool                     `json:"failed"`
-	Value     json.RawMessage          `json:"value"`
-	Meta      json.RawMessage          `json:"meta"`
-	Functions []scripthost.FnSpec      `json:"functions"`
-	Outcomes  []scripthost.TestOutcome `json:"outcomes"`
-	Problems  []scripthost.Problem     `json:"problems"`
-	Checks    []scripthost.Check       `json:"checks"`
-	Err       *wireError               `json:"err"`
+	Kind      string                       `json:"kind"`
+	Module    string                       `json:"module"`
+	Fn        string                       `json:"fn"`
+	Args      list[json.RawMessage]        `json:"args"`
+	Level     string                       `json:"level"`
+	Text      string                       `json:"text"`
+	Label     string                       `json:"label"`
+	Name      string                       `json:"name"`
+	Soft      bool                         `json:"soft"`
+	Opts      json.RawMessage              `json:"opts"`
+	File      string                       `json:"file"`
+	Line      int                          `json:"line"`
+	Failed    bool                         `json:"failed"`
+	Value     json.RawMessage              `json:"value"`
+	Meta      json.RawMessage              `json:"meta"`
+	Functions list[scripthost.FnSpec]      `json:"functions"`
+	Outcomes  list[scripthost.TestOutcome] `json:"outcomes"`
+	Problems  list[scripthost.Problem]     `json:"problems"`
+	Checks    list[scripthost.Check]       `json:"checks"`
+	Err       *wireError                   `json:"err"`
 }
 
 type compileError struct {
-	File     string               `json:"file"`
-	Messages []string             `json:"messages"`
-	Problems []scripthost.Problem `json:"problems"`
+	File     string                   `json:"file"`
+	Messages list[string]             `json:"messages"`
+	Problems list[scripthost.Problem] `json:"problems"`
 }
 
 type wireError struct {
 	Text    string                      `json:"text"`
-	Kinds   []string                    `json:"kinds,omitempty"`
+	Kinds   list[string]                `json:"kinds,omitempty"`
 	Host    int                         `json:"host,omitempty"`
 	Compile *compileError               `json:"compile,omitempty"`
 	Check   *scripthost.CheckpointError `json:"check,omitempty"`
@@ -206,7 +239,7 @@ func writeFrame(w io.Writer, v any) error {
 	return err
 }
 
-func readFrame(r io.Reader, v any) error {
+func readFrame(r io.Reader, v any, most int) error {
 	var head [4]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return err
@@ -215,12 +248,18 @@ func readFrame(r io.Reader, v any) error {
 	if n > MaxFrame {
 		return errFrame
 	}
+	if int(n) > most {
+		return errSize
+	}
 	var buf bytes.Buffer
 	if _, err := io.CopyN(&buf, r, int64(n)); err != nil {
 		return err
 	}
-	if json.Unmarshal(buf.Bytes(), v) != nil {
-		return errFrame
+	switch err := json.Unmarshal(buf.Bytes(), v); {
+	case err == nil:
+		return nil
+	case errors.Is(err, errItems):
+		return errItems
 	}
-	return nil
+	return errFrame
 }

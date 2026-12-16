@@ -28,6 +28,7 @@ var (
 	errVersion  = fmt.Errorf("%w: the scripts image was made for another version of Popcan; pull the image named in the setting agents.image again, or set it back to the default", scripthost.ErrUnavailable)
 	errGreeting = fmt.Errorf("%w: the scripts image did not answer as expected; check the setting agents.image", scripthost.ErrUnavailable)
 	errStopped  = fmt.Errorf("%w: the script runtime stopped; try again", scripthost.ErrUnavailable)
+	errCut      = fmt.Errorf("%w: the script runtime stopped while the script ran; what the script did before that stays done", scripthost.ErrUnavailable)
 	errClosed   = fmt.Errorf("%w: Popcan is shutting down", scripthost.ErrUnavailable)
 )
 
@@ -155,6 +156,7 @@ func (p *Pool) connect() (*mux, error) {
 	m := newMux(rw, p.o.Idle)
 	if err := p.greet(ctx, m); err != nil {
 		m.fail(errLink)
+		<-m.gone
 		return nil, err
 	}
 	return m, nil
@@ -171,7 +173,7 @@ func (p *Pool) greet(ctx context.Context, m *mux) error {
 	defer func() { _ = c.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
 	var out message
-	if writeFrame(c, request{Version: Version, Op: opLint, Files: map[string]string{}}) != nil || readFrame(bufio.NewReader(c), &out) != nil || out.Kind != kindDone {
+	if writeFrame(c, request{Version: Version, Op: opLint, Files: map[string]string{}}) != nil || readFrame(bufio.NewReader(c), &out, MaxFrame) != nil || out.Kind != kindDone {
 		return errGreeting
 	}
 	if out.Err != nil {
@@ -194,6 +196,9 @@ func (p *Pool) Close() error {
 	if d != nil {
 		select {
 		case <-d.done:
+			if d.m != nil {
+				m = d.m
+			}
 		case <-late:
 			return errors.New("runner: the supervisor did not stop in time")
 		}
