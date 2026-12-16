@@ -20,7 +20,7 @@ func (q *Queries) FailInterruptedRuns(ctx context.Context, finishedAt int64) err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile FROM runs WHERE id = ?
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as FROM runs WHERE id = ?
 `
 
 func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
@@ -50,6 +50,7 @@ func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
 		&i.Failure,
 		&i.ResumeOf,
 		&i.Profile,
+		&i.ContinuedAs,
 	)
 	return i, err
 }
@@ -118,7 +119,8 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 
 const lastRunsByRef = `-- name: LastRunsByRef :many
 SELECT ref, status, finished_at, error FROM runs AS r WHERE r.ref IN (/*SLICE:refs*/?) AND r.finished_at > 0
-AND r.finished_at = (SELECT MAX(o.finished_at) FROM runs AS o WHERE o.ref = r.ref AND o.finished_at > 0)
+AND r.finished_at = (SELECT MAX(o.finished_at) FROM runs AS o WHERE o.ref = r.ref AND o.finished_at > 0 AND o.status NOT IN ('waiting', 'continued'))
+AND r.status NOT IN ('waiting', 'continued')
 `
 
 type LastRunsByRefRow struct {
@@ -167,7 +169,7 @@ func (q *Queries) LastRunsByRef(ctx context.Context, refs []string) ([]LastRunsB
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile FROM runs WHERE (CAST(?1 AS TEXT) = '' OR skill = ?1) AND (CAST(?2 AS TEXT) = '' OR task_id = ?2)
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as FROM runs WHERE (CAST(?1 AS TEXT) = '' OR skill = ?1) AND (CAST(?2 AS TEXT) = '' OR task_id = ?2)
 AND (CAST(?3 AS TEXT) = '' OR caller_id = ?3)
 ORDER BY queued_at DESC, id DESC LIMIT ?4
 `
@@ -217,6 +219,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.Failure,
 			&i.ResumeOf,
 			&i.Profile,
+			&i.ContinuedAs,
 		); err != nil {
 			return nil, err
 		}
@@ -238,4 +241,56 @@ DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DE
 func (q *Queries) PruneRuns(ctx context.Context, keep int64) error {
 	_, err := q.db.ExecContext(ctx, pruneRuns, keep)
 	return err
+}
+
+const waitingRuns = `-- name: WaitingRuns :many
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as FROM runs WHERE status = 'waiting' ORDER BY queued_at LIMIT 500
+`
+
+func (q *Queries) WaitingRuns(ctx context.Context) ([]Run, error) {
+	rows, err := q.db.QueryContext(ctx, waitingRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Run{}
+	for rows.Next() {
+		var i Run
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ref,
+			&i.Skill,
+			&i.Function,
+			&i.Caller,
+			&i.CallerKind,
+			&i.TaskID,
+			&i.Device,
+			&i.Display,
+			&i.Status,
+			&i.Steps,
+			&i.Logs,
+			&i.Result,
+			&i.Error,
+			&i.QueuedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.CallerID,
+			&i.WorkID,
+			&i.Params,
+			&i.Failure,
+			&i.ResumeOf,
+			&i.Profile,
+			&i.ContinuedAs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

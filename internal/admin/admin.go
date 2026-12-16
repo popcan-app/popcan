@@ -51,6 +51,8 @@ type AdminToken struct {
 	LastUsed int64    `json:"lastUsed,omitempty"`
 	Expires  int64    `json:"expires,omitempty"`
 	Revoked  int64    `json:"revoked,omitempty"`
+	// Autonomous clients run with nobody watching, so they never wait for the owner.
+	Autonomous bool `json:"autonomous"`
 }
 
 type AdminAbout struct {
@@ -184,7 +186,7 @@ func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
 		if len(out) == maxTokens {
 			break
 		}
-		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Scopes: []string{}}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Scopes: []string{}}
 		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
 		if t.Scopes == nil {
 			t.Scopes = []string{}

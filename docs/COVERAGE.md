@@ -39,6 +39,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
+| panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save (not in the design, DECISIONS 137) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
@@ -347,6 +348,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
 | panel: Open task on a notice of a schedule an agent made, changed or removed (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
+| panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
+| panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail
@@ -522,6 +525,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
+| panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
@@ -640,6 +644,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
+| panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
 | panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |

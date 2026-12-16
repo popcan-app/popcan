@@ -271,13 +271,16 @@ func (r *tapeRecorder) stubCodes(b []byte) []byte {
 	return out
 }
 
-func (r *tapeRecorder) finish(stopped string, failed bool, failedStep int) (Tape, []byte, string) {
+func (r *tapeRecorder) finish(stopped string, failed bool, failedStep int, hide func([]byte) []byte) (Tape, []byte, string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tape.Stopped, r.tape.Failed, r.tape.FailedStep = stopped, failed, failedStep
 	b, err := json.Marshal(r.tape)
 	if err != nil {
 		return Tape{}, nil, ""
+	}
+	if hide != nil {
+		b = hide(b)
 	}
 	sum := sha256.Sum256(b)
 	return r.tape, b, hex.EncodeToString(sum[:])

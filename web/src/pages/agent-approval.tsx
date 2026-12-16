@@ -7,8 +7,9 @@ import { kitProps } from "../i18n/kit.gen"
 import { useNow } from "../lib/use-now"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
+import { SignInPanel } from "./sign-in-panel"
 
-type Decision = "allow-once" | "allow-always" | "deny"
+type Choice = "allow-once" | "allow-always" | "deny"
 
 function Details({ text }: { text: string }) {
   return (
@@ -22,6 +23,12 @@ function Details({ text }: { text: string }) {
 }
 
 export function ChatRequest({ item, onDone }: { item: InboxItem; onDone: () => void }) {
+  if (item.status === "pending" && item.kind === "signin" && item.signIn)
+    return <SignInPanel id={item.signIn} onDone={onDone} />
+  return <Decision item={item} onDone={onDone} />
+}
+
+function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
   const now = useNow(1000)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -33,7 +40,7 @@ export function ChatRequest({ item, onDone }: { item: InboxItem; onDone: () => v
       .catch((e: unknown) => setError(e instanceof Error && e.message ? e.message : t("inbox.error")))
       .finally(() => setBusy(false))
   }
-  const decide = (decision: Decision) => send(inboxDecide({ id: item.id }, { decision, nonce: item.nonce ?? "" }))
+  const decide = (decision: Choice) => send(inboxDecide({ id: item.id }, { decision, nonce: item.nonce ?? "" }))
   const answer = (a: PromptAnswer) =>
     send(inboxAnswer({ id: item.id }, { answer: a.kind === "option" ? a.value : a.text, nonce: item.nonce ?? "" }))
   return (

@@ -104,6 +104,8 @@ type Caller struct {
 	Kind  string
 	ID    string
 	Allow func(need string) bool
+	// Unattended runs have no person at the other end.
+	Unattended bool
 }
 
 func (c Caller) owner() bool { return c.Kind == "owner" }
@@ -145,6 +147,9 @@ type Deps struct {
 	Mail       Mail
 	SMS        SMS
 	Codes      Codes
+	SignIns    SignIns
+	// Hide is applied to what a run leaves behind: its artifacts and its tape.
+	Hide       func([]byte) []byte
 	Traffic    *traffic.Ring
 	Replay     Replayer
 	Traces     Traces
@@ -675,9 +680,11 @@ type Hooks struct {
 	Profile int
 	Display int
 	Resume  *Resume
-	Failed  func(Failure)
-	DryRun  bool
-	Draft   bool
+	// ResumeOf is the run this one resumes or continues.
+	ResumeOf string
+	Failed   func(Failure)
+	DryRun   bool
+	Draft    bool
 }
 
 type Grant struct {
@@ -780,6 +787,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
+	mods["signin"] = signInModule(s.deps.SignIns, SignInCaller{Skill: slug, Run: h.RunID, After: h.ResumeOf, Draft: h.Draft, Codes: has(g.Needs, "codes")}, signInScope{apps: runApps(g.Skill.Meta, g.Needs), hosts: g.Hosts}, h.Display)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
 	}
@@ -795,11 +803,14 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Run:     st.env(),
 	}
 	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
-	if stopped := st.stoppedBefore(); stopped != "" {
+	switch stopped := st.stoppedBefore(); {
+	case stopped != "":
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
-	} else if err == nil {
+	case st.waits():
+		out, err = nil, ErrWaiting
+	case err == nil:
 		err = checkReturns(g.Function.Returns, out)
-	} else {
+	default:
 		err = s.goneDuringRun(ctx, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {

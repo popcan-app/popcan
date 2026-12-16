@@ -27,6 +27,8 @@ type Config struct {
 	Enabled func(ctx context.Context) bool
 	OnCall  func(ctx context.Context, c toolbox.Caller, tool string, failed bool)
 	Version string
+	// Origin is the address the client used, for links in answers.
+	Origin func(r *http.Request) string
 }
 
 type principalKey struct{}
@@ -35,7 +37,7 @@ func CallerFor(p auth.Principal) toolbox.Caller {
 	if p.Kind == "owner" {
 		return toolbox.Caller{Kind: "owner", ID: "owner", Label: "You via MCP"}
 	}
-	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: "MCP client " + p.TokenID, Can: p.Can}
+	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: "MCP client " + p.TokenID, Can: p.Can, Unattended: p.Autonomous}
 }
 
 func Handler(cfg Config) http.Handler {
@@ -71,7 +73,11 @@ func Handler(cfg Config) http.Handler {
 			http.Error(w, "the token lacks scope "+Scope, http.StatusForbidden)
 			return
 		}
-		stream.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		if cfg.Origin != nil {
+			ctx = toolbox.WithOrigin(ctx, cfg.Origin(r))
+		}
+		stream.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

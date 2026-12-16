@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -57,6 +58,7 @@ type agentDevices struct {
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
 	wait      time.Duration
+	mask      *signin.Mask
 }
 
 func (d agentDevices) noteTyped(ctx context.Context, text string, err error) error {
@@ -294,6 +296,8 @@ func (d agentDevices) FreezeApp(ctx context.Context, pkg string, profile int, fr
 	})
 }
 
+var errUnsafeShot = fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
+
 func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.Image, error) {
 	var img agenttools.Image
 	err := d.guarded(ctx, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
@@ -303,9 +307,30 @@ func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.I
 				w, h = ds[i].Width, ds[i].Height
 			}
 		}
+		hide := d.mask.Active()
+		var before deviceapi.Tree
+		if hide {
+			var err error
+			if before, err = c.Tree(ctx, &display, false); err != nil {
+				return errUnsafeShot
+			}
+		}
 		f, err := c.Screenshot(ctx, display, shotSide(w, h, c.MaxLine()))
 		if err != nil {
 			return err
+		}
+		if hide {
+			after, err := c.Tree(ctx, &display, false)
+			if err != nil {
+				return errUnsafeShot
+			}
+			if w == 0 || h == 0 {
+				w, h = f.Width, f.Height
+			}
+			var ok bool
+			if f.PNG, ok = d.mask.Picture(f.PNG, w, h, before, after); !ok {
+				return errUnsafeShot
+			}
 		}
 		img = agenttools.Image{Format: "png", Data: f.PNG, Width: f.Width, Height: f.Height}
 		img = toDisplayPixels(img, w, h)
@@ -397,6 +422,7 @@ func (d agentDevices) UITree(ctx context.Context, display int) (agenttools.UINod
 		if err != nil {
 			return err
 		}
+		t = d.mask.Tree(t)
 		wins := slices.Clone(t.Windows)
 		slices.SortStableFunc(wins, func(a, b deviceapi.Window) int { return windowRank(a) - windowRank(b) })
 		for _, w := range wins {

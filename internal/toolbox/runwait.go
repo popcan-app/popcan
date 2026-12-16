@@ -134,6 +134,53 @@ type runWaitView struct {
 	runProgress
 	Screen []string `json:"screen,omitempty"`
 	Next   string   `json:"next,omitempty"`
+	// ContinuedFrom is the run the caller asked about, when it went on as this one after the owner signed in.
+	ContinuedFrom string `json:"continuedFrom,omitempty"`
+}
+
+const (
+	ownerPoll   = 2 * time.Second
+	waitingHint = "the owner is asked to sign in (Inbox); the phone is free, and the run goes on by itself after the answer without repeating finished steps: call runs_wait with run, do not call the function again"
+)
+
+func waitingNext(r runs.SkillRun) string {
+	if r.Status == runs.StatusWaiting {
+		return waitingHint
+	}
+	return ""
+}
+
+// follow waits for a run that waits for the owner, then for the one it goes on as.
+func (d Deps) follow(ctx context.Context, r runs.SkillRun, wait time.Duration) (runs.SkillRun, error) {
+	end := time.Now().Add(wait)
+	for ctx.Err() == nil {
+		left := time.Until(end)
+		var err error
+		switch {
+		case r.Status == runs.StatusContinued && r.ContinuedAs != "":
+			if r, err = d.Runs.Get(ctx, r.ContinuedAs); err != nil {
+				return r, err
+			}
+			continue
+		case active(r) && left > 0:
+			r, err = d.Runs.Wait(ctx, r.ID, left)
+		case r.Status == runs.StatusWaiting && left > 0:
+			t := time.NewTimer(min(left, ownerPoll))
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return r, ctx.Err()
+			}
+			r, err = d.Runs.Get(ctx, r.ID)
+		default:
+			return r, nil
+		}
+		if err != nil {
+			return r, err
+		}
+	}
+	return r, nil
 }
 
 func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitView {
@@ -141,6 +188,7 @@ func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitV
 		Run: r.ID, Ref: r.Ref, Status: r.Status, Work: r.Work, Result: r.Result, Error: r.Error, Failure: r.Failure,
 		RanSeconds: elapsed(r), runProgress: d.progress(ctx, r, since),
 	}
+	v.Next = waitingNext(r)
 	if active(r) {
 		v.Next = waitHint
 		if r.Status == runs.StatusRunning {
@@ -176,12 +224,21 @@ func runWaitTool(d Deps) Tool {
 			if in.TimeoutMs > 0 {
 				wait = time.Duration(in.TimeoutMs) * time.Millisecond
 			}
-			if active(r) {
-				if r, err = d.Runs.Wait(ctx, r.ID, wait); err != nil {
-					return Result{}, err
-				}
+			if c.Unattended && r.Status == runs.StatusWaiting {
+				wait = 0
 			}
-			return jsonText(d.waitView(ctx, r, in.Since))
+			asked := r.ID
+			if r, err = d.follow(ctx, r, wait); err != nil {
+				return Result{}, err
+			}
+			if r.ID != asked {
+				in.Since = 0
+			}
+			v := d.waitView(ctx, r, in.Since)
+			if r.ID != asked {
+				v.ContinuedFrom = asked
+			}
+			return jsonText(v)
 		},
 	}
 }

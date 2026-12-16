@@ -37,7 +37,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	case "fake":
 		fp := fake.New(now)
 		fp.SetCA(a.deviceCA)
-		p = fp
+		p, a.fakePhone = fp, fp
 	default:
 		self := ""
 		if inContainer(os.Stat) {

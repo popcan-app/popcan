@@ -396,6 +396,11 @@ function RunInspector({
           </p>
         </InspectorGroup>
       )}
+      {run.continuedAs && (
+        <InspectorGroup>
+          <p className="text-sm text-muted-foreground">{t("tasks.run.continued")}</p>
+        </InspectorGroup>
+      )}
       {kind === "agent" && (
         <InspectorGroup title={t("tasks.run.tokens.title")}>
           <KeyValueList>
@@ -406,7 +411,7 @@ function RunInspector({
       )}
       <InspectorGroup>
         <div className="flex min-w-0 flex-wrap gap-2">
-          {run.status === "running" || run.status === "queued" ? (
+          {run.status === "running" || run.status === "queued" || run.status === "waiting" ? (
             <Button variant="danger-ghost" onClick={onStop}>
               <Square aria-hidden />
               <span className="truncate">{t("common.action.stop")}</span>

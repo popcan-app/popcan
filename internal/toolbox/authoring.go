@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	ErrResume   = errors.New("toolbox: this run cannot be resumed")
+	ErrResume   = runs.ErrResume
 	ErrQuestion = errors.New("toolbox: no such question of yours")
 )
 
@@ -210,36 +210,15 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				if old.Status == runs.StatusQueued || old.Status == runs.StatusRunning || old.Status == runs.StatusDone {
+				if old.Status == runs.StatusQueued || old.Status == runs.StatusRunning || old.Status == runs.StatusDone || old.Status == runs.StatusWaiting || old.Status == runs.StatusContinued {
 					return Result{}, ErrResume
 				}
 				sc := c.Skills()
-				g, err := d.Skills.Authorize(ctx, sc, old.Skill, old.Function)
+				req, err := runs.Resuming(ctx, d.Skills, sc, c.Label, old, in.From)
 				if err != nil {
 					return Result{}, err
 				}
-				risky := slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" })
-				var steps []skills.RecordedStep
-				outside := false
-				if old.Work != "" {
-					steps, outside, err = d.Skills.RunSteps(ctx, old.Work, old.ID)
-					if err != nil && risky {
-						return Result{}, ErrResume
-					}
-				} else if risky {
-					return Result{}, ErrResume
-				}
-				if outside {
-					return Result{}, fmt.Errorf("%w: it paid, sent or deleted outside a step", ErrResume)
-				}
-				from, err := skills.ResumeFrom(steps, in.From)
-				if err != nil {
-					return Result{}, fmt.Errorf("%w: a step at or after %d paid, sent or deleted", ErrResume, max(in.From, 1))
-				}
-				req := runs.Request{
-					Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Profile: old.Profile, Display: old.Display,
-					Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: old.ID,
-				}
+				req.TaskID = ""
 				if w, ok := work.From(ctx); ok && w.ID == old.Work {
 					req.Work = w
 				}
@@ -257,7 +236,7 @@ func authoringTools(d Deps) []Tool {
 					ResumedFrom string          `json:"resumedFrom"`
 					FromStep    int             `json:"fromStep"`
 					Failure     *skills.Failure `json:"failure,omitempty"`
-				}{v, old.ID, from, r.Failure})
+				}{v, old.ID, req.Resume.From, r.Failure})
 			},
 		},
 		{

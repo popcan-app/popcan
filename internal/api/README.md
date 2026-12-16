@@ -7,3 +7,5 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 - `Err` maps the contracts' errors to HTTP problems; unknown errors become a 500 whose body says only "internal error" (SEC-3) and which keeps the cause (`Internal`). A package that answers its own 500 text uses `Fail(err, detail)`, which keeps the cause the same way; `LogInternal` logs it for a raw handler. Every operation registered through `Register` that answers 500 logs `api: internal error` at ERROR with the operation id and the cause's text (at most 300 bytes) on the logger `SetLogger` gives (the server's); other statuses are not logged.
 - `RequestFrom(ctx)` gives the host, scheme and user agent a handler needs (passkey relying party, cookies).
 - `Observe(f)` sees every authenticated request that is not GET or HEAD after it ran: the principal, the operation id, the first path parameter and the status. It never sees bodies. The audit log subscribes here.
+
+`Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138).

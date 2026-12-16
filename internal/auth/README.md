@@ -10,3 +10,5 @@ Guarantees:
 - Pending WebAuthn ceremonies are kept in memory, at most 64, for 5 minutes, each usable once.
 - The last way in cannot be removed: a passkey cannot be deleted when it is the only one and there is no password.
 - Errors carry no content (SEC-3).
+
+A token may be marked autonomous: its client works with nobody watching and never waits for the owner (DECISIONS 138). Only the owner's session sets the mark (`tokens-create`, `tokens-autonomous`).

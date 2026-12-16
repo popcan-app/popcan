@@ -265,3 +265,45 @@ export const add = fn({ why: "add", params: s.object({}) }, () => 1)`
 		t.Fatal("reader deleted a task", code)
 	}
 }
+
+func TestATaskWaitsForTheOwner(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Pay", Kind: tasks.KindScript, Enabled: true, Cron: "* * * * *", Ref: "demo#pay"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(time.Minute)
+	svc.Tick(ctx)
+	id := "run_" + task.ID
+	svc.Report(ctx, task.ID, id, runs.StatusWaiting)
+	last := func() tasks.Task {
+		x, err := svc.Get(ctx, task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	if x := last(); len(fr.got) != 1 || x.LastStatus != tasks.StatusWaiting || x.LastRunID != id {
+		t.Fatalf("%d %+v", len(fr.got), x)
+	}
+	c.t = c.t.Add(time.Minute)
+	svc.Tick(ctx)
+	if len(fr.got) != 1 {
+		t.Fatal("a second run started while the first waits")
+	}
+	svc.Continued(ctx, task.ID, "run_other", "run_next")
+	if last().LastRunID != id {
+		t.Fatal("another run moved the task")
+	}
+	svc.Continued(ctx, task.ID, id, "run_next")
+	if x := last(); x.LastStatus != tasks.StatusStarted || x.LastRunID != "run_next" {
+		t.Fatalf("%+v", x)
+	}
+	if got, err := svc.CallerOf(ctx, task.ID, task.ID); err != nil || got.Kind != "task" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := svc.CallerOf(ctx, "task_gone", ""); err == nil {
+		t.Fatal("a removed task still runs")
+	}
+}

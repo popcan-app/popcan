@@ -110,12 +110,23 @@ type WebField struct {
 }
 
 type WebForm struct {
-	Action     string     `json:"action,omitempty"`
-	Method     string     `json:"method,omitempty"`
-	Name       string     `json:"name,omitempty"`
-	ID         string     `json:"id,omitempty"`
-	Standalone bool       `json:"standalone,omitempty"`
-	Fields     []WebField `json:"fields"`
+	Action     string `json:"action,omitempty"`
+	Method     string `json:"method,omitempty"`
+	Name       string `json:"name,omitempty"`
+	ID         string `json:"id,omitempty"`
+	Standalone bool   `json:"standalone,omitempty"`
+	// Frame is true for a form inside a frame of the page, whose origin may not be the page's.
+	Frame  InFrame    `json:"frame,omitempty"`
+	Fields []WebField `json:"fields"`
+}
+
+// InFrame is true for any frame the device names; its name is the page's own and is not kept.
+type InFrame bool
+
+func (f *InFrame) UnmarshalJSON(b []byte) error {
+	s := string(b)
+	*f = s != "null" && s != "false" && s != `""`
+	return nil
 }
 
 type WebForms struct {

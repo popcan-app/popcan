@@ -11,7 +11,7 @@ const IMAGES = "app.popcan/images"
 
 export type HostedState =
   | { state: "waiting" | "cancelled" | "alone" }
-  | { state: "shown"; result: ToolResult; call: CardProps["call"]; note: CardProps["note"] }
+  | { state: "shown"; result: ToolResult; call: CardProps["call"]; note: CardProps["note"]; open?: CardProps["open"] }
 
 export function cardImages(meta: Readonly<Record<string, unknown>>): Record<string, string> {
   const raw = meta[IMAGES]
@@ -29,7 +29,7 @@ export function HostedCard({ card: Card, view }: { card: ComponentType<CardProps
       </p>
     )
   }
-  const { result, call, note } = view
+  const { result, call, note, open } = view
   if (result.failed) {
     return (
       <p dir="auto" className="p-3 text-sm whitespace-pre-wrap text-danger [overflow-wrap:anywhere]">
@@ -37,7 +37,7 @@ export function HostedCard({ card: Card, view }: { card: ComponentType<CardProps
       </p>
     )
   }
-  return <Card data={result.data} images={images} call={call} note={note} />
+  return <Card data={result.data} images={images} meta={result.meta} call={call} note={note} open={open} />
 }
 
 function setScheme(scheme: LookScheme) {
@@ -57,7 +57,7 @@ function App({ card, name }: { card: ComponentType<CardProps>; name: string }) {
 
   useEffect(() => {
     if (window.parent === window) return undefined
-    let host: HostInfo = { canCall: false, canNote: false }
+    let host: HostInfo = { canCall: false, canNote: false, canOpen: false }
     const bridge = createBridge(windowPort(window), name, {
       theme: (scheme) => {
         setScheme(scheme)
@@ -72,6 +72,7 @@ function App({ card, name }: { card: ComponentType<CardProps>; name: string }) {
             ? (tool: string, args: Record<string, unknown>) => callOrThrow(bridge, tool, args)
             : undefined,
           note: host.canNote ? bridge.note : undefined,
+          open: host.canOpen ? bridge.open : undefined,
         }),
     })
     const measure = () => {

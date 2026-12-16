@@ -10,3 +10,5 @@ Guarantees:
 - The owner reads and deletes any trace (`traces-list`, `traces-get`, `traces-blob`, `traces-delete`); tokens get 403. Blobs are served as attachments with `nosniff`.
 
 Records written today: `lease` (queued, granted, requeued, lost, ended, atomic), `action` (the device operation, device, display and apps, never typed text), `flow` (metadata of a traffic flow of an app the work held; for a decrypted flow also its endpoint and sketches of the request, 600 bytes, and response, 1200 bytes, credentials redacted), `signal` (matched and claimed, `<code N>` instead of a code) and the skills records `step`, `checkpoint`, `effect`, `failure` and `tape`. The panel's run trace (DECISIONS 91) reads them through `traces-get`.
+
+`Store.Hide` is applied to every record and blob before it is written (DECISIONS 138).

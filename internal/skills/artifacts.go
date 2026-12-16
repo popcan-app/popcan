@@ -544,7 +544,7 @@ func artifactModule(r artifactRun) scripthost.Module {
 
 func (s *Service) runArtifacts(slug string, granted []string, h Hooks, alive *life) scripthost.Module {
 	return artifactModule(artifactRun{
-		store: livingArtifacts{ArtifactStore: s.arts, lives: &s.lives, life: alive}, slug: slug, runID: h.RunID, display: h.Display,
+		store: livingArtifacts{ArtifactStore: s.arts, lives: &s.lives, life: alive, hide: s.deps.Hide}, slug: slug, runID: h.RunID, display: h.Display,
 		devices: s.deps.Devices, granted: granted, now: s.now,
 	})
 }

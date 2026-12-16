@@ -166,6 +166,9 @@
       "AdminToken": {
         "additionalProperties": false,
         "properties": {
+          "autonomous": {
+            "type": "boolean"
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -199,7 +202,8 @@
           "id",
           "name",
           "scopes",
-          "created"
+          "created",
+          "autonomous"
         ],
         "type": "object"
       },
@@ -7395,7 +7399,8 @@
               "question",
               "notification",
               "message",
-              "info"
+              "info",
+              "signin"
             ],
             "type": "string"
           },
@@ -7418,6 +7423,10 @@
             "type": "string"
           },
           "senderKey": {
+            "type": "string"
+          },
+          "signIn": {
+            "description": "The sign-in request this item is the copy of",
             "type": "string"
           },
           "skill": {
@@ -11630,6 +11639,25 @@
         ],
         "type": "object"
       },
+      "SavedSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "SendBody": {
         "additionalProperties": false,
         "properties": {
@@ -11860,6 +11888,122 @@
         "required": [
           "url",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "SignInField": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "password",
+              "code",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "SignInView": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "The app is signed with another certificate than when its saved sign-in was last used",
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SignInField"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "The agent's own words",
+            "type": "string"
+          },
+          "saved": {
+            "description": "Sign-ins of this app or site already in Stash",
+            "items": {
+              "$ref": "#/components/schemas/SavedSignIn"
+            },
+            "type": "array"
+          },
+          "site": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "answered",
+              "denied",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "who": {
+            "description": "The agent or client that asks",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "who",
+          "reason",
+          "label",
+          "fields",
+          "changed",
+          "expiresAt",
+          "saved"
+        ],
+        "type": "object"
+      },
+      "Signin-answerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "deny": {
+            "type": "boolean"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "nonce"
         ],
         "type": "object"
       },
@@ -12326,6 +12470,10 @@
           "callerKind": {
             "type": "string"
           },
+          "continuedAs": {
+            "description": "The run that went on after the owner signed in",
+            "type": "string"
+          },
           "display": {
             "format": "int64",
             "type": "integer"
@@ -12383,7 +12531,9 @@
               "done",
               "failed",
               "cancelled",
-              "queued-timeout"
+              "queued-timeout",
+              "waiting",
+              "continued"
             ],
             "type": "string"
           },
@@ -13973,9 +14123,25 @@
         ],
         "type": "object"
       },
+      "Tokens-autonomousRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "autonomous": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "autonomous"
+        ],
+        "type": "object"
+      },
       "Tokens-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "autonomous": {
+            "description": "The client runs with nobody watching: it never waits for the owner",
+            "type": "boolean"
+          },
           "days": {
             "description": "Lifetime in days; 0 or more than the owner's limit gives the limit",
             "format": "int64",
@@ -31411,6 +31577,100 @@
         ]
       }
     },
+    "/api/v1/signin/{id}": {
+      "get": {
+        "operationId": "signin-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A sign-in an agent asks for (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/signin/{id}/answer": {
+      "post": {
+        "operationId": "signin-answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signin-answerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
     "/api/v1/skills": {
       "get": {
         "operationId": "skills-list",
@@ -34795,6 +35055,51 @@
           }
         },
         "summary": "Revoke an API token",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/autonomous": {
+      "put": {
+        "operationId": "tokens-autonomous",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-autonomousRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the token's client runs with nobody watching",
         "tags": [
           "Session"
         ]

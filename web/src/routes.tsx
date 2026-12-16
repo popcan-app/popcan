@@ -29,6 +29,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/", section: "home", page: page(() => import("./pages/home")) },
   { path: "/inbox", section: "inbox", page: inboxPage },
   { path: "/inbox/:id", section: "inbox", page: inboxPage },
+  { path: "/sign-in/:signIn", section: "inbox", page: inboxPage },
   { path: "/devices", section: "devices", page: devicesPage },
   { path: "/apps", section: "apps", page: appsPage },
   { path: "/apps/:package", section: "apps", page: appsPage },

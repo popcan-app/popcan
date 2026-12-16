@@ -887,3 +887,42 @@ func TestAPIPhoneMute(t *testing.T) {
 		t.Fatalf("get mute after delete: %d %s", c, body)
 	}
 }
+
+func TestASignInIsNotAnsweredInTheInbox(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	id, err := s.SignIn(ctx, SignInItem{Asker: "signin", Request: "signin_1", Sender: "Claude", Title: "Sign in to Shop", Reason: "To read your orders", TTL: 10 * time.Minute, Chat: "chat_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.Get(ctx, id)
+	if err != nil || it.Kind != KindSignIn || it.SignIn != "signin_1" || !it.NeedsYou || it.Body != "To read your orders" {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if l, _ := s.PendingForChat(ctx, "chat_1"); len(l) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	for _, d := range []Decision{AllowOnce, AllowAlways, Deny} {
+		if err := s.Decide(ctx, id, it.Nonce, d); err == nil {
+			t.Fatalf("%s closed a sign-in", d)
+		}
+	}
+	if err := s.Answer(ctx, id, it.Nonce, "hunter2"); err == nil {
+		t.Fatal("a typed answer was taken")
+	}
+	if err := s.Reply(ctx, id, "hunter2"); err == nil {
+		t.Fatal("a reply was taken")
+	}
+	if it, _ = s.Get(ctx, id); it.Status != StatusPending {
+		t.Fatalf("%+v", it)
+	}
+	if err := CloseSignIn(ctx, s.q, id, "answered", c.now()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ = s.Get(ctx, id); it.NeedsYou || it.Status != "answered" {
+		t.Fatalf("%+v", it)
+	}
+	if _, err := s.SignIn(ctx, SignInItem{Title: "x"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}

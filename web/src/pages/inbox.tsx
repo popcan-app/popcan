@@ -58,6 +58,8 @@ import { chatPath } from "./agent-model"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
+import { SignInPage } from "./sign-in"
+import { SignInPanel } from "./sign-in-panel"
 import { skillPath } from "./skills-model"
 import { taskPath } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
@@ -80,6 +82,7 @@ const botIcon = <Bot />
 function levelOf(item: InboxItem): { level: NotificationLevel; label: string } | undefined {
   if (!item.needsYou) return undefined
   if (item.kind === "approval") return { level: "urgent", label: t("inbox.level.approval") }
+  if (item.kind === "signin") return { level: "attention", label: t("inbox.level.signin") }
   if (item.kind === "question") return { level: "attention", label: t("inbox.level.prompt") }
   if (item.reply) return { level: "attention", label: t("inbox.level.reply") }
   return undefined
@@ -260,6 +263,7 @@ function Detail({
       </>
     )
   }
+  if (item.kind === "signin" && item.signIn) body = <SignInPanel id={item.signIn} onDone={onChanged} />
   const device = phoneLabel
   const onDevice = item.kind === "notification"
   const live = onDevice && !item.stale
@@ -285,7 +289,7 @@ function Detail({
     )
   }
   const open = () => run(inboxOpen({ id: item.id }).then(() => navigate("/devices")))
-  const mutable = item.kind !== "approval" && item.kind !== "question"
+  const mutable = item.kind !== "approval" && item.kind !== "question" && item.kind !== "signin"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
       <DetailHeader
@@ -378,7 +382,7 @@ function Detail({
   )
 }
 
-export default function InboxPage({ match }: RouteProps) {
+function InboxView({ match }: RouteProps) {
   const [filter, setFilter] = useState<Filter>("all")
   const now = useNow(1000)
   const list = useQuery(`inbox:${filter}`, () => inboxList({ filter, limit: 200 }), 15_000)
@@ -472,7 +476,9 @@ export default function InboxPage({ match }: RouteProps) {
                           sender={n.sender}
                           app={n.source === "app" ? n.sender : undefined}
                           appColor={colorOf(n.color)}
-                          icon={n.kind === "approval" ? <ShieldAlert /> : undefined}
+                          icon={
+                            n.kind === "approval" ? <ShieldAlert /> : n.kind === "signin" ? <KeyRound /> : undefined
+                          }
                           level={level?.level}
                           levelLabel={level?.label}
                           unread={n.unread}
@@ -493,4 +499,9 @@ export default function InboxPage({ match }: RouteProps) {
       </div>
     </PageShell>
   )
+}
+
+export default function InboxPage({ match }: RouteProps) {
+  const { signIn } = match.params
+  return signIn ? <SignInPage id={signIn} /> : <InboxView match={match} />
 }

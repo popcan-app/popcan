@@ -44,6 +44,7 @@ export type AdminSession = {
 }
 
 export type AdminToken = {
+  autonomous: boolean
   created: number
   expires?: number
   id: string
@@ -1894,13 +1895,15 @@ export type InboxItem = {
   deviceAsleep?: boolean
   expiresAt?: number
   id: string
-  kind: "approval" | "question" | "notification" | "message" | "info"
+  kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
   needsYou: boolean
   nonce?: string
   options: string[]
   reply: boolean
   sender: string
   senderKey: string
+  /** The sign-in request this item is the copy of */
+  signIn?: string
   /** Skill a change card is about */
   skill?: string
   source: "app" | "agent" | "system"
@@ -2951,6 +2954,12 @@ export type SafetyView = {
   vpnDns: boolean
 }
 
+export type SavedSignIn = {
+  id: string
+  name: string
+  username?: string
+}
+
 export type SendBody = {
   text: string
 }
@@ -3012,6 +3021,37 @@ export type SignIn = {
   expiresAt: number
   /** The vendor's own page; it shows a one-time code */
   url: string
+}
+
+export type SignInField = {
+  kind: "login" | "password" | "code" | "secret"
+  name: string
+}
+
+export type SignInView = {
+  /** The app is signed with another certificate than when its saved sign-in was last used */
+  changed: boolean
+  expiresAt: number
+  fields: SignInField[]
+  id: string
+  label: string
+  nonce?: string
+  package?: string
+  /** The agent's own words */
+  reason: string
+  /** Sign-ins of this app or site already in Stash */
+  saved: SavedSignIn[]
+  site?: string
+  status: "pending" | "answered" | "denied" | "expired"
+  /** The agent or client that asks */
+  who: string
+}
+
+export type SigninAnswerRequest = {
+  deny?: boolean
+  nonce: string
+  saved?: string
+  values?: Record<string, string>
 }
 
 export type SipContact = {
@@ -3127,6 +3167,8 @@ export type SkillReview = {
 export type SkillRun = {
   caller: string
   callerKind: string
+  /** The run that went on after the owner signed in */
+  continuedAs?: string
   display: number
   error?: string
   /** Which checkpoint or check broke, where and what was expected */
@@ -3143,7 +3185,7 @@ export type SkillRun = {
   resumeOf?: string
   skill: string
   startedAt?: number
-  status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout"
+  status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout" | "waiting" | "continued"
   steps: RunStep[]
   taskId?: string
   /** The work whose lease and trace the run used */
@@ -3549,7 +3591,13 @@ export type Throughput = {
   uploadMs: number
 }
 
+export type TokensAutonomousRequest = {
+  autonomous: boolean
+}
+
 export type TokensCreateRequest = {
+  /** The client runs with nobody watching: it never waits for the owner */
+  autonomous?: boolean
   /** Lifetime in days; 0 or more than the owner's limit gives the limit */
   days?: number
   name: string
@@ -5522,6 +5570,16 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
+/** Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired */
+export function signinAnswer(params: { id: string }, body: SigninAnswerRequest, options?: RequestOptions): Promise<SignInView> {
+  return request<SignInView>("POST", `/api/v1/signin/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
+}
+
+/** A sign-in an agent asks for (owner session only) */
+export function signinGet(params: { id: string }, options?: RequestOptions): Promise<SignInView> {
+  return request<SignInView>("GET", `/api/v1/signin/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Changes agents applied on their own and drafts they proposed, newest first (owner only) */
 export function skillsApplies(params: { slug?: string; limit?: number } = {}, options?: RequestOptions): Promise<SkillApply[]> {
   return request<SkillApply[]>("GET", `/api/v1/skills-applies`, { "slug": params.slug, "limit": params.limit }, undefined, options)
@@ -5820,6 +5878,11 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
 /** The time zone schedules run in and its current offset */
 export function tasksZone(options?: RequestOptions): Promise<Zone> {
   return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
+}
+
+/** Say whether the token's client runs with nobody watching */
+export function tokensAutonomous(params: { id: string }, body: TokensAutonomousRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/autonomous`, undefined, body, options)
 }
 
 /** Create an API token */
