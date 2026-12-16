@@ -7,7 +7,8 @@ if (!root) throw new Error("usage: agents-notices.ts <agents checkout with node_
 
 type Manifest = { name: string; version: string; license?: string; dependencies?: Record<string, string> }
 
-const manifest = async (dir: string): Promise<Manifest> => (await Bun.file(join(dir, "package.json")).json()) as Manifest
+const manifest = async (dir: string): Promise<Manifest> =>
+  (await Bun.file(join(dir, "package.json")).json()) as Manifest
 
 const found = new Map<string, string>()
 const queue = ["packages/runner", "packages/supervisor"].map((p) => join(root, p))
