@@ -608,6 +608,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
 | panel: A paused or held skill says why, with its app; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
+| panel: The kind of a skill, and who edits it now; take over or finish (not in the design, DECISIONS 142) | /skills | skills-list, skills-editing-take, skills-editing-end | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
 

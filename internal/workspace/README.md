@@ -1,0 +1,27 @@
+# workspace
+
+The rules of the one git repository that holds everything agents write (DECISIONS 142). Pure code: no git, no database. `internal/skills` stores the repository and uses these rules.
+
+## Layout (`paths.go`)
+
+| Path | What |
+|---|---|
+| `apps/<package>/`, `browser/<slug>/`, `workflows/<slug>/` | modules (skills), one folder each |
+| `shared/` | code several modules import |
+| `tasks/<slug>/TASK.md` | prompt tasks; the format is reserved, nothing runs them yet |
+| `widgets/`, `pages/` | reserved, refused for now |
+| `.agents/` | `rules/`, `skills/`, `workflows/`, `decisions.md` |
+| `AGENTS.local.md`, `package.json` | the owner's notes; the manifest |
+| `AGENTS.md`, `tsconfig.json`, `.popcan/` | written by Popcan when read, never committed |
+| `runs/`, `node_modules/`, `.popcan/` | ignored through the committed `.gitignore` |
+
+Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package into one, so `com.vinted#watch` and `com-vinted#watch` are the same function. No path may hold a symlink, a `.git` entry or a dot segment; `.agents` at the root is the one exception.
+
+## Parts
+
+- `imports.go`: which files of `shared/` a module loads. The scan reads string literals, so it finds at least what Bun would load by a literal path; what it cannot read (a computed or escaped path, another module's folder, `.agents`) is reported and never reaches the runner, so it fails there.
+- `merge.go`: three-way merge by whole files. A path both sides changed differently is a conflict.
+- `lease.go`: `Leases`, who edits a module now. In memory, 15 idle minutes, renewed by activity. A background editor yields to a live one and is told (`OnYield`); a live editor is never replaced except by the owner.
+- `task.go`: `ParseTask`, a strict header (`title`, `cron`, `enabled`, `model`) and a prompt, at most 32 KiB.
+
+Fuzz targets: `FuzzCheckPath`, `FuzzClosure`, `FuzzMerge`, `FuzzParseTask`.

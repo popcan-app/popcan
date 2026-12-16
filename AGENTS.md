@@ -12,6 +12,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/app`: wiring of `popcan server`
 - `internal/api`: the huma server, auth middleware and error mapping; `internal/api/*`: operations per area
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
+- `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
 - `images/popcan`: the Dockerfile of the server and sidecar image

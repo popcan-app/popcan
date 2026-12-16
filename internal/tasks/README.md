@@ -15,6 +15,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - `Report` (wired to `runs.OnFinish`) updates the last status only for the task's latest run; a finish that arrives before the launch recorded its run id is held in a bounded map (256).
 - `Repairing` sets a task's last status to `awaiting-repair` while `internal/repair` repairs its failed run; launches are skipped without changing it until `Repaired` records the resumed run and its status.
 - At most 500 tasks; names are one cleaned line of 120 runes, prompts 4000 runes, params 16 KiB of valid JSON.
+- While somebody edits the task's skill (DECISIONS 142) a scheduled or event run is skipped with the last status `skipped-editing`: it does not fail, retry or start a repair. Run now still runs main.
 - `Contribute` adds the next five enabled scheduled tasks to the shell's Scheduled activity.
 
 ## Who a task belongs to
