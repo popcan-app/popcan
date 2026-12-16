@@ -9164,14 +9164,12 @@ function invoke(exports, name, params) {
 // src/lockdown.ts
 var CLOSED = [
   "bun:ffi",
-  "bun:jsc",
   "bun:sqlite",
   "child_process",
   "cluster",
   "fs",
   "fs/promises",
   "module",
-  "node:sqlite",
   "v8",
   "vm",
   "wasi",

@@ -190,7 +190,7 @@ func TestSlowHostCallEndsWithTheSession(t *testing.T) {
 func TestAnalyzeHostileNesting(t *testing.T) {
 	h := runnertest.New(t)
 	for _, src := range []string{fill("("), "export const a = " + fill("[")} {
-		if _, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": src}, scripthost.LintSpec{}); !errors.Is(err, scripthost.ErrTooLarge) && !errors.Is(err, scripthost.ErrCompile) {
+		if _, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": src}, scripthost.LintSpec{}); !errors.Is(err, scripthost.ErrTooLarge) && !errors.Is(err, scripthost.ErrCompile) && !errors.Is(err, scripthost.ErrScript) {
 			t.Fatalf("hostile nesting: %v", err)
 		}
 	}

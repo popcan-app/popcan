@@ -31,16 +31,40 @@ class Decoder {
 }
 
 // src/landlock.ts
-import { dlopen, ptr } from "bun:ffi";
 import { closeSync, constants, openSync, statSync } from "fs";
-var CREATE_RULESET = 444n, ADD_RULE = 445n, RESTRICT_SELF = 446n, CREATE_RULESET_VERSION = 1n, RULE_PATH_BENEATH = 1n, O_PATH = 2097152, PR_SET_NO_NEW_PRIVS = 38n, EXECUTE = 1n << 0n, WRITE_FILE = 1n << 1n, READ_FILE = 1n << 2n, READ_DIR = 1n << 3n, FIRST_ABI = (1n << 13n) - 1n, REFER = 1n << 13n, TRUNCATE = 1n << 14n, IOCTL_DEV = 1n << 15n, FILE_ONLY = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV, ALL_TCP = 3n, ALL_SCOPES = 3n, SIGNALS_ABI = 6, libc = () => {
-  let args = ["i64", "i64", "i64", "i64", "i64"], symbols = { syscall: { args, returns: "i64" }, prctl: { args, returns: "i32" } }, musl = `libc.musl-${process.arch === "arm64" ? "aarch64" : "x86_64"}.so.1`;
-  try {
-    return dlopen(musl, symbols).symbols;
-  } catch {
-    return dlopen("libc.so.6", symbols).symbols;
-  }
-};
+
+// src/libc.ts
+import { dlopen, ptr } from "bun:ffi";
+var args = ["i64", "i64", "i64", "i64", "i64"], CALLS = {
+  syscall: { args, returns: "i64" },
+  prctl: { args, returns: "i32" }
+}, LIMITS = {
+  getrlimit: { args: ["i32", "ptr"], returns: "i32" },
+  setrlimit: { args: ["i32", "ptr"], returns: "i32" }
+}, RLIMIT_STACK = 3, STACK_BYTES = 8n << 20n, NAMES = [`libc.musl-${process.arch === "arm64" ? "aarch64" : "x86_64"}.so.1`, "libc.so.6"];
+function first(open) {
+  let last;
+  for (let name of NAMES)
+    try {
+      return open(name);
+    } catch (e) {
+      last = e;
+    }
+  throw last;
+}
+var libc = () => first((name) => dlopen(name, CALLS).symbols), address = (memory) => BigInt(ptr(memory));
+function limitStack() {
+  let c = first((name) => dlopen(name, LIMITS).symbols), limit = new BigUint64Array(2);
+  if (c.getrlimit(RLIMIT_STACK, limit) !== 0)
+    throw Error("the stack limit cannot be read");
+  if ((limit[0] ?? 0n) <= STACK_BYTES)
+    return;
+  if (limit[0] = STACK_BYTES, c.setrlimit(RLIMIT_STACK, limit) !== 0)
+    throw Error("the stack limit cannot be set");
+}
+
+// src/landlock.ts
+var CREATE_RULESET = 444n, ADD_RULE = 445n, RESTRICT_SELF = 446n, CREATE_RULESET_VERSION = 1n, RULE_PATH_BENEATH = 1n, O_PATH = 2097152, PR_SET_NO_NEW_PRIVS = 38n, EXECUTE = 1n << 0n, WRITE_FILE = 1n << 1n, READ_FILE = 1n << 2n, READ_DIR = 1n << 3n, FIRST_ABI = (1n << 13n) - 1n, REFER = 1n << 13n, TRUNCATE = 1n << 14n, IOCTL_DEV = 1n << 15n, FILE_ONLY = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV, ALL_TCP = 3n, ALL_SCOPES = 3n, SIGNALS_ABI = 6;
 function landlockAbi() {
   if (process.platform !== "linux")
     return 0;
@@ -50,7 +74,6 @@ function landlockAbi() {
     return 0;
   }
 }
-var address = (memory) => BigInt(ptr(memory));
 function handled(abi) {
   return FIRST_ABI | (abi >= 2 ? REFER : 0n) | (abi >= 3 ? TRUNCATE : 0n) | (abi >= 5 ? IOCTL_DEV : 0n);
 }
@@ -111,7 +134,7 @@ function measureContainer(pids) {
     if (s)
       all.set(Number(name), s);
   }
-  let { out, orphans } = attribute(all, new Set(pids), process.pid);
+  let { out, orphans } = attribute(all, new Set(pids), /* @__PURE__ */ new Set([1, process.pid]));
   for (let pid of orphans)
     try {
       process.kill(pid, "SIGKILL");
@@ -120,10 +143,10 @@ function measureContainer(pids) {
     }
   return out;
 }
-function attribute(all, sessions, root) {
+function attribute(all, sessions, roots) {
   let out = new Map([...sessions].map((pid) => [pid, 0])), orphans = [];
   for (let [pid, { bytes }] of all) {
-    if (pid === root)
+    if (roots.has(pid))
       continue;
     let at = pid;
     for (let i = 0;i < DEPTH && !sessions.has(at); i++)
@@ -259,31 +282,47 @@ function unlock(dir) {
 }
 
 // src/main.ts
-var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, CONFINE = "--confine";
-function runConfined(runner) {
-  throw confine({
-    [process.cwd()]: "own",
-    [process.execPath]: "run",
-    [dirname(runner)]: "read",
-    "/lib": "run",
-    "/lib64": "run",
-    "/usr/lib": "run"
-  }), process.execve?.(process.execPath, [process.execPath, "--smol", runner], process.env), Error("the runner did not start");
+var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, START = "--start", CONTAINER = "--container";
+function start(runner) {
+  if (limitStack(), landlockAbi() > 0)
+    confine({
+      [process.cwd()]: "own",
+      [process.execPath]: "run",
+      [dirname(runner)]: "read",
+      "/lib": "run",
+      "/lib64": "run",
+      "/usr/lib": "run",
+      "/proc/self": "read"
+    });
+  throw process.execve?.(process.execPath, [process.execPath, "--smol", runner], process.env), Error("the runner did not start");
 }
-function confinement() {
+function command(runner) {
+  let bun = [process.execPath, "--smol"];
+  if (process.platform === "linux")
+    return [...bun, import.meta.path, START, runner];
+  return [
+    "/bin/sh",
+    "-c",
+    'ulimit -Ss 8176; exec /usr/bin/env -u PWD -u OLDPWD -u SHLVL -u _ "$0" "$@"',
+    ...bun,
+    runner
+  ];
+}
+function warn() {
   let abi = landlockAbi();
   if (abi >= SIGNALS_ABI)
-    return !0;
-  return console.error(`agents: this kernel cannot keep scripts apart by ${abi === 0 ? "files and signals" : "signals"} (Landlock ABI ${abi})`), abi > 0;
+    return;
+  console.error(`agents: this kernel cannot keep scripts apart by ${abi === 0 ? "files and signals" : "signals"} (Landlock ABI ${abi})`);
 }
-async function supervise(runner) {
-  let direct = [process.execPath, "--smol", runner], command = confinement() ? [process.execPath, "--smol", import.meta.path, CONFINE, runner] : direct, out = Bun.stdout.writer(), last = Promise.resolve(), supervisor = new Supervisor({
-    command,
+async function supervise(runner, container) {
+  warn();
+  let out = Bun.stdout.writer(), last = Promise.resolve(), supervisor = new Supervisor({
+    command: command(runner),
     dir: tmpdir(),
     maxSessions: MAX_SESSIONS,
     maxBytes: MAX_BYTES,
     everyMs: CHECK_EVERY_MS,
-    measure: process.platform === "linux" && process.pid === 1 ? measureContainer : measureProcesses,
+    measure: container ? measureContainer : measureProcesses,
     send: (frame) => (last = last.then(async () => {
       out.write(frame), await out.flush();
     }), last)
@@ -297,7 +336,8 @@ async function supervise(runner) {
   }
   supervisor.stop(), process.exit(code);
 }
-if (process.argv[2] === CONFINE)
-  runConfined(process.argv[3] ?? "");
-else
-  await supervise(process.argv[2] ?? join2(dirname(import.meta.path), "runner.js"));
+var args2 = process.argv.slice(2);
+if (args2[0] === START)
+  start(args2[1] ?? "");
+var container = args2[0] === CONTAINER, runner = args2[container ? 1 : 0] ?? join2(dirname(import.meta.path), "runner.js");
+await supervise(runner, container);

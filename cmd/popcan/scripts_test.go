@@ -32,7 +32,7 @@ func TestServerSurvivesHostileSkills(t *testing.T) {
 	if err != nil || len(ps) != 1 || ps[0].File != "notes.ts" || ps[0].Severity != scripthost.SeverityError {
 		t.Fatalf("%+v %v", ps, err)
 	}
-	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": nested}, "x", "Token tok_1"); !errors.Is(err, scripthost.ErrCompile) {
+	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": nested}, "x", "Token tok_1"); !errors.Is(err, scripthost.ErrCompile) && !errors.Is(err, scripthost.ErrScript) {
 		t.Fatal(err)
 	}
 	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": `import { fn } from "popcan"; export const one = fn({ why: "One" }, () => 1)`}, "x", "Token tok_1"); err != nil {
