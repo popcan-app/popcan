@@ -8142,7 +8142,7 @@ var LOADERS = {
 function transpiler(name) {
   let loader = LOADERS[extname(name)] ?? "ts", t = transpilers.get(loader);
   if (!t)
-    t = new Bun.Transpiler({ loader }), transpilers.set(loader, t);
+    t = new Bun.Transpiler({ loader, macro: !1 }), transpilers.set(loader, t);
   return t;
 }
 function located(e) {
@@ -9515,7 +9515,7 @@ function errorOf(e) {
     return failure("tooLarge", "memory").wire;
   let text;
   try {
-    text = e instanceof Error ? e.message : String(e?.message ?? e);
+    text = String(e?.message ?? e);
   } catch {
     text = "unknown error";
   }

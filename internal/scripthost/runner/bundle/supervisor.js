@@ -107,10 +107,14 @@ function confine(paths) {
 // src/memory.ts
 import { readdirSync, readFileSync } from "fs";
 var DEPTH = 64;
+function parseStatus(text) {
+  let rows = new Map(text.split(`
+`).map((row) => [row.split(":", 1)[0], row])), field = (name) => Number(/^\w+:\s+(\d+)/.exec(rows.get(name) ?? "")?.[1] ?? 0);
+  return { parent: field("PPid"), bytes: field("VmRSS") * 1024 };
+}
 function status(pid) {
   try {
-    let text = readFileSync(`/proc/${pid}/status`, "utf8"), field = (name) => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(text)?.[1] ?? 0);
-    return { parent: field("PPid"), bytes: field("VmRSS") * 1024 };
+    return parseStatus(readFileSync(`/proc/${pid}/status`, "utf8"));
   } catch {
     return;
   }
@@ -159,10 +163,76 @@ function attribute(all, sessions, roots) {
   return { out, orphans };
 }
 
+// src/seccomp.ts
+var CALLS2 = {
+  x64: {
+    arch: 3221225534,
+    limits: 302,
+    closed: {
+      shmget: 29,
+      semget: 64,
+      msgget: 68,
+      setpriority: 141,
+      sched_setparam: 142,
+      sched_setscheduler: 144,
+      sched_setaffinity: 203,
+      mq_open: 240,
+      ioprio_set: 251,
+      inotify_add_watch: 254,
+      sched_setattr: 314
+    }
+  },
+  arm64: {
+    arch: 3221225655,
+    limits: 261,
+    closed: {
+      inotify_add_watch: 27,
+      ioprio_set: 30,
+      sched_setparam: 118,
+      sched_setscheduler: 119,
+      sched_setaffinity: 122,
+      setpriority: 140,
+      mq_open: 180,
+      msgget: 186,
+      semget: 190,
+      shmget: 194,
+      sched_setattr: 274
+    }
+  }
+}, LOAD = 32, EQUAL = 21, AT_LEAST = 53, RETURN = 6, ALLOW = 2147418112, REFUSE = 327681, X32 = 1073741824, CALL_OFFSET = 0, ARCH_OFFSET = 4, PROCESS_OFFSET = 16, PR_SET_SECCOMP = 22n, MODE_FILTER = 2n, PR_SET_NO_NEW_PRIVS2 = 38n;
+function filter(arch) {
+  let { arch: id, limits, closed } = CALLS2[arch], numbers = Object.values(closed), refuse = numbers.length + 8, steps = [
+    [LOAD, 0, 0, ARCH_OFFSET],
+    [EQUAL, 0, refuse - 2, id],
+    [LOAD, 0, 0, CALL_OFFSET],
+    [AT_LEAST, refuse - 4, 0, X32],
+    ...numbers.map((n, i) => [EQUAL, refuse - 5 - i, 0, n]),
+    [EQUAL, 0, 2, limits],
+    [LOAD, 0, 0, PROCESS_OFFSET],
+    [EQUAL, 0, 1, 0],
+    [RETURN, 0, 0, ALLOW],
+    [RETURN, 0, 0, REFUSE]
+  ], out = new DataView(new ArrayBuffer(steps.length * 8));
+  return steps.forEach(([code, yes, no, value], i) => {
+    out.setUint16(i * 8, code, !0), out.setUint8(i * 8 + 2, yes), out.setUint8(i * 8 + 3, no), out.setUint32(i * 8 + 4, value, !0);
+  }), out;
+}
+function closeCalls() {
+  let { arch } = process;
+  if (arch !== "x64" && arch !== "arm64")
+    return !1;
+  let steps = filter(arch), program = new DataView(new ArrayBuffer(16));
+  program.setUint16(0, steps.byteLength / 8, !0), program.setBigUint64(8, address(steps), !0);
+  let c = libc();
+  if (c.prctl(PR_SET_NO_NEW_PRIVS2, 1n, 0n, 0n, 0n) !== 0)
+    throw Error("no_new_privs was refused");
+  return c.prctl(PR_SET_SECCOMP, MODE_FILTER, address(program), 0n, 0n) === 0;
+}
+
 // src/supervisor.ts
 import { chmodSync, mkdtempSync, readdirSync as readdirSync2, realpathSync, rmSync } from "fs";
 import { join } from "path";
-var ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
+var MAX_UNREAD = 34603008, FRAME_COST = 1024, ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
 
 class Supervisor {
   #o;
@@ -185,14 +255,22 @@ class Supervisor {
     else if (type === CLOSE)
       this.#kill(session);
     else if (type === DATA) {
-      let stdin = this.#sessions.get(session)?.child.stdin;
-      if (!stdin)
-        return;
-      try {
-        stdin.write(data), await stdin.flush();
-      } catch {
-        this.#kill(session);
-      }
+      let s = this.#sessions.get(session);
+      if (s)
+        await this.#feed(s, data);
+    }
+  }
+  async#feed(s, data) {
+    let size = data.length + FRAME_COST;
+    if (s.unread + size > MAX_UNREAD) {
+      s.reason = "memory", kill(s.child.pid);
+      return;
+    }
+    s.unread += size;
+    try {
+      s.child.stdin.write(data), await s.child.stdin.flush(), s.unread -= size;
+    } catch {
+      kill(s.child.pid);
     }
   }
   async#open(id, timeZone) {
@@ -221,7 +299,7 @@ class Supervisor {
         stdout: "pipe",
         stderr: "ignore",
         detached: !0
-      }), dir, reason: "done" };
+      }), dir, unread: 0, reason: "done" };
     } catch (e) {
       throw remove(dir), e;
     }
@@ -282,7 +360,7 @@ function unlock(dir) {
 }
 
 // src/main.ts
-var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, START = "--start", CONTAINER = "--container";
+var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, RUNNER_FLAGS = ["--smol", "--no-macros", "--no-install", "--no-addons"], START = "--start", CONTAINER = "--container";
 function start(runner) {
   if (limitStack(), landlockAbi() > 0)
     confine({
@@ -294,17 +372,17 @@ function start(runner) {
       "/usr/lib": "run",
       "/proc/self": "read"
     });
-  throw process.execve?.(process.execPath, [process.execPath, "--smol", runner], process.env), Error("the runner did not start");
+  throw closeCalls(), process.execve?.(process.execPath, [process.execPath, ...RUNNER_FLAGS, runner], process.env), Error("the runner did not start");
 }
 function command(runner) {
-  let bun = [process.execPath, "--smol"];
   if (process.platform === "linux")
-    return [...bun, import.meta.path, START, runner];
+    return [process.execPath, "--smol", import.meta.path, START, runner];
   return [
     "/bin/sh",
     "-c",
     'ulimit -Ss 8176; exec /usr/bin/env -u PWD -u OLDPWD -u SHLVL -u _ "$0" "$@"',
-    ...bun,
+    process.execPath,
+    ...RUNNER_FLAGS,
     runner
   ];
 }
